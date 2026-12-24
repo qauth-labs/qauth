@@ -23,6 +23,7 @@ import {
   UNKNOWN_CLIENT_ADDRESS,
 } from './client-address';
 import { cookieDerivedKeyRing } from './cookie-derived-keys';
+import { recordedDisable } from './disabled-credential';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -154,7 +155,11 @@ export function createServerLadderParts(
     identifierDigest,
     ladder: createRedisFailureLadder(fastify.redis, { ipDigest }),
     hardAction: createPasswordHardAction({
-      credentials: fastify.repositories.userCredentials,
+      credentials: {
+        ...fastify.repositories.userCredentials,
+        // The mark and its event commit together (#693).
+        setDisabledAt: recordedDisable(fastify, 'password'),
+      },
       arming,
       log: fastify.log,
     }),

@@ -23,7 +23,7 @@ export const ADDRESS_CHANGED_SUBJECTS: Readonly<Record<ChangedAddressUse, string
  * the address their account signs in with, or its contact address, through
  * the account API, after a fresh sign-in and a code mailed to the new
  * address. It goes to the old address, and no realm switches it off. It
- * names neither address and carries no link and no secret: whoever did not
+ * names neither address and carries no secret and no link of its own: whoever did not
  * make the change can no longer sign in with this address, and asks the
  * service's administrator for help.
  */

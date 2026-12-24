@@ -98,6 +98,15 @@ export interface FakeRolesGroups {
    * directly or through a group, as a role mapper reads them (#704).
    */
   rolesOf(realmId: string, userId: string, clientId: string | null): readonly string[];
+  /** The role of the realm as an assignment names it, or `undefined` (#1511). */
+  referenceOf(realmId: string, roleId: string): FakeRoleReference | undefined;
+}
+
+/** A role as an assignment names it: `AdminRealmRoleReference`. */
+export interface FakeRoleReference {
+  readonly id: string;
+  readonly name: string;
+  readonly client_id: string | null;
 }
 
 export interface FakeRolesGroupsOptions {
@@ -958,6 +967,10 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
         )
         .map((held) => held.name)
         .sort();
+    },
+    referenceOf(realmId, roleId) {
+      const held = roles.find((entry) => entry.id === roleId && entry.realmId === realmId);
+      return held === undefined ? undefined : reference(held);
     },
   };
 }

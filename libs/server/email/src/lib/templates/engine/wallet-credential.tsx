@@ -6,8 +6,8 @@ import { EngineMailLayout, Paragraph } from './layout';
 /**
  * The wallet notices to the account's owner (#1507; ADR-017 Decision 8,
  * ADR-020 §3): a wallet credential was linked to the account, or the owner
- * removed one. As the upstream account notices, they carry no link and no
- * secret, and a realm cannot switch them off. One an administrator removed is
+ * removed one. As the upstream account notices, they carry no secret and
+ * no link of their own, and a realm cannot switch them off. One an administrator removed is
  * `admin_account_change`.
  */
 

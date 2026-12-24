@@ -57,7 +57,10 @@ import {
  *   path is known to have written ({@link NOT_PROVISIONED_REASON}), marks it
  *   provisioned by the operator, and converges it. An entry whose stored
  *   client limits `client_credentials_scopes` and that lists none is refused
- *   too (#891): converging it would lift the limit.
+ *   too (#891): converging it would lift the limit. So is one that leaves out
+ *   the stored client's own `sign_in_policy` (#1511), which an admin may have
+ *   set since the file was written. The roles a client holds as itself
+ *   (#1511) are not read, and stay as they are.
  * - **The other sections** (`cimd_clients`, `resources`, `system_client`)
  *   are applied as the seed always applied them, each entry converged on the
  *   file. The import plans `resources` too (#605), but the seed keeps its
@@ -104,9 +107,14 @@ export interface SeedRefusal {
    * `reserved`: the realm lacks it, and its `client_id` is kept for a client
    * no realm file manages. `client_credentials_scopes_dropped`: the stored
    * client limits the scopes `client_credentials` may issue, and the entry
-   * does not.
+   * does not. `sign_in_policy_dropped`: the stored client has a sign-in
+   * policy of its own, and the entry has none.
    */
-  readonly kind: 'unmanaged' | 'reserved' | 'client_credentials_scopes_dropped';
+  readonly kind:
+    | 'unmanaged'
+    | 'reserved'
+    | 'client_credentials_scopes_dropped'
+    | 'sign_in_policy_dropped';
   readonly reason: string;
 }
 
@@ -186,6 +194,12 @@ export function selectSeedClients(
         clientId,
         kind: 'client_credentials_scopes_dropped',
         reason: 'the client limits client_credentials_scopes, and the entry does not',
+      });
+    } else if (stored.sign_in_policy !== undefined && entry.sign_in_policy === undefined) {
+      refused.push({
+        clientId,
+        kind: 'sign_in_policy_dropped',
+        reason: 'the client has a sign_in_policy of its own, and the entry does not',
       });
     } else {
       converged.push(entry);
@@ -651,7 +665,10 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
       const row = await server.repositories.oauthClients.findByClientId(realm.id, clientId, tx);
       if (row !== undefined) vouchedRows.push(row);
     }
-    const state = withVouchedClients(read, vouchedRows.map(normalizedClientOf));
+    const state = withVouchedClients(
+      read,
+      vouchedRows.map((row) => normalizedClientOf(row))
+    );
     const selection = selectSeedClients(state, clients, mode);
     const converged = new Set(selection.converged);
     const vouched = vouchedRows.filter((row) => converged.has(row.clientId));

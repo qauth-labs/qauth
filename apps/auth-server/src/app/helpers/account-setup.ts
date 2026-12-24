@@ -36,6 +36,7 @@ import {
 } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import type { EngineMailer } from './engine-mail';
 import {
   type InteractionDecision,
   type InteractionState,
@@ -56,6 +57,7 @@ import {
   relyingPartyNameOf,
 } from './passkey-sign-in';
 import { type RealmRow, requestRealm } from './request-realm';
+import { tellAccount } from './security-notice';
 import { passkeysAllowed, signInMethodAllowed } from './sign-in-policy';
 import { emitUserEvent, type EventTransaction } from './user-events';
 import { passkeyCeremonyOrigins } from './webauthn-relying-party';
@@ -171,11 +173,13 @@ export interface AccountSetupDependencies {
    * Opening a link needs none.
    */
   readonly resets?: Pick<RepositoryAccountResets<EventTransaction>, 'resetThroughLink'>;
+  /** Tells the account of the passkey a set-up added (#693). Opening a link needs none. */
+  readonly mailer?: Pick<EngineMailer, 'sendUncounted'>;
 }
 
 /** The dependencies, the provider filled in. */
-type SetupDependencies = Required<Omit<AccountSetupDependencies, 'resets'>> &
-  Pick<AccountSetupDependencies, 'resets'>;
+type SetupDependencies = Required<Omit<AccountSetupDependencies, 'resets' | 'mailer'>> &
+  Pick<AccountSetupDependencies, 'resets' | 'mailer'>;
 
 /**
  * The link was spent or expired between the start and the stored credential,
@@ -488,6 +492,7 @@ function withDefaults(
     passwords: dependencies.passwords,
     provider: dependencies.provider ?? accountSetupProvider(fastify),
     ...(dependencies.resets === undefined ? {} : { resets: dependencies.resets }),
+    ...(dependencies.mailer === undefined ? {} : { mailer: dependencies.mailer }),
   };
 }
 
@@ -662,6 +667,8 @@ export async function decideAccountSetup(
   if (response === undefined || held.ceremony === undefined) {
     throw new InvalidAnswerError('this account set-up offers no passkey');
   }
+  const { mailer } = deps;
+  if (mailer === undefined) throw new Error('a passkey set up without the mail that tells of it');
   let verified: WebAuthnEnrolment;
   try {
     verified = await deps.provider.finishRegistration({
@@ -714,6 +721,11 @@ export async function decideAccountSetup(
             },
           }
         );
+        // The passkey stands: its owner is told, as after any other (#693).
+        await tellAccount(fastify, mailer, realm, held.userId, {
+          template: 'passkey_added',
+          by: 'link',
+        });
       },
       { kind: 'set_up' }
     );

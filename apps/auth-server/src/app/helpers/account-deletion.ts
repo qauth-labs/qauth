@@ -12,6 +12,7 @@ import {
 import { readSignInMethods } from './account-sign-in-methods';
 import type { EngineMailer } from './engine-mail';
 import type { RealmRow } from './request-realm';
+import { countUnsentNotice } from './security-notice';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -238,6 +239,8 @@ export async function deleteOwnAccount(
   if (contactAddress !== null) {
     // Sent after the answer: a mail that fails is logged, and undoes nothing.
     deps.mailer.sendUncounted(realm, contactAddress, { template: 'account_deleted' });
+  } else {
+    countUnsentNotice(fastify, 'account_deleted', 'no_address');
   }
   return { kind: 'deleted' };
 }

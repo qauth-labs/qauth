@@ -121,8 +121,10 @@ describe('migration 0112 (the realm brand logos)', () => {
     );
   });
 
-  it('gives the table to the admin role alone', () => {
+  it('lets the admin role alone write the table', () => {
     expect(TABLE_GRANTS['realm_brand_logos']).toEqual({
+      web: ['SELECT'],
+      api: ['SELECT'],
       admin: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
     });
   });

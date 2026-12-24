@@ -1,7 +1,5 @@
-import {
-  PASSWORD_PROVIDER_TYPE,
-  WEBAUTHN_PROVIDER_TYPE,
-} from '@qauth-labs/fastify-plugin-federation';
+import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
+import { WEBAUTHN_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import {
   createRepositoryTotp,
   otpauthUri,
@@ -16,9 +14,11 @@ import { TOTP_SECRET_CONTEXT_PREFIX } from '@qauth-labs/fastify-plugin-signer';
 import { base32Encode } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { recordedDisable } from './disabled-credential';
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { newFactorWindowIn } from './new-factor-window';
 import { realmIssuer, type RealmUrlSource } from './realm-url';
+import { tellAccount } from './security-notice';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
@@ -42,8 +42,10 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  *   unused recovery code or another usable second factor (a passkey that is
  *   not disabled, while passkey sign-in is on). Otherwise the 100th wrong
  *   code disables nothing, and the ladder alone holds the guesses back.
- * - **The notices**, to the address of the account's password, as a passkey's
- *   are: "an authenticator app was added" after a binding, which also ends
+ * - **The hard action's record** (#693): the mark and its
+ *   `user.credential_disabled` event commit together (`disabled-credential.ts`).
+ * - **The notices**, to the account's contact address (`security-notice.ts`):
+ *   "an authenticator app was added" after a binding, which also ends
  *   the TOTP counter's run; "your authenticator app was turned off" after the
  *   hard action; and "a wrong code was entered after your password", claimed
  *   once a day per account. None can be switched off by a realm.
@@ -169,21 +171,8 @@ export function createServerTotp(
   deps: ServerTotpDependencies
 ): TotpCredentials {
   const credentials = fastify.repositories.userCredentials;
-  const addressOf = async (realmId: string, userId: string): Promise<string | undefined> => {
-    const credential = await credentials.findByUserIdAndType(userId, PASSWORD_PROVIDER_TYPE);
-    return credential !== undefined && credential.realmId === realmId
-      ? credential.externalSub
-      : undefined;
-  };
-  const mail = async (
-    realmId: string,
-    userId: string,
-    notice: Parameters<EngineMailer['sendUncounted']>[2]
-  ): Promise<void> => {
-    const address = await addressOf(realmId, userId);
-    if (address !== undefined)
-      deps.mailer.sendUncounted(await deps.realmOf(realmId), address, notice);
-  };
+  const mail = async (realmId: string, userId: string, notice: EngineMail): Promise<void> =>
+    tellAccount(fastify, deps.mailer, await deps.realmOf(realmId), userId, notice);
   const report = (error: unknown, what: string) =>
     fastify.log.error(
       { err: error, step: what },
@@ -191,7 +180,10 @@ export function createServerTotp(
     );
 
   return createRepositoryTotp<EventTransaction>(
-    { userCredentials: credentials, users: fastify.repositories.users },
+    {
+      userCredentials: { ...credentials, setDisabledAt: recordedDisable(fastify, 'totp') },
+      users: fastify.repositories.users,
+    },
     (work) => fastify.db.transaction(work),
     {
       cipher: totpCipher(fastify),
@@ -251,12 +243,7 @@ export function createServerTotp(
         mail(realmId, userId, { template: 'second_factor_disabled' }),
       async failedAfterPassword({ realmId, userId }) {
         const realm = await deps.realmOf(realmId);
-        const address = await addressOf(realmId, userId);
-        await deps.mailer.secondFactorFailed({
-          realm,
-          userId,
-          ...(address === undefined ? {} : { address }),
-        });
+        await deps.mailer.secondFactorFailed({ realm, userId });
       },
       report,
     }

@@ -70,6 +70,9 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   // after a password-only sign-in removable with the password for longer; a
   // shorter one leaves the owner less time to undo an intruder's.
   'accounts.newFactorWindowDays': ['NEW_FACTOR_WINDOW_DAYS', 'opaque', 'any-change'],
+  // #693: where the link of a security mail ends, so any change is security,
+  // as the mail's sender is.
+  'accounts.consoleUrl': [null, 'opaque', 'any-change'],
   // #696: the sign-in policy of ADR-020 §2 B. No key seeds it: env only
   // seeds what a deployment had before, and none set these.
   'signIn.methods': [null, 'subset-is-stricter', 'loosening'],
@@ -129,6 +132,11 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
     'true-is-stricter',
     'never',
   ],
+  // #693: the two notices a realm may switch off. The event is recorded
+  // either way, and no effect of the closed list changes. No other notice has
+  // a field: it always goes out.
+  'notices.newDevice': [null, 'true-is-stricter', 'never'],
+  'notices.recoveryCodesFailed': [null, 'true-is-stricter', 'never'],
   'posture.maxEnvironmentLaxity': [null, 'ordered', 'loosening'],
   // #695: the realm row's retention columns (#536). Shortening either is
   // posture-loosening; lengthening is a write.
@@ -179,6 +187,7 @@ const FIELD_EFFECTS: Readonly<Record<string, readonly string[]>> = {
 const ENVIRONMENT_BOUND = (path: string) =>
   path.startsWith('mail.') ||
   [
+    'accounts.consoleUrl',
     'registration.cimd.trustedDomains',
     'registration.cimd.deniedDomains',
     'posture.maxEnvironmentLaxity',

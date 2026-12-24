@@ -97,6 +97,9 @@ export type UpdateOAuthClient = Partial<
     // registration, the admin API and the realm file, so no owner path
     // writes it unchecked.
     | 'idTokenSignedResponseAlg'
+    // #1511: a client's own sign-in policy is admin state too, so no owner
+    // can lift what an admin asks of the people who sign in to it.
+    | 'signInPolicy'
   >
 > & {
   updatedAt?: number;
@@ -107,7 +110,8 @@ export type UpdateOAuthClient = Partial<
  * Decision 7): a client's settings, its operator-set trust (the first-party
  * profile, its policy and reason, the verified domain, DPoP binding, the
  * `client_credentials` scopes, the agent fields, the environment), its own
- * token lifetimes and introspection budget (#750), and its suspension.
+ * token lifetimes and introspection budget (#750), its own sign-in policy
+ * (#1511), and its suspension.
  * Left out: the identity and ownership of the row, its secret (rotated by
  * DEV-04), and what only the seed manifest writes (ID-JAG
  * targets, passkey origins, hosted flows, the registration challenge, the
@@ -145,6 +149,7 @@ export type AdminUpdateOAuthClient = Partial<
     | 'refreshTokenLifespanSeconds'
     | 'introspectionRateLimit'
     | 'idTokenSignedResponseAlg'
+    | 'signInPolicy'
     | 'enabled'
     | 'suspended'
     | 'suspendedAt'
@@ -195,6 +200,7 @@ export type ImportUpdateOAuthClient = Partial<
     | 'registrationChallenge'
     | 'managementApiAccess'
     | 'idTokenSignedResponseAlg'
+    | 'signInPolicy'
   >
 >;
 

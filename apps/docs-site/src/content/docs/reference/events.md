@@ -227,6 +227,8 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.password_reset:v1-rc.0`](#userpassword_reset-v1-rc0)                                         | user     | info     | v0.2.0  |
 | [`urn:qauth:event:user.recovery_code_used:v1-rc.0`](#userrecovery_code_used-v1-rc0)                                 | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.recovery_codes_failed:v1-rc.0`](#userrecovery_codes_failed-v1-rc0)                           | user     | critical | v0.2.0  |
+| [`urn:qauth:event:user.credential_disabled:v1-rc.0`](#usercredential_disabled-v1-rc0)                               | user     | critical | v0.3.2  |
+| [`urn:qauth:event:user.send_ceiling_reached:v1-rc.0`](#usersend_ceiling_reached-v1-rc0)                             | user     | warning  | v0.3.2  |
 | [`urn:qauth:event:user.disabled:v1-rc.0`](#userdisabled-v1-rc0)                                                     | admin    | warning  | v0.2.0  |
 | [`urn:qauth:event:user.enabled:v1-rc.0`](#userenabled-v1-rc0)                                                       | admin    | info     | v0.2.0  |
 | [`urn:qauth:event:user.session_revoked:v1-rc.0`](#usersession_revoked-v1-rc0)                                       | admin    | info     | v0.2.4  |
@@ -507,6 +509,33 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 `data` has no members: the envelope carries the event.
 
+### user.credential_disabled v1-rc.0
+
+**Password or authenticator app disabled.** Wrong attempts reached the failure ladder’s hard ceiling, 100 in a row for the account, and QAuth disabled the credential they were made at: the password, whose owner sets a new one with a password reset, or the authenticator app (TOTP), whose owner signs in with a recovery code or another second factor and binds a new one. No session or token ends. The person is told by email, with a link that starts a reset for a password; an account with no contact address has this record alone. The event names no actor: who made the attempts is not known. Recorded when the credential is disabled, never for a further attempt at a disabled one.
+
+- Identifier: `urn:qauth:event:user.credential_disabled:v1-rc.0`
+- Category: `user` · Severity: `critical` · Since: v0.3.2
+- Subject: `user`, when known
+- Schema: [user.credential_disabled.v1-rc.0.json](/schemas/events/user.credential_disabled.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member         | Type                                        | Required | Meaning                                                                                                        |
+| -------------- | ------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------- |
+| `type`         | one of `password`, `totp`, or a later value | yes      | `password`: the account’s password. `totp`: its authenticator app (TOTP). The set may grow in a minor release. |
+| `credentialId` | UUID                                        | yes      | The id of the account credential that was disabled.                                                            |
+
+### user.send_ceiling_reached v1-rc.0
+
+**Too many codes requested for the address.** Codes were requested for an account’s address more often than the per-address send ceiling allows: by the person, or by someone else who types their address. Further codes are held back for a while; no credential changed and nobody signed in. The person is told by email, with a link that starts a password reset past the ceiling, and the operator is alerted. Recorded at most once a day per address, and only for an address that belongs to an enabled account. The event names no actor and no address: who asked for the codes is not known.
+
+- Identifier: `urn:qauth:event:user.send_ceiling_reached:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.3.2
+- Subject: `user`, when known
+- Schema: [user.send_ceiling_reached.v1-rc.0.json](/schemas/events/user.send_ceiling_reached.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+`data` has no members: the envelope carries the event.
+
 ### user.disabled v1-rc.0
 
 **Account disabled.** An operator or an admin disabled an account: it can no longer sign in or obtain tokens, and every browser session and token issued to it before now stays refused, also after it is enabled again. The operator tool and the admin API (`users.disable`) also end, in the same transaction, the browser sessions, refresh tokens and unredeemed authorization codes the account holds, and record a `user.session_revoked` for each session they ended.
@@ -548,7 +577,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.upstream_linked v1-rc.0
 
-**Upstream account linked.** A person linked an upstream identity to their account: the provider proved the identity, and the person then signed in to the account, with its own factors or through another upstream provider whose identity the account already holds, under its MFA policy, in the same browser and the same interaction. The account can sign in through the provider from now on. The person is told by email at the address of the account’s password; an account with no password, such as one made through a provider, has this record alone.
+**Upstream account linked.** A person linked an upstream identity to their account: the provider proved the identity, and the person then signed in to the account, with its own factors or through another upstream provider whose identity the account already holds, under its MFA policy, in the same browser and the same interaction. The account can sign in through the provider from now on. The person is told by email at the account’s contact address; an account with none has this record alone.
 
 - Identifier: `urn:qauth:event:user.upstream_linked:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -593,7 +622,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.password_changed v1-rc.0
 
-**Password changed.** A person changed their account's password with the current one, after a fresh sign-in with the account's strongest factor, through the account API. The new password met the realm's password policy. Every other browser session and every refresh token of the account ended; the session the change was made in stays. The person is told by email.
+**Password changed.** A person changed their account's password, and the new one met the realm's password policy. They changed it through the account API, with the current one and after a fresh sign-in with the account's strongest factor: every other browser session and every refresh token of the account ended, and the session the change was made in stays. Or a sign-in asked for a new one before it completed, because the password is on the breach list or a required action asks for it: that ends no session and no refresh token. The person is told by email.
 
 - Identifier: `urn:qauth:event:user.password_changed:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0

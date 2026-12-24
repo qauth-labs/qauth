@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
+import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import {
   ACCOUNT_STATUS_PATH,
   CEREMONY_PAGE_PREFIX,
@@ -37,7 +38,8 @@ import { softPasskey } from '../testing/soft-passkey';
  *
  * - An invited user opens the link, sets a password and signs in with it: no
  *   password credential before, one after.
- * - With passkeys on, the user sets a passkey on the same page.
+ * - With passkeys on, the user sets a passkey on the same page, and the
+ *   invited address is told of it (#693).
  * - A second use fails; an unknown, a used, an expired and another realm's
  *   token get the same answer, and so do links of accounts that may not be
  *   set up: the page tells nobody whether an account exists.
@@ -476,6 +478,13 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
 
   it('sets a passkey on the same page when passkeys are on', async () => {
     const app = await boot();
+    const sent: { readonly to: string; readonly mail: EngineMail }[] = [];
+    const { emailService } = app;
+    const original = emailService.sendEngineMail.bind(emailService);
+    emailService.sendEngineMail = async (realmId, to, mail: EngineMail, context) => {
+      sent.push({ to, mail });
+      return original(realmId, to, mail, context);
+    };
     const address = 'ada@example.com';
     const { userId, token } = await invite(app, address);
 
@@ -505,6 +514,9 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     expect(await eventsOf(app, 'user.account_set_up', userId)).toEqual([
       { method: 'passkey', credentialId: expect.any(String), delivery: 'mail' },
     ]);
+    await expect
+      .poll(() => sent, { timeout: 5_000 })
+      .toEqual([{ to: address, mail: { template: 'passkey_added', by: 'link' } }]);
   }, 180_000);
 
   it('offers only a password while passkeys are off', async () => {

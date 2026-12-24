@@ -117,16 +117,18 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     plugins: ['sessions'],
     // Its mail sender (the codes and notices of the hosted pages) reads a
     // realm transport's secret through the realm secret store (#529, #711),
-    // which the signer opens for it as it does for `api`.
-    repositories: ['realmSecrets'],
+    // which the signer opens for it as it does for `api`. The mail carries
+    // the realm's logo (#693).
+    repositories: ['realmSecrets', 'realmBrandLogos'],
   },
   api: {
     summary:
       'token, introspection, revocation, userinfo, registration, discovery, JWKS, the OID4VP endpoints, the account and developer APIs and SSF',
     // Its mail sender (the engine's codes and notices) reads a
-    // realm transport's secret through the realm secret store (#529).
+    // realm transport's secret through the realm secret store (#529), and
+    // carries the realm's logo (#693).
     plugins: [],
-    repositories: ['realmSecrets'],
+    repositories: ['realmSecrets', 'realmBrandLogos'],
   },
   admin: {
     // The admin API's internal listener (#511): its token guard verifies with
@@ -169,7 +171,7 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // are listed, added and cleared in `userRequiredActions`, which also runs
     // the bulk jobs over a group's members.
     // A realm's brand logos (#695) are stored, read and deleted in
-    // `realmBrandLogos`. The scope catalog operations (#702) read and write
+    // `realmBrandLogos`, a client's logo (#1511) in `oauthClientLogos`. The scope catalog operations (#702) read and write
     // `realmScopes`.
     repositories: [
       'users',
@@ -194,6 +196,7 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'userRecoveryCodes',
       'realmUpstreamProviders',
       'oauthClientSecrets',
+      'oauthClientLogos',
       'oauthConsents',
       'userRequiredActions',
       'realmBrandLogos',

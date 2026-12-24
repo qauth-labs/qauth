@@ -152,6 +152,12 @@ change reaches the sign-ins that are under way.
 Turning a method off ends no session and no token: a person who signed in with
 it stays signed in until the session ends.
 
+An app may ask for more than the realm: an admin gives its client a
+[sign-in policy of its own](/operate/clients/#a-clients-own-sign-in-policy) (#1511),
+with fewer methods, a second factor, passkey first or a shorter step-up window.
+The hosted pages then follow the stricter of the two at every step, and a
+browser session that does not meet it leads to a sign-in, not to a code.
+
 ### The session
 
 The sign-in sets the session cookie `__Host-qauth_session` with a new session
@@ -552,9 +558,8 @@ account only through an identity the account already holds: one no account
 holds signs in to nothing and creates nothing, whatever address the provider
 gives, and a passkey the account holds is still asked for after it. Once that
 sign-in completes, the identity joins the account it proved, the security log
-records the link, and the owner gets an email notice at the address of the
-account's password (an account with no password, such as one made through a
-provider, has the security log alone); the authorization
+records the link, and the owner gets an email notice at the account's contact
+address (an account with none has the security log alone); the authorization
 request goes on as after any sign-in. An identity another account holds, or
 took meanwhile, or an account that already has an identity of that provider,
 is refused, and nothing reaches the client: the ceremony page shows the

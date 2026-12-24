@@ -38,6 +38,8 @@ const TOKEN = Buffer.alloc(32, 0xab).toString('base64url');
 const HANDLE = Buffer.alloc(32, 0x11).toString('base64url');
 const CEREMONY = Buffer.alloc(32, 0x22).toString('base64url');
 const TX = Object.freeze({ tx: true });
+const ADDRESS = 'admin@example.com';
+const mailer = { sendUncounted: vi.fn() };
 
 /** The creation options the fake provider starts a ceremony with. */
 function creationOptions(challenge: string) {
@@ -82,7 +84,10 @@ function fakeServer(errorPage: string | null = null) {
         lockedNow: true,
       })),
     },
-    users: { findById: vi.fn(async () => ({ id: USER_ID, enabled: true })) },
+    users: {
+      findById: vi.fn(async () => ({ id: USER_ID, enabled: true })),
+      ownContactAddress: vi.fn(async (): Promise<string | null> => ADDRESS),
+    },
     adminEnrolments: {
       findRedeemable: vi.fn(async () => ({
         id: ENROLMENT_ID,
@@ -147,6 +152,7 @@ function fakeReply() {
 }
 
 beforeEach(() => {
+  mailer.sendUncounted.mockReset();
   startAdminEnrolmentInteraction.mockReset();
   startAdminEnrolmentInteraction.mockResolvedValue({ id: 'interaction-id', expiresAt: 1 });
 });
@@ -306,6 +312,7 @@ describe('decideAdminEnrolment (#621)', () => {
       stateOf() as never,
       '{"id":"credential-id"}',
       answered,
+      mailer,
       provider as never
     );
     expect(decision).toEqual({ kind: 'finished' });
@@ -350,6 +357,13 @@ describe('decideAdminEnrolment (#621)', () => {
       USER_ID,
       TX
     );
+    // Whoever holds an address for the account is told (#693).
+    expect(repositories.users.ownContactAddress).toHaveBeenCalledWith(REALM_ID, USER_ID);
+    expect(mailer.sendUncounted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: REALM_ID }),
+      ADDRESS,
+      { template: 'passkey_added', by: 'link' }
+    );
   });
 
   it('shows the step again with invalid_credentials and a new ceremony for a refused registration', async () => {
@@ -363,6 +377,7 @@ describe('decideAdminEnrolment (#621)', () => {
       stateOf() as never,
       '{}',
       answered,
+      mailer,
       provider as never
     );
     expect(decision).toMatchObject({
@@ -397,6 +412,7 @@ describe('decideAdminEnrolment (#621)', () => {
       stateOf() as never,
       '{}',
       vi.fn(),
+      mailer,
       fakeProvider() as never
     );
     expect(decision).toMatchObject({ kind: 'step', step: { error: 'invalid_credentials' } });
@@ -413,10 +429,12 @@ describe('decideAdminEnrolment (#621)', () => {
       stateOf() as never,
       '{}',
       answered,
+      mailer,
       fakeProvider() as never
     );
     expect(decision).toEqual({ kind: 'finished' });
     expect(answered).toHaveBeenCalledWith('refused');
+    expect(mailer.sendUncounted).not.toHaveBeenCalled();
     // The throw rolled the transaction back: no event was written in it.
     expect(repositories.events.emit).not.toHaveBeenCalled();
     expect(repositories.adminGrants.recordSecurityChange).not.toHaveBeenCalled();
@@ -436,6 +454,7 @@ describe('decideAdminEnrolment (#621)', () => {
       stateOf() as never,
       '{}',
       answered,
+      mailer,
       fakeProvider() as never
     );
     expect(decision).toEqual({ kind: 'finished' });
@@ -462,6 +481,7 @@ describe('decideAdminEnrolment (#621)', () => {
       stateOf() as never,
       '{}',
       answered,
+      mailer,
       fakeProvider() as never
     );
     expect(decision).toEqual({ kind: 'finished' });
@@ -476,7 +496,15 @@ describe('decideAdminEnrolment (#621)', () => {
     const answered = vi.fn();
 
     expect(
-      await decideAdminEnrolment(fastify, request, stateOf(), '{}', answered, provider as never)
+      await decideAdminEnrolment(
+        fastify,
+        request,
+        stateOf(),
+        '{}',
+        answered,
+        mailer,
+        provider as never
+      )
     ).toEqual({ kind: 'finished' });
 
     expect(answered).toHaveBeenCalledExactlyOnceWith('refused');
@@ -499,6 +527,7 @@ describe('decideAdminEnrolment (#621)', () => {
         stateOf() as never,
         '{}',
         vi.fn(),
+        mailer,
         fakeProvider() as never
       )
     ).rejects.toBe(refusal);
@@ -509,7 +538,15 @@ describe('decideAdminEnrolment (#621)', () => {
     const provider = fakeProvider();
     provider.finishRegistration.mockRejectedValueOnce(new Error('redis down'));
     await expect(
-      decideAdminEnrolment(fastify, request, stateOf() as never, '{}', vi.fn(), provider as never)
+      decideAdminEnrolment(
+        fastify,
+        request,
+        stateOf() as never,
+        '{}',
+        vi.fn(),
+        mailer,
+        provider as never
+      )
     ).rejects.toThrow('redis down');
   });
 });

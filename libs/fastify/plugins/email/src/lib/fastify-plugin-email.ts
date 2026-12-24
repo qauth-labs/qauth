@@ -53,6 +53,12 @@ export const emailPlugin = fp<EmailPluginOptions>(
       createRealmMailService({
         source: options.source,
         ...(options.serviceConfig === undefined ? {} : { serviceConfig: options.serviceConfig }),
+        ...(options.onNotice === undefined ? {} : { onNotice: options.onNotice }),
+        onLogoError: (realmId, error) =>
+          fastify.log.warn(
+            { err: error, realmId },
+            'The logo of the realm could not be read: its mail goes without it'
+          ),
         smtp: {
           allowPlaintext: options.smtp?.allowPlaintext === true,
           allowedHosts: new Set((options.smtp?.allowedHosts ?? []).map(normalizeSmtpHost)),

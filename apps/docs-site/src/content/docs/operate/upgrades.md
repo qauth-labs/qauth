@@ -3647,6 +3647,34 @@ The account API reads and changes a person's own profile, and the account consol
 GRANT EXECUTE ON FUNCTION "user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint) TO <api_role>;
 ```
 
+### A client has a logo, roles and a sign-in policy of its own: migration 0126
+
+The admin API and the admin console now set a client's
+[own sign-in policy](/operate/clients/#a-clients-own-sign-in-policy), its
+[logo](/operate/clients/#a-clients-logo) and the roles its service account holds
+([#1511](https://github.com/qauth-labs/qauth/issues/1511)). A client that sets none of them works as
+before.
+
+Migration 0126 adds the tables `oauth_client_logos` and `oauth_client_roles` and the nullable column
+`oauth_clients.sign_in_policy`. It rewrites no row. A deployment whose migration runner grants the
+roles' database users ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+connect as the one user that owns the tables, needs nothing. One that applies the grants by hand
+applies, before the new version starts:
+
+```sql
+GRANT SELECT ON "oauth_client_logos" TO <web_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "oauth_client_logos" TO <admin_role>;
+GRANT SELECT ON "oauth_client_roles" TO <api_role>;
+GRANT SELECT, INSERT, DELETE ON "oauth_client_roles" TO <admin_role>;
+```
+
+Without the third, **every `client_credentials` token request answers `500`** and logs
+`permission denied`, whether the client holds a role or not. Without the others, a logo and the
+roles of a client's service account cannot be read or changed, and no realm file is exported.
+
+Set a client's own sign-in policy once every node runs the new release: during a rolling upgrade, a
+node of the previous one applies the realm's policy alone.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]
@@ -3680,6 +3708,50 @@ the last release, and any change to a migration a release has shipped. Until
 1.0, a destructive statement passes only when the exceptions file lists it with
 a reason; the 1.0 release candidate freezes that list. The
 [migration policy](/extend/migration-policy/) describes both.
+
+### Security notices, and mail in the realm's brand
+
+QAuth now emails a person about every change to how their account signs in, and
+about a sign-in from a new browser
+([#693](https://github.com/qauth-labs/qauth/issues/693),
+[Security notices](/operate/security-notices/)). There is no migration. After the upgrade:
+
+- **Every realm sends the new-device notice.** Where the release you come from
+  did not recognise devices yet
+  ([migration 0118](#the-security-log-and-device-recognition-migration-0118)),
+  every browser is new, so each person gets one at their next sign-in. To send
+  none, set the realm policy `notices.newDevice` to `false`.
+- **An account with no password that has a proved contact address is now told
+  too.** Until now these notices went to a password's address alone.
+- **More changes are told.** A person now also gets a mail when an admin
+  deletes their account or removes an admin's passkey or authenticator app,
+  when a passkey is set through a set-up or enrolment link, and when a sign-in
+  asked them for a new password. That last change records
+  `user.password_changed` too, which it did not before.
+- **Every mail takes the realm's brand**: its light logo and colours, and its
+  English `name` and `footer`. A realm that set them for its sign-in pages sees
+  them in its mail.
+- **To link notices to the security log**, set `accounts.consoleUrl` to the
+  account console's origin. Until then they carry no link to it.
+
+The `web` role now reads an account's contact address, and the `web` and `api`
+roles read the brand logos. A deployment whose migration runner grants the
+roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)) runs it again; one
+whose roles connect as the one user that owns the tables needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "users_own_contact_address"(uuid, uuid) TO <web_role>;
+GRANT SELECT ON "realm_brand_logos" TO <web_role>, <api_role>;
+```
+
+Without the first, the notices the hosted pages raise are not sent; each is
+logged as an error and counted as `failed` in `qauth_security_notices_total`.
+Without the second, mail goes out without the logo, with a warning.
+
+A proxy that lists the paths of the `web` role adds `/auth/security-log`
+(the reference proxy's `realms.conf` has it).
 
 ## History: the migration 0011 runbook (ADR-002)
 

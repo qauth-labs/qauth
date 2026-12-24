@@ -79,10 +79,23 @@ describe('the grants map (#498)', () => {
     });
   });
 
-  it("gives each realm's brand logos to admin alone (#695)", () => {
+  it("lets admin alone write each realm's brand logos, and the roles that mail read them (#695, #693)", () => {
     expect(TABLE_GRANTS['realm_brand_logos']).toEqual({
+      web: ['SELECT'],
+      api: ['SELECT'],
       admin: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
     });
+  });
+
+  it('lets the roles that tell an account of a change read its contact address, and web change none (#690, #693)', () => {
+    expect(FUNCTION_GRANTS['"users_own_contact_address"(uuid, uuid)']).toEqual(['web', 'api']);
+    for (const signature of [
+      '"users_change_own_contact_address"(uuid, uuid, varchar, varchar)',
+      '"users_change_own_password_identifier"(uuid, uuid, varchar, varchar)',
+    ] as const) {
+      expect(FUNCTION_GRANTS[signature], signature).toEqual(['api']);
+    }
+    expect(TABLE_GRANTS['user_invitations']?.web).toBeUndefined();
   });
 
   it("lets the account page and the account API remove an account's credentials (#670, #844, #1108)", () => {

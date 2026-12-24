@@ -15,6 +15,7 @@ import {
 import type { EngineMailer } from './engine-mail';
 import { ACCOUNT_PAGES_ENGINE_CLIENT_ID } from './interaction-record';
 import { requestRealm } from './request-realm';
+import { tellAccount } from './security-notice';
 import { secondFactorRequiredOf } from './sign-in-policy';
 import { emitUserEvent } from './user-events';
 
@@ -73,9 +74,8 @@ export type CredentialRemovalResult =
  * `credential-removal` (the owner's refusals on), under the user's row lock.
  * The caller has checked a fresh sign-in (and, on the page, the CSRF token).
  * The delete and its `user.credential_removed` event commit together; then
- * the owner is told at the address of the account's password (ADR-020 §3
- * "Emails": a notice no realm switches off). An account with no password has
- * no address to tell.
+ * the owner is told at the account's contact address (ADR-020 §3 "Emails": a
+ * notice no realm switches off).
  *
  * A credential removed while it is new (#1064; ADR-017 Decision 8, amended
  * 2026-11-12) takes with it what it opened (`removeAccountCredential`), and
@@ -98,15 +98,13 @@ export async function removeCredential(
     userId,
     clientId: ACCOUNT_PAGES_ENGINE_CLIENT_ID,
   });
-  let address: string | undefined;
-  const outcome = await fastify.db.transaction(async (tx) => {
-    const store = ownerCredentialStore(fastify, owner, tx);
-    const removal = await removeAccountCredential(
+  const outcome = await fastify.db.transaction((tx) =>
+    removeAccountCredential(
       fastify,
       request,
       tx,
       owner,
-      store,
+      ownerCredentialStore(fastify, owner, tx),
       target,
       {
         lastWayIn: true,
@@ -114,10 +112,8 @@ export async function removeCredential(
         event: { clientId: owner.clientId ?? null, actor: 'user' },
       },
       now
-    );
-    address = store.passwordAddress();
-    return removal;
-  });
+    )
+  );
   if (outcome.kind !== 'removed') return outcome;
   if (outcome.whileNew) {
     // Each live session's clients are queued a back-channel logout by its
@@ -126,12 +122,9 @@ export async function removeCredential(
       endBrowserSession(fastify, realmId, sessionId, 'reset', { type: 'user', id: userId }, userId)
     );
   }
-  if (address !== undefined) {
-    // Queued, never awaited: a notice that cannot go out is logged by the mailer.
-    mailer.sendUncounted(requestRealm(request), address, {
-      template: target.type === 'passkey' ? 'passkey_removed' : 'totp_removed',
-    });
-  }
+  await tellAccount(fastify, mailer, requestRealm(request), userId, {
+    template: target.type === 'passkey' ? 'passkey_removed' : 'totp_removed',
+  });
   return { kind: 'removed' };
 }
 

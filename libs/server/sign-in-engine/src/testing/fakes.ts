@@ -19,6 +19,7 @@ import type {
   BoundFactor,
   BreachCheckVerdict,
   BreachedPasswordCheck,
+  ClientSignInPolicy,
   EmailCodeDigest,
   IdentifierDigest,
   MfaMode,
@@ -187,6 +188,7 @@ export class FakePasswordUpdates implements PasswordUpdates {
   readonly checks: string[] = [];
   readonly replaced: {
     readonly realmId: string;
+    readonly clientId: string;
     readonly userId: string;
     readonly identifier: string;
     readonly password: string;
@@ -219,6 +221,7 @@ export class FakePasswordUpdates implements PasswordUpdates {
 
   async replace(input: {
     readonly realmId: string;
+    readonly clientId: string;
     readonly userId: string;
     readonly identifier: string;
     readonly password: string;
@@ -337,12 +340,21 @@ export class FakeProfiles implements AccountProfiles {
   }
 }
 
-/** The default sign-in policy with `realm`'s members in place of its own, and the client's MFA mode. */
+/**
+ * The default sign-in policy with `realm`'s members in place of its own, and
+ * what the client sets: its MFA mode alone, or any of its members (#1511).
+ */
 export function signInPolicy(
   realm: Partial<RealmSignInPolicy> = {},
-  clientMfa: MfaMode = 'off'
+  client: MfaMode | Partial<ClientSignInPolicy> = {}
 ): SignInPolicy {
-  return { realm: { ...DEFAULT_SIGN_IN_POLICY.realm, ...realm }, client: { mfa: clientMfa } };
+  return {
+    realm: { ...DEFAULT_SIGN_IN_POLICY.realm, ...realm },
+    client: {
+      ...DEFAULT_SIGN_IN_POLICY.client,
+      ...(typeof client === 'string' ? { mfa: client } : client),
+    },
+  };
 }
 
 /** A policy reader that returns `policy`, counting its reads. */

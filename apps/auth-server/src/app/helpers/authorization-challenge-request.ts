@@ -213,7 +213,11 @@ export type CheckedChallengeRequest =
     };
 
 /** The client the checks read: the stored row, whose redirect URIs authentication does not name. */
-export type ChallengeClient = OAuthClientLike & { readonly redirectUris?: readonly string[] };
+export type ChallengeClient = OAuthClientLike & {
+  readonly redirectUris?: readonly string[];
+  /** The client's own sign-in policy (#1511), as `ResolvedClient`'s in `client-resolution.ts`. */
+  readonly signInPolicy: unknown;
+};
 
 const refuse = (error: string, reason: ChallengeRequestRefusalReason): ChallengeRequestRefusal => ({
   kind: 'refuse',

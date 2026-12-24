@@ -282,7 +282,7 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
     register: vi.fn(),
   } as unknown as FastifyInstance['providerRegistry']);
   instance.decorate('repositories', {
-    users: { updateLastLogin, findById },
+    users: { updateLastLogin, findById, ownContactAddress: async () => null },
     oauthClients: { findByClientId: vi.fn(async () => undefined) },
     userCredentials: {
       findByRealmProviderSub: findCredential,
@@ -304,6 +304,9 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
     userRequiredActions: {},
   } as unknown as FastifyInstance['repositories']);
   instance.decorate('passwordHasher', {} as FastifyInstance['passwordHasher']);
+  instance.decorate('metrics', {
+    securityNotices: { inc: vi.fn() },
+  } as unknown as FastifyInstance['metrics']);
   instance.decorate('breachedPasswords', {
     check: async () => ({ kind: 'off' }),
     engine: { check: async () => ({ kind: 'off' }) },
@@ -860,7 +863,8 @@ describe('wallet sign-in: a wallet on another device', () => {
         sid,
         authTime: expect.any(Number),
         clientId: 'notes-app',
-      }
+      },
+      expect.objectContaining({ sendUncounted: expect.any(Function) })
     );
     // Terminal: the flow, its signal and the interaction are gone.
     expect(store.has(`wallet-login:${handle}`)).toBe(false);

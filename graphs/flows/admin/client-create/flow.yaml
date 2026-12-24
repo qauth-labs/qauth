@@ -329,7 +329,7 @@ states:
   clientOpened:
     type: final
     title: Say the client was created, on its page
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:994
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1035
     response:
       body:
         {

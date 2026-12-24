@@ -98,7 +98,7 @@ import { profileStepPersonal, signInStands } from './profile-step';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
 import { readCookie, readSessionCookie, SESSION_COOKIE_NAME } from './session-cookie';
-import { firstFactorAllowed } from './sign-in-policy';
+import { firstFactorAllowed, signInClientOf } from './sign-in-policy';
 import { totpSetupDisplay } from './totp-sign-in';
 import { emitUserEvent } from './user-events';
 import { walletLoginOfferedIn } from './wallet-login-request';
@@ -928,8 +928,8 @@ export interface StartInteractionInput {
  * `draft` with what stands beside its step for the realm and the request,
  * beyond what the engine offers: a sign-in with a wallet, while the realm can
  * take a wallet's credential (#620), and the user switch's signals (#619);
- * and without the identifier step where the realm allows no factor an address
- * leads to (#1504). Applied wherever an interaction's step is written, so
+ * and without the identifier step where the realm, or the client the sign-in
+ * is to (#1511), allows no factor an address leads to (#1504). Applied wherever an interaction's step is written, so
  * every way a sign-in's first step reaches the record offers the same.
  */
 async function withOfferedAlternatives(
@@ -939,12 +939,16 @@ async function withOfferedAlternatives(
   const offered =
     env.WALLET_FEDERATION_ENABLED === true &&
     mayOfferWallet(draft) &&
-    (await walletLoginOfferedIn(request.server, requestRealm(request)))
+    (await walletLoginOfferedIn(request.server, requestRealm(request), signInClientOf(draft)))
       ? { ...draft, step: withWallet(draft.step) }
       : draft;
   const other = withoutIdentifierStep(offered.step);
   const first =
-    other !== null && !(await firstFactorAllowed(request.server, draft.realmId))
+    other !== null &&
+    !(await firstFactorAllowed(request.server, {
+      realmId: draft.realmId,
+      clientId: signInClientOf(draft),
+    }))
       ? // The address the identifier step would fill in is no other step's.
         { ...offered, step: other, personal: {} }
       : offered;

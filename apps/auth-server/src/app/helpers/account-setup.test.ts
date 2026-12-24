@@ -38,6 +38,7 @@ const CEREMONY = Buffer.alloc(32, 0x22).toString('base64url');
 const ADDRESS = 'new.person@example.com';
 const TX = Object.freeze({ tx: true });
 const GOOD_PASSWORD = 'correct horse battery staple';
+const mailer = { sendUncounted: vi.fn() };
 
 function fakeProvider() {
   let n = 0;
@@ -111,6 +112,7 @@ function fakeServer(link: LinkShape = {}, passkeySignIn = true) {
         async () =>
           ({ id: USER_ID, enabled: true, isServiceAccount: false }) as Record<string, unknown>
       ),
+      ownContactAddress: vi.fn(async (): Promise<string | null> => ADDRESS),
       findRedeemableSetupLink: vi.fn(async () => redeemable as typeof redeemable | undefined),
       redeemSetupLink: vi.fn(
         async () =>
@@ -504,6 +506,10 @@ describe('opening a set-up link (startAccountSetup)', () => {
 });
 
 describe('answering the set-up step (decideAccountSetup)', () => {
+  beforeEach(() => {
+    mailer.sendUncounted.mockReset();
+  });
+
   const decide = async (
     server: ReturnType<typeof fakeServer>,
     answer: Record<string, string>,
@@ -517,7 +523,7 @@ describe('answering the set-up step (decideAccountSetup)', () => {
       stateOf(held),
       answer,
       (result) => results.push(result),
-      { passwords: fakePasswords(), provider: provider as never }
+      { passwords: fakePasswords(), provider: provider as never, mailer }
     );
     return { decision, results, provider };
   };
@@ -690,6 +696,13 @@ describe('answering the set-up step (decideAccountSetup)', () => {
       'urn:qauth:event:user.credential_added:v1-rc.0',
       'urn:qauth:event:user.account_set_up:v1-rc.0',
     ]);
+    // The account is told, as of any passkey added (#693).
+    expect(server.repositories.users.ownContactAddress).toHaveBeenCalledWith(REALM_ID, USER_ID);
+    expect(mailer.sendUncounted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: REALM_ID }),
+      ADDRESS,
+      { template: 'passkey_added', by: 'link' }
+    );
   });
 
   it('shows the step again with a new ceremony for a refused passkey', async () => {

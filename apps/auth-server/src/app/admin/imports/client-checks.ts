@@ -91,12 +91,63 @@ export function changedClientProblems(
   );
 }
 
+/** The members of a realm file's `sign_in_policy` that the admin representation names otherwise. */
+const MEMBER_OF_SIGN_IN_POLICY: ReadonlyMap<string, string> = new Map([
+  ['passkeyFirst', 'passkey_first'],
+  ['stepUp', 'step_up'],
+  ['freshSignInSeconds', 'fresh_sign_in_seconds'],
+]);
+
 /** A pointer into the admin representation as one into the file's client entry at `index`. */
-function filePointerOf(pointer: string, index: number): string {
+export function filePointerOf(pointer: string, index: number): string {
   const entry = `/file/clients/${index}`;
   const [, member, ...rest] = pointer.split('/');
   const name = member === undefined ? undefined : MEMBER_OF_ADMIN.get(member);
-  return name === undefined ? entry : [entry, name, ...rest].join('/');
+  if (name === undefined) return entry;
+  const members =
+    name === 'sign_in_policy'
+      ? rest.map((segment) => MEMBER_OF_SIGN_IN_POLICY.get(segment) ?? segment)
+      : rest;
+  return [entry, name, ...members].join('/');
+}
+
+/**
+ * The context of the client checks once `plan` is applied: the realm's own,
+ * with the sign-in policy the plan leaves it with (#1511). The policies are
+ * applied first, so a client's sign-in policy is held to the file's.
+ */
+export async function importCheckContext(
+  request: FastifyRequest,
+  realm: RealmRow,
+  plan: ImportPlan
+): Promise<ClientCheckContext> {
+  const context = await clientCheckContext(request, realm);
+  return { ...context, realmSignIn: signInAfter(context.realmSignIn, plan) };
+}
+
+/** The realm's sign-in policy once the changes `plan` makes of it are applied. */
+export function signInAfter(
+  before: ClientCheckContext['realmSignIn'],
+  plan: Pick<ImportPlan, 'changes'>
+): ClientCheckContext['realmSignIn'] {
+  const changed = new Map(
+    plan.changes
+      .filter((change) => change.section === 'policies')
+      .map((change) => [change.path, change.after] as const)
+  );
+  const after = <T>(path: string, value: T): T =>
+    changed.has(path) ? (changed.get(path) as T) : value;
+  return {
+    methods: after('signIn.methods', before.methods),
+    mfa: after('signIn.mfa', before.mfa),
+    passkeyFirst: after('signIn.passkeyFirst', before.passkeyFirst),
+    stepUp: {
+      freshSignInSeconds: after(
+        'signIn.stepUp.freshSignInSeconds',
+        before.stepUp.freshSignInSeconds
+      ),
+    },
+  };
 }
 
 /**
@@ -124,7 +175,7 @@ export async function importedClientProblems(
   }
   if (created.size === 0 && changed.size === 0) return [];
 
-  const context = await clientCheckContext(request, realm);
+  const context = await importCheckContext(request, realm, plan);
   const clients = request.server.repositories.oauthClients;
   const problems: UnprocessableField[] = [];
   for (const [index, entry] of entries.entries()) {
@@ -159,7 +210,7 @@ export async function importedClientProblems(
  */
 export const UNWRITABLE_CLIENT_MEMBERS: readonly ImportClientFieldName[] = Object.freeze(
   (Object.entries(IMPORT_CLIENT_FIELDS) as [ImportClientFieldName, ImportClientField][])
-    .filter(([, field]) => field.admin === undefined)
+    .filter(([, field]) => field.admin === undefined && field.operation === undefined)
     .map(([name]) => name)
 );
 

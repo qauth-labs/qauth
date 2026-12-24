@@ -14,6 +14,7 @@ import { rfc3339 } from '../../api-conventions/time';
 import { adminEnrolmentUrl, createAdminAccount } from '../../helpers/admin-administration';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { recordAdminSecurityChange } from '../../helpers/admin-security-change';
+import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { passkeyAuthenticatorOf } from '../../helpers/new-factors';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -25,7 +26,9 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
+import { contactAddressOf, readAccount } from '../users/accounts';
 import { deleteAccountOfRealm, DELETION_SESSION_REASON } from '../users/deletion';
+import { mailAfterCommit } from '../users/notice-mail';
 import {
   ADMINISTRATION_OPERATION_IDS,
   administrationStateVersion,
@@ -327,6 +330,7 @@ function deletedAdminAudit(
 
 /** `admins.delete`'s route. */
 function deleteRoute(fastify: FastifyInstance, remove: AdminOperation): void {
+  const tasks = createBackgroundTasks(fastify);
   fastify.withTypeProvider<ZodTypeProvider>().delete(
     ADMIN_PATH,
     {
@@ -336,7 +340,7 @@ function deleteRoute(fastify: FastifyInstance, remove: AdminOperation): void {
         ...common,
         summary: 'Delete an admin account',
         description:
-          "Deletes an admin account of the realm whose every grant is revoked, with its credentials; every session it holds ends first, each client a session signed in to with a back-channel logout URI is sent a logout token. Remove its grants first with adminGrants.delete, under the two-admin rule: an account that still holds one is refused (409), as are a service account's account and an account that never held a grant, which the account and service account operations manage. A security operation: it needs admins.security and an approval. Idempotent by id: an id the realm does not hold answers 204 and changes nothing.",
+          "Deletes an admin account of the realm whose every grant is revoked, with its credentials; every session it holds ends first, each client a session signed in to with a back-channel logout URI is sent a logout token. The person is told by email at the account's contact address, if it had one. Remove its grants first with adminGrants.delete, under the two-admin rule: an account that still holds one is refused (409), as are a service account's account and an account that never held a grant, which the account and service account operations manage. A security operation: it needs admins.security and an approval. Idempotent by id: an id the realm does not hold answers 204 and changes nothing.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
         params: adminParams,
         headers: stateIfMatchHeaders,
@@ -378,6 +382,14 @@ function deleteRoute(fastify: FastifyInstance, remove: AdminOperation): void {
           },
           annotations: {},
         } as AdminChange);
+        mailAfterCommit(
+          request,
+          tasks,
+          caller.targetRealm,
+          outcome.contactAddress,
+          () => ({ template: 'account_deleted', by: 'admin' }),
+          'the notice of a deleted admin account was not sent'
+        );
       }
       reply.code(204);
       return undefined;
@@ -393,6 +405,7 @@ const PASSKEY_AUTHENTICATOR_DATA = webauthnCredentialDataSchema.pick({
 
 /** `admins.credentials.update`'s route. */
 function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): void {
+  const tasks = createBackgroundTasks(fastify);
   fastify.withTypeProvider<ZodTypeProvider>().post(
     CREDENTIALS_PATH,
     {
@@ -402,7 +415,7 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
         ...common,
         summary: "Change an admin account's credentials",
         description:
-          "Removes the passkeys and authenticator apps named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. A removal ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, and records a user.credential_removed for each credential. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Any other credential, a password among them, is refused (422): its identifier and contact address are not changed here. A disabled account is refused a new link (409).",
+          "Removes the passkeys and authenticator apps named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. A removal ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, and records a user.credential_removed for each credential, which its person is told of by email. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Any other credential, a password among them, is refused (422): its identifier and contact address are not changed here. A disabled account is refused a new link (409).",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 422, 428],
         params: adminParams,
         headers: stateIfMatchHeaders,
@@ -427,6 +440,10 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
       }
       // Whoever replaces an admin's passkey can sign in as that admin.
       await refuseCredentialsBeyondGranter(request.server, caller, realm, state.accountId, tx);
+      // Where the person is told, read before a credential that names it goes.
+      const contactAddress = contactAddressOf(
+        (await readAccount(request.server, realm.id, state.accountId, tx)).state
+      );
       const removed = new Map<string, { providerType: string; passkey: unknown }>();
       for (const id of request.body.remove ?? []) {
         // Through `admin_credentials_remove` (migration 0096): only a
@@ -466,6 +483,17 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
                   ...(data.success ? { authenticator: passkeyAuthenticatorOf(data.data) } : {}),
                 },
             events
+          );
+          mailAfterCommit(
+            request,
+            tasks,
+            realm,
+            contactAddress,
+            () => ({
+              template: providerType === TOTP_PROVIDER_TYPE ? 'totp_removed' : 'passkey_removed',
+              by: 'admin',
+            }),
+            "the notice of an admin's removed credential was not sent"
           );
         }
         // A credential an admin removes is one nobody trusts any longer:

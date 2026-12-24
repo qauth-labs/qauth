@@ -1,4 +1,8 @@
-import { ACCOUNTS_POLICY_GROUP } from './accounts';
+import {
+  ACCOUNT_CONSOLE_URL_MAX_LENGTH,
+  ACCOUNTS_POLICY_GROUP,
+  isAccountConsoleUrl,
+} from './accounts';
 import { ADMIN_POLICY_GROUP, WORKLOAD_SUBJECT_PATTERN, type WorkloadIssuer } from './admin';
 import { BOT_CHALLENGE_POLICY_GROUP } from './bot-challenge';
 import {
@@ -34,6 +38,7 @@ import {
   normalizeSmtpHost,
   smtpHostRefusal,
 } from './mail';
+import { NOTICES_POLICY_GROUP } from './notices';
 import { PASSKEYS_POLICY_GROUP } from './passkeys';
 import { PASSWORD_POLICY_GROUP } from './password';
 import { POSTURE_POLICY_GROUP } from './posture';
@@ -57,6 +62,7 @@ import { USER_PROFILE_FIELD_SCHEMA, USER_PROFILE_POLICY_GROUP } from './user-pro
 
 export type { MailTransportRuleOptions, SignInMethod, SignInMfaMode, WorkloadIssuer };
 export {
+  ACCOUNT_CONSOLE_URL_MAX_LENGTH,
   ACCOUNTS_POLICY_GROUP,
   ADMIN_POLICY_GROUP,
   BOT_CHALLENGE_POLICY_GROUP,
@@ -70,11 +76,13 @@ export {
   CEREMONY_APP_PAGE_PATTERN,
   CEREMONY_APP_POLICY_GROUP,
   createMailTransportRule,
+  isAccountConsoleUrl,
   LOCALIZATION_POLICY_GROUP,
   MAIL_POLICY_GROUP,
   mailTransportGaps,
   mailTransportIssues,
   normalizeSmtpHost,
+  NOTICES_POLICY_GROUP,
   operatorRealmPasskeyIssues,
   OVERRIDE_KEY_MAX_LENGTH,
   OVERRIDE_KEY_PATTERN,
@@ -122,6 +130,7 @@ export const BUILT_IN_POLICY_GROUPS = Object.freeze({
   registration: REGISTRATION_POLICY_GROUP,
   resourceServers: RESOURCE_SERVERS_POLICY_GROUP,
   mail: MAIL_POLICY_GROUP,
+  notices: NOTICES_POLICY_GROUP,
   posture: POSTURE_POLICY_GROUP,
   retention: RETENTION_POLICY_GROUP,
   brand: BRAND_POLICY_GROUP,

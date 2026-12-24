@@ -31,11 +31,19 @@ import type {
   AdminClientDeleteRequestInput,
   AdminClientDisableRequestInput,
   AdminClientEnableRequestInput,
+  AdminClientLogo,
+  AdminClientLogoDeleteRequestInput,
+  AdminClientLogoImage,
+  AdminClientLogoUploadInput,
   AdminClientPage,
   AdminClientPatchInput,
   AdminClientRefreshFamilyDeleteRequestInput,
   AdminClientSecretCreateRequestInput,
   AdminClientSecretDeleteRequestInput,
+  AdminClientServiceAccountRoleAssignRequestInput,
+  AdminClientServiceAccountRoleRemoveRequestInput,
+  AdminClientServiceAccountRoleResult,
+  AdminClientServiceAccountRoles,
   AdminClientSessionDeleteRequestInput,
   AdminClientSessionsRevokeAllRequestInput,
   AdminCredentialsUpdated,
@@ -1361,6 +1369,31 @@ export interface AdminOperations {
     };
     security: true;
   };
+  /** Read a client's logo */
+  'clients.logo.get': {
+    request: { path: { realmId: string; clientId: string } };
+    data: AdminClientLogoImage;
+    security: false;
+  };
+  /** Upload a client's logo */
+  'clients.logo.put': {
+    request: {
+      path: { realmId: string; clientId: string };
+      headers: { 'if-match': string };
+      body: AdminClientLogoUploadInput;
+    };
+    data: AdminClientLogo;
+    security: false;
+  };
+  /** Delete a client's logo */
+  'clients.logo.delete': {
+    request: {
+      path: { realmId: string; clientId: string };
+      body?: AdminClientLogoDeleteRequestInput;
+    };
+    data: undefined;
+    security: false;
+  };
   /** Validate a client metadata document */
   'cimd.validate': {
     request: {
@@ -1870,6 +1903,32 @@ export interface AdminOperations {
       body?: AdminGroupMemberRemoveRequestInput;
     };
     data: AdminGroupMemberResult;
+    security: true;
+  };
+  /** Read the roles of a client’s service account */
+  'clients.serviceAccountRoles.list': {
+    request: { path: { realmId: string; clientId: string } };
+    data: AdminClientServiceAccountRoles;
+    security: false;
+  };
+  /** Assign a role to a client’s service account */
+  'clients.serviceAccountRoles.assign': {
+    request: {
+      path: { realmId: string; clientId: string; roleId: string };
+      headers: { 'if-match': string };
+      body?: AdminClientServiceAccountRoleAssignRequestInput;
+    };
+    data: AdminClientServiceAccountRoleResult;
+    security: true;
+  };
+  /** Remove a role from a client’s service account */
+  'clients.serviceAccountRoles.remove': {
+    request: {
+      path: { realmId: string; clientId: string; roleId: string };
+      headers: { 'if-match': string };
+      body?: AdminClientServiceAccountRoleRemoveRequestInput;
+    };
+    data: AdminClientServiceAccountRoleResult;
     security: true;
   };
   /** Plan the import of a realm file */
@@ -3507,6 +3566,60 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'clients.logo.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.logo.put': {
+    method: 'PUT',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.logo.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
   'cimd.validate': {
     method: 'POST',
     path: '/admin/v1-rc.0/realms/{realmId}/cimd/validate',
@@ -4424,6 +4537,64 @@ export const OPERATIONS = {
       groupId:
         '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
       userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.serviceAccountRoles.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.serviceAccountRoles.assign': {
+    method: 'PUT',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}',
+    pathParameters: ['realmId', 'clientId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.serviceAccountRoles.remove': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}',
+    pathParameters: ['realmId', 'clientId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
         '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
     },
     query: [],
@@ -5669,6 +5840,50 @@ export function operationFunctions(call: OperationCaller) {
           request: AdminOperations['clients.sessions.revokeAll']['request'],
           init?: SecurityCallInit
         ) => call('clients.sessions.revokeAll', request, init),
+      },
+      logo: {
+        /**
+         * Read a client's logo: `clients.logo.get`.
+         */
+        get: (request: AdminOperations['clients.logo.get']['request'], init?: CallInit) =>
+          call('clients.logo.get', request, init),
+        /**
+         * Upload a client's logo: `clients.logo.put`.
+         */
+        put: (request: AdminOperations['clients.logo.put']['request'], init?: CallInit) =>
+          call('clients.logo.put', request, init),
+        /**
+         * Delete a client's logo: `clients.logo.delete`.
+         */
+        delete: (request: AdminOperations['clients.logo.delete']['request'], init?: CallInit) =>
+          call('clients.logo.delete', request, init),
+      },
+      serviceAccountRoles: {
+        /**
+         * Read the roles of a client’s service account: `clients.serviceAccountRoles.list`.
+         */
+        list: (
+          request: AdminOperations['clients.serviceAccountRoles.list']['request'],
+          init?: CallInit
+        ) => call('clients.serviceAccountRoles.list', request, init),
+        /**
+         * Assign a role to a client’s service account: `clients.serviceAccountRoles.assign`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        assign: (
+          request: AdminOperations['clients.serviceAccountRoles.assign']['request'],
+          init?: SecurityCallInit
+        ) => call('clients.serviceAccountRoles.assign', request, init),
+        /**
+         * Remove a role from a client’s service account: `clients.serviceAccountRoles.remove`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        remove: (
+          request: AdminOperations['clients.serviceAccountRoles.remove']['request'],
+          init?: SecurityCallInit
+        ) => call('clients.serviceAccountRoles.remove', request, init),
       },
     },
     cimd: {

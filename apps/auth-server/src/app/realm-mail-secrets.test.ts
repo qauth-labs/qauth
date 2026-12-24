@@ -150,6 +150,10 @@ async function buildServer() {
         instance.decorate('db', {
           transaction: (work: (tx: unknown) => Promise<unknown>) => work({}),
         } as unknown as FastifyInstance['db']);
+        // The realm stored no brand logo (#695).
+        instance.decorate('repositories', {
+          realmBrandLogos: { find: async () => undefined },
+        } as unknown as FastifyInstance['repositories']);
       },
       { name: DATABASE_PLUGIN_NAME }
     )

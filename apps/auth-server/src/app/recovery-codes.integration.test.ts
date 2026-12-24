@@ -663,4 +663,40 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     ]);
     expect(await eventsOf(FAILED_EVENT, userId)).toEqual([{}]);
   });
+
+  it('sends no notice of 100 wrong codes in a realm that switched it off, and records it all the same (#693)', async () => {
+    const { userId } = await passkeyAccount();
+    const current = await server().policyStore.get(realmId);
+    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    await server().policyStore.update(
+      realmId,
+      { notices: { recoveryCodesFailed: false } },
+      { expectedVersion: current.version }
+    );
+    server().realmHostCache.clear();
+    const counted = async (result: string) =>
+      Number(
+        new RegExp(
+          `^qauth_security_notices_total\\{notice="recovery_codes_failed",result="${result}",app="auth-server"\\} (\\d+)$`,
+          'm'
+        ).exec(await server().metrics.registry.metrics())?.[1] ?? 0
+      );
+    const [sent, switchedOff] = [await counted('sent'), await counted('switched_off')];
+    await server().redis.hset(counterKey(userId), {
+      n: '99',
+      until: String(Date.now() - 1_000),
+      run: 'seeded-run',
+    });
+
+    const signIn = await atRecoveryCodeStep(IP_A);
+    await throughChallenge(signIn);
+    const hundredth = await answer(signIn, RECOVERY_CODE, { recovery_code: WRONG });
+    expect(hundredth.statusCode, hundredth.body).toBe(303);
+    expect(await failures(userId)).toBe('100');
+
+    // The realm's mail service got the notice and dropped it.
+    await expect.poll(() => counted('switched_off'), { timeout: 5_000 }).toBe(switchedOff + 1);
+    expect(await counted('sent')).toBe(sent);
+    expect(await eventsOf(FAILED_EVENT, userId)).toEqual([{}]);
+  });
 });

@@ -1,7 +1,33 @@
+import { isLoopbackHost } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { groupDocsLink } from '../docs';
 import { policyField } from '../field';
+
+/** The longest address of a realm's account console. */
+export const ACCOUNT_CONSOLE_URL_MAX_LENGTH = 512;
+
+/** The form of an origin: a scheme and an authority, and nothing after it. */
+const ORIGIN_PATTERN = /^https?:\/\/[a-z0-9.:[\]-]+$/;
+
+/**
+ * Whether `value` is an origin an account console may be served at, as
+ * `ACCOUNT_CONSOLE_URL` is for the console itself: `https`, or `http` on a
+ * loopback address for a console run locally, with no user, password, path,
+ * query or fragment. Written as the URL parser writes an origin, so the
+ * address of a page is the value followed by the page's path.
+ */
+export function isAccountConsoleUrl(value: string): boolean {
+  if (value.length > ACCOUNT_CONSOLE_URL_MAX_LENGTH || !ORIGIN_PATTERN.test(value)) return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.origin !== value) return false;
+  return url.protocol === 'https:' || isLoopbackHost(url.hostname);
+}
 
 /**
  * The verified-account requirement (`accounts`, #514; read from the realm row
@@ -51,6 +77,19 @@ import { policyField } from '../field';
  * Decision 7. A deletion adds no way to sign in to an account, changes
  * nothing a token asserts and touches no admin's account, which the
  * operation refuses whatever this says. No environment key seeds it.
+ *
+ * `consoleUrl` (#693) is where the realm's account console is served, an
+ * origin of its own (ADR-020 §1: the console runs on any host). The auth
+ * server knows it nowhere else. A security notice links to the account's
+ * security log at the realm's issuer (ADR-019 Decision 6: a link QAuth mails
+ * points at the auth server), and that address sends the browser on to the
+ * console's page. `null`, the default, is a realm with no console it names:
+ * its notices carry no such link. Neither value is stricter, but it decides
+ * where a link in a security mail ends, so every change of it is a security
+ * operation of the `credential-path` effect, as the mail's sender is. It
+ * describes the environment the realm runs in, so a sandbox promotion leaves
+ * it out unless it is selected. No environment key seeds it: one key would
+ * name one console for every realm.
  */
 export const ACCOUNTS_POLICY_GROUP = {
   requireVerifiedAccount: policyField(z.boolean(), {
@@ -127,4 +166,30 @@ export const ACCOUNTS_POLICY_GROUP = {
       link: groupDocsLink('accounts'),
     },
   }),
+  consoleUrl: policyField(
+    z
+      .string()
+      .max(ACCOUNT_CONSOLE_URL_MAX_LENGTH)
+      .regex(ORIGIN_PATTERN, {
+        message: 'is an origin, such as https://account.example.com, with no path',
+      })
+      .refine(isAccountConsoleUrl, {
+        message: 'is an https origin, or an http origin on a loopback address',
+      })
+      .nullable(),
+    {
+      seedEnv: null,
+      default: null,
+      direction: 'opaque',
+      securityWhen: 'any-change',
+      effects: ['credential-path'],
+      secret: false,
+      environmentBound: true,
+      doc: {
+        summary:
+          'The origin the realm’s account console is served at, such as `https://account.example.com`: the security notices QAuth mails then link to the person’s security log; none leaves that link out.',
+        link: groupDocsLink('accounts'),
+      },
+    }
+  ),
 } as const;

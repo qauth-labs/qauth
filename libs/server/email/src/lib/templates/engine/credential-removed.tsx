@@ -6,8 +6,8 @@ import { EngineMailLayout, Paragraph } from './layout';
 /**
  * The removal notices (#844; ADR-020 §3 "Emails"): a passkey was removed from
  * the account, or its authenticator app was, by its owner or an admin. They
- * carry no link and no secret, and a realm cannot switch them off: they are
- * about a credential. A removal needs a sign-in from the last five minutes
+ * carry no secret and no link of their own, and a realm cannot switch them
+ * off: they are about a credential. A removal needs a sign-in from the last five minutes
  * with the account's strongest factor, or with a recovery code in place of a
  * lost one, so each says what a person who did not do it does.
  */

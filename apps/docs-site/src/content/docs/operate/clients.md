@@ -3,7 +3,7 @@ title: Clients
 description: How an admin lists, registers, changes, suspends and deletes any client of a realm through the admin API, and which changes need an approval.
 sidebar:
   order: 15
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 The admin API manages every client of a realm, whoever owns it: a
@@ -12,24 +12,30 @@ developer API still lists and changes a developer's own clients only. Every
 route below is experimental and lives on the admin listener
 ([Service roles](/operate/service-roles/)).
 
-| Route                                                                               | Operation                        | Needs                              |
-| ----------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------- |
-| `GET /admin/v1-rc.0/realms/<realm id>/clients`                                      | `clients.list`                   | `clients.read`                     |
-| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>`                                 | `clients.get`                    | `clients.read`                     |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients`                                     | `clients.create`                 | `clients.security` and an approval |
-| `PATCH /admin/v1-rc.0/realms/<realm id>/clients/<id>`                               | `clients.update`                 | by field, as the table below says  |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/preview`                        | `clients.preview`                | `clients.read`                     |
-| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>`                              | `clients.delete`                 | `clients.security` and an approval |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/disable`                        | `clients.disable`                | `clients.write`, or as below       |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/enable`                         | `clients.enable`                 | `clients.security` and an approval |
-| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`                         | `clients.secrets.list`           | `clients.read`                     |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`                        | `clients.secrets.create`         | `clients.security` and an approval |
-| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets/<secret id>`          | `clients.secrets.delete`         | `clients.write`, or as below       |
-| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/refresh-families`                | `clients.refreshFamilies.list`   | `clients.read`                     |
-| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/refresh-families/<family id>` | `clients.refreshFamilies.delete` | `clients.write`                    |
-| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/sessions`                        | `clients.sessions.list`          | `clients.read`                     |
-| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/sessions/<session id>`        | `clients.sessions.delete`        | `clients.write`                    |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/sessions/revoke-all`            | `clients.sessions.revokeAll`     | `clients.security` and an approval |
+| Route                                                                                  | Operation                            | Needs                              |
+| -------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------- |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients`                                         | `clients.list`                       | `clients.read`                     |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>`                                    | `clients.get`                        | `clients.read`                     |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients`                                        | `clients.create`                     | `clients.security` and an approval |
+| `PATCH /admin/v1-rc.0/realms/<realm id>/clients/<id>`                                  | `clients.update`                     | by field, as the table below says  |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/preview`                           | `clients.preview`                    | `clients.read`                     |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>`                                 | `clients.delete`                     | `clients.security` and an approval |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/disable`                           | `clients.disable`                    | `clients.write`, or as below       |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/enable`                            | `clients.enable`                     | `clients.security` and an approval |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`                            | `clients.secrets.list`               | `clients.read`                     |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`                           | `clients.secrets.create`             | `clients.security` and an approval |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets/<secret id>`             | `clients.secrets.delete`             | `clients.write`, or as below       |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/refresh-families`                   | `clients.refreshFamilies.list`       | `clients.read`                     |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/refresh-families/<family id>`    | `clients.refreshFamilies.delete`     | `clients.write`                    |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/sessions`                           | `clients.sessions.list`              | `clients.read`                     |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/sessions/<session id>`           | `clients.sessions.delete`            | `clients.write`                    |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/sessions/revoke-all`               | `clients.sessions.revokeAll`         | `clients.security` and an approval |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/logo`                               | `clients.logo.get`                   | `clients.read`                     |
+| `PUT /admin/v1-rc.0/realms/<realm id>/clients/<id>/logo`                               | `clients.logo.put`                   | `clients.write`                    |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/logo`                            | `clients.logo.delete`                | `clients.write`                    |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/service-account-roles`              | `clients.serviceAccountRoles.list`   | `roles.read`                       |
+| `PUT /admin/v1-rc.0/realms/<realm id>/clients/<id>/service-account-roles/<role id>`    | `clients.serviceAccountRoles.assign` | `roles.security` and an approval   |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/service-account-roles/<role id>` | `clients.serviceAccountRoles.remove` | `roles.security` and an approval   |
 
 `<id>` is the client's `id`, a UUID, not its `client_id`. A client of another
 realm answers `404`, as one that does not exist. No answer carries the
@@ -60,6 +66,7 @@ the patch makes:
 | a scope removed or added, a grant type or response type removed      | `clients.write`                    |
 | a stricter environment, PKCE or DPoP switched on, a shorter lifetime | `clients.write`                    |
 | a lower introspection budget                                         | `clients.write`                    |
+| a sign-in policy of its own that asks for more                       | `clients.write`                    |
 | the redirect URIs, the post-logout redirect URIs                     | `clients.security` and an approval |
 | the authentication method, `jwks`, `jwksUri`                         | `clients.security` and an approval |
 | first-party trust, the verified domain, the agent fields             | `clients.security` and an approval |
@@ -67,6 +74,7 @@ the patch makes:
 | a back-channel logout URI set, the `client_credentials` list widened | `clients.security` and an approval |
 | a laxer environment, PKCE or DPoP switched off, a longer lifetime    | `clients.security` and an approval |
 | an introspection budget raised, set first, or given back (`null`)    | `clients.security` and an approval |
+| a sign-in policy of its own that asks for less, or given back        | `clients.security` and an approval |
 
 A patch of both kinds needs both permissions, and one approval. Every patch
 needs `clients.read` too: it answers the client.
@@ -139,12 +147,72 @@ write; raising it, setting a first one or giving it back is a security change,
 as the deployment's budget may be higher or lower than the client's. A realm
 file does not carry it ([Token checks](/operate/token-checks/#the-introspection-budget)).
 
+### A client's own sign-in policy
+
+A client may ask more of the people who sign in to it than its realm does.
+`signInPolicy` holds the settings of the realm's
+[`signIn` policy](/reference/realm-policies/#signin), each `null` where the
+client leaves it to the realm:
+
+| Member                      | What it asks for                                       | Stricter when        |
+| --------------------------- | ------------------------------------------------------ | -------------------- |
+| `methods`                   | The only methods that sign a person in to this client  | fewer of them        |
+| `mfa`                       | `off`, `optional`, `required_for_admins` or `required` | closer to `required` |
+| `passkeyFirst`              | Whether a sign-in starts at a passkey                  | `true`               |
+| `stepUp.freshSignInSeconds` | How long a sign-in counts as fresh, 60 to 3600 seconds | lower                |
+
+```json
+{ "signInPolicy": { "mfa": "required", "stepUp": { "freshSignInSeconds": 60 } } }
+```
+
+A patch changes only the members it names, and `"signInPolicy": null` gives
+them all back to the realm.
+
+- **It is never looser than the realm's.** A member that asks for less answers
+  `422`, naming it (`/signInPolicy/mfa`). When the realm asks for more later,
+  the client's value stays stored and the server applies the stricter of the
+  two on every step of a sign-in.
+- **Asking for more is a write, asking for less a security change** with an
+  approval. Giving a member back to the realm asks for less.
+- **A browser that is signed in already is held to it too.** A session made for
+  another client goes on to this one only when it proved a method this client
+  allows, and MFA where this client requires it; else the person signs in
+  again. The same holds for a device code's approval, and for a registration or
+  a password reset, which proves no second factor: a client that requires MFA
+  gets no code on one, and the person signs in after it. Refresh tokens the
+  client holds already keep working: revoke them
+  ([below](#sessions-and-refresh-families)) to have everyone sign in under the
+  new policy.
+- **An account with none of the client's methods cannot sign in to it**, and
+  can still sign in to the realm's other clients.
+- **A client that may ask for an admin scope keeps `passkey`**, since admins
+  sign in with nothing else: a list without it answers `422`.
+
+The admin console has it on the client's Settings tab, and a realm file carries
+it as `sign_in_policy`.
+
+### A client's logo
+
+`clients.logo.put` stores one picture for the client, sent as base64:
+`{ "image": "<base64>" }`, with `If-Match` naming the logo it replaces: its
+`ETag`, `"none"` for a first one, or `*`. It takes a PNG of at most 256 KiB
+(`413` above that) and 1024 by 1024 pixels, and answers `422` at `/image` for
+anything else. The server stores a PNG it re-encodes itself, with nothing but
+the pixels, of at most 512 KiB.
+
+The logo shows on the client's page in the admin console, and nowhere else: no
+sign-in or consent page shows a client's logo. The realm's own host serves it
+at the `path` the answer names,
+`/interaction/v1-rc.0/client/<id>/logo/<sha256>`, to anyone who knows that
+address. A realm file does not carry it.
+
 ### A CIMD client
 
 A client registered from a Client ID Metadata Document takes its settings
 from that document, and every resolution rewrites them. A change, a preview
 and a deletion of one answer `409`, naming the document: change the
-document. A CIMD client can still be suspended and enabled.
+document. So does a logo or a service account role for one. A CIMD client can
+still be suspended and enabled.
 
 ## Register a client
 
@@ -191,6 +259,35 @@ clients (`/developer/v1-rc.0/clients/{clientId}/secrets`), with no approval,
 and the developer portal shows them as the client's Credentials. Each change
 records `client.secret_added` or `client.secret_retired`, with the secret's
 `id`, in the change's own transaction.
+
+## Service account roles
+
+A client with the `client_credentials` grant acts as itself, with no person
+behind it. `clients.serviceAccountRoles.assign` gives it a role of the realm,
+a realm role or a client role, and `clients.serviceAccountRoles.remove` takes
+one away. Both are security operations with the effect `token-content` that
+need `roles.security` and an approval, as giving a role to an account does
+([Roles and groups](/reference/admin-api/#roles-and-groups)). Each takes
+`If-Match`: the version of the state it changes, or `*`.
+
+A role reaches the client's tokens only through a
+[role mapper](/reference/token-mappers/) of the client or of a scope the token
+was granted:
+
+```json
+{ "type": "role", "claim": ["roles"], "tokens": ["access_token"] }
+```
+
+The next `client_credentials` token then carries
+`"roles": ["invoices.export"]`. A token already issued keeps what it says until
+it expires.
+
+An assignment answers `409` for a client that could not use the role: one
+without the `client_credentials` grant, a CIMD client, and the client of a
+[service account](/operate/service-accounts/) of the admin API, whose rights
+are its admin role's. A client holds at most 100 roles: one more answers `422`.
+A client that loses the grant keeps its roles in no token, until it has the
+grant again or an admin takes them away.
 
 ## Sessions and refresh families
 

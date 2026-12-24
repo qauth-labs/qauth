@@ -30,6 +30,8 @@ describe('accountPoliciesOf (#528)', () => {
       serviceName: 'Acme Sign-in',
       allowIdentifierChange: true,
       allowSelfDeletion: true,
+      consoleUrl: null,
+      notices: { newDevice: true, recoveryCodesFailed: true },
     });
     // The resolver's row, read once: no query.
     expect(from.policyStore.ofRealm).toHaveBeenCalledTimes(1);
@@ -62,6 +64,8 @@ describe('accountPoliciesOf (#528)', () => {
       allowIdentifierChange: true,
       // And deletes their own account, unless the realm keeps that too (#692).
       allowSelfDeletion: true,
+      consoleUrl: null,
+      notices: { newDevice: true, recoveryCodesFailed: true },
     });
   });
 

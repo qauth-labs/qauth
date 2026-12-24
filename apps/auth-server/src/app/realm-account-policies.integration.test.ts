@@ -289,7 +289,9 @@ describe('account policies read from the realm row (#528, real containers)', () 
         newFactorWindowDays: 7,
         allowIdentifierChange: true,
         allowSelfDeletion: true,
+        consoleUrl: null,
       });
+      expect(policies?.notices).toEqual({ newDevice: true, recoveryCodesFailed: true });
       expect(policies?.password).toEqual({ minLength: 15, minScore: 2, breachListSource: 'off' });
       expect(policies?.bruteForce).toEqual({
         enabled: true,

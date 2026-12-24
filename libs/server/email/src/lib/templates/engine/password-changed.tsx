@@ -10,8 +10,8 @@ export interface PasswordChangedEmailProps {
 
 /**
  * "Your password was changed" (PRO-14, #637; ADR-017 Decision 8, NIST SP
- * 800-63B-4 §4.2.3): a reset or a change of the password. It carries no link
- * and no secret, so a person who did not make the change starts the reset
+ * 800-63B-4 §4.2.3): a reset or a change of the password. It carries no
+ * secret and no link of its own, so a person who did not make the change starts the reset
  * from the sign-in page themselves.
  */
 export function PasswordChangedEmail({ brand, baseUrl }: PasswordChangedEmailProps) {

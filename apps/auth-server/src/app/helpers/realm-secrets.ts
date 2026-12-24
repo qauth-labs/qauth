@@ -268,6 +268,16 @@ async function seedRealm(
   }
 }
 
+/** The locale of every mail: the engine's templates are fixed English text (ADR-020 fork C). */
+const MAIL_LOCALE = 'en';
+
+/** The brand's strings for the mail's own locale, whatever the case its key is written in. */
+function brandStringsOfMail<Strings>(
+  strings: Readonly<Record<string, Strings>>
+): Strings | undefined {
+  return Object.entries(strings).find(([locale]) => locale.toLowerCase() === MAIL_LOCALE)?.[1];
+}
+
 /**
  * Where each realm's mail sender reads its transport (#529): the realm's
  * policies, read anew for every mail (`policyStore.get`, one query), so a
@@ -278,12 +288,17 @@ async function seedRealm(
  * boots again) reads as its fill, the environment's seeds, and takes its
  * secret from the environment as before (`environmentSecrets`).
  *
+ * The same read gives what the realm says of its mail (#693): the brand it is
+ * drawn with, the notices it switched off, and whether its account console
+ * has an address for a notice to lead to. The logo is read apart, when a mail
+ * is drawn.
+ *
  * `secrets` is the one reader of a realm secret's value, which app.ts hands
  * only to this source; `null` in a process with no secret store, where a
  * realm with policies sends with no secret.
  */
 export function realmMailSource(
-  fastify: Pick<FastifyInstance, 'policyStore'>,
+  fastify: Pick<FastifyInstance, 'policyStore' | 'repositories'>,
   secrets: RealmSecretReader | null,
   environmentSecrets: ReadonlyMap<string, string>
 ): RealmMailSource {
@@ -291,9 +306,26 @@ export function realmMailSource(
     async read(realmId: string): Promise<RealmMailRead | undefined> {
       const snapshot = await fastify.policyStore.get(realmId);
       if (snapshot === undefined) return undefined;
-      const { mail } = snapshot.policies;
+      const { mail, brand, notices, accounts } = snapshot.policies;
+      const strings = brandStringsOfMail(brand.strings);
       return {
         version: snapshot.version,
+        brand: {
+          name: strings?.name ?? null,
+          footer: strings?.footer ?? null,
+          colors: brand.colors.light,
+        },
+        notices: {
+          newDevice: notices.newDevice,
+          recoveryCodesFailed: notices.recoveryCodesFailed,
+        },
+        accountConsole: accounts.consoleUrl !== null,
+        async logo() {
+          const logo = await fastify.repositories.realmBrandLogos.find(realmId, 'light');
+          return logo === undefined
+            ? undefined
+            : { png: logo.image, width: logo.width, height: logo.height };
+        },
         mail: {
           provider: mail.provider,
           fromAddress: mail.fromAddress,

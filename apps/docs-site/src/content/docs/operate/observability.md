@@ -191,7 +191,9 @@ reserved on the per-account failure ladder (ADR-017 Decision 7).
   exemption. At 100 in a row the operator is alerted with the `error` log
   `an account's wrong recovery codes reached the ceiling`, with the realm and
   the user, the account is mailed and `user.recovery_codes_failed` is
-  recorded, once a day per account; nothing is disabled.
+  recorded, once a day per account; nothing is disabled. A realm that turned
+  this notice off (`notices.recoveryCodesFailed`) is sent no mail; the alert
+  and the event stay.
 
 ### Per-address send caps
 
@@ -218,7 +220,9 @@ The tiers are fixed, not configurable, and count unknown addresses too:
   single-use link (`GET /auth/pass`), valid 24 hours, that takes one reset
   past the per-address tiers; a registration start at an address with no
   account mails that address a registration link instead. The mailed code is
-  still required. A realm cannot switch the notice off.
+  still required. A realm cannot switch the notice off. As often, an account
+  that exists and is enabled has `user.send_ceiling_reached` recorded, which
+  its security log shows.
 - **No address in Redis.** The keys start `send-caps:{<realm id>}:` and hold
   the address and the end-user IP as the same keyed HMACs as the ladder's.
   A pass is kept only as its SHA-256 hash.
@@ -379,6 +383,7 @@ handles and the Node.js version), plus QAuth counters and gauges:
 | `qauth_breached_password_checks_total`             | counter | `source`, `result`, `reason`       | Breach-list checks of a password: hits, misses and failed checks.        |
 | `qauth_signer_refusals_total`                      | counter | `role`, `operation`, `reason`      | Signer calls the signer service refused a peer.                          |
 | `qauth_first_party_steps_total`                    | counter | `step`, `outcome`                  | Requests the authorization challenge endpoint answered (experimental).   |
+| `qauth_security_notices_total`                     | counter | `notice`, `result`                 | Security notices to the accounts' owners, by what became of each.        |
 | `qauth_egress_tls_key_exchanges_total`             | counter | `purpose`, `group`, `post_quantum` | Outbound TLS connections by the key exchange group they negotiated.      |
 | `qauth_ml_dsa_backend_info`                        | gauge   | `backend`, `integrity`, `signs`    | The ML-DSA backend of the process; always 1.                             |
 | `qauth_ml_dsa_signatures_total`                    | counter | `backend`                          | ML-DSA signatures the process made, of either set, by backend.           |
@@ -435,6 +440,16 @@ each list as **open** — a new call site can add a value without a schema chang
   calls running as one peer may). A rise of `not_allowed` means a
   process calls as another role than it serves: check that each certificate's
   SAN maps to its process's role in `INTERNAL_PEER_ROLES`.
+- `qauth_security_notices_total` counts the
+  [security notices](/operate/security-notices/). `notice` is the notice's name
+  in the account API's notification preferences, such as `password_changed` or
+  `new_device`. `result` is `sent` (the mail transport took the mail),
+  `failed` (it refused it, or the server cannot send the realm's mail),
+  `switched_off` (the realm turned this notice off) or `no_address` (the
+  account has no contact address, so only its security log says it). A rise of
+  `failed` means people are not told of changes to their accounts: check the
+  realm's mail transport. Codes, and the other mails that are no notice, are not
+  counted.
 - `qauth_first_party_steps_total` counts the requests the experimental
   authorization challenge endpoint answered, while `FIRST_PARTY_LOGIN_ENABLED`
   is on (see [First-party login](/integrate/first-party-login/)). `step` is

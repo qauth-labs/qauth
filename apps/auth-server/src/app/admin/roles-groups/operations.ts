@@ -23,7 +23,9 @@ import {
  * THE ROLE AND GROUP OPERATIONS OF THE ADMIN API (ADR-020 §2 D, ADR-019
  * Decision 7, issue #1324): a realm's roles, realm roles and client roles, and
  * its flat groups, with their attributes, the roles they carry and their
- * members; which account holds which role; and what an account holds.
+ * members; which account holds which role; and what an account holds. What a
+ * client's service account holds has operations of its own
+ * (`../clients/service-account-role-operations.ts`, #1511).
  *
  * No composite roles and no group hierarchy: no operation makes a role hold
  * another role, or a group another group.
@@ -260,7 +262,12 @@ export async function assertRoleNameFree(
 /** A role's deletion state: the role, and who held it when the deletion was filed. */
 export interface RoleDeletionState {
   readonly role: AdminRole;
-  readonly heldBy: { readonly accounts: number; readonly groups: number };
+  readonly heldBy: {
+    readonly accounts: number;
+    readonly groups: number;
+    /** The clients whose service account holds it (#1511). */
+    readonly clients: number;
+  };
 }
 
 /** Read a role's deletion state. @throws NotFoundError */
@@ -272,7 +279,10 @@ export async function readRoleDeletionState(
 ): Promise<RoleDeletionState> {
   const role = await readRole(server, realmId, roleId, tx);
   const counts = await server.repositories.roles.countAssignments(realmId, role.id, tx);
-  return { role, heldBy: { accounts: counts.users, groups: counts.groups } };
+  return {
+    role,
+    heldBy: { accounts: counts.users, groups: counts.groups, clients: counts.clients },
+  };
 }
 
 async function loadRoleDeleteState(
@@ -550,7 +560,7 @@ function renderRoleUpdate(input: RenderInput): RenderedOperation {
   fields.push({
     label: 'effect',
     value:
-      'A mapper that carries the role into tokens carries its new name from the next token on, for every account that holds it.',
+      'A mapper that carries the role into tokens carries its new name from the next token on, for every account and client that holds it.',
   });
   return { title: 'Change a role', fields };
 }
@@ -564,9 +574,13 @@ function renderRoleDelete(input: RenderInput): RenderedOperation {
       { label: 'held directly by', value: `${heldBy.accounts} account(s), when it was filed` },
       { label: 'carried by', value: `${heldBy.groups} group(s), when it was filed` },
       {
+        label: 'held as itself by',
+        value: `${heldBy.clients} client(s), when it was filed`,
+      },
+      {
         label: 'effect',
         value:
-          'Every account and group loses the role, and no token carries it from the next token on.',
+          'Every account, group and client loses the role, and no token carries it from the next token on.',
       },
     ],
   };
@@ -771,7 +785,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     effects: ['token-content'],
     permissions: ['roles.security'],
     description:
-      'Change a role’s name or description, with a JSON Merge Patch against the version it names; the client of a client role never changes. A mapper carries the new name into the tokens of every account that holds it.',
+      'Change a role’s name or description, with a JSON Merge Patch against the version it names; the client of a client role never changes. A mapper carries the new name into the tokens of every account and client that holds it.',
     loadState: loadRoleUpdateState,
     stateVersion: roleStateVersion,
     render: renderRoleUpdate,
@@ -782,7 +796,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     effects: ['token-content'],
     permissions: ['roles.security'],
     description:
-      'Delete a role against the version it names, with every assignment of it to an account or a group.',
+      'Delete a role against the version it names, with every assignment of it to an account, a group or a client’s service account.',
     loadState: loadRoleDeleteState,
     stateVersion: roleDeletionStateVersion,
     render: renderRoleDelete,

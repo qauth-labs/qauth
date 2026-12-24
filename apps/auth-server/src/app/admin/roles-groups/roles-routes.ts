@@ -351,7 +351,7 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Change a role',
         description:
-          'A JSON Merge Patch (RFC 7396) of the role’s name and description; null removes the description. The client of a client role never changes. A name another role of its realm or client holds is 409. A mapper carries a role’s new name into the tokens of every account that holds it, so every change is a security operation: it needs roles.security and an approval. If-Match names the ETag of the role (428 without it, 412 when it moved).',
+          'A JSON Merge Patch (RFC 7396) of the role’s name and description; null removes the description. The client of a client role never changes. A name another role of its realm or client holds is 409. A mapper carries a role’s new name into the tokens of every account and client that holds it, so every change is a security operation: it needs roles.security and an approval. If-Match names the ETag of the role (428 without it, 412 when it moved).',
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 415, 428],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: roleParams,
@@ -405,7 +405,7 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Delete a role',
         description:
-          'Deletes the role with every assignment of it: every account that holds it directly and every group that carries it lose it, and no token carries it from the next one on. A security operation: it needs roles.security and an approval, filed against the role as it stands; If-Match names its ETag (428 without it, 412 when it moved). The audit row records the role and how many accounts and groups held it.',
+          'Deletes the role with every assignment of it: every account that holds it directly, every group that carries it and every client whose service account holds it lose it, and no token carries it from the next one on. A security operation: it needs roles.security and an approval, filed against the role as it stands; If-Match names its ETag (428 without it, 412 when it moved). The audit row records the role and how many accounts, groups and clients held it.',
         'x-qauth-errors': [400, 401, 403, 404, 412, 428],
         params: roleParams,
         headers: ifMatchHeadersSchema,

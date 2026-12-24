@@ -46,6 +46,7 @@ const QAUTH_FAMILIES: readonly Family[] = [
   ['qauth_breached_password_checks_total', 'counter', ['source', 'result', 'reason']],
   ['qauth_signer_refusals_total', 'counter', ['role', 'operation', 'reason']],
   ['qauth_first_party_steps_total', 'counter', ['step', 'outcome']],
+  ['qauth_security_notices_total', 'counter', ['notice', 'result']],
   ['qauth_events_oldest_unread_age_seconds', 'gauge', []],
   ['qauth_events_oldest_age_seconds', 'gauge', ['category']],
   ['qauth_egress_tls_key_exchanges_total', 'counter', ['purpose', 'group', 'post_quantum']],
@@ -213,6 +214,7 @@ async function buildFullApp(telemetry: EventTelemetry): Promise<FastifyInstance>
   app.metrics.breachedPasswordChecks.inc({ source: 'local', result: 'failed', reason: 'x' });
   app.metrics.signerRefusals.inc({ role: 'web', operation: 'signJws', reason: 'not_allowed' });
   app.metrics.firstPartySteps.inc({ step: 'initial', outcome: 'redirect_to_web' });
+  app.metrics.securityNotices.inc({ notice: 'password_changed', result: 'sent' });
   return app;
 }
 

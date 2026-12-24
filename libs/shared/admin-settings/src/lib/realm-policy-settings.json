@@ -199,6 +199,24 @@
       "environmentBound": false
     },
     {
+      "path": "accounts.consoleUrl",
+      "summary": "The origin the realm’s account console is served at, such as `https://account.example.com`: the security notices QAuth mails then link to the person’s security log; none leaves that link out.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",
+      "default": null,
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "any-change",
+      "class": {
+        "tightening": "security",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "credential-path"
+      ],
+      "environmentBound": true
+    },
+    {
       "path": "signIn.methods",
       "summary": "The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; one left out is neither offered nor accepted, and an account with no other method cannot sign in.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
@@ -810,6 +828,38 @@
       },
       "effects": [],
       "environmentBound": true
+    },
+    {
+      "path": "notices.newDevice",
+      "summary": "Whether a person is told by email when their account is signed in to from a browser it had not been used in before; off, only their security log says so.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#notices",
+      "default": true,
+      "secret": false,
+      "direction": "true-is-stricter",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
+      "path": "notices.recoveryCodesFailed",
+      "summary": "Whether a person is told by email, at most once a day, when 100 wrong recovery codes in a row were tried on their account; off, only their security log and the operator’s alert say so.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#notices",
+      "default": true,
+      "secret": false,
+      "direction": "true-is-stricter",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
     },
     {
       "path": "posture.maxEnvironmentLaxity",

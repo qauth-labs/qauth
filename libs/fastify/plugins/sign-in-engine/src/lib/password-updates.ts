@@ -70,6 +70,21 @@ export interface PasswordUpdatePolicy {
   hash(password: string): Promise<string>;
 }
 
+/** A forced update that replaced a password: whose, and for which client's sign-in. */
+export interface ReplacedPassword {
+  readonly realmId: string;
+  readonly clientId: string;
+  readonly userId: string;
+}
+
+/** What records a replaced password, and what follows it. */
+export interface PasswordUpdateHooks<Tx> {
+  /** In the replacement's transaction: a throw rolls it back. */
+  recorded(replaced: ReplacedPassword, tx: Tx): Promise<void>;
+  /** Once it committed. The new password stands, so this never rejects. */
+  committed(replaced: ReplacedPassword): Promise<void>;
+}
+
 /**
  * The sign-in engine's forced password update over the auth server's
  * repositories (#635; ADR-002: a password lives in its `user_credentials`
@@ -80,8 +95,9 @@ export interface PasswordUpdatePolicy {
  * whose `external_sub` is the identifier in the realm and the user behind it,
  * and, only when that credential is the subject's and the user is enabled,
  * writes the new hash and its normalisation marker (keeping the credential's
- * `email_verified`), clears the failure ladder's disabled mark and removes
- * the account's `update_password` required action. Another user's
+ * `email_verified`), clears the failure ladder's disabled mark, removes
+ * the account's `update_password` required action and records the change
+ * (`hooks.recorded`); `hooks.committed` follows the commit. Another user's
  * credential, or none, writes nothing (`subject_mismatch`); so does a
  * disabled user (`account_disabled`). A credential whose data cannot be read
  * throws, so the round is refused and nothing is written.
@@ -89,14 +105,16 @@ export interface PasswordUpdatePolicy {
 export function createRepositoryPasswordUpdates<Tx>(
   stores: PasswordUpdateRepositories<Tx>,
   transaction: PasswordUpdateTransaction<Tx>,
-  policy: PasswordUpdatePolicy
+  policy: PasswordUpdatePolicy,
+  hooks: PasswordUpdateHooks<Tx>
 ): PasswordUpdates {
   const updates: PasswordUpdates = {
     minLength: (realmId) => policy.minLength(realmId),
     check: (input) => policy.check(input),
-    async replace({ realmId, userId, identifier, password, normalization }) {
+    async replace({ realmId, clientId, userId, identifier, password, normalization }) {
       const passwordHash = await policy.hash(password);
-      return transaction(async (tx): Promise<PasswordReplacement> => {
+      const replaced: ReplacedPassword = Object.freeze({ realmId, clientId, userId });
+      const outcome = await transaction(async (tx): Promise<PasswordReplacement> => {
         const credential = await stores.userCredentials.findByRealmProviderSub(
           realmId,
           PASSWORD_PROVIDER_TYPE,
@@ -129,8 +147,11 @@ export function createRepositoryPasswordUpdates<Tx>(
           tx
         );
         await stores.userRequiredActions.remove(realmId, userId, 'update_password', tx);
+        await hooks.recorded(replaced, tx);
         return { kind: 'replaced' };
       });
+      if (outcome.kind === 'replaced') await hooks.committed(replaced);
+      return outcome;
     },
   };
   return Object.freeze(updates);

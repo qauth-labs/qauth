@@ -3,7 +3,7 @@
  * (`fake-operator-realm.ts`, through `fake-administration.ts`) answers them,
  * for the console's client screens and the scope catalog's client picker:
  * `clients.*` with the update's preview, a client's secrets, sessions and
- * refresh families. The operator realm and Acme hold a few clients of every
+ * refresh families, its logo and the roles its service account holds (#1511). The operator realm and Acme hold a few clients of every
  * kind, with fixed dates, so a screen reads the same on every run.
  *
  * The rules are the admin API's, kept to what a screen shows. A change names
@@ -11,7 +11,10 @@
  * one of a client registered from a Client ID Metadata Document is 409, as
  * its deletion is; it can still be suspended and enabled. A client holds at
  * most two secrets (409 for a third) and never none (409 for the last one). A
- * token lifetime longer than the realm's is 422. Ending one session or
+ * token lifetime longer than the realm's is 422, as a sign-in policy looser
+ * than the realm's is; one that only asks for more is a write. A role is given
+ * to the service account of a client with the `client_credentials` grant
+ * alone (409 for any other). Ending one session or
  * revoking one refresh family only takes access away, so each is a write;
  * suspending a client and retiring a secret are too, unless the client holds
  * an admin scope. Another realm's client is 404, as one that does not exist.
@@ -19,6 +22,8 @@
  */
 
 import type { AdministrationRoute } from './fake-administration.ts';
+import { type FakePicture, takeUpload } from './fake-brand-logos.ts';
+import { BILLING_ROLE_ID, type FakeRoleReference, SUPPORT_ROLE_ID } from './fake-roles-groups.ts';
 import { CIMD_CLIENT_ID } from './fake-scopes.ts';
 
 export { CIMD_CLIENT_ID };
@@ -28,9 +33,13 @@ export const DOCS_APP_ID = 'c1000000-0000-4000-8000-000000000001';
 export const BILLING_PORTAL_ID = 'c1000000-0000-4000-8000-000000000002';
 export const CIMD_CLIENT_UUID = 'c1000000-0000-4000-8000-000000000004';
 export const REPORT_AGENT_ID = 'c1000000-0000-4000-8000-000000000005';
+/** The machine client whose service account holds two roles (#1511). */
+export const NIGHTLY_EXPORT_ID = 'c1000000-0000-4000-8000-000000000006';
 /** Acme's clients, which the end-to-end checks change: no registered page shows them. */
 export const ACME_PORTAL_ID = 'c1000000-0000-4000-8000-000000000011';
 export const ACME_MOBILE_ID = 'c1000000-0000-4000-8000-000000000012';
+/** Acme's machine client, whose service account holds no role until a check gives it one (#1511). */
+export const ACME_SYNC_ID = 'c1000000-0000-4000-8000-000000000013';
 
 /** The grants the deployment's discovery lists: no ID-JAG, which is off. */
 export const ADVERTISED_GRANT_TYPES: readonly string[] = [
@@ -81,6 +90,9 @@ interface FakeClient {
   secrets: FakeSecret[];
   sessions: FakeSession[];
   families: FakeFamily[];
+  logo?: FakePicture;
+  /** The roles its service account holds, by id (#1511). */
+  roleIds?: string[];
 }
 
 export interface FakeClients {
@@ -104,6 +116,8 @@ export interface FakeClientsOptions {
   readonly tenantRealmId: string;
   /** The realm's token lifetimes and ceiling, as `realms.get` answers them. */
   readonly policiesOf: (realmId: string) => Record<string, unknown>;
+  /** A role of the realm, as an assignment names it. */
+  readonly roleOf: (realmId: string, roleId: string) => FakeRoleReference | undefined;
 }
 
 const SECURITY_TITLES: Readonly<Record<string, string>> = {
@@ -114,6 +128,8 @@ const SECURITY_TITLES: Readonly<Record<string, string>> = {
   'clients.secrets.create': 'Add a client secret',
   'clients.secrets.delete': 'Retire a client secret',
   'clients.sessions.revokeAll': 'Revoke all of a client’s access',
+  'clients.serviceAccountRoles.assign': 'Assign a role to a client’s service account',
+  'clients.serviceAccountRoles.remove': 'Remove a role from a client’s service account',
 };
 
 /** The approval page's title of a client operation, or `undefined`. */
@@ -165,6 +181,7 @@ const PATCHABLE = new Set([
   'refreshTokenLifespanSeconds',
   'introspectionRateLimit',
   'idTokenSignedResponseAlg',
+  'signInPolicy',
 ]);
 
 /** What `null` gives each member that has a default; a member without one refuses `null`. */
@@ -192,6 +209,7 @@ const DEFAULTS: Readonly<Record<string, unknown>> = {
   refreshTokenLifespanSeconds: null,
   introspectionRateLimit: null,
   idTokenSignedResponseAlg: null,
+  signInPolicy: null,
 };
 
 /** The members a change of which is an ordinary write; any other is a security change. */
@@ -200,8 +218,55 @@ const WRITE_MEMBERS = new Set(['name', 'description']);
 /** The order of the environments, laxest first. */
 const ENVIRONMENTS = ['development', 'staging', 'production'];
 
+/** A sign-in policy, the realm's or a client's own (#1511); a client's member is `null` for the realm's. */
+interface FakeSignIn {
+  readonly methods: readonly string[] | null;
+  readonly mfa: string | null;
+  readonly passkeyFirst: boolean | null;
+  readonly stepUp: { readonly freshSignInSeconds: number | null };
+}
+
+const NO_SIGN_IN: FakeSignIn = {
+  methods: null,
+  mfa: null,
+  passkeyFirst: null,
+  stepUp: { freshSignInSeconds: null },
+};
+
+/** What a member a client does not set asks for: nothing. */
+const LOOSEST_SIGN_IN = {
+  methods: ['password', 'passkey', 'wallet', 'upstream'],
+  mfa: 'off',
+  passkeyFirst: false,
+  stepUp: { freshSignInSeconds: 3_600 },
+} as const;
+
+/** The MFA policies, laxest first. */
+const MFA_MODES = ['off', 'optional', 'required_for_admins', 'required'];
+
+/** The members of `after` that ask for less than `before`, each as a pointer names it. */
+function looserSignIn(before: FakeSignIn, after: FakeSignIn): string[] {
+  const of = (policy: FakeSignIn) => ({
+    methods: policy.methods ?? LOOSEST_SIGN_IN.methods,
+    mfa: MFA_MODES.indexOf(policy.mfa ?? LOOSEST_SIGN_IN.mfa),
+    passkeyFirst: policy.passkeyFirst ?? LOOSEST_SIGN_IN.passkeyFirst,
+    fresh: policy.stepUp.freshSignInSeconds ?? LOOSEST_SIGN_IN.stepUp.freshSignInSeconds,
+  });
+  const [a, b] = [of(before), of(after)];
+  return [
+    ...(b.methods.some((method) => !a.methods.includes(method)) ? ['methods'] : []),
+    ...(b.mfa < a.mfa ? ['mfa'] : []),
+    ...(a.passkeyFirst && !b.passkeyFirst ? ['passkeyFirst'] : []),
+    ...(b.fresh > a.fresh ? ['stepUp/freshSignInSeconds'] : []),
+  ];
+}
+
 /** Whether `after` gives the client more than `before`: a list that gains, a switch turned off. */
 function loosens(path: string, before: unknown, after: unknown): boolean {
+  if (path === 'signInPolicy') {
+    const policy = (value: unknown) => (value as FakeSignIn | null) ?? NO_SIGN_IN;
+    return looserSignIn(policy(before), policy(after)).length > 0;
+  }
   if (Array.isArray(before) && Array.isArray(after)) {
     return after.some((entry) => !before.some((held) => same(held, entry)));
   }
@@ -256,6 +321,7 @@ function fieldsOf(
     refreshTokenLifespanSeconds: null,
     introspectionRateLimit: null,
     idTokenSignedResponseAlg: null,
+    signInPolicy: null,
     createdAt: '2026-11-01T08:00:00.000Z',
     updatedAt: '2026-11-01T08:00:00.000Z',
     lastUsedAt: null,
@@ -335,6 +401,12 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
         verifiedDomain: 'docs.example.com',
         environment: 'production',
         accessTokenLifespanSeconds: 600,
+        signInPolicy: {
+          methods: ['password', 'passkey'],
+          mfa: 'required',
+          passkeyFirst: null,
+          stepUp: { freshSignInSeconds: null },
+        },
         createdAt: '2026-11-05T08:00:00.000Z',
         updatedAt: '2026-11-12T08:00:00.000Z',
         lastUsedAt: '2026-11-20T09:01:00.000Z',
@@ -436,6 +508,34 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
       families: [],
     },
     {
+      id: NIGHTLY_EXPORT_ID,
+      realmId: op,
+      fields: fieldsOf({
+        id: NIGHTLY_EXPORT_ID,
+        client_id: 'nightly-export',
+        name: 'Nightly export',
+        description: 'Copies the invoices to the archive every night.',
+        grantTypes: ['client_credentials'],
+        responseTypes: [],
+        scopes: ['invoices:read'],
+        createdAt: '2026-11-03T08:00:00.000Z',
+        updatedAt: '2026-11-03T08:00:00.000Z',
+        lastUsedAt: '2026-11-20T02:00:00.000Z',
+      }),
+      version: 1,
+      secrets: [
+        secret(
+          'd3000000-0000-4000-8000-000000000004',
+          'Production',
+          '2026-11-03T08:00:00.000Z',
+          '2026-11-20T02:00:00.000Z'
+        ),
+      ],
+      sessions: [],
+      families: [],
+      roleIds: [BILLING_ROLE_ID, SUPPORT_ROLE_ID],
+    },
+    {
       id: ACME_PORTAL_ID,
       realmId: acme,
       fields: fieldsOf({
@@ -466,6 +566,25 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
         scopes: ['openid', 'profile'],
         createdAt: '2026-11-08T08:00:00.000Z',
         updatedAt: '2026-11-08T08:00:00.000Z',
+      }),
+      version: 1,
+      secrets: [],
+      sessions: [],
+      families: [],
+    },
+    {
+      id: ACME_SYNC_ID,
+      realmId: acme,
+      fields: fieldsOf({
+        id: ACME_SYNC_ID,
+        client_id: 'acme-sync',
+        name: 'Acme sync',
+        grantTypes: ['client_credentials'],
+        responseTypes: [],
+        redirectUris: [],
+        scopes: ['openid'],
+        createdAt: '2026-11-08T09:00:00.000Z',
+        updatedAt: '2026-11-08T09:00:00.000Z',
       }),
       version: 1,
       secrets: [],
@@ -518,6 +637,48 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
     return undefined;
   }
 
+  /**
+   * The client's sign-in policy as `patch` leaves it, `null` when it sets nothing, or a refusal of
+   * one looser than the realm's, naming each member.
+   */
+  function patchedSignIn(held: FakeClient, patch: unknown): FakeSignIn | null | Response {
+    if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return badRequest();
+    const before = (held.fields['signInPolicy'] as FakeSignIn | null) ?? NO_SIGN_IN;
+    const named = patch as Partial<FakeSignIn>;
+    const after: FakeSignIn = {
+      methods: named.methods === undefined ? before.methods : named.methods,
+      mfa: named.mfa === undefined ? before.mfa : named.mfa,
+      passkeyFirst: named.passkeyFirst === undefined ? before.passkeyFirst : named.passkeyFirst,
+      stepUp: { ...before.stepUp, ...named.stepUp },
+    };
+    const realm = options.policiesOf(held.realmId)['signIn'] as FakeSignIn;
+    // A member the client leaves to the realm is as strict as the realm's.
+    const looser = looserSignIn(realm, {
+      methods: after.methods ?? realm.methods,
+      mfa: after.mfa ?? realm.mfa,
+      passkeyFirst: after.passkeyFirst ?? realm.passkeyFirst,
+      stepUp: {
+        freshSignInSeconds: after.stepUp.freshSignInSeconds ?? realm.stepUp.freshSignInSeconds,
+      },
+    });
+    if (looser.length > 0) {
+      return new Response(
+        JSON.stringify({
+          type: 'https://docs.qauth.dev/problems/unprocessable_content',
+          title: 'Unprocessable Content',
+          status: 422,
+          code: 'unprocessable_content',
+          errors: looser.map((member) => ({
+            pointer: `/signInPolicy/${member}`,
+            message: 'asks for less than the realm; a client’s sign-in policy can only be stricter',
+          })),
+        }),
+        { status: 422, headers: { 'content-type': 'application/problem+json' } }
+      );
+    }
+    return same(after, NO_SIGN_IN) ? null : after;
+  }
+
   /** What a patch would store, or a refusal: the handler's rules, which the preview applies too. */
   function patched(held: FakeClient, body: unknown): Record<string, unknown> | Response {
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return badRequest();
@@ -528,6 +689,10 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
       if (value === null) {
         if (!Object.hasOwn(DEFAULTS, member)) return unprocessable();
         after[member] = DEFAULTS[member];
+      } else if (member === 'signInPolicy') {
+        const policy = patchedSignIn(held, value);
+        if (policy instanceof Response) return policy;
+        after[member] = policy;
       } else {
         after[member] = structuredClone(value);
       }
@@ -546,16 +711,15 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
     const changes = [...PATCHABLE]
       .filter((member) => !same(held.fields[member], after[member]))
       .map((member) => {
-        const security = !WRITE_MEMBERS.has(member);
+        const loosening = loosens(member, held.fields[member], after[member]);
+        // Asking more of a client's own sign-ins is a write; any other member's change that is
+        // not one of the write members is a security change.
+        const security = member === 'signInPolicy' ? loosening : !WRITE_MEMBERS.has(member);
         return {
           path: member,
           before: structuredClone(held.fields[member]),
           after: structuredClone(after[member]),
-          direction: security
-            ? loosens(member, held.fields[member], after[member])
-              ? 'loosening'
-              : 'tightening'
-            : 'neutral',
+          direction: WRITE_MEMBERS.has(member) ? 'neutral' : loosening ? 'loosening' : 'tightening',
           class: security ? 'security' : 'write',
           effects: security ? ['credential-path'] : [],
           permissions: security ? ['clients.security'] : ['clients.write'],
@@ -705,15 +869,26 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
         const after = patched(held, body);
         return after instanceof Response ? after : undefined;
       };
-      return security('clients.update', params, check, () => {
-        const client = held as FakeClient;
-        const after = patched(client, body) as Record<string, unknown>;
-        if (!same(after, client.fields)) {
-          client.fields = after;
-          touch(client);
-        }
-        return json(200, viewOf(client), { etag: etagOf(client) });
-      });
+      const after = held === undefined ? undefined : patched(held, body);
+      return security(
+        'clients.update',
+        params,
+        check,
+        () => {
+          const client = held as FakeClient;
+          const stored = patched(client, body) as Record<string, unknown>;
+          if (!same(stored, client.fields)) {
+            client.fields = stored;
+            touch(client);
+          }
+          return json(200, viewOf(client), { etag: etagOf(client) });
+        },
+        // A patch whose every change is a write runs at once, as the preview says of it.
+        held === undefined ||
+          after === undefined ||
+          after instanceof Response ||
+          previewOf(held, after)['class'] === 'security'
+      );
     }
     if (sub === undefined && method === 'DELETE') {
       const check = () => {
@@ -802,6 +977,93 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
           return new Response(null, { status: 204 });
         },
         held !== undefined && holdsAdminScope(held)
+      );
+    }
+    if (sub === 'logo' && subId === undefined) {
+      const logoView = (logo: FakePicture) => ({
+        mediaType: 'image/png',
+        width: logo.width,
+        height: logo.height,
+        size: logo.image.length,
+        sha256: logo.sha256,
+        path: `/interaction/v1-rc.0/client/${id}/logo/${logo.sha256}`,
+        updatedAt: logo.updatedAt,
+      });
+      // Each is a write, or a read: none needs an approval.
+      if (method === 'GET') {
+        return read('clients.logo.get', () =>
+          held?.logo === undefined
+            ? missing()
+            : json(
+                200,
+                { ...logoView(held.logo), image: held.logo.image.toString('base64') },
+                { etag: `"${held.logo.sha256}"` }
+              )
+        );
+      }
+      if (method === 'PUT') {
+        return read('clients.logo.put', () => {
+          if (held === undefined) return missing();
+          if (cimd) return conflict();
+          const taken = takeUpload(held.logo, body, headers);
+          if (taken instanceof Response) return taken;
+          held.logo = taken;
+          return json(200, logoView(taken), { etag: `"${taken.sha256}"` });
+        });
+      }
+      if (method === 'DELETE') {
+        return read('clients.logo.delete', () => {
+          if (held?.logo === undefined) return missing();
+          delete held.logo;
+          return new Response(null, { status: 204 });
+        });
+      }
+    }
+    if (sub === 'service-account-roles' && subId === undefined && method === 'GET') {
+      return read('clients.serviceAccountRoles.list', () =>
+        held === undefined
+          ? missing()
+          : json(200, {
+              roles: (held.roleIds ?? [])
+                .map((roleId) => options.roleOf(realmId, roleId))
+                .filter((role) => role !== undefined),
+            })
+      );
+    }
+    if (
+      sub === 'service-account-roles' &&
+      subId !== undefined &&
+      (method === 'PUT' || method === 'DELETE')
+    ) {
+      const assign = method === 'PUT';
+      const check = () => {
+        if (held === undefined || options.roleOf(realmId, subId) === undefined) return missing();
+        if (headers.get('if-match') === null) {
+          return problem(428, 'precondition_required', 'Precondition Required');
+        }
+        const granted = (held.fields['grantTypes'] as string[]).includes('client_credentials');
+        return assign && (cimd || !granted) ? conflict() : undefined;
+      };
+      return security(
+        assign ? 'clients.serviceAccountRoles.assign' : 'clients.serviceAccountRoles.remove',
+        { ...params, roleId: subId },
+        check,
+        () => {
+          const client = held as FakeClient;
+          const before = client.roleIds ?? [];
+          const had = before.includes(subId);
+          client.roleIds = assign
+            ? had
+              ? before
+              : [...before, subId]
+            : before.filter((roleId) => roleId !== subId);
+          return json(200, {
+            clientId: id,
+            roleId: subId,
+            held: assign,
+            changed: had !== assign,
+          });
+        }
       );
     }
     if (sub === 'sessions' && subId === undefined && method === 'GET') {

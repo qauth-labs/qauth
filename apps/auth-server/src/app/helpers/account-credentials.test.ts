@@ -119,6 +119,7 @@ function server(
         lockUser: vi.fn(async () => true),
         deleteById,
       },
+      users: { ownContactAddress: vi.fn(async () => ADDRESS) },
       adminGrants: {
         listLive: vi.fn(async () => (options.admin === true ? [{}] : [])),
         // The two-admin rule's record of a security change (#521).
@@ -168,7 +169,7 @@ describe('removeCredential (#844)', () => {
       )
     ).toEqual({ kind: 'removed' });
     expect(deleteById).toHaveBeenCalledWith(REALM_ID, passkey.id, 'tx');
-    // The owner is told at the password's address, after the commit (ADR-020 §3).
+    // The owner is told at the account's contact address, after the commit (ADR-020 §3).
     expect(sendUncounted).toHaveBeenCalledWith(REALM, ADDRESS, { template: 'passkey_removed' });
     expect(emitUserEvent).toHaveBeenCalledWith(
       REQUEST,

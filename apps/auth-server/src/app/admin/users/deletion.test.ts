@@ -31,6 +31,16 @@ vi.mock('../../helpers/user-events', () => ({
   ),
 }));
 
+// The account's contact address, by the one rule `accounts.test.ts` tests.
+vi.mock('./accounts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./accounts')>()),
+  readAccount: vi.fn(async (_server: unknown, _realmId: string, _userId: string, tx: unknown) => {
+    steps.push(`read contact address ${tx === TX ? 'tx' : 'no-tx'}`);
+    return { state: {} };
+  }),
+  contactAddressOf: () => 'gone@example.com',
+}));
+
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const USER = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e71';
 const ADMIN = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e72';
@@ -124,6 +134,7 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
       userId: USER,
       account: { createdAt: CREATED, enabled: true, credentials: [] },
       endedSessions: [SID_A, SID_B],
+      contactAddress: 'gone@example.com',
     });
     expect(steps).toEqual([
       'lock tx',
@@ -131,6 +142,7 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
       'read service account tx',
       'read admin grants tx',
       'read credentials tx',
+      'read contact address tx',
       `end sessions realm ${USER} admin {} tx`,
       'delete account tx',
       `event user.session_revoked:v1-rc.0 {"sid":"${SID_A}","reason":"account_deleted"} ${USER} user:${ADMIN} tx`,

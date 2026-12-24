@@ -357,7 +357,11 @@ describe('realmMailSource (#529)', () => {
         : ({ policies: SMTP_POLICIES, ...snapshot } as RealmPolicySnapshot)
     );
     const getForUse = vi.fn(async () => PASSWORD);
-    const fastify = { policyStore: { get } } as unknown as Pick<FastifyInstance, 'policyStore'>;
+    const findLogo = vi.fn(async (): Promise<unknown> => undefined);
+    const fastify = {
+      policyStore: { get },
+      repositories: { realmBrandLogos: { find: findLogo } },
+    } as unknown as Pick<FastifyInstance, 'policyStore' | 'repositories'>;
     return {
       source: realmMailSource(
         fastify,
@@ -366,6 +370,7 @@ describe('realmMailSource (#529)', () => {
       ),
       get,
       getForUse,
+      findLogo,
     };
   }
 
@@ -394,6 +399,49 @@ describe('realmMailSource (#529)', () => {
     expect(await read?.secretOf('mail.smtp.password')).toBe('from-the-environment');
     expect(await read?.secretOf('mail.resend.apiKey')).toBeUndefined();
     expect(getForUse).not.toHaveBeenCalled();
+  });
+
+  it('reads what the realm says of its mail: its brand, its notices and its console (#693)', async () => {
+    const { source: plain, findLogo } = source({ version: 7, hasPolicies: true });
+    const defaults = await plain.read(REALM.id);
+    expect(defaults).toMatchObject({
+      brand: { name: null, footer: null, colors: null },
+      notices: { newDevice: true, recoveryCodesFailed: true },
+      accountConsole: false,
+    });
+    expect(await defaults?.logo()).toBeUndefined();
+    expect(findLogo).toHaveBeenCalledExactlyOnceWith(REALM.id, 'light');
+
+    const colors = { primary: '#0b5fff', background: '#ffffff' };
+    const branded = source({
+      version: 8,
+      hasPolicies: true,
+      policies: {
+        ...SMTP_POLICIES,
+        brand: {
+          ...SMTP_POLICIES.brand,
+          colors: { light: colors, dark: null },
+          // The mail is English: the Turkish strings are the pages', and the
+          // key's case is the operator's own.
+          strings: { tr: { name: 'Örnek' }, EN: { name: 'Example Notes', footer: 'Example Ltd' } },
+        },
+        notices: { newDevice: false, recoveryCodesFailed: true },
+        accounts: { ...SMTP_POLICIES.accounts, consoleUrl: 'https://account.example.com' },
+      },
+    });
+    branded.findLogo.mockResolvedValue({
+      image: Buffer.from('png'),
+      width: 320,
+      height: 80,
+      sha256: 'a'.repeat(64),
+    });
+    const read = await branded.source.read(REALM.id);
+    expect(read).toMatchObject({
+      brand: { name: 'Example Notes', footer: 'Example Ltd', colors },
+      notices: { newDevice: false, recoveryCodesFailed: true },
+      accountConsole: true,
+    });
+    expect(await read?.logo()).toEqual({ png: Buffer.from('png'), width: 320, height: 80 });
   });
 
   it('reads nothing for an unknown realm', async () => {

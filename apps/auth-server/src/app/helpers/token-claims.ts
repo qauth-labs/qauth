@@ -26,9 +26,10 @@ import { profileFieldsOf } from './user-profile';
  * scope of the realm's catalog (`token_mappers`), read again each time, so a
  * changed role, group or attribute reaches the next token.
  *
- * A grant that names no account (client credentials, the workload exchange)
- * and the admin and legacy tokens get no mappers: a mapper turns an
- * account's data into claims.
+ * The client credentials grant names no account but the client itself, so its
+ * token gets the role mappers alone, for the roles the client holds as itself
+ * ({@link resolveClientRoleClaims}, #1511). The workload exchange and the
+ * admin and legacy tokens get no mappers.
  *
  * What the mappers read:
  *
@@ -115,6 +116,59 @@ export async function resolveMappedClaims(
     userinfo: output.claims.userinfo,
     audiences: fittingAudiences(output.audiences, resources, client.clientId, request.scopes),
   };
+}
+
+/** What the role mappers are asked about for a client that acts as itself. */
+export interface ClientRoleClaimsRequest {
+  readonly realmId: string;
+  /** The client the token is issued to, and names: its row id and its `client_id`. */
+  readonly client: { readonly id: string; readonly clientId: string };
+  /** The scopes granted to the token. */
+  readonly scopes: Iterable<string>;
+}
+
+/** Whether a stored mapper writes role names. */
+const isRoleMapper = (row: { readonly definition: unknown }): boolean =>
+  typeof row.definition === 'object' &&
+  row.definition !== null &&
+  (row.definition as { type?: unknown }).type === 'role';
+
+/**
+ * The access token's claims for a client that acts as itself (the client
+ * credentials grant, #1511): what the role mappers of the client and of the
+ * granted scopes write of the roles its service account holds.
+ *
+ * Only those. An attribute or a group is an account's, and the client has
+ * none; a constant or an audience mapper describes the tokens of the people
+ * who sign in to the client, and a machine token without a role stays as it
+ * was before the client could hold one. So a client that holds no role reads
+ * nothing more and gets no mapped claim.
+ */
+export async function resolveClientRoleClaims(
+  server: Pick<FastifyInstance, 'repositories' | 'log'>,
+  request: ClientRoleClaimsRequest
+): Promise<Pick<MappedClaims, 'accessToken'>> {
+  const { realmId, client } = request;
+  const roles = await server.repositories.roles.listOfClient(realmId, client.id);
+  if (roles.length === 0) return NO_MAPPED_CLAIMS;
+  const rows = await server.repositories.tokenMappers.listForToken(realmId, {
+    oauthClientId: client.id,
+    scopes: [...request.scopes],
+  });
+  const output = applyTokenMappers(
+    rows.filter(isRoleMapper).map((row) => ({ id: row.id, definition: row.definition })),
+    {
+      attribute: () => undefined,
+      realmRoles: () => roles.filter((role) => role.clientId === null).map((role) => role.name),
+      clientRoles: (clientId) =>
+        roles.filter((role) => role.clientId === clientId).map((role) => role.name),
+      groups: () => [],
+    },
+    // Read by the audience mappers alone, which are not applied here.
+    { registeredResources: new Set() }
+  );
+  logFaults(server, realmId, client.clientId, output.skipped);
+  return { accessToken: output.claims.access_token };
 }
 
 /** The transaction a read of the claim step takes, when it runs in one. */
@@ -208,7 +262,7 @@ export async function applyMappersFor(
 
 /** Logs the mappers a claim step skipped because they fail their check now. */
 function logFaults(
-  server: ClaimServer,
+  server: Pick<ClaimServer, 'log'>,
   realmId: string,
   clientId: string,
   skipped: readonly { readonly id: string; readonly reason: string }[]

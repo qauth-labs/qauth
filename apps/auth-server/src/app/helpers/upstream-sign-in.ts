@@ -71,7 +71,8 @@ import { realmRateLimitKey } from './realm-rate-limit';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { roundEnvironment } from './round-limits';
-import { signInMethodAllowed } from './sign-in-policy';
+import { rememberRegisteredBrowser } from './sign-in-device';
+import { signInClientOf, signInMethodAllowed } from './sign-in-policy';
 import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
 import {
@@ -758,7 +759,12 @@ export async function decideUpstreamLinkChoice(
   };
   try {
     const realm = requestRealm(request);
-    const provider = await allowedUpstreamProvider(fastify, input.catalog, realm.id, link.provider);
+    const provider = await allowedUpstreamProvider(
+      fastify,
+      input.catalog,
+      { realmId: realm.id, clientId: signInClientOf(state) },
+      link.provider
+    );
     if (input.decision === 'link') {
       // The realm turned upstream sign-in off since the provider proved the
       // identity (#1504), or the provider: there is nothing to link.
@@ -788,6 +794,12 @@ export async function decideUpstreamLinkChoice(
     );
     if (account.kind === 'refused') {
       throw new UpstreamSignInRefusal(account.reason, false, account.userId);
+    }
+    if (account.created) {
+      await rememberRegisteredBrowser(request, reply, {
+        realmId: realm.id,
+        userId: account.userId,
+      });
     }
     const address = await providerAddress(fastify, account.userId, link.provider);
     const round = await input.engine.completeUpstream(
@@ -966,6 +978,8 @@ export function upstreamRouteHost(
     const provider = pending === undefined ? undefined : await providerOf(method, request);
     // The realm may have turned upstream sign-in off while the person was at
     // the provider (#1504): its proof then finds no account and creates none.
+    // Its client may have too (#1511): that is asked below, once the
+    // interaction says which client the sign-in is to.
     const allowed =
       provider !== undefined && (await signInMethodAllowed(fastify, realm.id, 'upstream'));
 
@@ -1098,6 +1112,15 @@ export function upstreamRouteHost(
         async (state) => {
           if (state.purpose !== 'authorization' && state.purpose !== 'account') {
             throw new UpstreamSignInRefusal('transaction_mismatch');
+          }
+          if (
+            !(await signInMethodAllowed(
+              fastify,
+              { realmId: realm.id, clientId: signInClientOf(state) },
+              'upstream'
+            ))
+          ) {
+            throw new UpstreamSignInRefusal('upstream_unavailable');
           }
           const environment = await roundEnvironment(fastify, realm, engineClientIdOf(state));
           const link = state.upstreamLink;
@@ -1294,6 +1317,7 @@ export function upstreamRouteHost(
           transaction: { ...result.transaction, userId },
           clientId: eventClientIdOf(result),
           how: { method: 'upstream' },
+          mailer: engines.mailer,
         });
         // A link's sign-in the provider's proof finished (#1080): the
         // identity the interaction holds joins the account it proved, as at

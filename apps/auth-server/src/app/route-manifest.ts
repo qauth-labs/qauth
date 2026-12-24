@@ -141,6 +141,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminRoles',
       'events',
       'groups',
+      'oauthClientLogos',
       'oauthClients',
       'protectedResources',
       // The state of an identity-provider mapper change: the provider, a
@@ -235,6 +236,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'authorizationCodes',
       'events',
       'groups',
+      'oauthClientLogos',
       'oauthClients',
       'oauthConsents',
       // The presentation a wallet step starts (#620).
@@ -267,6 +269,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'webhookSubscriptions',
     ],
     load: () => import('./routes/interaction-api'),
+  },
+  {
+    // The logo an admin gave a client (#1511): an image, and no sign-in.
+    module: 'interaction-client-logo',
+    roles: ['web'],
+    plugins: [],
+    repositories: ['oauthClientLogos'],
+    load: () => import('./routes/interaction-client-logo'),
   },
   {
     module: 'interaction-document',
@@ -505,6 +515,15 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'users',
     ],
     load: () => import('./routes/auth/mail-pass'),
+  },
+  {
+    // Where a security notice's link leads (#693): the request's realm row alone.
+    module: 'auth/security-log',
+    prefix: '/auth',
+    roles: ['web'],
+    plugins: [],
+    repositories: [],
+    load: () => import('./routes/auth/security-log'),
   },
   {
     module: 'clients',

@@ -2,12 +2,15 @@ import nodemailer from 'nodemailer';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { EmailOptions, EmailProvider } from '../types';
+import type { MailStoredLogo } from './engine-mail/brand';
+import type { NoticeSwitches } from './engine-mail/notices';
 import { createEmailProvider, formatMailbox, type MailTransport } from './provider-factory';
 import { MockEmailProvider } from './providers/mock.provider';
 import { ResendEmailProvider } from './providers/resend.provider';
 import { SmtpEmailProvider } from './providers/smtp.provider';
 import {
   createRealmMailService,
+  type RealmMailBrand,
   type RealmMailRead,
   type RealmMailSecretPath,
   type RealmMailSettings,
@@ -42,11 +45,23 @@ function smtp(host: string): RealmMailSettings {
   };
 }
 
+/** What a read says of a realm that set no brand, no switch and no console address. */
+const PLAIN = {
+  brand: { name: null, footer: null, colors: null },
+  notices: { newDevice: true, recoveryCodesFailed: true },
+  accountConsole: false,
+  logo: async () => undefined,
+} satisfies Omit<RealmMailRead, 'version' | 'mail' | 'secretOf'>;
+
 /** A realm the source reads: its settings, counter and secrets, each changeable. */
 interface FakeRealm {
   version: number;
   mail: RealmMailSettings;
   secrets: Partial<Record<RealmMailSecretPath, string>>;
+  brand?: RealmMailBrand;
+  notices?: NoticeSwitches;
+  accountConsole?: boolean;
+  logo?: () => Promise<MailStoredLogo | undefined>;
 }
 
 function fakeSource(realms: Record<string, FakeRealm>) {
@@ -56,6 +71,11 @@ function fakeSource(realms: Record<string, FakeRealm>) {
       const realm = realms[realmId];
       if (realm === undefined) return undefined;
       return {
+        ...PLAIN,
+        ...(realm.brand === undefined ? {} : { brand: realm.brand }),
+        ...(realm.notices === undefined ? {} : { notices: realm.notices }),
+        ...(realm.accountConsole === undefined ? {} : { accountConsole: realm.accountConsole }),
+        ...(realm.logo === undefined ? {} : { logo: realm.logo }),
         version: realm.version,
         mail: structuredClone(realm.mail),
         secretOf: async (path) => {
@@ -229,6 +249,194 @@ describe('createRealmMailService (#529)', () => {
     expect(qauth?.inlineImages).toHaveLength(1);
   });
 
+  describe('what a realm says about its notices (#693)', () => {
+    /** A PNG as the logo store holds one: its signature, then whatever the store re-encoded. */
+    const LOGO: MailStoredLogo = {
+      png: Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.from('logo'),
+      ]),
+      width: 800,
+      height: 96,
+    };
+    const NEW_DEVICE = { template: 'new_device', device: 'Firefox on Linux' } as const;
+    const CODES_FAILED = { template: 'recovery_codes_failed' } as const;
+
+    function serviceFor(realm: Partial<FakeRealm>) {
+      const { source } = fakeSource({
+        [REALM_A]: { version: 1, mail: { ...MOCK, fromName: 'delur.io' }, secrets: {}, ...realm },
+      });
+      const { built, createProvider } = recordingProviders();
+      const onNotice = vi.fn();
+      const onLogoError = vi.fn();
+      return {
+        service: createRealmMailService({ source, createProvider, onNotice, onLogoError }),
+        sent: () => built.flatMap((entry) => entry.sent),
+        built,
+        onNotice,
+        onLogoError,
+      };
+    }
+
+    it('draws the mail with the realm’s brand settings and carries its logo', async () => {
+      const { service, sent } = serviceFor({
+        brand: {
+          name: 'Acme',
+          footer: 'Acme Inc., 1 Main Street',
+          colors: { primary: '#aa0011', background: '#fafafa' },
+        },
+        logo: async () => LOGO,
+      });
+
+      await service.sendEngineMail(REALM_A, 'a@example.com', MAIL, LINK);
+
+      const [mail] = sent();
+      expect(mail?.from).toBe('"delur.io" <no-reply@example.com>');
+      expect(mail?.text).toContain('This email was sent by Acme');
+      expect(mail?.html).toContain('Acme Inc., 1 Main Street');
+      expect(mail?.html).toContain('#fafafa');
+      expect(mail?.html).toContain('src="cid:brand-logo@qauth.mail"');
+      expect(mail?.html).toContain('alt="Acme"');
+      expect(mail?.inlineImages).toEqual([
+        {
+          contentId: 'brand-logo@qauth.mail',
+          filename: 'logo.png',
+          contentType: 'image/png',
+          content: LOGO.png,
+        },
+      ]);
+    });
+
+    it('sends a new logo with the next mail, though the policy counter stands still', async () => {
+      const stored: MailStoredLogo[] = [];
+      const { service, sent, built } = serviceFor({ logo: async () => stored.at(-1) });
+
+      await service.sendEngineMail(REALM_A, 'a@example.com', MAIL, LINK);
+      stored.push(LOGO);
+      await service.sendEngineMail(REALM_A, 'a@example.com', MAIL, LINK);
+
+      expect(sent().map((mail) => mail.inlineImages?.length)).toEqual([0, 1]);
+      expect(built).toHaveLength(1);
+    });
+
+    it('sends the mail without a logo that cannot be read, and says so', async () => {
+      const unreadable = new Error('permission denied for table realm_brand_logos');
+      const { service, sent, onLogoError } = serviceFor({
+        logo: async () => {
+          throw unreadable;
+        },
+      });
+
+      const result = await service.sendEngineMail(REALM_A, 'a@example.com', MAIL, LINK);
+
+      expect(result.success).toBe(true);
+      expect(sent()[0]?.text).toContain('This email was sent by delur.io');
+      expect(onLogoError).toHaveBeenCalledWith(REALM_A, unreadable);
+    });
+
+    it.each([
+      [NEW_DEVICE, { newDevice: false, recoveryCodesFailed: true }, 'new_device'],
+      [CODES_FAILED, { newDevice: true, recoveryCodesFailed: false }, 'recovery_codes_failed'],
+    ] as const)('stops %j when the realm switches it off, and only it', async (mail, off, name) => {
+      const { service, sent, onNotice } = serviceFor({ notices: off });
+
+      expect(await service.sendEngineMail(REALM_A, 'a@example.com', mail, LINK)).toEqual({
+        success: true,
+        switchedOff: true,
+      });
+      expect(sent()).toEqual([]);
+      expect(onNotice.mock.calls).toEqual([[name, 'switched_off']]);
+
+      const other = mail === NEW_DEVICE ? CODES_FAILED : NEW_DEVICE;
+      await service.sendEngineMail(REALM_A, 'a@example.com', other, LINK);
+      await service.sendEngineMail(REALM_A, 'a@example.com', MAIL, LINK);
+      expect(sent()).toHaveLength(2);
+    });
+
+    it('sends every other mail of a realm that switched off all it may', async () => {
+      const { service, sent } = serviceFor({
+        notices: { newDevice: false, recoveryCodesFailed: false },
+      });
+      const pass = 'p'.repeat(43);
+      const mandatory = [
+        { template: 'password_changed' },
+        { template: 'password_disabled', pass, passExpiresInSeconds: 60 },
+        { template: 'send_ceiling', flow: 'reset', pass, passExpiresInSeconds: 60 },
+        { template: 'second_factor_disabled' },
+        { template: 'second_factor_failed' },
+        { template: 'passkey_added' },
+        { template: 'totp_removed' },
+        { template: 'recovery_code_used', unusedCodes: 3 },
+        { template: 'recovery_codes_regenerated' },
+        { template: 'address_changed', use: 'sign_in' },
+        { template: 'account_deleted' },
+      ] as const;
+
+      for (const mail of mandatory) {
+        const result = await service.sendEngineMail(REALM_A, 'a@example.com', mail, LINK);
+        expect(result.switchedOff, mail.template).toBeUndefined();
+      }
+      expect(sent()).toHaveLength(mandatory.length);
+    });
+
+    it('needs no transport to stop a notice the realm switched off', async () => {
+      const { service, onNotice } = serviceFor({
+        mail: smtp('smtp-a.example.com'),
+        notices: { newDevice: false, recoveryCodesFailed: true },
+      });
+
+      await expect(
+        service.sendEngineMail(REALM_A, 'a@example.com', NEW_DEVICE, LINK)
+      ).resolves.toMatchObject({ success: true, switchedOff: true });
+      await expect(service.sendEngineMail(REALM_A, 'a@example.com', MAIL, LINK)).rejects.toThrow(
+        RealmMailUnavailableError
+      );
+      expect(onNotice.mock.calls).toEqual([
+        ['new_device', 'switched_off'],
+        ['password_changed', 'failed'],
+      ]);
+    });
+
+    it('links to the security log on the realm’s issuer once the console has an address', async () => {
+      const link = `${LINK.baseUrl}/auth/security-log`;
+      const without = serviceFor({ accountConsole: false });
+      const with_ = serviceFor({ accountConsole: true });
+
+      await without.service.sendEngineMail(REALM_A, 'a@example.com', MAIL, LINK);
+      await with_.service.sendEngineMail(REALM_A, 'a@example.com', MAIL, LINK);
+
+      expect(without.sent()[0]?.text).not.toContain('security-log');
+      expect(with_.sent()[0]?.text).toContain(link);
+      expect(with_.sent()[0]?.html).toContain(`href="${link}"`);
+    });
+
+    it('tells the observer of each notice, and of no code', async () => {
+      const { source } = fakeSource({ [REALM_A]: { version: 1, mail: MOCK, secrets: {} } });
+      const onNotice = vi.fn();
+      const results = [{ success: true }, { success: true }, { success: false, error: 'refused' }];
+      const service = createRealmMailService({
+        source,
+        onNotice,
+        createProvider: () => ({ sendEmail: async () => results.shift() ?? { success: true } }),
+      });
+
+      const code = {
+        template: 'code',
+        purpose: 'verify_account',
+        code: '12345678',
+        expiresInSeconds: 600,
+      } as const;
+      await service.sendEngineMail(REALM_A, 'a@example.com', code, LINK);
+      await service.sendEngineMail(REALM_A, 'a@example.com', { template: 'totp_added' }, LINK);
+      await service.sendEngineMail(REALM_A, 'a@example.com', { template: 'passkey_added' }, LINK);
+
+      expect(onNotice.mock.calls).toEqual([
+        ['credential_added', 'sent'],
+        ['credential_added', 'failed'],
+      ]);
+    });
+  });
+
   it('keeps a realm sender for its policy counter, and builds it anew when the counter moves', async () => {
     const realm: FakeRealm = {
       version: 4,
@@ -331,6 +539,7 @@ describe('createRealmMailService (#529)', () => {
     const service = createRealmMailService({
       source: {
         read: async () => ({
+          ...PLAIN,
           version: 1,
           mail: smtp('smtp-a.example.com'),
           secretOf: async () => {
@@ -364,7 +573,11 @@ describe('createRealmMailService (#529)', () => {
     const source = {
       read: async (): Promise<RealmMailRead> => {
         reads.push(realm.version);
-        const snapshot = { version: realm.version, mail: structuredClone(realm.mail) };
+        const snapshot = {
+          ...PLAIN,
+          version: realm.version,
+          mail: structuredClone(realm.mail),
+        };
         return {
           ...snapshot,
           secretOf: async (path) => {
@@ -397,6 +610,7 @@ describe('createRealmMailService (#529)', () => {
     const service = createRealmMailService({
       source: {
         read: async () => ({
+          ...PLAIN,
           version: (version += 1),
           mail: smtp('smtp.example.com'),
           secretOf: async () => PASSWORD_A,

@@ -150,30 +150,30 @@ states:
       Delete the client, with what a deletion removes, or for a client registered from its metadata document that it
       is not deleted here and may be suspended. The buttons are disabled while a review is open and while the page
       holds no current version of the client.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:932
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:973
     on:
       SUSPEND:
         target: reviewing
         guard: suspendable
         effect: [chooseSuspend]
         say: 'the admin presses Suspend the client: its review opens'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:941
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:982
       ENABLE:
         target: reviewing
         guard: enableable
         effect: [chooseEnable]
         say: 'the admin presses Enable the client: its review opens'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:952
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:993
       DELETE:
         target: confirmingDelete
         guard: deletable
         effect: [chooseDelete]
         say: 'the admin presses Delete the client'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:967
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1008
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab: another tab, Back to the clients, or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:100
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:104
 
   confirmingDelete:
     title: Ask for the client's client_id, typed
@@ -182,7 +182,7 @@ states:
       <client_id>?, which says the deletion removes the client with its codes, refresh tokens, consents and roles for
       good, and a field for the phrase, the client's client_id. Review the deletion stays disabled until the field
       holds it.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:975
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1016
     on:
       TYPE:
         target: confirmingDelete
@@ -193,11 +193,11 @@ states:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Review the deletion with the client_id typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:979
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1020
       CANCEL:
         target: dangerShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:980
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1021
 
   reviewing:
     title: Review the suspension, the enabling or the deletion before it runs
@@ -230,14 +230,14 @@ states:
         - guard: deleting
           target: clientDeleted
           say: 'the client was deleted: the console loads the client list with ?done=deleted'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:436
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:456
         - guard: suspending
           target: clientSuspended
           say: 'the client was suspended: the console loads the tab again with ?done=disabled'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:441
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:461
         - target: clientEnabled
           say: 'the client was enabled: the console loads the tab again with ?done=enabled'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:441
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:461
       FAIL.notRun:
         target: notMade
         say: >-
@@ -248,7 +248,7 @@ states:
         target: notMade
         effect: [markMoved]
         say: 'the admin API answers 412: the client changed since the page read its version'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:170
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:175
 
   notMade:
     title: Say the change was not made
@@ -276,24 +276,24 @@ states:
     description: >-
       No review is open, and a warning says the client changed since the page loaded, so nothing was changed, with a
       link that loads the tab again. Until then the tab's buttons are disabled.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:271
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:276
     on:
       RELOAD:
         target: dangerShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the client as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:273
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:278
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:100
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:104
 
   # The outcomes, each of which takes the focus.
 
   clientSuspended:
     type: final
     title: Say the client was suspended, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1000
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1041
     response:
       body:
         outcome: >-
@@ -303,7 +303,7 @@ states:
   clientEnabled:
     type: final
     title: Say the client was enabled, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:998
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1039
     response:
       body:
         {
@@ -332,12 +332,12 @@ assertions:
   - id: never-deletes-a-document-client
     never: "state in ['confirmingDelete', 'reviewing', 'steppingUp', 'notMade', 'clientDeleted'] and change == 'delete' and cimd"
     say: 'A client registered from its metadata document is not deleted here: it may be suspended'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:961
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1002
   - id: the-owners-switch-stays-theirs
     never: "state in ['reviewing', 'steppingUp', 'clientEnabled'] and change == 'enable' and status == 'disabled' and developerOwned"
     say: "Enabling lifts a suspension, or switches on a client no developer owns: a developer's own switch stays theirs"
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:930
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:971
   - id: no-change-without-the-clients-version
     never: "state in ['confirmingDelete', 'reviewing'] and (version == 'none' or moved)"
     say: 'No change of a client is asked while the page holds no current version of it to name in If-Match'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:430
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:450

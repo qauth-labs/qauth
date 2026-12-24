@@ -4,7 +4,8 @@
  *
  * The engine's mail templates are fixed English text. A realm changes only
  * their look and their name: the logo, the colours, the service's name and a
- * footer notice, from its brand settings (the admin console's brand screen).
+ * footer notice, from its brand settings (the admin console's brand screen,
+ * #693).
  * Brand settings never form or replace a mail's link, code or pass, which the
  * server builds from the realm row (ADR-019 Decision 7), and a mail carries no
  * brand link.
@@ -13,6 +14,8 @@
  * keeps only what is safe to put in a mail: a value out of shape falls back to
  * the default rather than reaching the template, so a mail is always sent.
  */
+
+import { BRAND_MIN_CONTRAST, brandContrastRatio } from '@qauth-labs/server-realm-policy';
 
 import type { EmailInlineImage } from '../../types';
 import { QAUTH_MAIL_LOGO_IMAGE, QAUTH_MAIL_LOGO_SIZE } from '../templates/qauth-logo';
@@ -31,11 +34,22 @@ export interface MailBrandLogo {
 }
 
 /**
- * A logo the mail carries itself, shown through `cid:`: QAuth's mark, before
- * the name as text, in the mail of a realm whose name is QAuth's.
+ * A logo the mail carries itself, shown through `cid:`: the one an admin
+ * uploaded, in place of the name, or QAuth's mark, before the name as text, in
+ * the mail of a realm whose name is QAuth's.
  */
 export interface MailAttachedLogo {
   readonly image: EmailInlineImage;
+  /** The size it is drawn at, in CSS pixels. */
+  readonly width: number;
+  readonly height: number;
+  /** Whether it is a mark drawn before the name, rather than in its place. */
+  readonly besideName?: true;
+}
+
+/** An uploaded logo as the realm's store holds it: a PNG the server re-encoded. */
+export interface MailStoredLogo {
+  readonly png: Buffer;
   readonly width: number;
   readonly height: number;
 }
@@ -45,8 +59,8 @@ export interface MailBrand {
   /** The service's display name, in the heading and as the logo's text alternative. */
   readonly name: string;
   /**
-   * The logo: one an admin uploaded, served from the realm origin, or QAuth's,
-   * carried in the mail. Absent, the name stands in.
+   * The logo: one an admin uploaded or QAuth's, carried in the mail, or one
+   * served from the realm origin. Absent, the name stands in.
    */
   readonly logo?: MailBrandLogo | MailAttachedLogo;
   readonly colors: {
@@ -62,6 +76,7 @@ export interface MailBrand {
 /** The brand settings as a store holds them: any member may be missing or out of shape. */
 export interface MailBrandSettings {
   readonly name?: unknown;
+  /** A {@link MailStoredLogo}, or a {@link MailBrandLogo}. */
   readonly logo?: unknown;
   readonly colors?: { readonly primary?: unknown; readonly background?: unknown };
   readonly footer?: unknown;
@@ -73,7 +88,7 @@ export interface MailBrandSettings {
  */
 export const DEFAULT_MAIL_BRAND: MailBrand = Object.freeze({
   name: 'QAuth',
-  logo: Object.freeze({ image: QAUTH_MAIL_LOGO_IMAGE, ...QAUTH_MAIL_LOGO_SIZE }),
+  logo: Object.freeze({ image: QAUTH_MAIL_LOGO_IMAGE, ...QAUTH_MAIL_LOGO_SIZE, besideName: true }),
   colors: Object.freeze({ primary: MAIL_COLORS.primary, background: MAIL_COLORS.muted }),
 });
 
@@ -89,8 +104,8 @@ export function mailImagesOf(brand: MailBrand): readonly EmailInlineImage[] {
 
 /**
  * The longest service name: the bound of the realm's sender name
- * (`mail.fromName`), which names the realm's mail until the mail reads the
- * brand settings (#695 stores them), so no sender name falls back to QAuth's.
+ * (`mail.fromName`), which names the mail of a realm whose brand has no
+ * English name, so no sender name falls back to QAuth's.
  */
 const NAME_MAX_LENGTH = 100;
 /** The longest footer notice. */
@@ -99,6 +114,12 @@ const FOOTER_MAX_LENGTH = 280;
 const LOGO_PATH_MAX_LENGTH = 512;
 /** The largest logo side, in pixels. */
 const LOGO_MAX_SIDE = 2048;
+/** The largest stored logo, in bytes: the store's own bound. */
+const LOGO_MAX_BYTES = 1_048_576;
+/** The box an uploaded logo is drawn in, in CSS pixels. */
+const LOGO_BOX = Object.freeze({ width: 200, height: 48 });
+/** The first eight bytes of every PNG. */
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /** A colour as the brand screen stores it: `#` and six lower-case hex digits. */
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
@@ -145,13 +166,54 @@ export function isSameOriginPath(path: unknown): path is string {
   );
 }
 
-function safeLogo(value: unknown): MailBrandLogo | undefined {
+/**
+ * An uploaded logo as the mail carries it, drawn within {@link LOGO_BOX} in its
+ * own proportions and never larger than it is.
+ */
+function attachedLogo(png: Buffer, width: number, height: number): MailAttachedLogo {
+  const scale = Math.min(1, LOGO_BOX.width / width, LOGO_BOX.height / height);
+  return Object.freeze({
+    image: Object.freeze({
+      contentId: 'brand-logo@qauth.mail',
+      filename: 'logo.png',
+      contentType: 'image/png',
+      content: png,
+    }),
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  });
+}
+
+function isStoredPng(value: unknown): value is Buffer {
+  return (
+    Buffer.isBuffer(value) &&
+    value.length <= LOGO_MAX_BYTES &&
+    value.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+  );
+}
+
+function safeLogo(value: unknown): MailBrandLogo | MailAttachedLogo | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
-  const { path, width, height } = value as Record<string, unknown>;
+  const { path, png, width, height } = value as Record<string, unknown>;
   const w = safeSide(width);
   const h = safeSide(height);
-  if (!isSameOriginPath(path) || w === undefined || h === undefined) return undefined;
+  if (w === undefined || h === undefined) return undefined;
+  if (isStoredPng(png)) return attachedLogo(png, w, h);
+  if (!isSameOriginPath(path)) return undefined;
   return Object.freeze({ path, width: w, height: h });
+}
+
+/**
+ * The colour of buttons and links: a button's label and the mail's card are
+ * always the design system's, while an admin's primary was checked against
+ * the brand's own background. One that cannot be read there falls back.
+ */
+function safePrimary(value: unknown): string {
+  const primary = safeColor(value, DEFAULT_MAIL_BRAND.colors.primary);
+  const readable = [MAIL_COLORS.primaryForeground, MAIL_COLORS.card].every(
+    (other) => brandContrastRatio(primary, other) >= BRAND_MIN_CONTRAST
+  );
+  return readable ? primary : DEFAULT_MAIL_BRAND.colors.primary;
 }
 
 /**
@@ -171,7 +233,7 @@ export function resolveMailBrand(settings?: MailBrandSettings | null): MailBrand
     name,
     ...(logo === undefined ? {} : { logo }),
     colors: Object.freeze({
-      primary: safeColor(settings.colors?.primary, DEFAULT_MAIL_BRAND.colors.primary),
+      primary: safePrimary(settings.colors?.primary),
       background: safeColor(settings.colors?.background, DEFAULT_MAIL_BRAND.colors.background),
     }),
     ...(footer === undefined ? {} : { footer }),

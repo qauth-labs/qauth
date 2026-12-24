@@ -100,13 +100,13 @@ states:
       address names; a search past 200 characters is cut, and a cursor the admin API would refuse is left out. The
       kind and status filters then keep the clients of the page that match them. Before it, realms.get reads the
       realm's environment ceiling; a refused or failed read leaves each row to the client's own environment.
-    source: apps/admin-console/src/server/clients.ts:401
+    source: apps/admin-console/src/server/clients.ts:467
     invoke: { external: adminApi }
     on:
       DONE:
         target: choosingView
         say: 'the admin API answers a page of clients'
-        source: apps/admin-console/src/server/clients.ts:409
+        source: apps/admin-console/src/server/clients.ts:475
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'

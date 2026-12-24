@@ -883,6 +883,13 @@
       "when": 1798090941743,
       "tag": "0125_webhook_delivery_history",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798099582277,
+      "tag": "0126_client_logos_roles_and_sign_in_policy",
+      "breakpoints": true
     }
   ]
 }

@@ -6435,7 +6435,7 @@
       "delete": {
         "operationId": "users.delete",
         "summary": "Delete an account",
-        "description": "Deletes the account at once, with its credentials, recovery codes, consents, attributes, upstream identities, refresh tokens and codes. Every session it holds ends first, browser and logout-only alike, and each client a session signed in to with a back-channel logout URI is queued a logout token in the same transaction; its access tokens no longer introspect. A security operation: it needs users.delete and an approval, filed with approvals.create against the account as it stands. The one exception is a service account that holds the built-in role account-closer on exactly this realm, through a client the operator made: it deletes with no approval while the realm needs one for the deletion, and names none; where the realm's admin.twoAdminMandatoryOperations lists users.delete, it needs the approvals as anyone does. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's account, is answered as a deletion is, 204, and changes nothing and records no event, so a retry with If-Match: * answers as the first call did, with an approval of its own (an approval is used once) or, for such a service account, with none. A service account's account, and an account that holds an admin grant, are refused with 409. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved: the call is answered 403 approval_required, and 412 when the account changes during the call.",
+        "description": "Deletes the account at once, with its credentials, recovery codes, consents, attributes, upstream identities, refresh tokens and codes. Every session it holds ends first, browser and logout-only alike, and each client a session signed in to with a back-channel logout URI is queued a logout token in the same transaction; its access tokens no longer introspect. The person is told by email at the account's contact address, if it had one. A security operation: it needs users.delete and an approval, filed with approvals.create against the account as it stands. The one exception is a service account that holds the built-in role account-closer on exactly this realm, through a client the operator made: it deletes with no approval while the realm needs one for the deletion, and names none; where the realm's admin.twoAdminMandatoryOperations lists users.delete, it needs the approvals as anyone does. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's account, is answered as a deletion is, 204, and changes nothing and records no event, so a retry with If-Match: * answers as the first call did, with an approval of its own (an approval is used once) or, for such a service account, with none. A service account's account, and an account that holds an admin grant, are refused with 409. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved: the call is answered 403 approval_required, and 412 when the account changes during the call.",
         "requestBody": {
           "required": false,
           "content": {
@@ -11633,7 +11633,7 @@
       "patch": {
         "operationId": "clients.update",
         "summary": "Change a client",
-        "description": "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment and a longer token lifetime need clients.security and an approval; every other change clients.write. A client's token lifetime is never longer than the realm's (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document.",
+        "description": "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11689,6 +11689,7 @@
         "x-qauth-effects": [
           "token-content",
           "posture-loosening",
+          "credential-path",
           "administration"
         ],
         "x-qauth-two-admin": "recommended",
@@ -13910,6 +13911,441 @@
           },
           "428": {
             "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo": {
+      "get": {
+        "operationId": "clients.logo.get",
+        "summary": "Read a client's logo",
+        "description": "The client’s logo: its metadata, the path the realm’s origin serves it at and the stored PNG, as base64. 404 when none is stored, and for a client of another realm.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "clients.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminClientLogoImage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "clients.logo.put",
+        "summary": "Upload a client's logo",
+        "description": "Stores the client’s logo, replacing the one If-Match names: its ETag (the SHA-256, quoted), \"none\" when the client has none, or * for whatever is stored (428 without it, 412 when another is stored). The image is a PNG of at most 262144 bytes, sent as base64 in a JSON body; the server checks its structure and CRCs, refuses a width or height outside 1 to 1024 before decoding it, and stores a PNG it re-encodes itself, 8-bit RGBA with no ancillary chunk. A body over the limit, or an image over 262144 bytes, is 413; an image that is not a PNG, is malformed, is too large in pixels or re-encodes to more than 512 KiB is 422, naming /image. A write with clients.write: the logo shows on the client’s page in the admin console, and on no sign-in or consent screen. A CIMD client is 409, naming its document. The audit log records the logo's dimensions, size and SHA-256, never its bytes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminClientLogoUploadInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the logo the upload replaces (its SHA-256, quoted), \"none\" when the client has no logo, or * for whatever is stored."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "write",
+        "x-qauth-permission": "clients.write",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminClientLogo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clients.logo.delete",
+        "summary": "Delete a client's logo",
+        "description": "Deletes the client’s logo: its path on the realm’s origin is 404 from then on. 404 when none is stored. A write with clients.write. It takes no body, or an empty object.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminClientLogoDeleteRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "write",
+        "x-qauth-permission": "clients.write",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "204": {
+            "description": "The logo is deleted."
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19782,7 +20218,7 @@
       "patch": {
         "operationId": "roles.update",
         "summary": "Change a role",
-        "description": "A JSON Merge Patch (RFC 7396) of the role’s name and description; null removes the description. The client of a client role never changes. A name another role of its realm or client holds is 409. A mapper carries a role’s new name into the tokens of every account that holds it, so every change is a security operation: it needs roles.security and an approval. If-Match names the ETag of the role (428 without it, 412 when it moved).",
+        "description": "A JSON Merge Patch (RFC 7396) of the role’s name and description; null removes the description. The client of a client role never changes. A name another role of its realm or client holds is 409. A mapper carries a role’s new name into the tokens of every account and client that holds it, so every change is a security operation: it needs roles.security and an approval. If-Match names the ETag of the role (428 without it, 412 when it moved).",
         "requestBody": {
           "required": true,
           "content": {
@@ -19962,7 +20398,7 @@
       "delete": {
         "operationId": "roles.delete",
         "summary": "Delete a role",
-        "description": "Deletes the role with every assignment of it: every account that holds it directly and every group that carries it lose it, and no token carries it from the next one on. A security operation: it needs roles.security and an approval, filed against the role as it stands; If-Match names its ETag (428 without it, 412 when it moved). The audit row records the role and how many accounts and groups held it.",
+        "description": "Deletes the role with every assignment of it: every account that holds it directly, every group that carries it and every client whose service account holds it lose it, and no token carries it from the next one on. A security operation: it needs roles.security and an approval, filed against the role as it stands; If-Match names its ETag (428 without it, 412 when it moved). The audit row records the role and how many accounts, groups and clients held it.",
         "requestBody": {
           "required": false,
           "content": {
@@ -22204,11 +22640,502 @@
         }
       }
     },
+    "/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles": {
+      "get": {
+        "operationId": "clients.serviceAccountRoles.list",
+        "summary": "Read the roles of a client’s service account",
+        "description": "The roles the client holds as itself: what a role mapper carries into its client_credentials tokens. A client of another realm is 404. Which accounts hold a role of the client is another question: roles.list with its client_id lists the client’s own roles.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "roles.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminClientServiceAccountRoles"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}": {
+      "put": {
+        "operationId": "clients.serviceAccountRoles.assign",
+        "summary": "Assign a role to a client’s service account",
+        "description": "Gives the client the role as itself: a realm role or a client role of its realm; a role or a client of another realm is 404. Its client_credentials tokens carry the role through a role mapper from the next one on. A client that may not use the client_credentials grant, a CIMD client and the client of a service account of the admin API are 409: no token of theirs would carry it. A client holds at most 100 roles (422). A security operation: it needs roles.security and an approval, filed against the client and the role as they stand; If-Match names that state’s version or * (428 without it, 412 when it moved). A client that already holds it is answered changed: false.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminClientServiceAccountRoleAssignRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "roleId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The version of the state the call acts on, or * for its state as it is: the approval binds the state it was filed against either way."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "roles.security",
+        "x-qauth-effects": [
+          "token-content"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminClientServiceAccountRoleResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clients.serviceAccountRoles.remove",
+        "summary": "Remove a role from a client’s service account",
+        "description": "Takes the role away from the client, whatever the client is now: one that lost the client_credentials grant too. A security operation: it needs roles.security and an approval, filed against the client and the role as they stand; If-Match names that state’s version or * (428 without it, 412 when it moved). A client that does not hold it is answered changed: false.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminClientServiceAccountRoleRemoveRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "roleId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The version of the state the call acts on, or * for its state as it is: the approval binds the state it was filed against either way."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "roles.security",
+        "x-qauth-effects": [
+          "token-content"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminClientServiceAccountRoleResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1-rc.0/realms/{realmId}/imports": {
       "post": {
         "operationId": "realms.imports.plan",
         "summary": "Plan the import of a realm file",
-        "description": "A dry run: answers every change importing the file would make to the realm's policies, to the clients the operator manages, to the resources the operator registers, to its scope catalog, to its roles and groups, to its token mappers, and to its generic OpenID Connect identity providers, without applying it. Each change names its section, its item (a client's client_id, a role's name, a client role's as <client_id>/<name>, a group's name, a token mapper's attachment and name, as client:<client_id>/<name> or scope:<scope>/<name>, or an identity provider's alias) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, creating or deleting a client is a security change, as clients.create and clients.delete are, creating a role is a write, as roles.create is, and every other change of a role, every change of a group, of a token mapper and of an identity provider is a security change, as mappers.create, mappers.update, mappers.delete and the upstreamProviders operations are. A role whose client the file neither holds nor creates, or whose client the import deletes, a group carrying a role the realm will not hold, and a token mapper whose client or scope the realm will not hold, whose definition the mapper language refuses against the resources the realm registers and approves once the file is applied, or that leaves a client or a scope with more mappers than one holds, are refused (422). The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. An identity provider the file creates has no client secret, and one it sends to another issuer or token endpoint loses the stored one: secretsToSet names it. While accounts are linked to a provider, a file that changes its issuer, its key set or token endpoint set by hand, or whether its endpoints are set by hand is refused (422): upstreamProviders.update unlinks them. A mapper of a provider that names no field of the user profile schema once the file is applied, and more providers than a realm holds, are refused too. A client, role, group, mapper or identity provider the file leaves out stays unless prune is true; a deleted provider ends the link of every account linked to it, and the plan warns how many; a client the import deletes takes its roles and mappers with it, and a scope its mappers. A realm file never names an account: the members of a group and the roles an account holds stay as they are. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, system_client), one naming a resource server a developer registered (#605), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read, clients.read, resourceServers.read, scopes.read, roles.read, groups.read, mappers.read, upstreamProviders.read and upstreamProviders.mappers.read, since the plan shows the realm's policies, clients, resources, scopes, roles, groups, mappers and identity providers as they stand; a change of a resource is a security change, as resourceServers.create, update and delete are, and a resource the file registers is approved; it applies nothing and shows no secret. A realm with more than 10000 clients is refused (422). Instead of a file, source may name the realm's paired sandbox: a promotion (ADR-019 Decision 11). The sandbox's realm file, as realms.export answers it, is planned against this realm, and every value that describes the sandbox's environment is withheld unless source.select names it: the environment ceiling, the mail transport and sender, the CIMD trust list, the CI issuers, a client's environment and back-channel logout URI, a client created or deleted whole that describes its environment, each redirect URI that uses http or a loopback host, an identity provider created or deleted whole, and the issuer, client id and endpoints of one both realms hold. The plan lists each withheld value in withheld with its reason, the realm keeps its own value for it (a pruning promotion deletes nothing it names), and a change that promotes a selected one is marked selected. source.realmId must be this realm's paired sandbox (422 otherwise), and the caller needs realms.export on the sandbox (403 otherwise). No secret is read from the sandbox, so none is copied: secretsToSet names this realm's own. A refusal of the sandbox's file points under /source, a client named by its client_id; an index within a client's list counts in the list as the plan would write it. Only an operator-realm admin promotes: a realm-local admin acts on its own realm alone, never on its sandbox.",
+        "description": "A dry run: answers every change importing the file would make to the realm's policies, to the clients the operator manages, to the resources the operator registers, to its scope catalog, to its roles and groups, to its token mappers, and to its generic OpenID Connect identity providers, without applying it. Each change names its section, its item (a client's client_id, a role's name, a client role's as <client_id>/<name>, a group's name, a token mapper's attachment and name, as client:<client_id>/<name> or scope:<scope>/<name>, or an identity provider's alias) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, creating or deleting a client is a security change, as clients.create and clients.delete are, giving a client a role it holds as itself or taking one is a security change, as clients.serviceAccountRoles.assign and .remove are, creating a role is a write, as roles.create is, and every other change of a role, every change of a group, of a token mapper and of an identity provider is a security change, as mappers.create, mappers.update, mappers.delete and the upstreamProviders operations are. A role whose client the file neither holds nor creates, or whose client the import deletes, a group or a client carrying a role the realm will not hold, a role added to a client without the client_credentials grant, and a token mapper whose client or scope the realm will not hold, whose definition the mapper language refuses against the resources the realm registers and approves once the file is applied, or that leaves a client or a scope with more mappers than one holds, are refused (422). The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. An identity provider the file creates has no client secret, and one it sends to another issuer or token endpoint loses the stored one: secretsToSet names it. While accounts are linked to a provider, a file that changes its issuer, its key set or token endpoint set by hand, or whether its endpoints are set by hand is refused (422): upstreamProviders.update unlinks them. A mapper of a provider that names no field of the user profile schema once the file is applied, and more providers than a realm holds, are refused too. A client, role, group, mapper or identity provider the file leaves out stays unless prune is true; a deleted provider ends the link of every account linked to it, and the plan warns how many; a client the import deletes takes its roles and mappers with it, and a scope its mappers. A realm file never names an account: the members of a group and the roles an account holds stay as they are. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, system_client), one naming a resource server a developer registered (#605), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read, clients.read, resourceServers.read, scopes.read, roles.read, groups.read, mappers.read, upstreamProviders.read and upstreamProviders.mappers.read, since the plan shows the realm's policies, clients, resources, scopes, roles, groups, mappers and identity providers as they stand; a change of a resource is a security change, as resourceServers.create, update and delete are, and a resource the file registers is approved; it applies nothing and shows no secret. A realm with more than 10000 clients is refused (422). Instead of a file, source may name the realm's paired sandbox: a promotion (ADR-019 Decision 11). The sandbox's realm file, as realms.export answers it, is planned against this realm, and every value that describes the sandbox's environment is withheld unless source.select names it: the environment ceiling, the mail transport and sender, the CIMD trust list, the CI issuers, a client's environment and back-channel logout URI, a client created or deleted whole that describes its environment, each redirect URI that uses http or a loopback host, an identity provider created or deleted whole, and the issuer, client id and endpoints of one both realms hold. The plan lists each withheld value in withheld with its reason, the realm keeps its own value for it (a pruning promotion deletes nothing it names), and a change that promotes a selected one is marked selected. source.realmId must be this realm's paired sandbox (422 otherwise), and the caller needs realms.export on the sandbox (403 otherwise). No secret is read from the sandbox, so none is copied: secretsToSet names this realm's own. A refusal of the sandbox's file points under /source, a client named by its client_id; an index within a client's list counts in the list as the plan would write it. Only an operator-realm admin promotes: a realm-local admin acts on its own realm alone, never on its sandbox.",
         "requestBody": {
           "required": true,
           "content": {
@@ -22368,7 +23295,7 @@
       "post": {
         "operationId": "realms.imports.apply",
         "summary": "Apply the import of a realm file",
-        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read, clients.read, resourceServers.read, scopes.read, roles.read, groups.read, mappers.read, upstreamProviders.read and upstreamProviders.mappers.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, then the resources the operator registers, then its scope catalog, then its roles, then its groups, then its token mappers, then its identity providers, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. The addresses of an identity provider the import adds or changes are checked as upstreamProviders.create checks them (422), a provider is never given a client secret, and deleting one ends the link of every account linked to it. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422). A promotion (source instead of file) is applied the same way, with the same selection: its plan is made again from the sandbox as it stands, so a sandbox change that changes what the plan applies changes the digest (409 plan_changed), while a change to a value the promotion withholds and does not select applies nothing and changes no digest; its audit row also names the source, both realms, the selected paths and how many values it withheld. A selected path the sandbox no longer offers then is no refusal: the plan differs, and the apply answers 409 plan_changed.",
+        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read, clients.read, resourceServers.read, scopes.read, roles.read, groups.read, mappers.read, upstreamProviders.read and upstreamProviders.mappers.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, then the resources the operator registers, then its scope catalog, then its roles, then those its clients hold as themselves, then its groups, then its token mappers, then its identity providers, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. The addresses of an identity provider the import adds or changes are checked as upstreamProviders.create checks them (422), a provider is never given a client secret, and deleting one ends the link of every account linked to it. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422). A promotion (source instead of file) is applied the same way, with the same selection: its plan is made again from the sandbox as it stands, so a sandbox change that changes what the plan applies changes the digest (409 plan_changed), while a change to a value the promotion withholds and does not select applies nothing and changes no digest; its audit row also names the source, both realms, the selected paths and how many values it withheld. A selected path the sandbox no longer offers then is no refusal: the plan differs, and the apply answers 409 plan_changed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -24923,7 +25850,7 @@
       "delete": {
         "operationId": "admins.delete",
         "summary": "Delete an admin account",
-        "description": "Deletes an admin account of the realm whose every grant is revoked, with its credentials; every session it holds ends first, each client a session signed in to with a back-channel logout URI is sent a logout token. Remove its grants first with adminGrants.delete, under the two-admin rule: an account that still holds one is refused (409), as are a service account's account and an account that never held a grant, which the account and service account operations manage. A security operation: it needs admins.security and an approval. Idempotent by id: an id the realm does not hold answers 204 and changes nothing.",
+        "description": "Deletes an admin account of the realm whose every grant is revoked, with its credentials; every session it holds ends first, each client a session signed in to with a back-channel logout URI is sent a logout token. The person is told by email at the account's contact address, if it had one. Remove its grants first with adminGrants.delete, under the two-admin rule: an account that still holds one is refused (409), as are a service account's account and an account that never held a grant, which the account and service account operations manage. A security operation: it needs admins.security and an approval. Idempotent by id: an id the realm does not hold answers 204 and changes nothing.",
         "requestBody": {
           "required": false,
           "content": {
@@ -25088,7 +26015,7 @@
       "post": {
         "operationId": "admins.credentials.update",
         "summary": "Change an admin account's credentials",
-        "description": "Removes the passkeys and authenticator apps named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. A removal ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, and records a user.credential_removed for each credential. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Any other credential, a password among them, is refused (422): its identifier and contact address are not changed here. A disabled account is refused a new link (409).",
+        "description": "Removes the passkeys and authenticator apps named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. A removal ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, and records a user.credential_removed for each credential, which its person is told of by email. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Any other credential, a password among them, is refused (422): its identifier and contact address are not changed here. A disabled account is refused a new link (409).",
         "requestBody": {
           "required": true,
           "content": {
@@ -27139,6 +28066,131 @@
       }
     },
     "schemas": {
+      "AdminRealmRoleCreateRequestInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "client_id": {
+            "description": "The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmRolePatchInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminGroupCreateRequestInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "attributes": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,63}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 255
+            }
+          },
+          "default": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupPatchInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attributes": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,63}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminTokenMapperAttributeInput": {
         "type": "object",
         "properties": {
@@ -27944,131 +28996,6 @@
         },
         "additionalProperties": false
       },
-      "AdminRealmRoleCreateRequestInput": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
-          },
-          "description": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
-          "client_id": {
-            "description": "The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422.",
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "AdminRealmRolePatchInput": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 500
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false
-      },
-      "AdminGroupCreateRequestInput": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$"
-          },
-          "description": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
-          "attributes": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string",
-              "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,63}$"
-            },
-            "additionalProperties": {
-              "type": "string",
-              "maxLength": 255
-            }
-          },
-          "default": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "AdminGroupPatchInput": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 500
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "attributes": {
-            "anyOf": [
-              {
-                "type": "object",
-                "propertyNames": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,63}$"
-                },
-                "additionalProperties": {
-                  "type": "string",
-                  "maxLength": 255
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "default": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
       "AdminRoleReferenceInput": {
         "anyOf": [
           {
@@ -28285,6 +29212,64 @@
           "client_id"
         ],
         "additionalProperties": false
+      },
+      "AdminBrandLogoUploadInput": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "description": "The logo, a PNG of at most 262144 bytes and 2048 by 2048 pixels, as base64. The server re-encodes it and stores only the re-encoded image."
+          }
+        },
+        "required": [
+          "image"
+        ],
+        "additionalProperties": false
+      },
+      "AdminBrandLogoDeleteRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AdminClientLogoUploadInput": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "description": "The logo, a PNG of at most 262144 bytes and 1024 by 1024 pixels, as base64. The server re-encodes it and stores only the re-encoded image."
+          }
+        },
+        "required": [
+          "image"
+        ],
+        "additionalProperties": false
+      },
+      "AdminClientLogoDeleteRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "AdminRealmImportSourceInput": {
         "type": "object",
@@ -28548,35 +29533,6 @@
           "kid"
         ],
         "additionalProperties": false
-      },
-      "AdminBrandLogoUploadInput": {
-        "type": "object",
-        "properties": {
-          "image": {
-            "type": "string",
-            "format": "base64",
-            "contentEncoding": "base64",
-            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
-            "description": "The logo, a PNG of at most 262144 bytes and 2048 by 2048 pixels, as base64. The server re-encodes it and stores only the re-encoded image."
-          }
-        },
-        "required": [
-          "image"
-        ],
-        "additionalProperties": false
-      },
-      "AdminBrandLogoDeleteRequestInput": {
-        "description": "No body, or an empty object.",
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {},
-            "additionalProperties": false
-          },
-          {
-            "type": "null"
-          }
-        ]
       },
       "AdminRealmCreateRequestInput": {
         "type": "object",
@@ -29453,7 +30409,7 @@
               },
               {
                 "minItems": 1,
-                "maxItems": 94,
+                "maxItems": 96,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -29526,7 +30482,7 @@
                   },
                   {
                     "minItems": 1,
-                    "maxItems": 94,
+                    "maxItems": 96,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -29679,6 +30635,9 @@
               },
               "newFactorWindowDays": {
                 "description": "How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window. null gives it its default; the merged value is checked against the policy schema (422)."
+              },
+              "consoleUrl": {
+                "description": "The origin the realm’s account console is served at, such as `https://account.example.com`: the security notices QAuth mails then link to the person’s security log; none leaves that link out. null gives it its default; the merged value is checked against the policy schema (422)."
               }
             },
             "additionalProperties": false
@@ -29906,6 +30865,18 @@
               },
               "invalidateExistingTokensOnResend": {
                 "description": "Has no effect now, because the server mails no verification link; it set whether a new link made the earlier ones invalid. null gives it its default; the merged value is checked against the policy schema (422)."
+              }
+            },
+            "additionalProperties": false
+          },
+          "notices": {
+            "type": "object",
+            "properties": {
+              "newDevice": {
+                "description": "Whether a person is told by email when their account is signed in to from a browser it had not been used in before; off, only their security log says so. null gives it its default; the merged value is checked against the policy schema (422)."
+              },
+              "recoveryCodesFailed": {
+                "description": "Whether a person is told by email, at most once a day, when 100 wrong recovery codes in a row were tried on their account; off, only their security log and the operator’s alert say so. null gives it its default; the merged value is checked against the policy schema (422)."
               }
             },
             "additionalProperties": false
@@ -30591,6 +31562,87 @@
                 "type": "null"
               }
             ]
+          },
+          "signInPolicy": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "methods": {
+                    "anyOf": [
+                      {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "password",
+                            "passkey",
+                            "wallet",
+                            "upstream"
+                          ]
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "mfa": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "off",
+                          "optional",
+                          "required",
+                          "required_for_admins"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "passkeyFirst": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "stepUp": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "freshSignInSeconds": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 60,
+                                "maximum": 3600
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -30806,6 +31858,80 @@
               "ML-DSA-65",
               "ML-DSA-87"
             ]
+          },
+          "signInPolicy": {
+            "type": "object",
+            "properties": {
+              "methods": {
+                "anyOf": [
+                  {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "password",
+                        "passkey",
+                        "wallet",
+                        "upstream"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mfa": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "optional",
+                      "required",
+                      "required_for_admins"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "passkeyFirst": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "stepUp": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "freshSignInSeconds": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 60,
+                            "maximum": 3600
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -31082,6 +32208,32 @@
           }
         ]
       },
+      "AdminClientServiceAccountRoleAssignRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AdminClientServiceAccountRoleRemoveRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "AdminAccountDeleteRequestInput": {
         "description": "No body, or an empty object.",
         "anyOf": [
@@ -31333,6 +32485,89 @@
           "flows",
           "emailCodeAfterPassword",
           "pkceRequired"
+        ],
+        "additionalProperties": false
+      },
+      "AdminClientStepUpPolicy": {
+        "type": "object",
+        "properties": {
+          "freshSignInSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 60,
+                "maximum": 3600
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many seconds a sign-in counts as fresh when this client asks for a dangerous scope or for a new sign-in; null for the realm’s value."
+          }
+        },
+        "required": [
+          "freshSignInSeconds"
+        ],
+        "additionalProperties": false
+      },
+      "AdminClientSignInPolicy": {
+        "type": "object",
+        "properties": {
+          "methods": {
+            "anyOf": [
+              {
+                "minItems": 1,
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "password",
+                    "passkey",
+                    "wallet",
+                    "upstream"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The only methods that sign a person in to this client, each one the realm allows; null for every method the realm allows."
+          },
+          "mfa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "optional",
+                  "required",
+                  "required_for_admins"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who needs a second factor to sign in to this client; null for the realm’s value."
+          },
+          "passkeyFirst": {
+            "description": "Whether a sign-in to this client starts at a passkey, while passkeys may sign in to it; null for the realm’s value.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "stepUp": {
+            "$ref": "#/components/schemas/AdminClientStepUpPolicy"
+          }
+        },
+        "required": [
+          "methods",
+          "mfa",
+          "passkeyFirst",
+          "stepUp"
         ],
         "additionalProperties": false
       },
@@ -31664,6 +32899,17 @@
             ],
             "description": "OpenID Connect id_token_signed_response_alg: the algorithm the client’s ID tokens, and the logout tokens it is sent, are signed with, one the realm signs ID tokens with now; null for the realm’s own. An ML-DSA value gives a plain ML-DSA JWS (RFC 9964) with no classical signature. A token request the realm can no longer sign it for fails (server_error): no token of another algorithm is issued in its place."
           },
+          "signInPolicy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminClientSignInPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client’s own sign-in policy, never looser than the realm’s; null when it sets none. Every sign-in to the client is held to the stricter of the two, whatever the realm’s becomes later."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -31725,9 +32971,274 @@
           "refreshTokenLifespanSeconds",
           "introspectionRateLimit",
           "idTokenSignedResponseAlg",
+          "signInPolicy",
           "createdAt",
           "updatedAt",
           "lastUsedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmRole": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The id the admin API names the role by."
+          },
+          "name": {
+            "type": "string",
+            "description": "The role’s name: unique among the realm roles of the realm, or among the roles of its client. A mapper (#703) carries it into a token as a claim value."
+          },
+          "description": {
+            "description": "What the role is for, shown to admins; never in a token.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_id": {
+            "description": "The client_id of a client role’s client, a client of the realm; null for a realm role. It never changes: deleting the client deletes its roles.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change: its ETag."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "client_id",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmRoleReference": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "client_id": {
+            "description": "The client_id of a client role’s client; null for a realm role.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "client_id"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The id the admin API names the group by."
+          },
+          "name": {
+            "type": "string",
+            "description": "The group’s name, unique in the realm."
+          },
+          "description": {
+            "description": "What the group is for, shown to admins; never in a token.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attributes": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each a name and one string, at most 20. A mapper (#703) may carry one into the tokens of the group’s members."
+          },
+          "default": {
+            "type": "boolean",
+            "description": "Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRealmRoleReference"
+            },
+            "description": "The roles the group carries, which every member holds: realm roles first, then client roles by client_id, each by name."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "attributes",
+          "default",
+          "roles",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupMember": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The account’s id."
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it joined the group."
+          }
+        },
+        "required": [
+          "userId",
+          "addedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminHeldRole": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "client_id": {
+            "description": "The client_id of a client role’s client; null for a realm role.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direct": {
+            "type": "boolean",
+            "description": "Whether the account holds it directly."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "The ids of the account’s groups that carry it, in id order."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "client_id",
+          "direct",
+          "groups"
+        ],
+        "additionalProperties": false
+      },
+      "AdminAccountAccess": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "attributes": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "attributes"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The groups the account belongs to, by name."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminHeldRole"
+            },
+            "description": "Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from."
+          }
+        },
+        "required": [
+          "groups",
+          "roles"
         ],
         "additionalProperties": false
       },
@@ -33217,270 +34728,6 @@
           "warnings",
           "changes",
           "withheld"
-        ],
-        "additionalProperties": false
-      },
-      "AdminRealmRole": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The id the admin API names the role by."
-          },
-          "name": {
-            "type": "string",
-            "description": "The role’s name: unique among the realm roles of the realm, or among the roles of its client. A mapper (#703) carries it into a token as a claim value."
-          },
-          "description": {
-            "description": "What the role is for, shown to admins; never in a token.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "client_id": {
-            "description": "The client_id of a client role’s client, a client of the realm; null for a realm role. It never changes: deleting the client deletes its roles.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Raised by one with every change: its ETag."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "client_id",
-          "version",
-          "createdAt",
-          "updatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminRealmRoleReference": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "name": {
-            "type": "string"
-          },
-          "client_id": {
-            "description": "The client_id of a client role’s client; null for a realm role.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "client_id"
-        ],
-        "additionalProperties": false
-      },
-      "AdminGroup": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The id the admin API names the group by."
-          },
-          "name": {
-            "type": "string",
-            "description": "The group’s name, unique in the realm."
-          },
-          "description": {
-            "description": "What the group is for, shown to admins; never in a token.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "attributes": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Each a name and one string, at most 20. A mapper (#703) may carry one into the tokens of the group’s members."
-          },
-          "default": {
-            "type": "boolean",
-            "description": "Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone."
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminRealmRoleReference"
-            },
-            "description": "The roles the group carries, which every member holds: realm roles first, then client roles by client_id, each by name."
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "attributes",
-          "default",
-          "roles",
-          "version",
-          "createdAt",
-          "updatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminGroupMember": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The account’s id."
-          },
-          "addedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When it joined the group."
-          }
-        },
-        "required": [
-          "userId",
-          "addedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminHeldRole": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "name": {
-            "type": "string"
-          },
-          "client_id": {
-            "description": "The client_id of a client role’s client; null for a realm role.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "direct": {
-            "type": "boolean",
-            "description": "Whether the account holds it directly."
-          },
-          "groups": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            },
-            "description": "The ids of the account’s groups that carry it, in id order."
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "client_id",
-          "direct",
-          "groups"
-        ],
-        "additionalProperties": false
-      },
-      "AdminAccountAccess": {
-        "type": "object",
-        "properties": {
-          "groups": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "attributes": {
-                  "type": "object",
-                  "propertyNames": {
-                    "type": "string"
-                  },
-                  "additionalProperties": {
-                    "type": "string"
-                  }
-                }
-              },
-              "required": [
-                "id",
-                "name",
-                "attributes"
-              ],
-              "additionalProperties": false
-            },
-            "description": "The groups the account belongs to, by name."
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminHeldRole"
-            },
-            "description": "Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from."
-          }
-        },
-        "required": [
-          "groups",
-          "roles"
         ],
         "additionalProperties": false
       },
@@ -35201,6 +36448,274 @@
         ],
         "additionalProperties": false
       },
+      "AdminBrandLogo": {
+        "type": "object",
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ],
+            "description": "The colour scheme the logo is for, as the Interaction API’s Brand.logo names it."
+          },
+          "mediaType": {
+            "type": "string",
+            "const": "image/png",
+            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2048,
+            "description": "Its width, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2048,
+            "description": "Its height, in pixels."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The stored image’s length, in bytes."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The lower-case hex SHA-256 of the stored image."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it was stored."
+          }
+        },
+        "required": [
+          "scheme",
+          "mediaType",
+          "width",
+          "height",
+          "size",
+          "sha256",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminBrandLogos": {
+        "type": "object",
+        "properties": {
+          "light": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminBrandLogo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The logo for light mode, or null."
+          },
+          "dark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminBrandLogo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The logo for dark mode, or null."
+          }
+        },
+        "required": [
+          "light",
+          "dark"
+        ],
+        "additionalProperties": false
+      },
+      "AdminBrandLogoImage": {
+        "type": "object",
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ],
+            "description": "The colour scheme the logo is for, as the Interaction API’s Brand.logo names it."
+          },
+          "mediaType": {
+            "type": "string",
+            "const": "image/png",
+            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2048,
+            "description": "Its width, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2048,
+            "description": "Its height, in pixels."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The stored image’s length, in bytes."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The lower-case hex SHA-256 of the stored image."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it was stored."
+          },
+          "image": {
+            "type": "string",
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "description": "The stored PNG, as base64."
+          }
+        },
+        "required": [
+          "scheme",
+          "mediaType",
+          "width",
+          "height",
+          "size",
+          "sha256",
+          "updatedAt",
+          "image"
+        ],
+        "additionalProperties": false
+      },
+      "AdminClientLogo": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "type": "string",
+            "const": "image/png",
+            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Its width, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Its height, in pixels."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The stored image’s length, in bytes."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The lower-case hex SHA-256 of the stored image."
+          },
+          "path": {
+            "type": "string",
+            "description": "The path the realm’s origin serves the image at, unauthenticated: it holds the SHA-256, so another logo has another path."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it was stored."
+          }
+        },
+        "required": [
+          "mediaType",
+          "width",
+          "height",
+          "size",
+          "sha256",
+          "path",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminClientLogoImage": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "type": "string",
+            "const": "image/png",
+            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Its width, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Its height, in pixels."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The stored image’s length, in bytes."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The lower-case hex SHA-256 of the stored image."
+          },
+          "path": {
+            "type": "string",
+            "description": "The path the realm’s origin serves the image at, unauthenticated: it holds the SHA-256, so another logo has another path."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it was stored."
+          },
+          "image": {
+            "type": "string",
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "description": "The stored PNG, as base64."
+          }
+        },
+        "required": [
+          "mediaType",
+          "width",
+          "height",
+          "size",
+          "sha256",
+          "path",
+          "updatedAt",
+          "image"
+        ],
+        "additionalProperties": false
+      },
       "AdminRegisteredClient": {
         "type": "object",
         "properties": {
@@ -35529,6 +37044,17 @@
             ],
             "description": "OpenID Connect id_token_signed_response_alg: the algorithm the client’s ID tokens, and the logout tokens it is sent, are signed with, one the realm signs ID tokens with now; null for the realm’s own. An ML-DSA value gives a plain ML-DSA JWS (RFC 9964) with no classical signature. A token request the realm can no longer sign it for fails (server_error): no token of another algorithm is issued in its place."
           },
+          "signInPolicy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminClientSignInPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client’s own sign-in policy, never looser than the realm’s; null when it sets none. Every sign-in to the client is held to the stricter of the two, whatever the realm’s becomes later."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -35594,6 +37120,7 @@
           "refreshTokenLifespanSeconds",
           "introspectionRateLimit",
           "idTokenSignedResponseAlg",
+          "signInPolicy",
           "createdAt",
           "updatedAt",
           "lastUsedAt"
@@ -35663,6 +37190,52 @@
           "createdAt",
           "lastUsedAt",
           "clientSecret"
+        ],
+        "additionalProperties": false
+      },
+      "AdminClientServiceAccountRoles": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRealmRoleReference"
+            },
+            "description": "The roles the client holds as itself, realm roles first, then client roles, by name. In a token only while the client may use the client_credentials grant."
+          }
+        },
+        "required": [
+          "roles"
+        ],
+        "additionalProperties": false
+      },
+      "AdminClientServiceAccountRoleResult": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "roleId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "held": {
+            "type": "boolean",
+            "description": "Whether the client holds the role now."
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "Whether the call changed it: false when the client already held it (assign) or did not (remove)."
+          }
+        },
+        "required": [
+          "clientId",
+          "roleId",
+          "held",
+          "changed"
         ],
         "additionalProperties": false
       },
@@ -36100,160 +37673,6 @@
         ],
         "additionalProperties": false
       },
-      "AdminBrandLogo": {
-        "type": "object",
-        "properties": {
-          "scheme": {
-            "type": "string",
-            "enum": [
-              "light",
-              "dark"
-            ],
-            "description": "The colour scheme the logo is for, as the Interaction API’s Brand.logo names it."
-          },
-          "mediaType": {
-            "type": "string",
-            "const": "image/png",
-            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
-          },
-          "width": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2048,
-            "description": "Its width, in pixels."
-          },
-          "height": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2048,
-            "description": "Its height, in pixels."
-          },
-          "size": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "The stored image’s length, in bytes."
-          },
-          "sha256": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$",
-            "description": "The lower-case hex SHA-256 of the stored image."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When it was stored."
-          }
-        },
-        "required": [
-          "scheme",
-          "mediaType",
-          "width",
-          "height",
-          "size",
-          "sha256",
-          "updatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminBrandLogos": {
-        "type": "object",
-        "properties": {
-          "light": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdminBrandLogo"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The logo for light mode, or null."
-          },
-          "dark": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdminBrandLogo"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The logo for dark mode, or null."
-          }
-        },
-        "required": [
-          "light",
-          "dark"
-        ],
-        "additionalProperties": false
-      },
-      "AdminBrandLogoImage": {
-        "type": "object",
-        "properties": {
-          "scheme": {
-            "type": "string",
-            "enum": [
-              "light",
-              "dark"
-            ],
-            "description": "The colour scheme the logo is for, as the Interaction API’s Brand.logo names it."
-          },
-          "mediaType": {
-            "type": "string",
-            "const": "image/png",
-            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
-          },
-          "width": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2048,
-            "description": "Its width, in pixels."
-          },
-          "height": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2048,
-            "description": "Its height, in pixels."
-          },
-          "size": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "The stored image’s length, in bytes."
-          },
-          "sha256": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$",
-            "description": "The lower-case hex SHA-256 of the stored image."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When it was stored."
-          },
-          "image": {
-            "type": "string",
-            "format": "base64",
-            "contentEncoding": "base64",
-            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
-            "description": "The stored PNG, as base64."
-          }
-        },
-        "required": [
-          "scheme",
-          "mediaType",
-          "width",
-          "height",
-          "size",
-          "sha256",
-          "updatedAt",
-          "image"
-        ],
-        "additionalProperties": false
-      },
       "AdminRealmHost": {
         "type": "object",
         "properties": {
@@ -36499,6 +37918,18 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 30
+                  },
+                  "consoleUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 512,
+                        "pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -36506,7 +37937,8 @@
                   "allowSignUp",
                   "allowIdentifierChange",
                   "allowSelfDeletion",
-                  "newFactorWindowDays"
+                  "newFactorWindowDays",
+                  "consoleUrl"
                 ],
                 "additionalProperties": false
               },
@@ -36863,6 +38295,22 @@
                   "resend",
                   "verificationTokenExpirySeconds",
                   "invalidateExistingTokensOnResend"
+                ],
+                "additionalProperties": false
+              },
+              "notices": {
+                "type": "object",
+                "properties": {
+                  "newDevice": {
+                    "type": "boolean"
+                  },
+                  "recoveryCodesFailed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "newDevice",
+                  "recoveryCodesFailed"
                 ],
                 "additionalProperties": false
               },
@@ -37379,6 +38827,7 @@
               "registration",
               "resourceServers",
               "mail",
+              "notices",
               "posture",
               "retention",
               "brand",
@@ -37722,6 +39171,18 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 30
+                  },
+                  "consoleUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 512,
+                        "pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -37729,7 +39190,8 @@
                   "allowSignUp",
                   "allowIdentifierChange",
                   "allowSelfDeletion",
-                  "newFactorWindowDays"
+                  "newFactorWindowDays",
+                  "consoleUrl"
                 ],
                 "additionalProperties": false
               },
@@ -38086,6 +39548,22 @@
                   "resend",
                   "verificationTokenExpirySeconds",
                   "invalidateExistingTokensOnResend"
+                ],
+                "additionalProperties": false
+              },
+              "notices": {
+                "type": "object",
+                "properties": {
+                  "newDevice": {
+                    "type": "boolean"
+                  },
+                  "recoveryCodesFailed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "newDevice",
+                  "recoveryCodesFailed"
                 ],
                 "additionalProperties": false
               },
@@ -38602,6 +40080,7 @@
               "registration",
               "resourceServers",
               "mail",
+              "notices",
               "posture",
               "retention",
               "brand",
@@ -38862,6 +40341,18 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 30
+                  },
+                  "consoleUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 512,
+                        "pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -38869,7 +40360,8 @@
                   "allowSignUp",
                   "allowIdentifierChange",
                   "allowSelfDeletion",
-                  "newFactorWindowDays"
+                  "newFactorWindowDays",
+                  "consoleUrl"
                 ],
                 "additionalProperties": false
               },
@@ -39226,6 +40718,22 @@
                   "resend",
                   "verificationTokenExpirySeconds",
                   "invalidateExistingTokensOnResend"
+                ],
+                "additionalProperties": false
+              },
+              "notices": {
+                "type": "object",
+                "properties": {
+                  "newDevice": {
+                    "type": "boolean"
+                  },
+                  "recoveryCodesFailed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "newDevice",
+                  "recoveryCodesFailed"
                 ],
                 "additionalProperties": false
               },
@@ -39742,6 +41250,7 @@
               "registration",
               "resourceServers",
               "mail",
+              "notices",
               "posture",
               "retention",
               "brand",

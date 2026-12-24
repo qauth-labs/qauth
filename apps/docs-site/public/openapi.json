@@ -2080,6 +2080,98 @@
         }
       }
     },
+    "/interaction/v1-rc.0/client/{clientId}/logo/{digest}": {
+      "get": {
+        "tags": [
+          "Interaction"
+        ],
+        "description": "The logo an admin uploaded for the client `clientId` of the realm (#1511), a PNG, at the path the admin API names. `clientId` is the client’s id in the admin API and `digest` the SHA-256 of the image in hex, so the answer never changes and is cached for good; one the client no longer has is 404. Unauthenticated.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "in": "path",
+            "name": "digest",
+            "required": true
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "The image.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "description": "The bytes of the PNG."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/interaction/v1-rc.0/openapi.json": {
       "get": {
         "tags": [
@@ -7461,6 +7553,149 @@
         }
       }
     },
+    "/account/v1-rc.1/notification-preferences": {
+      "get": {
+        "operationId": "account.notificationPreferences.get",
+        "tags": [
+          "Account API"
+        ],
+        "description": "Every security notice, whether it is mandatory and whether the account receives it, and where notices go. A realm may switch off the notices that are not mandatory.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "notificationPreferences.read",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "accepted",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "delivery": {
+                      "type": "string",
+                      "enum": [
+                        "email",
+                        "security_log"
+                      ],
+                      "description": "Where notices go: the contact address, or only the security log for an account without one."
+                    },
+                    "notices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "notice": {
+                            "type": "string",
+                            "enum": [
+                              "new_device",
+                              "password_changed",
+                              "credential_disabled",
+                              "credential_added",
+                              "credential_removed",
+                              "recovery_code_used",
+                              "recovery_codes_regenerated",
+                              "recovery_codes_failed",
+                              "send_ceiling_reached",
+                              "second_factor_failed",
+                              "identifier_changed",
+                              "setup_link_issued",
+                              "account_linked",
+                              "account_unlinked",
+                              "account_deleted"
+                            ],
+                            "description": "The notice."
+                          },
+                          "mandatory": {
+                            "type": "boolean",
+                            "description": "Whether it always goes out: no setting switches it off."
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "description": "Whether the account receives it now."
+                          }
+                        },
+                        "required": [
+                          "notice",
+                          "mandatory",
+                          "enabled"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Every notice the server sends, in a fixed order."
+                    }
+                  },
+                  "required": [
+                    "delivery",
+                    "notices"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/admin-enrolment": {
       "post": {
         "tags": [
@@ -7868,6 +8103,60 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/security-log": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "Where the link of a security notice leads: redirects (303) to the security log of the realm's account console, at the address the realm's `accounts.consoleUrl` names. A realm that names none gets an HTML page.",
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {
                 "schema": {

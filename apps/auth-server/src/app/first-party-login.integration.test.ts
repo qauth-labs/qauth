@@ -551,6 +551,45 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
 
   // ── The status table ──────────────────────────────────────────────────
 
+  it('gives no code on a registration or a reset to a client that requires MFA of its own, and sends the user on to the browser (#1511)', async () => {
+    await query('UPDATE oauth_clients SET sign_in_policy = $2::jsonb WHERE client_id = $1', [
+      NATIVE_ID,
+      JSON.stringify({
+        methods: null,
+        mfa: 'required',
+        passkeyFirst: null,
+        stepUp: { freshSignInSeconds: null },
+      }),
+    ]);
+    const email = 'mfa-app-user@example.test';
+
+    const signUp = session();
+    await signUp.start({ prompt: 'create', login_hint: email });
+    await signUp.answer(EMAIL_CODE, { otp: await mailedCode(email, 'verify_account') });
+    expectRedirectToWeb(await signUp.answer(NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE }));
+    expect(signUp.authSession).toBeUndefined();
+    // The account stands: the user signs in to it in the browser.
+    expect(
+      await query(
+        "SELECT 1 FROM user_credentials WHERE external_sub = $1 AND provider_type = 'password'",
+        [email]
+      )
+    ).toHaveLength(1);
+
+    const reset = session();
+    await reset.start({ qauth_interaction_type: PASSWORD_RESET, login_hint: email });
+    await reset.answer(EMAIL_CODE, { otp: await mailedCode(email, 'recovery') });
+    expectRedirectToWeb(await reset.answer(NEW_PASSWORD, { new_password: SECOND_PASSWORD_VALUE }));
+
+    expect(
+      (await eventData(EVENT.redirectedToWeb)).map((data) => [data['flow'], data['reason']])
+    ).toEqual([
+      ['register', 'step_not_available'],
+      ['reset', 'step_not_available'],
+    ]);
+    expect(await query('SELECT 1 FROM authorization_codes')).toEqual([]);
+  });
+
   it.each<{ name: string; extra: Record<string, string> }>([
     {
       name: 'a registration under max_age',

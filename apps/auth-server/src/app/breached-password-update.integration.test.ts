@@ -46,7 +46,8 @@ import { leavePageTarget } from '../testing/leave-page';
  *   the sign-in: the account's mailbox is proved first (an 8-digit
  *   `recovery` code), an answer to `new_password` before it is ignored, a
  *   listed new password is refused as `blocklisted`, a good one is written
- *   and completes the sign-in, and the next sign-in asks for nothing;
+ *   and completes the sign-in, the account is told and the change recorded
+ *   (#693), and the next sign-in asks for nothing;
  * - an `update_password` required action does the same for a password that is
  *   not listed, and the update removes the action;
  * - a registration (`prompt=create`) refuses a listed password as
@@ -238,6 +239,8 @@ describe('the breach list and the forced password update (#635, real containers)
   let port = 0;
   /** The codes mailed to each address, in order. */
   const codes = new Map<string, string[]>();
+  /** The other mails to each address, by template, in order. */
+  const notices = new Map<string, string[]>();
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -276,6 +279,7 @@ describe('the breach list and the forced password update (#635, real containers)
     const original = emailService.sendEngineMail.bind(emailService);
     emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
       if (mail.template === 'code') codes.set(to, [...(codes.get(to) ?? []), mail.code]);
+      else notices.set(to, [...(notices.get(to) ?? []), mail.template]);
       return original(realm, to, mail, context);
     };
     await server.app.listen({ port: 0, host: '127.0.0.1' });
@@ -295,6 +299,7 @@ describe('the breach list and the forced password update (#635, real containers)
       return;
     }
     codes.clear();
+    notices.clear();
     // The boot step puts the default realm back, with the policies' defaults.
     await resetE2eState(server.app);
   });
@@ -317,6 +322,24 @@ describe('the breach list and the forced password update (#635, real containers)
     if (current === undefined) throw new Error('no policies for the default realm');
     await app().policyStore.update(id, patch, { expectedVersion: current.version });
     app().realmHostCache.clear();
+  }
+
+  /**
+   * Assert that the account's password changed once, by its own person: one
+   * event, and one notice to its address (#693).
+   */
+  async function expectToldOfChange(userId: string, email: string): Promise<void> {
+    const { rows } = await app().dbPool.query(
+      `SELECT actor_id::text AS actor, client_id AS client FROM events
+        WHERE type = 'urn:qauth:event:user.password_changed:v1-rc.0' AND subject_id = $1`,
+      [userId]
+    );
+    expect(rows).toEqual([{ actor: userId, client: AUTHORIZE_REQUEST.client_id }]);
+    await expect
+      .poll(() => (notices.get(email) ?? []).filter((name) => name === 'password_changed'), {
+        timeout: 5_000,
+      })
+      .toEqual(['password_changed']);
   }
 
   /** Set the realm's `password.breachListSource`. */
@@ -455,7 +478,7 @@ describe('the breach list and the forced password update (#635, real containers)
 
   it('asks a listed password for a mailbox code and a new password before it completes, then signs in directly with the new one', async () => {
     const email = 'listed-local@example.com';
-    await accountWithConsent(email, LISTED_PASSWORD);
+    const userId = await accountWithConsent(email, LISTED_PASSWORD);
     await setBreachListSource('local');
 
     const browser = new Browser(port);
@@ -472,6 +495,7 @@ describe('the breach list and the forced password update (#635, real containers)
     // A good one is written, and the sign-in completes.
     const done = await browser.answer(id, NEW_PASSWORD, { new_password: GOOD_NEW_PASSWORD });
     expectCompleted(done);
+    await expectToldOfChange(userId, email);
 
     // The next sign-in, with the new password, asks for nothing more.
     const next = await signInWithPassword(new Browser(port), email, GOOD_NEW_PASSWORD);
@@ -498,6 +522,7 @@ describe('the breach list and the forced password update (#635, real containers)
     });
     expectCompleted(done);
     expect(await app().repositories.userRequiredActions.listForUser(id, userId)).toEqual([]);
+    await expectToldOfChange(userId, email);
 
     const next = await signInWithPassword(new Browser(port), email, GOOD_NEW_PASSWORD);
     expectCompleted(next.answer);

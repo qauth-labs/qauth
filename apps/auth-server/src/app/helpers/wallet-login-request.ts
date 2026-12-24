@@ -31,7 +31,7 @@ import { env } from '../../config/env';
 import { sealOid4vpResponseKey } from './oid4vp-response-key';
 import { buildRealmUrl, type RealmUrlSource } from './realm-url';
 import type { RealmRow } from './request-realm';
-import { signInMethodAllowed } from './sign-in-policy';
+import { walletSignInAllowed } from './sign-in-policy';
 import { provisionedVerifierMaterial, verifierSigningMaterial } from './verifier-identity';
 import { storeWalletRequestObject } from './wallet-login-flow';
 
@@ -328,18 +328,22 @@ export function resolveWalletLoginCapability(
  *
  * @param fastify - server instance, for the signer and logging.
  * @param realm - the realm the browser's request was resolved to.
+ * @param clientId - the client the wallet would sign the person in to, whose
+ * own policy must allow wallets too (#1511); absent for a link, and for a
+ * sign-in to no client.
  * @returns the capability, or `undefined` when this realm may not offer a
  * wallet flow. A key list that cannot be read answers `undefined`, logged.
  * @throws when the realm's sign-in policy cannot be read.
  */
 export async function resolveWalletLoginCapabilityIn(
   fastify: FastifyInstance,
-  realm: Pick<RealmRow, 'id'>
+  realm: Pick<RealmRow, 'id'>,
+  clientId?: string
 ): Promise<WalletLoginCapability | undefined> {
   const capability = resolveWalletLoginCapability(fastify);
   // A deployment that serves no wallet flow reads no policy.
   if (capability === undefined) return undefined;
-  if (!(await signInMethodAllowed(fastify, realm.id, 'wallet'))) return undefined;
+  if (!(await walletSignInAllowed(fastify, { realmId: realm.id, clientId }))) return undefined;
   return walletLoginCapabilityInRealm(fastify, capability, realm);
 }
 
@@ -386,12 +390,13 @@ export async function walletLoginCapabilityInRealm(
   }
 }
 
-/** Whether the request realm's sign-in page offers a wallet login (#546). */
+/** Whether the request realm's sign-in page offers a wallet login (#546), to `clientId` when it is a client's. */
 export async function walletLoginOfferedIn(
   fastify: FastifyInstance,
-  realm: Pick<RealmRow, 'id'>
+  realm: Pick<RealmRow, 'id'>,
+  clientId?: string
 ): Promise<boolean> {
-  return (await resolveWalletLoginCapabilityIn(fastify, realm)) !== undefined;
+  return (await resolveWalletLoginCapabilityIn(fastify, realm, clientId)) !== undefined;
 }
 
 /**

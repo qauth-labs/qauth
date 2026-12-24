@@ -831,6 +831,24 @@
       "stability": "stable"
     },
     {
+      "name": "event-user-credential-disabled-v1",
+      "description": "The urn:qauth:event:user.credential_disabled:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #693).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.credential_disabled.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-send-ceiling-reached-v1",
+      "description": "The urn:qauth:event:user.send_ceiling_reached:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #693).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.send_ceiling_reached.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
       "name": "event-user-sign-in-failed-v1",
       "description": "The urn:qauth:event:user.sign_in_failed:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #456).",
       "format": "json-schema",

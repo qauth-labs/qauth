@@ -191,6 +191,20 @@ export function parseSeedFile(
       }))
     );
   }
+  // Nor does it give a client a role it holds as itself (#1511): the roles are
+  // the realm's own.
+  const withRoles = (file.clients ?? []).flatMap((entry, position) =>
+    (entry.service_account_roles?.length ?? 0) > 0 ? [position] : []
+  );
+  if (withRoles.length > 0) {
+    throw new SeedFileError(
+      withRoles.map((position) => ({
+        pointer: `/clients/${position}/service_account_roles`,
+        message:
+          'the seed gives a client no role: leave service_account_roles out, and give the roles in the admin console or import the realm file through the admin API. Nothing was written.',
+      }))
+    );
+  }
   const entries =
     (file.clients?.length ?? 0) + (file.cimd_clients?.length ?? 0) + (file.resources?.length ?? 0);
   if (entries === 0 && file.system_client === undefined && file.policies === undefined) {
@@ -323,6 +337,19 @@ function reportRefusals(result: SeedResult, io: SeedIo): boolean {
         'the limit. Add client_credentials_scopes to the entry, or to lift the limit on purpose ' +
         'set the column to NULL first:\n  ' +
         scopesDropped.map((r) => r.clientId).join(', ') +
+        '\n'
+    );
+  }
+  // #1511: the stored client asks for a stricter sign-in than its realm, and
+  // the entry would drop that.
+  const policyDropped = refused.filter((r) => r.kind === 'sign_in_policy_dropped');
+  if (policyDropped.length > 0) {
+    io.err(
+      'Refused, and left unchanged: these clients have a sign-in policy of their own ' +
+        '(sign_in_policy), and their entries do not, so --rotate or --sync would drop it. Add ' +
+        'sign_in_policy to the entry, or to drop it on purpose remove it in the admin console ' +
+        'first:\n  ' +
+        policyDropped.map((r) => r.clientId).join(', ') +
         '\n'
     );
   }

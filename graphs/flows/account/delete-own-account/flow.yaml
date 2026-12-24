@@ -186,7 +186,7 @@ states:
 
   readingPolicy:
     title: Read whether the realm lets a person delete their account
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:190
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:191
     always:
       - guard: keptForAnAdmin
         target: disabled_by_realm.self_deletion
@@ -207,7 +207,7 @@ states:
       with their API keys; a resource server it registered stays, with no owner. The events, their actor the person:
       user.signed_out when a session ended, one client.deleted per client, and user.deleted. Audit rows and events keep
       the account's id, which no foreign key ties to it.
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:194
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:195
     invoke: { external: accountStore }
     on:
       DONE:
@@ -224,24 +224,24 @@ states:
       - guard: accountGone
         target: unauthorized.account_gone
         say: 'the lock found no account: another deletion committed first'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:196
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:197
       - guard: sessionEnded
         target: insufficient_user_authentication.session_ended
         say: 'the session behind the token has ended, or the token names none: nothing changed'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:199
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:200
       - guard: onlyAnAdmin
         target: conflict.only_an_admin
         say: 'the account holds an admin role, or owns the client of a service account'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:200
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:201
       - guard: hasAddress
         target: deleted
         effect: [removeAccountAndMail]
         say: 'the account is gone, and the last mail goes to its address after the answer'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:238
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:239
       - target: deleted
         effect: [removeAccount]
         say: 'the account is gone, and it had no address to write to'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:242
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:245
 
   # The answers.
 
@@ -387,7 +387,7 @@ states:
   server_error.store:
     type: final
     title: Fail on a database error
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:194
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:195
     response:
       status: 500
       body: the error handler's problem document, with the trace id
@@ -404,7 +404,7 @@ assertions:
   - id: no-deletion-from-an-ended-session
     never: 'deleted and sessionEnded'
     say: 'A token whose browser session has ended never deletes the account'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:199
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:200
   - id: no-deletion-by-an-agent
     never: 'deleted and delegated'
     say: 'An act-chain token never deletes an account'
@@ -416,12 +416,12 @@ assertions:
   - id: the-realm-may-keep-deletions-for-an-admin
     never: 'deleted and keptForAnAdmin'
     say: 'While accounts.allowSelfDeletion is off, no person deletes their own account'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:190
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:191
   - id: never-an-admins-account
     never: 'deleted and onlyAnAdmin'
     say: 'An account that holds an admin role, or owns the client of a service account, is never deleted by its person'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:200
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:201
   - id: mail-only-after-a-deletion
     never: 'mailed and not deleted'
     say: 'The mail that says the account was deleted is sent only once it is'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:240
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:241

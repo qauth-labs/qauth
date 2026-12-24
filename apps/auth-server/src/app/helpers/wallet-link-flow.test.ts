@@ -109,10 +109,8 @@ function makeFastify() {
   const fastify: any = {
     repositories: {
       oid4vpRequestStates: { create: vi.fn(async (row: unknown) => row) },
-      // The address of the account's password, where its owner is told of a link.
-      userCredentials: {
-        findByUserIdAndType: vi.fn(async () => ({ realmId: REALM.id, externalSub: ADDRESS })),
-      },
+      // The account's contact address, where its owner is told of a link.
+      users: { ownContactAddress: vi.fn(async () => ADDRESS) },
     },
     sessionUtils,
     redis: createRedis(),
@@ -204,7 +202,7 @@ function publishSignal(
 }
 
 const sendUncounted = vi.fn();
-/** The address of the account's password. */
+/** The account's contact address. */
 const ADDRESS = 'alice@example.com';
 const MAILER = { sendUncounted } as unknown as EngineMailer;
 

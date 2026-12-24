@@ -221,6 +221,15 @@ account) and is only reachable under the `issuer-scoped-claim` strategy; every
 other failure renders one uniform refusal. See
 [Wallet sign-in](/integrate/wallet-login/#account-linking-238).
 
+### `GET /auth/security-log`
+
+Where the link of a [security notice](/operate/security-notices/#the-link-to-the-security-log) leads.
+It redirects to the security log of the realm's account console, at the address the realm policy
+`accounts.consoleUrl` names. It reads no cookie, sets none, and takes nothing from the request.
+
+**`303 See Other`** with `Location: <accounts.consoleUrl>/security-log`. **`404 Not Found`**, an HTML
+page, for a realm that names no console.
+
 ### `GET /auth/pass`
 
 The page a mailed pass link opens: `<issuer>/auth/pass?pass=<43-char base64url>`,
@@ -802,11 +811,12 @@ ceremony app's, on the [Interaction API](#interaction-api): see
 [Hosted UI](/integrate/hosted-ui/). These browser routes are the auth server's
 own:
 
-| Endpoint                                             | Method | Purpose                                                                                                                                                                                                                                                              |
-| ---------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/interaction/v1-rc.0/upstream/{type}/start`         | GET    | `?interaction=<id>`: start the upstream provider the interaction chose, then the waiting page that sends the browser on                                                                                                                                              |
-| `/interaction/v1-rc.0/upstream/{type}/icon/{digest}` | GET    | The icon of an upstream provider's button, a PNG, as the `upstream` step names it. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the provider no longer has. Reads no cookie                                                      |
-| `/interaction/v1-rc.0/account/status`                | GET    | The page a sign-in, or a wallet link, that no app started ends on. `?result=` is `signed_in`, `closed`, `cancelled` or `refused`; any other value reads as `closed`. A realm that names its ceremony app's error page gets `303` to it, with `code=account_finished` |
+| Endpoint                                               | Method | Purpose                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/interaction/v1-rc.0/upstream/{type}/start`           | GET    | `?interaction=<id>`: start the upstream provider the interaction chose, then the waiting page that sends the browser on                                                                                                                                              |
+| `/interaction/v1-rc.0/client/{clientId}/logo/{digest}` | GET    | The logo an admin gave a client, a PNG, at the path the admin API names. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the client no longer has. No sign-in or consent screen shows it                                            |
+| `/interaction/v1-rc.0/upstream/{type}/icon/{digest}`   | GET    | The icon of an upstream provider's button, a PNG, as the `upstream` step names it. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the provider no longer has. Reads no cookie                                                      |
+| `/interaction/v1-rc.0/account/status`                  | GET    | The page a sign-in, or a wallet link, that no app started ends on. `?result=` is `signed_in`, `closed`, `cancelled` or `refused`; any other value reads as `closed`. A realm that names its ceremony app's error page gets `303` to it, with `code=account_finished` |
 
 A person manages their account in the account console, on the
 [account API](#account-api-account-family-v1-rc1).
@@ -1613,6 +1623,15 @@ admin changed since the start, is `404`; a realm that blocked sign-in address ch
 start is `403` `disabled_by_realm`, and an address another account's password took since the start
 `409` `conflict`. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain
 token. Errors: `400`, `401`, `403`, `404`, `409`, `503`.
+
+### `GET /account/v1-rc.1/notification-preferences`
+
+The [security notices](/operate/security-notices/) the account gets (#693). `delivery` is `email`, or
+`security_log` for an account with no contact address, which is mailed nothing. `notices` lists every
+notice the server sends, in a fixed order, each with its `notice` name, whether it is `mandatory`, and
+whether the account receives it now (`enabled`). Only one that is not mandatory can be off, and only
+the realm switches it (`notices.*`): there is no operation that changes them. A later release may add a
+notice, so ignore a name you do not know. Takes an act-chain token. Errors: `401`, `403`.
 
 ### `GET /account/v1-rc.1/deletion`
 

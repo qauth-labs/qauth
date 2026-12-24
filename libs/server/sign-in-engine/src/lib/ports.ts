@@ -457,6 +457,8 @@ export interface PasswordUpdates {
    */
   replace(input: {
     readonly realmId: string;
+    /** The client the sign-in is for, which the record of the change names. */
+    readonly clientId: string;
     readonly userId: string;
     readonly identifier: string;
     readonly password: string;
@@ -790,11 +792,22 @@ export interface RealmSignInPolicy {
   };
 }
 
+/**
+ * What a client sets of its own (ADR-020 §2 B, #1511): each member `null`
+ * where it asks for nothing beyond its realm's.
+ */
+export interface ClientSignInPolicy {
+  readonly methods: readonly SignInMethod[] | null;
+  readonly mfa: MfaMode | null;
+  readonly passkeyFirst: boolean | null;
+  readonly stepUp: { readonly freshSignInSeconds: number | null };
+}
+
 /** The sign-in policy that applies to one round: the realm's, and what the client sets of its own. */
 export interface SignInPolicy {
   readonly realm: RealmSignInPolicy;
-  /** The client's own MFA policy: the engine applies the stricter of the two. */
-  readonly client: { readonly mfa: MfaMode };
+  /** The engine applies the stricter of the two, member by member (`effectiveSignInPolicy`). */
+  readonly client: ClientSignInPolicy;
 }
 
 /**
@@ -809,7 +822,8 @@ export interface SignInPolicyReader {
 /**
  * The sign-in policy of a realm that never set one: every method allowed, a
  * passkey first, no second factor required, and a sign-in fresh for two
- * minutes. The defaults of the realm's `signIn` policy group.
+ * minutes. The defaults of the realm's `signIn` policy group, and a client
+ * that sets nothing of its own.
  */
 export const DEFAULT_SIGN_IN_POLICY: SignInPolicy = Object.freeze({
   realm: Object.freeze({
@@ -818,7 +832,12 @@ export const DEFAULT_SIGN_IN_POLICY: SignInPolicy = Object.freeze({
     passkeyFirst: true,
     stepUp: Object.freeze({ freshSignInSeconds: 120 }),
   }),
-  client: Object.freeze({ mfa: 'off' }),
+  client: Object.freeze({
+    methods: null,
+    mfa: null,
+    passkeyFirst: null,
+    stepUp: Object.freeze({ freshSignInSeconds: null }),
+  }),
 } as const);
 
 /**

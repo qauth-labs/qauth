@@ -485,9 +485,10 @@ export interface UsersRepository extends Omit<
    * The contact address of the realm's account `userId` (ADR-020 §3, #690),
    * by the rule the admin API's `contactAddressOf` keeps: its password's
    * address, else its set-up or reset link's, else the self-reported `email`
-   * attribute its mailbox proved; `null` for none. Through
-   * `users_own_contact_address` (migration 0119), which the api role, with
-   * no grant on `user_invitations`, may call.
+   * attribute its mailbox proved; `null` for none. Every security notice of
+   * the account goes there (#693). Through `users_own_contact_address`
+   * (migration 0119), which the web and api roles, with no grant on
+   * `user_invitations`, may call.
    */
   ownContactAddress(realmId: string, userId: string, tx?: DbClient): Promise<string | null>;
   /**

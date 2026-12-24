@@ -8,6 +8,7 @@ import {
   type SecurityMap,
   securityOf,
 } from './administration';
+import { type ClientLogoView, loadClientLogo } from './client-logo';
 import { SIGNED_OUT_PATH } from './console-auth';
 import {
   isRealmRefused,
@@ -19,15 +20,18 @@ import {
 } from './console-data';
 import { loadMappersPanel, type MappersPanel } from './mappers';
 import { currentRequest } from './request-context';
+import { offeredRoles } from './roles-groups';
 
 /**
  * WHAT THE CLIENT SCREENS LOAD (#701, ADR-020 §3), on the server only, as the
  * other signed-in pages do (`console-data.ts`): the realm's clients
  * (`clients.list`), one client with its version (`clients.get` and its ETag)
- * and what its tab shows: its secrets, its sessions and refresh families, its
- * client roles, or its token mappers (#704, `mappers.ts`). Beside a client, the realm's own limits its settings stay
- * within: the environment ceiling and the token lifetimes (`realms.get`), and
- * the grants the deployment advertises in its discovery document, so a screen
+ * and what its tab shows: its logo (#1511, `client-logo.ts`), its secrets, its
+ * sessions and refresh families, its client roles with the roles its service
+ * account holds (#1511), or its token mappers (#704, `mappers.ts`). Beside a
+ * client, the realm's own limits its settings stay within: the environment
+ * ceiling, the token lifetimes and the sign-in policy (`realms.get`), and the
+ * grants the deployment advertises in its discovery document, so a screen
  * offers the device grant and ID-JAG only where they exist.
  *
  * A change, a suspension, a deletion and a secret's addition or retirement
@@ -47,6 +51,8 @@ export const CLIENTS_OPERATIONS = [
   'clients.refreshFamilies.delete',
   'clients.sessions.delete',
   'clients.sessions.revokeAll',
+  'clients.serviceAccountRoles.assign',
+  'clients.serviceAccountRoles.remove',
   'roles.create',
 ] as const;
 
@@ -149,7 +155,13 @@ export function clientMatches(client: AdminSchemas.AdminClient, filters: ClientF
   );
 }
 
-/** What the realm holds a client to (ADR-008, ADR-020 Appendix): its environment ceiling and its token lifetimes. */
+/** The realm's sign-in policy, which a client's own is never looser than (#1511). */
+export type RealmSignIn = AdminSchemas.AdminRealm['policies']['signIn'];
+
+/**
+ * What the realm holds a client to (ADR-008, ADR-020 Appendix): its environment ceiling, its token
+ * lifetimes and its sign-in policy.
+ */
 export interface RealmClientLimits {
   /** The laxest environment a client of the realm runs in: `posture.maxEnvironmentLaxity`. */
   readonly ceiling: ClientEnvironment;
@@ -158,6 +170,7 @@ export interface RealmClientLimits {
   /** The access token lifetime of a development client. */
   readonly developmentAccessTokenLifespanSeconds: number;
   readonly refreshTokenLifespanSeconds: number;
+  readonly signIn: RealmSignIn;
 }
 
 /**
@@ -196,7 +209,9 @@ export type ClientsDone =
   | 'secret-added'
   | 'secret-retired'
   | 'access-revoked'
-  | 'role-created';
+  | 'role-created'
+  | 'service-role-assigned'
+  | 'service-role-removed';
 
 const CLIENTS_DONE: ReadonlySet<string> = new Set<ClientsDone>([
   'created',
@@ -208,6 +223,8 @@ const CLIENTS_DONE: ReadonlySet<string> = new Set<ClientsDone>([
   'secret-retired',
   'access-revoked',
   'role-created',
+  'service-role-assigned',
+  'service-role-removed',
 ]);
 
 /** The admin's view of the realm's clients. */
@@ -240,7 +257,12 @@ export type ClientTabPage<Item> =
 
 /** What a client's tab shows beside the client. */
 export type ClientTabData =
-  | { readonly tab: 'settings' | 'access' | 'danger' }
+  | { readonly tab: 'access' | 'danger' }
+  | {
+      readonly tab: 'settings';
+      /** The client's logo (#1511); `null` for a metadata document's client, which holds none. */
+      readonly logo: ClientLogoView | null;
+    }
   | {
       readonly tab: 'credentials';
       /** The secrets of a client that authenticates with one; `null` for any other. */
@@ -254,9 +276,28 @@ export type ClientTabData =
       readonly sessionsCursor: string | null;
       readonly familiesCursor: string | null;
     }
-  | { readonly tab: 'roles'; readonly roles: ClientTabPage<AdminSchemas.AdminRealmRole> }
+  | {
+      readonly tab: 'roles';
+      readonly roles: ClientTabPage<AdminSchemas.AdminRealmRole>;
+      readonly serviceAccount: ServiceAccountRoles;
+    }
   /** The client's token mappers, in the order they apply, and what their editor offers (#704). */
   | { readonly tab: 'mappers'; readonly mappers: MappersPanel };
+
+/**
+ * The roles a client holds as itself (#1511, `clients.serviceAccountRoles.list`), and what the
+ * page offers to assign.
+ */
+export interface ServiceAccountRoles {
+  readonly held:
+    | { readonly kind: 'shown'; readonly roles: readonly AdminSchemas.AdminRealmRoleReference[] }
+    | ListFailure;
+  /**
+   * The realm's roles, for a client that may be given one ({@link takesServiceRoles}); `null` when
+   * the admin cannot read them, or the client takes none.
+   */
+  readonly offered: readonly AdminSchemas.AdminRealmRole[] | null;
+}
 
 /** One secret of a client, as `clients.secrets.list` answers it. */
 export interface SecretItem {
@@ -350,6 +391,7 @@ async function limitsOf(admin: Admin, realmId: string): Promise<RealmClientLimit
       accessTokenLifespanSeconds: policies.tokens.accessTokenLifespanSeconds,
       developmentAccessTokenLifespanSeconds: policies.tokens.developmentAccessTokenLifespanSeconds,
       refreshTokenLifespanSeconds: policies.tokens.refreshTokenLifespanSeconds,
+      signIn: policies.signIn,
     };
   } catch (error) {
     if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
@@ -386,6 +428,30 @@ export function takesSecret(client: AdminSchemas.AdminClient): boolean {
     client.tokenEndpointAuthMethod === 'client_secret_basic' ||
     client.tokenEndpointAuthMethod === 'client_secret_post'
   );
+}
+
+/**
+ * Whether a client may be given a service-account role (#1511): only one with the
+ * `client_credentials` grant obtains a token that carries it, and a metadata document's client
+ * changes with its document alone. The admin API also refuses an admin service account.
+ */
+export function takesServiceRoles(
+  client: Pick<AdminSchemas.AdminClient, 'grantTypes' | 'metadataDocument'>
+): boolean {
+  return client.metadataDocument === null && client.grantTypes.includes('client_credentials');
+}
+
+/** The roles a client holds as itself, or why the admin API did not answer them. */
+async function heldServiceRoles(
+  admin: Admin,
+  path: { readonly realmId: string; readonly clientId: string }
+): Promise<ServiceAccountRoles['held']> {
+  try {
+    const { roles } = (await admin.clients.serviceAccountRoles.list({ path })).data;
+    return { kind: 'shown', roles };
+  } catch (error) {
+    return failureOf(error, 'the console could not read the client’s service-account roles');
+  }
 }
 
 /** The realm's clients (`clients.list`), newest first, a page at a time, searched and filtered. */
@@ -445,6 +511,12 @@ async function tabDataOf(
 ): Promise<ClientTabData> {
   const path = { realmId, clientId: client.id };
   switch (tab) {
+    case 'settings':
+      return {
+        tab,
+        logo:
+          client.metadataDocument === null ? await loadClientLogo(admin, realmId, client.id) : null,
+      };
     case 'credentials':
       return {
         tab,
@@ -488,10 +560,9 @@ async function tabDataOf(
       ]);
       return { tab, sessions, families, sessionsCursor, familiesCursor };
     }
-    case 'roles':
-      return {
-        tab,
-        roles: await tabPage(
+    case 'roles': {
+      const [roles, held, offered] = await Promise.all([
+        tabPage(
           async () =>
             (
               await admin.roles.list({
@@ -501,7 +572,11 @@ async function tabDataOf(
             ).data,
           'the console could not read the client’s roles'
         ),
-      };
+        heldServiceRoles(admin, path),
+        takesServiceRoles(client) ? offeredRoles(admin, realmId) : null,
+      ]);
+      return { tab, roles, serviceAccount: { held, offered } };
+    }
     case 'mappers':
       return {
         tab,

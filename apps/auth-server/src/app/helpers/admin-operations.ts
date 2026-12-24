@@ -85,7 +85,9 @@ import type { FastifyRequest } from 'fastify';
 import { ADMINISTRATION_OPERATION_DEFINITIONS } from '../admin/administration/operations';
 import { approvalOperationDefinitions } from '../admin/approvals/operations';
 import { CIMD_OPERATION_DEFINITIONS } from '../admin/cimd/operations';
+import { CLIENT_LOGO_OPERATION_DEFINITIONS } from '../admin/clients/logo-operations';
 import { CLIENT_OPERATION_DEFINITIONS } from '../admin/clients/operations';
+import { CLIENT_ROLE_OPERATION_DEFINITIONS } from '../admin/clients/service-account-role-operations';
 import { EVENT_OPERATION_DEFINITIONS } from '../admin/events/operations';
 import { EXPORT_OPERATION_DEFINITIONS } from '../admin/exports/operations';
 import { IMPORT_OPERATION_DEFINITIONS } from '../admin/imports/operations';
@@ -1177,6 +1179,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...ACCOUNT_DATA_OPERATION_DEFINITIONS,
     ...REQUIRED_ACTION_OPERATION_DEFINITIONS,
     ...CLIENT_OPERATION_DEFINITIONS,
+    ...CLIENT_LOGO_OPERATION_DEFINITIONS,
     ...CIMD_OPERATION_DEFINITIONS,
     ...SEARCH_OPERATION_DEFINITIONS,
     ...RESOURCE_SERVER_OPERATION_DEFINITIONS,
@@ -1185,6 +1188,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...UPSTREAM_PROVIDER_OPERATION_DEFINITIONS,
     ...UPSTREAM_MAPPER_OPERATION_DEFINITIONS,
     ...ROLE_GROUP_OPERATION_DEFINITIONS,
+    ...CLIENT_ROLE_OPERATION_DEFINITIONS,
     ...IMPORT_OPERATION_DEFINITIONS,
     ...EXPORT_OPERATION_DEFINITIONS,
     ...WEBHOOK_OPERATION_DEFINITIONS,
