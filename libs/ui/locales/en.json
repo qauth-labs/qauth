@@ -13303,6 +13303,10 @@
     "message": "The realm’s scope catalog, its roles and its groups.",
     "description": "What a realm file holds."
   },
+  "admin.realm-file.holds.providers": {
+    "message": "The realm’s OpenID Connect identity providers and their mappers, without any client secret.",
+    "description": "A list item: what the realm file holds of the identity providers (#714)."
+  },
   "admin.realm-file.leaves.heading": {
     "message": "What the file leaves out",
     "description": "A heading on the realm file page, over what no realm file holds."

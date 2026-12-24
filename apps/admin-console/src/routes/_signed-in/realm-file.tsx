@@ -56,6 +56,7 @@ function RealmFilePage() {
             <li>{t('admin.realm-file.holds.policies')}</li>
             <li>{t('admin.realm-file.holds.clients')}</li>
             <li>{t('admin.realm-file.holds.catalog')}</li>
+            <li>{t('admin.realm-file.holds.providers')}</li>
           </ul>
         </section>
         <section aria-labelledby="realm-file-leaves-heading" className="flex flex-col gap-3">
