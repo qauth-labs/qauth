@@ -93,7 +93,7 @@ describe('the Redis store', () => {
       ['SET', 1, 'shop:first-party:k', JSON.stringify(RECORD), '60'],
       ['SET', 1, 'shop:first-party:k', JSON.stringify(RECORD), '60'],
       ['SET', 1, 'shop:first-party-lock:k', token, '1500'],
-      ['DEL', 1, 'shop:first-party:k'],
+      ['GET', 1, 'shop:first-party:k'],
     ]);
   });
 

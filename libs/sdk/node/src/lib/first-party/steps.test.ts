@@ -145,6 +145,18 @@ describe('encodeAnswer', () => {
       { webauthn_response: JSON.stringify(RESPONSE), nickname: 'Phone' },
     ],
     ['a passkey declined', CREATE, { decline: true }, {}],
+    [
+      'a passkey response without the members a platform left null',
+      GET,
+      {
+        response: {
+          ...RESPONSE,
+          authenticatorAttachment: null,
+          response: { ...RESPONSE.response, userHandle: null },
+        },
+      },
+      { webauthn_response: JSON.stringify(RESPONSE) },
+    ],
   ])('sends %s', (_, step, answer, fields) => {
     expect(encode(step, answer)).toEqual({ fields });
   });
@@ -154,7 +166,13 @@ describe('encodeAnswer', () => {
     [
       'an address over 254 bytes',
       { type: 'identifier' },
-      { identifier: `${'é'.repeat(130)}@b.example` },
+      { identifier: `${'a'.repeat(245)}@b.example` },
+    ],
+    ['an address without a top-level domain', { type: 'identifier' }, { identifier: 'a@gmail' }],
+    [
+      'an address not in ASCII',
+      { type: 'password' },
+      { password: 'p', identifier: 'josé@b.example' },
     ],
     ['an empty password', { type: 'password' }, { password: '' }],
     ['a password over 256 characters', { type: 'password' }, { password: 'x'.repeat(257) }],
@@ -187,6 +205,11 @@ describe('encodeAnswer', () => {
     ],
     ['a passkey response that is not JSON', GET, { response: '{' }],
     ['a passkey response without its signature', GET, { response: { ...RESPONSE, response: {} } }],
+    [
+      'a passkey response with a member of another type',
+      GET,
+      { response: { ...RESPONSE, authenticatorAttachment: 1 } },
+    ],
     [
       'a passkey response over 8192 characters',
       GET,
