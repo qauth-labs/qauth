@@ -115,7 +115,10 @@ the open work.
 - Structured logs, liveness and readiness probes (`/health`, `/ready`), and
   Prometheus metrics on an internal listener. Events can also go out as
   OpenTelemetry logs, once `OTEL_EVENTS_ENABLED` is set.
-- Signing keys stored encrypted under a key-encryption key (KEK).
+- Signing keys stored encrypted under a key-encryption key (KEK). Admins see a
+  realm's keys, rotate one before it is due and retire one that may be
+  compromised, and sign a whole realm out, through the admin API or in the admin
+  console.
 - Hybrid post-quantum access tokens: a P-384 signature in the token, and its
   ML-DSA-87 and SLH-DSA-SHA2-128f signatures beside it, which verifiers get
   without credentials. `HYBRID_SIGNING_ENABLED=false` turns it off. See the

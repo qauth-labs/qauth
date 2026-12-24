@@ -3,7 +3,7 @@ title: Keys
 description: How QAuth keeps its keys in each realm's encrypted key store behind a KEK — what the store holds, how keys are imported, replaced and added with auth-server:keys:create, a provider-issued client-assertion key such as Sign in with Apple's, the rotation windows, and the JWKS rule for relying parties.
 sidebar:
   order: 2
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 Every realm keeps its keys in its own encrypted key store in Postgres, one set
@@ -342,15 +342,46 @@ holds a key the job has retired changes nothing, and each boot warns about it.
 Remove the key variables once the store holds the keys
 ([Upgrades](/operate/upgrades/#upgrading-from-01-to-02)).
 
+### Keys in the admin API and the console
+
+An admin sees a realm's keys on the **Keys** page of the admin console, or with
+`keys.list` and `keys.get` in the
+[admin API](/reference/admin-api/#keys)
+([#1510](https://github.com/qauth-labs/qauth/issues/1510)). Reading needs
+`keys.read`, which every built-in role that reads holds, and shows:
+
+- the keys by purpose, each with its state, algorithm, `kid` and dates;
+- for each purpose the schedule rotates, when the next key is published and the
+  earliest moment it signs;
+- the JWKS the realm serves, as relying parties fetch it;
+- the hybrid-signing state, read only: it is the deployment's
+  `HYBRID_SIGNING_ENABLED` and `SIGNING_ALGORITHM_MODE`.
+
+No operation answers a private key, and none can: the `admin` role reads the
+keys' metadata through a database function that names no column of a key's
+material or of its wrapping.
+
+Two operations change a key: a [manual rotation](#manual-rotation) and an
+[emergency retirement](#emergency-retirement). Both create a key, and a new key
+is sealed under the KEK, so they run on a process that runs both `admin` and
+`signer`. In a deployment whose `admin` processes hold no KEK
+([Service roles](/operate/service-roles/#keys-stay-on-the-signer)) the page
+still shows every key, both operations answer `503`, and the commands below run
+on a signer host instead. The KEK's own rotation is
+[a host command](#rotating-the-kek-auth-serverkeysrewrap) everywhere.
+
 ### Manual rotation
 
 A manual rotation starts a key's rotation before it is due
 ([#544](https://github.com/qauth-labs/qauth/issues/544)). It is a security
-operation, so it runs only under an approval of that exact rotation (the
-realm, the key's purpose, who asks, and a nonce). Through the admin API, that
-will be the `qauth:admin:security` scope and a fresh passkey approval, and a
-second admin's approval where the realm lists `keys.rotate` in its
-`admin.twoAdminMandatoryOperations` policy. It keeps the windows above:
+operation, so it runs only under an approval of that exact rotation. An admin
+starts it in the [admin console](#keys-in-the-admin-api-and-the-console), on
+the page of an active key, or with `keys.rotate` in the admin API. Both need
+the `keys.security` permission under `qauth:admin:security`, a fresh passkey
+approval that names the key, and a second admin's approval where the realm
+lists `keys.rotate` in its `admin.twoAdminMandatoryOperations` policy. It
+rotates the key's purpose whole: every active key of that purpose, of each
+algorithm, gets a `next` one. It keeps the windows above:
 
 - The `next` key is created and published at once, and signs nothing yet. Both
   keys of a hybrid pair are created together.
@@ -367,22 +398,35 @@ signing, cookie, data-at-rest, OID4VP response and agent wrapping keys). A key
 that may be compromised needs an [emergency retirement](#emergency-retirement)
 instead, which skips the windows.
 
-The operation ships in the key library; the admin API route that calls it and
-the break-glass CLI come later. Until then, in this release the admin API
-rotates one kind of key only: a provider plugin's client-assertion key, which
-the provider issued ([below](#a-provider-issued-client-assertion-key)), and
-whose switch waits for no window, since the provider holds the key's public
-half already. For every other key, `auth-server:keys:create --status next`
-publishes a next key, and the scheduled rotation activates it when it is due:
-once the active key's period has run and the next key has been published for
-the whole window.
+The rotation creates a key, which only a process that holds the KEK can seal.
+A process that runs the `admin` role without `signer` answers `keys.rotate`
+with `503`, changes nothing and leaves the approval unused
+([below](#keys-in-the-admin-api-and-the-console)). There, and on any other
+deployment, `auth-server:keys:create --status next` on a signer host publishes
+a next key, and the scheduled rotation activates it when it is due: once the
+active key's period has run and the next key has been published for the whole
+window.
+
+A key that belongs to something else rotates with its owner, not here: a
+webhook's signing secret through `webhooks.rotateSecret`, and a provider
+plugin's client-assertion key, which the provider issued, through its own
+operations ([below](#a-provider-issued-client-assertion-key)). That one's
+switch waits for no window, since the provider holds the key's public half
+already.
 
 ### Emergency retirement
 
 An emergency retirement retires a token-signing key that may be compromised at
 once, without the overlap
-([#551](https://github.com/qauth-labs/qauth/issues/551)). Run it on a host that
-holds the database credentials and the KEK, with the server's environment:
+([#551](https://github.com/qauth-labs/qauth/issues/551)). Start it in one of
+two ways:
+
+- **From the admin console or with `keys.retire`** in the admin API, under an
+  approval that names the key
+  ([below](#from-the-admin-api-or-the-console)).
+- **From a host** that holds the database credentials and the KEK, with the
+  server's environment. This works with no admin, and on a deployment whose
+  `admin` processes do not run `signer`:
 
 ```bash
 # From a checkout, with the server's environment:
@@ -420,7 +464,8 @@ In one transaction:
   after, the operation digest and the approval id.
 
 Then every browser session of the realm used since that moment is ended, with
-back-channel logout to the clients it served. A session's last use is stored
+[back-channel logout](/integrate/oauth-flow/#back-channel-logout) to the
+clients it served. A session's last use is stored
 at most `SESSION_LAST_SEEN_INTERVAL` late, so a session last seen that long
 before the moment ends too. The command prints the
 retired and the new `kid`s and what it revoked. No key material is ever
@@ -484,9 +529,41 @@ and ADR-019 Decision 7 puts that holder outside the approval rule on the
 condition that each use is recorded and announced. Its database user must be
 allowed to write the keys, the refresh tokens, the sessions, the event log and
 the audit log: in a deployment that splits the roles, the owner's, not one
-process role's. Started from the admin API, the retirement will need
-`qauth:admin:security`, a fresh passkey and the second admin where the realm
-requires one; no admin API route starts it yet.
+process role's.
+
+#### From the admin API or the console
+
+`keys.retire`, and **Retire this key** on a key's page in the admin console, run the
+same retirement ([#1510](https://github.com/qauth-labs/qauth/issues/1510)).
+What differs from the command:
+
+- **It says first what it ends.** `keys.get`, and the key's page, answer the
+  keys that go (the one named and the rest of its hybrid set), whether a new
+  key signs in their place, since when they may have signed, and how many live
+  sessions and refresh-token families end. Every token the keys signed is
+  refused too, whatever its expiry; QAuth stores no access token, so it cannot
+  count those. The counts move while people sign in.
+- **It needs an approval** of exactly that key, under `qauth:admin:security`,
+  with a fresh passkey. Where the realm lists `keys.retire` in
+  `admin.twoAdminMandatoryOperations`, two admins approve. A retirement also
+  creates the key that signs next and signs people out, so a realm that lists
+  `keys.rotate`, or any bulk sign-out, needs two admins for it as well.
+- **The sessions end after the answer**, in batches. The keys, the refresh
+  tokens and the authorization codes go in the call's own transaction. The
+  answer's `sessionRevocation` is the sign-out of the sessions, and
+  `realms.sessionRevocations.get`, or the realm's **Sessions** page, says how
+  far it is. A key that never signed ends no session, and it is `null`.
+- **Only a process that runs both `admin` and `signer` does it**
+  (`SERVICE_ROLES=all`, or `admin,signer`). An `admin` process without the
+  signer holds no KEK to seal the new key under: it answers `503`, changes
+  nothing, and the approval stays unused. Run the command on a signer host
+  there.
+- **A key retired already is refused** with `409`. To end the sessions of such
+  a key again, run the command, or
+  [sign the whole realm out](/reference/admin-api/#realm-sessions).
+
+It cannot be undone, and the realm's other admins read of it in the critical
+`key.emergency_retired` event.
 
 ### Replacing a signing key
 
@@ -780,11 +857,11 @@ deployment that splits the roles, the owner's, not one process role's.
 It runs where both KEKs are, so it needs no admin's approval: whoever holds
 the host and both KEKs can open every stored key anyway, and ADR-019
 Decision 7 puts that holder outside the approval rule on the condition that
-each use is recorded and announced. Started from the admin API, the rotation
-will run only under an approval of exactly that rotation (the two
-references, who asked, and a nonce), and will be recorded as that
-operation's admin event, not as `key.kek_rotated`: its approvers already
-stand behind it. No admin API route starts it yet.
+each use is recorded and announced.
+
+**It stays a host command.** The admin API has no operation for it, and the
+admin console's keys page only names the command: a rotation needs both KEKs in
+one process, and a KEK never passes through the admin API or a browser.
 
 A key service adapter rotates the same way. Its `kek_ref` names the key and
 its version, so once the key service has rotated its key, `--from` names the

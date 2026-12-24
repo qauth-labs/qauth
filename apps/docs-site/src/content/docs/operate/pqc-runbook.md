@@ -608,9 +608,11 @@ server's environment, creates a `next` set at once. It refuses a realm that
 already holds a `next` key ("already holds a next"), as a realm waiting for
 its move does. The scheduled rotation still switches to it only once the
 active set has served its period (`KEY_ROTATION_PERIOD_DAYS`, 90 days by
-default). A manual rotation that switches sooner ships in the key
-library, with no command or admin API route yet
-([Manual rotation](/operate/keys/#manual-rotation)).
+default). To switch sooner, start a rotation from the admin console's keys page
+or with `keys.rotate`: its set signs once it has been published for
+`KEY_PREPUBLISH_DAYS`, however much of the period is left
+([Manual rotation](/operate/keys/#manual-rotation)). It creates no second set
+where one waits already.
 
 ### Emergency retirement
 

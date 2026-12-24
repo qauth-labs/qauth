@@ -3,7 +3,7 @@ title: Admin API
 description: Every operation of the admin API, /admin/v1-rc.0, with its operation id, and where the OpenAPI document of each API family is served and published.
 sidebar:
   order: 4
-lastVerified: '2026-12-20'
+lastVerified: '2026-12-24'
 ---
 
 The admin API manages the deployment's realms and each realm: its hosts, its policies, its
@@ -161,6 +161,76 @@ console's `/realms` pages run these operations but the split, which `qauth realm
   with a realm next to the operator realm it answers `409`. `qauth realm split` runs it from the
   operator CLI ([Realm files](/operate/realm-file/#split-the-operator-realm)), and the
   [upgrade guide](/operate/upgrades/#the-operator-realm) gives the steps around it.
+
+## Keys
+
+| Operation                                                | `operationId` | What it does                                                                                                    |
+| -------------------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/keys`               | `keys.list`   | List the realm's keys by purpose, with each one's next planned rotation, the JWKS and the hybrid-signing state. |
+| `GET /admin/v1-rc.0/realms/{realmId}/keys/{kid}`         | `keys.get`    | Read a key, its next rotation and what retiring it would end.                                                   |
+| `POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/rotate` | `keys.rotate` | Start the rotation of an active key before it is due. A security operation.                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/retire` | `keys.retire` | Retire a token-signing key that may be compromised, at once. A security operation.                              |
+
+Reading needs `keys.read`, which every built-in role that reads holds; the other two need
+`keys.security` and an approval filed for exactly that key, with its `ETag` in `If-Match`
+([#1510](https://github.com/qauth-labs/qauth/issues/1510)). `qauth:admin:write` reaches neither.
+No operation answers a private key, and the `admin` role holds none to answer.
+
+- **The list** is one document, not pages. Each purpose says whether its keys are published and
+  whether the schedule rotates them (`automaticRotation`); its `rotations` say when the next key is
+  published and the earliest moment it signs. `jwks` is the JWKS the realm serves.
+- **A rotation** publishes the next key at once and signs with it only after `KEY_PREPUBLISH_DAYS`.
+  Every active key of the purpose rotates with the one named. A next key that waits already is
+  answered with `created: false`, and calling again creates no second one. `409` for a key that is
+  not active, and for one of a purpose no schedule rotates.
+- **A retirement** takes the key, and the rest of its hybrid set, out of the JWKS at once; a new key
+  signs in its place, and every token it signed is refused. `keys.get` says before, in
+  `retirement`, how many sessions and refresh-token families end. The refresh tokens go in the
+  call's transaction and the sessions after it: the answer's `sessionRevocation` is a
+  [realm-wide sign-out](#realm-sessions) to follow. `409` for a key of another purpose than
+  `token_signing`, and for one retired so already.
+- **Both need the signer on the same process.** A new key is sealed under the KEK, so a process
+  that runs `admin` without `signer` answers `503`, changes nothing, and leaves the approval unused.
+- **The KEK's own rotation has no operation.** It is a
+  [host command](/operate/keys/#rotating-the-kek-auth-serverkeysrewrap).
+
+[Keys](/operate/keys/) explains the states, the windows and how fast a retired key stops working.
+
+## Realm sessions
+
+| Operation                                                                | `operationId`                   | What it does                                                                              |
+| ------------------------------------------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/sessions`                           | `realms.sessions.list`          | List the realm's live sessions, or with `state=ended` those that ended, a page at a time. |
+| `POST /admin/v1-rc.0/realms/{realmId}/sessions/revoke-all`               | `realms.sessions.revokeAll`     | Sign the whole realm out, or everything used in it since a time. A security operation.    |
+| `GET /admin/v1-rc.0/realms/{realmId}/session-revocations/{revocationId}` | `realms.sessionRevocations.get` | Read how far a realm-wide sign-out is.                                                    |
+
+Reading needs `realms.sessions.read`, which every built-in role that reads holds; signing out needs
+`realms.sessions.security` and an approval filed for exactly that bound
+([#1510](https://github.com/qauth-labs/qauth/issues/1510)).
+
+- **The list** names a session's user by id and display name, never by address, and does not show
+  where it was used from: that is in `users.sessions.list`. An ended session stays until
+  `SESSION_RETENTION_DAYS` removes it, and says when and why it ended.
+- **Where each back-channel logout stands** is in an ended session's `end.logoutDeliveries`: one
+  entry per client its end was told to, `queued`, `pending`, `delivered` or `failed`, with the
+  attempts, the last status code and the last error class. A client without a
+  `backchannel_logout_uri` is told nothing and has no entry.
+- **Signing out** answers `202` with the sign-out, and its address in `Location`. In the call's own
+  transaction every refresh token it covers is revoked and every unredeemed authorization code
+  spent. The sessions then end in batches, each client a session signed in to told by
+  [back-channel logout](/integrate/oauth-flow/#back-channel-logout). A device approved in one of
+  those sessions collects no tokens. `activeSince`, an optional time that is not in the future,
+  limits it to what was used at or after that time.
+- **The progress** is `state` (`running` or `completed`), `total` and `ended`. A run whose server
+  stops is taken over by another `admin` process within two minutes.
+- **What it does not end.** An access token issued before stays valid until it expires, at most
+  `ACCESS_TOKEN_LIFESPAN`; only `keys.retire` refuses those at once. A session that began after the
+  call is not ended. The admin who calls is signed out too when their account is in the realm.
+- **Two admins** approve it where the realm's `admin.twoAdminMandatoryOperations` lists it, or lists
+  `users.sessions.revokeAll` or `clients.sessions.revokeAll`.
+
+Each session it ends is recorded as
+[`user.session_revoked`](/reference/events/) with the reason `realm_signed_out`.
 
 ## Approvals
 
