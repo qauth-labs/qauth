@@ -1187,6 +1187,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   page with the new code `account_finished`. An identity no account holds
   always asks first whether it starts a new account or joins an existing one.
 
+- **ESLint is gone** ([#1560]). The two rules that still needed it have
+  replacements in the repository. `pnpm dependency-checks`
+  (`scripts/dependency-checks`) checks that every package.json declares what its
+  project's shipped source imports, and CI's lint job runs it; it replaces the
+  `dependency-checks` target. The module boundaries are now
+  `qauth/enforce-module-boundaries`, a rule of the local Oxlint plugin that
+  makes the checks Nx's rule made, with the same messages, inside `lint` as
+  before.
+
+  **Action for contributors**: run `pnpm install`, and use
+  `pnpm nx affected -t lint` and `pnpm dependency-checks` where you ran
+  `pnpm nx affected -t lint dependency-checks`.
+
 ### Removed
 
 - **The developer portal's consents page, and the developer API's consents**
@@ -9824,6 +9837,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
