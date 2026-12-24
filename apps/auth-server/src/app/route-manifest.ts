@@ -506,6 +506,15 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/auth/mail-pass'),
   },
   {
+    // Where a security notice's link leads (#693): the request's realm row alone.
+    module: 'auth/security-log',
+    prefix: '/auth',
+    roles: ['web'],
+    plugins: [],
+    repositories: [],
+    load: () => import('./routes/auth/security-log'),
+  },
+  {
     module: 'clients',
     prefix: '/api/clients',
     roles: ['api'],

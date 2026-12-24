@@ -136,6 +136,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /oauth/end-session/status',
   // The landing of a mailed pass link (#637).
   'GET /auth/pass',
+  // Where the link of a security notice leads (#693).
+  'GET /auth/security-log',
   // The one-time admin enrolment (#621): its start and the page it ends on.
   'POST /auth/admin-enrolment',
   'GET /auth/admin-enrolment/status',
@@ -187,6 +189,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   // The account API's deletion preview and the deletion (#692).
   'GET /account/v1-rc.1/deletion',
   'POST /account/v1-rc.1/deletion',
+  // The account API's notification preferences (#693).
+  'GET /account/v1-rc.1/notification-preferences',
   // The account and developer APIs' own OpenAPI documents (#525).
   'GET /account/v1-rc.1/openapi.json',
   'GET /developer/v1-rc.0/openapi.json',

@@ -131,6 +131,7 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /account/v1-rc.1/consents',
   'GET /account/v1-rc.1/deletion',
   'GET /account/v1-rc.1/linked-accounts',
+  'GET /account/v1-rc.1/notification-preferences',
   'GET /account/v1-rc.1/passkeys',
   'GET /account/v1-rc.1/passkeys/:passkeyId',
   'GET /account/v1-rc.1/recovery-codes',
@@ -185,6 +186,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'POST /oauth/device_authorization',
   // The landing of a mailed pass link (#637).
   'GET /auth/pass',
+  // Where the link of a security notice leads (#693).
+  'GET /auth/security-log',
   // The one-time admin enrolment (#621): its start and the page it ends on.
   'POST /auth/admin-enrolment',
   'GET /auth/admin-enrolment/status',

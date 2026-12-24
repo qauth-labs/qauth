@@ -646,6 +646,8 @@ export interface AdminRealmPolicyPatchInput {
     allowSelfDeletion?: unknown;
     /** How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window. null gives it its default; the merged value is checked against the policy schema (422). */
     newFactorWindowDays?: unknown;
+    /** The origin the realm’s account console is served at, such as `https://account.example.com`: the security notices QAuth mails then link to the person’s security log; none leaves that link out. null gives it its default; the merged value is checked against the policy schema (422). */
+    consoleUrl?: unknown;
   };
   signIn?: {
     /** The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; one left out is neither offered nor accepted, and an account with no other method cannot sign in. null gives it its default; the merged value is checked against the policy schema (422). */
@@ -748,6 +750,12 @@ export interface AdminRealmPolicyPatchInput {
     verificationTokenExpirySeconds?: unknown;
     /** Has no effect now, because the server mails no verification link; it set whether a new link made the earlier ones invalid. null gives it its default; the merged value is checked against the policy schema (422). */
     invalidateExistingTokensOnResend?: unknown;
+  };
+  notices?: {
+    /** Whether a person is told by email when their account is signed in to from a browser it had not been used in before; off, only their security log says so. null gives it its default; the merged value is checked against the policy schema (422). */
+    newDevice?: unknown;
+    /** Whether a person is told by email, at most once a day, when 100 wrong recovery codes in a row were tried on their account; off, only their security log and the operator’s alert say so. null gives it its default; the merged value is checked against the policy schema (422). */
+    recoveryCodesFailed?: unknown;
   };
   posture?: {
     /** The laxest environment profile a client of the realm may get; a client set to a laxer one gets this one. null gives it its default; the merged value is checked against the policy schema (422). */
@@ -2378,6 +2386,7 @@ export interface AdminRealm {
       allowIdentifierChange: boolean;
       allowSelfDeletion: boolean;
       newFactorWindowDays: number;
+      consoleUrl: string | null;
     };
     signIn: {
       methods: Array<'password' | 'passkey' | 'wallet' | 'upstream'>;
@@ -2437,6 +2446,10 @@ export interface AdminRealm {
       };
       verificationTokenExpirySeconds: number;
       invalidateExistingTokensOnResend: boolean;
+    };
+    notices: {
+      newDevice: boolean;
+      recoveryCodesFailed: boolean;
     };
     posture: {
       maxEnvironmentLaxity: 'development' | 'staging' | 'production';
@@ -2604,6 +2617,7 @@ export interface AdminRealmCreated {
       allowIdentifierChange: boolean;
       allowSelfDeletion: boolean;
       newFactorWindowDays: number;
+      consoleUrl: string | null;
     };
     signIn: {
       methods: Array<'password' | 'passkey' | 'wallet' | 'upstream'>;
@@ -2663,6 +2677,10 @@ export interface AdminRealmCreated {
       };
       verificationTokenExpirySeconds: number;
       invalidateExistingTokensOnResend: boolean;
+    };
+    notices: {
+      newDevice: boolean;
+      recoveryCodesFailed: boolean;
     };
     posture: {
       maxEnvironmentLaxity: 'development' | 'staging' | 'production';
@@ -2811,6 +2829,7 @@ export interface AdminOperatorRealmSplit {
       allowIdentifierChange: boolean;
       allowSelfDeletion: boolean;
       newFactorWindowDays: number;
+      consoleUrl: string | null;
     };
     signIn: {
       methods: Array<'password' | 'passkey' | 'wallet' | 'upstream'>;
@@ -2870,6 +2889,10 @@ export interface AdminOperatorRealmSplit {
       };
       verificationTokenExpirySeconds: number;
       invalidateExistingTokensOnResend: boolean;
+    };
+    notices: {
+      newDevice: boolean;
+      recoveryCodesFailed: boolean;
     };
     posture: {
       maxEnvironmentLaxity: 'development' | 'staging' | 'production';
