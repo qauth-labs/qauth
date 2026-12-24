@@ -38,16 +38,18 @@ describe('buildLoggerOptions', () => {
       LOG_PRETTY: true,
       NODE_ENV: 'production',
     }) as LoggerOptions;
-    expect(options.transport).toBeUndefined();
+    expect(options.stream).toBeUndefined();
   });
 
-  it('configures pino-pretty in development when LOG_PRETTY is on', () => {
+  it('writes through pino-pretty in development when LOG_PRETTY is on', () => {
     const options = buildLoggerOptions({
       ...baseEnv,
       LOG_PRETTY: true,
       NODE_ENV: 'development',
-    }) as LoggerOptions & { transport?: { target: string } };
-    expect(options.transport?.target).toBe('pino-pretty');
+    }) as LoggerOptions;
+    expect(options.stream).toEqual(expect.objectContaining({ write: expect.any(Function) }));
+    // A pino transport would need files beside the bundle (#1549).
+    expect(options).not.toHaveProperty('transport');
   });
 
   it('exposes a stable set of redaction paths covering core secret fields', () => {

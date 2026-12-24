@@ -11,7 +11,7 @@
  * pnpm nx run auth-server:keys:rewrap --status
  * pnpm nx run auth-server:keys:rewrap --from=<the old kek_ref>
  * # In the auth-server image, from /app:
- * tsx src/keys-rewrap.ts --from <the old kek_ref>
+ * node keys-rewrap.js --from <the old kek_ref>
  * ```
  *
  * It records the run in the admin audit log of every realm that holds a key,

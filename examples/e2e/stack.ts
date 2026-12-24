@@ -288,8 +288,8 @@ export class Stack {
       'exec',
       '-T',
       'auth-server',
-      'tsx',
-      'src/seed-oauth-clients.ts',
+      'node',
+      'seed-oauth-clients.js',
       '--manifest=/tmp/examples-clients.json',
     ]);
 
@@ -309,8 +309,8 @@ export class Stack {
       'exec',
       '-T',
       'auth-server',
-      'tsx',
-      'src/service-accounts.ts',
+      'node',
+      'service-accounts.js',
       'create',
       '--name',
       serviceAccountId,
