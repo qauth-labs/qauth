@@ -5,12 +5,11 @@
  * module holds the rule and its exceptions, so the tests drive it on plain
  * objects.
  *
- * Why it matters: the auth-server image is built with `pnpm --filter
- * @qauth-labs/auth-server deploy --prod` and then runs the TypeScript sources
- * under tsx, so every import has to resolve at run time from a tree that has
- * had devDependencies stripped. In the dev workspace the root hoists
- * everything and an undeclared import resolves anyway; in the image pnpm's
- * isolated layout does not, and the container crash-loops on boot.
+ * Why it matters: every bundle an image ships is made of what those imports
+ * resolve to, so the manifest must say what reaches production, and an SDK's
+ * manifest is what its users install. In the dev workspace the root hoists
+ * some packages and an undeclared import resolves anyway, to whatever version
+ * is there; that is how a container once crash-looped on boot.
  *
  * A production range is `catalog:` or `workspace:`, so it always names the
  * version the workspace installs and tests, and `pnpm install
@@ -141,7 +140,7 @@ export function manifestProblems(manifest, imported, exempt = []) {
     .sort()
     .map((name) =>
       Object.hasOwn(manifest.devDependencies ?? {}, name)
-        ? `"${name}" is imported by shipped source but is only in devDependencies, which the image and the published package leave out; move it to dependencies`
+        ? `"${name}" is imported by shipped source but is only in devDependencies, which do not say what ships; move it to dependencies`
         : `"${name}" is imported by shipped source but not declared; add it to dependencies`
     );
   const unused = sections.flatMap(([section, entries]) =>

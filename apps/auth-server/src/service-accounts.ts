@@ -12,7 +12,7 @@
  *   --client-id ci-realm-import --jwks-uri https://ci.example.com/jwks.json \
  *   --grant security-admin@*
  * # In the auth-server image, from /app:
- * tsx src/service-accounts.ts disable --name ci-realm-import
+ * node service-accounts.js disable --name ci-realm-import
  * ```
  *
  * It records each creation, disable and enable, with the operating-system

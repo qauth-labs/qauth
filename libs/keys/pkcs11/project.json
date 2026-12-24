@@ -5,6 +5,29 @@
   "projectType": "library",
   "tags": ["scope:server", "type:kek-adapter"],
   "targets": {
+    "bundle": {
+      "executor": "@nx/esbuild:esbuild",
+      "outputs": ["{options.outputPath}"],
+      "cache": false,
+      "options": {
+        "platform": "node",
+        "outputPath": "dist/libs/keys/pkcs11",
+        "outputFileName": "index.js",
+        "format": ["cjs"],
+        "bundle": true,
+        "thirdParty": true,
+        "declaration": false,
+        "skipTypeCheck": true,
+        "main": "libs/keys/pkcs11/src/index.ts",
+        "tsConfig": "libs/keys/pkcs11/tsconfig.lib.json",
+        "external": ["pkcs11js"],
+        "assets": [],
+        "esbuildConfig": "libs/keys/esbuild.config.cjs"
+      },
+      "metadata": {
+        "description": "Compile the adapter into the package folder an operator installs beside the auth server's bundle, dist/libs/keys/pkcs11 (#1549, the README's \"Installing\"). Node strips no types under node_modules, so the sources cannot run there. Its native binding, pkcs11js, is copied beside it as it is, so compile that first (`keys-pkcs11:binding`); git ignores the compiled addon, so the output is never cached. The type check is `typecheck`'s."
+      }
+    },
     "test": {
       "inputs": [
         "default",

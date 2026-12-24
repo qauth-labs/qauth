@@ -37,7 +37,7 @@ const run = promisify(execFile);
 /** The nginx stable branch, tagged like the repository's other images. */
 const NGINX_IMAGE = 'nginx:1.30-alpine';
 /** The image the stubs run in: the Node major the repository builds with. */
-const NODE_IMAGE = 'node:26-alpine';
+const NODE_IMAGE = 'node:26-trixie-slim';
 
 /** The realm hosts `site/realms.conf` names. */
 const REALM_HOSTS = ['auth.example.com', 'login.example.org'] as const;

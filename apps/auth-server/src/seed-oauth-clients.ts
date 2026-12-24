@@ -19,8 +19,8 @@
  * pnpm nx run infra-db:db:seed-oauth-clients -- --manifest=/abs/path/clients.json [--rotate | --sync] [--dry-run]
  * # From apps/auth-server in a checkout:
  * pnpm exec tsx src/seed-oauth-clients.ts --manifest=/abs/path/clients.json
- * # From /app in the auth-server image, whose tsx is global:
- * tsx src/seed-oauth-clients.ts --manifest=/abs/path/clients.json
+ * # From /app in the auth-server image:
+ * node seed-oauth-clients.js --manifest=/abs/path/clients.json
  * ```
  *
  * The run and its report are `app/admin/imports/seed.ts` and

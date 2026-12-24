@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   type MigrationEntry,
   MigrationJournalError,
+  QAUTH_MIGRATIONS,
   QAUTH_MIGRATIONS_FOLDER,
   readMigrationJournal,
 } from './journal';
@@ -74,6 +75,10 @@ describe('readMigrationJournal', () => {
     expect(entries[0]?.tag).toMatch(/^0000_/);
     const times = entries.map((entry) => entry.when);
     expect([...times].sort((a, b) => a - b)).toEqual(times);
+  });
+
+  it('compiles the same journal in, for a bundle with no folder beside it', () => {
+    expect(QAUTH_MIGRATIONS).toEqual(readMigrationJournal(QAUTH_MIGRATIONS_FOLDER));
   });
 
   it('keeps each entry to its tag and time', () => {

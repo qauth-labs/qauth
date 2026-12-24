@@ -225,7 +225,7 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           # The auth server's OpenAPI `info.version`, and the commit time its
           # native ML-DSA binding is built with, the value the crypto-native
-          # workflow builds and attests the release's musl bindings with
+          # workflow builds and attests the release's Linux bindings with
           # (#1196); the other images have no use for either.
           build-args: |
             QAUTH_VERSION=${{ env.VERSION }}

@@ -1,4 +1,5 @@
 import type { FastifyRequest, FastifyServerOptions } from 'fastify';
+import type PinoPretty from 'pino-pretty';
 
 import type { env as Env } from './env';
 
@@ -682,6 +683,11 @@ type ObservabilityEnvSubset = Pick<typeof Env, 'LOG_LEVEL' | 'LOG_PRETTY' | 'NOD
  * `pino-pretty` for human-readable local development. Production emits
  * structured JSON for log shippers.
  *
+ * `pino-pretty` formats in this process, not as a pino transport: a transport
+ * runs in a worker thread, from files a bundle does not have. It is loaded
+ * only when it is used, and only the development build holds it: the image
+ * does not (`external` in project.json).
+ *
  * Only `req` and `err` are overridden: Fastify merges these serializers OVER
  * its defaults, so `res` keeps theirs.
  *
@@ -703,14 +709,13 @@ export function buildLoggerOptions(env: ObservabilityEnvSubset): FastifyServerOp
     },
     ...(usePretty
       ? {
-          transport: {
-            target: 'pino-pretty',
-            options: {
-              colorize: true,
-              translateTime: 'SYS:standard',
-              ignore: 'pid,hostname',
-            },
-          },
+          stream: (require('pino-pretty') as typeof PinoPretty)({
+            colorize: true,
+            translateTime: 'SYS:standard',
+            ignore: 'pid,hostname',
+            // Written at once, so a boot that fails prints why before it exits.
+            sync: true,
+          }),
         }
       : {}),
   };

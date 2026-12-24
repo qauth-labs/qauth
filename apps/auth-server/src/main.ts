@@ -364,4 +364,5 @@ async function closeAfterFailedStart(): Promise<void> {
   }
 }
 
-start();
+// Never rejects: a failed start is logged and exits inside.
+void start();
