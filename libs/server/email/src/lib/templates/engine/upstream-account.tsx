@@ -6,8 +6,8 @@ import { EngineMailLayout, Paragraph } from './layout';
 /**
  * The upstream account notices (#670; ADR-020 §3, NIST SP 800-63C-4 §5.4):
  * an upstream identity provider's account was linked to the account, or
- * removed from it. They carry no link and no secret, and a realm cannot
- * switch them off. A link needs a sign-in to the account with its own
+ * removed from it. They carry no secret and no link of their own, and a realm
+ * cannot switch them off. A link needs a sign-in to the account with its own
  * factors right after the provider proved the identity, and an unlink a
  * fresh sign-in, so each says what a person who did not do it does.
  *

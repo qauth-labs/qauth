@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { QAUTH_MAIL_LOGO_IMAGE } from '../templates/qauth-logo';
 import { DEFAULT_MAIL_BRAND, isSameOriginPath, mailImagesOf, resolveMailBrand } from './brand';
-import { isMailBaseUrl, isMailPass, mailLink, mailPassUrl } from './links';
+import { isMailBaseUrl, isMailPass, mailLink, mailPassUrl, mailSecurityLogUrl } from './links';
 
 describe('resolveMailBrand (#637)', () => {
   it('keeps every member in shape', () => {
@@ -55,6 +55,55 @@ describe('resolveMailBrand (#637)', () => {
     expect(
       resolveMailBrand({ name: 'Acme', logo: { path: '/l.png', width: 10, height: 4096 } }).logo
     ).toBeUndefined();
+  });
+
+  describe('an uploaded logo (#693)', () => {
+    const PNG = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from('pixels'),
+    ]);
+
+    it.each([
+      [100, 30, 100, 30],
+      [2048, 2048, 48, 48],
+      [1000, 100, 200, 20],
+      [2048, 1, 200, 1],
+    ])('is carried in the mail: %i × %i is drawn at %i × %i', (width, height, w, h) => {
+      const brand = resolveMailBrand({ name: 'Acme', logo: { png: PNG, width, height } });
+      expect(brand.logo).toMatchObject({ width: w, height: h });
+      expect(mailImagesOf(brand)).toEqual([
+        {
+          contentId: 'brand-logo@qauth.mail',
+          filename: 'logo.png',
+          contentType: 'image/png',
+          content: PNG,
+        },
+      ]);
+    });
+
+    it('takes the place of QAuth’s mark, whatever the name', () => {
+      const brand = resolveMailBrand({ logo: { png: PNG, width: 10, height: 10 } });
+      expect(mailImagesOf(brand)[0]?.content).toBe(PNG);
+    });
+
+    it.each([
+      ['no PNG', Buffer.from('<svg onload="alert(1)"/>')],
+      ['no bytes', 'iVBORw0KGgo='],
+      ['too large', Buffer.concat([PNG, Buffer.alloc(1_048_576)])],
+    ])('is dropped when it is %s', (_why, png) => {
+      expect(
+        resolveMailBrand({ name: 'Acme', logo: { png, width: 10, height: 10 } }).logo
+      ).toBeUndefined();
+    });
+  });
+
+  it('keeps a primary only when a button’s label and a link can be read with it (#693)', () => {
+    // Legible on the brand's own black background, not on the mail's white card.
+    const colors = { primary: '#ffff00', background: '#000000' };
+    expect(resolveMailBrand({ colors }).colors).toEqual({
+      primary: DEFAULT_MAIL_BRAND.colors.primary,
+      background: '#000000',
+    });
   });
 
   it('gives QAuth’s logo to QAuth’s name only', () => {
@@ -113,6 +162,13 @@ describe('the mail links (#637)', () => {
     expect(mailPassUrl('https://auth.example/realms/a', pass)).toBe(
       `https://auth.example/realms/a/auth/pass?pass=${pass}`
     );
+  });
+
+  it('builds the security-log link on the realm issuer (#693)', () => {
+    expect(mailSecurityLogUrl('https://auth.example/realms/a')).toBe(
+      'https://auth.example/realms/a/auth/security-log'
+    );
+    expect(() => mailSecurityLogUrl('https://auth.example?x=1')).toThrow();
   });
 
   it('refuses a pass out of shape', () => {

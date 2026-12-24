@@ -112,8 +112,8 @@ function Body({
  * "Emails"): a sign-in link handed out by the administrator, a changed email
  * address (sent to the old one, which the mail never names the new one of),
  * removed recovery codes, an unlinked wallet, an enterprise identity linked
- * or unlinked (#432). They carry no link and no
- * secret, and a realm cannot switch them off.
+ * or unlinked (#432). They carry no secret and no link of their own (the frame
+ * adds the one to the security log, #693), and a realm cannot switch them off.
  */
 export function AdminAccountChangeEmail({ brand, baseUrl, change }: AdminAccountChangeEmailProps) {
   const subject = ADMIN_ACCOUNT_CHANGE_SUBJECTS[change];

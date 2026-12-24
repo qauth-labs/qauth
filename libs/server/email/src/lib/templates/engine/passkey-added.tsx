@@ -6,7 +6,7 @@ import { EngineMailLayout, Paragraph } from './layout';
 /**
  * The "passkey added" notice (#651; ADR-017 Decision 8, ACC-13's
  * `credential_added`): a passkey was bound to the account at a sign-in. It
- * carries no link and no secret, and a realm cannot switch it off. A passkey
+ * carries no secret and no link of its own, and a realm cannot switch it off. A passkey
  * is bound only after the password and a code mailed to this address, or
  * after the password within minutes of a sign-in that proved the address
  * before, so the notice says what a person who did not add it does.
