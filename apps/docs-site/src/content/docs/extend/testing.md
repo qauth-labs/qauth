@@ -222,7 +222,7 @@ pnpm exec vitest run --config vitest.unit.config.mts --coverage
 `vitest.unit.config.mts` runs every project's unit tests at once, the browser tests included. It is a
 file of its own because each project merges `vitest.config.mts`.
 
-Thresholds live in the root config at `vitest.config.mts:84` — statements 70, branches 55,
+Thresholds live in the root config at `vitest.config.mts:86` — statements 70, branches 55,
 functions 65, lines 70 — and the comment there is explicit that they sit comfortably below today's
 numbers so the gate passes now and fails on a real regression, to be ratcheted up as the
 container-backed suite grows.

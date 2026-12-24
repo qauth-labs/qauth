@@ -77,6 +77,8 @@ export default defineConfig({
         '**/*.integration.test.ts',
         '**/__tests__/**',
         '**/test/**',
+        // Data, not code. The browser loads it as a module, which v8 lists.
+        '**/*.json',
       ],
       // Modest global gate: comfortably below today's numbers (statements
       // ~80%, branches ~66%) so it passes now and fails CI on a real
