@@ -14,6 +14,9 @@
  * - the crypto library is built from the locked crate's own sources, never
  *   linked from a copy installed on the build host (its build otherwise looks
  *   for one through `OPENSSL_DIR` and pkg-config);
+ * - on Linux the crypto library's C code is compiled with stack protection and
+ *   checked libc calls, whatever the host compiler's defaults, and a binding
+ *   without them fails the build;
  * - no incremental artefacts, `SOURCE_DATE_EPOCH` for the C sub-build, and the
  *   repository and cargo home paths remapped out of the binary (`/qauth`,
  *   `/cargo`), so the bytes do not depend on where the checkout or the cargo
@@ -134,6 +137,20 @@ function hostLinkerEnv() {
   return process.env[name] ? {} : { [name]: 'cc' };
 }
 
+/**
+ * Hardening of the crypto library's C code on Linux, named here rather than
+ * left to the compiler: Ubuntu's and Alpine's gcc turn it on by default, and
+ * Debian's, which builds the auth-server image's binding, does not (#1550).
+ */
+function linuxHardeningEnv() {
+  if (process.platform !== 'linux') return {};
+  const flags =
+    '-fstack-protector-strong -fstack-clash-protection -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3';
+  return {
+    AWS_LC_SYS_CFLAGS: [process.env.AWS_LC_SYS_CFLAGS, flags].filter(Boolean).join(' '),
+  };
+}
+
 const napiCli = join(
   dirname(createRequire(join(crateDir, 'package.json')).resolve('@napi-rs/cli/package.json')),
   'dist',
@@ -150,6 +167,7 @@ const buildEnv = {
   AWS_LC_SYS_USE_SYSTEM: '0',
   RUSTFLAGS: rustflags(),
   ...hostLinkerEnv(),
+  ...linuxHardeningEnv(),
 };
 
 /**
@@ -194,6 +212,12 @@ run('cargo', ['fetch', '--locked'], process.env);
 const first = build(process.env.CARGO_TARGET_DIR || undefined);
 if (!readFileSync(lockPath).equals(lockBefore)) {
   fail('the build changed Cargo.lock: a dependency was resolved outside the lock');
+}
+
+// The C library's function a stack-protected function calls: a binding that
+// does not import it was compiled without the hardening above.
+if (process.platform === 'linux' && !first.bytes.includes('__stack_chk_fail')) {
+  fail('the binding has no stack protection: the hardening flags did not reach its C code');
 }
 
 const digest = sha256(first.bytes);

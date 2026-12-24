@@ -41,7 +41,7 @@ docker build -t qauth/auth-server:latest -f apps/auth-server/Dockerfile .
 
 ```dockerfile
 # Stage 1: Build
-FROM node:26-alpine AS builder
+FROM node:26-trixie-slim AS builder
 WORKDIR /app
 RUN npm install --global pnpm@12.14.0
 COPY . .
@@ -49,7 +49,7 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm nx build auth-server
 
 # Stage 2: Run. The build output is a bundle: no install, no package manager.
-FROM node:26-alpine AS runner
+FROM node:26-trixie-slim AS runner
 WORKDIR /app
 COPY --from=builder /app/dist/apps/auth-server/ ./
 ENTRYPOINT ["node", "/app/main.js"]

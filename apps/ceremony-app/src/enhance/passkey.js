@@ -99,7 +99,7 @@
       }
     };
     // No personal data, no passkey to create: say so, and leave the page's other way.
-    if (form.dataset.passkey == 'create') ready.then(() => personal?.user || show('failed'));
+    if (form.dataset.passkey == 'create') void ready.then(() => personal?.user || show('failed'));
     // Enter in the name field submits a form with no response yet: it presses the button instead.
     form.addEventListener(
       'submit',
@@ -135,9 +135,9 @@
               ? 'cancelled'
               : 'failed'
         );
-        offer();
+        void offer();
       }
     });
   }
-  offer();
+  void offer();
 })();

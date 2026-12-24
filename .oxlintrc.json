@@ -8,7 +8,9 @@
   // turned off below so nothing runs that ESLint did not. Formatting, which
   // ESLint checked through eslint-plugin-prettier, is Oxfmt's job
   // (.oxfmtrc.json). `@nx/dependency-checks` reads package.json files, which
-  // Oxlint does not lint, so it stays on ESLint (eslint.config.mjs).
+  // Oxlint does not lint, so it stays on ESLint (eslint.config.mjs). Rules
+  // turned on since, which ESLint did not run, stand in a group of their own
+  // at the end of `rules`.
   //
   // `nx lint` runs this through @nx/oxlint's inferred `lint` target. Comments
   // such as `eslint-disable-next-line` keep working: Oxlint reads them, and
@@ -142,7 +144,20 @@
     "typescript/triple-slash-reference": "error",
 
     "simple-import-sort/imports": "error",
-    "simple-import-sort/exports": "error"
+    "simple-import-sort/exports": "error",
+
+    // Rules that read types (`typeAware` below), which ESLint never ran here.
+    // A promise nobody awaits loses its rejection and runs past the code that
+    // needed it done. Await it, handle its rejection, or write `void` before
+    // it where nothing may wait for it. The promise of node:test's `test()` is
+    // the runner's to follow: it reports a failure and never rejects, so a
+    // file's own tests are not awaited (the SDK examples run on it).
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        "allowForKnownSafeCalls": [{ "from": "package", "name": "test", "package": "node:test" }]
+      }
+    ]
   },
   "overrides": [
     {
@@ -774,10 +789,13 @@
       }
     }
   ],
-  // ESLint's default since v9: a disable comment that suppresses nothing is a
-  // warning, so a stale one shows up instead of waiting to hide a future
-  // finding.
+  // `typeAware` runs the rules that read types, through `oxlint-tsgolint`, on
+  // the tsconfig that covers each file; without that package Oxlint fails.
+  // `reportUnusedDisableDirectives` is ESLint's default since v9: a disable
+  // comment that suppresses nothing is a warning, so a stale one shows up
+  // instead of waiting to hide a future finding.
   "options": {
+    "typeAware": true,
     "reportUnusedDisableDirectives": "warn"
   }
 }

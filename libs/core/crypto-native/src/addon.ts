@@ -41,7 +41,7 @@ export interface NativeMlDsaAddon {
 export type NativeAddonStatus =
   | {
       readonly state: 'loaded';
-      /** File name of the loaded binding, such as `qauth-crypto-native.linux-x64-musl.node`. */
+      /** File name of the loaded binding, such as `qauth-crypto-native.linux-x64-gnu.node`. */
       readonly file: string;
       /** SHA-256 of the loaded bytes, lowercase hex. */
       readonly digest: string;
@@ -78,8 +78,8 @@ interface ReportHeader {
 
 /**
  * The C library a Linux Node.js runs on, from its diagnostic report: a Node.js
- * linked against glibc reports `header.glibcVersionRuntime`, one linked against
- * musl (Alpine, and so the auth-server image) does not.
+ * linked against glibc (Debian, and so the auth-server image) reports
+ * `header.glibcVersionRuntime`, one linked against musl (Alpine) does not.
  */
 export function libcOfReport(report: unknown): 'gnu' | 'musl' {
   const header = (report as ReportHeader | null | undefined)?.header;

@@ -1297,7 +1297,7 @@ jobs:
             -v "$GITHUB_WORKSPACE/apps/ceremony-app/checks:/checks:ro" \
             -e HOST=0.0.0.0 \
             -e PORT=4431 \
-            node:26-alpine node /checks/interaction-stub.mts
+            node:26-trixie-slim node /checks/interaction-stub.mts
           docker run -d \
             --name "$CONTAINER" \
             --network "$NETWORK" \
