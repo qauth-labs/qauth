@@ -20,6 +20,10 @@ const OTHER_PROVIDER =
   '$argon2id$v=19$m=7168,t=5,p=1$BwcHBwcHBwcHBwcHBwcHBw$fa+qNNUDrXo/TV/DkEjqECMpAe2xRAMFzKBvIhZP5ns';
 const BCRYPT = '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW';
 
+/** 20 bytes in base32. */
+const TOTP_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+const link = (alias: string) => ({ alias, subject: '1' });
+
 const unpadded = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
 
 /** A PBKDF2 hash of `PASSWORD` as an import file holds it (#1342). */
@@ -151,6 +155,57 @@ describe('parseImportRecord (#648)', () => {
     });
   });
 
+  it('reads what a person has besides a password (#1343)', () => {
+    expect(
+      parseImportRecord(
+        line({
+          totp_secret: TOTP_SECRET,
+          upstream_links: [
+            { alias: 'partner', subject: '1078', issuer: 'https://accounts.partner.example' },
+            { alias: 'acme_id', subject: 'F:7|Ada' },
+          ],
+          required_actions: ['update_password', 'setup_passkey'],
+          roles: [{ role: 'auditor' }, { role: 'manage', client_id: 'orders' }],
+          groups: ['staff.admins'],
+          attributes: { department: 'Finance' },
+        })
+      )
+    ).toEqual({
+      record: {
+        email: 'ada@example.com',
+        identityProved: true,
+        passwordHash: OTHER_PROVIDER,
+        enabled: true,
+        totpSecret: TOTP_SECRET,
+        upstreamLinks: [
+          { alias: 'partner', subject: '1078', issuer: 'https://accounts.partner.example' },
+          { alias: 'acme_id', subject: 'F:7|Ada' },
+        ],
+        requiredActions: ['update_password', 'setup_passkey'],
+        roles: [{ role: 'auditor' }, { role: 'manage', clientId: 'orders' }],
+        groups: ['staff.admins'],
+        attributes: { department: 'Finance' },
+      },
+    });
+  });
+
+  it('takes a record with an upstream identity and no password (#1343)', () => {
+    const links = [{ alias: 'partner', subject: '1078' }];
+    expect(parseImportRecord(line({ password_hash: undefined, upstream_links: links }))).toEqual({
+      record: {
+        email: 'ada@example.com',
+        identityProved: true,
+        enabled: true,
+        upstreamLinks: links,
+      },
+    });
+  });
+
+  it('tells no groups from no word on them (#1343)', () => {
+    expect(parseImportRecord(line({ groups: [] }))).toMatchObject({ record: { groups: [] } });
+    expect(parseImportRecord(line({}))).not.toHaveProperty('record.groups');
+  });
+
   it('names a refused record by its address and subject, never by its hash', () => {
     const parsed = parseImportRecord(line({ password_hash: BCRYPT, source_subject: 'u-1' }));
     expect(parsed).toEqual({
@@ -178,8 +233,11 @@ describe('parseImportRecord (#648)', () => {
     });
   });
 
-  it('refuses a member it does not know rather than drop it', () => {
-    expect(parseImportRecord(line({ totp_secret: 'JBSWY3DP' }))).toEqual({
+  it.each([
+    ['of its own', { recovery_codes: ['a1b2'] }],
+    ['of an identity', { upstream_links: [{ ...link('partner'), username: 'ada' }] }],
+  ])('refuses a member %s it does not know rather than drop it', (_, members) => {
+    expect(parseImportRecord(line(members))).toEqual({
       refused: { reason: 'unknown_member', email: 'ada@example.com' },
     });
   });
@@ -192,6 +250,32 @@ describe('parseImportRecord (#648)', () => {
     ['no word on the proof', { identity_proved: undefined }, ['identity_proved']],
     ['a proof that is no boolean', { identity_proved: 'true' }, ['identity_proved']],
     ['no hash', { password_hash: null }, ['password_hash']],
+    // It would be an account nobody can sign in to (#1343).
+    ['no hash and no upstream identity', { password_hash: undefined }, ['password_hash']],
+    [
+      'no hash and an empty list of upstream identities',
+      { password_hash: undefined, upstream_links: [] },
+      ['password_hash'],
+    ],
+    ['a TOTP secret in lower case', { totp_secret: TOTP_SECRET.toLowerCase() }, ['totp_secret']],
+    ['a TOTP secret of another length', { totp_secret: 'JBSWY3DP' }, ['totp_secret']],
+    [
+      'an alias no provider of QAuth has',
+      { upstream_links: [link('Partner')] },
+      ['upstream_links'],
+    ],
+    [
+      'two identities at one provider',
+      { upstream_links: [link('partner'), { ...link('partner'), subject: '2' }] },
+      ['upstream_links'],
+    ],
+    ['an identity with no subject', { upstream_links: [{ alias: 'partner' }] }, ['upstream_links']],
+    ['an action QAuth has not', { required_actions: ['VERIFY_EMAIL'] }, ['required_actions']],
+    ['an action twice', { required_actions: ['setup_mfa', 'setup_mfa'] }, ['required_actions']],
+    ['a role name of two words', { roles: [{ role: 'sales manager' }] }, ['roles']],
+    ['a role twice', { roles: [{ role: 'auditor' }, { role: 'auditor' }] }, ['roles']],
+    ['a group path', { groups: ['/staff'] }, ['groups']],
+    ['an attribute of several values', { attributes: { department: ['a'] } }, ['attributes']],
     ['an empty subject', { source_subject: '' }, ['source_subject']],
     ['a subject too long', { source_subject: 'x'.repeat(256) }, ['source_subject']],
     // The database and the event store refuse these, which would stop a batch.

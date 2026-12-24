@@ -2,6 +2,8 @@ export type * from './lib/authorization-response-parameters';
 export * from './lib/authorization-response-parameters';
 export type * from './lib/backchannel-logout-uri';
 export * from './lib/backchannel-logout-uri';
+export type * from './lib/base32';
+export * from './lib/base32';
 export type * from './lib/bot-challenge';
 export * from './lib/bot-challenge';
 export * from './lib/bot-challenge';

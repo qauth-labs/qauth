@@ -275,7 +275,6 @@ export { createPasskeyStep, holdsUsablePasskey } from './lib/steps/passkey';
 export { createTotpStep, holdsTotp, holdsUsableTotp } from './lib/steps/totp';
 export { fromStore, SignInStoreUnavailableError } from './lib/store';
 export {
-  base32Encode,
   createTotpService,
   hotp,
   matchTotpCode,

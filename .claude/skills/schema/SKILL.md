@@ -36,7 +36,9 @@ Three tables (see `libs/infra/db/src/lib/schema/core.ts` + `identity.ts`):
   `(realm_id, provider_type, external_sub)` — since #230 this is the **sole
   duplicate-registration guard**.
 - **`user_attributes`** — claims as data: `(user_id, source, attr_key)` UNIQUE,
-  `attr_value`, `verified`, optional `expires_at`. Trust order
+  `attr_value`, `verified`, optional `expires_at`. A user profile field's value has
+  the source of whoever edits it, `self_reported` or `admin_reported`, or
+  `imported` until somebody does (#1343, migration 0123). Trust order
   (`wallet > oidc_* > self_reported`) is app-code policy
   (`selectTrustedAttribute`), not a DB constraint.
 - **`user_required_actions`** — what a user must do at the next sign-in (#635,

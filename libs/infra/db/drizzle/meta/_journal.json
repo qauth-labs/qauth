@@ -862,6 +862,13 @@
       "when": 1798051193731,
       "tag": "0122_user_credentials_imported_hash_formats",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1798068676795,
+      "tag": "0123_user_attributes_imported_profile_values",
+      "breakpoints": true
     }
   ]
 }

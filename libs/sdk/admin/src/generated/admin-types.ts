@@ -1554,8 +1554,8 @@ export interface AdminUserProfileField {
   >;
   /** The account’s value; null for none. */
   value: string | null;
-  /** Who last edited the value: self_reported for the person, admin_reported for an admin; null with no value. */
-  source: 'self_reported' | 'admin_reported' | null;
+  /** Who last edited the value: self_reported for the person, admin_reported for an admin, imported for a value db:import-users brought from another provider that nobody has edited since; null with no value. */
+  source: 'self_reported' | 'admin_reported' | 'imported' | null;
 }
 
 export interface AdminUserDetail {

@@ -3527,6 +3527,24 @@ server's own ([#1342](https://github.com/qauth-labs/qauth/issues/1342),
   [user per role](/operate/topology/#one-user-per-role), the migration runner
   grants it to `admin` after its migrations. The migration changes no table.
 
+### An import brings more than a password: migration 0123
+
+A record of `db:import-users` may now hold an authenticator app, upstream
+identities, required actions, roles, groups and attributes
+([#1343](https://github.com/qauth-labs/qauth/issues/1343),
+[Importing users](/operate/importing-users/#more-than-a-password)).
+
+- **Import such a file only once every node runs this release.** A node of the
+  previous one neither shows an imported attribute nor puts it in a token.
+- **`imported` is a source of attributes now,** beside `self_reported` and
+  `admin_reported`. An authentication method plugin cannot have that name.
+- **The command exits `1` when something of a record was left out,** also when
+  every account was made. A file of an earlier release has none of the new
+  members, so nothing of it is.
+- **Migration 0123** replaces the function that writes an edited profile value, so
+  that the edit replaces an imported value too. It changes no table, and a node of
+  the previous release calls the function as before.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

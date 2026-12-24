@@ -411,7 +411,40 @@
 >   zero would send every sign-in back to itself. `max_age` is held to its own value.
 >
 > Decision 4's passkey-first and downgrade rules are edited in place.
+
+> **Amended 2026-12-24** with #1343: a record of `db:import-users` may carry what a person has besides
+> a password, so that a realm moves with its people's factors, links, roles and groups. Every such
+> member is optional. The rules:
 >
+> - **The realm comes first.** A record names providers, roles, groups and profile fields, and gets
+>   those the realm has. The rest is left out of the account and listed in the report, which is never
+>   silent about it. The tool creates none of them.
+> - **An identity counts under one issuer.** A link is stored under the issuer of the realm's
+>   provider. When the record names another issuer, the link is left out: the same `sub` may be
+>   somebody else there.
+> - **A password is no longer required.** A record with an identity at an upstream provider may have
+>   none, and that identity is the account's primary one. Its address is then a contact address. A
+>   record whose account would have no way in is refused.
+> - **A link is verified** when the source proved the account's identity, or when the account has no
+>   password and the realm trusts the provider with its accounts (ADR-020 §3). Beside a password
+>   whose address nobody proved it is not, since whoever set that password need not be the person the
+>   provider knows. A sign-in through it then asks for a mailed code first.
+> - **A TOTP secret is imported for an unclaimed account too.** Decision 8 lets an unclaimed account
+>   bind none here, so that nobody arms an account that is not theirs. This one was bound at the
+>   source, and without it the account would have one factor less than before. The first proof of the
+>   mailbox still ends the account, with its factors and links.
+> - **The secret is sealed before it is stored,** as a sign-in's binding seals one. The tool needs the
+>   key-encryption key for that and for nothing else, so a file without such a member needs none. A
+>   record with one is refused where the key is missing: its account would lose a factor without
+>   anyone knowing.
+> - **Giving roles and groups is a security operation** (ADR-020 §2 D). Each batch that gives any
+>   writes one `admin.access_imported` event with the counts, in the transaction of the accounts.
+> - **An imported profile value has the source `imported`** until somebody edits it. It is neither the
+>   person's word nor an admin's, and it is never verified.
+> - Passkeys, recovery codes and consents are not imported.
+>
+> Decision 12, F1d and question 5 are edited in place.
+
 > **Amended 2026-12-23** with #1342, which reopens question 5: the import takes PBKDF2 hashes beside
 > Argon2id ones, and an account's first sign-in replaces its own with Argon2id. The decision of
 > 2026-10-09 kept Argon2id only and sent everyone else to upstream OIDC login. Some providers made
@@ -1895,12 +1928,14 @@ by `routes/auth/register.ts`), so these apps need the protocol change and a user
 maintainer decided the migration on 2026-10-09 (question 5):
 
 - An operator import tool in F1d imports Argon2id PHC hashes and, since #1342, PBKDF2 ones, which a
-  first sign-in replaces with Argon2id.
+  first sign-in replaces with Argon2id. Since #1343 a record may also carry an authenticator app,
+  upstream identities, required actions, roles, groups and profile values.
 - An imported account counts as verified only if the source proved its primary identity.
 - Users whose hashes cannot be imported sign in through 1.0's upstream OIDC login (ADR-018). Their
   old provider is the upstream. That path is a redirect flow, not a password grant.
 
-An imported password account needs an email address. The sign-in identifier is an email address:
+An imported account needs an email address, also one without a password (#1343), whose address is a
+contact address only. The sign-in identifier is an email address:
 `login_hint` must have email syntax, and a password credential is keyed by the normalised address
 ([ADR-002](./002-identifier-abstraction.md)). An app whose users sign in with a user name or a phone
 number gives each user an email address before it moves.
@@ -2253,7 +2288,9 @@ on. A phase whose target is the train ships no later than F1's release.
   and the `user.imported` row records it. An app that keys its data by the old issuer and subject
   re-keys from that report, not by address (OpenID Connect Core 1.0 §5.7 "Claim Stability and
   Uniqueness"). A record may carry the id to keep, a UUID that becomes the account's `sub`, so such
-  an app changes the issuer alone (amended 2026-12-23, #1341). Depends on F0. Target: the F1 release train, so the migration guide that ships with
+  an app changes the issuer alone (amended 2026-12-23, #1341). It may also carry a TOTP secret,
+  identities at the realm's upstream providers, required actions, roles, groups and profile values,
+  and with such an identity needs no password (amended 2026-12-24, #1343). Depends on F0. Target: the F1 release train, so the migration guide that ships with
   F1 can name the tool.
 - F2a — hosted account pages with no WebAuthn dependency (question 6, decided 2026-10-09):
   registration, verification and reset pages on the F1 engine, and an account page. They live in the
@@ -2444,6 +2481,8 @@ The maintainer's decision follows in italics.
    who had not signed in since it changed its default hash, which is the cost lazy migration was
    rejected for. The check of the dependency is moot, since `node:crypto` verifies PBKDF2; bcrypt
    stays out._
+   Amended 2026-12-24 (#1343): a record may carry what the person has besides a password, and a
+   person who signs in through an upstream provider is imported without one.
 
 6. Hosted account pages: timing and switch. Proposed default: the hosted registration and reset
    pages ship in the F1 release train, independent of WebAuthn, behind their own default-off switch,

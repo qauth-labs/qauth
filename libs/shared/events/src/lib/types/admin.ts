@@ -4,7 +4,7 @@ import { adminDiffSchema } from '../admin-diff';
 import { defineEventType } from '../definition';
 import { ACTOR_TYPES, extensibleEnum } from '../envelope';
 import { QAUTH_BREAK_GLASS_USED } from '../ssf-mapping';
-import { FIRST_RELEASE, recordId } from './fields';
+import { count, FIRST_RELEASE, recordId } from './fields';
 
 /**
  * Admin events (ADR-020 §3, ADR-019 Decision 7, issue #459): what an
@@ -163,10 +163,42 @@ export const adminEnrolmentCompleted = defineEventType({
   }),
 });
 
+/**
+ * An operator gave imported accounts their roles and groups with
+ * `db:import-users` (#1343; ADR-017 F1d). Giving a role or a group is a
+ * security operation (#1324), which the admin API records one by one; an
+ * import gives thousands, so it records one event per batch, with the counts.
+ * Who was given what is in the realm; that the account was imported is its own
+ * `user.imported`, in the same transaction.
+ */
+export const adminAccessImported = defineEventType({
+  name: 'admin.access_imported',
+  version: 1,
+  rc: 0,
+  title: 'Roles and groups imported',
+  description:
+    'An operator gave accounts their roles and groups as they imported them with the `db:import-users` command, on a host that holds the database credentials. Giving a role or a group is a security operation; the command records one event for each batch of at most 100 accounts that gives any, with the counts, in the transaction that creates the accounts. Each of those accounts has its own `user.imported` event beside it. The actor is `operator_cli`, with the operating-system user when the host names one. A default group an account joins as every new account does is counted only when its record names the group. A dry run records no event.',
+  category: 'admin',
+  severity: 'info',
+  since: 'v0.3.2',
+  data: z.strictObject({
+    accounts: count('How many of the batch’s accounts were given at least one role or group.'),
+    roles: count(
+      'How many roles were given to the accounts directly, realm roles and client roles, counted once per account that got one.'
+    ),
+    groups: count('How many group memberships were given, counted once per account that got one.'),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'Neither CAEP 1.0 nor RISC 1.0 defines an event for the roles and groups an account is given, and none is agreed with receivers yet.',
+});
+
 export const ADMIN_EVENT_TYPES = [
   adminChangeApplied,
   adminBreakGlassUsed,
   adminEnrolmentCompleted,
+  adminAccessImported,
 ] as const;
 
 /** One approval, as an admin event records it. */

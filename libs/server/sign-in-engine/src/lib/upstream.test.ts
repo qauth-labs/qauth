@@ -555,6 +555,31 @@ describe('the upstream provider’s callback (#639)', () => {
     expect(totp.rows.size).toBe(0);
   });
 
+  // #1343: an imported account may have no password and owe `setup_mfa`.
+  it.each([
+    ['sets up the authenticator app an admin required, named by the address', ADDRESS, 'step'],
+    ['cannot name the app of an account whose provider has no address', undefined, 'redirect'],
+  ] as const)('%s', async (_name, address, kind) => {
+    const clock = manualClock();
+    const totp = createMemoryTotp(clock);
+    const built = build(upstreamAccount({ requiredActions: ['setup_mfa'] }), {
+      clock,
+      totp,
+      recoveryCodes: createMemoryRecoveryCodes(clock.now),
+    });
+    const ctx = context(built);
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof({ address }),
+      ctx
+    );
+    expect(next).toMatchObject(
+      kind === 'step'
+        ? { kind, offer: { current: { step: 'totp_setup' } }, personal: { identifier: ADDRESS } }
+        : { kind, reason: 'step_not_available' }
+    );
+  });
+
   it.each([
     ['another provider', proof({ provider: PARTNER })],
     ['a provider outside the step’s list', proof({ provider: HIDDEN })],

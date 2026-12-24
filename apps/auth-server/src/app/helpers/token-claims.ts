@@ -6,7 +6,7 @@ import {
   readsAccess,
   type StoredTokenMapper,
 } from '@qauth-labs/shared-claim-mappers';
-import { profileSourceOf } from '@qauth-labs/shared-user-profile';
+import { IMPORTED_PROFILE_SOURCE, profileSourceOf } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 
 import { fittingAudiences } from './mapped-audiences';
@@ -144,7 +144,8 @@ export interface MapperApplication {
  * mappers read, and nothing more:
  *
  * - an attribute mapper: the account's value of a field of the realm's user
- *   profile schema, from the row of the field's editor alone;
+ *   profile schema, from the row of the field's editor, or the one an import
+ *   brought (#1343), and no other;
  * - a role or group mapper: the account's roles, held directly or through a
  *   group, and its groups.
  *
@@ -180,12 +181,15 @@ export async function applyMappersFor(
       // Only the row of the field's editor now. A value the person wrote
       // before an admin took the field over is not the admin's, and a token
       // never says it is: the profile screens still show it until an admin
-      // writes one (`profileValueOf`), the mapper does not.
-      const own = profileSourceOf(field.editor);
-      const row = attributeRows.find(
-        (candidate) => candidate.key === field.name && candidate.source === own
-      );
-      return row?.value ?? undefined;
+      // writes one (`profileValueOf`), the mapper does not. A value an
+      // operator imported (#1343) is the provider's the realm moved from,
+      // whose tokens said it: it counts until the field is edited here, which
+      // deletes its row.
+      const rowOf = (source: string) =>
+        attributeRows.find(
+          (candidate) => candidate.key === field.name && candidate.source === source
+        );
+      return (rowOf(profileSourceOf(field.editor)) ?? rowOf(IMPORTED_PROFILE_SOURCE))?.value;
     },
     realmRoles: () =>
       access.roles.filter((role) => role.clientId === null).map((role) => role.name),

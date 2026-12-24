@@ -110,6 +110,28 @@ describe('resolveMappedClaims (#703)', () => {
     expect(server.repositories.roles.effectiveAccessOf).not.toHaveBeenCalled();
   });
 
+  it('maps an attribute an import brought, until the field’s editor writes one (#1343)', async () => {
+    const mapper = {
+      type: 'attribute',
+      claim: ['department'],
+      tokens: ['access_token'],
+      attribute: 'department',
+    };
+    const imported = { key: 'department', source: 'imported', value: 'Old' };
+    const mapped = async (attributes: readonly (typeof imported)[]) => {
+      const { fastify } = stub({
+        mappers: [mapper],
+        fields: [{ name: 'department', editor: 'admin' }],
+        attributes: [...attributes],
+      });
+      return (await resolveMappedClaims(fastify, request)).accessToken;
+    };
+    expect(await mapped([imported])).toEqual({ department: 'Old' });
+    expect(
+      await mapped([imported, { key: 'department', source: 'admin_reported', value: 'Sales' }])
+    ).toEqual({ department: 'Sales' });
+  });
+
   it('maps the realm roles, one client’s roles and the groups the account holds', async () => {
     const { server, fastify } = stub({
       mappers: [

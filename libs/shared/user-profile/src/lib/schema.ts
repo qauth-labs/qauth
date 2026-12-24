@@ -7,7 +7,8 @@
  * The realm keeps the schema as a realm policy (`userProfile.fields`,
  * `@qauth-labs/server-realm-policy`), so the realm file carries it. The values
  * are `user_attributes` rows (ADR-002), one per field and account, whose
- * `source` says who last edited the value ({@link PROFILE_SOURCES}). They are
+ * `source` says who last edited the value ({@link PROFILE_SOURCES}), or that an
+ * import wrote it ({@link IMPORTED_PROFILE_SOURCE}). They are
  * written unverified: claim resolution reads only verified rows, so a profile
  * value reaches no token unless a mapper exposes it, which is a security
  * operation of its own (ADR-020 fork E).
@@ -48,7 +49,20 @@ export const PROFILE_SOURCES = Object.freeze({
   user: 'self_reported',
   admin: 'admin_reported',
 } as const);
-export type ProfileSource = (typeof PROFILE_SOURCES)[ProfileEditor];
+/** The source a value is written under when somebody edits it. */
+export type ProfileEditorSource = (typeof PROFILE_SOURCES)[ProfileEditor];
+
+/**
+ * The `user_attributes.source` of a value `db:import-users` brought from
+ * another identity provider (#1343): nobody has edited it here yet. The
+ * first edit, by either editor, replaces the row with one of the editor's
+ * source (`user_attributes_set_profile_value`, migration 0123). Reserved, as
+ * the two of {@link PROFILE_SOURCES} are.
+ */
+export const IMPORTED_PROFILE_SOURCE = 'imported';
+
+/** Every source a profile value is held under. */
+export type ProfileSource = ProfileEditorSource | typeof IMPORTED_PROFILE_SOURCE;
 
 /** The validators a field may have, by kind. */
 export const PROFILE_VALIDATOR_KINDS = Object.freeze([
