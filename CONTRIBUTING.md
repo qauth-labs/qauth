@@ -164,7 +164,8 @@ local run of the suite, `pnpm wire-coverage` runs the same check.
 ## Releases
 
 Releases are cut by maintainers. One tag, `vX.Y.Z` or `vX.Y.Z-rc.N`, releases
-the server images and every SDK package at QAuth's version.
+every container image, the `qauth` command and every SDK package at QAuth's
+version.
 [RELEASING.md](./RELEASING.md) has the steps, the version rule and how to roll
 back. Every pull request also packs
 each SDK as npm would receive it and installs it into an empty project, so a
