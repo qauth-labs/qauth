@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { EngineMailer } from './engine-mail';
-import { sendLinkNotice } from './link-notice';
 import { requestRealm } from './request-realm';
+import { tellAccount } from './security-notice';
 import {
   csrfTokensEqual,
   dropWalletFlowBinding,
@@ -432,7 +432,7 @@ export async function advanceWalletLinkFlow(
       );
     }
 
-    await sendLinkNotice(fastify, options.mailer, requestRealm(request), userId, {
+    await tellAccount(fastify, options.mailer, requestRealm(request), userId, {
       template: 'wallet_linked',
     });
     return { status: 'linked', rebound: resolution.rebound };

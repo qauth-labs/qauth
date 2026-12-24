@@ -44,6 +44,19 @@ export interface AccountPolicies {
    * `disabled_by_realm` and only an admin makes it.
    */
   readonly allowSelfDeletion: boolean;
+  /**
+   * `accounts.consoleUrl` (#693): the origin of the realm's account console,
+   * where the link of a security notice ends, or `null` when it names none.
+   */
+  readonly consoleUrl: string | null;
+  /**
+   * The `notices` policies (#693): whether the realm sends each security
+   * notice it may switch off. The others always go out, and have no setting.
+   */
+  readonly notices: {
+    readonly newDevice: boolean;
+    readonly recoveryCodesFailed: boolean;
+  };
   /** `password.minScore`: the lowest zxcvbn score, 0 to 4, a new password may have. */
   readonly passwordMinScore: number;
   /**
@@ -87,7 +100,7 @@ export function accountPoliciesOf(
   },
   realm: RealmRow
 ): AccountPolicies {
-  const { accounts, password, mail, signIn } = sources.policyStore.ofRealm(realm).policies;
+  const { accounts, notices, password, mail, signIn } = sources.policyStore.ofRealm(realm).policies;
   return Object.freeze({
     requireVerifiedAccount: accounts.requireVerifiedAccount,
     allowSignUp: accounts.allowSignUp,
@@ -96,6 +109,11 @@ export function accountPoliciesOf(
       (sources.passkeySignIn === true && signIn.methods.includes('passkey')),
     allowIdentifierChange: accounts.allowIdentifierChange,
     allowSelfDeletion: accounts.allowSelfDeletion,
+    consoleUrl: accounts.consoleUrl,
+    notices: {
+      newDevice: notices.newDevice,
+      recoveryCodesFailed: notices.recoveryCodesFailed,
+    },
     passwordMinScore: password.minScore,
     passwordMinLength: password.minLength,
     serviceName: mail.fromName,

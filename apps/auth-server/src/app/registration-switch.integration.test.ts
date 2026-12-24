@@ -438,7 +438,10 @@ describe('the switch between a sign-in and a registration (#1079, real container
     expect((await read(id)).step).toBe(PASSWORD);
     const signedIn = await answer(jar, id, PASSWORD, { password: E2E_PASSWORD });
     expect(signedIn.statusCode, signedIn.body).toBe(303);
-    expect(mails.get(EXISTING_EMAIL) ?? []).toEqual([]);
+    // The new browser's notice may go out (#693), and no code does.
+    expect(
+      (mails.get(EXISTING_EMAIL) ?? []).filter((mail) => mail.template !== 'new_device')
+    ).toEqual([]);
     expect(await signIns()).toBe(before + 1);
   }, 60_000);
 

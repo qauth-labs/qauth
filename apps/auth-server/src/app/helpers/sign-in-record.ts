@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import type { EngineMailer } from './engine-mail';
 import type { InteractionTransaction } from './interaction-record';
 import { recognizeSignInDevice, signedInSessionData } from './sign-in-device';
 import { emitUserEvent } from './user-events';
@@ -19,6 +20,8 @@ export type SignInMethod =
  *
  * @param signIn.transaction - what the interaction proved, with a user
  * @param signIn.clientId - the client the event names, or `null` for none
+ * @param signIn.mailer - tells the owner of a browser the account had not
+ *   been used in (#693)
  */
 export async function recordSignIn(
   fastify: FastifyInstance,
@@ -29,6 +32,7 @@ export async function recordSignIn(
     readonly transaction: InteractionTransaction & { readonly userId: string };
     readonly clientId: string | null;
     readonly how: SignInMethod;
+    readonly mailer: Pick<EngineMailer, 'sendUncounted'>;
   }
 ): Promise<void> {
   const { realmId, clientId, how } = signIn;
@@ -41,12 +45,11 @@ export async function recordSignIn(
     { realmId, userId, clientId, actor: 'user' }
   );
   if (sid !== undefined && authTime !== undefined) {
-    await recognizeSignInDevice(request, reply, {
-      realmId,
-      userId,
-      sid,
-      authTime,
-      ...(clientId === null ? {} : { clientId }),
-    });
+    await recognizeSignInDevice(
+      request,
+      reply,
+      { realmId, userId, sid, authTime, ...(clientId === null ? {} : { clientId }) },
+      signIn.mailer
+    );
   }
 }

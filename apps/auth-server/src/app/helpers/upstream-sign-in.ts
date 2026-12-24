@@ -1294,6 +1294,7 @@ export function upstreamRouteHost(
           transaction: { ...result.transaction, userId },
           clientId: eventClientIdOf(result),
           how: { method: 'upstream' },
+          mailer: engines.mailer,
         });
         // A link's sign-in the provider's proof finished (#1080): the
         // identity the interaction holds joins the account it proved, as at

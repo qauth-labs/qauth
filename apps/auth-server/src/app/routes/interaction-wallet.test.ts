@@ -860,7 +860,8 @@ describe('wallet sign-in: a wallet on another device', () => {
         sid,
         authTime: expect.any(Number),
         clientId: 'notes-app',
-      }
+      },
+      expect.objectContaining({ sendUncounted: expect.any(Function) })
     );
     // Terminal: the flow, its signal and the interaction are gone.
     expect(store.has(`wallet-login:${handle}`)).toBe(false);

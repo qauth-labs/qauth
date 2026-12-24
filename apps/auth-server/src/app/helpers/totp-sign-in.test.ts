@@ -48,6 +48,8 @@ describe('the server TOTPs (#653)', () => {
     >
   >;
   let logError: ReturnType<typeof vi.fn>;
+  let ownContactAddress: ReturnType<typeof vi.fn>;
+  let emit: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     signer = {
@@ -56,18 +58,19 @@ describe('the server TOTPs (#653)', () => {
       decrypt: vi.fn(async () => Buffer.alloc(20, 7)),
     };
     credentials = {
-      findByUserIdAndType: vi.fn(async () => ({ realmId: REALM_ID, externalSub: ADDRESS })),
       findAllByUserIdAndType: vi.fn(async () => []),
       findByRealmProviderSub: vi.fn(async () => undefined),
       findAllByUserId: vi.fn(async () => []),
       acceptTotpStep: vi.fn(async () => true),
       upsertTotp: vi.fn(async () => ({ id: 'row-1' })),
-      setDisabledAt: vi.fn(async () => ({ id: 'row-1' })),
+      setDisabledAt: vi.fn(async () => ({ id: 'row-1', realmId: REALM_ID, userId: USER_ID })),
     };
     mailer = { sendUncounted: vi.fn(), secondFactorFailed: vi.fn(async () => true) };
     recoveryStatus = vi.fn(async () => ({ issued: true, unused: 0, confirmed: true }));
     resetAccount = vi.fn(async () => undefined);
     logError = vi.fn();
+    ownContactAddress = vi.fn(async (): Promise<string | null> => ADDRESS);
+    emit = vi.fn(async () => 'event-id');
   });
 
   const fastify = () =>
@@ -75,8 +78,10 @@ describe('the server TOTPs (#653)', () => {
       signer,
       repositories: {
         userCredentials: credentials,
-        users: { findById: vi.fn(async () => ({ id: USER_ID, enabled: true })) },
+        users: { findById: vi.fn(async () => ({ id: USER_ID, enabled: true })), ownContactAddress },
+        events: { emit },
       },
+      metrics: { securityNotices: { inc: vi.fn() } },
       db: { transaction: async (work: (tx: string) => Promise<unknown>) => work(TX) },
       log: { error: logError },
     }) as unknown as FastifyInstance;
@@ -222,10 +227,18 @@ describe('the server TOTPs (#653)', () => {
       REALM_ID,
       'totp',
       USER_ID,
-      expect.any(Number)
+      expect.any(Number),
+      TX
     );
     expect(mailer.sendUncounted).toHaveBeenCalledWith(REALM, ADDRESS, {
       template: 'second_factor_disabled',
+    });
+    // Its event, in the mark's transaction, names no actor (#693).
+    expect(emit).toHaveBeenCalledExactlyOnceWith(TX, {
+      type: 'urn:qauth:event:user.credential_disabled:v1-rc.0',
+      realm: REALM_ID,
+      subject: { type: 'user', id: USER_ID },
+      data: { type: 'totp', credentialId: 'row-1' },
     });
   });
 
@@ -264,9 +277,10 @@ describe('the server TOTPs (#653)', () => {
     credentials.setDisabledAt.mockResolvedValueOnce(undefined);
     await reachCeiling();
     expect(mailer.sendUncounted).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
   });
 
-  it('claims the wrong-code notice per account, with the address of its password', async () => {
+  it('claims the wrong-code notice per account, with its contact address', async () => {
     await build().failedAfterPassword({ realmId: REALM_ID, userId: USER_ID, clientId: CLIENT_ID });
     expect(mailer.secondFactorFailed).toHaveBeenCalledWith({
       realm: REALM,
@@ -274,11 +288,8 @@ describe('the server TOTPs (#653)', () => {
       address: ADDRESS,
     });
 
-    // No address in this realm: the claim still goes, with nothing to mail.
-    credentials.findByUserIdAndType.mockResolvedValueOnce({
-      realmId: 'realm-2',
-      externalSub: ADDRESS,
-    });
+    // No contact address: the claim still goes, with nothing to mail.
+    ownContactAddress.mockResolvedValueOnce(null);
     await build().failedAfterPassword({ realmId: REALM_ID, userId: USER_ID, clientId: CLIENT_ID });
     expect(mailer.secondFactorFailed).toHaveBeenLastCalledWith({ realm: REALM, userId: USER_ID });
   });

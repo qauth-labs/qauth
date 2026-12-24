@@ -237,6 +237,9 @@ describe('what each role loads (the boot-time list)', () => {
     // It mails the hosted pages' codes, so its sender reads the realm's mail
     // secret (#529): without it, no split deployment can sign anyone up (#711).
     expect(web).toContain('realmSecrets');
+    // That mail carries the realm's logo, as the api role's does (#693).
+    expect(web).toContain('realmBrandLogos');
+    expect(repositoriesFor(['api'])).toContain('realmBrandLogos');
     // No web route reads an access token since the authorization endpoint's
     // Bearer path was retired (#524). The end-session endpoint verifies an
     // id_token_hint with the realm's token keys (#675), so web holds `jwt`.

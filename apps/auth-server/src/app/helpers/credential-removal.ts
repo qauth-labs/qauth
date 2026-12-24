@@ -1,6 +1,5 @@
 import {
   isUpstreamCredentialData,
-  PASSWORD_PROVIDER_TYPE,
   WALLET_PROVIDER_TYPE,
   WEBAUTHN_PROVIDER_TYPE,
   webauthnCredentialDataSchema,
@@ -178,23 +177,20 @@ type Transaction = Parameters<Parameters<FastifyInstance['db']['transaction']>[0
 /**
  * The owner's own store of the account's credentials (`credential-removal`):
  * the account's row lock, its credentials read whole, a delete by id and the
- * recovery set's delete, in `tx`. `passwordAddress` is the address of the
- * account's password, once `held` has read it.
+ * recovery set's delete, in `tx`.
  */
 export function ownerCredentialStore(
   fastify: Pick<FastifyInstance, 'repositories'>,
   account: { readonly realmId: string; readonly userId: string },
   tx: Transaction
-): CredentialRemovalStore & { readonly passwordAddress: () => string | undefined } {
+): CredentialRemovalStore {
   const { realmId, userId } = account;
-  let address: string | undefined;
   return {
     lock: () => fastify.repositories.userCredentials.lockUser(realmId, userId, tx),
     async held() {
       const rows = (await fastify.repositories.userCredentials.findAllByUserId(userId, tx)).filter(
         (row) => row.realmId === realmId
       );
-      address = rows.find((row) => row.providerType === PASSWORD_PROVIDER_TYPE)?.externalSub;
       return rows.map((row): RemovableCredential => ({
         id: row.id,
         providerType: row.providerType,
@@ -214,7 +210,6 @@ export function ownerCredentialStore(
     },
     removeRecoveryCodes: () =>
       fastify.repositories.userRecoveryCodes.deleteSet(realmId, userId, tx),
-    passwordAddress: () => address,
   };
 }
 

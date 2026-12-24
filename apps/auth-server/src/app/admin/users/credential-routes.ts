@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { type EngineMail, mailPassUrl } from '@qauth-labs/fastify-plugin-email';
+import { type EngineMail, mailPassUrl, noticeOf } from '@qauth-labs/fastify-plugin-email';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -22,6 +22,7 @@ import {
 import { recordPasswordChange } from '../../helpers/password-change-cutoff';
 import { realmMailLink } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
+import { countUnsentNotice } from '../../helpers/security-notice';
 import { upstreamProviderNames } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -238,7 +239,8 @@ function cutSignInsAfterCommit(
 /**
  * Send `mail` to `address` once the change committed, as a notice no realm
  * switches off: a realm that cannot mail from this server sends nothing, and
- * a transport that refuses it is logged, never with the mail's link.
+ * a transport that refuses it is logged, never with the mail's link. An
+ * account with no address (`null`) has the entry in its security log alone.
  */
 export function mailAfterCommit(
   request: FastifyRequest,
@@ -248,11 +250,16 @@ export function mailAfterCommit(
   mail: () => Promise<EngineMail> | EngineMail,
   failure: string
 ): void {
-  if (address === null) return;
   const server = request.server;
   afterAdminCommit(request, () => {
     tasks.run(async () => {
+      const told = await mail();
+      if (address === null) {
+        countUnsentNotice(server, noticeOf(told), 'no_address');
+        return;
+      }
       if (!(await realmCanMail(request, realm.id))) {
+        countUnsentNotice(server, noticeOf(told), 'failed');
         // The change stands; the operator sees that the person was not told.
         request.log.warn(
           { realmId: realm.id },
@@ -263,7 +270,7 @@ export function mailAfterCommit(
       const result = await server.emailService.sendEngineMail(
         realm.id,
         address,
-        await mail(),
+        told,
         realmMailLink(realm)
       );
       if (!result.success) throw new Error('the mail transport refused it');

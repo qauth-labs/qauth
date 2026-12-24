@@ -23,8 +23,7 @@ const FAILED_URN = 'urn:qauth:event:user.recovery_codes_failed:v1-rc.0';
 
 /**
  * The auth server's recovery codes (#649): the engine's port over
- * `user_recovery_codes` and the password hasher, and the three notices none
- * of which a realm can switch off.
+ * `user_recovery_codes` and the password hasher, and the three notices.
  */
 describe('the server recovery codes (#649)', () => {
   let repos: {
@@ -33,13 +32,14 @@ describe('the server recovery codes (#649)', () => {
     replaceSet: ReturnType<typeof vi.fn>;
     markUsed: ReturnType<typeof vi.fn>;
   };
-  let findCredential: ReturnType<typeof vi.fn>;
+  let ownContactAddress: ReturnType<typeof vi.fn>;
   let listCredentials: ReturnType<typeof vi.fn>;
   let mailer: {
     sendUncounted: ReturnType<typeof vi.fn>;
     recoveryCodesFailed: ReturnType<typeof vi.fn>;
   };
   let logError: ReturnType<typeof vi.fn>;
+  let securityNotices: { inc: ReturnType<typeof vi.fn> };
   let request: FastifyRequest | undefined;
 
   beforeEach(() => {
@@ -50,7 +50,7 @@ describe('the server recovery codes (#649)', () => {
       replaceSet: vi.fn(async (): Promise<string | null> => 'set-1'),
       markUsed: vi.fn(async () => true),
     };
-    findCredential = vi.fn(async () => ({ realmId: REALM_ID, externalSub: ADDRESS }));
+    ownContactAddress = vi.fn(async (): Promise<string | null> => ADDRESS);
     listCredentials = vi.fn(async () => [
       { realmId: REALM_ID, providerType: 'email', externalSub: ADDRESS },
       { realmId: REALM_ID, providerType: 'webauthn', externalSub: 'credential-1' },
@@ -60,6 +60,7 @@ describe('the server recovery codes (#649)', () => {
       recoveryCodesFailed: vi.fn(async () => true),
     };
     logError = vi.fn();
+    securityNotices = { inc: vi.fn() };
     request = REQUEST;
   });
 
@@ -68,11 +69,10 @@ describe('the server recovery codes (#649)', () => {
       {
         repositories: {
           userRecoveryCodes: repos,
-          userCredentials: {
-            findByUserIdAndType: findCredential,
-            findAllByUserId: listCredentials,
-          },
+          userCredentials: { findAllByUserId: listCredentials },
+          users: { ownContactAddress },
         },
+        metrics: { securityNotices },
         db: { transaction: async (work: (tx: string) => Promise<unknown>) => work(TX) },
         passwordHasher: {
           hashPassword: async (code: string) => `h:${code}`,
@@ -123,16 +123,24 @@ describe('the server recovery codes (#649)', () => {
     expect(mailer.sendUncounted).not.toHaveBeenCalled();
   });
 
-  it('mails no address of another realm, and a failed notice changes no redemption', async () => {
-    findCredential.mockResolvedValueOnce({ realmId: 'realm-2', externalSub: ADDRESS });
+  it('mails nobody when the account has no contact address, and a failed notice changes no redemption', async () => {
+    ownContactAddress.mockResolvedValueOnce(null);
+    await expect(redeem()).resolves.toEqual({ kind: 'redeemed' });
+    expect(ownContactAddress).toHaveBeenCalledWith(REALM_ID, USER_ID);
+    expect(mailer.sendUncounted).not.toHaveBeenCalled();
+    // The security log has the entry all the same, and the metric says why no mail went.
+    expect(emitUserEvent).toHaveBeenCalledTimes(1);
+    expect(securityNotices.inc).toHaveBeenCalledExactlyOnceWith({
+      notice: 'recovery_code_used',
+      result: 'no_address',
+    });
+
+    ownContactAddress.mockRejectedValueOnce(new Error('database down'));
     await expect(redeem()).resolves.toEqual({ kind: 'redeemed' });
     expect(mailer.sendUncounted).not.toHaveBeenCalled();
-
-    findCredential.mockRejectedValueOnce(new Error('database down'));
-    await expect(redeem()).resolves.toEqual({ kind: 'redeemed' });
     expect(logError).toHaveBeenCalledWith(
-      expect.objectContaining({ step: 'the recovery-code-used notice' }),
-      'a recovery code write committed, but a step after it failed'
+      expect.objectContaining({ realmId: REALM_ID, template: 'recovery_code_used' }),
+      'an account changed, but its security notice failed'
     );
   });
 
@@ -204,7 +212,7 @@ describe('the server recovery codes (#649)', () => {
   });
 
   it('alerts the operator for an account with no address too', async () => {
-    findCredential.mockResolvedValueOnce(undefined);
+    ownContactAddress.mockResolvedValueOnce(null);
 
     await build().ceilingReached({ realmId: REALM_ID, userId: USER_ID });
 

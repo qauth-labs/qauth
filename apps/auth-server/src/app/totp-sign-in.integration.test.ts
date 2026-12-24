@@ -617,8 +617,13 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     // The code names the step it was read at, which the wait may have left
     // behind by one: that step, within the tolerance, is the one taken.
     expect((await totpRow(userId))?.credential_data['last_step']).toBe(Math.floor(at / STEP_MS));
-    // The day's notice went with the first wrong code: none since.
-    expect((mails.get(EMAIL) ?? []).map((mail) => mail.template)).toEqual(['second_factor_failed']);
+    // The day's notice went with the first wrong code: none since, but the
+    // one of the new browser that signed in (#693).
+    await mailedWith(EMAIL, 'new_device', 1);
+    expect((mails.get(EMAIL) ?? []).map((mail) => mail.template)).toEqual([
+      'second_factor_failed',
+      'new_device',
+    ]);
   });
 
   it('disables the TOTP at 100 wrong codes in a row only while the account keeps an unused recovery code', async () => {
@@ -656,6 +661,15 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     expect(await failures(userId)).toBe('100');
     expect((await totpRow(userId))?.disabled_at).not.toBeNull();
     await mailedWith(EMAIL, 'second_factor_disabled', 1);
+    // The security log has it too (#693), and nothing for the app that stayed on.
+    const disabled = await query<{ subject_id: string; data: Record<string, unknown> }>(
+      `SELECT subject_id, data FROM events
+        WHERE type = 'urn:qauth:event:user.credential_disabled:v1-rc.0' AND realm_id = $1`,
+      [realmId]
+    );
+    expect(disabled).toEqual([
+      { subject_id: userId, data: { type: 'totp', credentialId: expect.any(String) } },
+    ]);
 
     // Disabled, it still counts as bound: after the password only a
     // recovery code is offered, beside "Not you?", which signs out (#619).

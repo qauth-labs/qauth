@@ -25,6 +25,7 @@ import { type BackgroundTasks, createBackgroundTasks } from './background-tasks'
 import { createServerDigests, ladderEndUserIp, type ServerDigests } from './password-attempts';
 import { realmMailLink } from './realm-url';
 import type { RealmRow } from './request-realm';
+import { countUnsentNotice } from './security-notice';
 
 /**
  * THE ENGINE'S MAIL AND ITS SEND CAPS (PRO-14, #637; ADR-017 Decisions 5
@@ -56,7 +57,9 @@ import type { RealmRow } from './request-realm';
  *   ({@link EngineMailer.recoveryCodesFailed}, #649) and **the notice of a
  *   wrong second factor after a correct password**
  *   ({@link EngineMailer.secondFactorFailed}, #653): at most one per account
- *   per 24 hours each, with no pass. A realm cannot switch them off either.
+ *   per 24 hours each, with no pass. A realm may switch the first off, not
+ *   the second (#693): the realm's mail service asks its policies, for every
+ *   mail, and the operator's alert and the event stay.
  *
  * Every mail is dispatched after the caller's answer is built
  * (`createBackgroundTasks`): "sent", "not sent" and "capped quietly" take the
@@ -65,7 +68,8 @@ import type { RealmRow } from './request-realm';
  *
  * At the ceiling the operator is alerted, once per address HMAC per 24 hours
  * ({@link SEND_CEILING_ALERT}): the log line names the realm and the HMAC,
- * never the address.
+ * never the address. As often, an enabled account of the address has
+ * `user.send_ceiling_reached` recorded, which its security log shows (#693).
  */
 
 /** The message of the operator's alert when an address meets the send ceiling. */
@@ -167,6 +171,7 @@ export interface EngineMailer {
 
 /** A password account as the caps read it. */
 export interface MailAccount {
+  readonly userId: string;
   readonly enabled: boolean;
   /** Whether its address is verified. */
   readonly verified: boolean;
@@ -187,6 +192,13 @@ export interface CappedMailerDependencies {
   /** The realm of a notice sent outside a request. */
   readonly realmOf: (realmId: string) => Promise<MailRealm | undefined>;
   readonly mail: Pick<RealmEmailService, 'sendEngineMail' | 'canSend'>;
+  /** Record that the codes asked for the account's address met the ceiling. */
+  readonly recordCeiling: (account: {
+    readonly realmId: string;
+    readonly userId: string;
+  }) => Promise<unknown>;
+  /** Count a notice the account had no address for. */
+  readonly unaddressed: (notice: 'recovery_codes_failed' | 'second_factor_failed') => void;
   readonly tasks: BackgroundTasks;
   readonly log: { error(details: Record<string, unknown>, message: string): void };
   /**
@@ -199,9 +211,8 @@ export interface CappedMailerDependencies {
 
 /** Where a realm's mail links point. */
 function contextOf(realm: MailRealm): EngineMailSendContext {
-  // The brand settings (#695) are stored but not read here yet, so no brand
-  // is passed: the realm's mail service names the mail after the realm's
-  // sender (`mail.fromName`).
+  // No brand is passed: the realm's mail service draws every mail with the
+  // realm's own (`realmMailSource`).
   return realmMailLink(realm);
 }
 
@@ -290,6 +301,13 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
     }));
   }
 
+  /** The ceiling in the security log of the enabled account the address names, if any. */
+  async function recordCeiling(realmId: string, address: string): Promise<void> {
+    const account = await deps.accountOf(realmId, address);
+    if (account?.enabled !== true) return;
+    await deps.recordCeiling({ realmId, userId: account.userId });
+  }
+
   /**
    * A notice of the account claimed once a day, keyed on the account rather
    * than an address: the HMAC of `user:<id>`, which no address is. Mailed
@@ -310,10 +328,10 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
       addressHmac: accountHmac,
       kind,
     });
-    if (claimed && address !== undefined) {
-      deps.tasks.run(() => send(realm, address, { template: kind }), `${what} was not sent`);
-    }
-    return claimed;
+    if (!claimed) return false;
+    if (address === undefined) deps.unaddressed(kind);
+    else deps.tasks.run(() => send(realm, address, { template: kind }), `${what} was not sent`);
+    return true;
   };
 
   return Object.freeze({
@@ -351,8 +369,14 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
 
       if (decision.kind === 'refused') {
         if (decision.tier === 'ceiling') {
-          // The operator's alert: this log line is the alerting hook.
-          if (decision.alert) deps.log.error({ realmId, addressHmac }, SEND_CEILING_ALERT);
+          if (decision.alert) {
+            // The operator's alert: this log line is the alerting hook.
+            deps.log.error({ realmId, addressHmac }, SEND_CEILING_ALERT);
+            deps.tasks.run(
+              () => recordCeiling(realmId, address),
+              'a send ceiling is missing from the security log of its account'
+            );
+          }
           deps.tasks.run(
             () => ceilingNotice(realm, address, addressHmac, input.flow),
             'the send-ceiling notice was not sent'
@@ -435,13 +459,27 @@ export function createEngineMailer(
       const user = await fastify.repositories.users.findById(realmId, credential.userId);
       if (!user) return undefined;
       const data = passwordCredentialDataSchema.safeParse(credential.credentialData);
-      return { enabled: user.enabled, verified: data.success && data.data.email_verified };
+      return {
+        userId: user.id,
+        enabled: user.enabled,
+        verified: data.success && data.data.email_verified,
+      };
     },
     realmOf: (realmId) => fastify.repositories.realms.findById(realmId),
     mail: {
       sendEngineMail: (...args) => fastify.emailService.sendEngineMail(...args),
       canSend: (...args) => fastify.emailService.canSend(...args),
     },
+    // No actor and no request: whoever asked for the codes need not be the
+    // account's owner, and nothing says they are.
+    recordCeiling: ({ realmId, userId }) =>
+      fastify.repositories.events.emitInOwnTransaction({
+        type: 'urn:qauth:event:user.send_ceiling_reached:v1-rc.0',
+        realm: realmId,
+        subject: { type: 'user', id: userId },
+        data: {},
+      }),
+    unaddressed: (notice) => countUnsentNotice(fastify, notice, 'no_address'),
     tasks,
     log: fastify.log,
     mockSends: env.NODE_ENV !== 'production',

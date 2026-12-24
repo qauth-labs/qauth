@@ -2,6 +2,10 @@ import { createHash } from 'node:crypto';
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
+import { deviceLabelOf, UNKNOWN_DEVICE_LABEL } from './device-label';
+import type { EngineMailer } from './engine-mail';
+import { requestRealm } from './request-realm';
+import { tellAccount } from './security-notice';
 import { generateDeviceId, readDeviceCookie, setDeviceCookie } from './session-cookie';
 import { emitUserEvent } from './user-events';
 
@@ -13,8 +17,9 @@ import { emitUserEvent } from './user-events';
  * device cookie names a device id, or the sign-in makes one, and the account
  * records the id's hash, bound to the account (`user_devices`). A browser the account has no
  * record of is a new device: `user.new_device_seen`, with the session's
- * `sid`, the security log's "new device" entry. The cookie is set again
- * either way, so a browser that keeps signing in stays known.
+ * `sid`, the security log's "new device" entry, and the mail that tells the
+ * account's owner, unless the realm switched it off (#693). The cookie is set
+ * again either way, so a browser that keeps signing in stays known.
  */
 
 /** What a sign-in tells {@link recognizeSignInDevice}. */
@@ -75,7 +80,8 @@ export function deviceHashOf(userId: string, deviceId: string): string {
 export async function recognizeSignInDevice(
   request: FastifyRequest,
   reply: FastifyReply,
-  signIn: SignInDevice
+  signIn: SignInDevice,
+  mailer: Pick<EngineMailer, 'sendUncounted'>
 ): Promise<void> {
   const fastify = request.server;
   try {
@@ -88,7 +94,7 @@ export async function recognizeSignInDevice(
     await setDeviceCookie(fastify, reply, signIn.realmId, deviceId);
     // The record and its event commit together: a device is never known
     // without the entry that said it was new.
-    await fastify.db.transaction(async (tx) => {
+    const device = await fastify.db.transaction(async (tx) => {
       const seen = await fastify.repositories.userDevices.recordSignIn(
         {
           realmId: signIn.realmId,
@@ -112,7 +118,17 @@ export async function recognizeSignInDevice(
           }
         );
       }
+      return seen;
     });
+    if (device === 'new') {
+      // The label comes from fixed lists, so the mail repeats nothing the
+      // browser sent.
+      const label = deviceLabelOf(request.headers['user-agent']);
+      await tellAccount(fastify, mailer, requestRealm(request), signIn.userId, {
+        template: 'new_device',
+        ...(label === UNKNOWN_DEVICE_LABEL ? {} : { device: label }),
+      });
+    }
   } catch (err) {
     request.log.warn(
       { err, realmId: signIn.realmId },

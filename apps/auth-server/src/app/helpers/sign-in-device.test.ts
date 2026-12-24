@@ -27,6 +27,8 @@ import { emitUserEvent } from './user-events';
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 const OTHER_REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02';
+const ADDRESS = 'owner@example.com';
+const REALM_ROW = { id: REALM, issuer: 'https://auth.example.com' };
 const USER = '0190d7a2-1111-7000-8000-000000000001';
 const SID = '0190d7a2-0000-7000-8000-00000000abcd';
 const NEW_DEVICE_SEEN = 'urn:qauth:event:user.new_device_seen:v1-rc.0';
@@ -41,10 +43,15 @@ function harness(recorded: 'new' | 'known' = 'new') {
   const signer = createFakeCookieSigner();
   const tx = { marker: 'tx' };
   const recordSignIn = vi.fn(async () => recorded);
+  const ownContactAddress = vi.fn(async (): Promise<string | null> => ADDRESS);
+  const securityNotices = { inc: vi.fn() };
+  const mailer = { sendUncounted: vi.fn() };
   const server = {
     signer,
     db: { transaction: vi.fn(async (run: (client: unknown) => unknown) => run(tx)) },
-    repositories: { userDevices: { recordSignIn } },
+    repositories: { userDevices: { recordSignIn }, users: { ownContactAddress } },
+    metrics: { securityNotices },
+    log: { error: vi.fn() },
   };
   const warn = vi.fn();
   const cookies: string[] = [];
@@ -55,13 +62,29 @@ function harness(recorded: 'new' | 'known' = 'new') {
     },
   };
   /** A request from a browser that presents `cookie`, if any. */
-  const request = (cookie?: string) =>
+  const request = (cookie?: string, userAgent?: string) =>
     ({
       server,
-      headers: cookie === undefined ? {} : { cookie },
+      realm: REALM_ROW,
+      headers: {
+        ...(cookie === undefined ? {} : { cookie }),
+        ...(userAgent === undefined ? {} : { 'user-agent': userAgent }),
+      },
       log: { warn },
     }) as never;
-  return { server, signer, tx, recordSignIn, warn, cookies, reply: reply as never, request };
+  return {
+    server,
+    signer,
+    tx,
+    recordSignIn,
+    ownContactAddress,
+    securityNotices,
+    mailer,
+    warn,
+    cookies,
+    reply: reply as never,
+    request,
+  };
 }
 
 /** The value a `Set-Cookie` header sets. */
@@ -78,7 +101,7 @@ describe('device recognition at a sign-in (#689)', () => {
   it('records a browser with no device cookie as a new device, in one transaction with its event, and sets the cookie', async () => {
     const h = harness('new');
 
-    await recognizeSignInDevice(h.request(), h.reply, SIGN_IN);
+    await recognizeSignInDevice(h.request(), h.reply, SIGN_IN, h.mailer);
 
     expect(h.cookies).toHaveLength(1);
     expect(h.cookies[0]).toMatch(new RegExp(`^${DEVICE_COOKIE_NAME}=`));
@@ -116,10 +139,15 @@ describe('device recognition at a sign-in (#689)', () => {
       deviceId
     );
 
-    await recognizeSignInDevice(h.request(set[0]?.split(';')[0]), h.reply, {
-      ...SIGN_IN,
-      clientId: 'app',
-    });
+    await recognizeSignInDevice(
+      h.request(set[0]?.split(';')[0]),
+      h.reply,
+      {
+        ...SIGN_IN,
+        clientId: 'app',
+      },
+      h.mailer
+    );
 
     expect(h.recordSignIn).toHaveBeenCalledWith(
       expect.objectContaining({ deviceHash: deviceHashOf(USER, deviceId) }),
@@ -129,10 +157,59 @@ describe('device recognition at a sign-in (#689)', () => {
     expect(valueOf(h.cookies[0] ?? '').split('.')[1]).toBe(deviceId);
   });
 
+  it('mails the account a new device once its record committed, naming the browser and system alone (#693)', async () => {
+    const h = harness('new');
+    const firefoxOnLinux =
+      'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0 <b>evil</b>';
+
+    await recognizeSignInDevice(h.request(undefined, firefoxOnLinux), h.reply, SIGN_IN, h.mailer);
+
+    expect(h.ownContactAddress).toHaveBeenCalledExactlyOnceWith(REALM, USER);
+    expect(h.mailer.sendUncounted).toHaveBeenCalledExactlyOnceWith(REALM_ROW, ADDRESS, {
+      template: 'new_device',
+      device: 'Firefox on Linux',
+    });
+    expect(h.server.db.transaction.mock.invocationCallOrder[0]).toBeLessThan(
+      h.mailer.sendUncounted.mock.invocationCallOrder[0] as number
+    );
+  });
+
+  it('names no device it does not know, and mails nothing for a known one (#693)', async () => {
+    const unknown = harness('new');
+    await recognizeSignInDevice(
+      unknown.request(undefined, 'curl/8'),
+      unknown.reply,
+      SIGN_IN,
+      unknown.mailer
+    );
+    expect(unknown.mailer.sendUncounted).toHaveBeenCalledExactlyOnceWith(REALM_ROW, ADDRESS, {
+      template: 'new_device',
+    });
+
+    const known = harness('known');
+    await recognizeSignInDevice(known.request(), known.reply, SIGN_IN, known.mailer);
+    expect(known.mailer.sendUncounted).not.toHaveBeenCalled();
+    expect(known.ownContactAddress).not.toHaveBeenCalled();
+  });
+
+  it('records a new device of an account with no contact address and mails nobody (#693)', async () => {
+    const h = harness('new');
+    h.ownContactAddress.mockResolvedValueOnce(null);
+
+    await recognizeSignInDevice(h.request(), h.reply, SIGN_IN, h.mailer);
+
+    expect(emitUserEvent).toHaveBeenCalledOnce();
+    expect(h.mailer.sendUncounted).not.toHaveBeenCalled();
+    expect(h.securityNotices.inc).toHaveBeenCalledExactlyOnceWith({
+      notice: 'new_device',
+      result: 'no_address',
+    });
+  });
+
   it('names the client of the sign-in on the new-device event', async () => {
     const h = harness('new');
 
-    await recognizeSignInDevice(h.request(), h.reply, { ...SIGN_IN, clientId: 'app' });
+    await recognizeSignInDevice(h.request(), h.reply, { ...SIGN_IN, clientId: 'app' }, h.mailer);
 
     expect(vi.mocked(emitUserEvent).mock.calls[0]?.[3]).toMatchObject({ clientId: 'app' });
   });
@@ -152,7 +229,7 @@ describe('device recognition at a sign-in (#689)', () => {
 
     for (const cookie of presented) {
       h.cookies.length = 0;
-      await recognizeSignInDevice(h.request(cookie), h.reply, SIGN_IN);
+      await recognizeSignInDevice(h.request(cookie), h.reply, SIGN_IN, h.mailer);
       const fresh = valueOf(h.cookies[0] ?? '').split('.')[1];
       expect(fresh).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(fresh).not.toBe(foreignId);
@@ -164,7 +241,9 @@ describe('device recognition at a sign-in (#689)', () => {
     const h = harness('new');
     h.recordSignIn.mockRejectedValueOnce(new Error('database down'));
 
-    await expect(recognizeSignInDevice(h.request(), h.reply, SIGN_IN)).resolves.toBeUndefined();
+    await expect(
+      recognizeSignInDevice(h.request(), h.reply, SIGN_IN, h.mailer)
+    ).resolves.toBeUndefined();
 
     // The browser keeps an id the account does not know: its next sign-in
     // is a new device.
@@ -180,7 +259,9 @@ describe('device recognition at a sign-in (#689)', () => {
     const h = harness('new');
     vi.spyOn(h.signer, 'getCookieSecrets').mockRejectedValue(new Error('signer down'));
 
-    await expect(recognizeSignInDevice(h.request(), h.reply, SIGN_IN)).resolves.toBeUndefined();
+    await expect(
+      recognizeSignInDevice(h.request(), h.reply, SIGN_IN, h.mailer)
+    ).resolves.toBeUndefined();
 
     expect(h.cookies).toEqual([]);
     expect(h.recordSignIn).not.toHaveBeenCalled();

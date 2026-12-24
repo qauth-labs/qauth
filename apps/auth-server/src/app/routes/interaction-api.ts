@@ -1597,6 +1597,7 @@ export default async function (fastify: FastifyInstance) {
               transaction: { ...result.transaction, userId },
               clientId: eventClientIdOf(result),
               how: signedIn,
+              mailer: engines.mailer,
             });
           }
           // The interaction holds an upstream identity (#670): only the
