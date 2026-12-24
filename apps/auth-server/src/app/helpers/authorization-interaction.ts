@@ -28,6 +28,7 @@ import {
   subjectGrant,
 } from './authorization-subject';
 import { liveBrowserSession } from './browser-session';
+import { cimdPolicyOf } from './cimd-policy';
 import {
   findExceedingAgentScopesForClient,
   unlistedReservedAudiences,
@@ -504,7 +505,10 @@ export async function authorizationInteractionStart(
   // records, kept with the interaction so every read of the step shows what
   // it started with. First, since a redirect it cannot show
   // refuses the step, and no error is sent to it.
-  const display = clientDisplay(client, { redirectUri: query.redirect_uri });
+  const display = clientDisplay(client, {
+    redirectUri: query.redirect_uri,
+    cimdPolicy: cimdPolicyOf(fastify, target.realm),
+  });
   // A registered protected resource's own words for its scopes (#1087), and
   // the realm's scope catalog's for every other scope it holds (#702), in the
   // request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
