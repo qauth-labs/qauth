@@ -546,7 +546,9 @@ to set up a passkey, with no way to skip it, and then to use it. From then on
 the account gives that passkey after the provider. This needs passkeys: where
 the realm or the client does not allow them, or the server has them off
 (`WEBAUTHN_ENABLED`), such an account cannot finish signing in while the policy
-stands. The admin console says so beside the MFA policy.
+stands; nor can an unverified account whose address no code can verify, since it
+binds no passkey. The admin console's "Sign-in methods" screen says what the
+realm's MFA policy asks of these accounts, before a change is saved.
 
 ### Linking an upstream account to an existing one
 

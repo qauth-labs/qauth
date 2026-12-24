@@ -215,7 +215,7 @@ states:
       The webauthn_create step, drawn on the ceremony app's "add a passkey" page, with the
       realm's relying party. It is asked for, so the realm's passkeys.offerAfterSignIn does not turn it off; it stays
       optional.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5056
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5070
     always:
       - guard: declined
         target: code_issued.declined
@@ -226,7 +226,7 @@ states:
 
   bindingPasskey:
     title: Verify and bind the passkey
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5061
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5075
     invoke: { flow: core.passkey }
     on:
       DONE:
@@ -403,4 +403,4 @@ assertions:
   - id: no-passkey-the-person-declined
     never: 'bound and declined'
     say: 'A passkey the person declined is never bound'
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5056
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5070

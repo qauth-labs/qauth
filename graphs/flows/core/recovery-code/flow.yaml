@@ -356,8 +356,9 @@ states:
         target: redirected
         effect: [waitFloor]
         say: >-
-          the MFA policy requires a second factor the code does not make: the set-up step, which no transport can
-          serve until #651 and #653 add one, so a redirect
+          the MFA policy requires a second factor the code does not make: the set-up step, an authenticator app after a
+          password (flows/core/totp) and a passkey after an upstream sign-in (#1466), or a redirect where the transport
+          cannot serve it
       - target: checkingSet
         say: 'nothing more is owed for the factor'
 

@@ -456,11 +456,14 @@
 >   registration adds no `amr` value, so the new passkey then answers `webauthn_get`, and `amr` is
 >   `["pop","mfa"]`. The sign-in never completes on the provider and the registration alone.
 > - A bound factor is asked for first, a disabled one still counting as bound. The set-up never
->   stands in for one; a recovery code may, as everywhere.
-> - Whoever holds the upstream account at that sign-in binds the passkey, as whoever knows the
->   password binds the first authenticator app of a password account.
-> - Where the policy allows no passkey (#1504), or the server has passkeys off, nothing can be set up
->   and the round stays a redirect. The admin console says so beside the MFA policy.
+>   stands in for one; a recovery code may, as everywhere. Where the code stood in for a lost passkey,
+>   the new one takes its place and the account's other passkeys are disabled in the same write.
+> - Whoever holds the upstream account at that sign-in binds the passkey. Unlike a factor bound after
+>   a password alone, it is never new (Decision 8): the account has no password that could remove it,
+>   so an owner who lost the upstream account to somebody then needs an admin.
+> - Where the policy allows no passkey (#1504), the server has passkeys off, or the account is
+>   unverified and cannot be verified inline, nothing can be set up and the round stays a redirect.
+>   The admin console says beside the realm's MFA policy that such an account needs a passkey.
 >
 > An upstream sign-in still ranks with the password (ADR-018 §10). Decision 4's MFA policy rule is
 > edited in place.
