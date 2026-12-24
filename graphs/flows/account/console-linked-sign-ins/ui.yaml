@@ -69,7 +69,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/linked-sign-ins.tsx:712
+    source: apps/account-console/src/components/linked-sign-ins.tsx:710
   heading:
     type: text
     component: Heading
@@ -151,7 +151,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/linked-sign-ins.tsx:714
+    source: apps/account-console/src/components/linked-sign-ins.tsx:712
   linkedStatus:
     type: status
     component: Status
@@ -220,7 +220,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/linked-sign-ins.tsx:619
+    source: apps/account-console/src/components/linked-sign-ins.tsx:617
   noneYet:
     type: text
     component: Text
@@ -248,7 +248,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "linked == 'none'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:622
+    source: apps/account-console/src/components/linked-sign-ins.tsx:620
   notRemovable:
     type: text
     component: Text
@@ -276,7 +276,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "linked == 'some' and not ownFactor"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:627
+    source: apps/account-console/src/components/linked-sign-ins.tsx:625
   addPasskeyLink:
     type: action
     component: LinkButton
@@ -307,7 +307,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "linked == 'some' and not ownFactor"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:629
+    source: apps/account-console/src/components/linked-sign-ins.tsx:627
   linkedList:
     type: list
     component: List
@@ -335,7 +335,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "linked == 'some'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:633
+    source: apps/account-console/src/components/linked-sign-ins.tsx:631
   providerName:
     type: text
     component: Heading
@@ -593,7 +593,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "linked == 'some' and ownFactor"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:362
+    source: apps/account-console/src/components/linked-sign-ins.tsx:360
   addHeading:
     type: text
     component: Heading
@@ -622,7 +622,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "providers != 'none'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:511
+    source: apps/account-console/src/components/linked-sign-ins.tsx:509
   addLead:
     type: text
     component: Text
@@ -650,7 +650,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "providers == 'left'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:517
+    source: apps/account-console/src/components/linked-sign-ins.tsx:515
   linkButton:
     type: action
     component: Button
@@ -682,7 +682,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "providers == 'left'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:522
+    source: apps/account-console/src/components/linked-sign-ins.tsx:520
   noneLeft:
     type: text
     component: Text
@@ -710,7 +710,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "providers == 'allLinked'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:514
+    source: apps/account-console/src/components/linked-sign-ins.tsx:512
   walletHeading:
     type: text
     component: Heading
@@ -739,7 +739,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "wallets != 'off'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:549
+    source: apps/account-console/src/components/linked-sign-ins.tsx:547
   walletLead:
     type: text
     component: Text
@@ -767,7 +767,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "wallets == 'linkable'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:553
+    source: apps/account-console/src/components/linked-sign-ins.tsx:551
   walletReplacesNote:
     type: text
     component: Text
@@ -795,7 +795,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "wallets == 'linkable' and linked == 'some'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:556
+    source: apps/account-console/src/components/linked-sign-ins.tsx:554
   addWalletButton:
     type: action
     component: Button
@@ -827,7 +827,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "wallets == 'linkable'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:560
+    source: apps/account-console/src/components/linked-sign-ins.tsx:558
   walletNeedsPassword:
     type: text
     component: Text
@@ -855,7 +855,7 @@ nodes:
       - removalRefused
       - removalUndecided
     when: "wallets == 'needsPassword'"
-    source: apps/account-console/src/components/linked-sign-ins.tsx:570
+    source: apps/account-console/src/components/linked-sign-ins.tsx:568
   linkUnavailableAlert:
     type: alert
     component: Alert
@@ -908,7 +908,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/linked-sign-ins.tsx:414
+    source: apps/account-console/src/components/linked-sign-ins.tsx:412
   removeTitle:
     type: text
     component: Heading
@@ -921,7 +921,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/linked-sign-ins.tsx:416
+    source: apps/account-console/src/components/linked-sign-ins.tsx:414
   removeWhich:
     type: text
     component: Text
@@ -933,7 +933,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/linked-sign-ins.tsx:432
+    source: apps/account-console/src/components/linked-sign-ins.tsx:430
   removeBody:
     type: text
     component: Text
@@ -945,7 +945,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/linked-sign-ins.tsx:437
+    source: apps/account-console/src/components/linked-sign-ins.tsx:435
   keepButton:
     type: action
     component: Button
@@ -961,7 +961,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/linked-sign-ins.tsx:421
+    source: apps/account-console/src/components/linked-sign-ins.tsx:419
   confirmRemove:
     type: action
     component: Button
@@ -978,7 +978,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/linked-sign-ins.tsx:424
+    source: apps/account-console/src/components/linked-sign-ins.tsx:422
   lastCredentialAlert:
     type: alert
     component: Alert

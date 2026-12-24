@@ -160,35 +160,35 @@ states:
         - guard: noProviderLeft
           target: noAccountToLink
           say: 'the page has no Link button: the realm offers no provider, or the account holds an account of each'
-          source: apps/account-console/src/components/linked-sign-ins.tsx:513
+          source: apps/account-console/src/components/linked-sign-ins.tsx:511
         - target: startingLink
           effect: [aboutAccount]
           say: >-
             the person presses Link <provider>, which the page enables once its script runs: the page posts the
             linkedAccounts.add action with the provider's type
-          source: apps/account-console/src/components/linked-sign-ins.tsx:525
+          source: apps/account-console/src/components/linked-sign-ins.tsx:523
       ADD_WALLET:
         - guard: noWalletToAdd
           target: noWalletToAdd
           say: >-
             the page has no Add a wallet: the realm offers no wallet sign-in, or the account has no password, which the
             page then says to set first
-          source: apps/account-console/src/components/linked-sign-ins.tsx:551
+          source: apps/account-console/src/components/linked-sign-ins.tsx:549
         - target: startingLink
           effect: [aboutWallet]
           say: 'the person presses Add a wallet: the page posts the wallets.add action'
-          source: apps/account-console/src/components/linked-sign-ins.tsx:560
+          source: apps/account-console/src/components/linked-sign-ins.tsx:558
       OPEN_REMOVE:
         - guard: nothingToRemove
           target: noRemove
           say: >-
             the page has no Remove: nothing is linked, or the account has no password, passkey or authenticator app to
             sign in with for it, which the page then says with a link to add a passkey
-          source: apps/account-console/src/components/linked-sign-ins.tsx:360
+          source: apps/account-console/src/components/linked-sign-ins.tsx:358
         - target: confirmingRemoval
           effect: [unconfirm]
           say: 'the person presses Remove under a linked sign-in: an alert dialog opens and asks first'
-          source: apps/account-console/src/components/linked-sign-ins.tsx:367
+          source: apps/account-console/src/components/linked-sign-ins.tsx:365
 
   readingLinks:
     title: Read the person's linked sign-ins through the account API
@@ -290,7 +290,7 @@ states:
       An alert dialog, Remove <name>?, which says which account or whose wallet it is, that it will no longer sign in
       and that a new sign-in may be asked first; Keep it and Remove. It keeps the focus inside while it is open, and
       gives it back to Remove when it closes.
-    source: apps/account-console/src/components/linked-sign-ins.tsx:414
+    source: apps/account-console/src/components/linked-sign-ins.tsx:412
     on:
       CONFIRM:
         target: removingLink
@@ -298,11 +298,11 @@ states:
         say: >-
           the person presses Remove in the dialog: the page posts the linkedAccounts.remove or wallets.remove action
           with the link's id
-        source: apps/account-console/src/components/linked-sign-ins.tsx:424
+        source: apps/account-console/src/components/linked-sign-ins.tsx:422
       CANCEL:
         target: removalClosed
         say: 'Keep it or Escape close the dialog: nothing is sent'
-        source: apps/account-console/src/components/linked-sign-ins.tsx:421
+        source: apps/account-console/src/components/linked-sign-ins.tsx:419
 
   removingLink:
     title: Remove the link through the console's action route
@@ -315,7 +315,7 @@ states:
       DONE:
         target: linkRemoved
         say: 'the account API removed the link and wrote it to the security log'
-        source: apps/account-console/src/components/linked-sign-ins.tsx:408
+        source: apps/account-console/src/components/linked-sign-ins.tsx:406
       FAIL.freshSignIn:
         target: removalSignsInAgain
         say: >-
@@ -325,7 +325,7 @@ states:
       FAIL.gone:
         target: alreadyRemoved
         say: 'the account holds no such link: removed already, or another person’s'
-        source: apps/account-console/src/components/linked-sign-ins.tsx:409
+        source: apps/account-console/src/components/linked-sign-ins.tsx:407
       FAIL.lastCredential:
         target: lastCredentialRefused
         say: 'the link is the account’s last way to sign in'
@@ -348,7 +348,7 @@ states:
   noAccountToLink:
     type: final
     title: Offer no account to link
-    source: apps/account-console/src/components/linked-sign-ins.tsx:513
+    source: apps/account-console/src/components/linked-sign-ins.tsx:511
     response:
       body:
         outcome: >-
@@ -358,7 +358,7 @@ states:
   noWalletToAdd:
     type: final
     title: Offer no wallet to add
-    source: apps/account-console/src/components/linked-sign-ins.tsx:544
+    source: apps/account-console/src/components/linked-sign-ins.tsx:542
     response:
       body:
         outcome: >-
@@ -368,7 +368,7 @@ states:
   noRemove:
     type: final
     title: Offer no Remove
-    source: apps/account-console/src/components/linked-sign-ins.tsx:625
+    source: apps/account-console/src/components/linked-sign-ins.tsx:623
     response:
       body:
         outcome: >-
@@ -450,7 +450,7 @@ states:
   removalClosed:
     type: final
     title: Close the dialog with nothing removed, the focus back on Remove
-    source: apps/account-console/src/components/linked-sign-ins.tsx:421
+    source: apps/account-console/src/components/linked-sign-ins.tsx:419
     response:
       body:
         outcome: 'closed: nothing removed, and the focus is back on Remove'
@@ -462,7 +462,7 @@ states:
       The dialog closes first, so the focus returns to Remove before the link and its button leave the list; then the
       focus moves to what the page says. The provider of a removed account can be linked again at once, and a sign-in
       that is now the only way in says so.
-    source: apps/account-console/src/components/linked-sign-ins.tsx:659
+    source: apps/account-console/src/components/linked-sign-ins.tsx:657
     response:
       body:
         outcome: 'removed: the link is off the list, and the page says it no longer signs in to the account'
@@ -525,7 +525,7 @@ states:
   linked_page.shown:
     type: final
     title: List the person's linked sign-ins, with the ways to link another
-    source: apps/account-console/src/components/linked-sign-ins.tsx:712
+    source: apps/account-console/src/components/linked-sign-ins.tsx:710
     response:
       status: 200
       headers:
@@ -561,12 +561,12 @@ assertions:
   - id: removal-only-when-confirmed
     never: "state == 'removingLink' and not confirmed"
     say: 'A link is removed only after the person confirmed it in the alert dialog'
-    source: apps/account-console/src/components/linked-sign-ins.tsx:424
+    source: apps/account-console/src/components/linked-sign-ins.tsx:422
   - id: no-wallet-while-wallet-sign-in-is-off
     never: "state in ['startingLink', 'confirmingRemoval'] and target == 'wallet' and wallets == 'off'"
     say: 'While the realm offers no wallet sign-in, the page neither adds nor removes a wallet'
-    source: apps/account-console/src/components/linked-sign-ins.tsx:544
+    source: apps/account-console/src/components/linked-sign-ins.tsx:542
   - id: no-removal-an-account-cannot-sign-in-for
     never: "state == 'confirmingRemoval' and not ownFactor"
     say: 'An account with no password, passkey or authenticator app is offered no Remove'
-    source: apps/account-console/src/components/linked-sign-ins.tsx:360
+    source: apps/account-console/src/components/linked-sign-ins.tsx:358

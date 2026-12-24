@@ -350,11 +350,9 @@ function LinkedEntry({
       </div>
       {onlyWayIn ? (
         <Text size="sm" tone="muted" data-only-way-in="">
-          {t(
-            passkeysOffered
-              ? 'account.linked-sign-ins.only-way'
-              : 'account.linked-sign-ins.only-way.no-passkeys'
-          )}
+          {passkeysOffered
+            ? t('account.linked-sign-ins.only-way')
+            : t('account.linked-sign-ins.only-way.no-passkeys')}
         </Text>
       ) : null}
       {removable ? (
