@@ -3539,6 +3539,10 @@ The account console lists, links and removes upstream accounts and wallets
 - **With service roles and wallet sign-in on**, give the process that serves the
   account API the wallet settings `web` has, or the console shows nothing about
   wallets ([Wallet sign-in](/integrate/wallet-login/#account-linking-238)).
+- **A wallet link needs a sign-in at most five minutes old.** An app that calls
+  `POST /auth/link/wallet` gets `401` for an older one and signs the person in
+  again first; `/interaction/v1-rc.0/wallet/link` does that by itself. The
+  account's owner is told by email when a wallet is linked or removed.
 - An upstream account linked before this release shows the provider and the date
   alone: the server did not keep what identifies it there. Removing and linking it
   again adds that.
