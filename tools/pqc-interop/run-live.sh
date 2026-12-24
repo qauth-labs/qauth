@@ -77,9 +77,9 @@ export DATABASE_URL REDIS_URL JWT_PRIVATE_KEY JWT_PUBLIC_KEY JWT_MLDSA_PRIVATE_K
 
 # The image's entrypoint runs `node /app/main.js`. The typescript leg deletes
 # the binding and its checksum sidecar first: a host without a binding keeps
-# the TypeScript backend.
+# the TypeScript backend. As root, which owns the folder they lie in.
 if [ "$backend" = typescript ]; then
-  boot=(--entrypoint /bin/sh "$SERVER_IMAGE" -c
+  boot=(--user root --entrypoint /bin/sh "$SERVER_IMAGE" -c
     'rm /app/qauth-crypto-native.* && exec node /app/main.js')
 else
   boot=("$SERVER_IMAGE")
