@@ -81,12 +81,17 @@ export interface RealmSessionRevocationsRepository {
   /** One sign-out of the realm; `undefined` when it holds no such one. */
   find(realmId: string, id: string, tx?: DbClient): Promise<RealmSessionRevocation | undefined>;
   /**
-   * Whether a sign-out of the realm ended the sign-in an approval was given
-   * in: the person signed in by the time the sign-out covers, used it since
-   * the time the sign-out names, and did so before it completed, give or take
-   * `clockSkewMs` between the nodes' clocks. For an approval that is stored
-   * neither with a session nor as a code, so no batch of the sign-out finds
-   * it: a device authorization's (#659).
+   * Whether a sign-out of the realm may have ended the sign-in an approval
+   * was given in: the person signed in by the time the sign-out covers, and
+   * approved before it completed, give or take `clockSkewMs` between the
+   * nodes' clocks. For an approval that is stored neither with a session nor
+   * as a code, so no batch of the sign-out finds it: a device
+   * authorization's (#659).
+   *
+   * A sign-out bounded by `active_since` counts whatever the approval's own
+   * time: the session behind it may have been used again since, and ended,
+   * and the approval does not say. An approval lives minutes, so the person
+   * whose session stayed at most approves the device once more.
    */
   coversSignIn(
     realmId: string,
@@ -204,10 +209,6 @@ export function createRealmSessionRevocationsRepository(
           and(
             eq(realmSessionRevocations.realmId, realmId),
             gte(realmSessionRevocations.createdThrough, approval.signedInAt),
-            or(
-              isNull(realmSessionRevocations.activeSince),
-              lte(realmSessionRevocations.activeSince, approval.usedAt)
-            ),
             // One that completed ended every session it covers: a sign-in
             // used after it is one it left.
             or(

@@ -1514,9 +1514,10 @@ export interface RefreshTokensRepository {
    * `run.startedSince` by a sign-in made by `run.signedInThrough` (both epoch
    * ms; the family's `auth_time`): what a session that a realm-wide sign-out
    * had not reached yet opened while it ran (#1510). A family of a person who
-   * signed in after it stays, and so does one with no sign-in time, whose
-   * code was spent as the sign-out started. Under the realm's exclusive token
-   * lock, as {@link revokeFamiliesOfRealmActiveSince}.
+   * signed in after it stays. One with no sign-in time, a sign-up's or a
+   * reset's, goes when the logout-only session behind it, begun by then too,
+   * has ended (#1144). Under the realm's exclusive token lock, as
+   * {@link revokeFamiliesOfRealmActiveSince}.
    */
   revokeFamiliesOpenedDuringSignOut(
     realmId: string,

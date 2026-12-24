@@ -132,14 +132,15 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       expect(await covers(at - HOUR, at - 60_000, other)).toBe(false);
     });
 
-    it('stays when the sign-out covers only later use, or completed before it was used', async () => {
+    it('is ended by one bounded in time too, and stays when it was used after one completed', async () => {
       const realm = await seedRealm();
       const started = await revocations().start(
         signOut(realm, { createdThrough: at, activeSince: at - 60_000 })
       );
       const covers = (usedAt: number) =>
         revocations().coversSignIn(realm, { signedInAt: at - HOUR, usedAt }, SKEW);
-      expect(await covers(at - 60_001)).toBe(false);
+      // The session may have been used since the bound, after the approval.
+      expect(await covers(at - 120_000)).toBe(true);
       expect(await covers(at - 60_000)).toBe(true);
 
       await database().db.transaction((tx) =>
@@ -367,7 +368,22 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
         familyCreatedAt: started - HOUR,
         authTime: started - HOUR,
       });
-      const noSignIn = await family(client, user, {
+      // A sign-up's or a reset's, which names no sign-in: it goes with the
+      // logout-only session it is linked to, once that ended.
+      const linked = async (createdAt: number, ended: boolean) => {
+        const row = await family(client, user, { familyCreatedAt: started + 10, authTime: null });
+        const behind = await sessions().create(session(realm, user, { createdAt }));
+        if (ended) await sessions().revoke(realm, behind.id, 'admin');
+        await database().pool.query(
+          `INSERT INTO session_refresh_families (session_id, family_id) VALUES ($1, $2)`,
+          [behind.id, row.familyId]
+        );
+        return row;
+      };
+      const signedUpBefore = await linked(started - 1_000, true);
+      const signedUpAfter = await linked(started + 1_000, true);
+      const stillLive = await linked(started - 1_000, false);
+      const noSession = await family(client, user, {
         familyCreatedAt: started + 10,
         authTime: null,
       });
@@ -377,11 +393,13 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       });
 
       expect(await tokens().revokeFamiliesOpenedDuringSignOut(realm, run, 'why')).toEqual({
-        families: 1,
-        tokens: 1,
+        families: 2,
+        tokens: 2,
       });
-      expect(await revokedReason(opened.id)).toBe('why');
-      for (const kept of [signedInAfter, before, noSignIn, elsewhere]) {
+      for (const gone of [opened, signedUpBefore]) {
+        expect(await revokedReason(gone.id)).toBe('why');
+      }
+      for (const kept of [signedInAfter, before, signedUpAfter, stillLive, noSession, elsewhere]) {
         expect(await revokedReason(kept.id)).toBeNull();
       }
     });

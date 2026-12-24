@@ -265,7 +265,12 @@ async function completeSignOut(
         await server.repositories.refreshTokens.revokeFamiliesOpenedDuringSignOut(
           realmId,
           {
-            startedSince: run.createdAt - SESSION_CLOCK_SKEW_ALLOWANCE_MS,
+            // From when the call began to spend codes, `createdThrough` less
+            // the allowance it was given, and the allowance once more for a
+            // node whose clock is behind. The record's own `createdAt` is
+            // later: the call wrote it last, after it waited for the realm's
+            // token lock, and a family opened during that wait starts before.
+            startedSince: run.createdThrough - 2 * SESSION_CLOCK_SKEW_ALLOWANCE_MS,
             signedInThrough: run.createdThrough,
           },
           familiesReasonOf(run.reason),

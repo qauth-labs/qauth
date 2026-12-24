@@ -331,6 +331,9 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
     expect(sql[2]).toContain('from "oauth_clients" where "oauth_clients"."realm_id" =');
     expect(sql[2]).toContain('"family_created_at" >=');
     expect(sql[2]).toContain('"auth_time" <=');
+    // A family that names no sign-in goes with the session it is linked to.
+    expect(sql[2]).toContain('"auth_time" is null and exists (select 1 from');
+    expect(sql[2]).toContain('"sessions"."revoked_at" is not null');
     expect(queries[2].values).toEqual(
       expect.arrayContaining([1_800_000_000_000, 1_800_000_005_000])
     );

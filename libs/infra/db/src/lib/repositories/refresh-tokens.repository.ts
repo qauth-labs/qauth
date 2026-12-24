@@ -9,6 +9,8 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
+  isNull,
   lt,
   lte,
   notExists,
@@ -958,7 +960,28 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
               ),
               eq(refreshTokens.revoked, false),
               gte(refreshTokens.familyCreatedAt, run.startedSince),
-              lte(refreshTokens.authTime, run.signedInThrough)
+              or(
+                lte(refreshTokens.authTime, run.signedInThrough),
+                // A sign-up's or a reset's family names no sign-in time; it
+                // is linked to its logout-only session (#1144).
+                and(
+                  isNull(refreshTokens.authTime),
+                  exists(
+                    invoker
+                      .select({ one: sql`1` })
+                      .from(sessionRefreshFamilies)
+                      .innerJoin(sessions, eq(sessions.id, sessionRefreshFamilies.sessionId))
+                      .where(
+                        and(
+                          eq(sessionRefreshFamilies.familyId, refreshTokens.familyId),
+                          eq(sessions.realmId, realmId),
+                          isNotNull(sessions.revokedAt),
+                          lte(sessions.createdAt, run.signedInThrough)
+                        )
+                      )
+                  )
+                )
+              )
             )
           )
           .returning({ familyId: refreshTokens.familyId });

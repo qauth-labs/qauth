@@ -214,8 +214,9 @@ describe('runRealmSignOut (#1510)', () => {
     });
   });
 
-  it('revokes as it completes the refresh families the sessions opened meanwhile', async () => {
-    const world = realm([]);
+  it('revokes as it completes the refresh families the sessions opened meanwhile, since the call began', async () => {
+    // Written 20 s after the call began: it waited for the realm's token lock.
+    const world = realm([], run({ createdAt: STARTED + 20_000, updatedAt: STARTED + 20_000 }));
 
     await runRealmSignOut(world.server, target, options());
 
