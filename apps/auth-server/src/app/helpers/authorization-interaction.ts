@@ -35,6 +35,7 @@ import {
 } from './client-auth';
 import { clientDisplay } from './client-display';
 import { isAgentClient } from './client-resolution';
+import { unmetClientSignInPolicy } from './client-sign-in-session';
 import { forcesLoginPrompt } from './consent';
 import {
   continueInteraction,
@@ -69,7 +70,7 @@ import {
 } from './scope-catalog';
 import { highestAgentModeInScopes } from './scope-modes';
 import { readSessionSideRecord } from './session-side-record';
-import { stepUpWindowMs, unmetClientSignInPolicy } from './sign-in-policy';
+import { stepUpWindowMs } from './sign-in-policy';
 import { evaluateStepUp, isDangerousScope, parsePromptMode } from './step-up';
 import { offeredUpstreamProviders } from './upstream-providers';
 import { emitUserEvent, type UserEventOptions } from './user-events';

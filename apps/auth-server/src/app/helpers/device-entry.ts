@@ -25,6 +25,7 @@ import {
 } from './client-auth';
 import { clientDisplay, declaredText } from './client-display';
 import { isAgentClient } from './client-kind';
+import { unmetClientSignInPolicy } from './client-sign-in-session';
 import { isClientUsable } from './client-status';
 import { clientCredentialRefusal } from './client-validity';
 import { forcesLoginPrompt } from './consent';
@@ -66,7 +67,7 @@ import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
 import { catalogScopeDisplay, scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
 import { highestAgentModeInScopes } from './scope-modes';
-import { stepUpWindowMs, unmetClientSignInPolicy } from './sign-in-policy';
+import { stepUpWindowMs } from './sign-in-policy';
 import { evaluateStepUp, isDangerousScope } from './step-up';
 import { uiStylesheetLink } from './ui-assets';
 import { emitUserEvent, type UserEventOptions } from './user-events';

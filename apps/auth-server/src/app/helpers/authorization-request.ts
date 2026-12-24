@@ -31,6 +31,7 @@ import {
   unresolvedClientError,
   unresolvedClientErrorCode,
 } from './client-resolution';
+import { unmetClientSignInPolicy } from './client-sign-in-session';
 import { isClientUsable, unusableClientError } from './client-status';
 import {
   administrativeConsentFor,
@@ -60,7 +61,7 @@ import {
 import { realmIssuer } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
-import { stepUpWindowMs, unmetClientSignInPolicy } from './sign-in-policy';
+import { stepUpWindowMs } from './sign-in-policy';
 import { evaluateStepUp, parsePromptMode, stepUpErrorForPromptNone } from './step-up';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 

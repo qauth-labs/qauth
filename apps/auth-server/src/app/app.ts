@@ -1324,7 +1324,10 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     'signInPolicy',
     realmSignInPolicyReader({
       policyStore: fastify.policyStore,
-      clients: fastify.repositories.oauthClients,
+      // Read when a sign-in asks: a process that serves none loads no client.
+      clients: {
+        findByClientId: (...query) => fastify.repositories.oauthClients.findByClientId(...query),
+      },
       ...(mfaPolicyTestSupport === undefined ? {} : { mfa: mfaPolicyTestSupport }),
     })
   );

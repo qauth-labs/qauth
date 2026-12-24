@@ -259,7 +259,7 @@ export async function stepUpWindowMs(
 }
 
 /** Whether `mode` asks a second factor of the account: `required_for_admins` of one with a live admin grant. */
-async function asksSecondFactor(
+export async function asksSecondFactor(
   fastify: Pick<FastifyInstance, 'repositories'>,
   mode: RealmSignInPolicy['mfa'],
   account: { readonly realmId: string; readonly userId: string }
@@ -287,79 +287,4 @@ export async function secondFactorRequiredOf(
     clientId: input.clientId,
   });
   return asksSecondFactor(fastify, mfa, input);
-}
-
-/** What a browser session proved, as {@link unmetClientSignInPolicy} reads it. */
-export interface ProvedSignIn {
-  readonly realmId: string;
-  readonly userId: string;
-  /** Absent for a user an interaction just registered or reset, whom no sign-in authenticated. */
-  readonly sid?: string;
-  readonly amr?: readonly string[];
-  readonly upstream?: string | null;
-}
-
-/**
- * Why a sign-in does not meet a client's own policy: the reason its
- * `step_up.required` event carries.
- */
-export type UnmetClientPolicy = 'client_method_not_allowed' | 'client_mfa_required';
-
-/**
- * The sign-in methods a browser session proved. A sign-in that proved none
- * this server can name is a wallet's, unless it took a recovery code alone:
- * that one bound a new passkey in place of the lost one (#655), which its
- * `amr` does not say and its row does.
- */
-async function provedMethods(
-  fastify: Pick<FastifyInstance, 'repositories'>,
-  session: ProvedSignIn & { readonly sid: string }
-): Promise<SignInMethod[]> {
-  const amr = session.amr ?? [];
-  const methods: SignInMethod[] = [
-    ...(amr.includes('pwd') ? (['password'] as const) : []),
-    ...(amr.includes('pop') ? (['passkey'] as const) : []),
-    ...((session.upstream ?? null) === null ? [] : (['upstream'] as const)),
-  ];
-  if (methods.length > 0) return methods;
-  const row = await fastify.repositories.sessions.findById(session.realmId, session.sid);
-  return row?.recoveryCodeUsed === true ? ['passkey'] : ['wallet'];
-}
-
-/**
- * Whether a browser session meets the client's own sign-in policy (#1511), or
- * why it does not. The engine holds a sign-in to that policy while it runs; a
- * session made for another client, or for the account's pages, was held to
- * another one, so the request it would answer asks this first, wherever a
- * code or a device approval is given on it.
- *
- * - `methods`: one of the methods it proved is one the client allows.
- * - `mfa`: its `amr` carries `mfa`, where the client asks it of the account.
- *
- * Only what the client sets of its own is read: a change of the realm's
- * policy reaches the next sign-in and leaves live sessions, as before. A user
- * an interaction just registered or reset has proved no method, and only a
- * client that asks for MFA sends them to a sign-in.
- *
- * @throws when the client's stored policy cannot be read
- */
-export async function unmetClientSignInPolicy(
-  fastify: Pick<FastifyInstance, 'repositories'>,
-  client: { readonly signInPolicy: unknown },
-  subject: ProvedSignIn
-): Promise<UnmetClientPolicy | null> {
-  const { methods, mfa } = signInPolicyOfClient(client);
-  const { sid } = subject;
-  if (methods !== null && sid !== undefined) {
-    const proved = await provedMethods(fastify, { ...subject, sid });
-    if (!proved.some((method) => methods.includes(method))) return 'client_method_not_allowed';
-  }
-  if (
-    mfa !== null &&
-    subject.amr?.includes('mfa') !== true &&
-    (await asksSecondFactor(fastify, mfa, subject))
-  ) {
-    return 'client_mfa_required';
-  }
-  return null;
 }
