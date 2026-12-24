@@ -301,6 +301,13 @@ describe('a link to an identity provider (#1343)', () => {
         { alias: 'google', providerId: 'google', config: {} },
         { alias: 'Acme-ID', providerId: 'oidc', config: { issuer: 'https://login.acme.example' } },
         { alias: 'plain', providerId: 'keycloak-oidc' },
+        { alias: 'gitlab', providerId: 'gitlab', config: { issuer: ' ' } },
+        { alias: 'spaced', providerId: 'oidc', config: { issuer: ' https://one.example , ' } },
+        {
+          alias: 'moved',
+          providerId: 'oidc',
+          config: { issuer: 'https://old.example, https://new.example' },
+        },
         { alias: 'github', providerId: 'github' },
         { alias: 'two.names', providerId: 'oidc' },
         { alias: 'two-names', providerId: 'oidc' },
@@ -315,7 +322,11 @@ describe('a link to an identity provider (#1343)', () => {
 
   it('goes in the record by the `sub` at the provider, with its issuer when that is known', async () => {
     const result = await realm([
-      person({ federatedIdentities: [link('google'), link('Acme-ID'), link('plain')] }),
+      person({
+        federatedIdentities: ['google', 'Acme-ID', 'plain', 'gitlab', 'spaced'].map((alias) =>
+          link(alias)
+        ),
+      }),
     ]);
     expect(result.users).toEqual([
       {
@@ -324,6 +335,8 @@ describe('a link to an identity provider (#1343)', () => {
           { alias: 'google', subject: 'u-7', issuer: 'https://accounts.google.com' },
           { alias: 'acme_id', subject: 'u-7', issuer: 'https://login.acme.example' },
           { alias: 'plain', subject: 'u-7' },
+          { alias: 'gitlab', subject: 'u-7', issuer: 'https://gitlab.com' },
+          { alias: 'spaced', subject: 'u-7', issuer: 'https://one.example' },
         ],
       },
     ]);
@@ -333,12 +346,19 @@ describe('a link to an identity provider (#1343)', () => {
       status: 'changed',
       target: 'users.jsonl: upstream_links["acme_id"]',
     });
+    // Nothing for the import to compare with the realm's provider.
+    expect(lineOf('plain')).toMatchObject({
+      status: 'needs-operator',
+      target: 'users.jsonl: upstream_links["plain"]',
+      detail: expect.stringContaining('names no issuer'),
+    });
     expect(JSON.stringify(result.report)).not.toMatch(/u-7|jane/);
   });
 
   it.each([
     ['github', 'u-7', 'unsupported', ''],
     ['two-names', 'u-7', 'needs-operator', ''],
+    ['moved', 'u-7', 'needs-operator', ''],
     ['nowhere', 'u-7', 'needs-operator', ''],
     ['google', null, 'needs-operator', '.userId'],
     ['google', 'x'.repeat(256), 'needs-operator', '.userId'],

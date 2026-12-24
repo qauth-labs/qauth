@@ -40,10 +40,17 @@ const SUBJECT_PROVIDERS: ReadonlySet<string> = new Set([
   'gitlab',
 ]);
 
-/** The issuer of a provider whose configuration in Keycloak names none. */
+/** The issuer of a provider whose configuration in Keycloak names none, since Keycloak knows its address itself. */
 const KNOWN_ISSUERS: ReadonlyMap<string, string> = new Map([
   ['google', 'https://accounts.google.com'],
+  ['linkedin-openid-connect', 'https://www.linkedin.com/oauth'],
+  ['gitlab', 'https://gitlab.com'],
 ]);
+
+/** The issuers a provider's setting names: Keycloak reads it as a list with commas. */
+const issuersOf = (setting: string | undefined): string[] => [
+  ...new Set((setting ?? '').split(',').flatMap((issuer) => filled(issuer)?.trim() ?? [])),
+];
 
 /** The longest `sub` a record holds. */
 const SUBJECT_MAX_LENGTH = 255;
@@ -60,6 +67,15 @@ const LINKS = Object.freeze({
   renamed: {
     status: 'changed',
     detail: `They go on signing in with this provider, to the same account. QAuth takes an alias of lower-case letters, digits and \`_\`, so it has the one the target says. ${BEFORE_THE_IMPORT}`,
+  },
+  'no issuer': {
+    status: 'needs-operator',
+    detail: `They go on signing in with this provider, to the same account, under the alias the target says. The export names no issuer for it, so the import cannot check that the realm's provider is the same one. Check it yourself: at another, the same \`sub\` may be somebody else. ${BEFORE_THE_IMPORT}`,
+  },
+  'several issuers': {
+    status: 'needs-operator',
+    detail:
+      'Keycloak takes the sign-ins of more than one issuer for this provider, and the export does not say which of them knows these people. Leave the one they sign in with in the provider’s settings and convert a new export. Until then the links do not carry over.',
   },
   'not in the export': {
     status: 'needs-operator',
@@ -114,10 +130,14 @@ export function convertLinksOf(realm: KeycloakRealm): (user: KeycloakUser) => Co
     if (userId === undefined || userId.length > SUBJECT_MAX_LENGTH) {
       return { kind: 'unreadable' } as const;
     }
-    const issuer = filled(found.config?.['issuer']) ?? KNOWN_ISSUERS.get(providerId);
+    const [named, ...others] = issuersOf(found.config?.['issuer'] ?? undefined);
+    if (others.length > 0) return { kind: 'several issuers' } as const;
+    const issuer = named ?? KNOWN_ISSUERS.get(providerId);
+    if (issuer === undefined)
+      return { kind: 'no issuer', link: { alias, subject: userId } } as const;
     return {
       kind: alias === provider ? 'same' : 'renamed',
-      link: { alias, subject: userId, ...(issuer === undefined ? {} : { issuer }) },
+      link: { alias, subject: userId, issuer },
     } as const;
   };
 
