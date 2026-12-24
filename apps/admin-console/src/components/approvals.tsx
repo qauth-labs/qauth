@@ -236,7 +236,7 @@ export function ApprovalCard({
               </figcaption>
               <blockquote
                 data-note
-                className="border-border text-foreground border-l-4 pl-3 text-sm wrap-anywhere whitespace-pre-wrap"
+                className="border-border text-foreground border-s-4 ps-3 text-sm wrap-anywhere whitespace-pre-wrap"
               >
                 {note}
               </blockquote>
@@ -258,17 +258,17 @@ function RenderedOperation({ display }: { readonly display: NonNullable<Approval
   return (
     <table
       aria-labelledby={captionId}
-      className="w-full table-fixed border-collapse text-left text-sm"
+      className="w-full table-fixed border-collapse text-start text-sm"
     >
-      <caption id={captionId} className="text-foreground pb-2 text-left font-semibold">
+      <caption id={captionId} className="text-foreground pb-2 text-start font-semibold">
         {t('admin.approvals.details.caption')}
       </caption>
       <thead>
         <tr className="border-border text-muted-foreground border-b">
-          <th scope="col" className="py-2 pr-3 font-medium">
+          <th scope="col" className="py-2 pe-3 font-medium">
             {t('admin.approvals.details.field')}
           </th>
-          <th scope="col" className="py-2 pr-3 font-medium">
+          <th scope="col" className="py-2 pe-3 font-medium">
             {t('admin.approvals.details.value')}
           </th>
           <th scope="col" className="py-2 font-medium">
@@ -281,11 +281,11 @@ function RenderedOperation({ display }: { readonly display: NonNullable<Approval
           <tr key={`${index}-${field.label}`} className="border-border border-b">
             <th
               scope="row"
-              className="text-foreground py-2 pr-3 align-top font-medium wrap-anywhere"
+              className="text-foreground py-2 pe-3 align-top font-medium wrap-anywhere"
             >
               {field.label}
             </th>
-            <td className="text-foreground py-2 pr-3 align-top font-mono wrap-anywhere">
+            <td className="text-foreground py-2 pe-3 align-top font-mono wrap-anywhere">
               {field.value}
             </td>
             <td className="text-body py-2 align-top font-mono wrap-anywhere">

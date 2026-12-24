@@ -188,20 +188,20 @@ export function PlanTable({
       <table
         aria-labelledby={captionId}
         data-plan-table=""
-        className="w-full min-w-[40rem] table-fixed border-collapse text-left text-sm"
+        className="w-full min-w-[40rem] table-fixed border-collapse text-start text-sm"
       >
-        <caption id={captionId} className="text-foreground pb-2 text-left font-semibold">
+        <caption id={captionId} className="text-foreground pb-2 text-start font-semibold">
           {caption}
         </caption>
         <thead>
           <tr className="border-border text-muted-foreground border-b">
-            <th scope="col" className="w-1/4 py-2 pr-3 font-medium">
+            <th scope="col" className="w-1/4 py-2 pe-3 font-medium">
               {t('admin.realm-file.column.target')}
             </th>
-            <th scope="col" className="py-2 pr-3 font-medium">
+            <th scope="col" className="py-2 pe-3 font-medium">
               {t('admin.realm-file.column.before')}
             </th>
-            <th scope="col" className="py-2 pr-3 font-medium">
+            <th scope="col" className="py-2 pe-3 font-medium">
               {t('admin.realm-file.column.after')}
             </th>
             <th scope="col" className="w-1/4 py-2 font-medium">
@@ -228,7 +228,7 @@ export function PlanTable({
               >
                 <th
                   scope="row"
-                  className="text-foreground py-2 pr-3 align-top font-medium wrap-anywhere"
+                  className="text-foreground py-2 pe-3 align-top font-medium wrap-anywhere"
                 >
                   <span className="flex flex-col items-start gap-1">
                     <code className="font-mono text-xs">{targetOf(change)}</code>
@@ -237,10 +237,10 @@ export function PlanTable({
                     </span>
                   </span>
                 </th>
-                <td className="text-body py-2 pr-3 align-top">
+                <td className="text-body py-2 pe-3 align-top">
                   <PlanValue value={change.before} secret={change.secret} />
                 </td>
-                <td className="text-foreground py-2 pr-3 align-top">
+                <td className="text-foreground py-2 pe-3 align-top">
                   <PlanValue value={change.after} secret={change.secret} />
                 </td>
                 <td className="py-2 align-top">
@@ -311,7 +311,7 @@ export function ImportIssues({
   return (
     <Alert variant="error" title={heading} data-import-issues="">
       {issues.length === 0 ? null : (
-        <ul className="flex list-disc flex-col gap-1 pl-5">
+        <ul className="flex list-disc flex-col gap-1 ps-5">
           {issues.map((issue) => (
             <li key={`${issue.pointer}\u0000${issue.message}`}>
               <code className="font-mono">
@@ -458,7 +458,7 @@ export function ImportReview({
         </Text>
         {plan.warnings.length === 0 ? null : (
           <Alert variant="warning">
-            <ul className="flex list-disc flex-col gap-1 pl-5">
+            <ul className="flex list-disc flex-col gap-1 ps-5">
               {plan.warnings.map((warning) => (
                 <li key={warning}>{warning}</li>
               ))}
@@ -492,7 +492,7 @@ export function ImportReview({
             {t('admin.realm-file.secrets.heading')}
           </Heading>
           <Text>{t('admin.realm-file.secrets.body')}</Text>
-          <ul className="flex list-disc flex-col gap-1 pl-5" data-secrets-to-set="">
+          <ul className="flex list-disc flex-col gap-1 ps-5" data-secrets-to-set="">
             {plan.secretsToSet.map((path) => {
               const screen = secretScreenOf(path);
               return (
