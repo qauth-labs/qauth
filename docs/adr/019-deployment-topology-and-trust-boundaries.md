@@ -647,7 +647,10 @@ The verified domain, per client class:
 
 - **CIMD client:** the host of the client ID URL, shown in its ASCII (punycode) form. The
   registrable domain is highlighted. A host under a shared-hosting suffix, from the private section
-  of the Public Suffix List, is flagged.
+  of the Public Suffix List, is flagged. Unless the realm's `allowlist` trust policy accepts the
+  host, the consent screen shows the whole client ID URL under it, as text and never as a link
+  (amended 2026-12-24, #917): on a host that serves many people's files, the host alone does not say
+  whose document it is.
 - **Federation client:** the entity id and its validated trust marks.
 - **Client an admin registered:** the domain the admin set on it.
 - **Dynamically registered or developer-portal client:** none. The screen says the app is

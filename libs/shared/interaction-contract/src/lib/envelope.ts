@@ -172,6 +172,18 @@ export const brandSchema = object(
   'The realm’s brand settings, the theme tier of ADR-019 Decision 5: a logo, colours, a font from a safe list, links, per-locale strings and dark mode. No uploaded templates, CSS or script. Admins set them in the admin console; a realm that set nothing gets the defaults, and every member left out keeps the ceremony app’s own.'
 );
 
+/** The longest client id URL: the bound the auth server puts on any `client_id`. */
+export const CLIENT_ID_URL_MAX_LENGTH = 2048;
+
+/**
+ * The form of `ClientDisplay.clientIdUrl`: an `https` URL of printable ASCII
+ * without the space, `"`, `<` and `>`. A URL parser percent-encodes those four
+ * in a path and in a query, so every CIMD `client_id` the auth server accepts
+ * fits, one whose query holds a `\` or a `{` included. Those are no RFC 3986
+ * URI, so the member names no `uri` format.
+ */
+export const CLIENT_ID_URL_PATTERN = '^https://[!#-;=?-~]+$';
+
 export const clientDisplaySchema = object(
   {
     kind: closedEnum(
@@ -193,6 +205,14 @@ export const clientDisplaySchema = object(
       ['host', 'registrableDomain', 'sharedHosting'],
       'For `cimd` and `admin_registered`: the verified domain, which the screen shows first.'
     ),
+    clientIdUrl: {
+      type: 'string',
+      minLength: 9,
+      maxLength: CLIENT_ID_URL_MAX_LENGTH,
+      pattern: CLIENT_ID_URL_PATTERN,
+      description:
+        'For `cimd`: the whole client id URL, which the server fetched the client’s metadata document from, its port, path and query included (#917). Present unless the realm’s CIMD trust policy is `allowlist` and accepts the host: on any other host, someone else may publish a document at another path, and the host alone does not tell the two apart. The consent screen shows it whole, as plain text under `verifiedDomain` and never above or instead of it, and never as a link: whoever publishes the document chose its path.',
+    },
     federation: object(
       {
         entityId: httpsUrl(2048, 'The federation entity id.'),
@@ -258,6 +278,9 @@ export const clientDisplaySchema = object(
     }),
     whenEquals('kind', ['unverified'], {
       properties: { verifiedDomain: NEVER, federation: NEVER, logo: NEVER },
+    }),
+    whenEquals('kind', ['admin_registered', 'federation', 'unverified'], {
+      properties: { clientIdUrl: NEVER },
     }),
   ]
 );
@@ -547,7 +570,7 @@ export const EXAMPLE_BRAND = {
   darkMode: 'enabled',
 } as const;
 
-/** A client known by its Client ID Metadata Document. */
+/** A client known by its Client ID Metadata Document, in a realm that accepts any HTTPS host. */
 export const EXAMPLE_CLIENT = {
   kind: 'cimd',
   verifiedDomain: {
@@ -555,6 +578,7 @@ export const EXAMPLE_CLIENT = {
     registrableDomain: 'example.com',
     sharedHosting: false,
   },
+  clientIdUrl: 'https://app.example.com/oauth/client.json',
   redirect: { target: 'host', host: 'app.example.com' },
   declaredName: 'Example Notes',
   newClient: false,

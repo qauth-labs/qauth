@@ -164,6 +164,8 @@ const transaction = vi.fn<
 >(async (cb) => cb(TX));
 const fastify = {
   db: { transaction },
+  // The default policies: a CIMD client of any HTTPS host.
+  policyStore: testPolicyStore(),
   repositories: {
     // No registered protected resource (#1087): the client's list alone.
     protectedResources: { listByRealm: async () => [] },
@@ -766,7 +768,9 @@ describe('authorizationInteractionStart', () => {
 /**
  * ADR-019 Decision 6, #629 acceptance: "The step data never contains HTML or a
  * client-supplied URL". Everything a client supplied about itself is in its
- * row: its declared name and its metadata (registration, CIMD document).
+ * row: its declared name and its metadata (registration, CIMD document). The
+ * one URL of a client's is the client id URL the server fetched a CIMD
+ * client's document from, on a host the realm's allowlist does not hold (#917).
  */
 describe('the consent step’s data, for a hostile client (#629)', () => {
   /** Client-supplied URLs a metadata document or a registration can carry. */
@@ -783,7 +787,9 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
   const HOSTILE_NAME =
     '<script>alert(1)</script><img src=x onerror=alert(2)>\u202eNotes\u2066 \u200b';
 
-  const CIMD_ID = 'https://notes.example.com/oauth/client-metadata.json?v=2#frag';
+  const CIMD_URL = 'https://notes.example.com/oauth/client-metadata.json?v=2';
+  /** With a fragment, which client resolution refuses: nothing of it may show. */
+  const CIMD_ID = `${CIMD_URL}#frag`;
 
   const HOSTILE_CLIENTS: readonly (readonly [string, Partial<TestClient>])[] = [
     ['an operator-provisioned client', { name: HOSTILE_NAME, metadata: { ...CLIENT_URLS } }],
@@ -824,11 +830,12 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
   async function startOf(
     client: Partial<TestClient>,
     query: Partial<InteractionRequest>,
-    resources: readonly string[]
+    resources: readonly string[],
+    server: FastifyInstance = fastify
   ) {
     readSessionSideRecord.mockResolvedValue({ identifier: 'alice@example.com' });
     const start = await authorizationInteractionStart(
-      fastify,
+      server,
       { kind: 'consent', scopes: ['openid', 'email', 'write:notes'], resources: [...resources] },
       { ...REQUEST, ...query },
       targetOf(client) as never,
@@ -872,13 +879,15 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
         for (const url of Object.values(CLIENT_URLS)) expect(whole).not.toContain(url);
 
         // The declared name is the one member a client writes: plain text,
-        // which the contract marks as declared and a screen never links. Any
-        // other member holds nothing the client supplied.
-        const { declaredName, ...verified } = read.client ?? {};
+        // which the contract marks as declared and a screen never links. A
+        // CIMD client's is also its client id URL. Any other member holds
+        // nothing the client supplied.
+        const { declaredName, clientIdUrl, ...verified } = read.client ?? {};
+        expect(clientIdUrl).toBe(client.clientId === CIMD_ID ? CIMD_URL : undefined);
         const rest = { read: { ...read, client: verified }, personal };
         const restJson = JSON.stringify(rest);
-        // Nothing of the client's own URLs: a CIMD client id beyond its host,
-        // the redirect URI beyond its host, port or scheme.
+        // Nothing else of the client's own URLs: a CIMD client id beyond its
+        // host, the redirect URI beyond its host, port or scheme.
         expect(restJson).not.toContain('client-metadata.json');
         expect(restJson).not.toContain('frag');
         expect(restJson).not.toContain('callback');
@@ -914,11 +923,37 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
     expect(JSON.stringify({ ...read, client: verified })).not.toContain('evil.example');
   });
 
-  it('shows a CIMD client by the host of its client id URL, and nothing else of it', async () => {
+  it('shows a CIMD client by the host of its client id URL, and nothing else of it, when the realm’s allowlist holds the host', async () => {
+    const server = Object.assign(Object.create(fastify), {
+      policyStore: testPolicyStore(
+        {},
+        {
+          registration: {
+            cimd: {
+              enabled: true,
+              trustPolicy: 'allowlist',
+              trustedDomains: ['notes.example.com'],
+              deniedDomains: [],
+            },
+          },
+        }
+      ),
+    }) as FastifyInstance;
+    const { read } = await startOf(HOSTILE_CLIENTS[1][1], {}, [], server);
+    expect(read.client).toMatchObject({
+      kind: 'cimd',
+      verifiedDomain: { host: 'notes.example.com', registrableDomain: 'example.com' },
+    });
+    expect(read.client).not.toHaveProperty('clientIdUrl');
+    expect(JSON.stringify(read)).not.toContain('client-metadata.json');
+  });
+
+  it('shows the whole client id URL beside the host in a realm that takes any host (#917)', async () => {
     const { read } = await startOf(HOSTILE_CLIENTS[1][1], {}, []);
     expect(read.client).toMatchObject({
       kind: 'cimd',
       verifiedDomain: { host: 'notes.example.com', registrableDomain: 'example.com' },
+      clientIdUrl: CIMD_URL,
     });
   });
 

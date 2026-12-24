@@ -330,11 +330,12 @@ Decision 6):
 - A client whose `client_id` is a Client ID Metadata Document URL is shown by
   that URL's host, in its ASCII (`xn--`) form, with the registrable domain in
   bold. A host under a shared-hosting suffix (the private section of the Public
-  Suffix List) is flagged. The host is all the screen shows, and all the server
-  verified: with the default `accept-any-https` trust policy, a document
-  anyone can publish on a host that serves anyone's files appears under that
-  host. A deployment that accepts third-party agents should give each realm
-  the `allowlist` trust policy
+  Suffix List) is flagged. With the default `accept-any-https` trust policy, a
+  document anyone can publish on a host that serves anyone's files appears
+  under that host, so the screen shows the whole URL under it, as text: its
+  path says whose document it is. In a realm whose `allowlist` trust policy
+  accepts the host, the host stands alone. A deployment that accepts
+  third-party agents should give each realm the `allowlist` trust policy
   ([CIMD](/operate/docker/#what-the-consent-screen-shows-for-a-cimd-client)).
 - A client the operator provisioned is shown by the domain the operator set on
   it: `verified_domain` in the `db:seed-oauth-clients` manifest, or
@@ -730,7 +731,9 @@ It must serve:
 
 - `/ui/interaction/{id}`: read the step with the id of the path, show it, and
   post the answer to the auth server. Show an error page for a step it does not
-  know and for `410`, and ignore members it does not know;
+  know and for `410`, and ignore members it does not know. Name the client
+  by its `client` display data: the verified domain first, and on the consent
+  step a `clientIdUrl`, when the read carries one, whole and as text under it;
 - `/ui/admin-enrolment`, when admins enrol with the break-glass CLI: take the
   token from the URL's fragment and post it to
   [`POST /auth/admin-enrolment`](/integrate/api-reference/#post-authadmin-enrolment);
