@@ -662,7 +662,12 @@ past request in the approvals list. Then the `approval-purge` job deletes it
 days are a constant, the fewest days a realm may keep its admin events: no environment key and no
 realm policy changes them.
 
-After that the admin audit log (`admin_audit_log`), from which no job deletes, still holds:
+**Deleting the account that filed an approval deletes the approval with it**, at once and whatever
+its age. So does deleting that account's realm, or the realm the approval acts on. When you
+investigate an account that filed requests, copy its rows out before you delete the account.
+
+Once the row is gone, the admin audit log (`admin_audit_log`), from which no job deletes, still
+holds:
 
 - the filing: who asked, for which operation, with which path parameters and query, and the reason;
 - each approval and denial: who decided and when, and the credential an approval was given with;

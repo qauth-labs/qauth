@@ -274,8 +274,9 @@ approval page, so an admin the rule would let approve gets `no_factor` there, an
 lists nothing. A page may hold fewer items than
 `limit` and still name a `nextCursor`: one page reads at most 1,000 approvals, and the next goes
 on from where it stopped. A request that was used, denied, withdrawn or left to expire stays in the
-list for 90 days after it expired. [Approval retention](/operate/observability/#approval-retention)
-says what the admin audit log keeps after that, and what it does not.
+list for 90 days after it expired, or until the account that filed it or its realm is deleted.
+[Approval retention](/operate/observability/#approval-retention) says what the admin audit log keeps
+after that, and what it does not.
 
 `securityOperations.list` (`realms.read`) lists every security operation of the server's
 registry: its id as `operation`, what it does as `description`, and its `effects`. Those are the
