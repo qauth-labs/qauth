@@ -3,7 +3,7 @@ title: Add a language
 description: Copy the English message catalog, translate it, register the locale and run the checks — how the pages of libs/ui, the ceremony app and the consoles get a second language.
 sidebar:
   order: 10
-lastVerified: '2026-12-13'
+lastVerified: '2026-12-24'
 ---
 
 QAuth 1.0 ships in English only, with the translation machinery in place
@@ -115,6 +115,10 @@ They check:
   `rich()` is in `en.json`, written as a literal, so the check can read it.
 - **No text in the JSX**: the lint rule `qauth/jsx-no-literals` fails text written into the JSX of
   `libs/ui`, the ceremony app and the consoles.
+- **No left or right in a class name**: the lint rule `qauth/no-physical-direction` fails a class
+  such as `ml-2` or `text-left`, which keeps its side in a right-to-left language, and names the
+  one that mirrors (`ms-2`, `text-start`). The browser checks of `apps/ui-checks` lay each page out
+  right to left and fail what is not mirrored.
 
 ## Before you translate: the test locale
 
