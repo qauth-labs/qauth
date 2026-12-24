@@ -10,8 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Security notices by email** ([#693], ADR-020 §3, ADR-017 Decision 7). A person is
-  told at their contact address of each change to how their account signs in, and now
-  of a sign-in from a browser the account had not been used in. Two notices can be
+  told at their contact address of changes to how their account signs in, now also
+  when an admin deletes the account, when a passkey is set through an admin's link and
+  when a sign-in asked for a new password (which records `user.password_changed` from
+  now on), and of a sign-in from a browser the account had not been used in. Two notices can be
   switched off per realm, the new-device one and the one about 100 wrong recovery
   codes, with the new realm policies `notices.newDevice` and
   `notices.recoveryCodesFailed`, on the admin console's Login settings page too; the

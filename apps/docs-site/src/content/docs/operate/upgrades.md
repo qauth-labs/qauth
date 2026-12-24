@@ -3655,6 +3655,11 @@ about a sign-in from a new browser
   none, set the realm policy `notices.newDevice` to `false`.
 - **An account with no password that has a proved contact address is now told
   too.** Until now these notices went to a password's address alone.
+- **More changes are told.** A person now also gets a mail when an admin
+  deletes their account or removes an admin's passkey or authenticator app,
+  when a passkey is set through a set-up or enrolment link, and when a sign-in
+  asked them for a new password. That last change records
+  `user.password_changed` too, which it did not before.
 - **Every mail takes the realm's brand**: its light logo and colours, and its
   English `name` and `footer`. A realm that set them for its sign-in pages sees
   them in its mail.
@@ -3673,9 +3678,9 @@ GRANT EXECUTE ON FUNCTION "users_own_contact_address"(uuid, uuid) TO <web_role>;
 GRANT SELECT ON "realm_brand_logos" TO <web_role>, <api_role>;
 ```
 
-Without the first, the notices the hosted pages raise are not sent, each logged as
-`an account changed, but its security notice failed`. Without the second, mail
-goes out without the logo, with a warning.
+Without the first, the notices the hosted pages raise are not sent; each is
+logged as an error and counted as `failed` in `qauth_security_notices_total`.
+Without the second, mail goes out without the logo, with a warning.
 
 A proxy that lists the paths of the `web` role adds `/auth/security-log`
 (the reference proxy's `realms.conf` has it).

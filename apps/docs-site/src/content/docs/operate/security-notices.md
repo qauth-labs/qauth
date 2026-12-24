@@ -16,9 +16,9 @@ The **notice** is its name in the account API and in the metric.
 
 | Notice                       | Sent when                                                                                                                           | A realm may switch it off     |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `new_device`                 | a browser the account had not been used in before signs in to it                                                                    | `notices.newDevice`           |
-| `password_changed`           | the password was changed or reset                                                                                                   | no                            |
-| `credential_disabled`        | the password or the authenticator app was disabled after 100 wrong attempts                                                         | no                            |
+| `new_device`                 | a browser the account had not been used in before signs in to it; the browser an account was made in is not new                     | `notices.newDevice`           |
+| `password_changed`           | the password was changed or reset, also when a sign-in asked for a new one                                                          | no                            |
+| `credential_disabled`        | the password or the authenticator app was disabled after 100 wrong attempts; at most once a day                                     | no                            |
 | `credential_added`           | a passkey or an authenticator app was added                                                                                         | no                            |
 | `credential_removed`         | a passkey, an authenticator app or the recovery codes were removed                                                                  | no                            |
 | `recovery_code_used`         | a recovery code was used                                                                                                            | no                            |
@@ -30,11 +30,19 @@ The **notice** is its name in the account API and in the metric.
 | `setup_link_issued`          | an admin sent or copied a link that sets up or resets how the account signs in                                                      | no                            |
 | `account_linked`             | a wallet, an upstream account or an enterprise identity was linked                                                                  | no                            |
 | `account_unlinked`           | one of them was unlinked                                                                                                            | no                            |
-| `account_deleted`            | the account was deleted                                                                                                             | no                            |
+| `account_deleted`            | the account was deleted, by its person or by an admin                                                                               | no                            |
 
 The password's `credential_disabled` notice and the `send_ceiling_reached`
 notice carry a single-use link to the password reset, valid 24 hours. No other
 notice carries a code, a link that signs anybody in, or any other secret.
+
+A notice of something an admin did says so, and so does the one of a passkey
+set through an admin's one-time link.
+
+Some links of accounts end in bulk: when an upstream provider is deleted, when
+a change of what it trusts unlinks its accounts, and when a realm file import
+removes it. Those people get no mail; each account's security log has the
+entry.
 
 ## Switch a notice off
 
@@ -97,3 +105,9 @@ from the realm's issuer, never from a request.
 `qauth_security_notices_total` counts each notice by what became of it
 ([Metrics](/operate/observability/#metrics-get-internalmetrics)). A mail the transport refused
 is also logged as an error, with neither the address nor the link.
+
+An `admin` node whose roles are split from `api` cannot open a realm's own SMTP
+password or Resend key, since the `admin` role decrypts no stored secret. In a
+realm that has one, the notices of what an admin did there are not sent: each is
+logged and counted as `failed`. A realm that uses the deployment's mail
+transport is not affected.

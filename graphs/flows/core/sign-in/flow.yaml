@@ -960,8 +960,9 @@ states:
     description: >-
       In one database transaction, for the subject's enabled account only: the password credential's Argon2id hash of
       the new password in NFC with its normalisation marker, a disabled mark of the failure ladder cleared, and the
-      account's update_password required action removed. The step joins the transaction's verified steps with no amr
-      value, and is audited as passed under the subject.
+      account's update_password required action removed; user.password_changed is recorded with it. The step joins the
+      transaction's verified steps with no amr value, and is audited as passed under the subject. After the commit the
+      account's contact address is mailed that the password changed.
     invoke: { external: passwordUpdates }
     on:
       DONE:

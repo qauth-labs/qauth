@@ -742,6 +742,10 @@ The deletion is immediate and cannot be undone. In one transaction, it:
   each credential, never an address. The account's earlier rows in
   `audit_logs` keep its id too (from migration 0104).
 
+Once it is committed, the person is told by the mail "Your account was
+deleted", at the account's contact address if it had one; the mail says that an
+admin did it ([Security notices](/operate/security-notices/)).
+
 The browser that held the account's session signs in again at the next
 authorization request: no app is signed in to without a prompt.
 
@@ -836,8 +840,7 @@ these differences:
   both cases, without an owner, for an operator to keep or remove;
 - the person is the actor of the events: one `user.signed_out` that covers
   every session, a `client.deleted` per client, then `user.deleted`;
-- the mail "Your account was deleted" goes to the account's address, if it has
-  one. No realm switches it off ([Security notices](/operate/security-notices/)).
+- the mail "Your account was deleted" does not name an admin.
 
 The realm policy `accounts.allowSelfDeletion` lets a person do this, and it is
 on by default ([Realm policies](/reference/realm-policies/)). Off, the account

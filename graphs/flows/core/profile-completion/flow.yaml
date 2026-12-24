@@ -131,7 +131,7 @@ states:
     description: >-
       Every factor is proved and nothing else is owed, or the registration created its account and, for a passkey's, its
       recovery codes are confirmed.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5120
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5127
     on:
       STEPS_DONE:
         target: readingProfile
