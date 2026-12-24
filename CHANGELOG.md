@@ -1301,6 +1301,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The consent screen shows a CIMD client's whole `client_id` URL when its host
+  is not on the realm's allowlist** ([#917], ADR-019 Decision 6). With the
+  default `accept-any-https` trust policy, anyone who can publish a file on a
+  host that serves many people's files was shown under that host alone. The
+  screen now also shows the URL, with its port, path and query, under the host,
+  as text and never as a link. In a realm whose `allowlist` policy accepts the
+  host, the screen shows the host alone, as before. The Interaction API's
+  `ClientDisplay` carries the URL in the new optional member `clientIdUrl`, on
+  every step that names a client. **Upgrading:** a ceremony app of your own has
+  to show it under `verifiedDomain`; until it does, its consent screen shows
+  what it showed before.
 - **The admin API runs no plugin code** ([#950]). A process of the `admin` role
   imported every package of `AUTH_METHOD_PLUGINS`, only to read what the plugin
   is, and ran the plugin's own schema on a config with its secrets opened. That
@@ -9854,6 +9865,7 @@ It adds migrations 0068 and 0069.
 [#915]: https://github.com/qauth-labs/qauth/issues/915
 [#929]: https://github.com/qauth-labs/qauth/issues/929
 [#916]: https://github.com/qauth-labs/qauth/issues/916
+[#917]: https://github.com/qauth-labs/qauth/issues/917
 [#472]: https://github.com/qauth-labs/qauth/issues/472
 [#933]: https://github.com/qauth-labs/qauth/issues/933
 [#934]: https://github.com/qauth-labs/qauth/issues/934
