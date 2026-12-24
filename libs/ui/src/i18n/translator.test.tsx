@@ -276,6 +276,7 @@ describe('the test locale', () => {
       // #1509: the admin console's webhook screens.
       event: 'E',
       consecutive: 1,
+      total: 9,
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

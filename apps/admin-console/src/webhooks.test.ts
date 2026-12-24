@@ -15,6 +15,7 @@ import {
   DESTINATION_REFUSED,
   FAILING_WEBHOOK_ID,
   MONITORING_WEBHOOK_ID,
+  TESTED_EVENT_ID,
 } from './testing/fake-webhooks';
 import { CONSOLE_ORIGIN } from './testing/render';
 import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
@@ -341,6 +342,16 @@ describe('the deliveries of a webhook', () => {
     expect(html).toContain(en.t('admin.webhooks.test.delivered'));
     expect(html).toContain('Webhook test event');
     expect(shown(html)).toEqual(['delivered']);
+  });
+
+  it('shows the answer to an earlier test event, and sends nothing again while it is off', async () => {
+    const { page } = await signedIn();
+    const html = await page(
+      `/webhooks/${FAILING_WEBHOOK_ID}?tab=deliveries&test=${TESTED_EVENT_ID}`
+    );
+    expect(html).toContain('data-test-answer="delivered"');
+    expect(shown(html)).toEqual(['failed', 'delivered']);
+    expect(html).not.toContain(en.t('admin.webhooks.redeliver.open'));
   });
 
   it('shows the error a destination answered to the test event', async () => {

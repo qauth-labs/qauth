@@ -105,6 +105,8 @@ export const MONITORING_WEBHOOK_ID = 'f8000000-0000-4000-8000-000000000001';
 export const CRM_WEBHOOK_ID = 'f8000000-0000-4000-8000-000000000002';
 /** The operator realm's webhook QAuth turned off. */
 export const FAILING_WEBHOOK_ID = 'f8000000-0000-4000-8000-000000000003';
+/** The test event an admin sent that webhook when they added it. */
+export const TESTED_EVENT_ID = 'f8200000-0000-4000-8000-000000000006';
 
 /** What the admin API says of a destination its egress client refuses. */
 export const DESTINATION_REFUSED =
@@ -374,6 +376,20 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
       attempts: [
         attempt(12, '2026-12-02T16:39:50.000Z', { result: 'failed', errorClass: 'network' }),
       ],
+      due: false,
+    },
+    {
+      id: 'f8100000-0000-4000-8000-000000000006',
+      subscriptionId: FAILING_WEBHOOK_ID,
+      eventId: TESTED_EVENT_ID,
+      eventType: TEST_EVENT,
+      status: 'delivered',
+      attemptCount: 1,
+      nextAttemptAt: null,
+      finishedAt: '2026-11-16T09:05:01.120Z',
+      createdAt: '2026-11-16T09:05:00.000Z',
+      updatedAt: '2026-11-16T09:05:01.120Z',
+      attempts: [delivered(1, '2026-11-16T09:05:01.000Z')],
       due: false,
     },
   ];

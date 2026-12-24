@@ -471,8 +471,9 @@ function EventFields({
 
 /**
  * The event types of the published catalog, by category, each a checkbox with its title and when
- * QAuth records it. A search field narrows a list of about a hundred; a type it hides stays picked.
- * A stored type the catalog does not hold (or every one, when the admin cannot read the catalog)
+ * QAuth records it. They are about a hundred, so each category is closed until it is opened or a
+ * search finds a type in it, and says how many of its types are picked; one a search hides stays
+ * picked. A stored type the catalog does not hold (or every one, when the admin cannot read the catalog)
  * is listed by itself, so an admin can still take it away.
  */
 function EventTypePicker({
@@ -530,40 +531,41 @@ function EventTypePicker({
           <> {t('admin.webhooks.events.no-match')}</>
         ) : null}
       </p>
-      <div className="rounded-control border-border flex max-h-96 flex-col gap-5 overflow-y-auto border p-3 empty:hidden">
-        {unlisted.length === 0 ? null : (
+      {unlisted.length === 0 ? null : (
+        <TypeGroup
+          name={t('admin.webhooks.events.stored')}
+          types={unlisted.map((type) => ({ type, title: type, description: undefined }))}
+          picked={picked}
+          toggle={toggle}
+          searching
+        />
+      )}
+      {WEBHOOK_CATEGORIES.map((category) => {
+        const types = shown.filter((entry) => entry.category === category);
+        return types.length === 0 ? null : (
           <TypeGroup
-            legend={t('admin.webhooks.events.stored')}
-            types={unlisted.map((type) => ({ type, title: type, description: undefined }))}
+            key={category}
+            name={categoryName(t, category)}
+            types={types}
             picked={picked}
             toggle={toggle}
+            searching={words.length > 0}
           />
-        )}
-        {WEBHOOK_CATEGORIES.map((category) => {
-          const types = shown.filter((entry) => entry.category === category);
-          return types.length === 0 ? null : (
-            <TypeGroup
-              key={category}
-              legend={categoryName(t, category)}
-              types={types}
-              picked={picked}
-              toggle={toggle}
-            />
-          );
-        })}
-      </div>
+        );
+      })}
     </div>
   );
 }
 
-/** One group of the type picker. */
+/** One group of the type picker: closed until it is opened, and open while a search narrows it. */
 function TypeGroup({
-  legend,
+  name,
   types,
   picked,
   toggle,
+  searching,
 }: {
-  readonly legend: string;
+  readonly name: string;
   readonly types: readonly {
     readonly type: string;
     readonly title: string;
@@ -571,21 +573,43 @@ function TypeGroup({
   }[];
   readonly picked: readonly string[];
   readonly toggle: (type: string, checked: boolean) => void;
+  readonly searching: boolean;
 }) {
+  const { t } = useTranslator();
+  const id = useId();
+  const [opened, setOpened] = useState(false);
+  const count = types.filter((entry) => picked.includes(entry.type)).length;
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3">
-      <legend className="text-foreground mb-2 text-sm font-semibold">{legend}</legend>
-      {types.map((entry) => (
-        <NativeCheckbox
-          key={entry.type}
-          checked={picked.includes(entry.type)}
-          onChange={(checked) => toggle(entry.type, checked)}
-          {...(entry.description === undefined ? {} : { description: entry.description })}
-        >
-          {entry.title}
-        </NativeCheckbox>
-      ))}
-    </fieldset>
+    <details
+      open={searching || opened}
+      onToggle={(event) => {
+        // What a search opens closes with it: only the admin's own press is kept.
+        if (!searching) setOpened(event.currentTarget.open);
+      }}
+      className="rounded-control border-border border p-3"
+      data-type-group
+    >
+      <summary className="cursor-pointer text-sm">
+        <span id={id} className="text-foreground font-semibold">
+          {name}
+        </span>{' '}
+        <span className="text-muted-foreground">
+          {t('admin.webhooks.events.of', { count, total: types.length })}
+        </span>
+      </summary>
+      <fieldset aria-labelledby={id} className="flex min-w-0 flex-col gap-3 pt-3">
+        {types.map((entry) => (
+          <NativeCheckbox
+            key={entry.type}
+            checked={picked.includes(entry.type)}
+            onChange={(checked) => toggle(entry.type, checked)}
+            {...(entry.description === undefined ? {} : { description: entry.description })}
+          >
+            {entry.title}
+          </NativeCheckbox>
+        ))}
+      </fieldset>
+    </details>
   );
 }
 

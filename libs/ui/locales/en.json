@@ -5716,7 +5716,7 @@
     "description": "What a webhook is for, on the page of a realm that has none. SIEM and CRM are kinds of business software."
   },
   "admin.webhooks.empty.next": {
-    "message": "Add one with the https address of your server, the events it gets and nothing else. QAuth then shows the secret your server checks each request with.",
+    "message": "To add one, give the https address of your server and the events it gets. QAuth then shows the secret your server checks each request with.",
     "description": "What to do next, on the page of a realm that has no webhook."
   },
   "admin.webhooks.field.url": {
@@ -5918,6 +5918,10 @@
   "admin.webhooks.events.picked": {
     "message": "{count, plural, =0 {No event type picked.} one {# event type picked.} other {# event types picked.}}",
     "description": "Under the field that narrows the list of event types. {count} is how many are ticked."
+  },
+  "admin.webhooks.events.of": {
+    "message": "{count} of {total} picked",
+    "description": "After the name of a group of event types. {count} is how many of them are ticked and {total} is how many there are."
   },
   "admin.webhooks.events.no-match": {
     "message": "No event type matches the search.",
@@ -6220,7 +6224,7 @@
     "description": "The heading of the history of what a webhook sent."
   },
   "admin.webhooks.deliveries.body": {
-    "message": "Each event QAuth sent here, or is about to send. One that fails is tried again, later each time.",
+    "message": "Every event QAuth sent here or is about to send. One that fails is tried again, after a longer wait each time.",
     "description": "Under that heading."
   },
   "admin.webhooks.deliveries.docs": {
