@@ -1,0 +1,2003 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.qauth.dev/first-party/v1-rc.0/wire.json",
+  "title": "The authorization challenge endpoint",
+  "description": "Experimental. Every message between a first-party app’s backend and `POST /oauth/authorize-challenge` (ADR-017 Decision 3): the request as its form fields, and the JSON answer. https://docs.qauth.dev/integrate/first-party-login/ explains them.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/response"
+    }
+  ],
+  "$defs": {
+    "stepName": {
+      "enum": [
+        "urn:qauth:ia:identifier:v1-rc.0",
+        "urn:qauth:ia:password:v1-rc.0",
+        "urn:qauth:ia:email_code:v1-rc.0",
+        "urn:qauth:ia:new_password:v1-rc.0",
+        "urn:qauth:ia:password_reset:v1-rc.0",
+        "urn:qauth:ia:captcha:v1-rc.0",
+        "urn:qauth:ia:webauthn_get:v1-rc.0",
+        "urn:qauth:ia:webauthn_create:v1-rc.0",
+        "urn:qauth:ia:totp:v1-rc.0"
+      ],
+      "description": "The steps this endpoint may serve."
+    },
+    "clientAssertion": {
+      "type": "object",
+      "description": "The claims of `client_assertion`. Its header holds `alg`, `kid` and `\"typ\": \"client-authentication+jwt\"`.",
+      "properties": {
+        "iss": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The client’s id."
+        },
+        "sub": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The client’s id again."
+        },
+        "aud": {
+          "type": "string",
+          "format": "uri",
+          "description": "The issuer, as the only audience."
+        },
+        "iat": {
+          "type": "integer",
+          "description": "Now, in Unix seconds."
+        },
+        "exp": {
+          "type": "integer",
+          "description": "At most 60 seconds after `iat`."
+        },
+        "jti": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Fresh and unpredictable for every request."
+        },
+        "qauth_end_user_ip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 45,
+          "description": "The address the user’s app connected to your backend from: an IPv4 or IPv6 literal (ADR-017 Decision 7)."
+        }
+      },
+      "required": [
+        "iss",
+        "sub",
+        "aud",
+        "iat",
+        "exp",
+        "jti",
+        "qauth_end_user_ip"
+      ]
+    },
+    "startRequest": {
+      "type": "object",
+      "description": "Round 0: the authorization request, and the steps the app can show. `prompt=create` starts a registration, and `qauth_interaction_type` with the step `password_reset` a reset. It may answer the first step at once: `qauth_interaction_type` names the step, and the members of its answer stand beside it. A parameter is sent once, and never empty.",
+      "properties": {
+        "client_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The client’s id. Optional: the assertion names it too."
+        },
+        "client_assertion_type": {
+          "const": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+        },
+        "client_assertion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "A JWT the client signs for this one request; `clientAssertion` holds its claims."
+        },
+        "response_type": {
+          "const": "code"
+        },
+        "code_challenge": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "BASE64URL(SHA256(code_verifier)), RFC 7636 §4.2."
+        },
+        "code_challenge_method": {
+          "const": "S256"
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Space-separated. With `openid`, the token response has an ID token."
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The API the access token is for: an absolute URI, no fragment."
+        },
+        "nonce": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Comes back in the ID token."
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Bound to the code, and never sent back."
+        },
+        "login_hint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 254,
+          "description": "The user’s email address."
+        },
+        "max_age": {
+          "type": "string",
+          "pattern": "^[0-9]{1,9}$"
+        },
+        "acr_values": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Refused with `unmet_authentication_requirements`."
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "`create`, `login`, `consent` or `none`."
+        },
+        "redirect_uri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Registered, for the browser leg. It binds the code."
+        },
+        "interaction_types_supported": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The step names the app can show, comma-separated, at most 16. Without it, every answer is `redirect_to_web`."
+        },
+        "qauth_interaction_type": {
+          "$ref": "#/$defs/stepName"
+        }
+      },
+      "required": [
+        "client_assertion_type",
+        "client_assertion",
+        "response_type",
+        "code_challenge",
+        "code_challenge_method",
+        "interaction_types_supported"
+      ],
+      "not": {
+        "type": "object",
+        "anyOf": [
+          {
+            "required": [
+              "auth_session"
+            ]
+          },
+          {
+            "required": [
+              "dpop_jkt"
+            ]
+          },
+          {
+            "required": [
+              "request"
+            ]
+          },
+          {
+            "required": [
+              "request_uri"
+            ]
+          }
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 16384
+      }
+    },
+    "continueRequest": {
+      "description": "Every later round: the handle, the step and its answer. No parameter of the authorization request is sent again.",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "Answers the step `identifier`.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The client’s id. Optional: the assertion names it too."
+            },
+            "client_assertion_type": {
+              "const": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            },
+            "client_assertion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192,
+              "description": "A JWT the client signs for this one request; `clientAssertion` holds its claims."
+            },
+            "auth_session": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The handle of the last answer."
+            },
+            "qauth_interaction_type": {
+              "const": "urn:qauth:ia:identifier:v1-rc.0"
+            },
+            "login_hint": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+$",
+              "description": "The identifier: today an email address of at most 254 bytes in UTF-8 (ADR-017 Decision 3). The schema counts characters; the server counts bytes, checks the full email syntax and normalises the address before use."
+            }
+          },
+          "required": [
+            "client_assertion_type",
+            "client_assertion",
+            "auth_session",
+            "qauth_interaction_type",
+            "login_hint"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Answers the step `password`.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The client’s id. Optional: the assertion names it too."
+            },
+            "client_assertion_type": {
+              "const": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            },
+            "client_assertion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192,
+              "description": "A JWT the client signs for this one request; `clientAssertion` holds its claims."
+            },
+            "auth_session": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The handle of the last answer."
+            },
+            "qauth_interaction_type": {
+              "const": "urn:qauth:ia:password:v1-rc.0"
+            },
+            "password": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "description": "The password. The server refuses one longer than 256 UTF-16 code units before anything else (ADR-017 Decision 8)."
+            },
+            "login_hint": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+$",
+              "description": "The identifier: today an email address of at most 254 bytes in UTF-8 (ADR-017 Decision 3). The schema counts characters; the server counts bytes, checks the full email syntax and normalises the address before use. Sent only when the transaction holds no identifier yet: a page that asks for both at once."
+            }
+          },
+          "required": [
+            "client_assertion_type",
+            "client_assertion",
+            "auth_session",
+            "qauth_interaction_type",
+            "password"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Answers the step `email_code`.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The client’s id. Optional: the assertion names it too."
+            },
+            "client_assertion_type": {
+              "const": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            },
+            "client_assertion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192,
+              "description": "A JWT the client signs for this one request; `clientAssertion` holds its claims."
+            },
+            "auth_session": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The handle of the last answer."
+            },
+            "qauth_interaction_type": {
+              "const": "urn:qauth:ia:email_code:v1-rc.0"
+            },
+            "otp": {
+              "type": "string",
+              "pattern": "^(?:[0-9]{6}|[0-9]{8})$",
+              "description": "The code. Leave it out to ask for a new one."
+            }
+          },
+          "required": [
+            "client_assertion_type",
+            "client_assertion",
+            "auth_session",
+            "qauth_interaction_type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Answers the step `new_password`.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The client’s id. Optional: the assertion names it too."
+            },
+            "client_assertion_type": {
+              "const": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            },
+            "client_assertion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192,
+              "description": "A JWT the client signs for this one request; `clientAssertion` holds its claims."
+            },
+            "auth_session": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The handle of the last answer."
+            },
+            "qauth_interaction_type": {
+              "const": "urn:qauth:ia:new_password:v1-rc.0"
+            },
+            "new_password": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "description": "The new password."
+            }
+          },
+          "required": [
+            "client_assertion_type",
+            "client_assertion",
+            "auth_session",
+            "qauth_interaction_type",
+            "new_password"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Answers the step `password_reset`.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The client’s id. Optional: the assertion names it too."
+            },
+            "client_assertion_type": {
+              "const": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            },
+            "client_assertion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192,
+              "description": "A JWT the client signs for this one request; `clientAssertion` holds its claims."
+            },
+            "auth_session": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The handle of the last answer."
+            },
+            "qauth_interaction_type": {
+              "const": "urn:qauth:ia:password_reset:v1-rc.0"
+            },
+            "login_hint": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+$",
+              "description": "The identifier: today an email address of at most 254 bytes in UTF-8 (ADR-017 Decision 3). The schema counts characters; the server counts bytes, checks the full email syntax and normalises the address before use. Sent only when the transaction holds no identifier yet."
+            }
+          },
+          "required": [
+            "client_assertion_type",
+            "client_assertion",
+            "auth_session",
+            "qauth_interaction_type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Answers the step `captcha`.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The client’s id. Optional: the assertion names it too."
+            },
+            "client_assertion_type": {
+              "const": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            },
+            "client_assertion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192,
+              "description": "A JWT the client signs for this one request; `clientAssertion` holds its claims."
+            },
+            "auth_session": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The handle of the last answer."
+            },
+            "qauth_interaction_type": {
+              "const": "urn:qauth:ia:captcha:v1-rc.0"
+            },
+            "captcha_token": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "^[!-~]+$",
+              "description": "For the built-in proof of work, the nonce: 1 to 16 ASCII digits, with no sign and no leading zero. For a hosted provider, the provider’s token. Printable ASCII, so 4096 characters are 4096 bytes."
+            }
+          },
+          "required": [
+            "client_assertion_type",
+            "client_assertion",
+            "auth_session",
+            "qauth_interaction_type",
+            "captcha_token"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Answers the step `webauthn_get`.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The client’s id. Optional: the assertion names it too."
+            },
+            "client_assertion_type": {
+              "const": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            },
+            "client_assertion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192,
+              "description": "A JWT the client signs for this one request; `clientAssertion` holds its claims."
+            },
+            "auth_session": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The handle of the last answer."
+            },
+            "qauth_interaction_type": {
+              "const": "urn:qauth:ia:webauthn_get:v1-rc.0"
+            },
+            "webauthn_response": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8192,
+              "contentMediaType": "application/json",
+              "contentSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "rawId": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "public-key"
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string"
+                      },
+                      "authenticatorData": {
+                        "type": "string"
+                      },
+                      "signature": {
+                        "type": "string"
+                      },
+                      "userHandle": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "clientDataJSON",
+                      "authenticatorData",
+                      "signature"
+                    ]
+                  },
+                  "authenticatorAttachment": {
+                    "type": "string"
+                  },
+                  "clientExtensionResults": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "id",
+                  "rawId",
+                  "type",
+                  "response",
+                  "clientExtensionResults"
+                ]
+              },
+              "description": "The authentication response, `PublicKeyCredential.toJSON()` (WebAuthn Level 3), as a JSON string. It is a string on both transports, so a form post carries it in one field (ADR-017 Decision 3)."
+            }
+          },
+          "required": [
+            "client_assertion_type",
+            "client_assertion",
+            "auth_session",
+            "qauth_interaction_type",
+            "webauthn_response"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Answers the step `webauthn_create`.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The client’s id. Optional: the assertion names it too."
+            },
+            "client_assertion_type": {
+              "const": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            },
+            "client_assertion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192,
+              "description": "A JWT the client signs for this one request; `clientAssertion` holds its claims."
+            },
+            "auth_session": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The handle of the last answer."
+            },
+            "qauth_interaction_type": {
+              "const": "urn:qauth:ia:webauthn_create:v1-rc.0"
+            },
+            "webauthn_response": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 16384,
+              "contentMediaType": "application/json",
+              "contentSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "rawId": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "public-key"
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string"
+                      },
+                      "attestationObject": {
+                        "type": "string"
+                      },
+                      "transports": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "clientDataJSON",
+                      "attestationObject"
+                    ]
+                  },
+                  "authenticatorAttachment": {
+                    "type": "string"
+                  },
+                  "clientExtensionResults": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "id",
+                  "rawId",
+                  "type",
+                  "response",
+                  "clientExtensionResults"
+                ]
+              },
+              "description": "The registration response, `PublicKeyCredential.toJSON()` (WebAuthn Level 3), as a JSON string. It is a string on both transports, so a form post carries it in one field (ADR-017 Decision 3)."
+            },
+            "nickname": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+              "x-qauth-display": "account",
+              "description": "The name the person gives the new passkey, so they can tell it apart on their account page, such as \"Work laptop\". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 characters."
+            }
+          },
+          "required": [
+            "client_assertion_type",
+            "client_assertion",
+            "auth_session",
+            "qauth_interaction_type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Answers the step `totp`.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The client’s id. Optional: the assertion names it too."
+            },
+            "client_assertion_type": {
+              "const": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            },
+            "client_assertion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192,
+              "description": "A JWT the client signs for this one request; `clientAssertion` holds its claims."
+            },
+            "auth_session": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The handle of the last answer."
+            },
+            "qauth_interaction_type": {
+              "const": "urn:qauth:ia:totp:v1-rc.0"
+            },
+            "otp": {
+              "type": "string",
+              "pattern": "^[0-9]{6}$",
+              "description": "The six digits the authenticator app shows."
+            }
+          },
+          "required": [
+            "client_assertion_type",
+            "client_assertion",
+            "auth_session",
+            "qauth_interaction_type",
+            "otp"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "request": {
+      "description": "A request, as the JSON object of its form fields: `POST`, `application/x-www-form-urlencoded`, at most 16 KiB.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/startRequest"
+        },
+        {
+          "$ref": "#/$defs/continueRequest"
+        }
+      ]
+    },
+    "authorizationCode": {
+      "type": "object",
+      "description": "`200`: the sign-in is done. Redeem the code within 60 seconds.",
+      "properties": {
+        "authorization_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Good for one token request."
+        },
+        "iss": {
+          "type": "string",
+          "format": "uri",
+          "description": "The realm’s issuer. Compare it with the issuer you configured before anything else in the answer is used."
+        }
+      },
+      "required": [
+        "authorization_code",
+        "iss"
+      ],
+      "additionalProperties": false
+    },
+    "insufficientAuthorization": {
+      "type": "object",
+      "description": "`403`: the next step, or the same one again with `qauth_interaction_error`.",
+      "properties": {
+        "error": {
+          "const": "insufficient_authorization"
+        },
+        "iss": {
+          "type": "string",
+          "format": "uri",
+          "description": "The realm’s issuer. Compare it with the issuer you configured before anything else in the answer is used."
+        },
+        "auth_session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "The handle of the next round. It is good for one request."
+        },
+        "interaction_type_required": {
+          "$ref": "#/$defs/stepName"
+        },
+        "qauth_interaction_types_offered": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stepName"
+          },
+          "minItems": 1,
+          "maxItems": 9,
+          "uniqueItems": true,
+          "description": "Every step that may be answered next; the first is the required one."
+        },
+        "qauth_interaction_params": {
+          "type": "object",
+          "description": "What the screen of each offered step needs, by step name.",
+          "properties": {
+            "urn:qauth:ia:identifier:v1-rc.0": {
+              "$ref": "#/$defs/identifier_params"
+            },
+            "urn:qauth:ia:password:v1-rc.0": {
+              "$ref": "#/$defs/password_params"
+            },
+            "urn:qauth:ia:email_code:v1-rc.0": {
+              "$ref": "#/$defs/email_code_params"
+            },
+            "urn:qauth:ia:new_password:v1-rc.0": {
+              "$ref": "#/$defs/new_password_params"
+            },
+            "urn:qauth:ia:password_reset:v1-rc.0": {
+              "$ref": "#/$defs/password_reset_params"
+            },
+            "urn:qauth:ia:captcha:v1-rc.0": {
+              "$ref": "#/$defs/captcha_params"
+            },
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "$ref": "#/$defs/webauthn_get_params"
+            },
+            "urn:qauth:ia:webauthn_create:v1-rc.0": {
+              "$ref": "#/$defs/webauthn_create_params"
+            },
+            "urn:qauth:ia:totp:v1-rc.0": {
+              "$ref": "#/$defs/totp_params"
+            }
+          },
+          "additionalProperties": false
+        },
+        "qauth_interaction_error": {
+          "enum": [
+            "invalid_credentials",
+            "code_expired",
+            "password_rejected",
+            "captcha_failed"
+          ],
+          "description": "Why the last answer was refused."
+        }
+      },
+      "required": [
+        "error",
+        "iss",
+        "auth_session",
+        "interaction_type_required",
+        "qauth_interaction_types_offered",
+        "qauth_interaction_params"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "interaction_type_required": {
+                "const": "urn:qauth:ia:identifier:v1-rc.0"
+              }
+            },
+            "required": [
+              "interaction_type_required"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_error": false
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_types_offered": {
+                "type": "array",
+                "contains": {
+                  "const": "urn:qauth:ia:identifier:v1-rc.0"
+                }
+              }
+            },
+            "required": [
+              "qauth_interaction_types_offered"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_params": {
+                "type": "object",
+                "properties": {
+                  "urn:qauth:ia:identifier:v1-rc.0": true
+                },
+                "required": [
+                  "urn:qauth:ia:identifier:v1-rc.0"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "interaction_type_required": {
+                "const": "urn:qauth:ia:password:v1-rc.0"
+              }
+            },
+            "required": [
+              "interaction_type_required"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_error": {
+                "enum": [
+                  "invalid_credentials"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_types_offered": {
+                "type": "array",
+                "contains": {
+                  "const": "urn:qauth:ia:password:v1-rc.0"
+                }
+              }
+            },
+            "required": [
+              "qauth_interaction_types_offered"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_params": {
+                "type": "object",
+                "properties": {
+                  "urn:qauth:ia:password:v1-rc.0": true
+                },
+                "required": [
+                  "urn:qauth:ia:password:v1-rc.0"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "interaction_type_required": {
+                "const": "urn:qauth:ia:email_code:v1-rc.0"
+              }
+            },
+            "required": [
+              "interaction_type_required"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_error": {
+                "enum": [
+                  "invalid_credentials",
+                  "code_expired"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_types_offered": {
+                "type": "array",
+                "contains": {
+                  "const": "urn:qauth:ia:email_code:v1-rc.0"
+                }
+              }
+            },
+            "required": [
+              "qauth_interaction_types_offered"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_params": {
+                "type": "object",
+                "properties": {
+                  "urn:qauth:ia:email_code:v1-rc.0": true
+                },
+                "required": [
+                  "urn:qauth:ia:email_code:v1-rc.0"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "interaction_type_required": {
+                "const": "urn:qauth:ia:new_password:v1-rc.0"
+              }
+            },
+            "required": [
+              "interaction_type_required"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_error": {
+                "enum": [
+                  "password_rejected"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_types_offered": {
+                "type": "array",
+                "contains": {
+                  "const": "urn:qauth:ia:new_password:v1-rc.0"
+                }
+              }
+            },
+            "required": [
+              "qauth_interaction_types_offered"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_params": {
+                "type": "object",
+                "properties": {
+                  "urn:qauth:ia:new_password:v1-rc.0": true
+                },
+                "required": [
+                  "urn:qauth:ia:new_password:v1-rc.0"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "interaction_type_required": {
+                "const": "urn:qauth:ia:password_reset:v1-rc.0"
+              }
+            },
+            "required": [
+              "interaction_type_required"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_error": false
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_types_offered": {
+                "type": "array",
+                "contains": {
+                  "const": "urn:qauth:ia:password_reset:v1-rc.0"
+                }
+              }
+            },
+            "required": [
+              "qauth_interaction_types_offered"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_params": {
+                "type": "object",
+                "properties": {
+                  "urn:qauth:ia:password_reset:v1-rc.0": true
+                },
+                "required": [
+                  "urn:qauth:ia:password_reset:v1-rc.0"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "interaction_type_required": {
+                "const": "urn:qauth:ia:captcha:v1-rc.0"
+              }
+            },
+            "required": [
+              "interaction_type_required"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_error": {
+                "enum": [
+                  "captcha_failed"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_types_offered": {
+                "type": "array",
+                "contains": {
+                  "const": "urn:qauth:ia:captcha:v1-rc.0"
+                }
+              }
+            },
+            "required": [
+              "qauth_interaction_types_offered"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_params": {
+                "type": "object",
+                "properties": {
+                  "urn:qauth:ia:captcha:v1-rc.0": true
+                },
+                "required": [
+                  "urn:qauth:ia:captcha:v1-rc.0"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "interaction_type_required": {
+                "const": "urn:qauth:ia:webauthn_get:v1-rc.0"
+              }
+            },
+            "required": [
+              "interaction_type_required"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_error": {
+                "enum": [
+                  "invalid_credentials"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_types_offered": {
+                "type": "array",
+                "contains": {
+                  "const": "urn:qauth:ia:webauthn_get:v1-rc.0"
+                }
+              }
+            },
+            "required": [
+              "qauth_interaction_types_offered"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_params": {
+                "type": "object",
+                "properties": {
+                  "urn:qauth:ia:webauthn_get:v1-rc.0": true
+                },
+                "required": [
+                  "urn:qauth:ia:webauthn_get:v1-rc.0"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "interaction_type_required": {
+                "const": "urn:qauth:ia:webauthn_create:v1-rc.0"
+              }
+            },
+            "required": [
+              "interaction_type_required"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_error": {
+                "enum": [
+                  "invalid_credentials"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_types_offered": {
+                "type": "array",
+                "contains": {
+                  "const": "urn:qauth:ia:webauthn_create:v1-rc.0"
+                }
+              }
+            },
+            "required": [
+              "qauth_interaction_types_offered"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_params": {
+                "type": "object",
+                "properties": {
+                  "urn:qauth:ia:webauthn_create:v1-rc.0": true
+                },
+                "required": [
+                  "urn:qauth:ia:webauthn_create:v1-rc.0"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "interaction_type_required": {
+                "const": "urn:qauth:ia:totp:v1-rc.0"
+              }
+            },
+            "required": [
+              "interaction_type_required"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_error": {
+                "enum": [
+                  "invalid_credentials"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_types_offered": {
+                "type": "array",
+                "contains": {
+                  "const": "urn:qauth:ia:totp:v1-rc.0"
+                }
+              }
+            },
+            "required": [
+              "qauth_interaction_types_offered"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "qauth_interaction_params": {
+                "type": "object",
+                "properties": {
+                  "urn:qauth:ia:totp:v1-rc.0": true
+                },
+                "required": [
+                  "urn:qauth:ia:totp:v1-rc.0"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "redirectToWeb": {
+      "type": "object",
+      "description": "`403`: the sign-in goes on in the system browser, as a new authorization request with `prompt=login`.",
+      "properties": {
+        "error": {
+          "const": "redirect_to_web"
+        },
+        "iss": {
+          "type": "string",
+          "format": "uri",
+          "description": "The realm’s issuer. Compare it with the issuer you configured before anything else in the answer is used."
+        }
+      },
+      "required": [
+        "error",
+        "iss"
+      ],
+      "additionalProperties": false
+    },
+    "invalidSession": {
+      "type": "object",
+      "description": "`400`: the sign-in is over. Start another one.",
+      "properties": {
+        "error": {
+          "const": "invalid_session"
+        },
+        "iss": {
+          "type": "string",
+          "format": "uri",
+          "description": "The realm’s issuer. Compare it with the issuer you configured before anything else in the answer is used."
+        }
+      },
+      "required": [
+        "error",
+        "iss"
+      ],
+      "additionalProperties": false
+    },
+    "temporarilyUnavailable": {
+      "type": "object",
+      "description": "`429` for a throttle, `503` for an outage, both with `Retry-After` in seconds. A `429` that used the handle up carries the next one; a later round’s `429` without one leaves the handle good.",
+      "properties": {
+        "error": {
+          "const": "temporarily_unavailable"
+        },
+        "iss": {
+          "type": "string",
+          "format": "uri",
+          "description": "The realm’s issuer. Compare it with the issuer you configured before anything else in the answer is used."
+        },
+        "auth_session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "The handle of the next round. It is good for one request."
+        }
+      },
+      "required": [
+        "error",
+        "iss"
+      ],
+      "additionalProperties": false
+    },
+    "refusal": {
+      "type": "object",
+      "description": "`401` for `invalid_client`, `413` for a body over 16 KiB, `400` for the rest: the request or the client’s set-up is wrong. `use_dpop_nonce` comes with a `DPoP-Nonce` header, and is the one answer after which the same request goes again, with a new proof and a new assertion.",
+      "properties": {
+        "error": {
+          "enum": [
+            "invalid_request",
+            "invalid_client",
+            "unauthorized_client",
+            "invalid_scope",
+            "invalid_target",
+            "unsupported_response_type",
+            "unmet_authentication_requirements",
+            "login_required",
+            "invalid_dpop_proof",
+            "use_dpop_nonce"
+          ]
+        },
+        "iss": {
+          "type": "string",
+          "format": "uri",
+          "description": "The realm’s issuer. Compare it with the issuer you configured before anything else in the answer is used."
+        }
+      },
+      "required": [
+        "error",
+        "iss"
+      ],
+      "additionalProperties": false
+    },
+    "response": {
+      "description": "An answer. Tell the errors apart by `error`, not by the status. It never carries `error_description`.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/authorizationCode"
+        },
+        {
+          "$ref": "#/$defs/insufficientAuthorization"
+        },
+        {
+          "$ref": "#/$defs/redirectToWeb"
+        },
+        {
+          "$ref": "#/$defs/invalidSession"
+        },
+        {
+          "$ref": "#/$defs/temporarilyUnavailable"
+        },
+        {
+          "$ref": "#/$defs/refusal"
+        }
+      ]
+    },
+    "identifier_params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "identifier_answer": {
+      "type": "object",
+      "properties": {
+        "login_hint": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+$",
+          "description": "The identifier: today an email address of at most 254 bytes in UTF-8 (ADR-017 Decision 3). The schema counts characters; the server counts bytes, checks the full email syntax and normalises the address before use."
+        }
+      },
+      "required": [
+        "login_hint"
+      ],
+      "additionalProperties": false
+    },
+    "password_params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "password_answer": {
+      "type": "object",
+      "properties": {
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The password. The server refuses one longer than 256 UTF-16 code units before anything else (ADR-017 Decision 8)."
+        },
+        "login_hint": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+$",
+          "description": "The identifier: today an email address of at most 254 bytes in UTF-8 (ADR-017 Decision 3). The schema counts characters; the server counts bytes, checks the full email syntax and normalises the address before use. Sent only when the transaction holds no identifier yet: a page that asks for both at once."
+        }
+      },
+      "required": [
+        "password"
+      ],
+      "additionalProperties": false
+    },
+    "email_code_params": {
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "verify_account",
+            "recovery",
+            "confirm_sign_in"
+          ],
+          "description": "Why the code was sent, so one screen can say so: to verify the account, to recover the account, or (FiPA endpoint only; the Interaction API never offers it) to confirm a sign-in after the password."
+        },
+        "length": {
+          "type": "integer",
+          "enum": [
+            6,
+            8
+          ],
+          "description": "How many digits the code has: six after a password, eight for recovery and registration."
+        },
+        "expires_in": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "How many seconds the code stays valid."
+        },
+        "resend_after": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600,
+          "description": "How many seconds until another code may be asked for."
+        }
+      },
+      "required": [
+        "purpose",
+        "length",
+        "expires_in",
+        "resend_after"
+      ],
+      "additionalProperties": false
+    },
+    "email_code_answer": {
+      "type": "object",
+      "properties": {
+        "otp": {
+          "type": "string",
+          "pattern": "^(?:[0-9]{6}|[0-9]{8})$",
+          "description": "The code. Leave it out to ask for a new one."
+        }
+      },
+      "additionalProperties": false
+    },
+    "new_password_params": {
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "register",
+            "reset",
+            "update_required"
+          ],
+          "description": "Why a new password is asked for, so one screen can say so: a new account, a reset, or a required update."
+        },
+        "min_length": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 256,
+          "description": "The shortest password the policy accepts, in code points."
+        },
+        "max_length": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 256,
+          "description": "The longest password the policy accepts."
+        },
+        "cause": {
+          "type": "string",
+          "enum": [
+            "breached",
+            "admin",
+            "user_report"
+          ],
+          "description": "With the purpose update_required: why the update is due, so the screen can say so in plain words. `breached`: the password the person signed in with is on the realm's breach list. `admin`: an admin asked for a new password. `user_report`: the person reported a sign-in that was not theirs. A listed password is named before either request. It names no account, and it is offered only after the sign-in proved one. Absent with another purpose, and when the engine no longer knows who asked."
+        },
+        "reasons": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "too_short",
+              "too_long",
+              "blocklisted",
+              "too_weak"
+            ],
+            "description": "One reason."
+          },
+          "uniqueItems": true,
+          "description": "After a refused answer: why the policy refused it."
+        }
+      },
+      "required": [
+        "purpose",
+        "min_length",
+        "max_length"
+      ],
+      "additionalProperties": false
+    },
+    "new_password_answer": {
+      "type": "object",
+      "properties": {
+        "new_password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The new password."
+        }
+      },
+      "required": [
+        "new_password"
+      ],
+      "additionalProperties": false
+    },
+    "password_reset_params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "password_reset_answer": {
+      "type": "object",
+      "properties": {
+        "login_hint": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+$",
+          "description": "The identifier: today an email address of at most 254 bytes in UTF-8 (ADR-017 Decision 3). The schema counts characters; the server counts bytes, checks the full email syntax and normalises the address before use. Sent only when the transaction holds no identifier yet."
+        }
+      },
+      "additionalProperties": false
+    },
+    "captcha_params": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "const": "pow",
+              "description": "The built-in proof of work."
+            },
+            "challenge": {
+              "type": "string",
+              "minLength": 22,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{22,128}$",
+              "description": "The puzzle the engine issued, hashed as the text it is."
+            },
+            "difficulty": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32,
+              "description": "The fewest leading zero bits the SHA-256 digest of `<challenge>:<nonce>` must start with."
+            }
+          },
+          "required": [
+            "provider",
+            "challenge",
+            "difficulty"
+          ],
+          "additionalProperties": false,
+          "description": "The built-in proof of work. The answer, `captcha_token`, is a nonce: 1 to 16 ASCII digits `0` to `9`, with no sign and no leading zero (`0` itself is a nonce). The engine takes the SHA-256 digest of the UTF-8 bytes of the challenge, a colon and the nonce, `<challenge>:<nonce>`, with the challenge as the text it is, not base64url-decoded. It accepts the nonce when that digest starts with at least `difficulty` zero bits, read from the most significant bit of its first byte. Any such nonce passes; trying 0, 1, 2 and so on finds one after about 2^`difficulty` hashes. A puzzle takes one answer: a wrong nonce gets the step back with `captcha_failed` and a new challenge. A token the answer’s schema refuses is an invalid answer: it is not checked, and the challenge stays. QAuth’s shared test vectors, `test-vectors/interaction/proof-of-work.json` in its repository, hold cases to check a solver against."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "const": "hosted",
+              "description": "A hosted provider the operator named."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+              "description": "The name the operator gave the hosted provider."
+            },
+            "site_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9._-]+$",
+              "description": "The provider’s public site key."
+            }
+          },
+          "required": [
+            "provider",
+            "name",
+            "site_key"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "The challenge to solve: the built-in proof of work, or a hosted provider."
+    },
+    "captcha_answer": {
+      "type": "object",
+      "properties": {
+        "captcha_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[!-~]+$",
+          "description": "For the built-in proof of work, the nonce: 1 to 16 ASCII digits, with no sign and no leading zero. For a hosted provider, the provider’s token. Printable ASCII, so 4096 characters are 4096 bytes."
+        }
+      },
+      "required": [
+        "captcha_token"
+      ],
+      "additionalProperties": false
+    },
+    "webauthn_get_params": {
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{43,128}$",
+          "description": "The challenge, at least 32 random bytes."
+        },
+        "rpId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+          "description": "The relying party ID: the realm’s host."
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 600000,
+          "description": "How long the ceremony may take, in milliseconds."
+        },
+        "userVerification": {
+          "const": "required",
+          "description": "The server refuses an assertion without user verification."
+        }
+      },
+      "required": [
+        "challenge",
+        "rpId",
+        "userVerification"
+      ],
+      "additionalProperties": false
+    },
+    "webauthn_get_answer": {
+      "type": "object",
+      "properties": {
+        "webauthn_response": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8192,
+          "contentMediaType": "application/json",
+          "contentSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "rawId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "public-key"
+              },
+              "response": {
+                "type": "object",
+                "properties": {
+                  "clientDataJSON": {
+                    "type": "string"
+                  },
+                  "authenticatorData": {
+                    "type": "string"
+                  },
+                  "signature": {
+                    "type": "string"
+                  },
+                  "userHandle": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "clientDataJSON",
+                  "authenticatorData",
+                  "signature"
+                ]
+              },
+              "authenticatorAttachment": {
+                "type": "string"
+              },
+              "clientExtensionResults": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "rawId",
+              "type",
+              "response",
+              "clientExtensionResults"
+            ]
+          },
+          "description": "The authentication response, `PublicKeyCredential.toJSON()` (WebAuthn Level 3), as a JSON string. It is a string on both transports, so a form post carries it in one field (ADR-017 Decision 3)."
+        }
+      },
+      "required": [
+        "webauthn_response"
+      ],
+      "additionalProperties": false
+    },
+    "webauthn_create_params": {
+      "type": "object",
+      "properties": {
+        "optional": {
+          "type": "boolean",
+          "description": "Whether this is an offer the person may decline: an answer with no `webauthn_response` declines it."
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "challenge": {
+              "type": "string",
+              "minLength": 43,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{43,128}$",
+              "description": "The challenge, at least 32 random bytes."
+            },
+            "rp": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253,
+                  "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+                  "description": "The relying party ID: the realm’s host."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                  "x-qauth-display": "realm",
+                  "description": "The realm’s display name."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "pubKeyCredParams": {
+              "minItems": 1,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "public-key"
+                  },
+                  "alg": {
+                    "type": "integer",
+                    "enum": [
+                      -8,
+                      -7,
+                      -257
+                    ],
+                    "description": "EdDSA, ES256 or RS256."
+                  }
+                },
+                "required": [
+                  "type",
+                  "alg"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The COSE algorithms the server accepts, preferred first."
+            },
+            "timeout": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 600000,
+              "description": "How long the ceremony may take, in milliseconds."
+            },
+            "authenticatorSelection": {
+              "type": "object",
+              "properties": {
+                "residentKey": {
+                  "const": "required",
+                  "description": "A passkey is discoverable."
+                },
+                "userVerification": {
+                  "const": "required"
+                }
+              },
+              "required": [
+                "residentKey",
+                "userVerification"
+              ],
+              "additionalProperties": false
+            },
+            "attestation": {
+              "const": "none",
+              "description": "QAuth asks for no attestation and claims nothing about the key store."
+            }
+          },
+          "required": [
+            "challenge",
+            "rp",
+            "pubKeyCredParams",
+            "authenticatorSelection",
+            "attestation"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "optional",
+        "options"
+      ],
+      "additionalProperties": false
+    },
+    "webauthn_create_answer": {
+      "type": "object",
+      "properties": {
+        "webauthn_response": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16384,
+          "contentMediaType": "application/json",
+          "contentSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "rawId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "public-key"
+              },
+              "response": {
+                "type": "object",
+                "properties": {
+                  "clientDataJSON": {
+                    "type": "string"
+                  },
+                  "attestationObject": {
+                    "type": "string"
+                  },
+                  "transports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "clientDataJSON",
+                  "attestationObject"
+                ]
+              },
+              "authenticatorAttachment": {
+                "type": "string"
+              },
+              "clientExtensionResults": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "rawId",
+              "type",
+              "response",
+              "clientExtensionResults"
+            ]
+          },
+          "description": "The registration response, `PublicKeyCredential.toJSON()` (WebAuthn Level 3), as a JSON string. It is a string on both transports, so a form post carries it in one field (ADR-017 Decision 3)."
+        },
+        "nickname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+          "x-qauth-display": "account",
+          "description": "The name the person gives the new passkey, so they can tell it apart on their account page, such as \"Work laptop\". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 characters."
+        }
+      },
+      "additionalProperties": false
+    },
+    "totp_params": {
+      "type": "object",
+      "properties": {
+        "digits": {
+          "type": "integer",
+          "description": "How many digits the code has.",
+          "enum": [
+            6
+          ]
+        }
+      },
+      "required": [
+        "digits"
+      ],
+      "additionalProperties": false
+    },
+    "totp_answer": {
+      "type": "object",
+      "properties": {
+        "otp": {
+          "type": "string",
+          "pattern": "^[0-9]{6}$",
+          "description": "The six digits the authenticator app shows."
+        }
+      },
+      "required": [
+        "otp"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
