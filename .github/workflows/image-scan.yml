@@ -117,7 +117,8 @@ jobs:
         name: Scan the image
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
-          image: registry:${{ matrix.ref }}
+          # From the registry, and never from a Docker daemon that has the name.
+          image: ${{ format('registry:{0}', matrix.ref) }}
           grype-version: v0.124.0
           output-format: json
           severity-cutoff: critical
