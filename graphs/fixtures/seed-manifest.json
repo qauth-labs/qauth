@@ -242,7 +242,7 @@
       "redirect_uris": ["https://registration-script.example/callback"],
       "require_pkce": true,
       "token_endpoint_auth_method": "none",
-      "audience": ["urn:qauth:aud:developer:v1-rc.0"],
+      "audience": ["urn:qauth:aud:developer:v1-rc.1"],
       "management_api_access": true
     },
     {

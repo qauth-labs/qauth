@@ -100,19 +100,19 @@ states:
       ADD:
         target: resolvingAdd
         effect: [clearAnswer]
-        say: 'the developer sends POST /developer/v1-rc.0/clients/:clientId/secrets'
+        say: 'the developer sends POST /developer/v1-rc.1/clients/:clientId/secrets'
       RETIRE_FIRST:
         target: resolvingRetireFirst
         effect: [clearAnswer]
-        say: 'the developer sends DELETE /developer/v1-rc.0/clients/:clientId/secrets/:secretId for the first slot'
+        say: 'the developer sends DELETE /developer/v1-rc.1/clients/:clientId/secrets/:secretId for the first slot'
       RETIRE_SECOND:
         target: resolvingRetireSecond
         effect: [clearAnswer]
-        say: 'the developer sends DELETE /developer/v1-rc.0/clients/:clientId/secrets/:secretId for the second slot'
+        say: 'the developer sends DELETE /developer/v1-rc.1/clients/:clientId/secrets/:secretId for the second slot'
       LIST:
         target: resolvingList
         effect: [clearAnswer]
-        say: 'the developer sends GET /developer/v1-rc.0/clients/:clientId/secrets'
+        say: 'the developer sends GET /developer/v1-rc.1/clients/:clientId/secrets'
       AUTHENTICATE:
         target: authenticating
         say: 'the app sends a token request with its client_id and a secret'

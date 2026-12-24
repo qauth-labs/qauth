@@ -108,7 +108,7 @@ states:
       CALL:
         target: checkingCaller
         effect: [clearResults]
-        say: 'a caller sends GET /developer/v1-rc.0/search itself'
+        say: 'a caller sends GET /developer/v1-rc.1/search itself'
 
   readingQuery:
     title: "Read the query as the developer API's"
@@ -126,7 +126,7 @@ states:
         say: 'the text is empty or too long: nothing is sent, and the page opens with its form'
         source: apps/developer-portal/src/routes/_authed/search.tsx:35
       - target: checkingCaller
-        say: "the portal's server function sends GET /developer/v1-rc.0/search with the session's token"
+        say: "the portal's server function sends GET /developer/v1-rc.1/search with the session's token"
         source: apps/developer-portal/src/server/actions/search.server.ts:34
 
   tokenPointed:

@@ -20,7 +20,7 @@
 #   no agent flag and no key set. What the answer asks of those is named for the realm's admin on the review and on the
 #   last step (apps/developer-portal/src/components/add-app.ts, PORTAL_HOST). The environment, DPoP and key set fields
 #   are therefore not drawn (the admin console draws them with its own host).
-# - The create call is the developer API's `POST /developer/v1-rc.0/clients`, an `external` effect: the domain graph
+# - The create call is the developer API's `POST /developer/v1-rc.1/clients`, an `external` effect: the domain graph
 #   holds no entity for a client yet. Its refusals are the portal's codes (apps/developer-portal/src/server/
 #   auth-server-client.ts): a session that ended answers UNAUTHENTICATED and sends the browser to /login; any other
 #   refusal is shown on the review step.
@@ -441,7 +441,7 @@ states:
     description: >-
       The page's create runs createClientFn with the plan's members (name, description, redirect URIs, scopes, grant
       types and authentication method; PKCE, DPoP, the agent flag and the environment are the server's and the
-      admin's), which posts POST /developer/v1-rc.0/clients with the developer's own access token. The button reads
+      admin's), which posts POST /developer/v1-rc.1/clients with the developer's own access token. The button reads
       Creating the client… and Back is disabled while it runs. The answer is never cached by the browser.
     source: apps/developer-portal/src/server/actions/clients.server.ts:53
     invoke: { external: developerApi }

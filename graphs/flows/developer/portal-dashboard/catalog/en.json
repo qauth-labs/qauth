@@ -1,0 +1,19 @@
+{
+  "PortalDashboard.task": "Choose a tool of the developer portal",
+  "PortalDashboard.greeting": "Welcome, {person}",
+  "PortalDashboard.clients.title": "OAuth Clients",
+  "PortalDashboard.clients.body": "Manage applications that use QAuth for authentication.",
+  "PortalDashboard.clients.action": "Manage clients",
+  "PortalDashboard.apiKeys.title": "API Keys",
+  "PortalDashboard.apiKeys.body": "Create and revoke static keys for a development client. They are on the client’s own page.",
+  "PortalDashboard.apiKeys.action": "Pick a client",
+  "PortalDashboard.resourceServers.title": "Resource Servers",
+  "PortalDashboard.resourceServers.body": "Register an MCP server or an API that accepts this realm’s access tokens.",
+  "PortalDashboard.resourceServers.action": "Manage resource servers",
+  "PortalDashboard.cimd.title": "CIMD Validator",
+  "PortalDashboard.cimd.body": "See what this realm makes of a Client ID Metadata Document, with a hint at the fix for each problem.",
+  "PortalDashboard.cimd.action": "Validate a document",
+  "PortalDashboard.tokenInspector.title": "Token Inspector",
+  "PortalDashboard.tokenInspector.body": "See what a token issued to one of your clients claims, and whether it was ended.",
+  "PortalDashboard.tokenInspector.action": "Inspect a token"
+}

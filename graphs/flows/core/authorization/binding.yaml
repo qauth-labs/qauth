@@ -916,7 +916,7 @@ scenarios:
     signIn: true
     request:
       query:
-        resource: urn:qauth:aud:developer:v1-rc.0
+        resource: urn:qauth:aud:developer:v1-rc.1
     walks: [[AUTHORIZE]]
 
   unshowableScope:
