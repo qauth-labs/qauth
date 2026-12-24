@@ -18,6 +18,7 @@ const ENTRIES: Record<string, string> = {
   '@qauth-labs/node': 'src/index.ts',
   '@qauth-labs/node/fastify': 'src/fastify.ts',
   '@qauth-labs/node/express': 'src/express.ts',
+  '@qauth-labs/node/first-party': 'src/first-party.ts',
 };
 
 /** The names an entry exports, each marked `(type)` when it has no run-time value. */
