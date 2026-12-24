@@ -863,9 +863,9 @@ export const userWalletUnlinked = defineEventType({
   name: 'user.wallet_unlinked',
   version: 1,
   rc: 0,
-  title: 'Wallet unlinked by an admin',
+  title: 'Wallet unlinked',
   description:
-    'An admin removed a wallet binding from an account through the admin API (`users.linkedAccounts.delete`), with an approval. The account no longer signs in with that wallet. The person is told by email.',
+    'A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user, and no email is sent. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin, and the person is told by email.',
   category: 'user',
   severity: 'warning',
   since: 'v0.2.12',
@@ -876,7 +876,7 @@ export const userWalletUnlinked = defineEventType({
   security: true,
   ssf: 'none',
   ssfNote:
-    'CAEP 1.0 `credential-change` names its credential by a type it lists (a password, a FIDO key, a verifiable credential), and none is a wallet binding removed by an admin; no type is agreed with receivers yet.',
+    'CAEP 1.0 `credential-change` names its credential by a type it lists (a password, a FIDO key, a verifiable credential), and none is a wallet binding; no type is agreed with receivers yet.',
 });
 
 /**

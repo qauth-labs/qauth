@@ -718,7 +718,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.wallet_unlinked v1-rc.0
 
-**Wallet unlinked by an admin.** An admin removed a wallet binding from an account through the admin API (`users.linkedAccounts.delete`), with an approval. The account no longer signs in with that wallet. The person is told by email.
+**Wallet unlinked.** A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user, and no email is sent. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin, and the person is told by email.
 
 - Identifier: `urn:qauth:event:user.wallet_unlinked:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.12
