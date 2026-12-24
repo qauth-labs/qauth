@@ -17,6 +17,8 @@
  *   client key and token as QAuth does. A browser signs in as the person its
  *   cookie `fake-realm-person` names, and its passkey set-up is a page on
  *   `localhost:4442`, where the browser's authenticator creates the passkey.
+ *   It offers one mock provider and wallet sign-in, whose links are a page of
+ *   its own that asks before it links.
  * - `127.0.0.1:4441`, the console: `dist/apps/account-console/server/index.mjs`,
  *   which the command in `pages.json` builds first (in the checks' mode, so
  *   `?state=` shows a section's loading and error states), with a session
@@ -61,6 +63,11 @@ const realm = await createFakeAccountRealm({
   freshSeconds: 24 * 3600,
   tokenSeconds: 24 * 3600,
   browser: { passkeyOrigin: `http://localhost:${REALM_PORT}` },
+});
+
+realm.offerLinks({
+  providers: [{ provider: 'oidc_work', providerName: 'Example Work' }],
+  wallets: true,
 });
 
 /** The cookie by which a browser keeps its own cookies at the front. */

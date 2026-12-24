@@ -72,13 +72,24 @@
  *   sessions, its access and refresh tokens and its consents, and mails its
  *   address, if any, the "account deleted" notice; its tokens are then no
  *   tokens of anyone's.
+ *   It lists and removes each person's linked accounts and wallets as QAuth
+ *   does (#1507), a removal with a fresh sign-in asked, refused for the
+ *   account's last way to sign in (`last_credential`), and says in the sign-in
+ *   methods which providers it offers and whether it offers wallet sign-in,
+ *   none and off until a test says so ({@link FakeAccountRealm.offerLinks}).
+ *   Its authorization endpoint answers a link (`qauth_link=<type>`,
+ *   `qauth_action=link_wallet`) by binding an account at the provider, or a
+ *   wallet when the person has a password, unless a test has it decline; a
+ *   test may have the person cancel a sign-in instead (`access_denied`).
  * - For a browser (`browser`, the browser checks' server alone): the person a
  *   {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, so a check can
  *   sign in a person of its own, and the passkey set-up is a page on
  *   `passkeyOrigin` where the browser's authenticator creates the passkey
  *   (WebAuthn, `navigator.credentials.create`) before the realm binds one
  *   and sends the browser back. The realm checks no attestation: the
- *   realm's own ceremony is tested with the realm. Its mailbox is a page,
+ *   realm's own ceremony is tested with the realm. A link is a page too, the
+ *   mock provider's or the mock wallet's, whose buttons link the person's
+ *   account there or cancel. Its mailbox is a page,
  *   `/mailbox`, which lists what it mailed about the person the cookie names,
  *   the newest first, so a check can read the code a change sent.
  *
@@ -120,6 +131,9 @@ export const FAKE_REALM_PERSON_COOKIE = 'fake-realm-person';
 
 /** The fake realm's passkey set-up page, with the `browser` option. */
 const SET_UP_PAGE_PATH = '/setup-passkey';
+
+/** The page where the mock provider or wallet asks before it links, with the `browser` option. */
+const LINK_PAGE_PATH = '/link';
 
 /** The page of the realm's mailbox, for a browser. */
 export const MAILBOX_PAGE_PATH = '/mailbox';
@@ -549,7 +563,35 @@ export interface FakeMail {
 /** When the fake realm's set-up binds a passkey. */
 export const FAKE_PASSKEY_CREATED_AT = '2026-12-21T08:20:00Z';
 
-/** A person's sign-in methods, as the fake realm answers `/sign-in-methods`. */
+/** A provider the fake realm offers at sign-in, as `/sign-in-methods` names one. */
+export interface FakeProvider {
+  readonly provider: string;
+  readonly providerName: string;
+}
+
+/** An account at another provider linked to a person's; its answer names the provider while it is offered. */
+export interface FakeLinkedAccount {
+  readonly id: string;
+  readonly provider: string;
+  readonly label?: string;
+  readonly createdAt: string;
+}
+
+/** A person's linked wallet, as the fake realm answers one. */
+export interface FakeWallet {
+  readonly id: string;
+  readonly credentialType?: string;
+  readonly issuer?: string;
+  readonly linkedAt: string;
+}
+
+/** When the fake realm links an account or a wallet. */
+export const FAKE_LINKED_AT = '2026-12-22T09:15:00Z';
+
+/** What the mock provider knows the person's account by. */
+export const FAKE_LINK_LABEL = 'ada@work.example';
+
+/** A person's sign-in methods, as a test sets them; the realm adds what it offers to link. */
 export interface FakeSignInMethods {
   readonly password: {
     readonly set: boolean;
@@ -801,6 +843,26 @@ export interface FakeAccountRealm {
    * claimed yet; the code comes back all the same.
    */
   declinePasskeySetUps(declined: boolean): void;
+  /** What the realm offers to link from now on: its providers, in order, and wallet sign-in. */
+  offerLinks(offers: {
+    readonly providers: readonly FakeProvider[];
+    readonly wallets: boolean;
+  }): void;
+  /** Give `subject` these accounts at other providers, from now on. */
+  setLinkedAccounts(subject: string, accounts: readonly FakeLinkedAccount[]): void;
+  /** `subject`'s linked accounts now, the newest first. */
+  linkedAccountsOf(subject: string): readonly FakeLinkedAccount[];
+  /** Give `subject` these wallets, from now on. */
+  setWallets(subject: string, wallets: readonly FakeWallet[]): void;
+  /** `subject`'s linked wallets now, the newest first. */
+  walletsOf(subject: string): readonly FakeWallet[];
+  /**
+   * Whether the links from now on bind nothing, as when the credential could
+   * not be accepted; the code comes back all the same.
+   */
+  declineLinks(declined: boolean): void;
+  /** Whether the person cancels the sign-ins from now on: the realm answers `access_denied`, with no code. */
+  cancelSignIns(cancelled: boolean): void;
   /** Date the sign-ins from now on `seconds` in the past, in their tokens and their ID token's `auth_time`. */
   backdateSignIns(seconds: number): void;
   /** The secret of `subject`'s set-up of an authenticator app waiting for its first code, if any. */
@@ -925,6 +987,15 @@ export async function createFakeAccountRealm(
   let counter = 0;
   const passkeys = new Map<string, FakePasskey[]>();
   let setUpsDeclined = false;
+  let offers: { readonly providers: readonly FakeProvider[]; readonly wallets: boolean } = {
+    providers: [],
+    wallets: false,
+  };
+  /** Each person's linked accounts and wallets, once a test or a link gave any. */
+  const linkedAccounts = new Map<string, readonly FakeLinkedAccount[]>();
+  const wallets = new Map<string, readonly FakeWallet[]>();
+  let linksDeclined = false;
+  let signInsCancelled = false;
   let backdate = 0;
   /** Each person's authenticator app, once the realm changed it: when it was added, or `null` once removed. */
   const totpApps = new Map<string, string | null>();
@@ -991,8 +1062,16 @@ export async function createFakeAccountRealm(
     [...(passkeys.get(subject) ?? [])].sort(
       (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
     );
-  /** `subject`'s sign-in methods, their passkeys counted once the realm keeps any for them. */
-  const methodsAnswered = (subject: string): FakeSignInMethods => {
+  /** `subject`'s linked accounts and wallets, the newest first. */
+  const linkedHeld = (subject: string): readonly FakeLinkedAccount[] =>
+    [...(linkedAccounts.get(subject) ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const walletsHeld = (subject: string): readonly FakeWallet[] =>
+    [...(wallets.get(subject) ?? [])].sort((a, b) => b.linkedAt.localeCompare(a.linkedAt));
+  /**
+   * `subject`'s sign-in methods, their passkeys and links counted once the
+   * realm keeps any for them, with what the realm offers to link.
+   */
+  const methodsAnswered = (subject: string) => {
     const methods = signInMethods(subject);
     const held = passkeys.get(subject);
     const set = recoverySets.get(subject);
@@ -1001,6 +1080,14 @@ export async function createFakeAccountRealm(
       ...(held === undefined ? {} : { passkeys: { ...methods.passkeys, count: held.length } }),
       totp: { enabled: totpOn(subject) },
       ...(set === undefined ? {} : { recoveryCodes: { remaining: set.codes.length - set.used } }),
+      linkedAccounts: {
+        count:
+          linkedAccounts.has(subject) || wallets.has(subject)
+            ? linkedHeld(subject).length + walletsHeld(subject).length
+            : methods.linkedAccounts.count,
+        providers: offers.providers,
+      },
+      wallets: { count: walletsHeld(subject).length, available: offers.wallets },
     };
   };
 
@@ -1129,12 +1216,73 @@ export async function createFakeAccountRealm(
     return callback.href;
   }
 
+  /** The callback of a sign-in the person cancelled: `access_denied`, and no code. */
+  function cancelledCallback(query: URLSearchParams): string {
+    const callback = new URL(query.get('redirect_uri') ?? '');
+    callback.searchParams.set('error', 'access_denied');
+    callback.searchParams.set('state', query.get('state') ?? '');
+    callback.searchParams.set('iss', issuer);
+    return callback.href;
+  }
+
+  /** What an authorization request asks to link: a provider the realm offers, a wallet, or nothing. */
+  function linkAsked(query: URLSearchParams): FakeProvider | 'wallet' | undefined {
+    if (query.get('qauth_action') === 'link_wallet') return offers.wallets ? 'wallet' : undefined;
+    return offers.providers.find(({ provider }) => provider === query.get('qauth_link'));
+  }
+
+  /**
+   * Link `target` to `subject`'s account, as the realm's pages do once the
+   * person proved both: an account at a provider they have none of yet, or a
+   * wallet when they have a password; nothing while a test has links decline.
+   */
+  function link(subject: string, target: FakeProvider | 'wallet'): void {
+    if (linksDeclined) return;
+    const id = crypto.randomUUID();
+    if (target === 'wallet') {
+      if (!signInMethods(subject).password.set) return;
+      wallets.set(subject, [
+        ...walletsHeld(subject),
+        {
+          id,
+          credentialType: 'urn:eudi:pid:1',
+          issuer: 'https://pid.example',
+          linkedAt: FAKE_LINKED_AT,
+        },
+      ]);
+      changes.push({ subject, method: 'LINK', path: `/wallets/${id}`, body: undefined });
+      return;
+    }
+    const { provider } = target;
+    const held = linkedHeld(subject);
+    if (held.some((account) => account.provider === provider)) return;
+    linkedAccounts.set(subject, [
+      ...held,
+      { id, provider, label: FAKE_LINK_LABEL, createdAt: FAKE_LINKED_AT },
+    ]);
+    changes.push({ subject, method: 'LINK', path: `/linked-accounts/${id}`, body: undefined });
+  }
+
   function authorize(authorizationUrl: string): string {
     const query = new URL(authorizationUrl).searchParams;
+    if (signInsCancelled) return cancelledCallback(query);
     const callback = issueCode(query, nextSubject);
     if (query.get('qauth_action') === 'setup_passkey') setUpPasskey(nextSubject);
+    const target = linkAsked(query);
+    if (target !== undefined) link(nextSubject, target);
     return callback;
   }
+
+  /** The links a browser is on, by the id its page carries. */
+  const linking = new Map<
+    string,
+    {
+      readonly flow: string;
+      readonly subject: string;
+      readonly target: FakeProvider | 'wallet';
+      readonly query: URLSearchParams;
+    }
+  >();
 
   /** The set-ups a browser is on, by the id its page carries. */
   const setUps = new Map<
@@ -1156,11 +1304,17 @@ export async function createFakeAccountRealm(
   /**
    * The authorization endpoint, for a browser (the `browser` option): the
    * person its cookie names signs in at once; a passkey set-up goes on to
-   * the set-up page first.
+   * the set-up page first, and a link to the mock provider's or wallet's.
    */
   function authorizeBrowser(request: Request, passkeyOrigin: string): Response {
     const query = new URL(request.url).searchParams;
     const subject = personOf(request);
+    const target = linkAsked(query);
+    if (target !== undefined) {
+      const id = crypto.randomUUID();
+      linking.set(id, { flow: id, subject, target, query });
+      return redirect(`${accountOrigin}${LINK_PAGE_PATH}?flow=${id}`);
+    }
     const callback = issueCode(query, subject);
     if (query.get('qauth_action') !== 'setup_passkey') return redirect(callback);
     const flow = crypto.randomUUID();
@@ -1168,12 +1322,63 @@ export async function createFakeAccountRealm(
     return redirect(`${passkeyOrigin}${SET_UP_PAGE_PATH}?flow=${flow}`);
   }
 
+  const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+
+  /**
+   * The mock provider's page, or the mock wallet's: Continue links the
+   * person's account there, Cancel links nothing. Either way the browser
+   * goes back to the console's callback.
+   */
+  function linkPage(flow: string): Response {
+    const asked = linking.get(flow);
+    if (asked === undefined) return new Response('not found', { status: 404 });
+    const name = asked.target === 'wallet' ? 'Mock wallet' : escape(asked.target.providerName);
+    return new Response(
+      `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>${name}</title></head>
+<body>
+<main>
+<h1>${name}</h1>
+<form method="post" action="${LINK_PAGE_PATH}">
+<input type="hidden" name="flow" value="${asked.flow}">
+<button type="submit" name="answer" value="continue">Continue</button>
+<button type="submit" name="answer" value="cancel">Cancel</button>
+</form>
+</main>
+</body>
+</html>
+`,
+      {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+      }
+    );
+  }
+
+  /** The link page's post: the account or the wallet linked, unless cancelled, then the callback. */
+  function linkAnswered(text: string): Response {
+    const form = new URLSearchParams(text);
+    const asked = linking.get(form.get('flow') ?? '');
+    if (asked === undefined) return new Response('not found', { status: 404 });
+    linking.delete(asked.flow);
+    const cancelled = form.get('answer') !== 'continue';
+    if (!cancelled) link(asked.subject, asked.target);
+    return new Response(null, {
+      status: 303,
+      headers: {
+        location: cancelled
+          ? cancelledCallback(asked.query)
+          : issueCode(asked.query, asked.subject),
+      },
+    });
+  }
+
   /**
    * The mailbox page: what the realm mailed about `subject`, the newest
    * first, each with its kind, its address and its code, if any.
    */
   function mailboxPage(subject: string): Response {
-    const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
     const items = mail
       .filter((sent) => sent.account === subject)
       .reverse()
@@ -1283,6 +1488,71 @@ document.getElementById('create').addEventListener('click', async () => {
     changes.push({ subject, method: 'SETUP', path: `/passkeys/${id}`, body: undefined });
   }
 
+  /**
+   * `GET /linked-accounts` and `GET /wallets`, as QAuth answers them: `items`,
+   * the newest first, a page at a time.
+   */
+  function listLinks(items: readonly unknown[], query: URLSearchParams): Response {
+    const limitText = query.get('limit') ?? '50';
+    const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
+    if (limit < 1 || limit > 200) return problem(400, 'validation_error', 'Bad Request');
+    const cursor = query.get('cursor');
+    const offset =
+      cursor === null ? 0 : Number(Buffer.from(cursor, 'base64url').toString('utf8') || 'none');
+    if (!Number.isInteger(offset) || offset < 0) {
+      return problem(400, 'invalid_cursor', 'Bad Request');
+    }
+    return json(
+      200,
+      {
+        items: items.slice(offset, offset + limit),
+        nextCursor:
+          offset + limit < items.length
+            ? Buffer.from(String(offset + limit), 'utf8').toString('base64url')
+            : null,
+      },
+      { 'cache-control': 'no-store' }
+    );
+  }
+
+  /**
+   * `DELETE /linked-accounts/{id}` and `DELETE /wallets/{id}`, as QAuth
+   * answers them: a recent sign-in, then a link that is not the person's is
+   * not found, and the account's last way to sign in is kept.
+   */
+  function removeLink(held: IssuedToken, path: string): Response {
+    const challenged = freshChallenge(held);
+    if (challenged !== undefined) return challenged;
+    const { subject } = held;
+    const [, list, id] = /^\/(linked-accounts|wallets)\/([0-9a-f-]{36})$/.exec(path) ?? [];
+    const accounts = linkedHeld(subject);
+    const cards = walletsHeld(subject);
+    if (!(list === 'wallets' ? cards : accounts).some((candidate) => candidate.id === id)) {
+      return problem(404, 'not_found', 'Not Found');
+    }
+    const methods = methodsAnswered(subject);
+    if (
+      !methods.password.set &&
+      methods.passkeys.count === 0 &&
+      methods.linkedAccounts.count === 1
+    ) {
+      return problem(409, 'last_credential', 'Conflict');
+    }
+    if (list === 'wallets') {
+      wallets.set(
+        subject,
+        cards.filter((candidate) => candidate.id !== id)
+      );
+    } else {
+      linkedAccounts.set(
+        subject,
+        accounts.filter((candidate) => candidate.id !== id)
+      );
+    }
+    changes.push({ subject, method: 'DELETE', path, body: undefined });
+    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+  }
+
   /** A passkey's strong `ETag`, from its name, as QAuth's changes with its representation. */
   const passkeyTag = (passkey: FakePasskey) =>
     `"${base64url.encode(new TextEncoder().encode(`${passkey.id}:${passkey.nickname}`))}"`;
@@ -1356,7 +1626,7 @@ document.getElementById('create').addEventListener('click', async () => {
       return problem(405, 'method_not_allowed', 'Method Not Allowed');
     const challenged = freshChallenge(held);
     if (challenged !== undefined) return challenged;
-    const methods = signInMethods(held.subject);
+    const methods = methodsAnswered(held.subject);
     if (!methods.password.set && mine.length === 1 && methods.linkedAccounts.count === 0) {
       return problem(409, 'last_credential', 'Conflict');
     }
@@ -1772,6 +2042,23 @@ document.getElementById('create').addEventListener('click', async () => {
       return listPasskeys(held, url.searchParams);
     }
     if (path.startsWith('/passkeys/')) return onePasskey(held, request, path, text);
+    if (request.method === 'GET' && path === '/linked-accounts') {
+      return listLinks(
+        linkedHeld(held.subject).map((account) => {
+          const offered = offers.providers.find(({ provider }) => provider === account.provider);
+          return offered === undefined
+            ? account
+            : { ...account, providerName: offered.providerName };
+        }),
+        url.searchParams
+      );
+    }
+    if (request.method === 'GET' && path === '/wallets') {
+      return listLinks(walletsHeld(held.subject), url.searchParams);
+    }
+    if (request.method === 'DELETE' && /^\/(?:linked-accounts|wallets)\//.test(path)) {
+      return removeLink(held, path);
+    }
     if (request.method === 'GET' && path === '/recovery-codes') {
       const set = recoverySets.get(held.subject);
       const remaining = methodsAnswered(held.subject).recoveryCodes.remaining;
@@ -2060,6 +2347,10 @@ document.getElementById('create').addEventListener('click', async () => {
     if (options.browser !== undefined && url.pathname === MAILBOX_PAGE_PATH) {
       if (request.method === 'GET') return mailboxPage(personOf(request));
     }
+    if (options.browser !== undefined && url.pathname === LINK_PAGE_PATH) {
+      if (request.method === 'GET') return linkPage(url.searchParams.get('flow') ?? '');
+      if (request.method === 'POST') return linkAnswered(text);
+    }
     if (options.browser !== undefined && url.pathname === SET_UP_PAGE_PATH) {
       if (request.method === 'GET') return setUpPage(url.searchParams.get('flow') ?? '');
       if (request.method === 'POST') return setUpDone(text);
@@ -2127,6 +2418,23 @@ document.getElementById('create').addEventListener('click', async () => {
     passkeysOf: passkeysHeld,
     declinePasskeySetUps(declined) {
       setUpsDeclined = declined;
+    },
+    offerLinks(offered) {
+      offers = offered;
+    },
+    setLinkedAccounts(subject, list) {
+      linkedAccounts.set(subject, [...list]);
+    },
+    linkedAccountsOf: linkedHeld,
+    setWallets(subject, list) {
+      wallets.set(subject, [...list]);
+    },
+    walletsOf: walletsHeld,
+    declineLinks(declined) {
+      linksDeclined = declined;
+    },
+    cancelSignIns(cancelled) {
+      signInsCancelled = cancelled;
     },
     backdateSignIns(seconds) {
       backdate = seconds;

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { SessionError } from '@qauth-labs/node';
 
 import { type AccountApi, AccountApiError } from './account-api';
-import { LOGIN_PATH, SETUP_PASSKEY_ACTION } from './console-auth';
+import { LOGIN_PATH, type RealmSetUp, setUpLoginPath } from './console-auth';
 
 /**
  * THE CONSOLE'S ACTIONS AND THE FRESH-AUTHENTICATION CHALLENGE (#684, ACC-02).
@@ -59,12 +59,16 @@ import { LOGIN_PATH, SETUP_PASSKEY_ACTION } from './console-auth';
  * session's sign-in to decide it ({@link ActionContext}).
  *
  * An action that adds a passkey (#686) cannot add it here: a passkey belongs
- * to the realm's host, so the realm's own pages create it (ADR-020 §1). It
- * declares so ({@link AccountAction.setsUpPasskey}): once it has run, the
- * runner keeps its result for the person, as it keeps a renewal's, and
- * answers `setUpPasskey`, the console's sign-in that asks the realm for a
- * passkey set-up (`qauth_action=setup_passkey`), coming back to the page with
- * `?renewed=<id>`, where the page reads the kept result back.
+ * to the realm's host, so the realm's own pages create it (ADR-020 §1). Nor
+ * can one that links an account at another provider, or a wallet (#1507): the
+ * realm's own sign-in proves both accounts. Each declares so
+ * ({@link AccountAction.setUp}): once it has run, the runner keeps its result
+ * for the person, as it keeps a renewal's, and answers `setUpPasskey` or
+ * `link`, the console's sign-in that asks the realm for that set-up
+ * (`console-auth.ts`), coming back to the page with `?renewed=<id>`, where
+ * the page reads the kept result back. A person who cancels at the realm
+ * comes back to the same page, still signed in
+ * ({@link ActionRunner.setUpReturn}).
  *
  * An action whose input is stale once a new sign-in comes back (#687: an
  * authenticator app's first code, which a repeat would send to the account's
@@ -149,10 +153,12 @@ export interface AccountAction {
    */
   readonly renewsSignIn?: boolean | ((data: unknown) => boolean);
   /**
-   * Whether, once run, it sends the person to the realm's passkey set-up
-   * (#686): the runner keeps what it returned and answers `setUpPasskey`.
+   * The set-up on the realm's own pages it sends the person to once run, from
+   * what it returned: a passkey (#686), or a link to a wallet or an account at
+   * another provider (#1507). The runner keeps what it returned and answers
+   * `setUpPasskey` or `link`.
    */
-  readonly setsUpPasskey?: boolean;
+  readonly setUp?: (data: unknown) => RealmSetUp;
   /**
    * Whether a fresh-authentication challenge refuses it rather than keeping
    * its input for the new sign-in (#687): the runner answers
@@ -258,6 +264,15 @@ export type ActionResult =
     }
   | {
       /**
+       * Run, and waiting for the realm to link a wallet or an account at
+       * another provider (#1507): the console's sign-in that asks for it,
+       * which the page follows at once, coming back to read the kept result.
+       */
+      readonly kind: 'link';
+      readonly url: string;
+    }
+  | {
+      /**
        * Done, and the account with it (#692): the console's session ends with
        * this answer, and the page follows at once to the one that says so.
        */
@@ -309,7 +324,8 @@ export function actionInputOf(value: unknown): ActionInput | undefined {
 /**
  * `returnTo`, a path of the console, with `?resume=<id>` set: where the
  * sign-in that answers the challenge comes back to. A renewal of the sign-in
- * names its kept result with `?renewed=<id>` instead.
+ * names its kept result with `?renewed=<id>` instead. Always one slash at its
+ * start: a path the URL parser shortens (`/.//host`) names no other host.
  */
 export function resumePath(
   returnTo: string,
@@ -320,7 +336,7 @@ export function resumePath(
   url.searchParams.delete(RESUME_PARAMETER);
   url.searchParams.delete(RENEWED_PARAMETER);
   url.searchParams.set(parameter, id);
-  return `${url.pathname}${url.search}`;
+  return `${url.pathname.replace(/^\/{2,}/, '/')}${url.search}`;
 }
 
 /**
@@ -350,7 +366,12 @@ type Pending = {
   readonly until: number;
 } & (
   | { readonly kind: 'action'; readonly name: string; readonly input: unknown }
-  | { readonly kind: 'result'; readonly result: ActionResult }
+  | {
+      readonly kind: 'result';
+      readonly result: ActionResult;
+      /** With a set-up on the realm's pages: the console path that reads the result back. */
+      readonly setUpReturn?: string;
+    }
 );
 
 /** The runner of one process: the kept actions live in its memory. */
@@ -373,6 +394,12 @@ export interface ActionRunner {
    * `from` kept is now `to`'s, for the resume that comes back with it.
    */
   moveKept(from: string, to: string): void;
+  /**
+   * Where the browser of `session` goes when the realm ended a set-up it left
+   * for with no sign-in (the person cancelled): the page the last one was
+   * started on, naming its kept result, or `undefined` when it left for none.
+   */
+  setUpReturn(session: string): string | undefined;
 }
 
 export interface ActionRunnerOptions {
@@ -399,14 +426,13 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     }
   }
 
-  function keep(entry: Pending): string {
+  function keep(entry: Pending, id = newId()): string {
     sweep();
     // One person's kept actions are bounded: the oldest of theirs goes first.
     const theirs = [...pending].filter(([, other]) => other.subject === entry.subject);
-    for (const [id] of theirs.slice(0, Math.max(0, theirs.length - MAX_PENDING_PER_PERSON + 1))) {
-      pending.delete(id);
+    for (const [old] of theirs.slice(0, Math.max(0, theirs.length - MAX_PENDING_PER_PERSON + 1))) {
+      pending.delete(old);
     }
-    const id = newId();
     pending.set(id, entry);
     if (pending.size > MAX_PENDING) {
       const oldest = pending.keys().next().value;
@@ -499,20 +525,26 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     }
     if (action.endsSignIn !== undefined) return { kind: 'ended', name, url: action.endsSignIn };
     const done: ActionResult = { kind: 'done', name, data };
-    if (action.setsUpPasskey === true) {
-      // Nothing changed yet: the realm's pages add the passkey, and the page
-      // the set-up comes back to reads what the action kept.
-      const id = keep({
-        kind: 'result',
-        subject: owner.subject,
-        session: owner.session,
-        result: done,
-        until: now() + PENDING_LIFETIME_MS,
-      });
-      const back = encodeURIComponent(resumePath(returnTo, id, RENEWED_PARAMETER));
+    if (action.setUp !== undefined) {
+      // Nothing changed yet: the realm's pages add the passkey or the link,
+      // and the page the set-up comes back to reads what the action kept.
+      const setUp = action.setUp(data);
+      const id = newId();
+      const setUpReturn = resumePath(returnTo, id, RENEWED_PARAMETER);
+      keep(
+        {
+          kind: 'result',
+          subject: owner.subject,
+          session: owner.session,
+          result: done,
+          setUpReturn,
+          until: now() + PENDING_LIFETIME_MS,
+        },
+        id
+      );
       return {
-        kind: 'setUpPasskey',
-        url: `${LOGIN_PATH}?action=${SETUP_PASSKEY_ACTION}&returnTo=${back}`,
+        kind: setUp.kind === 'passkey' ? 'setUpPasskey' : 'link',
+        url: setUpLoginPath(setUp, setUpReturn),
       };
     }
     const renews =
@@ -572,6 +604,18 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       for (const [id, entry] of pending) {
         if (entry.session === from) pending.set(id, { ...entry, session: to });
       }
+    },
+
+    setUpReturn(session) {
+      // In the order they were kept: the last one is the set-up the browser
+      // most recently left for.
+      let latest: string | undefined;
+      for (const entry of pending.values()) {
+        if (entry.kind === 'result' && entry.session === session && entry.until > now()) {
+          latest = entry.setUpReturn ?? latest;
+        }
+      }
+      return latest;
     },
   };
 }

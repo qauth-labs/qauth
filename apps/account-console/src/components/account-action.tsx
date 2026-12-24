@@ -34,9 +34,10 @@ import type { ActionResult } from '../server/account-actions';
  * says every other answer. An answer that leaves it open whether the change
  * was made ({@link isUndecided}) never says it was not.
  *
- * Adding a passkey (#686) answers `setUpPasskey`: the page follows the
- * console's sign-in that asks the realm for a passkey set-up at once, and
- * comes back with `?renewed=<id>`, as after a renewal.
+ * Adding a passkey (#686) answers `setUpPasskey`, and linking a wallet or an
+ * account at another provider (#1507) `link`: the page follows the console's
+ * sign-in that asks the realm for it at once, and comes back with
+ * `?renewed=<id>`, as after a renewal.
  */
 
 /** The action route. */
@@ -98,12 +99,13 @@ function leavesThePage(
   result: ActionResult
 ): result is Extract<
   ActionResult,
-  { kind: 'signInAgain' | 'renewSignIn' | 'setUpPasskey' | 'ended' }
+  { kind: 'signInAgain' | 'renewSignIn' | 'setUpPasskey' | 'link' | 'ended' }
 > {
   return (
     result.kind === 'signInAgain' ||
     result.kind === 'renewSignIn' ||
     result.kind === 'setUpPasskey' ||
+    result.kind === 'link' ||
     result.kind === 'ended'
   );
 }
@@ -210,6 +212,12 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
         <Alert variant="info">
           {t('account.action.setting-up-passkey')}{' '}
           <a href={result.url}>{t('account.action.renewing-link')}</a>
+        </Alert>
+      );
+    case 'link':
+      return (
+        <Alert variant="info">
+          {t('account.action.linking')} <a href={result.url}>{t('account.action.renewing-link')}</a>
         </Alert>
       );
     case 'ended':

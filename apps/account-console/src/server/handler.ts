@@ -321,7 +321,10 @@ export function createConsoleHandler(
         }
         return auth.login(request);
       }
-      return auth.callback(request, (from, to) => runner.moveKept(from, to));
+      return auth.callback(request, {
+        replaced: (from, to) => runner.moveKept(from, to),
+        refused: (session) => runner.setUpReturn(session),
+      });
     }
 
     let response: Response;

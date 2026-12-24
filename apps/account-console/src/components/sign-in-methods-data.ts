@@ -6,6 +6,13 @@
  * bundle imports it.
  */
 
+/** A provider the realm offers at sign-in, which the person can link an account at. */
+export interface LinkableProvider {
+  /** Its type, such as `oidc_corp`: the value the authorization request's `qauth_link` takes. */
+  readonly provider: string;
+  readonly name: string;
+}
+
 /** The sign-in methods, as the page shows them: what the account API answered, read. */
 export interface SignInMethods {
   readonly password: {
@@ -24,6 +31,18 @@ export interface SignInMethods {
   };
   readonly totp: { readonly enabled: boolean };
   readonly recoveryCodes: { readonly remaining: number };
+  readonly linkedAccounts: {
+    /** How many accounts at other providers, and wallets, are linked. */
+    readonly count: number;
+    /** The providers the realm offers, in its order. */
+    readonly providers: readonly LinkableProvider[];
+  };
+  readonly wallets: {
+    /** How many of the linked ones are wallets. */
+    readonly count: number;
+    /** Whether the realm offers wallet sign-in: without it, the console shows nothing about wallets. */
+    readonly available: boolean;
+  };
 }
 
 /** The most characters any password has: the account API's bound. */
@@ -42,6 +61,27 @@ const isDateTime = (value: unknown): value is string =>
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
   !Number.isNaN(Date.parse(value));
 
+/** A provider's type, as the contract states it. */
+export const isProviderType = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-z][a-z0-9_]{0,62}$/.test(value);
+
+/** A provider's name, as the contract bounds one. */
+export const isProviderName = (value: unknown): value is string =>
+  typeof value === 'string' && value.length >= 1 && value.length <= 64;
+
+/** The providers of the API's answer, or `undefined` when they are not what the contract states. */
+function providersOf(value: unknown): LinkableProvider[] | undefined {
+  if (!Array.isArray(value) || value.length > 16) return undefined;
+  const providers: LinkableProvider[] = [];
+  for (const item of value as unknown[]) {
+    if (!isRecord(item)) return undefined;
+    const { provider, providerName } = item;
+    if (!isProviderType(provider) || !isProviderName(providerName)) return undefined;
+    providers.push({ provider, name: providerName });
+  }
+  return providers;
+}
+
 /**
  * The sign-in methods in `value`, the account API's answer, or `undefined`
  * when it is not what the contract states: the page shows nothing it cannot
@@ -49,10 +89,11 @@ const isDateTime = (value: unknown): value is string =>
  */
 export function signInMethodsOf(value: unknown): SignInMethods | undefined {
   if (!isRecord(value)) return undefined;
-  const { password, passkeys, totp, recoveryCodes } = value;
+  const { password, passkeys, totp, recoveryCodes, linkedAccounts, wallets } = value;
   if (!isRecord(password) || !isRecord(passkeys) || !isRecord(totp) || !isRecord(recoveryCodes)) {
     return undefined;
   }
+  if (!isRecord(linkedAccounts) || !isRecord(wallets)) return undefined;
   const { set, changedAt, minLength, maxLength } = password;
   if (typeof set !== 'boolean' || (changedAt !== null && !isDateTime(changedAt))) return undefined;
   if (!isCount(minLength, PASSWORD_MAX_CHARACTERS) || minLength < 1) return undefined;
@@ -63,11 +104,18 @@ export function signInMethodsOf(value: unknown): SignInMethods | undefined {
   if (typeof totp['enabled'] !== 'boolean' || !isCount(recoveryCodes['remaining'], 10)) {
     return undefined;
   }
+  const providers = providersOf(linkedAccounts['providers']);
+  if (providers === undefined || !isCount(linkedAccounts['count'], 100)) return undefined;
+  if (!isCount(wallets['count'], 100) || typeof wallets['available'] !== 'boolean') {
+    return undefined;
+  }
   return {
     password: { set, changedAt, minLength, maxLength },
     passkeys: { count: passkeys['count'], available: passkeys['available'] },
     totp: { enabled: totp['enabled'] },
     recoveryCodes: { remaining: recoveryCodes['remaining'] },
+    linkedAccounts: { count: linkedAccounts['count'], providers },
+    wallets: { count: wallets['count'], available: wallets['available'] },
   };
 }
 
@@ -75,8 +123,9 @@ export function signInMethodsOf(value: unknown): SignInMethods | undefined {
  * The account states the checks' build shows by `?state=` on `/security`
  * (`components/section-route.tsx`, `STATE_PREVIEW`), so the browser checks
  * see each of the four the page handles: the fake realm's person is the
- * first, password-only. Every other build drops them with the code that
- * reads them.
+ * first, password-only. Only `with-passkey` has linked sign-ins, and a realm
+ * that offers any. Every other build drops them with the code that reads
+ * them.
  */
 export const ACCOUNT_PREVIEWS = {
   'with-passkey': {
@@ -84,18 +133,24 @@ export const ACCOUNT_PREVIEWS = {
     passkeys: { count: 2, available: true },
     totp: { enabled: false },
     recoveryCodes: { remaining: 10 },
+    linkedAccounts: { count: 2, providers: [{ provider: 'oidc_work', name: 'Example Work' }] },
+    wallets: { count: 1, available: true },
   },
   'with-totp': {
     password: { set: true, changedAt: null, minLength: 15, maxLength: 256 },
     passkeys: { count: 0, available: false },
     totp: { enabled: true },
     recoveryCodes: { remaining: 7 },
+    linkedAccounts: { count: 0, providers: [] },
+    wallets: { count: 0, available: false },
   },
   'passkey-only': {
     password: { set: false, changedAt: null, minLength: 15, maxLength: 256 },
     passkeys: { count: 1, available: true },
     totp: { enabled: false },
     recoveryCodes: { remaining: 10 },
+    linkedAccounts: { count: 0, providers: [] },
+    wallets: { count: 0, available: false },
   },
 } as const satisfies Record<string, SignInMethods>;
 

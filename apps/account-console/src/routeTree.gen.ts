@@ -20,6 +20,7 @@ import { Route as SignedInSessionsRouteImport } from './routes/_signed-in/sessio
 import { Route as SignedInProfileAddressRouteImport } from './routes/_signed-in/profile_.address'
 import { Route as SignedInSecurityAuthenticatorAppRouteImport } from './routes/_signed-in/security_.authenticator-app'
 import { Route as SignedInSecurityDeleteAccountRouteImport } from './routes/_signed-in/security_.delete-account'
+import { Route as SignedInSecurityLinkedSignInsRouteImport } from './routes/_signed-in/security_.linked-sign-ins'
 import { Route as SignedInSecurityPasskeysRouteImport } from './routes/_signed-in/security_.passkeys'
 import { Route as SignedInSecurityRecoveryCodesRouteImport } from './routes/_signed-in/security_.recovery-codes'
 
@@ -79,6 +80,12 @@ const SignedInSecurityDeleteAccountRoute =
     path: '/security/delete-account',
     getParentRoute: () => SignedInRoute,
   } as any)
+const SignedInSecurityLinkedSignInsRoute =
+  SignedInSecurityLinkedSignInsRouteImport.update({
+    id: '/security_/linked-sign-ins',
+    path: '/security/linked-sign-ins',
+    getParentRoute: () => SignedInRoute,
+  } as any)
 const SignedInSecurityPasskeysRoute =
   SignedInSecurityPasskeysRouteImport.update({
     id: '/security_/passkeys',
@@ -103,6 +110,7 @@ export interface FileRoutesByFullPath {
   '/profile/address': typeof SignedInProfileAddressRoute
   '/security/authenticator-app': typeof SignedInSecurityAuthenticatorAppRoute
   '/security/delete-account': typeof SignedInSecurityDeleteAccountRoute
+  '/security/linked-sign-ins': typeof SignedInSecurityLinkedSignInsRoute
   '/security/passkeys': typeof SignedInSecurityPasskeysRoute
   '/security/recovery-codes': typeof SignedInSecurityRecoveryCodesRoute
 }
@@ -117,6 +125,7 @@ export interface FileRoutesByTo {
   '/profile/address': typeof SignedInProfileAddressRoute
   '/security/authenticator-app': typeof SignedInSecurityAuthenticatorAppRoute
   '/security/delete-account': typeof SignedInSecurityDeleteAccountRoute
+  '/security/linked-sign-ins': typeof SignedInSecurityLinkedSignInsRoute
   '/security/passkeys': typeof SignedInSecurityPasskeysRoute
   '/security/recovery-codes': typeof SignedInSecurityRecoveryCodesRoute
 }
@@ -133,6 +142,7 @@ export interface FileRoutesById {
   '/_signed-in/profile_/address': typeof SignedInProfileAddressRoute
   '/_signed-in/security_/authenticator-app': typeof SignedInSecurityAuthenticatorAppRoute
   '/_signed-in/security_/delete-account': typeof SignedInSecurityDeleteAccountRoute
+  '/_signed-in/security_/linked-sign-ins': typeof SignedInSecurityLinkedSignInsRoute
   '/_signed-in/security_/passkeys': typeof SignedInSecurityPasskeysRoute
   '/_signed-in/security_/recovery-codes': typeof SignedInSecurityRecoveryCodesRoute
 }
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/profile/address'
     | '/security/authenticator-app'
     | '/security/delete-account'
+    | '/security/linked-sign-ins'
     | '/security/passkeys'
     | '/security/recovery-codes'
   fileRoutesByTo: FileRoutesByTo
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/profile/address'
     | '/security/authenticator-app'
     | '/security/delete-account'
+    | '/security/linked-sign-ins'
     | '/security/passkeys'
     | '/security/recovery-codes'
   id:
@@ -178,6 +190,7 @@ export interface FileRouteTypes {
     | '/_signed-in/profile_/address'
     | '/_signed-in/security_/authenticator-app'
     | '/_signed-in/security_/delete-account'
+    | '/_signed-in/security_/linked-sign-ins'
     | '/_signed-in/security_/passkeys'
     | '/_signed-in/security_/recovery-codes'
   fileRoutesById: FileRoutesById
@@ -266,6 +279,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInSecurityDeleteAccountRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/security_/linked-sign-ins': {
+      id: '/_signed-in/security_/linked-sign-ins'
+      path: '/security/linked-sign-ins'
+      fullPath: '/security/linked-sign-ins'
+      preLoaderRoute: typeof SignedInSecurityLinkedSignInsRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/security_/passkeys': {
       id: '/_signed-in/security_/passkeys'
       path: '/security/passkeys'
@@ -293,6 +313,7 @@ interface SignedInRouteChildren {
   SignedInProfileAddressRoute: typeof SignedInProfileAddressRoute
   SignedInSecurityAuthenticatorAppRoute: typeof SignedInSecurityAuthenticatorAppRoute
   SignedInSecurityDeleteAccountRoute: typeof SignedInSecurityDeleteAccountRoute
+  SignedInSecurityLinkedSignInsRoute: typeof SignedInSecurityLinkedSignInsRoute
   SignedInSecurityPasskeysRoute: typeof SignedInSecurityPasskeysRoute
   SignedInSecurityRecoveryCodesRoute: typeof SignedInSecurityRecoveryCodesRoute
 }
@@ -307,6 +328,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInProfileAddressRoute: SignedInProfileAddressRoute,
   SignedInSecurityAuthenticatorAppRoute: SignedInSecurityAuthenticatorAppRoute,
   SignedInSecurityDeleteAccountRoute: SignedInSecurityDeleteAccountRoute,
+  SignedInSecurityLinkedSignInsRoute: SignedInSecurityLinkedSignInsRoute,
   SignedInSecurityPasskeysRoute: SignedInSecurityPasskeysRoute,
   SignedInSecurityRecoveryCodesRoute: SignedInSecurityRecoveryCodesRoute,
 }
