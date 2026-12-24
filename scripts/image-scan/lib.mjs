@@ -98,19 +98,21 @@ export function releasedImages(page, version) {
 
 /**
  * How many of an image's layers its base image brought: those up to the last
- * CMD of the history that comes before the image's own layers. Every official
- * base image ends in a CMD, and the final stage of an image starts after it.
- * 0 when the history has none, so that everything counts as added.
+ * entry of the history that ends a base image and comes before the image's own
+ * layers. An official base image ends in a CMD. A distroless one (#1550) sets
+ * none, and is the only one whose layers Bazel writes. 0 when the history has
+ * neither, so that everything counts as added.
  *
  * @param {{ created_by?: string, empty_layer?: boolean }[]} history
  */
 export function baseLayerCount(history) {
   const lastLayer = history.findLastIndex((entry) => entry.empty_layer !== true);
   const end = history.findLastIndex(
-    (entry, index) =>
+    ({ created_by: createdBy = '', empty_layer: isEmpty }, index) =>
       index < lastLayer &&
-      entry.empty_layer === true &&
-      /^(?:\/bin\/sh -c #\(nop\) +)?CMD\b/.test(entry.created_by ?? '')
+      (isEmpty === true
+        ? /^(?:\/bin\/sh -c #\(nop\) +)?CMD\b/.test(createdBy)
+        : /^bazel build\b/.test(createdBy))
   );
   return history.slice(0, end + 1).filter((entry) => entry.empty_layer !== true).length;
 }

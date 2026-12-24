@@ -99,6 +99,20 @@ describe('the layers of the base image', () => {
     ).toBe(1);
   });
 
+  // The migration runner, the ceremony app, the consoles and the portal (#1550).
+  it('are the ones Bazel wrote, on a distroless base image, which sets no CMD', () => {
+    expect(
+      baseLayerCount([
+        { created_by: 'bazel build @trixie//libc6/amd64:data_statusd' },
+        { created_by: 'bazel build @nodejs26_amd64//:data' },
+        { created_by: 'USER root', empty_layer: true },
+        { created_by: 'WORKDIR /app' },
+        { created_by: 'COPY /app/dist/apps/ceremony-app/server ./server # buildkit' },
+        { created_by: 'CMD ["server/index.mjs"]', empty_layer: true },
+      ])
+    ).toBe(2);
+  });
+
   // A RUN whose command names CMD is a layer of its own, not the end of a base image.
   it('do not end at a layer, nor at the image’s own CMD', () => {
     expect(

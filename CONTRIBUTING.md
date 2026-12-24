@@ -131,7 +131,7 @@ branch first, or run the same command afterwards.
   dependent pins. Accept one under `auditConfig.ignoreGhsas` only when no release fixes it, with
   a comment that says why and until when.
 - A container image in a Dockerfile, a Compose file or a workflow is written with its tag and its
-  digest, `node:26-alpine@sha256:…` (`docker buildx imagetools inspect node:26-alpine` prints the
+  digest, `node:26-trixie-slim@sha256:…` (`docker buildx imagetools inspect <image>` prints the
   digest). Dependabot opens a pull request when a tag's digest moves; `.github/dependabot.yml` lists
   what it does not read. The test in `scripts/image-refs` fails on a `FROM` or an `image:` without a
   digest.

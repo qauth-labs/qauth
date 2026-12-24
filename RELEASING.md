@@ -185,15 +185,18 @@ base image or QAuth's own layers brought it.
 - **It reaches QAuth:** fix it on `main` and release the next version. Running
   the release again does not help, since every image is built on the base image
   its Dockerfile pins. Where the fix goes depends on what brought the package:
-  - the base image, and a newer `node:26-alpine` has the fix: the digest in each
-    image's Dockerfile, by Dependabot's pull request, or by hand while the new
-    digest is younger than the 7 days Dependabot waits;
+  - the base image, and a newer `node:26-trixie-slim` (the auth server) or
+    `gcr.io/distroless/nodejs26-debian13:nonroot` (the other images) has the
+    fix: the digest in each image's Dockerfile, by Dependabot's pull request,
+    or by hand while the new digest is younger than the 7 days Dependabot waits;
   - an npm package under `/app`: a floor in `overrides` in
     `pnpm-workspace.yaml`;
   - `tsx` or a package it installs, in the auth server's image: `TSX_VERSION`
     in `apps/auth-server/Dockerfile`, with the lockfile's version;
-  - an Alpine package that no `node:26-alpine` has the fix of yet:
-    `apk upgrade <package>` in the final stage of each image's Dockerfile.
+  - a Debian package that no newer base image has the fix of yet: in the auth
+    server's image, `apt-get update && apt-get install -y --only-upgrade
+    <package>` in the final stage of its Dockerfile. The other images have no
+    package manager, so they wait for the next digest of their base.
 
   Node.js itself, and the packages inside the base image's own npm, move only
   with the base image. Reject the stopped version's staged npm packages and

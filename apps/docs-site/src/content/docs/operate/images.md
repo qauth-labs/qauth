@@ -166,9 +166,9 @@ release are scanned again every week, because an advisory can be published
 after the image.
 
 The scan reports a finding when a newer version fixes it, or when it is in
-what the image adds to its base image, `node:26-alpine`. A finding of the base
-image that no version fixes is left out of the list, and only counted. To see
-all of them, scan the digest yourself:
+what the image adds to its [base image](#what-the-images-are-built-on). A
+finding of the base image that no version fixes is left out of the list, and
+only counted. To see all of them, scan the digest yourself:
 
 ```bash
 grype registry:ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest>
