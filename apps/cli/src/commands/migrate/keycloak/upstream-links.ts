@@ -61,6 +61,24 @@ const KNOWN_ISSUERS: ReadonlyMap<string, string> = new Map([
   ['gitlab', 'https://gitlab.com'],
 ]);
 
+/**
+ * The providers that a plugin of QAuth signs people in with, by their
+ * `providerId`: the same name is the plugin's type.
+ */
+export const PLUGIN_PROVIDERS: ReadonlySet<string> = new Set([
+  'apple',
+  'github',
+  'google',
+  'microsoft',
+]);
+
+/**
+ * The issuer a provider of the realm file needs for the links people have to a
+ * provider of the type `providerId`, when Keycloak knows it itself.
+ */
+export const knownIssuerOf = (providerId: string): string | undefined =>
+  KNOWN_ISSUERS.get(providerId);
+
 /** The issuers a provider's setting names: Keycloak reads it as a list with commas. */
 export const issuersOf = (setting: string | null | undefined): string[] => [
   ...new Set((setting ?? '').split(',').flatMap((issuer) => filled(issuer)?.trim() ?? [])),

@@ -422,7 +422,7 @@ describe('a provider of another type', () => {
       expect(line('')).toMatchObject({
         status: 'needs-operator',
         value: providerId,
-        detail: expect.stringContaining(`\`@qauth-labs/plugin-${providerId}\``),
+        detail: expect.stringContaining('provider plugins'),
       });
       expect(line('.redirectUri')?.value).toBe(
         `https://<realm host>/upstream/${providerId}/callback`
@@ -432,10 +432,15 @@ describe('a provider of another type', () => {
     }
   );
 
-  it('says of Google that the links of the people need an entry in the file', async () => {
-    const detailOf = async (providerId: string) => (await convertCorp({ providerId })).line('');
-    expect((await detailOf('google'))?.detail).toContain('`https://accounts.google.com`');
-    expect((await detailOf('github'))?.detail).not.toContain('links');
+  it.each([
+    ['google', 'https://accounts.google.com'],
+    ['gitlab', 'https://gitlab.com'],
+    ['github', undefined],
+    ['facebook', undefined],
+  ])('says whether links to it need an entry in the file: %s', async (providerId, issuer) => {
+    const detail = (await convertCorp({ providerId })).line('')?.detail;
+    if (issuer === undefined) expect(detail).not.toContain('linked to it');
+    else expect(detail).toContain(`the issuer \`${issuer}\``);
   });
 
   it.each(['saml', 'facebook', 'gitlab', 'oauth2'])('is unsupported: %s', async (providerId) => {
