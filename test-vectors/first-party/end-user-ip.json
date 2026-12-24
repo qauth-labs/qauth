@@ -1,0 +1,310 @@
+{
+  "schema": "qauth-vectors/1-rc.0",
+  "id": "first-party/end-user-ip",
+  "description": "The end user's address a first-party backend puts in the qauth_end_user_ip claim of its client assertion (ADR-017 Decision 7), derived from what the backend saw itself. input.peer_address is the address of the TCP peer of the app's request, or null when the platform gave none; input.forwarded_for is the request's X-Forwarded-For values in order, absent when it has none; input.trusted_proxies lists the addresses and CIDR ranges of the proxies the backend operates, absent for none. An address is an IPv4 address in dotted decimal without leading zeros, or an IPv6 address without a zone id, at most 45 characters; an IPv4-mapped IPv6 address is its IPv4 address, for a peer, an entry and a range alike. The rule: when the peer is not trusted, it is the user's address, and the header is not read. When it is, join the header's values with commas, split at commas, trim spaces, and walk the entries from the last to the first: the first entry that is not trusted is the user's address, and when every entry is trusted the first entry of the chain is. expected is {\"ip\": address}, with an IPv4 address in dotted decimal and an IPv6 address in the text form of RFC 5952. It is {\"error\": \"invalid_end_user\"} when the peer is null or no address, when the walk meets an entry that is no address, when a trusted peer sent no entry, and when input.trusted_proxies holds something that is neither an address nor a range, or a range of prefix length 0, which would trust everyone.",
+  "source": "ADR-017 Decision 7 and Decision 13; written by hand. The addresses are the documentation ranges of RFC 5737 and RFC 3849, and private ones for the proxies. The server refuses a private, loopback or link-local address outside development; that check is the server's, and no part of this rule.",
+  "cases": [
+    {
+      "id": "direct",
+      "input": {
+        "peer_address": "203.0.113.7"
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      }
+    },
+    {
+      "id": "direct-ignores-forwarded-for",
+      "input": {
+        "peer_address": "203.0.113.7",
+        "forwarded_for": ["198.51.100.1"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      },
+      "notes": "A header from a peer that is no proxy was written by the user."
+    },
+    {
+      "id": "no-proxies-ignores-forwarded-for",
+      "input": {
+        "peer_address": "203.0.113.7",
+        "forwarded_for": ["198.51.100.1"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      }
+    },
+    {
+      "id": "direct-ipv6",
+      "input": {
+        "peer_address": "2001:DB8:0:0:0:0:0:7"
+      },
+      "expected": {
+        "ip": "2001:db8::7"
+      }
+    },
+    {
+      "id": "ipv6-first-longest-zero-run",
+      "input": {
+        "peer_address": "2001:db8:0:0:1:0:0:1"
+      },
+      "expected": {
+        "ip": "2001:db8::1:0:0:1"
+      },
+      "notes": "RFC 5952 shortens the first of two equal runs."
+    },
+    {
+      "id": "ipv6-single-zero-group-stays",
+      "input": {
+        "peer_address": "2001:db8:0:1:1:1:1:1"
+      },
+      "expected": {
+        "ip": "2001:db8:0:1:1:1:1:1"
+      }
+    },
+    {
+      "id": "ipv4-mapped-peer",
+      "input": {
+        "peer_address": "::ffff:203.0.113.7"
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      }
+    },
+    {
+      "id": "ipv4-mapped-peer-in-hex",
+      "input": {
+        "peer_address": "::ffff:cb00:7107"
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      }
+    },
+    {
+      "id": "one-proxy",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "forwarded_for": ["203.0.113.7"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      }
+    },
+    {
+      "id": "one-proxy-ipv4-mapped-peer",
+      "input": {
+        "peer_address": "::ffff:10.0.0.2",
+        "forwarded_for": ["203.0.113.7"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      }
+    },
+    {
+      "id": "two-proxies",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "forwarded_for": ["203.0.113.7, 10.0.0.9"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      }
+    },
+    {
+      "id": "spoofed-entry-left-of-the-user",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "forwarded_for": ["198.51.100.1, 203.0.113.7"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      },
+      "notes": "The user sent the first entry; the proxy appended the second."
+    },
+    {
+      "id": "spoofed-trusted-entry",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "forwarded_for": ["10.0.0.8, 203.0.113.7"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      }
+    },
+    {
+      "id": "two-header-values",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "forwarded_for": ["198.51.100.1", "203.0.113.7, 10.0.0.9"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      },
+      "notes": "Two X-Forwarded-For headers are one list, in order."
+    },
+    {
+      "id": "exact-proxy-address",
+      "input": {
+        "peer_address": "192.0.2.10",
+        "forwarded_for": ["203.0.113.7"],
+        "trusted_proxies": ["192.0.2.10"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      }
+    },
+    {
+      "id": "ipv6-proxy-range",
+      "input": {
+        "peer_address": "fd00::2",
+        "forwarded_for": ["2001:db8:1::7"],
+        "trusted_proxies": ["fd00::/8"]
+      },
+      "expected": {
+        "ip": "2001:db8:1::7"
+      }
+    },
+    {
+      "id": "range-not-on-an-octet",
+      "input": {
+        "peer_address": "172.31.255.2",
+        "forwarded_for": ["203.0.113.7"],
+        "trusted_proxies": ["172.16.0.0/12"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      }
+    },
+    {
+      "id": "peer-just-outside-the-range",
+      "input": {
+        "peer_address": "172.32.0.2",
+        "forwarded_for": ["203.0.113.7"],
+        "trusted_proxies": ["172.16.0.0/12"]
+      },
+      "expected": {
+        "ip": "172.32.0.2"
+      }
+    },
+    {
+      "id": "every-entry-trusted",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "forwarded_for": ["10.1.1.1, 10.0.0.9"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "ip": "10.1.1.1"
+      }
+    },
+    {
+      "id": "unreadable-entry-left-of-the-user",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "forwarded_for": ["unknown, 203.0.113.7"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      },
+      "notes": "The walk ends before it reaches the entry."
+    },
+    {
+      "id": "no-peer",
+      "input": {
+        "peer_address": null
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      }
+    },
+    {
+      "id": "peer-with-a-port",
+      "input": {
+        "peer_address": "203.0.113.7:443"
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      }
+    },
+    {
+      "id": "peer-with-a-zone",
+      "input": {
+        "peer_address": "fe80::1%eth0"
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      }
+    },
+    {
+      "id": "peer-with-leading-zeros",
+      "input": {
+        "peer_address": "203.000.113.007"
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      }
+    },
+    {
+      "id": "trusted-peer-without-a-header",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      },
+      "notes": "The proxy hides the user: its own address is not the user’s."
+    },
+    {
+      "id": "unreadable-entry",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "forwarded_for": ["203.0.113.7, unknown"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      }
+    },
+    {
+      "id": "empty-entry",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "forwarded_for": ["203.0.113.7,"],
+        "trusted_proxies": ["10.0.0.0/8"]
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      }
+    },
+    {
+      "id": "trusts-everyone",
+      "input": {
+        "peer_address": "203.0.113.7",
+        "forwarded_for": ["198.51.100.1"],
+        "trusted_proxies": ["0.0.0.0/0"]
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      }
+    },
+    {
+      "id": "proxy-that-is-no-address",
+      "input": {
+        "peer_address": "203.0.113.7",
+        "trusted_proxies": ["proxy.example.com"]
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      }
+    }
+  ]
+}
