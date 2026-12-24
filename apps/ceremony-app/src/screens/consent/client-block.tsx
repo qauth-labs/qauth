@@ -133,6 +133,12 @@ function ClientIdentity({ client }: { readonly client: ClientDisplay }) {
             </>
           )}
         </p>
+        {/* Before the URL: its publisher chose its length, which must not push the notice away. */}
+        {verifiedDomain.sharedHosting ? (
+          <Alert variant="warning" role={NOTE} data-shared-hosting="">
+            <span>{t('ceremony.consent.shared-hosting')}</span>
+          </Alert>
+        ) : null}
         {client.kind === 'cimd' && client.clientIdUrl !== undefined ? (
           <Text size="sm" tone="muted" data-client-id-url="">
             {rich('ceremony.consent.verified.cimd-url', {
@@ -150,11 +156,6 @@ function ClientIdentity({ client }: { readonly client: ClientDisplay }) {
               : t('ceremony.consent.verified.admin')}
           </Text>
         )}
-        {verifiedDomain.sharedHosting ? (
-          <Alert variant="warning" role={NOTE} data-shared-hosting="">
-            <span>{t('ceremony.consent.shared-hosting')}</span>
-          </Alert>
-        ) : null}
       </>
     );
   }

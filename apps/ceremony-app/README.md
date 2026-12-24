@@ -350,7 +350,8 @@ Decision 6, ADR-020 §3):
 - **Who asks**: the client block's first text is the verified domain, in its ASCII (`xn--`) form,
   its registrable part highlighted only where the host ends in it at a label boundary, with a
   warning on a shared-hosting suffix, and, when the read carries it, a metadata-document client's
-  whole client id URL under it, as text and never as a link ([#917]); or a federation client's entity id; or "Unverified app".
+  whole client id URL under both, as text and never as a link ([#917]); or a federation client's
+  entity id; or "Unverified app".
   Then where the answer goes: the redirect host, "this device" with a warning for a loopback
   redirect, or a native app's scheme; nothing for the device grant ([#661]), which sends no code.
   The name the client declared comes only after that, marked as given by the app, and the

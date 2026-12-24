@@ -732,8 +732,8 @@ It must serve:
 - `/ui/interaction/{id}`: read the step with the id of the path, show it, and
   post the answer to the auth server. Show an error page for a step it does not
   know and for `410`, and ignore members it does not know. Name the client
-  by its `client` display data: the verified domain first, and a
-  `clientIdUrl`, when the step carries one, whole and as text under it;
+  by its `client` display data: the verified domain first, and on the consent
+  step a `clientIdUrl`, when the read carries one, whole and as text under it;
 - `/ui/admin-enrolment`, when admins enrol with the break-glass CLI: take the
   token from the URL's fragment and post it to
   [`POST /auth/admin-enrolment`](/integrate/api-reference/#post-authadmin-enrolment);
