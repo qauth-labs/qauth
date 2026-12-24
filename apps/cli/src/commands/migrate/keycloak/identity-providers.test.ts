@@ -320,10 +320,11 @@ describe('who signs in with a provider', () => {
   describe('depends on the flow of a first sign-in, which', () => {
     const FIRST = 'first broker login';
     /** Keycloak's own flow, whose step that makes an account is within another flow. */
-    const flows = (step: string, inner = 'REQUIRED') => ({
+    const flows = (step: string, inner = 'REQUIRED', builtIn = true) => ({
       authenticationFlows: [
         {
           alias: FIRST,
+          builtIn,
           authenticationExecutions: [
             { authenticator: 'idp-review-profile', requirement: 'REQUIRED' },
             { flowAlias: 'User creation or linking', requirement: inner },
@@ -331,6 +332,7 @@ describe('who signs in with a provider', () => {
         },
         {
           alias: 'User creation or linking',
+          builtIn,
           authenticationExecutions: [
             { authenticator: 'idp-create-user-if-unique', requirement: step },
             { flowAlias: 'Handle Existing Account', requirement: 'ALTERNATIVE' },
@@ -348,6 +350,12 @@ describe('who signs in with a provider', () => {
         'makes no account, by the flow around the step',
         {},
         flows('ALTERNATIVE', 'DISABLED'),
+        false,
+      ],
+      [
+        'has the name of the built-in one, and is not built in',
+        {},
+        flows('ALTERNATIVE', 'REQUIRED', false),
         false,
       ],
       ['is the realm’s, and of its own', {}, { firstBrokerLoginFlow: 'own' }, false],
