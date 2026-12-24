@@ -1,8 +1,8 @@
 /**
- * Guard for the pinned-reference rule (#796): every `uses:` in a workflow
- * names a major tag or a full commit SHA, never a branch or `latest`. The
- * rule is driven on strings here; the `actionlint` CI job runs it on the
- * committed workflows through `check.mjs`.
+ * Guard for the pinned-reference rule (#796, #1553): every `uses:` in a
+ * workflow names an exact release or a full commit SHA, never a major tag, a
+ * branch or `latest`. The rule is driven on strings here; the `actionlint` CI
+ * job runs it on the committed workflows through `check.mjs`.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -13,11 +13,14 @@ const DIGEST = `sha256:${'0123456789abcdef'.repeat(4)}`;
 
 describe('referenceProblem', () => {
   it.each([
-    ['a major tag', 'actions/checkout@v7'],
-    ['major tag zero', 'some-org/some-action@v0'],
-    ['a major tag of an action in a subdirectory', 'actions/cache/restore@v6'],
+    ['an exact release', 'actions/checkout@v7.0.1'],
+    ['a release of major zero', 'some-org/some-action@v0.24.3'],
+    ['a release of an action in a subdirectory', 'actions/cache/restore@v6.1.0'],
+    ['a release whose tag has a path', 'some-org/some-tool@verify/v0.5.1'],
     ['a full commit SHA', `actions/checkout@${SHA}`],
     ['a local action', './tools/local-action'],
+    ['an action of this repository', '$/tools/local-action'],
+    ['a workflow of this repository', '$/.github/workflows/shared.yml'],
     ['an image at a version tag', 'docker://rhysd/actionlint:1.7.7'],
     ['an image at a v-prefixed version tag', 'docker://koalaman/shellcheck:v0.10.0'],
     ['an image from a registry with a port', 'docker://registry.example:5000/team/tool:2.1'],
@@ -27,15 +30,17 @@ describe('referenceProblem', () => {
   });
 
   it.each([
-    ['a branch', 'actions/checkout@main', /"main", which is neither a major tag nor/],
+    ['a branch', 'actions/checkout@main', /"main", which is neither an exact release nor/],
     ['a branch with a slash', 'some-org/some-action@release/v1', /"release\/v1"/],
     ['latest', 'some-org/some-action@latest', /names "latest"/],
     ['no ref', 'actions/checkout', /names no ref/],
     ['an empty ref', 'actions/checkout@', /names no ref/],
-    ['a patch tag', 'actions/checkout@v7.0.1', /version tag v7\.0\.1; pin its major tag \(@v7\)/],
-    ['a minor tag', 'actions/checkout@v7.1', /version tag v7\.1; pin its major tag \(@v7\)/],
+    ['a major tag', 'actions/checkout@v7', /names v7, which moves with every release under it/],
+    ['a minor tag', 'actions/checkout@v7.1', /names v7\.1, which moves with every release/],
+    ['text after a release', 'actions/checkout@v7.0.1-beta', /"v7\.0\.1-beta", which is neither/],
     ['an abbreviated SHA', 'actions/checkout@3d3c42e', /full 40-character lower-case SHA/],
     ['an upper-case SHA', `actions/checkout@${SHA.toUpperCase()}`, /full 40-character/],
+    ['a repository whose owner starts with a dollar sign', '$owner/action', /names no ref/],
     ['an image with no tag', 'docker://rhysd/actionlint', /no image tag/],
     ['an image at latest', 'docker://rhysd/actionlint:latest', /image tag "latest"/],
     ['an image at a named tag', 'docker://node:lts-alpine', /image tag "lts-alpine"/],
@@ -54,16 +59,16 @@ describe('workflowReferences', () => {
       '    steps:',
       `      - uses: actions/checkout@${SHA} # v7.0.1`,
       '      - name: Set up Node',
-      "        uses: 'actions/setup-node@v7'",
-      '      - uses: "pnpm/action-setup@v6"   # pinned',
+      "        uses: 'actions/setup-node@v7.2.0'",
+      '      - uses: "pnpm/action-setup@v6.1.1"   # pinned',
       '  shared:',
       '    uses: ./workflows/shared.yml',
     ].join('\n');
 
     expect(workflowReferences(text)).toEqual([
       { line: 4, uses: `actions/checkout@${SHA}`, problem: null },
-      { line: 6, uses: 'actions/setup-node@v7', problem: null },
-      { line: 7, uses: 'pnpm/action-setup@v6', problem: null },
+      { line: 6, uses: 'actions/setup-node@v7.2.0', problem: null },
+      { line: 7, uses: 'pnpm/action-setup@v6.1.1', problem: null },
       { line: 9, uses: './workflows/shared.yml', problem: null },
     ]);
   });
@@ -71,16 +76,16 @@ describe('workflowReferences', () => {
   it('refuses a reference at a branch, on its own line', () => {
     const text = [
       'steps:',
-      '  - uses: actions/checkout@v7',
+      '  - uses: actions/checkout@v7.0.1',
       '  - uses: some-org/some-action@main',
     ].join('\n');
 
     expect(workflowReferences(text)).toEqual([
-      { line: 2, uses: 'actions/checkout@v7', problem: null },
+      { line: 2, uses: 'actions/checkout@v7.0.1', problem: null },
       {
         line: 3,
         uses: 'some-org/some-action@main',
-        problem: expect.stringMatching(/neither a major tag nor a full commit SHA/),
+        problem: expect.stringMatching(/neither an exact release nor a full commit SHA/),
       },
     ]);
   });
@@ -106,8 +111,8 @@ describe('workflowReferences', () => {
   it.each([
     ['a value on the next line', '  - uses:'],
     ['a comment and no value', '  - uses: # later'],
-    ['an unclosed quote', "  - uses: 'actions/checkout@v7"],
-    ['text after a quoted value', "  - uses: 'actions/checkout@v7' extra"],
+    ['an unclosed quote', "  - uses: 'actions/checkout@v7.0.1"],
+    ['text after a quoted value', "  - uses: 'actions/checkout@v7.0.1' extra"],
     ['a flow mapping', '  - { uses: actions/checkout@main }'],
     ['a quoted key', '  - "uses": actions/checkout@main'],
     ['a single-quoted key', "    'uses': actions/checkout@main"],

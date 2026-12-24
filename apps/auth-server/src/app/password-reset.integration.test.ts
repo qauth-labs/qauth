@@ -26,6 +26,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { REDIS_KEYS } from './constants';
@@ -173,6 +174,7 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     }
     const app = booted.app;
     await resetE2eState(app);
+    await withoutProfileFields(app);
     mails.clear();
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');

@@ -81,14 +81,14 @@ See `.env.example` at the repo root for sample values.
 
 All server-only code lives under `src/server/`:
 
-- `config.ts` — `AUTH_SERVER_URL` validation (throws at startup if it is missing)
+- `config.ts` — reads `AUTH_SERVER_URL` (a missing one stops the server at startup)
 - `settings.ts` — the sign-in settings and the client key file
 - `portal-auth.ts` — sign-in, callback, sign-out and the server-side session (`@qauth-labs/node`)
 - `startup-check.ts` — the system client's row check before the server listens
 - `sign-in-routes.ts` — answers `/auth/login`, `/auth/callback` and `/auth/logout` (`src/routes/auth/`), and `/register`
 - `sign-in-limit.ts`, `ip-address.ts` — the per-address limit on starting a sign-in
 - `trust-proxy.ts` — parses `PORTAL_TRUST_PROXY` for the srvx server in `src/node-entry.ts` (an invalid value stops it at startup)
-- `auth-server-client.ts` — typed `fetch` wrappers for each auth-server endpoint, always returning `Result<T>` (never throws)
+- `auth-server-client.ts` — `AuthServerClient`, given the configuration: typed `fetch` wrappers for each auth-server endpoint, always returning `Result<T>` (never throws)
 - `actions/` — TanStack Start server functions (`createServerFn`) consumed by route files
 
 ## Running tests

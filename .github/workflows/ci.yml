@@ -6,9 +6,9 @@ on:
       - main
   pull_request:
 
-permissions:
-  actions: read
-  contents: read
+# Each job names the permissions it needs and gets no others. Its time limit
+# ends a job that hangs; a slow run stays well inside it.
+permissions: {}
 
 # A newer push to the same pull request or branch cancels the run it
 # supersedes. Merging a stack pushes main once per pull request, and each push
@@ -33,11 +33,11 @@ jobs:
   # `coverage` job's single repo-wide run is every one of those tests under the
   # same settings. A `test` leg ran each of them a second time.
   #
-  # The lint leg runs two targets: `lint` (Oxlint, .oxlintrc.json) and
-  # `dependency-checks`, the one rule still on ESLint (@nx/dependency-checks on
-  # package.json files, eslint.config.mjs), which Oxlint cannot run because it
-  # does not lint JSON. Together they are what `lint` checked under ESLint,
-  # less formatting, which the `format` job checks.
+  # The lint leg runs `lint` (Oxlint, .oxlintrc.json), then checks that every
+  # package.json declares what its project's shipped source imports
+  # (scripts/dependency-checks), which Oxlint cannot do because it does not lint
+  # JSON. That check is not affected-scoped: it reads the whole project graph
+  # and takes seconds. The `format` job checks formatting.
   #
   # Remote cache (#960): a self-hosted server speaking Nx's HTTP cache spec
   # (`NX_REMOTE_CACHE_URL`, a repository variable). A push to main reads and
@@ -54,7 +54,11 @@ jobs:
   # (.github/actions/nx-remote-cache) that turns every such failure into a miss
   # or a refused write: losing the server makes CI slower, never red.
   affected:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'protected' || '' }}
     strategy:
       fail-fast: false
@@ -67,25 +71,26 @@ jobs:
       # dates, computed even with `lastUpdated` off), and in a treeless clone
       # git fetches each commit's tree from the remote one at a time. That was
       # about 850 fetches and 9 minutes of a 9.5-minute docs-site build.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: ${{ matrix.target == 'build' && 'blob:none' || 'tree:0' }}
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
       # Cache node_modules
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      - uses: nrwl/nx-set-shas@v5
+      - uses: nrwl/nx-set-shas@v5.1.0
 
       # The docs site's own Astro caches: the content layer's data store and
       # processed assets (cacheDir, node_modules/.astro) and the generated
@@ -99,7 +104,7 @@ jobs:
       - name: Restore the docs site's Astro cache
         id: astro-cache
         if: matrix.target != 'lint'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: |
             apps/docs-site/node_modules/.astro
@@ -109,24 +114,29 @@ jobs:
             docs-astro-${{ matrix.target }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Remote cache
-        uses: ./.github/actions/nx-remote-cache
+        uses: $/.github/actions/nx-remote-cache
         with:
           url: ${{ vars.NX_REMOTE_CACHE_URL }}
           token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.NX_REMOTE_CACHE_WRITE_TOKEN || secrets.NX_REMOTE_CACHE_READ_TOKEN }}
 
-      # The targets reach the script through the environment, not by
-      # interpolation into it. Nx takes a comma-separated list.
+      # The target reaches the script through the environment, not by
+      # interpolation into it.
       # `--output-style=static` prints every task's output, not only a failed
       # one's, so a slow task shows where its time went.
-      - run: pnpm exec nx affected -t "$TARGETS" --output-style=static
+      - run: pnpm exec nx affected -t "$TARGET" --output-style=static
         env:
-          TARGETS: ${{ matrix.target == 'lint' && 'lint,dependency-checks' || matrix.target }}
+          TARGET: ${{ matrix.target }}
+
+      # `!cancelled()` so one run reports both a lint error and this.
+      - name: Every import of shipped source is a declared dependency
+        if: matrix.target == 'lint' && !cancelled()
+        run: pnpm run dependency-checks
 
       # Only when the docs site ran in this leg: an unaffected docs site
       # leaves no cache to save.
       - name: Save the docs site's Astro cache
         if: matrix.target != 'lint' && steps.astro-cache.outputs.cache-hit != 'true' && hashFiles('apps/docs-site/node_modules/.astro/**') != ''
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: |
             apps/docs-site/node_modules/.astro
@@ -137,7 +147,7 @@ jobs:
       # what the cache saves.
       - name: Remote cache summary
         if: always()
-        uses: ./.github/actions/nx-remote-cache
+        uses: $/.github/actions/nx-remote-cache
         with:
           summary: 'true'
 
@@ -148,19 +158,23 @@ jobs:
   # affected-scoped: checking every file takes about two seconds, and docs/,
   # CHANGELOG.md and the ADRs belong to no project.
   format:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -172,27 +186,37 @@ jobs:
   # Workflow lint (#796): actionlint over every workflow file, with the
   # shellcheck its image bundles reading each `run:` script, so a broken
   # expression, a step or job output that does not exist, or a shell mistake
-  # fails here and not on the first run that reaches it. Then the rule
-  # actionlint does not have: every `uses:` names a major tag or a full commit
-  # SHA, never a branch or `latest` (scripts/action-refs). Not affected-scoped:
-  # Nx sees no workflow file, and both checks take seconds.
+  # fails here and not on the first run that reaches it. zizmor (#1553) reads
+  # the same files, and the actions in .github/actions, for security problems:
+  # an action the lockfile does not pin, a token left in the checkout, a value
+  # expanded into a script, a release that reads a shared cache. Then the
+  # lockfile, .github/workflows/actions.lock, which holds the commit of every
+  # action a workflow uses, of the ones those use too: the runner runs that
+  # commit, wherever the tag points by then. `gh actions-lock` writes it.
+  # Last, the rule that every `uses:` can be read and names an exact release or
+  # a full commit SHA, never a branch or `latest` (scripts/action-refs). Not
+  # affected-scoped: Nx sees no workflow file, and the checks take seconds.
   #
-  # The image is pinned by digest (its version in the comment), not by tag: a
-  # tag can be pushed again, and the runner hands the container the cache
+  # The images are pinned by digest (their version in the comment), not by tag:
+  # a tag can be pushed again, and the runner hands the container the cache
   # token, so a replaced image could write cache entries on main. A newer
-  # actionlint can report findings this one does not, so moving it is a change
-  # of its own. The checkout keeps no credentials: the container sees the
-  # whole workspace.
+  # actionlint or zizmor can report findings this one does not, so moving one
+  # is a change of its own. The checkout keeps no credentials: the containers
+  # see the whole workspace.
   actionlint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      # Two commits: the merge commit and its first parent, the base branch.
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          fetch-depth: 2
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
 
@@ -202,9 +226,45 @@ jobs:
         with:
           args: -color
 
+      # A git error counts as a change, so it never skips an audit.
+      - name: Does the change touch .github
+        id: change
+        if: always()
+        run: |
+          offline=false
+          if git diff --quiet HEAD^1 HEAD -- .github; then offline=true; fi
+          echo "offline=$offline" >> "$GITHUB_OUTPUT"
+
+      # Anything zizmor reports fails the job, a low severity too. What is no
+      # problem here is ignored on its line, or in .github/zizmor.yml, with the
+      # reason. Some audits ask GitHub, such as whether an advisory names an
+      # action. They run when the change touches .github. The daily run of
+      # dependency-audit.yml has them all, so a new advisory fails no pull
+      # request that has nothing to do with it.
+      - name: zizmor
+        if: always()
+        uses: docker://ghcr.io/zizmorcore/zizmor@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 # 1.33.1
+        with:
+          args: --strict-collection --no-progress --color=always .github
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIZMOR_OFFLINE: ${{ steps.change.outputs.offline }}
+
+      # Every action a workflow uses is in the lockfile, under the release the
+      # workflow names. When the change touches .github, GitHub is asked too:
+      # each locked commit must be the one its tag points at, in the action's
+      # own repository. Otherwise a tag moved by its publisher waits for the
+      # daily run, like an advisory. The release of the action is the release
+      # of the tool it runs.
+      - name: The lockfile pins every action
+        if: always()
+        uses: github/gh-actions-lock@verify/v0.5.1
+        with:
+          args: ${{ steps.change.outputs.offline == 'true' && '--verify-local' || '--verify' }}
+
       # No install: the check uses Node's standard library only. `always()`
-      # so one run reports both checks.
-      - name: Every uses names a major tag or a commit SHA
+      # so one run reports every check.
+      - name: Every uses names an exact release or a commit SHA
         if: always()
         run: node scripts/action-refs/check.mjs .github/workflows
 
@@ -215,14 +275,34 @@ jobs:
         if: always()
         run: node scripts/release-images/check.mjs .github/workflows/release-images.yml apps/docs-site/src/content/docs/operate/images.md
 
-  # Dependency audit (#795): `pnpm audit --audit-level high` fails on a high or
-  # critical advisory against the lockfile, and every advisory goes to the job
-  # summary. The job lives in dependency-audit.yml, which also runs it daily
-  # against main, so this call and the scheduled run are the same steps. Not
-  # affected-scoped: an advisory can be published against a lockfile no pull
-  # request changed, and the audit takes seconds.
-  audit:
-    uses: ./.github/workflows/dependency-audit.yml
+  # Secret scan (#1544): gitleaks over every commit a pull request adds,
+  # because the commit hook (lefthook.yml) scans only where it and gitleaks are
+  # installed. scripts/secret-scan.sh says what it reads and why. Pull requests
+  # only: main takes its commits through them.
+  #
+  # The checkout is the pull request's merge commit, the default on this event,
+  # with the full history and its file contents: the scan reads the diff of
+  # each commit. It keeps no credentials: the container sees the whole
+  # workspace.
+  gitleaks:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Run first: a gitleaks that no longer finds a key makes the real scan
+      # meaningless.
+      - name: A pull request with a test key is found
+        run: bash scripts/secret-scan.sh --self-test
+
+      - name: Scan the pull request's commits
+        run: bash scripts/secret-scan.sh
 
   # Secret scan (#1544): gitleaks over every commit a pull request adds,
   # because the commit hook (lefthook.yml) scans only where it and gitleaks are
@@ -270,29 +350,33 @@ jobs:
   # sets the time. Each job runs one project, so its checks have the
   # runner's four cores for their four browsers.
   ui-checks-plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       projects: ${{ steps.list.outputs.projects }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      - uses: nrwl/nx-set-shas@v5
+      - uses: nrwl/nx-set-shas@v5.1.0
 
       # A JSON array of project names, `[]` when no UI project is affected.
       # Nx reads the base and head nx-set-shas exported. stdout only: pnpm's
@@ -315,14 +399,17 @@ jobs:
   # `ui-checks-<project>`. `fail-fast: false`, so a red project does not
   # cancel the others and one run reports every failure.
   #
-  # The longest project, admin-console, takes about 14 minutes; the job gets
-  # 25, so a project that only grew a little is not cut off before it ends.
+  # The longest project, admin-console, takes 17 to 22 minutes; the job gets
+  # 45, so neither a project that grew nor the second run after a failure,
+  # which writes the baselines, is cut off before it ends.
   ui-checks-project:
     name: ui-checks (${{ matrix.project }})
     needs: ui-checks-plan
     if: needs.ui-checks-plan.outputs.projects != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       # Chromium's shared memory; Docker's default 64 MB crashes tabs.
@@ -334,7 +421,7 @@ jobs:
     env:
       PROJECT: ${{ matrix.project }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
           fetch-depth: 0
@@ -346,13 +433,13 @@ jobs:
       # git refuses such a repository unless it is marked safe.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -367,7 +454,7 @@ jobs:
 
       - name: Upload the report and the screenshot diffs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ui-checks-${{ matrix.project }}
           path: dist/ui-checks/
@@ -392,7 +479,7 @@ jobs:
 
       - name: Upload this container's baselines
         if: failure() && steps.rewrite.outputs.changed == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ui-checks-snapshots-${{ matrix.project }}
           path: apps/ui-checks/snapshots/
@@ -408,7 +495,9 @@ jobs:
   ui-checks:
     needs: [ui-checks-plan, ui-checks-project]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
     steps:
       - name: Every affected project's checks passed
         if: ${{ always() }}
@@ -420,10 +509,11 @@ jobs:
           PROJECTS: ${{ needs.ui-checks-project.result }}
           AFFECTED: ${{ needs.ui-checks-plan.outputs.projects }}
 
-  # Unit tests and the coverage gate: a single repo-wide vitest run runs every
-  # unit test (each project's `test` target runs a subset of the same files
-  # under the same settings, so CI has no `test` leg) and enforces the global
-  # thresholds in vitest.config.mts, failing CI on a regression. The threshold
+  # Unit tests and the coverage gate: a single repo-wide vitest run
+  # (vitest.unit.config.mts) runs every unit test, the UI projects' browser
+  # tests included (each project's `test` target runs a subset of the same
+  # files under the same settings, so CI has no `test` leg), and enforces the
+  # global thresholds in vitest.config.mts, failing CI on a regression. The threshold
   # is evaluated once across the whole fast unit suite. The Docker-backed
   # integration suite (#167,
   # `*.integration.test.ts`) is excluded here, so no Postgres/Redis is
@@ -439,19 +529,23 @@ jobs:
   # git history (none of it is affected-scoped), so it needs neither a build
   # first nor nx-set-shas' full clone.
   coverage:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -475,17 +569,24 @@ jobs:
           sudo apt-get install --yes --no-install-recommends softhsm2
           pnpm exec nx run keys-pkcs11:binding
 
+      # The browser tests (#1556, `*.browser.test.*`) run in the headless
+      # Chromium of the pinned Playwright (`playwright` in the catalog), the
+      # build that version downloads. They compare no pixels, so they need
+      # neither the fonts nor the image of the `ui-checks` job.
+      - name: Install Chromium for the browser tests
+        run: pnpm exec playwright install --with-deps chromium-headless-shell
+
       # `--reporter=default --reporter=json` keeps the human output AND emits the
       # machine report the conformance matrix joins against, so the suite is not
       # run twice (#400).
-      - run: pnpm exec vitest run --coverage --reporter=default --reporter=json --outputFile.json=dist/vitest-report.json
+      - run: pnpm exec vitest run --config vitest.unit.config.mts --coverage --reporter=default --reporter=json --outputFile.json=dist/vitest-report.json
 
       # Handed to the `conformance-matrix` job, which joins it with the wire
       # suite's report (#450). Deliberately NOT `if: always()`: when the suite
       # fails the report is partial, and a matrix on top of a real test failure
       # helps nobody. With no artifact the matrix job does not run at all.
       - name: Upload unit-suite report
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: vitest-report
           path: dist/vitest-report.json
@@ -532,30 +633,35 @@ jobs:
   # does not cancel the others and one run reports every failing file.
   integration-shard:
     name: integration (shard ${{ matrix.shard }}/${{ strategy.job-total }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      - uses: nrwl/nx-set-shas@v5
+      - uses: nrwl/nx-set-shas@v5.1.0
 
       # Affected-scoped, by task like the `affected` job: `nx affected` runs
       # each `test-integration` task whose inputs a change reaches (#1044,
@@ -586,7 +692,9 @@ jobs:
   integration:
     needs: integration-shard
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
     steps:
       - name: Every shard passed
         run: test "$SHARDS" = success
@@ -607,21 +715,24 @@ jobs:
   # affected-scoped, like docker-smoke: the generator boots the whole app, so
   # almost any change can move a surface. The timeout is the issue's budget.
   stable-surface:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -646,9 +757,10 @@ jobs:
   # invisible to CI. #370 was exactly that: `@qauth-labs/core-crypto` sat in
   # devDependencies while production source imported it. `nx build`, `nx test`
   # and `nx lint` all passed, because the dev workspace root hoists every
-  # package. The image is assembled with `pnpm deploy --prod`, which strips
-  # devDependencies, and runs the TypeScript sources under tsx — so the import
-  # had nothing to resolve to and the container crash-looped on boot.
+  # package. The image held only production dependencies, so the import had
+  # nothing to resolve to and the container crash-looped on boot. It now holds
+  # a bundle (#1549), whose files the build copies one by one, so what is left
+  # out fails the same way: in the container alone.
   #
   # This job builds the real image the same way docker-compose.yml does (repo
   # root as context, apps/auth-server/Dockerfile) and requires it to actually
@@ -661,17 +773,22 @@ jobs:
   # writes the default realm (#484). The job runs the migration runner first,
   # as docker-compose.yml does, so it also checks that image.
   docker-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     env:
       IMAGE: qauth/auth-server:smoke
       MIGRATION_IMAGE: qauth/migration-runner:smoke
       CONTAINER: qauth-auth-server-smoke
     services:
-      # Mirrors docker-compose.yml. GitHub publishes service ports on the
+      # Mirrors docker-compose.yml, but Dependabot does not read a workflow's
+      # service images: their digests, here and below, are moved by hand
+      # (.github/dependabot.yml). GitHub publishes service ports on the
       # runner's network namespace, which is why the container below joins it
       # with `--network host` and talks to both over localhost.
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_DB: qauth
           POSTGRES_USER: qauth
@@ -684,7 +801,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports:
           - 6379:6379
         options: >-
@@ -693,9 +810,10 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
       # Same context and Dockerfiles as the `auth-server` and
       # `migration-runner` services in docker-compose.yml. BuildKit is required
@@ -804,10 +922,10 @@ jobs:
           set -uo pipefail
           output="$(docker exec -e PORT=3001 "$CONTAINER" /bin/sh -c '
             set -e
-            binding="$(find /app/node_modules -path "*/@qauth-labs/crypto-native/qauth-crypto-native.*.node" | head -n 1)"
+            binding="$(find /app -maxdepth 1 -name "qauth-crypto-native.*.node" | head -n 1)"
             test -n "$binding"
             printf "\000" >> "$binding"
-            exec timeout 90 tsx src/main.ts
+            exec timeout 90 node main.js
           ' 2>&1)" && status=0 || status=$?
           if [ "$status" -eq 0 ]; then
             echo "::error::the server started on a binding whose checksum does not match"
@@ -850,7 +968,10 @@ jobs:
   # assembled from the lockfile and every workspace package, so almost any
   # change can break it.
   wire-suite:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
     env:
       SERVER_IMAGE: qauth/auth-server:wire
       MIGRATION_IMAGE: qauth/migration-runner:wire
@@ -863,7 +984,7 @@ jobs:
       # docker-smoke's services, plus Mailpit; the containers below join the
       # runner's network with `--network host` and reach each over localhost.
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_DB: qauth
           POSTGRES_USER: qauth
@@ -876,7 +997,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports:
           - 6379:6379
         options: >-
@@ -890,7 +1011,7 @@ jobs:
       # accounts (REQUIRE_VERIFIED_ACCOUNT, on by default), and that flow is
       # under test too. The same image as scripts/upgrade-test.
       mailpit:
-        image: axllent/mailpit:v1.27.11
+        image: axllent/mailpit:v1.27.11@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
         env:
           MP_SMTP_AUTH_ACCEPT_ANY: '1'
           MP_SMTP_AUTH_ALLOW_INSECURE: '1'
@@ -903,17 +1024,18 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -943,9 +1065,11 @@ jobs:
       # (the `db:seed-oauth-clients` target without Nx): the migration-runner
       # image holds only the runner (#474).
       - name: Seed the realm and the wire-suite clients
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
+          docker exec "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
             -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING"
           seed_output="$(pnpm --dir apps/auth-server exec tsx src/seed-oauth-clients.ts \
             --manifest="$PWD/apps/wire-suite/seed/clients.json")"
@@ -1046,7 +1170,7 @@ jobs:
       # `always()` so a red run still leaves its report behind.
       - name: Upload wire-suite report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: wire-report
           path: dist/wire-report.json
@@ -1069,30 +1193,34 @@ jobs:
   # report, so neither suite can drop out of the evidence silently. It does
   # not wait for the `affected` legs: neither report comes from them.
   conformance-matrix:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     needs: [coverage, wire-suite]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
 
       # No install: the joiner uses Node's standard library only.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: vitest-report
           path: dist
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: wire-report
           path: dist
@@ -1104,7 +1232,7 @@ jobs:
       # most useful precisely when it is red.
       - name: Upload conformance matrix
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: spec-conformance-matrix
           path: dist/conformance/
@@ -1123,14 +1251,18 @@ jobs:
   # two realms at once, by configuration alone. Not affected-scoped, for the
   # same reason as docker-smoke.
   portal-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
     env:
       IMAGE: qauth/developer-portal:smoke
       CONTAINER: qauth-developer-portal-smoke
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
       # Same context and Dockerfile as the `developer-portal` service in
       # docker-compose.yml.
@@ -1141,7 +1273,7 @@ jobs:
 
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
       - name: Check one image serves two realm hosts
@@ -1282,7 +1414,10 @@ jobs:
   # also serves two realms at once, by configuration alone. Not
   # affected-scoped, for the same reason as docker-smoke.
   ceremony-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
     env:
       IMAGE: qauth/ceremony-app:smoke
       CONTAINER: qauth-ceremony-app-smoke
@@ -1290,9 +1425,10 @@ jobs:
       NETWORK: qauth-ceremony-smoke
       INTERACTION_ID: aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
       # Same context and Dockerfile as the `ceremony-app` service in
       # docker-compose.yml.
@@ -1303,7 +1439,7 @@ jobs:
 
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
       - name: Check one image serves two realm hosts
@@ -1312,10 +1448,13 @@ jobs:
 
       # The stub Interaction API (apps/ceremony-app/checks/interaction-stub.mts)
       # holds the contract's example interaction; the app reads it over a
-      # network of their own.
+      # network of their own. It runs on the base the app image is built on:
+      # the one it runs on is distroless, whose entrypoint is node already.
       - name: Start the stub Interaction API and the ceremony app
         run: |
           set -euo pipefail
+          base="$(sed -n 's/^FROM \([^ ]*\) AS builder$/\1/p' apps/ceremony-app/Dockerfile)"
+          test -n "$base"
           docker network create "$NETWORK"
           docker run -d \
             --name "$STUB" \
@@ -1323,7 +1462,7 @@ jobs:
             -v "$GITHUB_WORKSPACE/apps/ceremony-app/checks:/checks:ro" \
             -e HOST=0.0.0.0 \
             -e PORT=4431 \
-            node:26-alpine node /checks/interaction-stub.mts
+            "$base" node /checks/interaction-stub.mts
           docker run -d \
             --name "$CONTAINER" \
             --network "$NETWORK" \
@@ -1496,22 +1635,25 @@ jobs:
   # fails with any one of five rules taken out. Not affected-scoped, like
   # ceremony-smoke: the image builds from most of the workspace.
   proxy-headers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
+    permissions:
+      contents: read
     env:
       QAUTH_CEREMONY_APP_IMAGE: qauth/ceremony-app:proxy-headers
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -1542,7 +1684,10 @@ jobs:
   # signs people in to two realms at once, by configuration alone. Not
   # affected-scoped, for the same reason as docker-smoke.
   console-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -1557,9 +1702,10 @@ jobs:
       IMAGE: qauth/${{ matrix.app }}:smoke
       CONTAINER: qauth-${{ matrix.app }}-smoke
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
       # Same context and Dockerfile as the console's service in
       # docker-compose.yml.
@@ -1570,7 +1716,7 @@ jobs:
 
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
       - name: Check one image serves two realm hosts
@@ -1792,3 +1938,115 @@ jobs:
       - name: Stop container
         if: always()
         run: docker rm -f "$CONTAINER" || true
+
+  # The other workflows of a pull request (#1543): release-npm and
+  # dependency-audit run on each one, and crypto-native, pqc-interop,
+  # upgrade-test, security-review-image and release-images on the ones their
+  # path filters match. This job passes when every one that ran on the head
+  # commit did, so the gate below covers them. `needs` does not reach another
+  # workflow, and a path-filtered one cannot be a required check of its own: a
+  # pull request its filter leaves out would wait for it forever.
+  # scripts/ci-gate holds the rules.
+  #
+  # It starts once two of CI's longest parts have passed. When one failed it is
+  # skipped, which the gate refuses: a run offers "Re-run failed jobs" only
+  # after its last job ended, so a red one must not wait for another workflow.
+  # `!cancelled()` rather than the default `success()`, which a skipped
+  # `ui-checks-project` would turn into a skip; and not `always()`, so a newer
+  # push ends the wait instead of queueing behind it. On a push to main there
+  # is nothing to hold back, and the job passes without waiting.
+  #
+  # Once a failed run of another workflow has passed on a second try, "Re-run
+  # failed jobs" on the CI run runs this job and the gate again.
+  other-workflows:
+    needs: [integration, ui-checks]
+    if: ${{ !cancelled() && needs.integration.result == 'success' && needs.ui-checks.result == 'success' }}
+    runs-on: ubuntu-26.04
+    # Above the hour the script waits.
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+
+      # No install: the script uses Node's standard library only.
+      - name: Every other workflow of the head commit passed
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-gate/other-workflows.mjs
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # The gate (#1543): the one check the ruleset of `main` requires, so a pull
+  # request merges only when this job passed. It needs every job above, and
+  # fails when one failed or was cancelled, or was skipped for a reason
+  # scripts/ci-gate/lib.mjs does not name (`MAY_SKIP`, `PULL_REQUEST_ONLY`).
+  #
+  # A new job goes into `needs`: the unit suite and the gate itself refuse a
+  # job that is missing there.
+  #
+  # A pull request into `main` reports the name the ruleset asks for. So does
+  # one in a native stack that ends at `main`: Actions gives its run the stack's
+  # base as `base_ref`, the run tests its merge with everything below it, and
+  # the ruleset asks each pull request of the stack for this check.
+  #
+  # One into another branch, outside a stack, reports another name. It ran the
+  # path-filtered workflows for its difference from that branch alone, and
+  # pointing it at `main` later starts no run: under the same name its green
+  # check would then count for `main`. It needs a new run, from a push or from
+  # closing and reopening it. So does one taken out of a stack and pointed at
+  # `main` by hand, but there the old check keeps the name: nothing asks for it.
+  #
+  # `always()`, on the job and on its step, for the reasons given at
+  # `ui-checks`: a job its condition skips reports success. Without the
+  # checkout the script is not there, and the step fails.
+  ci-ok:
+    name: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' && 'ci-ok (not into main)' || 'ci-ok' }}
+    needs:
+      - affected
+      - format
+      - actionlint
+      - gitleaks
+      - ui-checks-plan
+      - ui-checks-project
+      - ui-checks
+      - coverage
+      - integration-shard
+      - integration
+      - stable-surface
+      - docker-smoke
+      - wire-suite
+      - conformance-matrix
+      - portal-smoke
+      - ceremony-smoke
+      - proxy-headers
+      - console-smoke
+      - other-workflows
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+
+      - name: Every job passed
+        if: ${{ always() }}
+        run: node scripts/ci-gate/jobs.mjs .github/workflows/ci.yml
+        env:
+          NEEDS: ${{ toJSON(needs) }}

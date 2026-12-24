@@ -12,7 +12,7 @@
  * KEK opens a stored key, opens no listening port and makes no HTTP call of
  * its own.
  *
- * Run it with `tsx` directly, in an interactive shell, never as an Nx task:
+ * Run it directly, in an interactive shell, never as an Nx task:
  * Nx keeps every task's terminal output on disk, and `enrol-admin` prints a
  * live token, so it refuses to run under Nx.
  *
@@ -20,7 +20,7 @@
  * # From apps/auth-server in a checkout:
  * pnpm exec tsx src/break-glass.ts enrol-admin --realm operator --role security-admin
  * # In the auth-server image, from /app:
- * tsx src/break-glass.ts retire-key --realm <name> --kid <kid> --confirm
+ * node break-glass.js retire-key --realm <name> --kid <kid> --confirm
  * ```
  *
  * Every run that changes anything is recorded in the realm's admin audit log,

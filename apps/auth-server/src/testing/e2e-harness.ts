@@ -302,6 +302,30 @@ export async function resetE2eState(app: FastifyInstance): Promise<void> {
   app.realmHostCache.clear();
 }
 
+/**
+ * Give a realm a user profile schema with no field, by default the default
+ * realm. A new realm's schema asks a person for their display name (#1094),
+ * a page of its own once their account is made: a suite about another part of
+ * a sign-up starts without it, as a realm from before that default is.
+ * `display-name.integration.test.ts` is about the page and the default.
+ */
+export async function withoutProfileFields(
+  app: FastifyInstance,
+  realmName: string = E2E_REALM_NAME
+): Promise<void> {
+  const realm = await app.repositories.realms.findByName(realmName);
+  const current = realm === undefined ? undefined : await app.policyStore.get(realm.id);
+  if (realm === undefined || current === undefined) {
+    throw new Error(`withoutProfileFields: no realm ${realmName}`);
+  }
+  await app.policyStore.update(
+    realm.id,
+    { userProfile: { fields: [] } },
+    { expectedVersion: current.version }
+  );
+  app.realmHostCache.clear();
+}
+
 /** An Ed25519 key pair, PEM-encoded, for `JWT_PRIVATE_KEY` / `JWT_PUBLIC_KEY`. */
 export interface PemKeyPair {
   readonly privateKey: string;
@@ -1090,7 +1114,7 @@ export async function readInteractionStep(
 export async function answerInteractionStep(
   app: FastifyInstance,
   { jar, interactionId }: InteractionInBrowser,
-  answer: Readonly<Record<string, string | boolean>>,
+  answer: Readonly<Record<string, string | boolean | Readonly<Record<string, string>>>>,
   send: SendAsBrowser = browserOf(app)
 ): Promise<LightMyRequestResponse> {
   const { csrf } = await readInteractionStep(app, interactionId, send);

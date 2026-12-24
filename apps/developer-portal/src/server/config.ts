@@ -1,17 +1,32 @@
-const AUTH_SERVER_URL = process.env['AUTH_SERVER_URL'];
+/** What the portal's server functions need to know of the deployment. */
+export interface PortalConfig {
+  /** Base URL the portal's server reaches the auth-server on. */
+  readonly AUTH_SERVER_URL: string;
+}
 
-// This module is server-only (it reads process.env). The bundler can still
-// pull it into a client chunk via the server actions, where process.env is
-// empty — so only enforce the required vars on the server. Client code never
-// calls the auth server itself: it goes through the portal's server functions,
-// so no address is built into it (environment.test.ts). The portal's sign-in
-// settings are read by server/settings.ts.
-if (import.meta.env.SSR) {
+/** The configuration `variables` holds. Throws, naming the variable, when a required one is missing. */
+export function readPortalConfig(
+  variables: Readonly<Record<string, string | undefined>>
+): PortalConfig {
+  const AUTH_SERVER_URL = variables['AUTH_SERVER_URL'];
   if (!AUTH_SERVER_URL) {
     throw new Error('Missing required environment variable: AUTH_SERVER_URL');
   }
+  return { AUTH_SERVER_URL };
 }
 
-export const env = {
-  AUTH_SERVER_URL,
-} as const;
+let configured: PortalConfig | undefined;
+
+/**
+ * The deployment's configuration, read from the process environment on first
+ * use. The server reads it before it listens (`node-entry.ts`), so a missing
+ * variable stops it there. Importing this module reads nothing: the bundler can
+ * pull it into a client chunk through the server actions, where there is no
+ * environment, and a test passes the client a configuration of its own.
+ */
+export function portalConfig(): PortalConfig {
+  // Each variable by its name, as settings.ts does: the configuration registry's test
+  // (libs/server/config) finds what the portal reads by these.
+  configured ??= readPortalConfig({ AUTH_SERVER_URL: process.env['AUTH_SERVER_URL'] });
+  return configured;
+}

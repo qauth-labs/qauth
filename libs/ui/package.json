@@ -11,6 +11,7 @@
     "./sdk-snippets": "./src/sdk-snippets/index.ts",
     "./client-wizard": "./src/client-wizard/index.ts",
     "./client-access": "./src/client-access/index.ts",
+    "./testing": "./src/testing/navigation.ts",
     "./styles.css": "./src/styles/index.css",
     "./theme.css": "./src/styles/theme.css",
     "./tailwind-theme.css": "./src/styles/tailwind-theme.css",
@@ -36,16 +37,16 @@
     "tslib": "catalog:"
   },
   "devDependencies": {
+    "@babel/core": "catalog:",
+    "@rolldown/plugin-babel": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@terrazzo/parser": "catalog:",
-    "@testing-library/dom": "catalog:",
-    "@testing-library/react": "catalog:",
-    "@testing-library/user-event": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "jsdom": "catalog:",
-    "vite": "catalog:"
+    "babel-plugin-react-compiler": "catalog:",
+    "vite": "catalog:",
+    "vitest-browser-react": "catalog:"
   },
   "peerDependencies": {
     "react": "catalog:",

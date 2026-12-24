@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
-import react from '@vitejs/plugin-react';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig, type PluginOption } from 'vite';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -15,7 +16,11 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   root,
   cacheDir: path.join(root, '../../../node_modules/.vite/libs/ui/gallery'),
-  plugins: [...(tailwindcss() as PluginOption[]), react()],
+  plugins: [
+    ...(tailwindcss() as PluginOption[]),
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
+  ],
   server: {
     port: 4400,
   },

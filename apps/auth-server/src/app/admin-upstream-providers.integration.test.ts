@@ -38,6 +38,7 @@ import {
   pkcePair,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { formAnswerTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
@@ -238,6 +239,7 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       return;
     }
     await resetE2eState(booted.app);
+    await withoutProfileFields(booted.app);
     answers = [];
     // Imported once the boot reset the modules, as the engine is.
     const { createTestApprovalFactor } = await import('../testing/approval-factor');

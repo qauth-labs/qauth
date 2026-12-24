@@ -17,7 +17,7 @@ export const clientSessionUserSchema = z.object({
     .string()
     .nullable()
     .describe(
-      "The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope."
+      'The first and last name an admin or an import gave the user, never the display name the user gave themselves; `null` when the account has neither, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope.'
     ),
 });
 

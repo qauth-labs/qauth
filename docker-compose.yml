@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     container_name: qauth-postgres
     environment:
       POSTGRES_DB: qauth
@@ -26,7 +26,7 @@ services:
       - qauth-network
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     container_name: qauth-redis
     command: redis-server --appendonly yes
     volumes:
@@ -48,6 +48,11 @@ services:
     container_name: qauth-migration-runner
     environment:
       DATABASE_URL: postgresql://qauth:${DB_PASSWORD:-qauth_dev_password}@postgres:5432/qauth
+      # The migrations' own, longer time limits; unset, the runner's defaults
+      # apply.
+      DB_MIGRATION_STATEMENT_TIMEOUT:
+      DB_MIGRATION_LOCK_TIMEOUT:
+      DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT:
       # The system client (ADR-017 phase F0): with the developer portal's
       # callback set, the runner provisions it after the migrations as a
       # private_key_jwt client with the first-party profile web_redirect. Blank
@@ -96,6 +101,12 @@ services:
       DB_POOL_MIN: ${DB_POOL_MIN:-2}
       DB_POOL_IDLE_TIMEOUT: ${DB_POOL_IDLE_TIMEOUT:-30000}
       DB_POOL_CONNECTION_TIMEOUT: ${DB_POOL_CONNECTION_TIMEOUT:-2000}
+      # Time limits on a statement, a lock wait and an idle transaction, and
+      # the connections' name in Postgres; unset, the server's defaults apply.
+      DB_STATEMENT_TIMEOUT:
+      DB_LOCK_TIMEOUT:
+      DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT:
+      DB_APPLICATION_NAME:
 
       # Redis
       REDIS_URL: redis://redis:6379/0
@@ -673,7 +684,7 @@ services:
   # `proxy` service below, or your own proxy with the same rules, is the realm
   # origin; take this one's port away (`ports: !reset []` in an override file).
   realm-origin:
-    image: nginx:1.30-alpine
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: qauth-realm-origin
     volumes:
       - ./deploy/reference/proxy/nginx.conf:/etc/nginx/nginx.conf:ro
@@ -725,7 +736,7 @@ services:
   # Then check it from outside: node scripts/check-proxy.mjs https://<realm host>.
   proxy:
     profiles: ['proxy']
-    image: nginx:1.30-alpine
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: qauth-proxy
     volumes:
       - ./deploy/reference/proxy/nginx.conf:/etc/nginx/nginx.conf:ro

@@ -73,7 +73,7 @@ initial: browser
 states:
   browser:
     title: A browser at the developer portal
-    source: apps/developer-portal/src/node-entry.ts:112
+    source: apps/developer-portal/src/node-entry.ts:115
     on:
       OPEN_ROOT:
         target: checkingSession

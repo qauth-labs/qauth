@@ -47,7 +47,9 @@ export function Switch(props: SwitchProps) {
             className={cn(
               'rounded-control bg-muted-foreground size-3.5',
               'ease-standard transition-transform duration-(--duration-fast)',
-              'group-has-[:checked]/toggle:bg-primary-foreground group-has-[:checked]/toggle:translate-x-4'
+              'group-has-[:checked]/toggle:bg-primary-foreground group-has-[:checked]/toggle:translate-x-4',
+              // A translation is physical, and the thumb starts at the right in a right-to-left page.
+              'rtl:group-has-[:checked]/toggle:-translate-x-4'
             )}
           />
         </span>

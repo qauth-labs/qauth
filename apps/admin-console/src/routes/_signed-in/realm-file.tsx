@@ -52,7 +52,7 @@ function RealmFilePage() {
           <Heading level={2} id="realm-file-holds-heading">
             {t('admin.realm-file.holds.heading')}
           </Heading>
-          <ul className="text-body flex list-disc flex-col gap-1 pl-5">
+          <ul className="text-body flex list-disc flex-col gap-1 ps-5">
             <li>{t('admin.realm-file.holds.policies')}</li>
             <li>{t('admin.realm-file.holds.clients')}</li>
             <li>{t('admin.realm-file.holds.catalog')}</li>
@@ -63,7 +63,7 @@ function RealmFilePage() {
           <Heading level={2} id="realm-file-leaves-heading">
             {t('admin.realm-file.leaves.heading')}
           </Heading>
-          <ul className="text-body flex list-disc flex-col gap-1 pl-5">
+          <ul className="text-body flex list-disc flex-col gap-1 ps-5">
             <li>{t('admin.realm-file.leaves.secrets')}</li>
             <li>{t('admin.realm-file.leaves.hosts-keys')}</li>
             <li>{t('admin.realm-file.leaves.users')}</li>

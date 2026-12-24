@@ -278,6 +278,55 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
     expect(realms?.present).toBe(false);
   });
 
+  it('ends a migration that waits too long for a lock, and rolls the run back (#1548)', async (ctx) => {
+    const url = await freshDatabase(ctx);
+    const folder = qauthMigrationsFolderWithFirst(2);
+    folders.push(folder);
+    await applyQauthMigrations(url, folder);
+    const before = await appliedRows(url);
+    appendQauthMigration(folder, '9999_waits', 'ALTER TABLE "realms" ADD COLUMN "late" integer;');
+
+    const holder = new Client({ connectionString: url });
+    await holder.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query('LOCK TABLE realms IN ACCESS SHARE MODE');
+      const result = await runRunner(url, [`--migrations-folder=${folder}`], {
+        DB_MIGRATION_LOCK_TIMEOUT: '300',
+      });
+      expect(result.code).toBe(1);
+      expect(result.stderr).toBe(
+        'Migration 9999_waits failed: canceling statement due to lock timeout (55P03)\n' +
+          'The run rolled back: no migration of this run was applied.\n'
+      );
+    } finally {
+      await holder.end();
+    }
+    expect(await appliedRows(url)).toEqual(before);
+  });
+
+  it('waits for another runner past its own lock limit (#1548)', async (ctx) => {
+    const url = await freshDatabase(ctx);
+    const holder = new Client({ connectionString: url });
+    await holder.connect();
+    let runner: StartedRunner | undefined;
+    try {
+      await holder.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [MIGRATION_LOCK_NAME]);
+      const started = startRunner(url, [], { DB_MIGRATION_LOCK_TIMEOUT: '200' });
+      runner = started;
+      await until(
+        () => started.output().includes('holds the migration lock'),
+        'the runner to wait for the lock'
+      );
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    } finally {
+      await holder.end();
+    }
+    const result = await runner.done;
+    expect(result.stderr).toBe('');
+    expect(result.code).toBe(0);
+  });
+
   it('exits 0 on a database ahead of it, saying so', async (ctx) => {
     const url = await freshDatabase(ctx);
     const newer = qauthMigrationsFolderWithFirst(KNOWN);

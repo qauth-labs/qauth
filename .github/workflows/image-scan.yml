@@ -1,0 +1,156 @@
+# Known vulnerabilities in the published images (#1546).
+#
+# release-images.yml calls this with the digests it has just pushed, and sets
+# no tag until it passes. The weekly run scans the images of the latest release
+# again, so an advisory published after a release is seen without waiting for
+# the next one; GitHub tells the workflow's owner when a scheduled run fails.
+#
+# The scanner is ENOCSI. Its Container Analyzer lists the packages of an image,
+# sends the list encrypted, and waits for the verdict of the policy that the
+# project `qauth` has there: block on a critical finding that a newer version
+# fixes. The policy, the findings and the accepted ones are in ENOCSI, not in
+# this repository (RELEASING.md). Only `Pass` lets the job pass: it fails on
+# `Block`, and also with no verdict, as on a wrong token, an ENOCSI that does
+# not answer, or 15 minutes without a result.
+#
+# No pull request runs this unless it changes the scan itself, so a new
+# advisory fails no unrelated change. Such a run reads the images of the latest
+# release, writes the encrypted list to a file and sends nothing: it proves the
+# analyzer and the image list, with no token.
+#
+# The token is a secret of the `image-scan` environment, whose deployment
+# policy admits main and the release tags alone, so a pull request's job cannot
+# reach it even by naming the environment. The images are read with the run's
+# own token.
+name: image-scan
+
+on:
+  workflow_call:
+    inputs:
+      digests:
+        description: The images to scan, as JSON from image name to digest
+        required: true
+        type: string
+    secrets:
+      ENOCSI_CUSTOM_TOKEN:
+        description: The secret of the `image-scan` environment, passed by name
+        required: true
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/image-scan.yml'
+      - 'scripts/image-scan/**'
+      # What the scripts above import.
+      - 'scripts/release-images/lib.mjs'
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.images.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26
+      # The latest release has the images its own docs page lists: the page on
+      # main may already list one that the next release adds. Any event but the
+      # three below is a release's, so a release that hands on no digest fails
+      # here and does not scan the previous one in its place.
+      - id: images
+        name: The images to scan
+        env:
+          EVENT: ${{ github.event_name }}
+          DIGESTS: ${{ inputs.digests }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          page=apps/docs-site/src/content/docs/operate/images.md
+          case "$EVENT" in
+            schedule | workflow_dispatch | pull_request)
+              tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+              gh api "repos/$GITHUB_REPOSITORY/contents/$page?ref=$tag" \
+                -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/images.md"
+              images="$(node scripts/image-scan/plan.mjs "$RUNNER_TEMP/images.md" --version "${tag#v}")"
+              ;;
+            *)
+              images="$(node scripts/image-scan/plan.mjs "$page" --digests "$DIGESTS")"
+              ;;
+          esac
+          echo "$images"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+
+  scan:
+    name: scan (${{ matrix.image }})
+    needs: plan
+    runs-on: ubuntu-24.04
+    # Longer than the 15 minutes the analyzer waits for a verdict.
+    timeout-minutes: 25
+    environment: ${{ github.event_name != 'pull_request' && 'image-scan' || '' }}
+    # No checkout, so nothing of the repository runs beside the token.
+    permissions:
+      packages: read
+    # The analyzer asks for the verdict by the image's name alone, so of two
+    # scans of one image at once, one could read the other's.
+    concurrency:
+      group: image-scan-${{ matrix.image }}-${{ github.event_name == 'pull_request' && github.run_id || 'verdict' }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.images) }}
+    steps:
+      # The packages may still be private: a new one is until a maintainer
+      # changes it (RELEASING.md).
+      - uses: docker/login-action@v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The analyzer asks a registry without this login, but looks in the
+      # Docker daemon first, by the same reference.
+      - name: Pull the image
+        env:
+          REF: ${{ matrix.ref }}
+        run: docker pull --quiet "$REF"
+      # The checksum is the one of the release's own checksums.txt; both move
+      # together.
+      - name: The ENOCSI Container Analyzer
+        env:
+          VERSION: v1.8
+          SHA256: 60a1c66b0d4d198f8f04e2291877a753a4c33bb8778116d0aed93617cb43d34b
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o container-analyzer \
+            "https://github.com/enocsi/cli/releases/download/$VERSION/container-analyzer-linux-amd64"
+          echo "$SHA256  container-analyzer" | sha256sum -c -
+          chmod +x container-analyzer
+      - name: Read the image, and send nothing
+        if: github.event_name == 'pull_request'
+        env:
+          REF: ${{ matrix.ref }}
+          ENOCSI_ENVIRONMENT: Production
+        run: ./container-analyzer -i "$REF" --output scan.data
+      - name: ENOCSI passes the image
+        if: github.event_name != 'pull_request'
+        env:
+          REF: ${{ matrix.ref }}
+          ENOCSI_API_URL: https://api.enocsi.com
+          ENOCSI_PROJECT_NAME: qauth
+          ENOCSI_REPOSITORY_NAME: ${{ matrix.image }}
+          ENOCSI_ENVIRONMENT: Production
+          ENOCSI_CUSTOM_TOKEN: ${{ secrets.ENOCSI_CUSTOM_TOKEN }}
+        run: |
+          if ! ./container-analyzer -i "$REF"; then
+            echo "::error::No Pass from ENOCSI for $ENOCSI_REPOSITORY_NAME. The log above says whether it blocked the image or gave no verdict; RELEASING.md says what to do."
+            exit 1
+          fi

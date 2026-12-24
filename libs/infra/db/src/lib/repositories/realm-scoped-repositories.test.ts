@@ -690,8 +690,11 @@ describe('realm-scoped repository methods (#489)', () => {
 
     // An INSERT carries the realm in its row (`upsertGrant` inserts when it
     // finds no active consent); every statement that reads, updates or
-    // deletes by id must filter on it.
-    const reads = queries.filter((query) => !/^insert /i.test(query.text));
+    // deletes by id must filter on it. A bulk statement's transaction and its
+    // raised time limits (#1548) touch no row.
+    const reads = queries.filter(
+      (query) => !/^(insert |begin$|commit$|select set_config\(name, )/i.test(query.text)
+    );
     expect(reads.length).toBeGreaterThan(0);
     for (const query of reads) {
       // `"realm_id" = $n`, with the realm as the n-th parameter: a table

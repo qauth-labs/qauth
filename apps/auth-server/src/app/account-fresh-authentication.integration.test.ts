@@ -13,6 +13,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 
 /**
@@ -95,6 +96,7 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
       return;
     }
     await resetE2eState(booted.app);
+    await withoutProfileFields(booted.app);
     const realm = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     realmId = realm.id;

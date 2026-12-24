@@ -54,6 +54,35 @@ A test (`src/entries.test.ts`) follows the static entry's imports and fails if i
 `react-aria-components` or any other component library. The translation entry,
 `@qauth-labs/ui/i18n`, imports none either, so the ceremony app uses it too.
 
+### React Compiler
+
+[React Compiler](https://react.dev/learn/react-compiler) memoizes components and hooks at build
+time. It is on where React runs in the browser: the admin console, the account console, the
+developer portal and this library's gallery. Each app compiles `libs/ui` with its own code, so the
+library ships no compiled output. Only the client build is compiled, since the server renders a
+page once and never again.
+
+| Project                                     | Compiler | Why                                                                                                                                                                   |
+| ------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The consoles, the developer portal, gallery | On       | React runs in the browser, so a state change re-renders.                                                                                                              |
+| `apps/ceremony-app`                         | Off      | It renders on the server only (ADR-020 §6, "Spike result"): no page loads its React bundle, so nothing re-renders. Compiling it would only slow the build.            |
+| `apps/ceremony-spike`                       | Off      | The fixture that measured the stack for the ceremony app (ADR-020 §6); it ships nowhere. It hydrates in one of the set-ups it measured, and stays as it was measured. |
+| `apps/docs-site`                            | —        | Astro, with no React.                                                                                                                                                 |
+
+If the ceremony app ever hydrates a page, turn the compiler on there too.
+
+- Write no new `useMemo`, `useCallback` or `memo`. The exceptions are a value an effect needs to
+  stay the same and a hot path you measured; say which in a comment.
+- The hand-written ones that are there stay until a change that removes one also tests it: a
+  component the compiler skips still depends on its own.
+- The compiler skips a component it cannot compile and leaves it as written, with no message: one
+  that reads a ref while rendering, or uses syntax it does not support yet, such as
+  `try … finally`. A component it skips is correct, only not memoized.
+- Read no clock and no random value while rendering. The compiler does not notice it, and keeps
+  the first result until another input changes. Take the time as a prop or from state.
+- The unit tests run the source as written. The browser checks (`apps/ui-checks`) run the compiled
+  build.
+
 ### The add-app wizard
 
 `@qauth-labs/ui/client-wizard` is the type-first add-app wizard (#603, ADR-020 §3 and §5
@@ -211,17 +240,19 @@ them. `accent` is the hover and selected fill; the brand
 accent is `highlight`.
 
 **Modes.** Each colour's `$value` is its light value, and `$extensions.mode` holds `light` and
-`dark`: the form [Terrazzo](https://terrazzo.app/) reads, so a Terrazzo build (delurio's kit for
-`libs/ui`, #561) compiles the same file. A test parses the file with `@terrazzo/parser` and checks
-it sees both modes. `libs/ui` generates its own CSS: `applyBrand` builds a realm's stylesheet at
-run time with the same code that builds `theme.css`, so the two cannot drift.
+`dark`: the form [Terrazzo](https://terrazzo.app/) reads, so a Terrazzo build compiles the same
+file. A test parses the file with `@terrazzo/parser` and checks it sees both modes. delurio's kit
+for `libs/ui` (`graphs/kits/libs-ui`, #561) holds a copy of the file, and the dark values beside
+it. `libs/ui` generates its own CSS: `applyBrand` builds a realm's stylesheet at run time with the
+same code that builds `theme.css`, so the two cannot drift.
 
 **Contrast.** Each text colour declares, under `$extensions["dev.qauth.ui"].contrast`, the
 backgrounds it is drawn on and its floor: 4.5:1 for text, 3:1 for a control's edge and the focus
 ring (WCAG 2.2, 1.4.3 and 1.4.11). A test checks every pair in light and dark.
 
 **Changing a token.** Edit `tokens.json`, then run `pnpm nx test ui -u` to regenerate
-`theme.css` and `tailwind-theme.css`. CI fails when the checked-in files differ from the tokens.
+`theme.css` and `tailwind-theme.css`, and `pnpm nx test docs-checks -- -u` for the copy in
+delurio's kit. CI fails when the checked-in files differ from the tokens.
 
 ## Brand settings
 
@@ -602,7 +633,7 @@ pnpm nx run ui:gallery --port 4410 --host <address>     # another port and inter
 entry points, and nothing else: a new export needs a gallery page. `apps/ui-checks/pages.json`
 registers every gallery page and state, and `pnpm nx run ui:ui-checks` runs the browser checks of
 #557 on them: axe-core's WCAG 2.2 A and AA rules in light and dark, a keyboard pass, the phone
-layout at 360 and 320 px, and a screenshot comparison. A change that moves pixels on purpose needs
+layout at 360 and 320 px, the page mirrored right to left, and a screenshot comparison. A change that moves pixels on purpose needs
 new baselines (`pnpm nx run ui-checks:update-snapshots`, see `apps/ui-checks/README.md`); a new
 page or state goes in `pages.json` too. delurio's state gallery (#567) will run in the same
 Playwright project.
@@ -610,6 +641,13 @@ Playwright project.
 The JSX of `libs/ui` and of every app is linted for accessibility (Oxlint's `jsx-a11y` rules,
 `.oxlintrc.json`): `pnpm nx lint ui` fails on an `<img>` without `alt`, a label with no control or
 a click handler with no keyboard.
+
+Class names say start and end, never left and right (`ms-2`, `pe-4`, `text-start`, `border-s`,
+`inset-e-0`), so a page in Arabic or Hebrew mirrors: the lint rule `qauth/no-physical-direction`
+fails the physical ones in `libs/ui` and the apps built with it, and names the logical one. A
+utility with no logical form, such as `translate-x-4`, needs an `rtl:` counterpart where the side
+matters (the switch's thumb has one). The `mirror` suite of `apps/ui-checks` lays every registered
+page out right to left and fails what keeps its side.
 
 ## API
 
@@ -676,10 +714,11 @@ pnpm nx test ui
 `pnpm nx test ui -u` regenerates `src/styles/theme.css` and `src/styles/tailwind-theme.css` from
 the tokens.
 
-The component tests run in jsdom and find each control by its role and accessible name
-(`@testing-library/react`), pressing keys as a browser does (`@testing-library/user-event`).
+The component tests (`*.browser.test.tsx`) run in headless Chromium, through Vitest Browser Mode:
+they find each control by its role and accessible name, and press and type as a person does. Install
+the browser once with `pnpm exec playwright install chromium-headless-shell`.
 `src/form-controls.ssr.test.tsx` renders every form control with `renderToString`, and
-`src/interactive/interactive-css.test.tsx` drops React Aria's inline styles, as the policy does,
+`src/interactive/interactive-css.browser.test.tsx` drops React Aria's inline styles, as the policy does,
 and checks that `interactive.css` hides the inputs and keeps them focusable.
 
 ## License

@@ -340,7 +340,7 @@ type HasNoSid<T> = [SidValue<T>] extends [never] ? true : false;
  */
 const SPREAD_HELPERS_CARRY_NO_SID: [
   HasNoSid<Awaited<ReturnType<typeof resolveEmailClaimsForScopes>>>,
-  HasNoSid<ReturnType<typeof resolveProfileClaimsForScopes>>,
+  HasNoSid<Awaited<ReturnType<typeof resolveProfileClaimsForScopes>>>,
   HasNoSid<ReturnType<typeof resolveAcrClaims>>,
 ] = [true, true, true];
 
@@ -364,7 +364,7 @@ describe('the ID token’s sid comes from the code exchange alone (#549)', () =>
       {
         file: 'apps/auth-server/src/app/routes/oauth/token.ts',
         within: 'handleAuthorizationCode',
-        spread: 'resolveProfileClaimsForScopes(user, codeScopes)',
+        spread: 'profileClaims',
       },
       {
         file: 'apps/auth-server/src/app/routes/oauth/token.ts',
@@ -380,7 +380,7 @@ describe('the ID token’s sid comes from the code exchange alone (#549)', () =>
       {
         file: 'apps/auth-server/src/app/routes/oauth/token.ts',
         within: 'issueDeviceCodeTokens',
-        spread: 'resolveProfileClaimsForScopes(user, grantScopes)',
+        spread: 'profileClaims',
       },
       {
         file: 'apps/auth-server/src/app/routes/oauth/token.ts',

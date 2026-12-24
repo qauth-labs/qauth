@@ -11,6 +11,10 @@ description: Testing workflows with Vitest in Nx monorepo. Use when writing test
 - **HTTP Testing**: Supertest
 - **Containers**: Testcontainers
 - **Coverage**: Built-in Vitest
+- **Components**: Vitest Browser Mode on Chromium (`*.browser.test.ts(x)`, `vitest.browser.mts`),
+  with `vitest-browser-react`. No DOM emulator and no Testing Library. Install the browser once:
+  `pnpm exec playwright install chromium-headless-shell`. How to write one:
+  `apps/docs-site/src/content/docs/extend/testing.md`, "Browser tests"
 
 ## Running Tests
 
