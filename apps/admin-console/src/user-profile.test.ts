@@ -102,7 +102,7 @@ async function signedIn() {
 }
 
 describe('the user profile page', () => {
-  it('shows the realm’s fields under its own navigation entry, none at the realm’s defaults', async () => {
+  it('shows the realm’s fields under its own navigation entry, none in a realm from before the display name (#1094)', async () => {
     const { page } = await signedIn();
     const html = await page('/settings/user-profile');
     expect(html).toContain(

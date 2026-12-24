@@ -382,9 +382,13 @@ describe.each(EXPORTS)(
       ]);
       expect(file['policies']).toMatchObject({
         userProfile: {
-          fields: ['department', 'lastName', 'firstName', 'costCenter'].map((name) =>
-            expect.objectContaining({ name, editor: 'admin' })
-          ),
+          fields: [
+            // Every new realm's own (#1094), which the person edits.
+            expect.objectContaining({ name: 'name', editor: 'user' }),
+            ...['department', 'lastName', 'firstName', 'costCenter'].map((name) =>
+              expect.objectContaining({ name, editor: 'admin' })
+            ),
+          ],
         },
       });
       const statuses = Object.fromEntries(

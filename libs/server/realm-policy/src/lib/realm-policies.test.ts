@@ -79,7 +79,20 @@ const TABLE_DEFAULTS: RealmPolicies = {
     strings: {},
   },
   localization: { overrides: {} },
-  userProfile: { fields: [] },
+  // #1094: the person's display name, optional.
+  userProfile: {
+    fields: [
+      {
+        name: 'name',
+        label: 'Name',
+        help: 'The apps you sign in to may show it to other people.',
+        type: 'text',
+        required: false,
+        editor: 'user',
+        validators: [{ kind: 'length', min: 1, max: 100 }],
+      },
+    ],
+  },
   admin: { twoAdminMandatoryOperations: [], workloadIssuers: [] },
 };
 

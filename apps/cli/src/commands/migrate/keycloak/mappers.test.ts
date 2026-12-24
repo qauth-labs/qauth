@@ -1,3 +1,4 @@
+import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
 import { describe, expect, it } from 'vitest';
 
 import { clientLine, convertRealm, realmLine } from '../../../testing/keycloak-realm';
@@ -41,6 +42,13 @@ const mapper = (protocolMapper: string, config: Record<string, string>, name = '
   config,
 });
 
+/** The profile fields a conversion adds for its mappers: all but the first, the display name (#1094). */
+function mappedFieldsOf(result: Awaited<ReturnType<typeof convertRealm>>): readonly ProfileField[] {
+  const [first, ...rest] = result.file.policies?.userProfile?.fields ?? [];
+  expect(first).toEqual(DEFAULT_DISPLAY_NAME_FIELD);
+  return rest;
+}
+
 /** Convert one mapper of the client `app`, `m`. */
 async function convertMapper(
   protocolMapper: string,
@@ -55,7 +63,7 @@ async function convertMapper(
     result,
     mappers: result.file.mappers,
     definition: result.file.mappers?.[0]?.definition,
-    fields: result.file.policies?.userProfile?.fields.map((field) => field.name),
+    fields: mappedFieldsOf(result).map((field) => field.name),
     line: clientLine(result, 'app', 'protocolMappers["m"]'),
   };
 }
@@ -107,7 +115,7 @@ describe('an attribute mapper', () => {
         },
       },
     ]);
-    expect(result.file.policies?.userProfile?.fields).toEqual([
+    expect(mappedFieldsOf(result)).toEqual([
       expect.objectContaining({ name: 'orgUnit', type: 'text', required: false, editor: 'admin' }),
     ]);
     expect(line).toMatchObject({
@@ -163,7 +171,7 @@ describe('an attribute mapper', () => {
       writes('level', { 'user.attribute': 'level', ...config })
     );
     expect(mappers).toBeUndefined();
-    expect(fields ?? []).toEqual([]);
+    expect(fields).toEqual([]);
     expect(line?.status).toBe('needs-operator');
   });
 
@@ -644,7 +652,7 @@ describe('the mappers of a client scope', () => {
       { scopeMappings: [{ clientScope: 'api:read', roles: ['staff'] }] }
     );
     expect(result.file.mappers).toBeUndefined();
-    expect(result.file.policies?.userProfile?.fields ?? []).toEqual([]);
+    expect(mappedFieldsOf(result)).toEqual([]);
     expect(realmLine(result, 'clientScopes["api:read"].protocolMappers["team"]')?.status).toBe(
       'dropped'
     );

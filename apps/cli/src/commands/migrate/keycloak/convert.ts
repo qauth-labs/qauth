@@ -4,6 +4,7 @@ import {
   RealmFileError,
   serializeRealmFile,
 } from '@qauth-labs/realm-file';
+import { DEFAULT_DISPLAY_NAME_FIELD } from '@qauth-labs/shared-user-profile';
 
 import { CliError } from '../../../errors';
 import { BUILT_IN_CLIENTS, clientSecrets, convertClient, type ConvertedClient } from './clients';
@@ -175,7 +176,6 @@ export async function convertKeycloakRealm(
     hasGroups: groups !== undefined,
     fields: mappers.fields,
   });
-  const profileFields = mappers.fields.all;
 
   ledger.addAll(
     'attributes',
@@ -188,7 +188,9 @@ export async function convertKeycloakRealm(
     realm: realm.realm,
     policies: {
       ...policies,
-      ...(profileFields.length === 0 ? {} : { userProfile: { fields: profileFields } }),
+      // A converted realm is a new one: it asks people for their display name
+      // (#1094), beside the fields its mappers read.
+      userProfile: { fields: [DEFAULT_DISPLAY_NAME_FIELD, ...mappers.fields.all] },
     },
     ...(scopes.entries.length === 0 ? {} : { scopes: scopes.entries }),
     clients: clients.flatMap(({ entry }) => {

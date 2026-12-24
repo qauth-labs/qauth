@@ -57,12 +57,20 @@ const tableCell = (value: string) =>
     .replace(/\|/g, '\\|')
     .replace(/\s+/g, (run) => (run.includes('\n') ? ' ' : run));
 
+/** An entry of a list: an object that has a name, such as a profile field, by its name. */
+const describeEntry = (entry: unknown): string =>
+  valueCode(
+    typeof entry === 'object' && entry !== null && 'name' in entry
+      ? String(entry.name)
+      : String(entry)
+  );
+
 /** A default as the table shows it. */
 export function describePolicyDefault(field: PolicyField): string {
   const value: unknown = field.default;
   if (value === null) return 'none';
   if (Array.isArray(value)) {
-    return value.length === 0 ? 'empty' : value.map((entry) => valueCode(String(entry))).join(', ');
+    return value.length === 0 ? 'empty' : value.map(describeEntry).join(', ');
   }
   return valueCode(String(value));
 }
@@ -220,7 +228,8 @@ needs what its strictest change needs.
   issuer, audience and subject of a workload token and its service account, which a URL does not.
   1-rc.4 raises a stored brute-force value past the floor to the floor: at most 100 attempts, a
   window and a lockout of at least 60 seconds. 1-rc.5 raises a stored
-  \`signIn.stepUp.freshSignInSeconds\` under 60 to 60.
+  \`signIn.stepUp.freshSignInSeconds\` under 60 to 60. 1-rc.6 gives a new realm the profile field
+  \`name\`; a realm that stored no \`userProfile.fields\` is written down as having none.
 - A field added within a schema version always has a default, so a stored document that predates
   it still parses.
 - **Secret** fields, such as the SMTP password, are write-only. Their value is never stored in the
