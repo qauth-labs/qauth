@@ -1,7 +1,7 @@
 {
   "schema": "qauth-vectors/1-rc.0",
   "id": "first-party/challenge-response",
-  "description": "What an answer of the authorization challenge endpoint means to a first-party backend (ADR-017 Decisions 3 and 13). input.issuer is the pinned issuer; input.auth_session the handle the request presented, null for the request that starts a sign-in; input.status, input.headers (lower-case names) and input.body the answer, whose body is a JSON object, or a string for an answer that is no JSON. The app of every case can show all nine steps. The order: a body that is no JSON object, or names neither error nor authorization_code, is an outage; then iss is compared with input.issuer as a string, before anything else of the answer is used; then the answer is told apart by error, never by status, with one exception: temporarily_unavailable is a throttle at 429 and an outage otherwise. expected.outcome is \"code\", with the authorization_code to redeem; \"step\", with step, what the app shows next (the StepView of https://docs.qauth.dev/first-party/v1-rc.0/step-view.json: the required step with only what its screen needs, alternatives, and error for the qauth_interaction_error); \"redirect_to_web\"; \"session_expired\"; \"throttled\", with retry_after in seconds; or \"unavailable\", with retry_after when the header is there. expected.auth_session is the one handle the next request may present, and is absent when the sign-in is over or has not begun: the new one of a step or a throttle; the presented one after a throttle or an outage the endpoint itself answered without a new one; none after an answer that is not the endpoint's. expected is {\"error\": code} when the answer must not be acted on: \"iss_mismatch\"; \"invalid_response\" for a step that is not one of the nine, or whose handle, params or error are missing or not that step's; \"request_refused\", with the server's oauth_error, for any other error. In both the sign-in is over.",
+  "description": "What an answer of the authorization challenge endpoint means to a first-party backend (ADR-017 Decisions 3 and 13). input.issuer is the pinned issuer; input.auth_session the handle the request presented, null for the request that starts a sign-in; input.status, input.headers (lower-case names) and input.body the answer, whose body is a JSON object, or a string for an answer that is no JSON. The app of every case can show all nine steps. The order: a body that is no JSON object, or names neither error nor authorization_code, is an outage, and so is a status of 500 or more whose body has an error but neither iss nor authorization_code; then iss is compared with input.issuer as a string, before anything else of the answer is used; then the answer is told apart by error, never by status, with one exception: temporarily_unavailable is a throttle at 429 and an outage otherwise. server_error is an outage. expected.outcome is \"code\", with the authorization_code to redeem; \"step\", with step, what the app shows next (the StepView of https://docs.qauth.dev/first-party/v1-rc.0/step-view.json: the required step with only what its screen needs, alternatives, and error for the qauth_interaction_error); \"redirect_to_web\"; \"session_expired\"; \"throttled\", with retry_after in seconds; or \"unavailable\", with retry_after when the header is there. Retry-After is read as whole seconds, at most 86400; a date counts as no header, and a throttle without one waits 5 seconds. expected.auth_session is the one handle the next request may present, and is absent when the sign-in is over or has not begun: the new one of a step or a throttle; the presented one after a throttle without a new one; none after an outage, which may have used the handle up. expected is {\"error\": code} when the answer must not be acted on: \"iss_mismatch\"; \"invalid_response\" for a step that is not one of the nine, or whose handle, params or error are missing or not that step's; \"request_refused\", with the server's oauth_error, for any other error. In both the sign-in is over.",
   "source": "ADR-017 Decisions 3 and 13; the step-* cases read the cases of interaction/steps. Written by hand.",
   "cases": [
     {
@@ -670,6 +670,60 @@
       }
     },
     {
+      "id": "throttled-without-retry-after",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 429,
+        "headers": {},
+        "body": {
+          "error": "temporarily_unavailable",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "throttled",
+        "retry_after": 5
+      }
+    },
+    {
+      "id": "retry-after-over-a-day",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 429,
+        "headers": {
+          "retry-after": "604800"
+        },
+        "body": {
+          "error": "temporarily_unavailable",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "throttled",
+        "retry_after": 86400
+      }
+    },
+    {
+      "id": "retry-after-as-a-date",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 503,
+        "headers": {
+          "retry-after": "Thu, 01 Jan 2026 00:00:07 GMT"
+        },
+        "body": {
+          "error": "temporarily_unavailable",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "unavailable"
+      }
+    },
+    {
       "id": "unavailable",
       "input": {
         "issuer": "https://auth.example.com",
@@ -685,9 +739,41 @@
       },
       "expected": {
         "outcome": "unavailable",
-        "retry_after": 7,
-        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE"
+        "retry_after": 7
+      },
+      "notes": "The endpoint ends a sign-in whose round it could not finish, so the handle is not presented again."
+    },
+    {
+      "id": "server-error",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 500,
+        "headers": {},
+        "body": {
+          "error": "server_error",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "unavailable"
       }
+    },
+    {
+      "id": "server-error-without-iss",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 500,
+        "headers": {},
+        "body": {
+          "error": "server_error"
+        }
+      },
+      "expected": {
+        "outcome": "unavailable"
+      },
+      "notes": "An answer of a proxy, say: it holds nothing to act on, so it is an outage and no mismatch."
     },
     {
       "id": "unavailable-at-the-start",
