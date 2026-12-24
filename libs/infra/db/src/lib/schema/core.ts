@@ -1008,6 +1008,25 @@ export const oauthClients = pgTable(
     idTokenSignedResponseAlg: varchar('id_token_signed_response_alg', { length: 16 }).$type<
       'RS256' | 'ES384' | 'EdDSA' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null
     >(),
+    /**
+     * The client's own sign-in policy (ADR-020 §2 B, issue #1511): the object
+     * `{ methods, mfa, passkeyFirst, stepUp: { freshSignInSeconds } }`, each
+     * member `null` where the client asks for nothing beyond its realm's. NULL
+     * (every row until an admin sets one) asks for nothing at all.
+     *
+     * A client can only be stricter than its realm: the admin API refuses a
+     * looser value, and the sign-in engine applies the stricter of the two on
+     * every round whatever is stored, so a realm that tightens its own still
+     * bounds the client. A stored value that does not parse refuses the
+     * sign-in, never loosens it.
+     *
+     * ADMIN-SET: only the admin API's client operations and the realm file
+     * write it; tightening it is a write, loosening it a security change
+     * (`credential-path`). No registration path names it, and
+     * `UpdateOAuthClient` excludes it. A JSON object, never another type
+     * (CHECK `oauth_clients_sign_in_policy_object`).
+     */
+    signInPolicy: jsonb('sign_in_policy').$type<Record<string, unknown> | null>(),
     metadata: jsonb('metadata').$type<Record<string, unknown> | null>(),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
@@ -1096,6 +1115,12 @@ export const oauthClients = pgTable(
     check(
       'oauth_clients_first_party_policy_object',
       sql`${t.firstPartyPolicy} IS NULL OR jsonb_typeof(${t.firstPartyPolicy}) = 'object'`
+    ),
+    // #1511: the client's own sign-in policy is an object; the reader refuses
+    // one whose members it does not know.
+    check(
+      'oauth_clients_sign_in_policy_object',
+      sql`${t.signInPolicy} IS NULL OR jsonb_typeof(${t.signInPolicy}) = 'object'`
     ),
     // #640: the hosted flows are a list, so the reader never has to guess.
     check(

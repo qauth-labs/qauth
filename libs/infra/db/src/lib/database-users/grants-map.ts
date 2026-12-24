@@ -50,8 +50,8 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  *   0074 alone, which `web`, `api` and `admin` execute (#521).
  * - `audit_logs`: read-only since #458, and nothing reads it at run time, so
  *   no role holds anything on it.
- * - `roles`, `user_roles`, `groups`, `group_members` and `group_roles`: only
- *   the admin API writes them (#1324). An account created on any path joins
+ * - `roles`, `user_roles`, `groups`, `group_members`, `group_roles` and
+ *   `oauth_client_roles` (#1511): only the admin API writes them (#1324). An account created on any path joins
  *   its realm's default groups through the trigger of migration 0099, as the
  *   table's owner, so no other role writes `group_members`. `api` reads them,
  *   for the role and group mappers of the token and userinfo endpoints'
@@ -187,6 +187,14 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   group_members: { api: S, admin: SID },
   group_roles: { api: S, admin: SID },
   groups: { api: S, admin: SIUD },
+  // The uploaded logos of a realm's clients (#1511): `web` serves them on the
+  // realm's origin; only the admin API's client logo operations write them.
+  oauth_client_logos: { web: S, admin: SIUD },
+  // The roles a client's service account holds (#1511): the claim step of a
+  // `client_credentials` token, on `api`, reads them for the role mappers;
+  // the admin API and its realm import assign and remove them. Nothing
+  // updates one.
+  oauth_client_roles: { api: S, admin: SID },
   // A client's secrets (#606): `api` reads them to authenticate a client and
   // records each one's last use, and with `admin` adds and retires them (the
   // developer and admin APIs). `web` authenticates no client; a client it

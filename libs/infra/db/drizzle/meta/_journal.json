@@ -876,6 +876,13 @@
       "when": 1798068677795,
       "tag": "0124_upstream_provider_administration",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798093019874,
+      "tag": "0125_client_logos_roles_and_sign_in_policy",
+      "breakpoints": true
     }
   ]
 }
