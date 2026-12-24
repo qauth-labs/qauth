@@ -304,33 +304,6 @@ jobs:
       - name: Scan the pull request's commits
         run: bash scripts/secret-scan.sh
 
-  # Secret scan (#1544): gitleaks over every commit a pull request adds,
-  # because the commit hook (lefthook.yml) scans only where it and gitleaks are
-  # installed. scripts/secret-scan.sh says what it reads and why. Pull requests
-  # only: main takes its commits through them.
-  #
-  # The checkout is the pull request's merge commit, the default on this event,
-  # with the full history and its file contents: the scan reads the diff of
-  # each commit. It keeps no credentials: the container sees the whole
-  # workspace.
-  gitleaks:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      # Run first: a gitleaks that no longer finds a key makes the real scan
-      # meaningless.
-      - name: A pull request with a test key is found
-        run: bash scripts/secret-scan.sh --self-test
-
-      - name: Scan the pull request's commits
-        run: bash scripts/secret-scan.sh
-
   # UI checks (#557, ADR-020 §5 criteria 6, 7 and 8): on every page a UI
   # project registers in apps/ui-checks/pages.json, axe-core's WCAG 2.2 A and
   # AA rules in light and dark, a keyboard pass, the phone layout at 360 and
