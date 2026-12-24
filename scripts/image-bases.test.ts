@@ -98,6 +98,11 @@ describe('the bases of the images (#1550)', () => {
     expect(stages.at(-1)?.base).toBe(base);
   });
 
+  it.each(Object.keys(RUNS_ON))('%s runs as its unprivileged user', (app) => {
+    const { instructions = [] } = stagesOf(read(`apps/${app}/Dockerfile`)).at(-1) ?? {};
+    expect(instructions.filter((line) => /^USER\b/i.test(line)).at(-1)).toBe('USER nodejs');
+  });
+
   it.each(
     Object.keys(RUNS_ON).filter((app) => RUNS_ON[app as keyof typeof RUNS_ON] === DISTROLESS)
   )('%s runs nothing through a shell, which its base has not', (app) => {

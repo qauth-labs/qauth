@@ -55,6 +55,8 @@ RUN set -eu; \
 # Stage 2: Node on Debian 13, the builder's Debian, and the bundle, nothing
 # else (#1550): no shell, no package manager and no npm.
 FROM gcr.io/distroless/nodejs26-debian13:nonroot AS runner
+# The base's user is `nonroot`, who would own /app and could write to it.
+USER root
 WORKDIR /app
 # The base keeps node in /nodejs/bin, off the PATH: a job that names its own
 # command calls it `node`.

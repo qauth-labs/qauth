@@ -45,6 +45,8 @@ RUN pnpm nx build account-console
 # Stage 2: Runner. Node on Debian 13, the builder's Debian, and nothing else
 # (#1550): no shell, no package manager and no npm.
 FROM gcr.io/distroless/nodejs26-debian13:nonroot AS runner
+# The base's user is `nonroot`, who would own /app and could write to it.
+USER root
 WORKDIR /app
 # The base keeps node in /nodejs/bin, off the PATH. The healthcheck below, and
 # the Compose files' own, name it `node`.

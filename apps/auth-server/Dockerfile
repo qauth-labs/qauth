@@ -137,6 +137,17 @@ RUN npm install --global tsx@${TSX_VERSION}
 RUN groupadd --gid 1001 nodejs && \
     useradd --uid 1001 --gid nodejs --create-home --shell /usr/sbin/nologin nodejs
 
+# Debian's setuid and setgid programs (su, mount, passwd and others) lose
+# those bits (#1550): the server needs none of them, and each is a way from
+# its user to root.
+RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} + && \
+    test -z "$(find / -xdev -type f -perm /6000)"
+
+# The system's CA certificates, which the slim base leaves out, at Debian's
+# usual path: DATABASE_URL's `sslrootcert` or SSL_CERT_FILE may name them. Node
+# itself trusts the roots it is built with.
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+
 # Copy the self-contained deploy.
 COPY --from=builder --chown=nodejs:nodejs /deploy ./
 
