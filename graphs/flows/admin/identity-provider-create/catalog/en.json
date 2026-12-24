@@ -46,7 +46,7 @@
   "NewProvider.problemName": "Give it a name of one line, of up to {count} characters.",
   "NewProvider.problemAlias": "Give it an alias of up to {count} lower-case letters, digits and _, starting with a letter or a digit.",
   "NewProvider.problemAliasTaken": "This realm already has a provider with this alias.",
-  "NewProvider.problemIssuer": "Enter an absolute https URL with no query and no fragment.",
+  "NewProvider.problemIssuer": "Enter an absolute https URL with no query and no fragment. Write an international host name in its xn-- form.",
   "NewProvider.problemClientId": "Enter the client ID, of up to {count} characters.",
   "NewProvider.problemSecret": "Enter the client secret: this way of client authentication sends one.",
   "NewProvider.problemScopes": "Enter up to {count} scopes separated by spaces, openid among them.",

@@ -83,7 +83,7 @@ nodes:
         turnedOff,
         providerNotFound,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:1015
+    source: apps/admin-console/src/components/identity-providers.tsx:1032
   notFoundHeading:
     type: text
     component: Heading
@@ -165,7 +165,8 @@ nodes:
   stateValue:
     type: text
     component: Text
-    text: { oneOf: [Provider.stateOn, Provider.stateHidden, Provider.stateOff] }
+    text:
+      { oneOf: [Provider.stateOn, Provider.stateUnready, Provider.stateHidden, Provider.stateOff] }
     in:
       [
         providerShown,
@@ -350,7 +351,7 @@ nodes:
     text: { key: Provider.stale }
     when: "version == 'none' and not moved"
     in: [providerShown]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:501
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:504
   # The provider changed since the page loaded: a change was refused (412 or 404).
   movedNotice:
     type: alert
@@ -360,7 +361,7 @@ nodes:
     text: { key: Provider.moved }
     when: moved
     in: [providerShown, notMade]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:497
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:500
   reloadLink:
     type: action
     component: LinkButton
@@ -370,7 +371,7 @@ nodes:
     emits: RELOAD
     when: moved
     in: [providerShown, notMade]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:498
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:501
   # Why the client secret could not be sealed: nothing was sent.
   sealAlert:
     type: alert
@@ -381,7 +382,7 @@ nodes:
       { oneOf: [Provider.refusedChange, Provider.signedOut, Provider.lost, Provider.sealFailed] }
     when: "formSays == 'notSealed'"
     in: [providerShown]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:503
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:506
   formHeading:
     type: text
     component: Heading
@@ -400,7 +401,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:504
+    source: apps/admin-console/src/components/identity-providers.tsx:518
   nameField:
     type: field
     component: TextField
@@ -420,7 +421,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:512
+    source: apps/admin-console/src/components/identity-providers.tsx:526
   issuerField:
     type: field
     component: TextField
@@ -441,7 +442,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:543
+    source: apps/admin-console/src/components/identity-providers.tsx:557
   clientIdField:
     type: field
     component: TextField
@@ -462,7 +463,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:553
+    source: apps/admin-console/src/components/identity-providers.tsx:567
   # A password input: write-only, never filled from the server. The help under it says whether one is set.
   secretField:
     type: field
@@ -484,7 +485,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:692
+    source: apps/admin-console/src/components/identity-providers.tsx:706
   secretHelp:
     type: text
     component: Text
@@ -512,7 +513,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:673
+    source: apps/admin-console/src/components/identity-providers.tsx:687
   hiddenBox:
     type: field
     component: Checkbox
@@ -531,7 +532,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:605
+    source: apps/admin-console/src/components/identity-providers.tsx:619
   verifiedBox:
     type: field
     component: Checkbox
@@ -550,7 +551,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:612
+    source: apps/admin-console/src/components/identity-providers.tsx:626
   # Under each field that does not pass, what it takes.
   entryError:
     type: text
@@ -568,7 +569,7 @@ nodes:
       }
     when: "formSays == 'faults'"
     in: [providerShown]
-    source: apps/admin-console/src/components/identity-providers.tsx:449
+    source: apps/admin-console/src/components/identity-providers.tsx:463
   # The change makes the provider another one: every linked account is unlinked with it.
   unlinkNotice:
     type: alert
@@ -590,7 +591,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:626
+    source: apps/admin-console/src/components/identity-providers.tsx:640
   unlinkBox:
     type: field
     component: Checkbox
@@ -623,7 +624,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/components/identity-providers.tsx:628
+    source: apps/admin-console/src/components/identity-providers.tsx:642
   unlinkFirst:
     type: alert
     component: Alert
@@ -632,7 +633,7 @@ nodes:
     text: { key: Provider.unlinkMissing }
     when: "formSays == 'unlinkFirst' and not unlink"
     in: [providerShown]
-    source: apps/admin-console/src/components/identity-providers.tsx:632
+    source: apps/admin-console/src/components/identity-providers.tsx:646
   unchangedStatus:
     type: status
     component: Status
@@ -641,7 +642,7 @@ nodes:
     text: { key: Provider.unchanged }
     when: "formSays == 'unchanged'"
     in: [providerShown]
-    source: apps/admin-console/src/components/identity-providers.tsx:639
+    source: apps/admin-console/src/components/identity-providers.tsx:653
   reviewButton:
     type: action
     component: Button
@@ -653,7 +654,7 @@ nodes:
     in: [providerShown, sealing, reviewing, steppingUp, notMade]
     disabledIn: [sealing, reviewing, steppingUp, notMade]
     disabledWhen: "version == 'none' or moved"
-    source: apps/admin-console/src/components/identity-providers.tsx:644
+    source: apps/admin-console/src/components/identity-providers.tsx:658
   testHeading:
     type: text
     component: Heading
@@ -771,7 +772,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:520
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:523
   switchHeading:
     type: text
     component: Heading
@@ -790,7 +791,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:525
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:528
   turnOffButton:
     type: action
     component: Button
@@ -803,7 +804,7 @@ nodes:
     in: [providerShown, sealing, reviewing, steppingUp, notMade]
     disabledIn: [sealing, reviewing, steppingUp, notMade]
     disabledWhen: "version == 'none' or moved"
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:532
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:535
   turnOnButton:
     type: action
     component: Button
@@ -816,7 +817,7 @@ nodes:
     in: [providerShown, sealing, reviewing, steppingUp, notMade]
     disabledIn: [sealing, reviewing, steppingUp, notMade]
     disabledWhen: "version == 'none' or moved"
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:532
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:535
   deleteHeading:
     type: text
     component: Heading
@@ -835,7 +836,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:538
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:541
   deleteBody:
     type: text
     component: Text
@@ -853,7 +854,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:540
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:543
   deleteButton:
     type: action
     component: Button
@@ -866,7 +867,7 @@ nodes:
     in: [providerShown, sealing, reviewing, steppingUp, notMade]
     disabledIn: [sealing, reviewing, steppingUp, notMade]
     disabledWhen: "version == 'none' or moved"
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:548
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:551
 
   # The typed confirmation.
   confirmDialog:
@@ -876,20 +877,20 @@ nodes:
     name: { labelledBy: confirmTitle }
     initialFocus: phraseField
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:553
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:556
   confirmTitle:
     type: text
     component: Heading
     role: heading
     text: { key: Provider.confirmTitle, params: { provider: provider } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:554
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:557
   confirmBody:
     type: text
     component: Text
     text: { key: Provider.deleteEffect, params: { count: count } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:560
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:563
   phraseField:
     type: field
     component: TextField

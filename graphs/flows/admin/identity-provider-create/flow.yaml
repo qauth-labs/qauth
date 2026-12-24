@@ -147,13 +147,13 @@ states:
         target: formShown
         effect: [fixEntry]
         say: 'the admin fills the form in, or corrects it'
-        source: apps/admin-console/src/components/identity-providers.tsx:437
+        source: apps/admin-console/src/components/identity-providers.tsx:451
       REVIEW:
         - guard: entryInvalid
           target: formShown
           effect: [showErrors]
           say: 'the admin presses Review the change with an entry that does not pass: nothing is sent'
-          source: apps/admin-console/src/components/identity-providers.tsx:489
+          source: apps/admin-console/src/components/identity-providers.tsx:503
         - guard: secretTyped
           target: sealing
           effect: [clearErrors]
@@ -185,17 +185,17 @@ states:
         target: formShown
         effect: [sayNotSealed]
         say: 'the function or the admin API refuses it, with its code'
-        source: apps/admin-console/src/components/identity-providers.tsx:390
+        source: apps/admin-console/src/components/identity-providers.tsx:404
       FAIL.session:
         target: formShown
         effect: [sayNotSealed]
         say: 'the session ended'
-        source: apps/admin-console/src/components/identity-providers.tsx:392
+        source: apps/admin-console/src/components/identity-providers.tsx:406
       FAIL.unanswered:
         target: formShown
         effect: [sayNotSealed]
         say: 'the console stops answering'
-        source: apps/admin-console/src/components/identity-providers.tsx:381
+        source: apps/admin-console/src/components/identity-providers.tsx:395
 
   reviewing:
     title: Review the new provider before adding it
@@ -253,7 +253,7 @@ states:
   created:
     type: final
     title: Say the provider was added, on its page
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:572
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:575
     response:
       body:
         outcome: >-
@@ -280,7 +280,7 @@ assertions:
   - id: nothing-sent-for-a-refused-entry
     never: "state in ['sealing', 'reviewing', 'steppingUp', 'notMade', 'created'] and entry == 'invalid'"
     say: 'A provider is added only from an entry that passes the form’s checks'
-    source: apps/admin-console/src/components/identity-providers.tsx:491
+    source: apps/admin-console/src/components/identity-providers.tsx:505
   - id: a-secret-is-reviewed-sealed
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'created'] and secret == 'typed' and not sealed"
     say: 'A client secret goes into the change, its approval and its diff only sealed, never in the clear'

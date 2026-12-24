@@ -268,29 +268,29 @@ states:
         target: providerShown
         effect: [fixEntry]
         say: 'the admin edits the form'
-        source: apps/admin-console/src/components/identity-providers.tsx:437
+        source: apps/admin-console/src/components/identity-providers.tsx:451
       UNLINK:
         target: providerShown
         guard: endsLinks
         effect: [tickUnlink]
         say: 'the admin ticks the box that unlinks the accounts with the change'
-        source: apps/admin-console/src/components/identity-providers.tsx:627
+        source: apps/admin-console/src/components/identity-providers.tsx:641
       REVIEW:
         - guard: refusedEntry
           target: providerShown
           effect: [sayFaults]
           say: 'the admin presses Review the change with an entry that does not pass: nothing is sent'
-          source: apps/admin-console/src/components/identity-providers.tsx:489
+          source: apps/admin-console/src/components/identity-providers.tsx:503
         - guard: asksForUnlink
           target: providerShown
           effect: [sayUnlinkFirst]
           say: 'the admin presses Review the change with the box not ticked: nothing is sent'
-          source: apps/admin-console/src/components/identity-providers.tsx:490
+          source: apps/admin-console/src/components/identity-providers.tsx:504
         - guard: unchangedEdit
           target: providerShown
           effect: [sayUnchanged]
           say: 'the admin presses Review the change with the provider as it is: nothing is sent, and the form says so'
-          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:511
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:514
         - guard: sealsFirst
           target: sealing
           effect: [chooseUpdate]
@@ -311,24 +311,24 @@ states:
           target: reviewing
           effect: [chooseDisable]
           say: 'the admin presses Turn off'
-          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:435
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:438
         - guard: changeable
           target: reviewing
           effect: [chooseEnable]
           say: 'the admin presses Turn on'
-          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:435
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:438
       DELETE:
         target: confirmingDelete
         guard: changeable
         effect: [chooseDelete]
         say: 'the admin presses Delete the provider'
-        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:546
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:549
       RELOAD:
         target: providerShown
         guard: moved
         effect: [readAgain]
         say: 'the admin follows Load the page again: the page reads the provider as it now stands'
-        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:498
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:501
       NAVIGATE:
         target: left
         say: 'the admin leaves the page, by All identity providers, the Mappers tab or the navigation'
@@ -385,17 +385,17 @@ states:
         target: providerShown
         effect: [sayNotSealed]
         say: 'the function or the admin API refuses it, with its code'
-        source: apps/admin-console/src/components/identity-providers.tsx:390
+        source: apps/admin-console/src/components/identity-providers.tsx:404
       FAIL.session:
         target: providerShown
         effect: [sayNotSealed]
         say: 'the session ended'
-        source: apps/admin-console/src/components/identity-providers.tsx:392
+        source: apps/admin-console/src/components/identity-providers.tsx:406
       FAIL.unanswered:
         target: providerShown
         effect: [sayNotSealed]
         say: 'the console stops answering'
-        source: apps/admin-console/src/components/identity-providers.tsx:381
+        source: apps/admin-console/src/components/identity-providers.tsx:395
 
   confirmingDelete:
     title: Ask for the provider's routing id, typed
@@ -404,7 +404,7 @@ states:
       provider's name, which says how many linked accounts are unlinked, not deleted, and that one with no other way to
       sign in needs a set-up link; and a field for the phrase, the provider's type. Review the deletion stays disabled
       until the field holds it.
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:553
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:556
     on:
       TYPE:
         target: confirmingDelete
@@ -415,11 +415,11 @@ states:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Review the deletion with the id typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:557
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:560
       CANCEL:
         target: providerShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:558
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:561
 
   reviewing:
     title: Review the change before saving it
@@ -455,18 +455,18 @@ states:
         - guard: updating
           target: updated
           say: 'the provider changed: the console loads its page again with ?done=updated'
-          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:431
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:434
         - guard: enabling
           target: turnedOn
           say: 'it is on: the console loads its page again with ?done=enabled'
-          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:458
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:461
         - guard: disabling
           target: turnedOff
           say: 'it is off: the console loads its page again with ?done=disabled'
-          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:458
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:461
         - target: deleted
           say: 'it was deleted: the console loads the list with ?done=deleted'
-          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:489
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:492
       FAIL.notRun:
         target: notMade
         say: >-
@@ -501,14 +501,14 @@ states:
         guard: moved
         effect: [readAgain]
         say: 'the admin follows Load the page again'
-        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:498
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:501
 
   # The outcomes, each of which takes the focus.
 
   updated:
     type: final
     title: Say the provider was changed, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:574
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:577
     response:
       body:
         outcome: >-
@@ -518,14 +518,14 @@ states:
   turnedOn:
     type: final
     title: Say the provider is on, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:576
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:579
     response:
       body: { outcome: 'enabled: the page loads again with ?done=enabled, and offers Turn off' }
 
   turnedOff:
     type: final
     title: Say the provider is off, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:578
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:581
     response:
       body:
         outcome: 'disabled: the page loads again with ?done=disabled, and offers Turn on; nobody signs in through it'
@@ -568,7 +568,7 @@ assertions:
   - id: links-end-only-with-the-admins-word
     never: "state in ['sealing', 'reviewing', 'steppingUp', 'notMade', 'updated'] and change == 'update' and endsLinks and not unlink"
     say: 'A change that ends the links of a provider is reviewed only once the admin ticked that the accounts are unlinked'
-    source: apps/admin-console/src/components/identity-providers.tsx:491
+    source: apps/admin-console/src/components/identity-providers.tsx:505
   - id: a-secret-is-reviewed-sealed
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'updated'] and change == 'update' and secretTyped and not sealed"
     say: 'A client secret goes into the change, its approval and its diff only sealed, never in the clear'
@@ -576,7 +576,7 @@ assertions:
   - id: nothing-sent-for-a-refused-entry
     never: "state in ['sealing', 'reviewing', 'steppingUp', 'notMade', 'updated'] and change == 'update' and entry == 'invalid'"
     say: 'A provider is changed only from an entry that passes the form’s checks'
-    source: apps/admin-console/src/components/identity-providers.tsx:491
+    source: apps/admin-console/src/components/identity-providers.tsx:505
   - id: no-change-without-the-version
     never: "state in ['sealing', 'confirmingDelete', 'reviewing'] and (version == 'none' or moved)"
     say: 'No change of a provider is asked while the page holds no current version of it to name in If-Match'
@@ -584,4 +584,4 @@ assertions:
   - id: a-plugin-is-not-tested
     never: "state == 'testing' and kind == 'plugin'"
     say: 'A plugin has no test here: it alone knows the addresses it calls'
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:517
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:520

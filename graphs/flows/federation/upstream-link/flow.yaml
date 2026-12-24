@@ -97,8 +97,8 @@ context:
     say:
       stillAllowed: 'the realm still allows sign-up, still has the provider on and could verify the account'
       refused: >-
-        it does not any more, the provider was deleted or changed what it trusts since it proved the identity (#714), or
-        the identity got an account meanwhile that it may not sign in to
+        it does not any more, the provider was turned off, deleted or changed what it trusts since it proved the identity
+        (#714), or the identity got an account meanwhile that it may not sign in to
   answerFrom:
     values: [sameBrowser, otherBrowser]
     initial: any
@@ -145,8 +145,8 @@ context:
       takenMeanwhile: 'another account took the identity while the person signed in'
       providerHeld: 'the account already holds an identity of the provider'
       accountGone: >-
-        the account was deleted or disabled while the person signed in, or the provider was deleted or changed what it
-        trusts since it proved the identity (#714)
+        the account was deleted or disabled while the person signed in, or the provider was turned off, deleted or
+        changed what it trusts since it proved the identity (#714)
   accountCreated: { values: [false, true], initial: false }
   signedIn: { values: [false, true], initial: false }
   linked: { values: [false, true], initial: false }
@@ -525,7 +525,7 @@ states:
         source: apps/auth-server/src/app/helpers/upstream-links.ts:177
       - guard: "linkCheck == 'accountGone'"
         target: link_refused.account_unavailable
-        say: 'the account was deleted or disabled meanwhile, or the provider no longer trusts what proved the identity'
+        say: 'the account was deleted or disabled meanwhile, or the provider is off or no longer trusts what proved the identity'
         source: apps/auth-server/src/app/helpers/upstream-links.ts:153
       - target: linked
         effect: [link]

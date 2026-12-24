@@ -1302,7 +1302,7 @@ entries:
     to: identityProviders
     how: link
     label: Nav.backToIdentityProviders
-    source: apps/admin-console/src/components/identity-providers.tsx:1015
+    source: apps/admin-console/src/components/identity-providers.tsx:1029
   - from: identityProviders
     to: identityProvidersReference
     how: link
@@ -1312,7 +1312,7 @@ entries:
     to: identityProvidersReference
     how: link
     label: Nav.identityProvidersReference
-    source: apps/admin-console/src/components/identity-providers.tsx:1016
+    source: apps/admin-console/src/components/identity-providers.tsx:1030
   # The tabs of a provider's page.
   - from: identityProviderMappers
     to: identityProvider

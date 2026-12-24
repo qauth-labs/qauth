@@ -47,7 +47,7 @@ nodes:
     text: { key: NewProvider.back }
     emits: NAVIGATE
     in: [formShown, sealing, reviewing, steppingUp, notMade, noRoom]
-    source: apps/admin-console/src/components/identity-providers.tsx:1015
+    source: apps/admin-console/src/components/identity-providers.tsx:1032
   pageHeading:
     type: text
     component: Heading
@@ -92,7 +92,7 @@ nodes:
     role: heading
     text: { key: NewProvider.form }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:504
+    source: apps/admin-console/src/components/identity-providers.tsx:518
   nameField:
     type: field
     component: TextField
@@ -102,7 +102,7 @@ nodes:
     emits: TYPE
     in: [formShown, sealing, reviewing, steppingUp, notMade]
     disabledIn: [sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:512
+    source: apps/admin-console/src/components/identity-providers.tsx:526
   aliasField:
     type: field
     component: TextField
@@ -110,7 +110,7 @@ nodes:
     text: { key: NewProvider.alias }
     value: { key: NewProvider.aliasValue, params: { alias: alias } }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:523
+    source: apps/admin-console/src/components/identity-providers.tsx:537
   # The address to register at the provider, once the alias is one.
   redirectUri:
     type: list
@@ -147,7 +147,7 @@ nodes:
     text: { key: NewProvider.issuer }
     value: { key: NewProvider.issuerValue, params: { issuer: issuer } }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:543
+    source: apps/admin-console/src/components/identity-providers.tsx:557
   clientIdField:
     type: field
     component: TextField
@@ -155,7 +155,7 @@ nodes:
     text: { key: NewProvider.clientId }
     value: { key: NewProvider.clientIdValue, params: { clientId: clientId } }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:553
+    source: apps/admin-console/src/components/identity-providers.tsx:567
   methodSelect:
     type: field
     component: Select
@@ -163,7 +163,7 @@ nodes:
     text: { key: NewProvider.method }
     value: { oneOf: [NewProvider.methodBasic, NewProvider.methodPost, NewProvider.methodJwt] }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:683
+    source: apps/admin-console/src/components/identity-providers.tsx:697
   # A password input: write-only, never filled from the server.
   secretField:
     type: field
@@ -173,7 +173,7 @@ nodes:
     value: { literal: '' }
     when: secretTyped
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:692
+    source: apps/admin-console/src/components/identity-providers.tsx:706
   scopesField:
     type: field
     component: TextField
@@ -181,21 +181,21 @@ nodes:
     text: { key: NewProvider.scopes }
     value: { key: NewProvider.scopesValue, params: { scopes: scopes } }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:571
+    source: apps/admin-console/src/components/identity-providers.tsx:585
   discoveryRadio:
     type: field
     component: Radio
     role: radio
     text: { key: NewProvider.discovery }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:758
+    source: apps/admin-console/src/components/identity-providers.tsx:772
   manualRadio:
     type: field
     component: Radio
     role: radio
     text: { key: NewProvider.manual }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:766
+    source: apps/admin-console/src/components/identity-providers.tsx:780
   iconSelect:
     type: field
     component: Select
@@ -203,28 +203,28 @@ nodes:
     text: { key: NewProvider.icon }
     value: { oneOf: [NewProvider.iconNone, NewProvider.iconBuilding, NewProvider.iconUpload] }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:972
+    source: apps/admin-console/src/components/identity-providers.tsx:989
   hiddenBox:
     type: field
     component: Checkbox
     role: checkbox
     text: { key: NewProvider.hidden }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:605
+    source: apps/admin-console/src/components/identity-providers.tsx:619
   verifiedBox:
     type: field
     component: Checkbox
     role: checkbox
     text: { key: NewProvider.marksVerified }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:612
+    source: apps/admin-console/src/components/identity-providers.tsx:626
   enabledBox:
     type: field
     component: Checkbox
     role: checkbox
     text: { key: NewProvider.enabled }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:620
+    source: apps/admin-console/src/components/identity-providers.tsx:634
   # Under each field that does not pass, what it takes.
   entryError:
     type: text
@@ -245,7 +245,7 @@ nodes:
       }
     when: errorsShown
     in: [formShown]
-    source: apps/admin-console/src/components/identity-providers.tsx:449
+    source: apps/admin-console/src/components/identity-providers.tsx:463
   reviewButton:
     type: action
     component: Button
@@ -256,7 +256,7 @@ nodes:
     emits: REVIEW
     in: [formShown, sealing, reviewing, steppingUp, notMade]
     disabledIn: [sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:644
+    source: apps/admin-console/src/components/identity-providers.tsx:658
   # The review of a change, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
     type: text
