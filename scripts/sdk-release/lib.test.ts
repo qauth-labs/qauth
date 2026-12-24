@@ -16,6 +16,7 @@ import {
   checkFileContent,
   checkFileList,
   checkManifest,
+  CLI_GUIDE_URL,
   distTagFor,
   hasReleaseSection,
   latestReleasedVersion,
@@ -194,6 +195,7 @@ describe('the draft release', () => {
     );
     expect(body).toContain('`release-notes-0.1.3.md`');
     expect(body).toContain('staged on npm as `0.1.3` (dist-tag `latest`)');
+    expect(body).toContain(`is \`qauth.js\`, attached: [install and verify it](${CLI_GUIDE_URL})`);
     expect(body).not.toContain('The 0.1.3 fix.');
   });
 

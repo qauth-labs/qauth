@@ -1,4 +1,5 @@
-# npm releases of the SDK packages (#596, ADR-018 §6).
+# npm releases of the SDK packages (#596, ADR-018 §6), and the `qauth` command
+# (#1513).
 #
 # The SDKs carry QAuth's own version. The tag that releases QAuth, vX.Y.Z or
 # vX.Y.Z-rc.N, also starts this workflow (the images come from
@@ -11,15 +12,21 @@
 # trusted publishing (OIDC, no token); npm attaches provenance on its own. A
 # release candidate goes to the `next` dist-tag, a release to `latest`. A
 # staged version goes live only when a maintainer approves it on npmjs.com
-# with 2FA. The run leaves one draft release with every tarball, QAuth's
-# CHANGELOG section attached as release-notes-<version>.md, and the status
-# feed qauth.dev reads, qauth-status.json. Its body is short
+# with 2FA. The run leaves one draft release with every tarball, the `qauth`
+# command, QAuth's CHANGELOG section attached as release-notes-<version>.md,
+# and the status feed qauth.dev reads, qauth-status.json. Its body is short
 # and links that section: the repository host refuses a release body over
 # 125,000 characters, and a CHANGELOG section can be longer. See RELEASING.md.
 #
+# The `qauth` command (apps/cli) is no npm package: it is one file, qauth.js,
+# attached to the release with its SHA-256 and a build-provenance attestation.
+# It is built at the tag's version and run in a job with no checkout, as a
+# person who downloads it runs it.
+#
 # Every pull request packs, stamps, checks and installs the same way as a dry
-# run, at the newest version CHANGELOG.md names, builds the release body,
-# notes and status feed, and publishes nothing.
+# run, at the newest version CHANGELOG.md names, builds and runs the `qauth`
+# command, builds the release body, notes and status feed, and publishes
+# nothing.
 #
 # npm's trusted publisher for each @qauth-labs SDK names this file:
 # release-npm.yml, environment npm.
@@ -174,12 +181,116 @@ jobs:
         working-directory: pack
         run: npm stage publish ./*.tgz --tag "$DIST_TAG" --access public
 
-  # One draft release per tag, with every SDK tarball, its checksum, QAuth's
-  # notes in full as a file, and the status feed qauth.dev reads
-  # (`qauth-status.json`, scripts/site-status/export.mts); the body links the
-  # notes.
+  # The `qauth` command as one file (#1513, `cli:build`), at the version of the
+  # tag, which `qauth --version` prints.
+  cli:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Stamp QAuth's version into the command (this checkout only)
+        working-directory: apps/cli
+        run: npm pkg set version="$VERSION"
+      - name: Build it into one file
+        run: pnpm exec nx run cli:build --skip-nx-cache
+      - name: Write its SHA-256 beside it
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/cli"
+          mkdir -p "$out"
+          cp dist/apps/cli/qauth.js "$out/"
+          cd "$out"
+          sha256sum qauth.js | tee qauth.js.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qauth-cli
+          path: ${{ runner.temp }}/cli/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The command as a person who downloads it runs it: Node and the two files,
+  # and nothing of the repository, which this job never checks out.
+  cli-run:
+    needs: [plan, cli]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qauth-cli
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - name: Run it with no checkout beside it
+        run: |
+          set -euo pipefail
+          sha256sum --check qauth.js.sha256
+          said="$(node qauth.js --version)"
+          if [ "$said" != "$VERSION" ]; then
+            echo "::error::qauth --version says $said, expected $VERSION"
+            exit 1
+          fi
+          node qauth.js --help
+          # A command that needs no server and loads the realm file's parser,
+          # the largest part of the file.
+          echo '{"realm":"acme","enabled":true,"clients":[{"clientId":"web","publicClient":true,"redirectUris":["https://app.example.com/callback"]}]}' > export.json
+          node qauth.js migrate keycloak export.json --realm acme --out converted
+          jq -e '.realm == "acme"' converted/realm.json
+
+  # Signed once a maintainer has approved the release in the `npm` environment
+  # (the publish job), and then checked with the command operate/realm-file.md
+  # gives.
+  cli-attest:
+    needs: [plan, publish, cli-run]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qauth-cli
+      - name: The file is the one the cli job built
+        run: sha256sum --check qauth.js.sha256
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: qauth.js
+      - name: Verify it as the docs say
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify qauth.js \
+            --repo qauth-labs/qauth \
+            --signer-workflow qauth-labs/qauth/.github/workflows/release-npm.yml \
+            --source-ref "refs/tags/$TAG" \
+            --deny-self-hosted-runners
+
+  # One draft release per tag, with every SDK tarball, its checksum, the
+  # `qauth` command and its checksum, QAuth's notes in full as a file, and the
+  # status feed qauth.dev reads (`qauth-status.json`,
+  # scripts/site-status/export.mts); the body links the notes.
   draft-release:
-    needs: [plan, publish]
+    needs: [plan, publish, cli-attest]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -201,7 +312,11 @@ jobs:
           pattern: sdk-*
           merge-multiple: true
           path: pack
-      - name: Draft the release with the SDK tarballs, QAuth's notes and the status feed as files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qauth-cli
+          path: cli
+      - name: Draft the release with the SDK tarballs, the qauth command, QAuth's notes and the status feed as files
         run: |
           set -euo pipefail
           notes="$RUNNER_TEMP/notes"
@@ -209,5 +324,5 @@ jobs:
           node scripts/site-status/export.mts "$VERSION" "$notes/qauth-status.json"
           prerelease=()
           case "$VERSION" in *-rc.*) prerelease=(--prerelease) ;; esac
-          gh release create "$TAG" pack/*.tgz pack/*.sha256 "$notes/release-notes-$VERSION.md" \
-            "$notes/qauth-status.json" --draft --verify-tag --title "$TAG" --notes-file "$notes/release-body.md" "${prerelease[@]}"
+          gh release create "$TAG" pack/*.tgz pack/*.sha256 cli/qauth.js cli/qauth.js.sha256 \
+            "$notes/release-notes-$VERSION.md" "$notes/qauth-status.json" --draft --verify-tag --title "$TAG" --notes-file "$notes/release-body.md" "${prerelease[@]}"

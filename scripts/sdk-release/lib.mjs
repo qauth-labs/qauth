@@ -133,6 +133,9 @@ export const releaseNotesFileName = (version) => `release-notes-${version}.md`;
 /** The docs page every upgrade follows: back up, run the migration runner, start. */
 export const UPGRADE_GUIDE_URL = 'https://docs.qauth.dev/operate/upgrades/';
 
+/** Where the docs say how to install the `qauth` command and check who built it. */
+export const CLI_GUIDE_URL = 'https://docs.qauth.dev/operate/realm-file/#install-it';
+
 /** A repository's web address, `https://<host>/<owner>/<name>`, as the workflow builds it. */
 const REPOSITORY_URL = /^https:\/\/[\w.-]+(?::\d+)?(?:\/[\w.-]+){2}$/;
 
@@ -170,8 +173,10 @@ export function releaseBody(changelog, version, repositoryUrl) {
     '',
     `The SDK packages are staged on npm as \`${version}\` (dist-tag \`${distTag}\`), with ` +
       'provenance. They go live when a maintainer approves each stage on npmjs.com with 2FA; ' +
-      'publish this draft after that. The server images and their digests are in the ' +
+      'publish this draft after that. The container images and their digests are in the ' +
       'release-images run of the same tag.',
+    '',
+    `The \`qauth\` command line is \`qauth.js\`, attached: [install and verify it](${CLI_GUIDE_URL}).`,
     '',
   ].join('\n');
 }
