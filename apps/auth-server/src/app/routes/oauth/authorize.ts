@@ -14,7 +14,7 @@ import {
   authorizationAccount,
   hintedAccountUnavailable,
 } from '../../helpers/authorization-account';
-import { actionRefusal } from '../../helpers/authorization-actions';
+import { actionRefusal, type AuthorizationAction } from '../../helpers/authorization-actions';
 import { authorizeErrorHandler } from '../../helpers/authorization-edge-refusal';
 import { sendAuthorizationError } from '../../helpers/authorization-error';
 import {
@@ -44,6 +44,7 @@ import {
   upstreamProviderCatalog,
 } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
+import { resolveWalletLoginCapabilityIn } from '../../helpers/wallet-login-request';
 import { type AuthorizeQuery, authorizeQuerySchema } from '../../schemas/oauth';
 
 /**
@@ -165,7 +166,7 @@ export default async function (fastify: FastifyInstance) {
         listsAccountAudience:
           unlistedReservedAudiences(target.client, API_FAMILY_AUDIENCES.account).length === 0,
       },
-      query.qauth_action !== undefined && (await passkeysAllowed(fastify, target.realm.id))
+      query.qauth_action !== undefined && (await actionOffered(target, query.qauth_action))
     );
     if (refusedAction !== null) return refuse(request, reply, target, query, refusedAction);
 
@@ -286,6 +287,23 @@ export default async function (fastify: FastifyInstance) {
       accountChoices: choices,
     });
     return reply.redirect(ceremonyPagePath(started.id), 302);
+  };
+
+  /**
+   * Whether the realm offers what `action` sets up (`qauth_action`): passkey
+   * sign-in (#1108), or wallet sign-in with the key its requests are signed
+   * with (#1507), as the account API's sign-in methods say.
+   */
+  const actionOffered = async (
+    target: AuthorizationTarget,
+    action: AuthorizationAction
+  ): Promise<boolean> => {
+    switch (action) {
+      case 'setup_passkey':
+        return passkeysAllowed(fastify, target.realm.id);
+      case 'link_wallet':
+        return (await resolveWalletLoginCapabilityIn(fastify, target.realm)) !== undefined;
+    }
   };
 
   /**

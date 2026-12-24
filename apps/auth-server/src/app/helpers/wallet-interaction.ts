@@ -3,6 +3,7 @@ import type { WalletStatus } from '@qauth-labs/shared-interaction-contract';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { asksForWalletLink } from './authorization-actions';
 import { resolveBrowserSession } from './browser-session';
 import {
   answerInteraction,
@@ -95,9 +96,17 @@ export function walletStateFor(state: InteractionState, type: unknown): WalletSt
     : undefined;
 }
 
-/** What the wallet's credential is for in `state`: an account interaction of intent `wallet` links it. */
+/**
+ * What the wallet's credential is for in `state`: an account interaction of
+ * intent `wallet` links it, and so does the interaction an authorization
+ * request with `qauth_action=link_wallet` goes on to (#1507).
+ */
 function purposeOf(state: WalletState): WalletPurpose {
-  return state.purpose === 'account' && state.request.intent === 'wallet' ? 'link' : 'sign_in';
+  const link =
+    state.purpose === 'account'
+      ? state.request.intent === 'wallet'
+      : asksForWalletLink(state.request);
+  return link ? 'link' : 'sign_in';
 }
 
 /** What a wallet answer tells the route beyond the next step. */
@@ -106,9 +115,10 @@ export interface WalletAnswered {
   readonly signedIn: (how: SignInMethod) => void;
   /**
    * The interaction finishes with nothing left to record: the return leg
-   * recorded the sign-in, or the interaction was for a link.
+   * recorded the sign-in, or the interaction was for a link that is over
+   * (`link`).
    */
-  readonly concluded: () => void;
+  readonly concluded: (what: WalletPurpose) => void;
 }
 
 /** What {@link decideWalletAnswer} is given. */
@@ -335,7 +345,7 @@ async function afterResult(answer: WalletAnswer): Promise<InteractionDecision> {
   }
   if (purposeOf(state) === 'sign_in' && outcome !== 'signed_in') return answer.restart();
   // Signed in on the return leg, which recorded it, or a link that is over.
-  answered.concluded();
+  answered.concluded(purposeOf(state));
   return { kind: 'finished' };
 }
 
