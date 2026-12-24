@@ -455,7 +455,7 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
       activeSince: null,
       total: 3,
       refreshFamilies: 2,
-      requestedBy: { id: requester.userId },
+      requestedBy: { type: 'user', userId: requester.userId },
     });
     // The refresh tokens and codes went with the call itself.
     for (const { client: each, value } of tokens) await expectRefused(realm, each, value);
