@@ -63,7 +63,7 @@ grant. Its `audience` is your API's URL, which becomes the token's `aud`:
 
 ```sh
 docker compose cp api-caller.json auth-server:/tmp/api-caller.json
-docker compose exec auth-server tsx src/seed-oauth-clients.ts --manifest=/tmp/api-caller.json
+docker compose exec auth-server node seed-oauth-clients.js --manifest=/tmp/api-caller.json
 ```
 
 The seed prints the client's secret once: set `SECRET` to it for step 4.
