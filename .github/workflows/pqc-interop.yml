@@ -74,8 +74,7 @@ on:
       - '.github/workflows/pqc-interop.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: pqc-interop-${{ github.ref }}
@@ -84,8 +83,10 @@ concurrency:
 jobs:
   independent-verifier:
     name: independent ML-DSA-65 verifier
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
+    permissions:
+      contents: read
     env:
       SERVER_IMAGE: qauth/auth-server:pqc-interop
       MIGRATION_IMAGE: qauth/migration-runner:pqc-interop
@@ -185,9 +186,11 @@ jobs:
       # and handed to the verifier in a file.
       - name: Seed the realm and the verifier's client
         id: seed
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
+          docker exec "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
             -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING"
           seed_output="$(docker run --rm --network host -e DATABASE_URL \
             -v "$PWD/tools/pqc-interop/clients.json:/tmp/clients.json:ro" \

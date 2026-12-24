@@ -6,9 +6,9 @@ on:
       - main
   pull_request:
 
-permissions:
-  actions: read
-  contents: read
+# Each job names the permissions it needs and gets no others. Its time limit
+# ends a job that hangs; a slow run stays well inside it.
+permissions: {}
 
 # A newer push to the same pull request or branch cancels the run it
 # supersedes. Merging a stack pushes main once per pull request, and each push
@@ -54,7 +54,11 @@ jobs:
   # (.github/actions/nx-remote-cache) that turns every such failure into a miss
   # or a refused write: losing the server makes CI slower, never red.
   affected:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'protected' || '' }}
     strategy:
       fail-fast: false
@@ -67,25 +71,26 @@ jobs:
       # dates, computed even with `lastUpdated` off), and in a treeless clone
       # git fetches each commit's tree from the remote one at a time. That was
       # about 850 fetches and 9 minutes of a 9.5-minute docs-site build.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: ${{ matrix.target == 'build' && 'blob:none' || 'tree:0' }}
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
       # Cache node_modules
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      - uses: nrwl/nx-set-shas@v5
+      - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
 
       # The docs site's own Astro caches: the content layer's data store and
       # processed assets (cacheDir, node_modules/.astro) and the generated
@@ -99,7 +104,7 @@ jobs:
       - name: Restore the docs site's Astro cache
         id: astro-cache
         if: matrix.target != 'lint'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             apps/docs-site/node_modules/.astro
@@ -109,7 +114,7 @@ jobs:
             docs-astro-${{ matrix.target }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Remote cache
-        uses: ./.github/actions/nx-remote-cache
+        uses: $/.github/actions/nx-remote-cache
         with:
           url: ${{ vars.NX_REMOTE_CACHE_URL }}
           token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.NX_REMOTE_CACHE_WRITE_TOKEN || secrets.NX_REMOTE_CACHE_READ_TOKEN }}
@@ -126,7 +131,7 @@ jobs:
       # leaves no cache to save.
       - name: Save the docs site's Astro cache
         if: matrix.target != 'lint' && steps.astro-cache.outputs.cache-hit != 'true' && hashFiles('apps/docs-site/node_modules/.astro/**') != ''
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             apps/docs-site/node_modules/.astro
@@ -137,7 +142,7 @@ jobs:
       # what the cache saves.
       - name: Remote cache summary
         if: always()
-        uses: ./.github/actions/nx-remote-cache
+        uses: $/.github/actions/nx-remote-cache
         with:
           summary: 'true'
 
@@ -148,19 +153,23 @@ jobs:
   # affected-scoped: checking every file takes about two seconds, and docs/,
   # CHANGELOG.md and the ADRs belong to no project.
   format:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -172,27 +181,32 @@ jobs:
   # Workflow lint (#796): actionlint over every workflow file, with the
   # shellcheck its image bundles reading each `run:` script, so a broken
   # expression, a step or job output that does not exist, or a shell mistake
-  # fails here and not on the first run that reaches it. Then the rule
-  # actionlint does not have: every `uses:` names a major tag or a full commit
-  # SHA, never a branch or `latest` (scripts/action-refs). Not affected-scoped:
-  # Nx sees no workflow file, and both checks take seconds.
+  # fails here and not on the first run that reaches it. zizmor (#1553) reads
+  # the same files, and the actions in .github/actions, for security problems:
+  # an action not pinned to a commit, a token left in the checkout, a value
+  # expanded into a script, a release that reads a shared cache. Then the rule
+  # that every `uses:` can be read and names a major tag or a full commit SHA,
+  # never a branch or `latest` (scripts/action-refs). Not affected-scoped: Nx
+  # sees no workflow file, and the checks take seconds.
   #
-  # The image is pinned by digest (its version in the comment), not by tag: a
-  # tag can be pushed again, and the runner hands the container the cache
+  # The images are pinned by digest (their version in the comment), not by tag:
+  # a tag can be pushed again, and the runner hands the container the cache
   # token, so a replaced image could write cache entries on main. A newer
-  # actionlint can report findings this one does not, so moving it is a change
-  # of its own. The checkout keeps no credentials: the container sees the
-  # whole workspace.
+  # actionlint or zizmor can report findings this one does not, so moving one
+  # is a change of its own. The checkout keeps no credentials: the containers
+  # see the whole workspace.
   actionlint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
@@ -203,7 +217,7 @@ jobs:
           args: -color
 
       # No install: the check uses Node's standard library only. `always()`
-      # so one run reports both checks.
+      # so one run reports every check.
       - name: Every uses names a major tag or a commit SHA
         if: always()
         run: node scripts/action-refs/check.mjs .github/workflows
@@ -222,7 +236,9 @@ jobs:
   # affected-scoped: an advisory can be published against a lockfile no pull
   # request changed, and the audit takes seconds.
   audit:
-    uses: ./.github/workflows/dependency-audit.yml
+    uses: $/.github/workflows/dependency-audit.yml
+    permissions:
+      contents: read
 
   # UI checks (#557, ADR-020 §5 criteria 6, 7 and 8): on every page a UI
   # project registers in apps/ui-checks/pages.json, axe-core's WCAG 2.2 A and
@@ -243,29 +259,33 @@ jobs:
   # sets the time. Each job runs one project, so its checks have the
   # runner's four cores for their four browsers.
   ui-checks-plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       projects: ${{ steps.list.outputs.projects }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      - uses: nrwl/nx-set-shas@v5
+      - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
 
       # A JSON array of project names, `[]` when no UI project is affected.
       # Nx reads the base and head nx-set-shas exported. stdout only: pnpm's
@@ -294,8 +314,10 @@ jobs:
     name: ui-checks (${{ matrix.project }})
     needs: ui-checks-plan
     if: needs.ui-checks-plan.outputs.projects != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
+    permissions:
+      contents: read
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       # Chromium's shared memory; Docker's default 64 MB crashes tabs.
@@ -307,7 +329,7 @@ jobs:
     env:
       PROJECT: ${{ matrix.project }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
           fetch-depth: 0
@@ -319,13 +341,13 @@ jobs:
       # git refuses such a repository unless it is marked safe.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -340,7 +362,7 @@ jobs:
 
       - name: Upload the report and the screenshot diffs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-checks-${{ matrix.project }}
           path: dist/ui-checks/
@@ -365,7 +387,7 @@ jobs:
 
       - name: Upload this container's baselines
         if: failure() && steps.rewrite.outputs.changed == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-checks-snapshots-${{ matrix.project }}
           path: apps/ui-checks/snapshots/
@@ -381,7 +403,9 @@ jobs:
   ui-checks:
     needs: [ui-checks-plan, ui-checks-project]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
     steps:
       - name: Every affected project's checks passed
         if: ${{ always() }}
@@ -412,19 +436,23 @@ jobs:
   # git history (none of it is affected-scoped), so it needs neither a build
   # first nor nx-set-shas' full clone.
   coverage:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -458,7 +486,7 @@ jobs:
       # fails the report is partial, and a matrix on top of a real test failure
       # helps nobody. With no artifact the matrix job does not run at all.
       - name: Upload unit-suite report
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vitest-report
           path: dist/vitest-report.json
@@ -505,30 +533,35 @@ jobs:
   # does not cancel the others and one run reports every failing file.
   integration-shard:
     name: integration (shard ${{ matrix.shard }}/${{ strategy.job-total }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      - uses: nrwl/nx-set-shas@v5
+      - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
 
       # Affected-scoped, by task like the `affected` job: `nx affected` runs
       # each `test-integration` task whose inputs a change reaches (#1044,
@@ -559,7 +592,9 @@ jobs:
   integration:
     needs: integration-shard
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
     steps:
       - name: Every shard passed
         run: test "$SHARDS" = success
@@ -580,21 +615,24 @@ jobs:
   # affected-scoped, like docker-smoke: the generator boots the whole app, so
   # almost any change can move a surface. The timeout is the issue's budget.
   stable-surface:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -634,7 +672,10 @@ jobs:
   # writes the default realm (#484). The job runs the migration runner first,
   # as docker-compose.yml does, so it also checks that image.
   docker-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     env:
       IMAGE: qauth/auth-server:smoke
       MIGRATION_IMAGE: qauth/migration-runner:smoke
@@ -666,9 +707,10 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
       # Same context and Dockerfiles as the `auth-server` and
       # `migration-runner` services in docker-compose.yml. BuildKit is required
@@ -823,7 +865,10 @@ jobs:
   # assembled from the lockfile and every workspace package, so almost any
   # change can break it.
   wire-suite:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
     env:
       SERVER_IMAGE: qauth/auth-server:wire
       MIGRATION_IMAGE: qauth/migration-runner:wire
@@ -876,17 +921,18 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -916,9 +962,11 @@ jobs:
       # (the `db:seed-oauth-clients` target without Nx): the migration-runner
       # image holds only the runner (#474).
       - name: Seed the realm and the wire-suite clients
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
+          docker exec "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
             -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING"
           seed_output="$(pnpm --dir apps/auth-server exec tsx src/seed-oauth-clients.ts \
             --manifest="$PWD/apps/wire-suite/seed/clients.json")"
@@ -1019,7 +1067,7 @@ jobs:
       # `always()` so a red run still leaves its report behind.
       - name: Upload wire-suite report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wire-report
           path: dist/wire-report.json
@@ -1042,30 +1090,34 @@ jobs:
   # report, so neither suite can drop out of the evidence silently. It does
   # not wait for the `affected` legs: neither report comes from them.
   conformance-matrix:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     needs: [coverage, wire-suite]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
       # No install: the joiner uses Node's standard library only.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: vitest-report
           path: dist
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wire-report
           path: dist
@@ -1077,7 +1129,7 @@ jobs:
       # most useful precisely when it is red.
       - name: Upload conformance matrix
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: spec-conformance-matrix
           path: dist/conformance/
@@ -1096,14 +1148,18 @@ jobs:
   # two realms at once, by configuration alone. Not affected-scoped, for the
   # same reason as docker-smoke.
   portal-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
     env:
       IMAGE: qauth/developer-portal:smoke
       CONTAINER: qauth-developer-portal-smoke
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
       # Same context and Dockerfile as the `developer-portal` service in
       # docker-compose.yml.
@@ -1114,7 +1170,7 @@ jobs:
 
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: Check one image serves two realm hosts
@@ -1255,7 +1311,10 @@ jobs:
   # also serves two realms at once, by configuration alone. Not
   # affected-scoped, for the same reason as docker-smoke.
   ceremony-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
     env:
       IMAGE: qauth/ceremony-app:smoke
       CONTAINER: qauth-ceremony-app-smoke
@@ -1263,9 +1322,10 @@ jobs:
       NETWORK: qauth-ceremony-smoke
       INTERACTION_ID: aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
       # Same context and Dockerfile as the `ceremony-app` service in
       # docker-compose.yml.
@@ -1276,7 +1336,7 @@ jobs:
 
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: Check one image serves two realm hosts
@@ -1469,22 +1529,25 @@ jobs:
   # fails with any one of five rules taken out. Not affected-scoped, like
   # ceremony-smoke: the image builds from most of the workspace.
   proxy-headers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
+    permissions:
+      contents: read
     env:
       QAUTH_CEREMONY_APP_IMAGE: qauth/ceremony-app:proxy-headers
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -1515,7 +1578,10 @@ jobs:
   # signs people in to two realms at once, by configuration alone. Not
   # affected-scoped, for the same reason as docker-smoke.
   console-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -1530,9 +1596,10 @@ jobs:
       IMAGE: qauth/${{ matrix.app }}:smoke
       CONTAINER: qauth-${{ matrix.app }}-smoke
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
+          persist-credentials: false
 
       # Same context and Dockerfile as the console's service in
       # docker-compose.yml.
@@ -1543,7 +1610,7 @@ jobs:
 
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: Check one image serves two realm hosts

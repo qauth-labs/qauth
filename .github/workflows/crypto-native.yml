@@ -42,8 +42,7 @@ on:
       - '.github/workflows/crypto-native.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 env:
   CRATE_DIR: libs/core/crypto-native
@@ -61,7 +60,10 @@ jobs:
   # ---------------------------------------------------------------------------
   pins:
     name: pin + lockfile hygiene
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
       aws-lc-rs: ${{ steps.pins.outputs.aws-lc-rs }}
       aws-lc-sys: ${{ steps.pins.outputs.aws-lc-sys }}
@@ -103,11 +105,14 @@ jobs:
           echo "aws-lc-sys=$(version aws-lc-sys)" >> "$GITHUB_OUTPUT"
 
       - name: Summarise
+        env:
+          AWS_LC_RS: ${{ steps.pins.outputs.aws-lc-rs }}
+          AWS_LC_SYS: ${{ steps.pins.outputs.aws-lc-sys }}
         run: |
           {
             echo "### crypto-native pins"
-            echo "- aws-lc-rs \`${{ steps.pins.outputs.aws-lc-rs }}\`"
-            echo "- aws-lc-sys \`${{ steps.pins.outputs.aws-lc-sys }}\` (cmake/cc build-time surface)"
+            echo "- aws-lc-rs \`$AWS_LC_RS\`"
+            echo "- aws-lc-sys \`$AWS_LC_SYS\` (cmake/cc build-time surface)"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------
@@ -119,7 +124,10 @@ jobs:
   # ---------------------------------------------------------------------------
   audit:
     name: cargo audit + cargo deny
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -167,13 +175,13 @@ jobs:
       matrix:
         include:
           - target: linux-x64-gnu
-            os: ubuntu-latest
+            os: ubuntu-26.04
             reproducible: require
           - target: linux-arm64-gnu
             os: ubuntu-24.04-arm
             reproducible: require
           - target: linux-x64-musl
-            os: ubuntu-latest
+            os: ubuntu-26.04
             reproducible: require
             image: true
           - target: linux-arm64-musl
@@ -184,7 +192,7 @@ jobs:
             os: macos-15
             reproducible: report
           - target: win32-x64-msvc
-            os: windows-latest
+            os: windows-2025
             reproducible: report
     env:
       TARGET: ${{ matrix.target }}
@@ -228,11 +236,13 @@ jobs:
         with:
           version: 12.14.0
           run_install: false
+      # No dependency cache: what other runs left there would go into the
+      # binding a release tag attests.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: ${{ !matrix.image }}
         with:
           node-version: 26
-          cache: 'pnpm'
+          package-manager-cache: false
       - if: ${{ !matrix.image }}
         run: pnpm install --frozen-lockfile
 
@@ -314,7 +324,10 @@ jobs:
   cross-verify:
     name: noble <-> native cross-verification
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -327,7 +340,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
-          cache: 'pnpm'
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

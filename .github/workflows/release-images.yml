@@ -38,8 +38,7 @@ on:
       - '.github/workflows/release-images.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: release-images-${{ github.ref }}
@@ -50,6 +49,9 @@ jobs:
   # workspace; the CHANGELOG section is the release's record.
   plan:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       tags: ${{ steps.version.outputs.tags }}
@@ -104,6 +106,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.publish != 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -136,6 +141,9 @@ jobs:
   native-gates:
     name: cargo audit + cargo deny (native ML-DSA binding)
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,6 +162,7 @@ jobs:
     needs: [plan, native-gates]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     environment: release
     strategy:
       fail-fast: true
@@ -365,6 +374,7 @@ jobs:
         if: matrix.image != 'auth-server' && matrix.image != 'migration-runner'
         with:
           node-version: 26
+          package-manager-cache: false
       - name: One image serves two realm hosts
         if: matrix.image != 'auth-server' && matrix.image != 'migration-runner'
         run: |
@@ -402,6 +412,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec nx run distributed-e2e:test-integration
 

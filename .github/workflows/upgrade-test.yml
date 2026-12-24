@@ -32,8 +32,7 @@ on:
       - '.github/workflows/upgrade-test.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: upgrade-test-${{ github.ref }}
@@ -45,19 +44,23 @@ jobs:
   # `report` (the job stays green) until the repository has a release at or
   # after v1.0.0-rc.0, `block` from then on (scripts/upgrade-test/lib.mjs).
   baselines:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       baselines: ${{ steps.read.outputs.baselines }}
       rolling: ${{ steps.read.outputs.rolling }}
     steps:
       # The tags are the input: every baseline must be one, and the rolling
       # rule reads them.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
@@ -68,8 +71,10 @@ jobs:
   upgrade-test:
     name: upgrade-test (${{ matrix.baseline }})
     needs: baselines
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -80,17 +85,18 @@ jobs:
       # The baseline is built from its tag, so the tags must be here. A full
       # clone, not a treeless one: `git archive` of a tag reads every tree of
       # it, which a treeless clone would fetch one by one.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'pnpm'
@@ -113,7 +119,7 @@ jobs:
 
       - name: Restore the baseline's images
         id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/baseline-images.tar.zst
           key: upgrade-baseline-${{ matrix.baseline }}-${{ steps.baseline.outputs.dockerfiles }}
@@ -131,7 +137,7 @@ jobs:
       # does not throw the build away.
       - name: Cache the baseline's images
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/baseline-images.tar.zst
           key: ${{ steps.cache.outputs.cache-primary-key }}
