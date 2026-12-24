@@ -25,7 +25,7 @@ is not limited to the families: every route that is not an OAuth protocol endpoi
 | --------- | --------- | -------------------- | --------------------------------- |
 | admin     | Operator  | `/admin/v1-rc.0`     | `urn:qauth:aud:admin:v1-rc.0`     |
 | account   | End user  | `/account/v1-rc.1`   | `urn:qauth:aud:account:v1-rc.1`   |
-| developer | Developer | `/developer/v1-rc.0` | `urn:qauth:aud:developer:v1-rc.0` |
+| developer | Developer | `/developer/v1-rc.1` | `urn:qauth:aud:developer:v1-rc.1` |
 
 - The major version is in the path. Until QAuth 1.0.0 it is a release candidate, `v1-rc.<M>`, and
   nothing about it is promised ([Release candidates](#release-candidates)). A new major version is
@@ -40,8 +40,8 @@ is not limited to the families: every route that is not an OAuth protocol endpoi
 - The account and developer APIs have one scope per operation class, in the same namespace:
   `qauth:account:read` and `qauth:account:write`, `qauth:developer:read` and
   `qauth:developer:write` (#933). An operation needs its family's scope of its `x-qauth-class`, so
-  a developer token with only the read scope lists and reads clients, API keys and consents,
-  validates a CIMD document, and gets 403 on create, update, delete, secret regeneration, API keys and consent revocation. The two
+  a developer token with only the read scope lists and reads clients and API keys, validates a CIMD
+  document, and gets 403 on create, update, delete, secret regeneration and API key changes. The two
   scopes are independent, as the admin scopes are: the write scope does not reach a read. No role
   is intersected with them, since the family's operations act on the token's own user, its account
   or the clients it owns ([Family tokens](#family-tokens)). Only an operator can give a client a
@@ -522,10 +522,10 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
 
 ### Served routes
 
-| Family    | Routes                                                                                                                                                                                                                                                    |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                                                                                                                                           |
-| developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `secrets` and `api-keys`, `/developer/v1-rc.0/consents`, `/developer/v1-rc.0/cimd/validate`, `/developer/v1-rc.0/search`, `/developer/v1-rc.0/tokens/inspect` |
+| Family    | Routes                                                                                                                                                                                                                     |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                                                                                                            |
+| developer | `/developer/v1-rc.1/clients` (list, create, read, update, delete, `regenerate-secret`), its `secrets` and `api-keys`, `/developer/v1-rc.1/cimd/validate`, `/developer/v1-rc.1/search`, `/developer/v1-rc.1/tokens/inspect` |
 
 They replace `/api/clients`, which stays as a deprecated alias ([Deprecations](#deprecations)) and
 shares their domain logic, so ownership, the realm's scope allowlist and the events cannot drift
@@ -645,7 +645,7 @@ document, sent as `application/problem+json` (ADR-019 Decision 7, decided 2026-1
   "title": "Validation error",
   "status": 400,
   "detail": "The request is not valid.",
-  "instance": "/developer/v1-rc.0/clients",
+  "instance": "/developer/v1-rc.1/clients",
   "code": "validation_error",
   "trace_id": "req-7f3a",
   "errors": [{ "pointer": "/limit", "message": "Too big: expected number to be <=200" }]
@@ -714,7 +714,7 @@ test fails when a class has no entry, and a test keeps the problem types page eq
 
 Each family is published as OpenAPI 3.1, in a document of its own (#525). The listener that serves
 the family serves it at `<prefix>/openapi.json`: `/admin/v1-rc.0/openapi.json` on the admin
-listener, `/account/v1-rc.1/openapi.json` and `/developer/v1-rc.0/openapi.json` on the public one.
+listener, `/account/v1-rc.1/openapi.json` and `/developer/v1-rc.1/openapi.json` on the public one.
 It is the family's operations cut from the listener's document, so an operation whose switch is off
 is not in it (ADR-018 §5). It has its own `info`, with the contract version (`v1-rc.0`) as
 `info.version`, a server entry, and the security schemes its operations take: `bearerAuth` and
@@ -748,11 +748,10 @@ protocol endpoint.
 
 On the developer and account APIs the scope an operation needs is its family's scope of its
 `x-qauth-class`, `read` or `write` (#933): `clients.read`, `clients.apiKeys.read`,
-`clients.secrets.read`, `clients.sessions.read`, `clients.tokens.read`, `consents.read`, `cimd.read`,
-`realm.read` and `search.read` need
-`qauth:developer:read`;
+`clients.secrets.read`, `clients.sessions.read`, `clients.tokens.read`, `cimd.read`, `realm.read`,
+`resourceServers.read` and `search.read` need `qauth:developer:read`;
 `clients.write`, `clients.apiKeys.write`, `clients.secrets.write`, `clients.sessions.write` and
-`consents.write` need `qauth:developer:write`; the account API's `profile.read` needs
+`resourceServers.write` need `qauth:developer:write`; the account API's `profile.read` needs
 `qauth:account:read` and its `password.write` `qauth:account:write`. A token without the scope gets
 403 `forbidden` with an `insufficient_scope` challenge that names it.
 
@@ -867,7 +866,8 @@ major release.
 ### Release candidates
 
 Before QAuth 1.0.0 nothing is promised, so no path or audience says `v1` yet. Each family is
-served under `v1-rc.<M>`, today `v1-rc.0`, and so is the Interaction API. A breaking change before
+served under `v1-rc.<M>`, today `v1-rc.0` for the admin API and `v1-rc.1` for the account and
+developer APIs, and so is the Interaction API, at `v1-rc.0`. A breaking change before
 1.0.0 raises `<M>`, so a prefix never names two contracts. The release that ships 1.0.0 serves
 `v1`, and from then on the rules above apply. The same rule covers every QAuth-defined versioned
 identifier (ADR-018 §5).
@@ -880,15 +880,15 @@ off, and it may change in a minor release without a deprecation window (ADR-018 
 
 | Operation                                         | Replacement                                                     | Deprecated in | Sunset |
 | ------------------------------------------------- | --------------------------------------------------------------- | ------------- | ------ |
-| `GET /api/clients`                                | `GET /developer/v1-rc.0/clients`                                | v0.2 (#524)   | —      |
-| `POST /api/clients`                               | `POST /developer/v1-rc.0/clients`                               | v0.2 (#524)   | —      |
-| `GET /api/clients/{id}`                           | `GET /developer/v1-rc.0/clients/{clientId}`                     | v0.2 (#524)   | —      |
-| `PATCH /api/clients/{id}`                         | `PATCH /developer/v1-rc.0/clients/{clientId}`                   | v0.2 (#524)   | —      |
-| `DELETE /api/clients/{id}`                        | `DELETE /developer/v1-rc.0/clients/{clientId}`                  | v0.2 (#524)   | —      |
-| `POST /api/clients/{id}/regenerate-secret`        | `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret`  | v0.2 (#524)   | —      |
-| `GET /api/clients/{clientId}/api-keys`            | `GET /developer/v1-rc.0/clients/{clientId}/api-keys`            | v0.2 (#524)   | —      |
-| `POST /api/clients/{clientId}/api-keys`           | `POST /developer/v1-rc.0/clients/{clientId}/api-keys`           | v0.2 (#524)   | —      |
-| `DELETE /api/clients/{clientId}/api-keys/{keyId}` | `DELETE /developer/v1-rc.0/clients/{clientId}/api-keys/{keyId}` | v0.2 (#524)   | —      |
+| `GET /api/clients`                                | `GET /developer/v1-rc.1/clients`                                | v0.2 (#524)   | —      |
+| `POST /api/clients`                               | `POST /developer/v1-rc.1/clients`                               | v0.2 (#524)   | —      |
+| `GET /api/clients/{id}`                           | `GET /developer/v1-rc.1/clients/{clientId}`                     | v0.2 (#524)   | —      |
+| `PATCH /api/clients/{id}`                         | `PATCH /developer/v1-rc.1/clients/{clientId}`                   | v0.2 (#524)   | —      |
+| `DELETE /api/clients/{id}`                        | `DELETE /developer/v1-rc.1/clients/{clientId}`                  | v0.2 (#524)   | —      |
+| `POST /api/clients/{id}/regenerate-secret`        | `POST /developer/v1-rc.1/clients/{clientId}/regenerate-secret`  | v0.2 (#524)   | —      |
+| `GET /api/clients/{clientId}/api-keys`            | `GET /developer/v1-rc.1/clients/{clientId}/api-keys`            | v0.2 (#524)   | —      |
+| `POST /api/clients/{clientId}/api-keys`           | `POST /developer/v1-rc.1/clients/{clientId}/api-keys`           | v0.2 (#524)   | —      |
+| `DELETE /api/clients/{clientId}/api-keys/{keyId}` | `DELETE /developer/v1-rc.1/clients/{clientId}/api-keys/{keyId}` | v0.2 (#524)   | —      |
 | `GET /consents`                                   | `GET /account/v1-rc.1/consents`                                 | v0.2 (#524)   | —      |
 
 Each answers as before, in its own shape, and carries `Deprecation: @1793404800` (2026-10-31) and
@@ -898,18 +898,23 @@ nothing is promised, and the release-candidate cleanup removes these paths once 
 moved. The developer portal calls only the replacements. `GET /consents` stays for the CSRF token it
 carries, which `POST /auth/link/wallet` checks, until wallet linking has another source for it.
 
-Removed in v0.4 (#691), once the account console listed and revoked a person's connected apps:
+Removed in v0.4 (#691, #1512), once the account console listed and revoked a person's connected apps:
 
-| Removed operation           | Replacement                                                                                        |
-| --------------------------- | -------------------------------------------------------------------------------------------------- |
-| `GET /api/consents`         | `GET /account/v1-rc.1/consents` or `GET /developer/v1-rc.0/consents`                               |
-| `DELETE /api/consents/{id}` | `DELETE /account/v1-rc.1/consents/{consentId}` or `DELETE /developer/v1-rc.0/consents/{consentId}` |
-| `DELETE /consents/{id}`     | `DELETE /account/v1-rc.1/consents/{consentId}`                                                     |
+| Removed operation                                        | Replacement                                    |
+| -------------------------------------------------------- | ---------------------------------------------- |
+| `GET /api/consents`                                      | `GET /account/v1-rc.1/consents`                |
+| `DELETE /api/consents/{id}`                              | `DELETE /account/v1-rc.1/consents/{consentId}` |
+| `DELETE /consents/{id}`                                  | `DELETE /account/v1-rc.1/consents/{consentId}` |
+| `GET /developer/v1-rc.0/consents` (#1512)                | `GET /account/v1-rc.1/consents`                |
+| `DELETE /developer/v1-rc.0/consents/{consentId}` (#1512) | `DELETE /account/v1-rc.1/consents/{consentId}` |
 
-The developer API's own `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` is
+The last two were operations of the developer API itself, so their removal raised that family to
+`v1-rc.1` ([Release candidates](#release-candidates)).
+
+The developer API's own `POST /developer/v1-rc.1/clients/{clientId}/regenerate-secret` is
 deprecated since #606: a client holds two secrets, and its owner adds one with
-`POST /developer/v1-rc.0/clients/{clientId}/secrets`, moves every deployment to it, then retires the
-old one with `DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}`. It keeps working for
+`POST /developer/v1-rc.1/clients/{clientId}/secrets`, moves every deployment to it, then retires the
+old one with `DELETE /developer/v1-rc.1/clients/{clientId}/secrets/{secretId}`. It keeps working for
 one release: it adds a new secret and retires the client's others, as it always did, unless the
 body says `"retireOlder": false`. It carries `Deprecation: @1797206400` (2026-12-14) and the same `Link`.
 

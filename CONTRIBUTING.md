@@ -145,7 +145,7 @@ The rules:
   an operation of the OpenAPI document (`apps/docs-site/public/openapi.json`) whose
   `x-qauth-stability` is `stable`. Mark the test with the operation in a `describe` or `it` title,
   written exactly as the document lists it: `[POST /oauth/token]`,
-  `[GET /developer/v1-rc.0/clients/{clientId}]`. A tag on a `describe` covers every test inside
+  `[GET /developer/v1-rc.1/clients/{clientId}]`. A tag on a `describe` covers every test inside
   it, and a title may carry several tags. Tag a test only for the operation it checks, not for one
   it passes through on the way.
 - **Wire tests cite the spec.** A title names the spec and the section it checks, in the form the

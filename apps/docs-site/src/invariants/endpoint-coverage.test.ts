@@ -246,28 +246,28 @@ describe('the API families — each family document against its routes and its p
   const document: FamilyDocument = {
     info: { version: 'v1-rc.0' },
     paths: {
-      '/developer/v1-rc.0/widgets': { get: {}, post: {} },
-      '/developer/v1-rc.0/widgets/{widgetId}': { delete: {} },
+      '/developer/v1-rc.1/widgets': { get: {}, post: {} },
+      '/developer/v1-rc.1/widgets/{widgetId}': { delete: {} },
     },
   };
   const page = [
-    '### `GET /developer/v1-rc.0/widgets`',
-    '### `POST /developer/v1-rc.0/widgets`',
-    '| `DELETE /developer/v1-rc.0/widgets/{widgetId}` | Delete a widget. |',
-    'The document: `GET /developer/v1-rc.0/openapi.json`. Elsewhere: `GET /oauth/token`.',
+    '### `GET /developer/v1-rc.1/widgets`',
+    '### `POST /developer/v1-rc.1/widgets`',
+    '| `DELETE /developer/v1-rc.1/widgets/{widgetId}` | Delete a widget. |',
+    'The document: `GET /developer/v1-rc.1/openapi.json`. Elsewhere: `GET /oauth/token`.',
   ].join('\n');
 
   it("reads the family's prefix and document path from the document's contract version", () => {
-    expect(familyPrefix('developer', document)).toBe('/developer/v1-rc.0');
-    expect(familyDocumentPath('developer', document)).toBe('/developer/v1-rc.0/openapi.json');
+    expect(familyPrefix('developer', document)).toBe('/developer/v1-rc.1');
+    expect(familyDocumentPath('developer', document)).toBe('/developer/v1-rc.1/openapi.json');
     expect(() => familyPrefix('developer', { paths: {} })).toThrow(/contract version/);
   });
 
   it('reads operations, a method with its path, from inline code', () => {
     expect(documentOperations(document)).toEqual([
-      'GET /developer/v1-rc.0/widgets',
-      'POST /developer/v1-rc.0/widgets',
-      'DELETE /developer/v1-rc.0/widgets/{widgetId}',
+      'GET /developer/v1-rc.1/widgets',
+      'POST /developer/v1-rc.1/widgets',
+      'DELETE /developer/v1-rc.1/widgets/{widgetId}',
     ]);
     expect(extractDocumentedOperations('`GET|POST /oauth/userinfo` and `/health`')).toEqual([
       'GET /oauth/userinfo',
@@ -286,15 +286,15 @@ describe('the API families — each family document against its routes and its p
       .filter((line) => !line.includes('DELETE'))
       .join('\n');
     expect(findFamilyOperationsMissingFromPage(document, withoutDelete)).toEqual([
-      'DELETE /developer/v1-rc.0/widgets/{widgetId}',
+      'DELETE /developer/v1-rc.1/widgets/{widgetId}',
     ]);
     // The path alone, without its method, does not document the operation.
     expect(
       findFamilyOperationsMissingFromPage(
         document,
-        `${withoutDelete}\nSee \`/developer/v1-rc.0/widgets/{widgetId}\`.`
+        `${withoutDelete}\nSee \`/developer/v1-rc.1/widgets/{widgetId}\`.`
       )
-    ).toEqual(['DELETE /developer/v1-rc.0/widgets/{widgetId}']);
+    ).toEqual(['DELETE /developer/v1-rc.1/widgets/{widgetId}']);
   });
 
   it('MUTATION: fails when the page names an operation of the family the document lacks', () => {
@@ -302,18 +302,18 @@ describe('the API families — each family document against its routes and its p
       findPageOperationsMissingFromDocument(
         'developer',
         document,
-        `${page}\n### \`PATCH /developer/v1-rc.0/widgets/{widgetId}\``
+        `${page}\n### \`PATCH /developer/v1-rc.1/widgets/{widgetId}\``
       )
-    ).toEqual(['PATCH /developer/v1-rc.0/widgets/{widgetId}']);
+    ).toEqual(['PATCH /developer/v1-rc.1/widgets/{widgetId}']);
   });
 
   it('MUTATION: fails when a family route is not in its document', () => {
     const routes: RouteEntry[] = [
-      { method: 'GET', path: '/developer/v1-rc.0/widgets', sourceFile: 'widgets.ts' },
-      { method: 'PATCH', path: '/developer/v1-rc.0/widgets/{widgetId}', sourceFile: 'widgets.ts' },
+      { method: 'GET', path: '/developer/v1-rc.1/widgets', sourceFile: 'widgets.ts' },
+      { method: 'PATCH', path: '/developer/v1-rc.1/widgets/{widgetId}', sourceFile: 'widgets.ts' },
     ];
     expect(findFamilyRoutesMissingFromDocument(routes, document)).toEqual([
-      expect.objectContaining({ method: 'PATCH', path: '/developer/v1-rc.0/widgets/{widgetId}' }),
+      expect.objectContaining({ method: 'PATCH', path: '/developer/v1-rc.1/widgets/{widgetId}' }),
     ]);
   });
 });
@@ -346,11 +346,11 @@ describe('the API families — real routes vs. the published family documents an
     const document = loadFamilyDocument('developer');
     // Every mention of the operation goes, as when a new route is never documented.
     const page = readFamilyPage('developer').replaceAll(
-      '`DELETE /developer/v1-rc.0/consents/{consentId}`',
-      'revoking a consent'
+      '`DELETE /developer/v1-rc.1/clients/{clientId}/api-keys/{keyId}`',
+      'revoking a key'
     );
     expect(findFamilyOperationsMissingFromPage(document, page)).toEqual([
-      'DELETE /developer/v1-rc.0/consents/{consentId}',
+      'DELETE /developer/v1-rc.1/clients/{clientId}/api-keys/{keyId}',
     ]);
   });
 

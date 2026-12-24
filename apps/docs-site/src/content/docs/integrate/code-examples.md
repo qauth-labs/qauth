@@ -46,7 +46,7 @@ const CLIENT_ID = process.env.QAUTH_CLI_CLIENT_ID ?? 'qauth-cli'; // the operato
 const SCOPE = 'openid qauth:developer:read qauth:developer:write';
 // The developer API's audience: a client's default audience never names one
 // of QAuth's own APIs, so the request names it.
-const RESOURCE = 'urn:qauth:aud:developer:v1-rc.0';
+const RESOURCE = 'urn:qauth:aud:developer:v1-rc.1';
 
 async function signIn(): Promise<string> {
   const verifier = randomBytes(32).toString('base64url');
@@ -107,10 +107,10 @@ async function signIn(): Promise<string> {
 async function main() {
   const token = await signIn();
   // 4. Call the developer API with the bearer token.
-  const res = await fetch(`${QAUTH}/developer/v1-rc.0/clients`, {
+  const res = await fetch(`${QAUTH}/developer/v1-rc.1/clients`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  console.log(`GET /developer/v1-rc.0/clients → ${res.status}`, await res.json());
+  console.log(`GET /developer/v1-rc.1/clients → ${res.status}`, await res.json());
 }
 
 main().catch((e) => {

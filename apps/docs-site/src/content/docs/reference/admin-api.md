@@ -32,7 +32,7 @@ the family:
 | --------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
 | admin     | `GET /admin/v1-rc.0/openapi.json`, the admin listener | [`openapi-admin.json`](https://docs.qauth.dev/openapi-admin.json)         |
 | account   | `GET /account/v1-rc.1/openapi.json`                   | [`openapi-account.json`](https://docs.qauth.dev/openapi-account.json)     |
-| developer | `GET /developer/v1-rc.0/openapi.json`                 | [`openapi-developer.json`](https://docs.qauth.dev/openapi-developer.json) |
+| developer | `GET /developer/v1-rc.1/openapi.json`                 | [`openapi-developer.json`](https://docs.qauth.dev/openapi-developer.json) |
 
 A document lists the operations of its family that the server serves. An operation whose switch is
 off is not in it. The docs site publishes the documents of a server with every experimental switch
