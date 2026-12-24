@@ -785,6 +785,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
           id: credential?.id,
           provider: TYPE,
           providerName: PROVIDER_NAME,
+          label: EMAIL,
           createdAt: expect.any(String),
         },
       ]);

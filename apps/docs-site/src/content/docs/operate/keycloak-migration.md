@@ -42,7 +42,9 @@ authenticator apps and, by default, the `sub` your apps know them by.
 
 Steps 1 to 4 and 6 can be done days ahead: Keycloak stops only while it exports.
 Step 5 and the cutover belong in one maintenance window: whatever people change in
-Keycloak after the last export, such as a new password, does not reach QAuth.
+Keycloak after the last export, such as a new password, does not reach QAuth. From the
+first export on, change no role, group, client or setting of the realm in Keycloak,
+only people.
 
 ## 1. Export the realm
 
@@ -87,6 +89,9 @@ that have the same people go to one deployment, convert the second with
 `--new-ids`.
 
 ## 3. Read the report and set the secrets
+
+Before you change `realm.json`, copy it to `realm.converted.json`:
+[step 5](#5-import-the-people) compares the realm with it.
 
 The report has a line for every setting of the export. Start with the ones that
 need a hand:
@@ -159,16 +164,26 @@ have to sign in again.
 
 1. Stop Keycloak, and leave it stopped.
 2. [Export](#1-export-the-realm) and [convert](#2-convert-it) once more, into a
-   new directory and with the same `umask` and options, for the people as they are
-   now. You need only its `users.jsonl`: `realm.json` is imported already, with what
-   you changed in it.
-3. In the new `users.jsonl`, look for people with `setup_mfa` in `required_actions`:
+   new directory, here `acme-final`, and with the same `umask` and options, for the
+   people as they are now.
+3. See whether the realm changed since the first export:
+
+   ```console
+   diff acme-migration/realm.converted.json acme-final/realm.json
+   ```
+
+   Make each change in the `realm.json` you imported too, and import that again,
+   before the people. An account gets the roles that its groups carry in QAuth: a
+   role taken from a group in Keycloak would come back, and no report says so. What
+   was deleted in Keycloak, delete in QAuth yourself, since the import leaves it.
+
+4. In the new `users.jsonl`, look for people with `setup_mfa` in `required_actions`:
    the password alone signs them in until they set up a second factor. Write
    `"enabled": false` for each who has rights that matter, such as an admin, and
    [enable the account](/operate/accounts/#disable-or-enable-an-account) when the
    person is there to do it. Ask the others to sign in as soon as the service is
    open.
-4. Copy `users.jsonl` to the server host over an encrypted channel, and `chmod 600`
+5. Copy `users.jsonl` to the server host over an encrypted channel, and `chmod 600`
    it there. Run the import with `--dry-run`:
 
    ```bash
@@ -177,14 +192,14 @@ have to sign in again.
      --realm=<realm name> --file=/secure/users.jsonl --report=/secure/dry-run.jsonl --dry-run
    ```
 
-5. Read its report. What the realm lacks, such as a role, a group or a profile
+6. Read its report. What the realm lacks, such as a role, a group or a profile
    field, is left out of an account for good, since a rerun changes no account.
    Complete the realm and run it again, until the report leaves out nothing you
    want.
-6. Run it without `--dry-run` and with another `--report` file.
-7. Compare the claims of a person you know with those in a token that Keycloak gave
+7. Run it without `--dry-run` and with another `--report` file.
+8. Compare the claims of a person you know with those in a token that Keycloak gave
    them, with the [dry run of the mappers](/reference/token-mappers/#managing-mappers).
-8. Read the import's report, then delete both exports and every `users.jsonl`, with
+9. Read the import's report, then delete both exports and every `users.jsonl`, with
    all copies. Nothing needs them any more, not even
    [the way back](#8-cut-over), and the passwords and authenticator keys behind
    them are now those of QAuth.
@@ -240,7 +255,8 @@ to switch. The APIs that check tokens change too.
    an app may ask for consent the first time.
 
 **The way back** is open for a short time only. Keycloak's database is as you left
-it: start it and give the apps their old settings. What people changed in QAuth
+it: start it and give the apps their old settings. An app that replaced the issuer or
+the `sub`s in its data needs the old ones back too. What people changed in QAuth
 since, such as a password or a new account, is then lost. So is what you took away:
 before you open Keycloak again, disable there whoever you disabled in QAuth, and end
 its old sessions.
@@ -321,8 +337,9 @@ An app knows a person by the issuer and the `sub` together. The issuer is new fo
 everyone. The `sub` is the same, except when the realm was converted with
 `--new-ids`, or the person's id in Keycloak was no UUID in lower case. For those,
 the import's report has the old one as `source_subject` and the new one as `sub`:
-[replace them](/operate/importing-users/#re-key-your-apps) in the app's data. Never
-match people by their address.
+[replace them](/operate/importing-users/#re-key-your-apps) in the app's data, and keep
+the old ones until the operator closes [the way back](#8-cut-over). Never match people
+by their address.
 
 `preferred_username` is gone, as QAuth has no user names. `given_name` and
 `family_name` come only if the operator fills those profile fields, while `name` is
