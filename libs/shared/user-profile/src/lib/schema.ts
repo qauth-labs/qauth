@@ -229,6 +229,39 @@ export interface ProfileField {
   readonly validators: readonly ProfileValidator[];
 }
 
+/**
+ * The field that holds a person's display name (#1094): what its editor wrote
+ * in it is the OIDC `name` claim (OpenID Connect Core §5.1), which the server
+ * releases under the `profile` scope. It has the name an upstream provider's
+ * `name` claim is mapped to as well, so a first sign-in through one starts its
+ * form with that name.
+ *
+ * It is the one field a token reads without a mapper. Every other rule of a
+ * field is its own too: a realm renames its label, bounds it, requires it,
+ * gives it to an admin to edit, or removes it.
+ */
+export const DISPLAY_NAME_FIELD = 'name';
+
+/** The longest display name a new realm takes, in characters. */
+export const DISPLAY_NAME_MAX_LENGTH = 100;
+
+/**
+ * The display name as a new realm's profile schema has it, its first field
+ * and its only one: the person gives it, and need not. A realm that sets
+ * `required` asks each account that has no name at its next sign-in.
+ */
+export const DEFAULT_DISPLAY_NAME_FIELD = Object.freeze({
+  name: DISPLAY_NAME_FIELD,
+  label: 'Name',
+  help: 'The apps you sign in to may show it to other people.',
+  type: 'text',
+  required: false,
+  editor: 'user',
+  validators: Object.freeze([
+    Object.freeze({ kind: 'length', min: 1, max: DISPLAY_NAME_MAX_LENGTH } as const),
+  ]),
+} as const) satisfies ProfileField;
+
 /** Whether `editor` may edit `field`'s value. */
 export function canEdit(field: Pick<ProfileField, 'editor'>, editor: ProfileEditor): boolean {
   return field.editor === editor;
