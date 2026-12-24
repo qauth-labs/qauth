@@ -206,7 +206,7 @@ states:
       - target: clientPage
         effect: [revokeFamily]
         say: 'the family is revoked: its refresh token no longer refreshes'
-        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:762
+        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:764
 
   endingSession:
     title: "Find the developer's client and end its part of one session"

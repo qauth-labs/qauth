@@ -126,7 +126,7 @@ states:
         target: completed
         effect: [revokeLate]
         say: 'the record is completed'
-        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:274
+        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:279
       FAIL.server:
         target: retrying
         effect: [failOnce]
@@ -158,7 +158,7 @@ states:
   completed:
     type: final
     title: No session the sign-out covers is left
-    source: apps/auth-server/src/app/helpers/realm-sign-out.ts:274
+    source: apps/auth-server/src/app/helpers/realm-sign-out.ts:279
     response:
       body:
         outcome: 'completed: the record holds the sessions ended, the refresh-token families revoked and when it finished'

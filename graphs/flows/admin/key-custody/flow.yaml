@@ -499,7 +499,7 @@ assertions:
   - id: write-scope-changes-no-key
     never: '(nextPublished or retired) and scopeLacksSecurity'
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never rotates nor retires a key'
-    source: apps/auth-server/src/app/admin/keys/operations.ts:213
+    source: apps/auth-server/src/app/admin/keys/operations.ts:218
   - id: no-key-change-without-approval
     never: '(nextPublished or retired) and noApproval'
     say: 'A key is rotated or retired only by a request an approval was given for'

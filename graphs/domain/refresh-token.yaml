@@ -88,7 +88,7 @@ actions:
   RefreshToken.revokeAllForUser:
     # internal: called by the account API's sign-out everywhere (helpers/account-sessions.ts), the password and address
     # changes, the password reset and the admin routes, which no flow draws as an action, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:497
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:499
     body:
       type: object
       required: [userId]
@@ -105,7 +105,7 @@ actions:
 
   RefreshToken.revokeAllForClient:
     # internal: invoked by core.registration-cimd, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:672
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:674
     body:
       type: object
       required: [oauthClientId, reason]
@@ -123,7 +123,7 @@ actions:
   RefreshToken.create:
     # internal: core.token creates one inside AuthorizationCode.consume and RefreshToken.rotate, with no route and no
     # actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:160
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:162
     body:
       type: object
       required: [userId, oauthClientId, tokenHash, familyCreatedAt, consentBasis, expiresAt]
@@ -168,7 +168,7 @@ actions:
           The token was revoked between the read and this step: another refresh with it committed first, or a sign-out
           or a revocation took it. Nothing is written. core.token answers it as a replay (invalid_grant), and revokes
           the family.
-        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:374
+        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:376
     sideEffects:
       - >-
         the presented RefreshToken gets revoked = true, revokedAt = now and revokedReason = rotated, by a
@@ -185,7 +185,7 @@ actions:
 
   RefreshToken.revokeFamily:
     # internal: invoked by core.token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:394
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:396
     body:
       type: object
       required: [familyId]
@@ -207,7 +207,7 @@ actions:
 
   RefreshToken.revokeFamilyByAuthorizationCode:
     # internal: invoked by core.token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:440
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:442
     body:
       type: object
       required: [authorizationCodeId, reason]
