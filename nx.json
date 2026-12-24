@@ -200,6 +200,13 @@
     "test-kms": {
       "inputs": ["integration", "^default"]
     },
+    // The rules that read types (`typeAware` in .oxlintrc.json) also read what
+    // the inferred inputs, kept by "...", leave out: the options every project's
+    // tsconfig extends, and the types of the installed packages, which only the
+    // lockfile records (oxlint-tsgolint's own version too).
+    "@nx/oxlint:lint": {
+      "inputs": ["...", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/pnpm-lock.yaml"]
+    },
     "@nx/esbuild:esbuild": {
       "cache": true,
       "dependsOn": ["^build"],

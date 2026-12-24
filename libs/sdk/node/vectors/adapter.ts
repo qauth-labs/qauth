@@ -120,7 +120,7 @@ async function callback(
   params: Readonly<Record<string, string>>
 ) {
   const store = createMemoryPendingLoginStore();
-  if (options.pending !== undefined) store.set(LOGIN_KEY, options.pending, 600);
+  if (options.pending !== undefined) await store.set(LOGIN_KEY, options.pending, 600);
   const client = createClient({
     issuer: options.server.issuer,
     clientId: options.clientId,
