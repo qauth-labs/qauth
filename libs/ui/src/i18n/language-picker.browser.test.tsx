@@ -1,9 +1,10 @@
-// @vitest-environment jsdom
-import { render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import { ErrorPage } from '../primitives/error-page';
+import { holdNavigations } from '../testing/navigation';
 import { I18nProvider, useTranslator } from './context';
 import { LANGUAGE_PICKER_FIELD, languageName, LanguagePicker } from './language-picker';
 import { installedLocales, PSEUDO_LOCALE } from './locales';
@@ -36,12 +37,12 @@ describe('LanguagePicker', () => {
     expect(html).not.toContain('<script');
   });
 
-  it('names each language in itself, posts it as locale, and marks the current one', () => {
-    const { container } = render(
-      <LanguagePicker current="de" {...props} locales={['en', 'de', 'fr', 'ar']} />
-    );
-    const form = screen.getByRole('form', { name: 'Language' });
-    const buttons = within(form).getAllByRole('button');
+  it('names each language in itself, posts it as locale, and marks the current one', async () => {
+    const held = holdNavigations();
+    await render(<LanguagePicker current="de" {...props} locales={['en', 'de', 'fr', 'ar']} />);
+    const form = page.getByRole('form', { name: 'Language' });
+    await expect.element(form).toBeVisible();
+    const buttons = form.getByRole('button').elements();
     expect(buttons.map((button) => button.textContent)).toEqual([
       'English',
       'Deutsch',
@@ -60,11 +61,18 @@ describe('LanguagePicker', () => {
       buttons[1],
     ]);
     // The post a button makes: the hidden fields and its own locale, nothing else.
-    const post = new FormData(container.querySelector('form') as HTMLFormElement, buttons[2]);
-    expect([...post.entries()]).toEqual([
-      ['csrf', FIELDS.csrf],
-      ['locale', 'fr'],
-    ]);
+    await userEvent.click(form.getByRole('button', { name: 'Français' }));
+    await expect
+      .poll(() => held.map(({ url, formData }) => [url, formData && [...formData.entries()]]))
+      .toEqual([
+        [
+          ACTION,
+          [
+            ['csrf', FIELDS.csrf],
+            ['locale', 'fr'],
+          ],
+        ],
+      ]);
   });
 
   it('takes its name from the page’s locale, or from label', () => {

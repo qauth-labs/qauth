@@ -1,7 +1,6 @@
-// @vitest-environment jsdom
-import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import * as wizardEntry from '../../src/client-wizard/index';
 import * as staticEntry from '../../src/index';
@@ -47,10 +46,10 @@ describe('the gallery registry', () => {
 });
 
 describe('the gallery pages', () => {
-  it('the index links to every page', () => {
-    render(<App path="/" />);
+  it('the index links to every page', async () => {
+    await render(<App path="/" />);
     for (const entry of REGISTRY) {
-      expect(screen.getByRole('link', { name: entry.title }).getAttribute('href')).toBe(
+      expect(page.getByRole('link', { name: entry.title }).element().getAttribute('href')).toBe(
         `/${entry.id}`
       );
     }
@@ -58,13 +57,14 @@ describe('the gallery pages', () => {
 
   it.each(REGISTRY.map((entry) => [entry.id, entry] as const))(
     '/%s renders every state in a light and a dark panel',
-    (id, entry) => {
-      render(<App path={`/${id}/`} />);
+    async (id, entry) => {
+      await render(<App path={`/${id}/`} />);
       for (const mode of ['light', 'dark']) {
-        const panel = screen.getByRole('region', { name: `${entry.title}, ${mode}` });
-        expect(panel.getAttribute('data-theme')).toBe(mode);
+        const panel = page.getByRole('region', { name: `${entry.title}, ${mode}` });
+        expect(panel.element().getAttribute('data-theme')).toBe(mode);
         for (const state of entry.states) {
-          expect(within(panel).getByRole('heading', { level: 3, name: state.name })).toBeTruthy();
+          const heading = panel.getByRole('heading', { level: 3, name: state.name });
+          expect(heading.element()).toBeTruthy();
         }
       }
     }
@@ -89,28 +89,30 @@ describe('the gallery pages', () => {
     expect(new Set(OVERLAYS.map(([path]) => path)).size).toBe(OVERLAYS.length);
   });
 
-  it.each(OVERLAYS)('%s shows the state open, with no click', (path) => {
-    render(<App path={path} />);
-    const open = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
-    expect(open).toHaveLength(1);
+  it.each(OVERLAYS)('%s shows the state open, with no click', async (path) => {
+    await render(<App path={path} />);
+    const open = () => document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+    await expect.poll(open).toHaveLength(1);
   });
 
-  it('links each open state from the light and the dark panel', () => {
-    render(<App path="/dialog" />);
+  it('links each open state from the light and the dark panel', async () => {
+    await render(<App path="/dialog" />);
     for (const mode of ['light', 'dark']) {
-      const panel = screen.getByRole('region', { name: `Dialog, ${mode}` });
-      const links = within(panel)
-        .getAllByRole('link', { name: mode })
+      const panel = page.getByRole('region', { name: `Dialog, ${mode}` });
+      const links = panel
+        .getByRole('link', { name: mode })
+        .elements()
         .map((link) => link.getAttribute('href'));
       expect(links).toContain(`/dialog/not-dismissible?theme=${mode}`);
     }
   });
 
   it('opens a dialog from its page', async () => {
-    const user = userEvent.setup();
-    render(<App path="/dialog" />);
-    const light = screen.getByRole('region', { name: 'Dialog, light' });
-    await user.click(within(light).getByRole('button', { name: 'Open an alert dialog' }));
-    expect(screen.getByRole('alertdialog', { name: 'Delete this client?' })).toBeTruthy();
+    await render(<App path="/dialog" />);
+    const light = page.getByRole('region', { name: 'Dialog, light' });
+    await userEvent.click(light.getByRole('button', { name: 'Open an alert dialog' }));
+    await expect
+      .element(page.getByRole('alertdialog', { name: 'Delete this client?' }))
+      .toBeVisible();
   });
 });

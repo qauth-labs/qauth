@@ -1,7 +1,7 @@
-// @vitest-environment jsdom
-import { render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import { safeHref } from '../lib/href';
 import { DataTable, type DataTableColumn } from './data-table';
@@ -38,54 +38,59 @@ function renderRow(setting: SettingMetadata, value: unknown, label = 'Minimum pa
 }
 
 describe('SettingRow', () => {
-  it('shows the explanation, the docs link and the default mark for a value that is not the default', () => {
-    renderRow(MIN_LENGTH, 12);
-    const row = screen.getByRole('group', { name: 'Minimum password length' });
+  it('shows the explanation, the docs link and the default mark for a value that is not the default', async () => {
+    await renderRow(MIN_LENGTH, 12);
+    const group = page.getByRole('group', { name: 'Minimum password length' });
+    await expect.element(group.getByText('Not the default')).toBeVisible();
+    const row = group.element();
     expect(row.getAttribute('data-not-default')).toBe('');
-    expect(within(row).getByText('Not the default')).toBeTruthy();
     expect(row.textContent).toContain('The fewest characters a new password may have.');
     expect(row.textContent).toContain('The default is 15.');
-    const docs = within(row).getByRole('link', {
-      name: 'Learn more about Minimum password length',
-    });
+    const docs = group
+      .getByRole('link', { name: 'Learn more about Minimum password length' })
+      .element();
     expect(docs.getAttribute('href')).toBe(MIN_LENGTH.docs);
     expect(docs.textContent).toBe('Learn more');
   });
 
-  it('marks nothing for the default value, and still explains it', () => {
-    renderRow(MIN_LENGTH, 15);
-    const row = screen.getByRole('group', { name: 'Minimum password length' });
+  it('marks nothing for the default value, and still explains it', async () => {
+    await renderRow(MIN_LENGTH, 15);
+    const group = page.getByRole('group', { name: 'Minimum password length' });
+    await expect.element(group).toBeVisible();
+    const row = group.element();
     expect(row.hasAttribute('data-not-default')).toBe(false);
-    expect(within(row).queryByText('Not the default')).toBeNull();
+    expect(group.getByText('Not the default').query()).toBeNull();
     expect(row.textContent).not.toContain('The default is');
     expect(row.textContent).toContain(MIN_LENGTH.summary);
-    expect(within(row).getByRole('link')).toBeTruthy();
+    await expect.element(group.getByRole('link')).toBeVisible();
   });
 
-  it('compares lists and objects by value, not by identity or key order', () => {
-    renderRow({ ...MIN_LENGTH, default: { a: 1, b: [1, 2] } }, { b: [1, 2], a: 1 });
-    expect(screen.queryByText('Not the default')).toBeNull();
+  it('compares lists and objects by value, not by identity or key order', async () => {
+    await renderRow({ ...MIN_LENGTH, default: { a: 1, b: [1, 2] } }, { b: [1, 2], a: 1 });
+    await expect.element(page.getByRole('group')).toBeVisible();
+    expect(page.getByText('Not the default').query()).toBeNull();
   });
 
-  it('reads a set in any order as the default, and an ordered list only in its own', () => {
+  it('reads a set in any order as the default, and an ordered list only in its own', async () => {
     const scopes = ['openid', 'profile', 'email'];
-    const { unmount } = renderRow(
+    const first = await renderRow(
       { ...MIN_LENGTH, default: scopes, direction: 'subset-is-stricter' },
       ['email', 'openid', 'profile']
     );
-    expect(screen.queryByText('Not the default')).toBeNull();
-    unmount();
-    renderRow({ ...MIN_LENGTH, default: scopes, direction: 'ordered' }, [
+    await expect.element(page.getByRole('group')).toBeVisible();
+    expect(page.getByText('Not the default').query()).toBeNull();
+    await first.unmount();
+    await renderRow({ ...MIN_LENGTH, default: scopes, direction: 'ordered' }, [
       'email',
       'openid',
       'profile',
     ]);
-    expect(screen.getByText('Not the default')).toBeTruthy();
+    await expect.element(page.getByText('Not the default')).toBeVisible();
   });
 
-  it('labels the control and describes it by the explanation and the mark', () => {
-    renderRow(MIN_LENGTH, 12);
-    const input = screen.getByRole('textbox', { name: 'Minimum password length' });
+  it('labels the control and describes it by the explanation and the mark', async () => {
+    await renderRow(MIN_LENGTH, 12);
+    const input = page.getByRole('textbox', { name: 'Minimum password length' }).element();
     const described = (input.getAttribute('aria-describedby') ?? '')
       .split(' ')
       .map((id) => document.getElementById(id)?.textContent)
@@ -94,21 +99,22 @@ describe('SettingRow', () => {
     expect(described).toContain('Not the default');
   });
 
-  it('shows a secret as set or not set, never its value, and never a default', () => {
-    renderRow(SMTP_PASSWORD, 'hunter2-the-real-password', 'SMTP password');
-    const row = screen.getByRole('group', { name: 'SMTP password' });
+  it('shows a secret as set or not set, never its value, and never a default', async () => {
+    await renderRow(SMTP_PASSWORD, 'hunter2-the-real-password', 'SMTP password');
+    const row = page.getByRole('group', { name: 'SMTP password' }).element();
     expect(row.textContent).toContain('Secret: Set');
     expect(row.textContent).not.toContain('hunter2');
     expect(row.textContent).not.toContain('The default is');
     expect(row.textContent).not.toContain('Not the default');
   });
 
-  it('draws no docs link that is not an https URL', () => {
-    renderRow({ ...MIN_LENGTH, docs: 'javascript:alert(1)' }, 12);
-    expect(screen.queryByRole('link')).toBeNull();
+  it('draws no docs link that is not an https URL', async () => {
+    await renderRow({ ...MIN_LENGTH, docs: 'javascript:alert(1)' }, 12);
+    await expect.element(page.getByRole('group')).toBeVisible();
+    expect(page.getByRole('link').query()).toBeNull();
   });
 
-  it('renders on the server', () => {
+  it('renders on the server', async () => {
     const html = renderToString(
       <SettingRow
         setting={MIN_LENGTH}
@@ -134,15 +140,15 @@ describe('SecretValue', () => {
     expect(isSecretSet(value)).toBe(set);
   });
 
-  it('never shows the value', () => {
-    render(<SecretValue value="s3cr3t" />);
-    expect(document.body.textContent).toBe('Set');
+  it('never shows the value', async () => {
+    await render(<SecretValue value="s3cr3t" />);
+    expect(document.body.textContent?.trim()).toBe('Set');
   });
 });
 
 describe('KeyValueList', () => {
-  it('lists each name with its value, and masks a secret', () => {
-    render(
+  it('lists each name with its value, and masks a secret', async () => {
+    await render(
       <KeyValueList
         aria-label="Client"
         items={[
@@ -152,8 +158,14 @@ describe('KeyValueList', () => {
         ]}
       />
     );
-    const terms = screen.getAllByRole('term').map((term) => term.textContent);
-    const definitions = screen.getAllByRole('definition').map((value) => value.textContent);
+    const terms = page
+      .getByRole('term')
+      .elements()
+      .map((term) => term.textContent);
+    const definitions = page
+      .getByRole('definition')
+      .elements()
+      .map((value) => value.textContent);
     expect(terms).toEqual(['Client ID', 'Client secret', 'Signing key']);
     expect(definitions).toEqual(['app-7d1f0c', 'Set', 'Not set']);
     expect(document.body.textContent).not.toContain('qs_9b2e4c');
@@ -179,26 +191,32 @@ const COLUMNS: DataTableColumn<User>[] = [
 ];
 
 describe('DataTable', () => {
-  it('shows the rows, a row header per row, and masks a secret column without calling its cell', () => {
-    render(<DataTable caption="Users" columns={COLUMNS} rows={USERS} rowKey={(user) => user.id} />);
-    const table = screen.getByRole('table', { name: 'Users' });
+  it('shows the rows, a row header per row, and masks a secret column without calling its cell', async () => {
+    await render(
+      <DataTable caption="Users" columns={COLUMNS} rows={USERS} rowKey={(user) => user.id} />
+    );
+    const locator = page.getByRole('table', { name: 'Users' });
+    await expect.element(locator).toBeVisible();
+    const table = locator.element();
     expect(
-      within(table)
-        .getAllByRole('rowheader')
+      locator
+        .getByRole('rowheader')
+        .elements()
         .map((cell) => cell.textContent)
     ).toEqual(['ada@example.com', 'grace@example.com']);
     expect(table.textContent).toContain('On');
     expect(table.textContent).toContain('Off');
     expect(table.textContent).not.toContain('JBSWY3DPEHPK3PXP');
     expect(
-      within(table)
-        .getAllByRole('cell')
+      locator
+        .getByRole('cell')
+        .elements()
         .map((cell) => cell.textContent)
     ).toEqual(['On', 'Set', 'Off', 'Not set']);
   });
 
-  it('links each sortable heading to the list in the other order, and marks the sorted one', () => {
-    render(
+  it('links each sortable heading to the list in the other order, and marks the sorted one', async () => {
+    await render(
       <DataTable
         caption="Users"
         columns={COLUMNS}
@@ -208,22 +226,22 @@ describe('DataTable', () => {
         sortHref={({ column, direction }) => `?sort=${column}&order=${direction}`}
       />
     );
-    const headers = screen.getAllByRole('columnheader');
+    const headers = page.getByRole('columnheader').elements();
     expect(headers.map((header) => header.getAttribute('aria-sort'))).toEqual([
       'ascending',
       'none',
       null,
     ]);
-    expect(
-      screen.getByRole('link', { name: 'Email, sort in descending order' }).getAttribute('href')
-    ).toBe('?sort=email&order=descending');
-    expect(
-      screen.getByRole('link', { name: 'Verified, sort in ascending order' }).getAttribute('href')
-    ).toBe('?sort=verified&order=ascending');
+    await expect
+      .element(page.getByRole('link', { name: 'Email, sort in descending order' }))
+      .toHaveAttribute('href', '?sort=email&order=descending');
+    await expect
+      .element(page.getByRole('link', { name: 'Verified, sort in ascending order' }))
+      .toHaveAttribute('href', '?sort=verified&order=ascending');
   });
 
-  it('filters with a GET search form that keeps the other parameters', () => {
-    render(
+  it('filters with a GET search form that keeps the other parameters', async () => {
+    await render(
       <DataTable
         caption="Users"
         columns={COLUMNS}
@@ -232,19 +250,20 @@ describe('DataTable', () => {
         filter={{ label: 'Filter by email', name: 'q', value: 'ada', keep: { sort: 'email' } }}
       />
     );
-    const form = screen.getByRole('search');
-    expect(form.getAttribute('method')).toBe('get');
-    expect(
-      (screen.getByRole('searchbox', { name: 'Filter by email' }) as HTMLInputElement).value
-    ).toBe('ada');
+    const search = page.getByRole('search');
+    await expect.element(search).toHaveAttribute('method', 'get');
+    await expect
+      .element(page.getByRole('searchbox', { name: 'Filter by email' }))
+      .toHaveValue('ada');
+    const form = search.element();
     expect(form.querySelector<HTMLInputElement>('input[type="hidden"][name="sort"]')?.value).toBe(
       'email'
     );
-    expect(within(form).getByRole('button', { name: 'Filter' })).toBeTruthy();
+    await expect.element(search.getByRole('button', { name: 'Filter' })).toBeVisible();
   });
 
-  it('pages by cursor links, and draws only the ones that exist', () => {
-    render(
+  it('pages by cursor links, and draws only the ones that exist', async () => {
+    await render(
       <DataTable
         caption="Users"
         columns={COLUMNS}
@@ -253,17 +272,21 @@ describe('DataTable', () => {
         pages={{ previous: null, next: '?cursor=eyJpZCI6InUyIn0' }}
       />
     );
-    const pages = screen.getByRole('navigation', { name: 'Pages' });
+    const pages = page.getByRole('navigation', { name: 'Pages' });
+    await expect.element(pages).toBeVisible();
     expect(
-      within(pages)
-        .getAllByRole('link')
+      pages
+        .getByRole('link')
+        .elements()
         .map((link) => link.textContent)
     ).toEqual(['Next page']);
-    expect(within(pages).getByRole('link').getAttribute('href')).toBe('?cursor=eyJpZCI6InUyIn0');
+    await expect
+      .element(pages.getByRole('link'))
+      .toHaveAttribute('href', '?cursor=eyJpZCI6InUyIn0');
   });
 
-  it('says it is loading, is empty, or failed', () => {
-    const { rerender } = render(
+  it('says it is loading, is empty, or failed', async () => {
+    const view = await render(
       <DataTable
         caption="Users"
         columns={COLUMNS}
@@ -272,13 +295,15 @@ describe('DataTable', () => {
         state="loading"
       />
     );
-    expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true');
-    expect(screen.getByRole('status').textContent).toBe('Loading…');
+    await expect.element(page.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    await expect.element(page.getByRole('status')).toHaveTextContent('Loading…');
 
-    rerender(<DataTable caption="Users" columns={COLUMNS} rows={[]} rowKey={(user) => user.id} />);
-    expect(screen.getByRole('table').textContent).toContain('Nothing to show.');
+    await view.rerender(
+      <DataTable caption="Users" columns={COLUMNS} rows={[]} rowKey={(user) => user.id} />
+    );
+    await expect.element(page.getByRole('table')).toMatchTextContent('Nothing to show.');
 
-    rerender(
+    await view.rerender(
       <DataTable
         caption="Users"
         columns={COLUMNS}
@@ -288,15 +313,15 @@ describe('DataTable', () => {
         error={{ message: 'The admin API did not answer.', traceId: 'abc123', retryHref: '?' }}
       />
     );
-    const alert = screen.getByRole('alert');
-    expect(alert.textContent).toContain('The list could not be loaded.');
-    expect(alert.textContent).toContain('Trace ID: abc123');
-    expect(within(alert).getByRole('link', { name: 'Try again' })).toBeTruthy();
-    expect(screen.queryByRole('table')).toBeNull();
+    const alert = page.getByRole('alert');
+    await expect.element(alert).toMatchTextContent('The list could not be loaded.');
+    await expect.element(alert).toMatchTextContent('Trace ID: abc123');
+    await expect.element(alert.getByRole('link', { name: 'Try again' })).toBeVisible();
+    expect(page.getByRole('table').query()).toBeNull();
   });
 
-  it('refuses a link that would run a script', () => {
-    render(
+  it('refuses a link that would run a script', async () => {
+    await render(
       <DataTable
         caption="Users"
         columns={COLUMNS}
@@ -306,11 +331,12 @@ describe('DataTable', () => {
         sortHref={() => 'javascript:alert(1)'}
       />
     );
-    expect(screen.queryByRole('link')).toBeNull();
-    expect(screen.queryByRole('navigation')).toBeNull();
+    await expect.element(page.getByRole('table')).toBeVisible();
+    expect(page.getByRole('link').elements()).toEqual([]);
+    expect(page.getByRole('navigation').elements()).toEqual([]);
   });
 
-  it('works without JavaScript: every control is in the server HTML', () => {
+  it('works without JavaScript: every control is in the server HTML', async () => {
     const html = renderToString(
       <DataTable
         caption="Users"
@@ -341,7 +367,7 @@ describe('safeHref', () => {
     expect(safeHref(href)).toBe(safe);
   });
 
-  it('refuses plain http when it asks for https', () => {
+  it('refuses plain http when it asks for https', async () => {
     expect(safeHref('http://docs.qauth.dev/x', { httpsOnly: true })).toBeUndefined();
   });
 });
