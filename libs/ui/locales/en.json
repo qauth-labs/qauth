@@ -9668,7 +9668,7 @@
     "description": "The heading of the login settings page."
   },
   "admin.login.body": {
-    "message": "Who may create an account in {realm}, whether an account must be verified before it signs in with a password, and who may delete one.",
+    "message": "Who may create an account in {realm}, whether an account must be verified before it signs in with a password, who may delete one, and which security notices go out.",
     "description": "Under the heading of the login settings page. {realm} is the realm's name."
   },
   "admin.login.section": {
@@ -9710,6 +9710,38 @@
   "admin.login.allow-self-deletion-text": {
     "message": "People may delete their own account",
     "description": "Beside the checkbox of the self-service deletion setting: what ticking it does. Without it, only an admin deletes an account."
+  },
+  "admin.login.notices-section": {
+    "message": "Security notices",
+    "description": "The heading of the third section of the login settings page: the emails that tell a person what happened to their account."
+  },
+  "admin.login.notices-section-body": {
+    "message": "QAuth emails a person when a password, a passkey, an address or the account itself changes, and no setting stops those. You may switch off the two below; either change saves at once. Any change of the console address is a security change: after the review, your passkey approves it.",
+    "description": "Under the heading of the security notices section: which notices always go out, that the two switches save without a passkey, and that the address asks for one."
+  },
+  "admin.login.notice-new-device": {
+    "message": "New-device notice",
+    "description": "The name of the setting notices.newDevice on the login settings page and in its diff."
+  },
+  "admin.login.notice-new-device-text": {
+    "message": "Email a person when a browser signs in to their account for the first time",
+    "description": "Beside the checkbox of the new-device notice: what ticking it does."
+  },
+  "admin.login.notice-recovery-codes-failed": {
+    "message": "Recovery-code attempts notice",
+    "description": "The name of the setting notices.recoveryCodesFailed on the login settings page and in its diff."
+  },
+  "admin.login.notice-recovery-codes-failed-text": {
+    "message": "Email a person when 100 wrong recovery codes in a row were tried on their account",
+    "description": "Beside the checkbox of the recovery-code attempts notice: what ticking it does."
+  },
+  "admin.login.console-url": {
+    "message": "Account console address",
+    "description": "The name of the setting accounts.consoleUrl on the login settings page and in its diff: where people of the realm manage their own account."
+  },
+  "admin.realm-settings.console-origin": {
+    "message": "Enter the https address the account console answers at, with no path and no final slash, such as https://account.example.com, or leave it empty.",
+    "description": "Under the account console address when it is not an https origin."
   },
   "admin.realm-settings.lines": {
     "message": "One entry on each line, each in the form shown, at most {max}.",

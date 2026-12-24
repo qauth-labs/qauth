@@ -41,6 +41,10 @@ const PAGES = [
       'accounts.allowSignUp',
       'accounts.requireVerifiedAccount',
       'accounts.allowSelfDeletion',
+      // #693: the notices a realm may switch off, and where a notice leads.
+      'notices.newDevice',
+      'notices.recoveryCodesFailed',
+      'accounts.consoleUrl',
     ],
   },
   {

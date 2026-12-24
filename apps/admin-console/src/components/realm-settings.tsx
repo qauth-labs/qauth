@@ -6,6 +6,7 @@ import type { ConsoleView } from '../server/console-data';
 import type { RealmPoliciesView } from '../server/realm-settings';
 import {
   BooleanControl,
+  consoleOriginCheck,
   FIELD_CLASS,
   integerCheck,
   IntegerControl,
@@ -43,19 +44,27 @@ export interface PolicyScreenProps {
 /** The longest session lifetime a screen takes: the server sets none, 2^31 − 1 seconds keeps it sane. */
 const MAX_SESSION_SECONDS = 2_147_483_647;
 
-/** The login screen: whether people may sign up, and whether an account must be verified first. */
+/**
+ * The login screen: whether people may sign up, whether an account must be verified first, whether
+ * people may delete their own account, and the security notices a realm may switch off (#693). The
+ * other notices have no setting: the server sends them whatever a realm says.
+ */
 export function LoginScreen({ data, view }: PolicyScreenProps) {
   const { t } = useTranslator();
   const labels = {
     'accounts.allowSignUp': t('admin.login.allow-sign-up'),
     'accounts.requireVerifiedAccount': t('admin.login.require-verified'),
     'accounts.allowSelfDeletion': t('admin.login.allow-self-deletion'),
+    'notices.newDevice': t('admin.login.notice-new-device'),
+    'notices.recoveryCodesFailed': t('admin.login.notice-recovery-codes-failed'),
+    'accounts.consoleUrl': t('admin.login.console-url'),
   };
   const editor = usePolicyEditor({
     csrf: view.csrf,
     realmId: data.realm.id,
     policies: data.policies,
     labels,
+    checks: { 'accounts.consoleUrl': consoleOriginCheck(t) },
   });
   return (
     <PolicyForm
@@ -106,6 +115,52 @@ export function LoginScreen({ data, view }: PolicyScreenProps) {
               value={editor.value('accounts.allowSelfDeletion')}
               onChange={(value) => editor.set('accounts.allowSelfDeletion', value)}
               text={t('admin.login.allow-self-deletion-text')}
+            />
+          )}
+        />
+      </SettingsSection>
+      <SettingsSection
+        heading={t('admin.login.notices-section')}
+        body={t('admin.login.notices-section-body')}
+      >
+        <RealmSettingRow
+          path="notices.newDevice"
+          label={labels['notices.newDevice']}
+          value={editor.saved('notices.newDevice')}
+          control={(field) => (
+            <BooleanControl
+              field={field}
+              value={editor.value('notices.newDevice')}
+              onChange={(value) => editor.set('notices.newDevice', value)}
+              text={t('admin.login.notice-new-device-text')}
+            />
+          )}
+        />
+        <RealmSettingRow
+          path="notices.recoveryCodesFailed"
+          label={labels['notices.recoveryCodesFailed']}
+          value={editor.saved('notices.recoveryCodesFailed')}
+          control={(field) => (
+            <BooleanControl
+              field={field}
+              value={editor.value('notices.recoveryCodesFailed')}
+              onChange={(value) => editor.set('notices.recoveryCodesFailed', value)}
+              text={t('admin.login.notice-recovery-codes-failed-text')}
+            />
+          )}
+        />
+        <RealmSettingRow
+          path="accounts.consoleUrl"
+          label={labels['accounts.consoleUrl']}
+          value={editor.saved('accounts.consoleUrl')}
+          error={editor.errorOf('accounts.consoleUrl')}
+          control={(field) => (
+            <TextControl
+              field={field}
+              type="url"
+              nullable
+              value={editor.value('accounts.consoleUrl')}
+              onChange={(value) => editor.set('accounts.consoleUrl', value)}
             />
           )}
         />
