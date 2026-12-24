@@ -273,6 +273,9 @@ describe('the test locale', () => {
       prefixes: 'P',
       // #714: the admin console's identity provider screens.
       plugin: 'P',
+      // #1509: the admin console's webhook screens.
+      event: 'E',
+      consecutive: 1,
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>
