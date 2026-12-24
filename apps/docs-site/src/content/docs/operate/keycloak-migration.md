@@ -241,7 +241,11 @@ no password either is refused by the import. For each provider:
 3. **At the provider, add QAuth's redirect URI** to that registration: the report
    gives it, and the console shows it with a button that copies it. Leave Keycloak's
    there until [the end](#10-turn-keycloak-off).
-4. **Test it** with the button on its page, and then with a sign-in.
+4. **Test it** with the button on its page, and then with a sign-in of somebody who is
+   **not in the export**, such as a test user at the provider. A first sign-in makes a
+   new account while sign-up is on. If that is a person of the export, the import
+   leaves out their link, or skips them altogether when they have no password, and a
+   rerun does not mend it. They sign in after [step 5](#5-import-the-people).
 
 **A provider that is not in the file** needs you: the report says why. Add it in the
 admin console, with the alias that the report gives for its people and the same
