@@ -290,10 +290,10 @@ const MEMBERS_SCRIPT = `return redis.call('SMEMBERS', KEYS[1])`;
 
 const PRUNE_SCRIPT = `return redis.call('SREM', KEYS[1], unpack(ARGV))`;
 
-const LOCK_SCRIPT = `return redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2], 'NX')`;
+export const LOCK_SCRIPT = `return redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2], 'NX')`;
 
 /** DEL the lock only while ARGV[1] holds it. */
-const UNLOCK_SCRIPT = `
+export const UNLOCK_SCRIPT = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then
   return redis.call('DEL', KEYS[1])
 end
