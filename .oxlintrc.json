@@ -727,6 +727,29 @@
       }
     },
 
+    // Class names say start and end, never left and right (#1559):
+    // `qauth/no-physical-direction` refuses `ml-2`, `pl-4`, `text-left`,
+    // `left-0`, `border-l` and their like, which stay on their side in a
+    // right-to-left language, and names the logical class that mirrors. The
+    // design system, its gallery included, and every app built with its
+    // Tailwind classes. Tests are left out: they may name a class to say it is
+    // absent. libs/ui/src/logical-direction-lint.test.ts lints samples with
+    // this block.
+    {
+      "files": [
+        "libs/ui/**",
+        "apps/ceremony-app/**",
+        "apps/ceremony-spike/**",
+        "apps/account-console/**",
+        "apps/admin-console/**",
+        "apps/developer-portal/**"
+      ],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
+      "rules": {
+        "qauth/no-physical-direction": "error"
+      }
+    },
+
     // Oxlint 1.88's `no-unused-private-class-members` does not count a
     // `#field in value` brand check as a use, so it reports `#validated`,
     // which `ValidatedIssuer.isValidated` reads exactly that way. ESLint
