@@ -756,6 +756,8 @@ describe('linking an upstream account to an existing one (#670, real containers)
         kind: 'upstream',
         iss: provider.issuer,
         verified: true,
+        // What the person knows the identity by (#1507).
+        label: EMAIL,
       });
       expect(await users()).toBe(usersBefore);
       // The link stores no claim of the provider as an attribute: the realm's profile has no
@@ -1253,6 +1255,8 @@ describe('linking an upstream account to an existing one (#670, real containers)
         kind: 'upstream',
         iss: provider.issuer,
         verified: true,
+        // What the person knows the identity by (#1507).
+        label: EMAIL,
       });
       expect(await users()).toBe(usersBefore);
       const linked = await events(LINKED);

@@ -55,6 +55,16 @@ const textOf = (node: Node): string =>
     .map((child) => (child.nodeName === '#text' ? (child.value ?? '') : ''))
     .join('');
 
+/** The words of `html`: its text with no script, style or tag, a space between two elements. */
+export function wordsOf(html: string): string {
+  const words = (node: Node): string => {
+    if (node.nodeName === '#text') return node.value ?? '';
+    if (node.tagName === 'script' || node.tagName === 'style') return '';
+    return (node.childNodes ?? []).map(words).join(' ');
+  };
+  return words(parse(html) as unknown as Node);
+}
+
 /** The scripts, inline code and URLs of `html`. */
 export function readPage(html: string): PageCode {
   const scripts: PageScript[] = [];

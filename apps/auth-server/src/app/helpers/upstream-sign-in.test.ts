@@ -90,6 +90,7 @@ describe('upstreamRouteHost (#639)', () => {
   };
   const catalog: UpstreamProviderCatalog = {
     offered: vi.fn(async () => []),
+    linkable: vi.fn(async () => []),
     find: vi.fn(async (_realmId: string, type: string) =>
       type === method.type
         ? {
@@ -105,6 +106,8 @@ describe('upstreamRouteHost (#639)', () => {
           }
         : undefined
     ),
+    // The sign-in speaks to the provider: it never takes one without its context.
+    describe: vi.fn(async () => undefined),
   };
   // The realm's ceremony app error page (#1106), which a test may set.
   const policies = { errorPage: null as string | null };
@@ -639,7 +642,12 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     });
     const find = vi.fn(async (): Promise<typeof provider | undefined> => provider);
     const host = upstreamRouteHost(fastify, {
-      catalog: { offered: async () => [], find },
+      catalog: {
+        offered: async () => [],
+        linkable: async () => [],
+        find,
+        describe: async () => undefined,
+      },
       engines: () =>
         ({
           of: () => ({

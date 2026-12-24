@@ -68,7 +68,7 @@ export async function checkVerifiedOwner(
   if (primary === undefined) return decideVerifiedOwner(undefined, undefined, { operatorVerified });
   const provider =
     primaryIdentityKindOf(primary) === 'upstream'
-      ? await upstreamProviderCatalog(fastify).find(account.realmId, primary.providerType)
+      ? await upstreamProviderCatalog(fastify).describe(account.realmId, primary.providerType)
       : undefined;
   return decideVerifiedOwner(primary, provider, { operatorVerified });
 }

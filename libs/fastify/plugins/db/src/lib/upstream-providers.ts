@@ -11,6 +11,7 @@ export type {
   RealmAuthMethodPluginDisplayChanges,
   RealmUpstreamProvider,
   RealmUpstreamProviderChanges,
+  RealmUpstreamProviderSummary,
   UpstreamIconProvider,
   UpstreamMapperProvider,
   UpstreamProviderIconSummary,

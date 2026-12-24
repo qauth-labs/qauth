@@ -240,15 +240,16 @@ single deployment above. Once one is set, all five must be.
 What the grants give, from the map in
 `libs/infra/db/src/lib/database-users/grants-map.ts`:
 
-| Table                    | Who                                                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `realm_keys`             | `signer` alone reads and writes it.                                                                           |
-| `realm_public_keys`      | Every role reads it; only `signer` writes it.                                                                 |
-| `events`                 | `web`, `api` and `admin` only insert, and read their own rows through functions; `delivery` reads and prunes. |
-| `audit_logs`             | No role: it has no writer since #458.                                                                         |
-| `admin_grants`           | `web`, `api` and `admin` read it; no role writes it.                                                          |
-| `service_accounts`       | `web`, `api` and `admin` read it; no role writes it: the host's `service-accounts` command does.              |
-| The outbox and its queue | `delivery`, with only the columns of `realms`, `oauth_clients` and the stream subjects it reads.              |
+| Table                      | Who                                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `realm_keys`               | `signer` alone reads and writes it.                                                                           |
+| `realm_public_keys`        | Every role reads it; only `signer` writes it.                                                                 |
+| `events`                   | `web`, `api` and `admin` only insert, and read their own rows through functions; `delivery` reads and prunes. |
+| `audit_logs`               | No role: it has no writer since #458.                                                                         |
+| `admin_grants`             | `web`, `api` and `admin` read it; no role writes it.                                                          |
+| `service_accounts`         | `web`, `api` and `admin` read it; no role writes it: the host's `service-accounts` command does.              |
+| `realm_upstream_providers` | `admin` writes it and `web` reads it; `api` reads all but `config`, which holds each provider's client.       |
+| The outbox and its queue   | `delivery`, with only the columns of `realms`, `oauth_clients` and the stream subjects it reads.              |
 
 No role user holds `TRUNCATE`, `REFERENCES` or `TRIGGER`, owns a table, or can
 create one in the schema (a temporary table, which lasts as long as its own

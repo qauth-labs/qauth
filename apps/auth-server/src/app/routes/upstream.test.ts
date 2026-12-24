@@ -101,7 +101,9 @@ describe("the realm's OpenID Connect providers' callbacks (#639)", () => {
     const find = vi.fn(async (_realmId: string, type: string) =>
       type === 'oidc_off' ? { type, enabled: false } : undefined
     );
-    const app = await familyApp({ realmUpstreamProviders: { listByRealm: async () => [], find } });
+    const app = await familyApp({
+      realmUpstreamProviders: { listByRealm: async () => [], find },
+    });
     try {
       for (const type of ['oidc_none', 'oidc_off', 'corp_sso', 'OIDC_X']) {
         const response = await app.inject({

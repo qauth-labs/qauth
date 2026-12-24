@@ -110,6 +110,20 @@ describe('realm upstream providers (real Postgres, #639)', () => {
       'oidc_zeta',
       'oidc_alpha',
     ]);
+    // The summaries (#1507): the same rows and order, without the configs.
+    const summaries = rows.map(
+      ({ type, displayName, displayOrder, hidden, enabled, marksVerified }) => ({
+        type,
+        displayName,
+        displayOrder,
+        hidden,
+        enabled,
+        marksVerified,
+      })
+    );
+    expect(await repo.listSummaries(realmId)).toEqual(summaries);
+    expect(await repo.findSummary(realmId, 'oidc_beta')).toEqual(summaries[1]);
+    expect(await repo.findSummary(realmId, 'oidc_other')).toBeUndefined();
   });
 
   it('refuses a second provider of a type in a realm with a UniqueConstraintError', async () => {

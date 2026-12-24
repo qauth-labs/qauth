@@ -337,6 +337,14 @@ const CALLS: readonly RealmScopedCall[] = [
     (db) => createRealmUpstreamProvidersRepository(db).find(REALM_ID, 'oidc_google'),
   ],
   [
+    'realmUpstreamProviders.listSummaries',
+    (db) => createRealmUpstreamProvidersRepository(db).listSummaries(REALM_ID),
+  ],
+  [
+    'realmUpstreamProviders.findSummary',
+    (db) => createRealmUpstreamProvidersRepository(db).findSummary(REALM_ID, 'oidc_google'),
+  ],
+  [
     'realmUpstreamProviders.findAssertionClient',
     (db) => createRealmUpstreamProvidersRepository(db).findAssertionClient(REALM_ID, 'oidc_google'),
   ],

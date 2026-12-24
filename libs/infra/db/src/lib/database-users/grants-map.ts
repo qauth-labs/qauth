@@ -237,8 +237,8 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   realm_secrets: { web: S, api: S, admin: SIU, signer: SIU },
   // Each realm's generic upstream OIDC providers (#639): `web` lists them on
   // the sign-in pages and loads one at the upstream callback; `admin` adds,
-  // changes and removes them (#714). `api` serves no sign-in page and reads
-  // none, so it holds nothing.
+  // changes and removes them (#714). `api` reads what names one, never its
+  // config (COLUMN_GRANTS below, #1507).
   realm_upstream_providers: { web: S, admin: SIUD },
   realms: { web: SIU, api: SIU, admin: SIU, signer: SIU },
   // `admin` issues none: it revokes every token of a client whose
@@ -371,6 +371,11 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
  * The columns `api` reads of an approval: whether the approval an admin's
  * act-chain token ran on is still `consumed` (#523).
  *
+ * The columns `api` reads of a realm's generic upstream providers: what the
+ * account API names a linked account's provider by, and which ones it offers
+ * to link (#1507). Never `config`, which holds each one's client and its
+ * sealed secret: only a sign-in, on `web`, speaks to a provider.
+ *
  * The columns `delivery` reads of tables it may not read whole: whether a
  * stream may receive events and where its subjects point, and a client's
  * back-channel logout metadata (`EVENT_DELIVERY_COLUMNS`), and each realm's
@@ -424,7 +429,18 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
       'assertion_algorithm',
     ],
   },
-  realm_upstream_providers: { signer: ['realm_id', 'type', 'enabled', 'config'] },
+  realm_upstream_providers: {
+    api: [
+      'realm_id',
+      'type',
+      'display_name',
+      'display_order',
+      'hidden',
+      'enabled',
+      'marks_verified',
+    ],
+    signer: ['realm_id', 'type', 'enabled', 'config'],
+  },
   ssf_stream_subjects: { delivery: ['stream_id', 'event_subject_type', 'event_subject_id'] },
   // What the admin API's user list and read of an account show and filter of
   // its credentials (#1322): each one's type, whether it is the primary

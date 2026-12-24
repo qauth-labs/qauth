@@ -151,8 +151,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mappers and the installed plugins. The realm file gains `identityProviders`,
   without the client secrets; a promotion leaves a provider's issuer, client id
   and endpoints as the live realm has them until they are chosen. A provider
-  that authenticates with `private_key_jwt` signs nobody in yet, and is not
-  offered: no operation makes its key. Migration 0124.
+  that authenticates with `private_key_jwt` signs nobody in yet, and the
+  sign-in page does not offer it: no operation makes its key. Migration 0124.
 - **Identity-provider mappers** ([#713], ADR-020 §2 E, ADR-019 Decision
   7). A realm copies the claims an upstream provider sends into the
   attributes of the accounts that sign in through it, with the language
