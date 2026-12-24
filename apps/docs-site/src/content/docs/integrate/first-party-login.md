@@ -315,6 +315,7 @@ cookie and sends no `error_description`.
 | `prompt=none`                                                                                                                                                                                     | 400  | `login_required`                                                                               |
 | Throttled                                                                                                                                                                                         | 429  | `temporarily_unavailable`, with `Retry-After`; a new `auth_session` when the sign-in may go on |
 | A store the round needs is unavailable, or a client secret check was shed                                                                                                                         | 503  | `temporarily_unavailable`, with `Retry-After`                                                  |
+| An unexpected failure                                                                                                                                                                             | 500  | `server_error`                                                                                 |
 
 While `FIRST_PARTY_LOGIN_ENABLED` is on, discovery lists the endpoint as
 `authorization_challenge_endpoint`; off, the route does not exist (`404`) and
