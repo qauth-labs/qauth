@@ -128,7 +128,9 @@ are part of the trust base. The auth server registers it at boot when it loads
    binary (`--remap-path-prefix`), exports `SOURCE_DATE_EPOCH` (the commit's
    time) for the aws-lc-sys C sub-build, and builds aws-lc from the locked
    crate's sources, never from a copy installed on the host
-   (`AWS_LC_SYS_USE_SYSTEM=0`). CI rebuilds every target into a
+   (`AWS_LC_SYS_USE_SYSTEM=0`). On Linux it names the C code's hardening flags
+   (stack protection, checked libc calls), which Debian's gcc leaves off by
+   default, and fails when the binding comes out without them. CI rebuilds every target into a
    differently-located target directory; on Linux it fails unless the two are
    byte-identical (see Platforms).
 
