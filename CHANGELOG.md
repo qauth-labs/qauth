@@ -1186,6 +1186,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GET /interaction/v1-rc.0/account/status`, or on the realm's ceremony error
   page with the new code `account_finished`. An identity no account holds
   always asks first whether it starts a new account or joins an existing one.
+- **TypeScript 7 is the only TypeScript in the workspace** ([#1557]). Every
+  type check runs the `tsc` of `typescript` 7.1, in place of `tsgo` from the
+  last build of `@typescript/native-preview`, and TypeScript 6 is gone from the
+  lockfile. The docs site checks its `.astro` files with the same `tsc`, through
+  Astro's content mapper, in place of `astro check`; the tests that read source
+  code use TypeScript 7.1's own API; and `@swc-node/register`, which loads
+  TypeScript 6 only, is removed. The published SDKs and the native crypto addon
+  are the same bytes as before.
+
+  **Action for contributors**: run `pnpm install`, and set your editor to the
+  workspace's TypeScript.
 
 ### Removed
 
@@ -9824,6 +9835,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702

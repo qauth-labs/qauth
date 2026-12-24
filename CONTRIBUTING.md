@@ -60,8 +60,9 @@ pnpm format:check
 
 `lint` runs Oxlint (`.oxlintrc.json`); `dependency-checks` runs the one rule still on ESLint,
 `@nx/dependency-checks`, on package.json files (`eslint.config.mjs`); Oxfmt formats with
-`.oxfmtrc.json`. `typecheck` runs TypeScript 7's `tsgo` (`"compiler": "tsgo"` in `nx.json`),
-except on the docs site, where it runs `astro check`.
+`.oxfmtrc.json`. `typecheck` runs `tsc`, the native compiler of TypeScript 7, which is the only
+TypeScript in the workspace; on the docs site it also reads the `.astro` files, through Astro's
+content mapper. Point your editor at the workspace's version.
 
 Your local runs use Nx's local cache only. CI's `affected` legs also read a self-hosted
 remote cache that only runs on main write to (`.github/actions/nx-remote-cache`), so a pull

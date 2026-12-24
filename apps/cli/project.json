@@ -23,13 +23,13 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": ["default", "^default", { "externalDependencies": ["@typescript/native-preview"] }],
+      "inputs": ["default", "^default", { "externalDependencies": ["typescript"] }],
       "options": {
-        "command": "tsgo -p tsconfig.app.json --noEmit",
+        "command": "tsc -p tsconfig.app.json --noEmit",
         "cwd": "apps/cli"
       },
       "metadata": {
-        "description": "Declared here for the same reason as auth-server's: @nx/js/typescript (Nx 24) infers no `typecheck` target for a project whose @nx/esbuild build type-checks it. Same command shape, inputs and compiler (tsgo) as the inferred targets."
+        "description": "Declared here for the same reason as auth-server's: @nx/js/typescript (Nx 24) infers no `typecheck` target for a project whose @nx/esbuild build type-checks it. Same command shape and inputs as the inferred targets."
       }
     },
     "keycloak-sample": {

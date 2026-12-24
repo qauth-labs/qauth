@@ -10,12 +10,12 @@
         "default",
         "^default",
         {
-          "externalDependencies": ["@typescript/native-preview"]
+          "externalDependencies": ["typescript"]
         },
         "{workspaceRoot}/apps/docs-site/public/openapi-admin.json"
       ],
       "options": {
-        "command": "tsgo -p tsconfig.lib.json --noEmit && tsgo -p tsconfig.spec.json --noEmit"
+        "command": "tsc -p tsconfig.lib.json --noEmit && tsc -p tsconfig.spec.json --noEmit"
       },
       "metadata": {
         "description": "Both configs: the sources, and the tests, the generator, the vector adapter and the CI example. The published admin document is an input, so CI compiles the generated client whenever the document changes."
@@ -69,13 +69,13 @@
         "default",
         "{workspaceRoot}/LICENSE",
         {
-          "externalDependencies": ["@typescript/native-preview"]
+          "externalDependencies": ["typescript"]
         }
       ],
       "outputs": ["{projectRoot}/dist"],
       "options": {
         "cwd": "{projectRoot}",
-        "commands": ["rm -rf dist", "tsgo -p tsconfig.npm.json"],
+        "commands": ["rm -rf dist", "tsc -p tsconfig.npm.json"],
         "parallel": false
       }
     }

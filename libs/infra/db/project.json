@@ -10,7 +10,7 @@
       "inputs": [
         "default",
         "^default",
-        { "externalDependencies": ["@typescript/native-preview"] },
+        { "externalDependencies": ["typescript"] },
         "{workspaceRoot}/scripts/migration-policy/**/*",
         "{workspaceRoot}/scripts/stable-surface/lib.mjs"
       ]

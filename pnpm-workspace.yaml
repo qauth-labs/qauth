@@ -477,11 +477,19 @@ overrides:
   # only the others.
   'undici@7': '>=7.30.1 <8'
   'undici@8': '>=8.12.2 <9'
-  # Dedupe commitlint's loose TS resolution onto the workspace TS; cap <6.1 to
-  # stay within the `typescript <6.1.0` peer range of the typescript-eslint 8
-  # packages @nx/eslint-plugin depends on (its rules, and the parser it
-  # declares as an optional peer).
-  typescript: '~6.0.3'
+  # One TypeScript in the tree, the stable 7 (#1557). Without this line the
+  # packages below, whose ranges stop at 6, would bring TypeScript 6 back. None
+  # of them loads its old API in this workspace:
+  # - nx and @nx/js: 24.2 has code of its own for the 7.1 API, though its range
+  #   still says `^5.9.0 || ^6.0.0`.
+  # - @nx/eslint, as a dependency (`~6.0.3`): its generators alone.
+  # - @napi-rs/cli, as a dependency (`^6.0.3`): only to write type
+  #   definitions, which the crypto-native crate turns off.
+  # - typescript-eslint 8 (`<6.1.0`), under @nx/eslint-plugin: no rule in use
+  #   parses TypeScript.
+  # A tool that needs TypeScript 6 is replaced or becomes a question, never a
+  # second copy. Drop the line once these ranges take 7.
+  typescript: '^7.1.2'
 catalog:
   # The KMS client of the optional KEK adapter @qauth-labs/keys-aws-kms
   # (ADR-019 Decision 9, #577): Encrypt and Decrypt of data keys, request
@@ -599,7 +607,6 @@ catalog:
   # names it (GHSA advisory database, checked 2026-12-18). Exact, as a parser
   # of untrusted input.
   pngjs: '7.0.0'
-  '@swc-node/register': '~1.12.1'
   '@swc/core': '~1.16.30'
   '@swc/helpers': '~0.5.24'
   # Keep the Start/Router suite in lockstep: react-start 1.170.1 pins exact
@@ -720,17 +727,10 @@ catalog:
   testcontainers: '^12.2.2'
   tslib: '^2.9.1'
   tsx: '^4.23.15'
-  typescript: '~6.0.3'
-  # TypeScript 7 (the native port) as the `tsgo` command, which the `typecheck`
-  # targets and the ui and resource-guard builds run (`"compiler": "tsgo"` in
-  # nx.json). Nx's option runs this package's binary. The `typescript` 7.x
-  # package ships the same compiler as `tsc` and would replace the 6.0 package
-  # above, which Nx's plugins, the @nx/esbuild type-check, astro check and the
-  # ESLint config still load as a library. This is the package's final build
-  # (its `latest` tag, 7 Jul 2026, the day before typescript 7.0.2); later TS 7
-  # builds are published only as `typescript`. No advisory names it. EXACT pin:
-  # a dev-tagged build, so a move is a reviewed change.
-  '@typescript/native-preview': '7.0.0-dev.20260707.2'
+  # The compiler (`tsc`, native since 7), and since 7.1 the API that Nx and the
+  # tests that read source code use (`typescript/sync`, `typescript/ast`). The
+  # `overrides` entry above keeps it the only copy.
+  typescript: '^7.1.2'
   # 5.1.0 reads a cached module's source as text (vitest-dev/vitest#11682).
   # 5.0.5 handed Vite a Buffer, which Vite from 8.3.5 cannot map an error's
   # stack through: an error thrown in a global setup or a reporter printed
@@ -966,14 +966,13 @@ catalog:
   # rendered as HTML). 7.3.2 pinned 0.12.0 and 4.0.2, both affected. The site
   # highlights code with Expressive Code, not Prism, and has no images.
   '@astrojs/markdown-remark': '7.3.10'
-  # `astro check` (Task 1 fix round 1, #347) — the real type-checking story
-  # for an Astro project: it type-checks `.astro` and MDX content through
-  # Astro's own language server, which `tsc --emitDeclarationOnly` (the
-  # @nx/js/typescript-inferred default) never does and which trips on
-  # Starlight's `docsSchema()` / Zod v4 combination under declaration-emit
-  # strictness for an unrelated reason. Peer `typescript: ^5.0.0 || ^6.0.0`
-  # matches the workspace's pinned `typescript: ~6.0.3`.
-  '@astrojs/check': '0.9.12'
+  # Lets `tsc` read .astro files: a content mapper (TypeScript 7.1), the
+  # package Astro names in place of `astro check`, which needs TypeScript 6
+  # (#1557). It finds the errors `astro check` found. EXACT pin: Astro calls it
+  # experimental, and a pre-1.0 release can change what it reports. It
+  # reads .astro files with a WebAssembly build of Astro's compiler and has no
+  # install script.
+  '@astrojs/ts-content-mapper': '0.2.1'
   # Task 5 fix round 1 (#351): the docs-site invariants need to compute the
   # SAME heading-anchor slug Astro's own markdown pipeline produces, not an
   # approximation of it. `astro` (via `@astrojs/markdown-remark` /

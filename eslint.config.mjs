@@ -1,9 +1,9 @@
-import { globSync } from 'node:fs';
+import { existsSync, globSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import nx from '@nx/eslint-plugin';
 import * as jsoncParser from 'jsonc-eslint-parser';
-import ts from 'typescript';
+import { API } from 'typescript/sync';
 
 /**
  * Files inside a project that are NOT part of what it ships: build tooling and
@@ -59,28 +59,21 @@ const NON_SHIPPED_FILES = [
  * `importHelpers`, so tsc's output imports its helpers from tslib and tslib is
  * a real dependency. `@nx/dependency-checks` finds that setting only in a
  * `tsc --build <config>` command, the typecheck shape Nx 23 inferred; Nx 24
- * infers `tsgo -p <config> --noEmit` here (`tsc` by default), the rule falls
- * back to tsconfig.base.json, and it would call tslib unused in every one of
- * them.
+ * infers `tsc -p <config> --noEmit`, the rule falls back to
+ * tsconfig.base.json, and it would call tslib unused in every one of them.
  * Naming tslib as a runtime helper for exactly these projects restores the
  * Nx 23 verdicts: still required here, still obsolete everywhere else.
  */
 function importHelpersManifests() {
   const root = import.meta.dirname;
-  const host = {
-    ...ts.sys,
-    onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-      throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
-    },
-  };
+  using compiler = new API({ cwd: root });
   return globSync(['apps/*/package.json', 'libs/**/package.json'], {
     cwd: root,
     exclude: ['**/node_modules/**'],
   }).filter((manifest) => {
     const tsconfig = join(root, dirname(manifest), 'tsconfig.json');
     return (
-      ts.sys.fileExists(tsconfig) &&
-      ts.getParsedCommandLineOfConfigFile(tsconfig, {}, host)?.options.importHelpers === true
+      existsSync(tsconfig) && compiler.parseConfigFile(tsconfig).options.importHelpers === true
     );
   });
 }

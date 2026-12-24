@@ -8,7 +8,7 @@
   "targets": {
     "typecheck": {
       "options": {
-        "command": "tsgo -p tsconfig.json --noEmit"
+        "command": "tsc -p tsconfig.json --noEmit"
       }
     },
     "test-integration": {
