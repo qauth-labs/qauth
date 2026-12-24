@@ -387,7 +387,7 @@ The main authentication API server.
 - **Metrics**: `GET /internal/metrics` on the internal listener,
   `127.0.0.1`, port `3443`, inside the container, never on port 3000 (see
   [Observability](/operate/observability/#who-can-read-the-metrics)).
-- **Production**: `Dockerfile` → a `pnpm deploy --prod` bundle, started by
+- **Production**: `Dockerfile` → a `pnpm deploy --prod` bundle on `node:26-trixie-slim`, started by
   `docker-entrypoint.sh` via `exec tsx src/main.ts`
   (`apps/auth-server/docker-entrypoint.sh:5`).
 - **Development**: `Dockerfile.dev` → `pnpm nx serve auth-server --watch`; use with `docker-compose.dev.yml` and `--watch`.
@@ -551,6 +551,14 @@ docker exec -it qauth-postgres sh
 
 # Redis
 docker exec -it qauth-redis sh
+```
+
+The production images of the migration runner, the ceremony app, the consoles and the developer
+portal have no shell ([What the images are built on](/operate/images/#what-the-images-are-built-on)).
+Run `node` in them instead:
+
+```bash
+docker exec qauth-developer-portal node -p process.version
 ```
 
 ## Environment Variables

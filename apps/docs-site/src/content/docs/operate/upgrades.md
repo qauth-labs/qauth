@@ -3809,6 +3809,47 @@ is `urn:qauth:aud:developer:v1-rc.1`, and nothing is served at
 
 There is no migration.
 
+### The images are built on Debian, not Alpine
+
+QAuth's images move from Alpine, whose C library is musl, to Debian 13 with
+glibc ([#1550](https://github.com/qauth-labs/qauth/issues/1550),
+[What the images are built on](/operate/images/#what-the-images-are-built-on)).
+A deployment that runs the images as they are, with the repository's Compose
+files or its own, needs nothing. Check these before you upgrade:
+
+- **The user stays uid 1001, and its group changes.** The process ran with the
+  group 65533 (`nogroup`), and runs with 1001 (`nodejs`) now. A key file or a
+  mounted directory that belongs to uid 1001 is read as before. One that only
+  the group 65533 may read is not: give it to uid 1001, or to the group 1001.
+- **Five images have no shell**: the migration runner, the ceremony app, the
+  account console, the admin console and the developer portal. In a deployment
+  file of your own, a `CMD-SHELL` healthcheck, an `sh -c` command and an exec
+  probe that calls `sh`, `wget` or `curl` stop working on them. Call `node`
+  instead. A `command:` that starts with `node` drops it, for example
+  `["server/index.mjs"]`, since `node` is the entrypoint; one that replaces the
+  entrypoint too, as `command` does on Kubernetes, keeps it.
+- **Two paths move.** In those five, node is `/nodejs/bin/node`, and was
+  `/usr/local/bin/node`; `node` alone finds it. In the auth server's image, the
+  native ML-DSA binding is `qauth-crypto-native.linux-x64-gnu.node`
+  (`linux-arm64-gnu` on arm64), and was `…-musl.node`. So is the attested
+  artifact of the `crypto-native` workflow you compare it with
+  ([The native ML-DSA-65 binding](/operate/images/#the-native-ml-dsa-65-binding)).
+- **An image of your own on top of `auth-server`** uses `apt-get` where it used
+  `apk`. Build every native addon in it again on `node:26-trixie-slim`: one
+  compiled or installed on Alpine does not load. That holds for the
+  [PKCS#11 adapter](https://github.com/qauth-labs/qauth/blob/main/libs/keys/pkcs11/README.md#installing)'s
+  binding, and for a
+  [plugin](/operate/images/#add-a-plugin-to-the-image) with a native
+  dependency. A signer that was built on Debian by hand to load an HSM vendor's
+  glibc library no longer needs that change.
+
+The images of Postgres, Redis and nginx that the Compose files run stay on
+Alpine. Do not move an existing Postgres volume to a Debian image: the two C
+libraries sort text differently, and the indexes on text columns would be wrong
+until you rebuild them.
+
+There is no migration.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]
