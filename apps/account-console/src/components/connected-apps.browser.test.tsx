@@ -1,15 +1,11 @@
-// @vitest-environment jsdom
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import type { ActionResult } from '../server/account-actions';
 import { appName, ConnectedAppsPage, type RemovalOutcome } from './connected-apps';
 import type { ConnectedApp, ConnectedAppsView } from './connected-apps-data';
-
-// Opt into React's act() environment so effects flush synchronously.
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const en = translatorFor('en');
 
@@ -65,21 +61,7 @@ const VIEW: ConnectedAppsView = {
   later: false,
 };
 
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-  container = document.createElement('div');
-  document.body.append(container);
-  root = createRoot(container);
-});
-
-afterEach(() => {
-  act(() => root.unmount());
-  container.remove();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+beforeEach(() => window.history.replaceState(null, '', '/'));
 
 /** The action route answering each post with `result`, and what it was sent. */
 function answering(result: ActionResult) {
@@ -97,61 +79,38 @@ function answering(result: ActionResult) {
   return bodies;
 }
 
-async function renderPage(view: ConnectedAppsView = VIEW, preview?: RemovalOutcome) {
-  await act(async () => {
-    root.render(
-      <I18nProvider locale="en">
-        <ConnectedAppsPage
-          view={view}
-          csrf="check"
-          {...(preview === undefined ? {} : { preview })}
-        />
-      </I18nProvider>
-    );
-  });
-}
-
-/** The button whose text is `text`, in `scope`. */
-function button(text: string, scope: ParentNode = document): HTMLButtonElement {
-  const found = [...scope.querySelectorAll('button')].find(
-    (candidate) => candidate.textContent?.trim() === text
+const renderPage = async (view: ConnectedAppsView = VIEW, preview?: RemovalOutcome) =>
+  await render(
+    <I18nProvider locale="en">
+      <ConnectedAppsPage view={view} csrf="check" {...(preview === undefined ? {} : { preview })} />
+    </I18nProvider>
   );
-  if (found === undefined) throw new Error(`no button "${text}"`);
-  return found;
-}
 
-/** Let the page's effects and the dialog's frames run; focus moves are awaited where they are checked. */
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  });
-}
-
-async function press(element: HTMLElement) {
-  await act(async () => {
-    element.focus();
-    element.click();
-  });
-  await settle();
-}
-
-const dialogOf = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
-const outcomeOf = () => container.querySelector<HTMLElement>('[data-removal-outcome]');
+const dialog = page.getByRole('alertdialog');
+const cancelButton = dialog.getByRole('button', {
+  name: en.t('account.connected-apps.remove.cancel'),
+});
+const confirmButton = dialog.getByRole('button', {
+  name: en.t('account.connected-apps.remove.confirm'),
+});
+const outcomeOf = () => document.querySelector<HTMLElement>('[data-removal-outcome]');
 
 function entryOf(app: ConnectedApp): HTMLElement {
-  const entry = container.querySelector<HTMLElement>(`[data-connected-app="${app.id}"]`);
+  const entry = document.querySelector<HTMLElement>(`[data-connected-app="${app.id}"]`);
   if (entry === null) throw new Error(`no entry for ${app.id}`);
   return entry;
 }
 
 const isListed = (app: ConnectedApp) =>
-  container.querySelector(`[data-connected-app="${app.id}"]`) !== null;
+  document.querySelector(`[data-connected-app="${app.id}"]`) !== null;
 
 const removeButton = (app: ConnectedApp) =>
-  button(en.t('account.connected-apps.remove'), entryOf(app));
+  page
+    .elementLocator(entryOf(app))
+    .getByRole('button', { name: en.t('account.connected-apps.remove') });
 
-const confirmButton = () =>
-  button(en.t('account.connected-apps.remove.confirm'), dialogOf() ?? document);
+const focusInDialog = () =>
+  expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
 
 /** The text of the elements an attribute of `element` names by id. */
 const named = (element: Element, attribute: string) =>
@@ -180,7 +139,7 @@ describe('the connected apps', () => {
     // A screen reader hears which app the entry and its button are about.
     const about = 'notes.example.com | Name given by the app: Example Notes';
     expect(named(entry, 'aria-labelledby')).toBe(about);
-    expect(named(removeButton(NOTES), 'aria-describedby')).toBe(about);
+    expect(named(removeButton(NOTES).element(), 'aria-describedby')).toBe(about);
   });
 
   it('shows an unverified app as unverified, whatever name it gave itself', async () => {
@@ -195,14 +154,14 @@ describe('the connected apps', () => {
     expect(printer.querySelector('[data-declared-name] bdi')?.textContent).toBe(
       'Photo \\u{202E}Printer'
     );
-    expect(named(removeButton(PRINTER), 'aria-describedby')).toBe(
+    expect(named(removeButton(PRINTER).element(), 'aria-describedby')).toBe(
       'Unverified app | Name given by the app: Photo \\u{202E}Printer | App ID: dcr-1a2b3c4d5e6f'
     );
     const nameless = entryOf(NAMELESS);
     expect(nameless.querySelector('[data-client-id]')?.textContent).toBe(
       'App ID: dcr-7f3a9c1e2b4d'
     );
-    expect(named(removeButton(NAMELESS), 'aria-describedby')).toBe(
+    expect(named(removeButton(NAMELESS).element(), 'aria-describedby')).toBe(
       'Unverified app | App ID: dcr-7f3a9c1e2b4d'
     );
   });
@@ -218,12 +177,13 @@ describe('the connected apps', () => {
     expect(named(entryOf(PRINTER), 'aria-labelledby')).not.toBe(
       named(entryOf(copy), 'aria-labelledby')
     );
-    await press(removeButton(copy));
-    expect(dialogOf()?.querySelector('[data-client-id]')?.textContent).toBe(
+    await userEvent.click(removeButton(copy));
+    await expect.element(dialog).toBeVisible();
+    expect(dialog.element().querySelector('[data-client-id]')?.textContent).toBe(
       'App ID: dcr-6f5e4d3c2b1a'
     );
-    await press(confirmButton());
-    await vi.waitFor(() => expect(isListed(copy)).toBe(false));
+    await userEvent.click(confirmButton);
+    await expect.poll(() => isListed(copy)).toBe(false);
     expect(isListed(PRINTER)).toBe(true);
     expect(outcomeOf()?.textContent).toContain('App ID dcr-6f5e4d3c2b1a');
   });
@@ -257,19 +217,25 @@ describe('the connected apps', () => {
   });
 
   it('says when no app is connected, and links nowhere', async () => {
-    await renderPage({ apps: { items: [], nextCursor: null }, later: false });
+    const { container } = await renderPage({
+      apps: { items: [], nextCursor: null },
+      later: false,
+    });
     expect(container.textContent).toContain(en.t('account.connected-apps.none'));
     expect(container.querySelector('a')).toBeNull();
   });
 
   it('links to the next page and back to the first', async () => {
-    await renderPage({ apps: { items: [NOTES], nextCursor: 'bmV4dA' }, later: true });
+    const { container } = await renderPage({
+      apps: { items: [NOTES], nextCursor: 'bmV4dA' },
+      later: true,
+    });
     const links = [...container.querySelectorAll('a')].map((link) => link.getAttribute('href'));
     expect(links).toEqual(['/connected-apps?cursor=bmV4dA', '/connected-apps']);
   });
 
   it('never says nothing is connected on one page of several', async () => {
-    await renderPage({ apps: { items: [], nextCursor: null }, later: true });
+    const { container } = await renderPage({ apps: { items: [], nextCursor: null }, later: true });
     expect(container.textContent).not.toContain(en.t('account.connected-apps.none'));
     expect(container.textContent).toContain(en.t('account.connected-apps.none-here'));
   });
@@ -280,26 +246,21 @@ describe('the removal of an app’s access', () => {
     const bodies = answering({ kind: 'closed' });
     await renderPage();
     const opener = removeButton(NOTES);
-    await press(opener);
-    const dialog = dialogOf();
-    expect(dialog?.textContent).toContain(en.t('account.connected-apps.remove.title'));
-    expect(dialog?.querySelector('[data-client-lead="verified"]')?.textContent).toBe(
+    await userEvent.click(opener);
+    await expect.element(dialog).toMatchTextContent(en.t('account.connected-apps.remove.title'));
+    expect(dialog.element().querySelector('[data-client-lead="verified"]')?.textContent).toBe(
       'notes.example.com'
     );
-    await vi.waitFor(() => expect(dialog?.contains(document.activeElement)).toBe(true));
-    await press(button(en.t('account.connected-apps.remove.cancel'), dialog ?? document));
-    expect(dialogOf()).toBeNull();
-    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+    await focusInDialog();
+    await userEvent.click(cancelButton);
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
 
-    await press(opener);
-    await act(async () => {
-      document.activeElement?.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-      );
-    });
-    await settle();
-    expect(dialogOf()).toBeNull();
-    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+    await userEvent.click(opener);
+    await focusInDialog();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
     expect(bodies).toEqual([]);
     expect(isListed(NOTES)).toBe(true);
   });
@@ -311,8 +272,9 @@ describe('the removal of an app’s access', () => {
       data: { removed: NOTES.id },
     });
     await renderPage();
-    await press(removeButton(NOTES));
-    await press(confirmButton());
+    await userEvent.click(removeButton(NOTES));
+    await userEvent.click(confirmButton);
+    await expect.poll(() => isListed(NOTES)).toBe(false);
     expect(bodies).toEqual([
       {
         csrf: 'check',
@@ -322,9 +284,8 @@ describe('the removal of an app’s access', () => {
         input: { consentId: NOTES.id },
       },
     ]);
-    expect(dialogOf()).toBeNull();
-    await vi.waitFor(() => expect(isListed(NOTES)).toBe(false));
-    await vi.waitFor(() => expect(document.activeElement).toBe(outcomeOf()));
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.poll(() => document.activeElement).toBe(outcomeOf());
     expect(outcomeOf()?.textContent).toBe(
       en.t('account.connected-apps.removed', { app: 'notes.example.com' })
     );
@@ -333,21 +294,25 @@ describe('the removal of an app’s access', () => {
 
   it('says none is connected once the last one is removed', async () => {
     answering({ kind: 'done', name: 'connectedApps.remove', data: { removed: NOTES.id } });
-    await renderPage({ apps: { items: [NOTES], nextCursor: null }, later: false });
-    await press(removeButton(NOTES));
-    await press(confirmButton());
-    await vi.waitFor(() =>
-      expect(container.textContent).toContain(en.t('account.connected-apps.none'))
-    );
+    const { container } = await renderPage({
+      apps: { items: [NOTES], nextCursor: null },
+      later: false,
+    });
+    await userEvent.click(removeButton(NOTES));
+    await userEvent.click(confirmButton);
+    await expect.poll(() => container.textContent).toContain(en.t('account.connected-apps.none'));
   });
 
   it('takes an entry that was out of date off the list, and never says its app has no access', async () => {
     answering({ kind: 'refused', status: 404, code: 'not_found', name: 'connectedApps.remove' });
     // The only app listed: allowed again since, it has a newer entry this page does not hold.
-    await renderPage({ apps: { items: [NAMELESS], nextCursor: null }, later: false });
-    await press(removeButton(NAMELESS));
-    await press(confirmButton());
-    await vi.waitFor(() => expect(isListed(NAMELESS)).toBe(false));
+    const { container } = await renderPage({
+      apps: { items: [NAMELESS], nextCursor: null },
+      later: false,
+    });
+    await userEvent.click(removeButton(NAMELESS));
+    await userEvent.click(confirmButton);
+    await expect.poll(() => isListed(NAMELESS)).toBe(false);
     expect(outcomeOf()?.textContent).toBe(
       en.t('account.connected-apps.already-removed', {
         app: 'Unverified app (App ID dcr-7f3a9c1e2b4d)',
@@ -355,17 +320,19 @@ describe('the removal of an app’s access', () => {
     );
     expect(container.textContent).not.toContain(en.t('account.connected-apps.none'));
     expect(container.textContent).toContain(en.t('account.connected-apps.none-here'));
-    await vi.waitFor(() => expect(document.activeElement).toBe(outcomeOf()));
+    await expect.poll(() => document.activeElement).toBe(outcomeOf());
   });
 
   it('says any other refusal in the dialog, and never calls an undecided removal not made', async () => {
     answering({ kind: 'refused', status: 502, code: 'account_api_unavailable' });
     await renderPage();
-    await press(removeButton(NOTES));
-    await press(confirmButton());
-    expect(dialogOf()?.textContent).toContain(
-      en.t('account.action.undecided', { errorCode: 'account_api_unavailable' })
-    );
+    await userEvent.click(removeButton(NOTES));
+    await userEvent.click(confirmButton);
+    await expect
+      .element(dialog)
+      .toMatchTextContent(
+        en.t('account.action.undecided', { errorCode: 'account_api_unavailable' })
+      );
     expect(isListed(NOTES)).toBe(true);
     expect(outcomeOf()).toBeNull();
   });
