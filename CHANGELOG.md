@@ -1156,6 +1156,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The auth-server image runs a bundle** ([#1549]). **Breaking** for a
+  deployment that runs operator commands in the image or adds a KEK adapter to
+  it. The image held the TypeScript sources of the server and its libraries and
+  compiled them with `tsx` at every start. It now holds Node and the server's
+  build output: no `tsx`, no TypeScript, no development tool, and the image
+  build fails when one reaches it. The server starts several times faster and
+  its files take about a quarter of the space. **Upgrading:** in the image, run
+  `node <command>.js` where you ran `tsx src/<command>.ts`, such as
+  `node keys-create.js`, and install a KEK adapter from its build output, not
+  from source. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-a-bundle).
 - **The developer API moves to `v1-rc.1`** ([#1512], ADR-018 §5). **Breaking.**
   `GET` and `DELETE /developer/v1-rc.0/consents` are gone (under Removed), and
   before 1.0.0 removing an operation raises the release candidate: the
@@ -9851,6 +9862,7 @@ It adds migrations 0068 and 0069.
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
+[#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702

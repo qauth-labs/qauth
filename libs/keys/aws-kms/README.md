@@ -160,18 +160,18 @@ retried.
 ## Installing
 
 The auth-server image does not contain this package. Add it where the auth server resolves
-packages: `node_modules/@qauth-labs/keys-aws-kms` beside the deployed server. For example, in a
-copy of `apps/auth-server/Dockerfile`, deploy the package in the builder stage and copy it into the
-runner stage:
+packages: `node_modules/@qauth-labs/keys-aws-kms` beside the server. Node strips no types
+there, so the sources cannot run: `keys-aws-kms:bundle` compiles the package, with the AWS SDK in it,
+into one folder, `dist/libs/keys/aws-kms`. For example, in a copy of `apps/auth-server/Dockerfile`,
+build the package in the builder stage and copy it into the runner stage:
 
 ```dockerfile
-# builder stage, after the auth server's `pnpm deploy`
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm --filter @qauth-labs/keys-aws-kms deploy --prod \
-    --store-dir /pnpm/store /kek-adapter
+# builder stage, after the auth server's own build
+RUN NX_DAEMON=false NX_NO_CLOUD=true \
+    pnpm nx run keys-aws-kms:bundle --skip-nx-cache --exclude-task-dependencies
 
-# runner stage, after `COPY --from=builder ... /deploy ./`
-COPY --from=builder --chown=nodejs:nodejs /kek-adapter ./node_modules/@qauth-labs/keys-aws-kms
+# runner stage, after `COPY --from=builder ... /app/dist/apps/auth-server/ ./`
+COPY --from=builder --chown=nodejs:nodejs /app/dist/libs/keys/aws-kms/ ./node_modules/@qauth-labs/keys-aws-kms/
 ```
 
 Then set `KEK_PROVIDER=aws-kms` and `KEK_AWS_KMS_KEY_ID`. Without the package,

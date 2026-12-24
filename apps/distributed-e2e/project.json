@@ -35,7 +35,7 @@
         "{workspaceRoot}/deploy/reference/proxy/nginx.conf",
         "{workspaceRoot}/deploy/reference/proxy/qauth/**/*",
         "{workspaceRoot}/apps/auth-server/Dockerfile",
-        "{workspaceRoot}/apps/auth-server/docker-entrypoint.sh",
+        "{workspaceRoot}/apps/auth-server/esbuild.config.cjs",
         "{workspaceRoot}/apps/auth-server/src/main.ts",
         "{workspaceRoot}/apps/auth-server/src/app/app.ts",
         "{workspaceRoot}/apps/auth-server/src/app/plugins/jobs.ts",

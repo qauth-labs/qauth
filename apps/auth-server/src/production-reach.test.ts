@@ -16,7 +16,8 @@ import { createTestApprovalFactor } from './testing/approval-factor';
  *
  * - no module the server loads, from `main.ts` through every static and
  *   dynamic import, reaches `src/testing`;
- * - the image drops `src/testing` from the deploy (`Dockerfile`);
+ * - the image holds the build output alone (`Dockerfile`), and no program of
+ *   the build bundles a module of `src/testing` (`bundle.test.ts`);
  * - under `NODE_ENV=production` the factor is never built, and the app
  *   refuses it as an option unless `NODE_ENV` is `test`.
  */
@@ -100,16 +101,11 @@ describe('the test-only approval factor in production (#623)', () => {
     expect(testSupport).toEqual([]);
   }, 60_000);
 
-  it('is dropped from the image with the rest of the test support', () => {
+  it('does not reach the image with the sources: its runner copies the build output alone', () => {
     const dockerfile = readFileSync(join(SRC_DIR, '..', 'Dockerfile'), 'utf8');
-    const deploy = dockerfile.indexOf('deploy --prod');
-    const drop = dockerfile.indexOf('RUN rm -rf /deploy/src/testing');
-    expect(deploy).toBeGreaterThan(-1);
-    expect(drop).toBeGreaterThan(deploy);
-    // The runner stage copies the deploy after the drop.
-    expect(dockerfile.indexOf('COPY --from=builder --chown=nodejs:nodejs /deploy')).toBeGreaterThan(
-      drop
-    );
+    const runner = dockerfile.slice(dockerfile.indexOf(' AS runner'));
+    const copied = [...runner.matchAll(/^COPY (?:--\S+ )*(\S+) /gm)].map(([, source]) => source);
+    expect(copied).toEqual(['/app/dist/apps/auth-server/']);
   });
 
   it('is never built under NODE_ENV=production', () => {

@@ -194,8 +194,8 @@ export async function runBreakGlassProcess(
   if (command.name === 'enrol-admin' && runsUnderNx(environ)) {
     io.err(
       'break-glass: enrol-admin prints a live enrolment token, which Nx keeps on disk with the ' +
-        "task's output. Run it with tsx directly (pnpm exec tsx src/break-glass.ts from " +
-        'apps/auth-server, or tsx src/break-glass.ts in the image). Nothing was done.'
+        "task's output. Run it directly (pnpm exec tsx src/break-glass.ts from " +
+        'apps/auth-server, or node break-glass.js in the image). Nothing was done.'
     );
     return BREAK_GLASS_EXIT.usage;
   }

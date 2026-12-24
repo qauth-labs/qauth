@@ -3812,6 +3812,26 @@ is `urn:qauth:aud:developer:v1-rc.1`, and nothing is served at
 
 There is no migration.
 
+### The auth-server image runs a bundle
+
+The image no longer holds QAuth's sources or `tsx`. It holds Node and one program for each thing it
+runs, in `/app` ([#1549](https://github.com/qauth-labs/qauth/issues/1549)). A deployment that only
+starts the image changes nothing. Three others do:
+
+- **Operator commands have new names.** Where a script or a runbook runs
+  `tsx src/<command>.ts` in the image, run `node <command>.js`, with the same options:
+  `break-glass`, `import-users`, `keys-create`, `keys-retire`, `keys-rewrap`, `seed-oauth-clients`
+  and `service-accounts`. In a checkout they run as before.
+- **A KEK adapter is built before it is installed.** Node runs no TypeScript under `node_modules`, so
+  an adapter copied there from source stops the boot. An image that adds `@qauth-labs/keys-aws-kms`,
+  `@qauth-labs/keys-vault` or `@qauth-labs/keys-pkcs11` takes the package's build output instead; the
+  "Installing" section of its README has the new steps. Rebuild that image with this release before
+  you upgrade a node that holds the signer.
+- **An image with its own entrypoint** starts `node /app/main.js`: `/app/docker-entrypoint.sh` is
+  gone. The native ML-DSA binding and its checksum now lie in `/app` itself.
+
+An AuthMethod plugin installs as before, at `/app/node_modules/<package name>`.
+
 ### Time limits on the server's database work
 
 The server now has Postgres end a statement after 30 seconds, a wait for a lock

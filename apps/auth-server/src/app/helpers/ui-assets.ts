@@ -80,22 +80,52 @@ function contentHash(content: string | Buffer): string {
   return createHash('sha256').update(content).digest('hex').slice(0, 8);
 }
 
+/** Where the design system's files are read from. */
+interface UiAssetSources {
+  readonly themeCss: string;
+  readonly baseCss: string;
+  /** The path of one of {@link FONT_STYLESHEETS}, its woff2 files under `files/` beside it. */
+  fontStylesheet(specifier: string): string;
+}
+
+/**
+ * Where the files are, given the file this module runs from. From source they
+ * are in the packages: from this app, the design system's exported
+ * stylesheets; from the design system, the font packages it depends on (pnpm
+ * links them beside it only). The bundle has no such packages: the build
+ * copies the same files to `ui-assets/` beside it, each under its package's
+ * name (`assets` of the build target in project.json).
+ */
+export function uiAssetSources(moduleFile: string): UiAssetSources {
+  if (!moduleFile.endsWith('.ts')) {
+    const copy = (specifier: string) => join(dirname(moduleFile), 'ui-assets', specifier);
+    return {
+      themeCss: copy('@qauth-labs/ui/theme.css'),
+      baseCss: copy('@qauth-labs/ui/base.css'),
+      fontStylesheet: copy,
+    };
+  }
+  const fromServer = createRequire(moduleFile);
+  const themeCss = fromServer.resolve('@qauth-labs/ui/theme.css');
+  const fromDesignSystem = createRequire(themeCss);
+  return {
+    themeCss,
+    baseCss: fromServer.resolve('@qauth-labs/ui/base.css'),
+    fontStylesheet: (specifier) => fromDesignSystem.resolve(specifier),
+  };
+}
+
 /**
  * Read the design system's files and build the set: the stylesheet's served
  * name, and every file by its served name.
  */
 function buildUiAssets(): { stylesheet: string; files: ReadonlyMap<string, UiAsset> } {
-  // From this app, the design system's exported stylesheets; from the design
-  // system, the font packages it depends on (pnpm links them beside it only).
-  const fromServer = createRequire(__filename);
-  const themeCss = fromServer.resolve('@qauth-labs/ui/theme.css');
-  const baseCss = fromServer.resolve('@qauth-labs/ui/base.css');
-  const fromDesignSystem = createRequire(themeCss);
+  const { themeCss, baseCss, fontStylesheet } = uiAssetSources(__filename);
 
   const files = new Map<string, UiAsset>();
   const fontFaces: string[] = [];
   for (const specifier of FONT_STYLESHEETS) {
-    const stylesheet = fromDesignSystem.resolve(specifier);
+    const stylesheet = fontStylesheet(specifier);
     for (const [, declarations] of readFileSync(stylesheet, 'utf8').matchAll(FONT_FACE_RULE)) {
       const source = WOFF2_SOURCE.exec(declarations);
       if (source === null || !SRC_DECLARATION.test(declarations)) {

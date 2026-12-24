@@ -30,14 +30,11 @@ docker compose down -v  # Remove volumes
 ## Building Images
 
 ```bash
-# Build with Nx
-pnpm nx build auth-server --configuration=production
+# Build with Nx: dist/apps/auth-server, one folder that Node runs alone
+pnpm nx build auth-server
 
 # Build Docker image
 docker build -t qauth/auth-server:latest -f apps/auth-server/Dockerfile .
-
-# Prune for minimal image
-pnpm nx run auth-server:prune
 ```
 
 ## Multi-Stage Build Pattern
@@ -49,16 +46,13 @@ WORKDIR /app
 RUN npm install --global pnpm@12.14.0
 COPY . .
 RUN pnpm install --frozen-lockfile
-RUN pnpm nx build auth-server --configuration=production
-RUN pnpm nx run auth-server:prune
+RUN pnpm nx build auth-server
 
-# Stage 2: Run
+# Stage 2: Run. The build output is a bundle: no install, no package manager.
 FROM node:26-alpine AS runner
 WORKDIR /app
-RUN npm install --global pnpm@12.14.0
-COPY --from=builder /app/dist/apps/auth-server .
-RUN pnpm install --prod --frozen-lockfile
-CMD ["node", "main.js"]
+COPY --from=builder /app/dist/apps/auth-server/ ./
+ENTRYPOINT ["node", "/app/main.js"]
 ```
 
 ## Fresh Dev Setup

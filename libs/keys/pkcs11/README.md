@@ -275,23 +275,23 @@ runner's user. Everything native is then compiled for glibc, where the vendor's 
 ## Installing
 
 The auth-server image does not contain this package. Add it where the auth server resolves
-packages: `node_modules/@qauth-labs/keys-pkcs11` beside the deployed server, with its binding
-compiled. pnpm does not compile pkcs11js at install (`allowBuilds` in `pnpm-workspace.yaml`), so
+packages: `node_modules/@qauth-labs/keys-pkcs11` beside the server, with its binding
+compiled. Node strips no types there, so the sources cannot run: `keys-pkcs11:bundle` compiles the
+package into one folder, `dist/libs/keys/pkcs11`, and copies pkcs11js into it as it is, so compile
+the binding first. pnpm does not compile pkcs11js at install (`allowBuilds` in `pnpm-workspace.yaml`), so
 no install, image or job that does not use an HSM needs a C++ toolchain; build it where the
 adapter is deployed, on the same libc as the runner. For example, in a copy of
 `apps/auth-server/Dockerfile`, for an Alpine signer (SoftHSM, or a vendor library built for musl;
 for a glibc one, see [A real HSM](#a-real-hsm)):
 
 ```dockerfile
-# builder stage, after the auth server's `pnpm deploy`
-RUN apk add --no-cache python3
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm --filter @qauth-labs/keys-pkcs11 deploy --prod \
-    --store-dir /pnpm/store /kek-adapter \
- && node /kek-adapter/scripts/build-binding.mjs
+# builder stage, after the auth server's own build
+RUN apk add --no-cache python3 && node libs/keys/pkcs11/scripts/build-binding.mjs
+RUN NX_DAEMON=false NX_NO_CLOUD=true \
+    pnpm nx run keys-pkcs11:bundle --skip-nx-cache --exclude-task-dependencies
 
-# runner stage, after `COPY --from=builder ... /deploy ./`
-COPY --from=builder --chown=nodejs:nodejs /kek-adapter ./node_modules/@qauth-labs/keys-pkcs11
+# runner stage, after `COPY --from=builder ... /app/dist/apps/auth-server/ ./`
+COPY --from=builder --chown=nodejs:nodejs /app/dist/libs/keys/pkcs11/ ./node_modules/@qauth-labs/keys-pkcs11/
 ```
 
 `scripts/build-binding.mjs` compiles the addon with the node-gyp inside Node's own npm, against

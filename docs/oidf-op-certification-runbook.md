@@ -88,7 +88,7 @@ Instead of generating a key file, let the server create the key in the realm's k
 # From a checkout:
 pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256
 # In the auth-server image, from /app (Docker Compose: docker compose exec auth-server …):
-tsx src/keys-create.ts --purpose token_signing --algorithm RS256
+node keys-create.js --purpose token_signing --algorithm RS256
 ```
 
 It prints the new key as one JSON line with its `kid` (the RFC 7638 thumbprint of its public key) and exits `0`. Every process reads the realm's key list again within a minute, and from then on signs ID tokens with RS256; Step 3a shows it. The private key never leaves the key store, so leave `JWT_RS256_PRIVATE_KEY` unset: a key in it would replace this one at the next boot. A realm that already has an active RS256 key refuses a second one (exit `1`).

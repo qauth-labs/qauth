@@ -388,9 +388,10 @@ The main authentication API server.
 - **Metrics**: `GET /internal/metrics` on the internal listener,
   `127.0.0.1`, port `3443`, inside the container, never on port 3000 (see
   [Observability](/operate/observability/#who-can-read-the-metrics)).
-- **Production**: `Dockerfile` → a `pnpm deploy --prod` bundle, started by
-  `docker-entrypoint.sh` via `exec tsx src/main.ts`
-  (`apps/auth-server/docker-entrypoint.sh:5`).
+- **Production**: `Dockerfile` → the output of `auth-server:build`, started by
+  `node /app/main.js`. The image holds no TypeScript and no development tool.
+  Each operator command is a program beside it, such as
+  `docker compose exec auth-server node keys-create.js`.
 - **Development**: `Dockerfile.dev` → `pnpm nx serve auth-server --watch`; use with `docker-compose.dev.yml` and `--watch`.
 
 ### Realm Origin
