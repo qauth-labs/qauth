@@ -1021,10 +1021,7 @@ export const authServerClient = {
     return result.ok ? { ok: true, data: { consents: result.data.map(fromWireConsent) } } : result;
   },
 
-  /**
-   * Revoke one consent. The developer API is Bearer-authenticated, so unlike
-   * the cookie-authed `/consents` it needs no `X-CSRF-Token` header.
-   */
+  /** Revoke one consent. */
   revokeConsent(accessToken: string, id: string): Promise<Result<null>> {
     return apiRequestNoContent(`${DEVELOPER_API}/consents/${encodeURIComponent(id)}`, {
       method: 'DELETE',

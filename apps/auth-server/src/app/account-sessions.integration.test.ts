@@ -23,6 +23,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  probeBrowserSession,
   registerPasswordAccount,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -31,8 +32,8 @@ import { buildMmdb } from '../testing/mmdb-writer';
 /**
  * THE ACCOUNT API'S SESSIONS (#1110; ADR-017 Decision 8, ADR-019 Decisions 3
  * and 7, ADR-020 §3), against a real Postgres and Redis. A
- * session's cookie is tried on `GET /consents`, which the browser session
- * authenticates. One case per acceptance criterion:
+ * session's cookie is tried on `GET /device`, which asks for a browser
+ * session. One case per acceptance criterion:
  *
  * - the list shows the user's live sessions, most recently used first, and
  *   marks the one the token came through (its `sid`);
@@ -255,14 +256,9 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     });
   }
 
-  /** What `GET /consents` answers `browser`'s cookie: 200 while its session is live, else 401. */
-  async function cookieStatus(browser: Browser): Promise<number> {
-    const response = await app().inject({
-      method: 'GET',
-      url: '/consents',
-      headers: { cookie: browser.jar.header() ?? '' },
-    });
-    return response.statusCode;
+  /** Whether `browser`'s cookie still names a live session. */
+  async function isSignedIn(browser: Browser): Promise<boolean> {
+    return (await probeBrowserSession(app(), browser.jar)).signedIn;
   }
 
   /** A relying party of the realm, with a back-channel logout URI if one is given. */
@@ -467,14 +463,14 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     await served(own.sid, [first]);
     const laptopFamily = await refreshFamily(userId, first, laptop.authTime);
     const consoleFamily = await refreshFamily(userId, first, own.authTime);
-    expect(await cookieStatus(laptop)).toBe(200);
+    expect(await isSignedIn(laptop)).toBe(true);
 
     const response = await call('DELETE', `/sessions/${laptop.sid}`, await token(userId, own));
 
     expect(response.statusCode, response.body).toBe(204);
     expect(response.headers['cache-control']).toBe('no-store');
-    expect(await cookieStatus(laptop)).toBe(401);
-    expect(await cookieStatus(own)).toBe(200);
+    expect(await isSignedIn(laptop)).toBe(false);
+    expect(await isSignedIn(own)).toBe(true);
     expect(await liveSessionsOf(userId)).toEqual([own.sid]);
     expect(await revokedReasonOf(laptopFamily)).toBe('session_ended');
     expect(await revokedReasonOf(consoleFamily)).toBeNull();
@@ -511,7 +507,7 @@ describe('the account API’s sessions (#1110, real containers)', () => {
 
     expect(await liveSessionsOf(otherId)).toEqual([theirs.sid]);
     expect(await liveSessionsOf(userId)).toEqual([mine.sid]);
-    expect(await cookieStatus(theirs)).toBe(200);
+    expect(await isSignedIn(theirs)).toBe(true);
     expect(await signedOutEventsOf(otherId)).toEqual([]);
     // A token that may only read ends nothing.
     const readOnly = await call(
@@ -553,7 +549,7 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     expect(response.statusCode, response.body).toBe(204);
     expect(await liveSessionsOf(userId)).toEqual([]);
     for (const browser of [own, phone]) {
-      expect(await cookieStatus(browser)).toBe(401);
+      expect(await isSignedIn(browser)).toBe(false);
     }
     for (const family of families) expect(await revokedReasonOf(family)).toBe('logout');
     expect(await liveSessionsOf(otherId)).toEqual([theirs.sid]);
@@ -598,8 +594,8 @@ describe('the account API’s sessions (#1110, real containers)', () => {
 
     expect(response.statusCode, response.body).toBe(204);
     expect(await liveSessionsOf(userId)).toEqual([own.sid]);
-    expect(await cookieStatus(own)).toBe(200);
-    expect(await cookieStatus(laptop)).toBe(401);
+    expect(await isSignedIn(own)).toBe(true);
+    expect(await isSignedIn(laptop)).toBe(false);
     expect(await revokedReasonOf(family)).toBe('logout');
     await vi.waitFor(() => expect(receiver.requests).toHaveLength(1), {
       timeout: 20_000,

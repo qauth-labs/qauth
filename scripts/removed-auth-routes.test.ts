@@ -117,7 +117,7 @@ describe('the removed password routes (#711)', () => {
     try {
       writeFileSync(
         join(dir, 'a.ts'),
-        "await fetch(`${issuer}/auth/register`);\n// as `POST /auth/verify` does\nimport { x } from '../helpers/failed-login';\nconst url = '/auth/login';\nconst kept = '/auth/link/wallet';\n"
+        "await fetch(`${issuer}/auth/register`);\n// as `POST /auth/verify` does\nimport { x } from '../helpers/failed-login';\nconst url = '/auth/login';\nconst kept = '/auth/pass';\n"
       );
       expect(found(dir, REMOVED, '--no-index', '--', 'a.ts')).toEqual([
         'a.ts:1:await fetch(`${issuer}/auth/register`);',

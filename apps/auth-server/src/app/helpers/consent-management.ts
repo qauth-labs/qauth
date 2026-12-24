@@ -15,9 +15,6 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  *     The account console's connected apps call the first (#691).
  *   - the admin API's consents of an account (#699), in its audited
  *     transaction, for an account the route has resolved.
- *   - `GET /consents` (`routes/consents`), the deprecated list a browser
- *     session reads, kept for the CSRF token it carries. It revokes nothing
- *     since #691.
  *
  * What must NOT differ between them is the authorization: a caller may only
  * ever see and revoke consents whose `user_id` is their own (an admin, those
@@ -26,37 +23,6 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  * being written twice — the ownership check below is the security boundary,
  * and a second copy of it is a second chance to get it wrong.
  */
-
-/** One row as the deprecated `GET /consents` renders it. */
-export interface ConsentView {
-  id: string;
-  clientId: string;
-  clientName: string;
-  scopes: string[];
-  grantedAt: number;
-}
-
-/**
- * The active consents belonging to `userId` in the request's realm, in the
- * response shape the deprecated `GET /consents` publishes.
- */
-export async function listConsentsForUser(
-  fastify: FastifyInstance,
-  realmId: string,
-  userId: string
-): Promise<ConsentView[]> {
-  const rows = await fastify.repositories.oauthConsents.listActiveForUserWithClient(
-    realmId,
-    userId
-  );
-  return rows.map((row) => ({
-    id: row.id,
-    clientId: row.clientClientId,
-    clientName: row.clientName,
-    scopes: row.scopes,
-    grantedAt: row.grantedAt,
-  }));
-}
 
 /** One active consent with its client, as the repository reads it. */
 export type ConsentWithClient = Awaited<

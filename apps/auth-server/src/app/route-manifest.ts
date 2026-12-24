@@ -11,10 +11,10 @@ import type { FastifyPluginAsync } from 'fastify';
  * registered, and a module without a role cannot be listed.
  *
  * - `web` registers the browser-session endpoints, the `browser` routes of
- *   #486: authorize, the Interaction API and its browser legs, the page a
- *   mailed pass opens, `/consents` and wallet linking. No module
- *   is under `/ui/`: the ceremony app serves those paths (ADR-019 Decision 5,
- *   #709), and the auth server answers `404` there.
+ *   #486: authorize, the Interaction API and its browser legs, and the page a
+ *   mailed pass opens. No module is under `/ui/`: the ceremony app serves
+ *   those paths (ADR-019 Decision 5, #709), and the auth server answers `404`
+ *   there.
  * - `api` registers the routes a client or a server calls with its own
  *   credentials, and the documents about the realm: token, introspection,
  *   revocation, userinfo, registration, discovery, JWKS, the stylesheet and
@@ -105,17 +105,6 @@ export interface RouteModule {
 
 /** `/health` and `/ready`: every process answers for itself. */
 const EVERY_ROLE: readonly ServiceRole[] = SERVICE_ROLE_NAMES;
-
-/** The signed-in user's wallet linking. */
-const WALLET_FLOW_REPOSITORIES: readonly RepositoryName[] = [
-  'adminGrants',
-  'events',
-  'oid4vpRequestStates',
-  'realms',
-  'userAttributes',
-  'userCredentials',
-  'users',
-];
 
 /**
  * Every route module of the auth server, in the order the folder autoload
@@ -497,15 +486,6 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/auth/admin-enrolment'),
   },
   {
-    module: 'auth/link-wallet',
-    prefix: '/auth',
-    roles: ['web'],
-    // The owner is told by email of a wallet that was linked (#1507).
-    plugins: ['email', 'sessions'],
-    repositories: WALLET_FLOW_REPOSITORIES,
-    load: () => import('./routes/auth/link-wallet'),
-  },
-  {
     module: 'auth/mail-pass',
     prefix: '/auth',
     roles: ['web'],
@@ -546,24 +526,6 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'users',
     ],
     load: () => import('./routes/clients'),
-  },
-  {
-    // The deprecated list, kept for the CSRF token wallet linking takes from
-    // it (#691). It revokes nothing; the helper file it reads the list with
-    // also holds the revocation, whose repositories are named with it.
-    module: 'consents',
-    prefix: '/consents',
-    roles: ['web'],
-    plugins: ['sessions'],
-    repositories: [
-      'adminGrants',
-      'authorizationCodes',
-      'events',
-      'oauthConsents',
-      'refreshTokens',
-      'users',
-    ],
-    load: () => import('./routes/consents'),
   },
   {
     module: 'developer',

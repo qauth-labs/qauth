@@ -724,20 +724,14 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const consentId = await consentTo(dev.userId, (await oldClient(dev.token))['id'] as string);
       const jar = await signInWithPassword(app(), dev.email);
       const cookie = { cookie: jar.header() as string };
-      // The one that is left mints the CSRF token `POST /auth/link/wallet`
-      // checks, and goes once wallet linking has another source for it.
-      const list = await app().inject({ method: 'GET', url: '/consents', headers: cookie });
-      expect(list.statusCode, list.body).toBe(200);
-      const { csrfToken } = list.json<{ csrfToken: string }>();
 
       const answers = [
         await call('GET', '/api/consents', dev.token),
         await call('DELETE', `/api/consents/${consentId}`, dev.token),
-        await app().inject({
-          method: 'DELETE',
-          url: `/consents/${consentId}`,
-          headers: { ...cookie, 'x-csrf-token': csrfToken },
-        }),
+        await app().inject({ method: 'DELETE', url: `/consents/${consentId}`, headers: cookie }),
+        // The list a browser session read, signed in and signed out (#1497).
+        await app().inject({ method: 'GET', url: '/consents', headers: cookie }),
+        await app().inject({ method: 'GET', url: '/consents' }),
       ];
 
       for (const answer of answers) expect(answer.statusCode, answer.body).toBe(404);
@@ -756,7 +750,6 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       await call('POST', `/api/clients/${String(created['id'])}/api-keys`, dev.token, {
         payload: { name: 'k' },
       });
-      await consentTo(dev.userId, created['id'] as string);
 
       expect(Object.keys(created).sort()).toEqual([...OLD_CLIENT_MEMBERS, 'clientSecret'].sort());
       const list = (await call('GET', '/api/clients', dev.token)).json();
@@ -779,24 +772,6 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         'revokedAt',
       ]);
       expect(keys.apiKeys[0].createdAt).toEqual(expect.any(Number));
-
-      // The cookie-and-CSRF alias, signed in through the hosted UI.
-      const jar = await signInWithPassword(app(), dev.email);
-      const cookie = await app().inject({
-        method: 'GET',
-        url: '/consents',
-        headers: { cookie: jar.header() as string },
-      });
-      expect(cookie.statusCode).toBe(200);
-      expect(Object.keys(cookie.json()).sort()).toEqual(['consents', 'csrfToken']);
-      expect(Object.keys(cookie.json().consents[0])).toEqual([
-        'id',
-        'clientId',
-        'clientName',
-        'scopes',
-        'grantedAt',
-      ]);
-      expect(cookie.json().consents[0].grantedAt).toEqual(expect.any(Number));
     });
 
     it('carry the Deprecation header on every answer, errors included', async () => {
@@ -807,7 +782,6 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         await call('GET', `/api/clients/${String(created['id'])}`, dev.token),
         await call('GET', `/api/clients/${String(created['id'])}/api-keys`, dev.token),
         await call('GET', '/api/clients', 'not-a-token'),
-        await app().inject({ method: 'GET', url: '/consents' }),
       ];
 
       for (const answer of answers) {
@@ -817,7 +791,6 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         );
       }
       expect(answers[3].statusCode).toBe(401);
-      expect(answers[4].statusCode).toBe(401);
       const fresh = await call('GET', `${DEVELOPER}/clients`, dev.token);
       expect(fresh.headers['deprecation']).toBeUndefined();
     });
@@ -829,12 +802,12 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const operations = Object.entries(document.paths).flatMap(([path, item]) =>
         Object.entries(item).map(([method, operation]) => ({ path, method, operation }))
       );
-      const old = operations.filter(({ path }) => /^\/(api\/clients|consents)(\/|$)/.test(path));
+      const old = operations.filter(({ path }) => /^\/api\/clients(\/|$)/.test(path));
       const replacements = operations.filter(({ path }) =>
         [DEVELOPER, ACCOUNT].some((prefix) => path.startsWith(`${prefix}/`))
       );
 
-      expect(old).toHaveLength(10);
+      expect(old).toHaveLength(9);
       for (const { path, method, operation } of old) {
         expect(operation.deprecated, `${method} ${path}`).toBe(true);
       }

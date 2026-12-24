@@ -36,6 +36,7 @@ import {
   leadsToCeremonyPage,
   type PemKeyPair,
   pkcePair,
+  probeBrowserSession,
   registerPasswordAccount,
   signInWithPassword,
 } from '../testing/e2e-harness';
@@ -398,18 +399,10 @@ describe('each service role on a database user of its own (#498)', () => {
     });
     expect(afterRevocation.json()).toMatchObject({ active: false });
 
-    // web lists the person's consents, for the CSRF token the list carries.
-    // The withdrawal is the account API's (#691), which api serves alone
-    // below.
-    const listed = await web.inject({
-      method: 'GET',
-      url: '/consents',
-      headers: { cookie: jar.header() as string },
-    });
-    expect(listed.statusCode, listed.body).toBe(200);
-    const { consents, csrfToken } = json<{ consents: { id: string }[]; csrfToken: string }>(listed);
-    expect(consents).toHaveLength(1);
-    expect(csrfToken).not.toBe('');
+    // web knows the browser again at a page of its own, from the session it
+    // made. The person's consents are the account API's (#691), which api
+    // serves alone below.
+    expect((await probeBrowserSession(web, jar)).signedIn).toBe(true);
 
     expectNoPermissionError();
   });
@@ -1038,11 +1031,11 @@ describe('each service role on a database user of its own (#498)', () => {
     const jar = await signInWithPassword(role('web+signer'), 'no-signer@example.test');
     const unchecked = await web.inject({
       method: 'GET',
-      url: '/consents',
+      url: '/device',
       headers: { cookie: jar.header() as string },
     });
     expect(unchecked.statusCode, unchecked.body).toBe(503);
-    expect((await web.inject({ method: 'GET', url: '/consents' })).statusCode).toBe(401);
+    expect((await probeBrowserSession(web, new CookieJar())).signedIn).toBe(false);
     expectNoPermissionError();
   });
 });

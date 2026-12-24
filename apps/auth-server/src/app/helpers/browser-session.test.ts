@@ -275,7 +275,7 @@ describe('resolveBrowserSession', () => {
     const { session, cookie } = await sessions.signIn({
       realmId: REALM.id,
       userId: USER_ID,
-      side: { apiCsrfToken: 'tok' },
+      side: { identifier: 'alice@example.com' },
     });
     const { reply, headers } = makeReply();
 
@@ -299,7 +299,7 @@ describe('resolveBrowserSession', () => {
       realmId: REALM.id,
       userId: USER_ID,
       authTime: disabledAt - 60_000,
-      side: { apiCsrfToken: 'tok' },
+      side: { identifier: 'alice@example.com' },
     });
     const { reply, headers } = makeReply();
 
@@ -336,7 +336,7 @@ describe('resolveBrowserSession', () => {
     const { session, cookie } = await sessions.signIn({
       realmId: REALM.id,
       userId: USER_ID,
-      side: { apiCsrfToken: 'tok' },
+      side: { identifier: 'alice@example.com' },
     });
     // The reset came after the session; a session created within the margin
     // after it counts as before it, as for a disablement.

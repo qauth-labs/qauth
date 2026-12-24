@@ -123,10 +123,6 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
     url === '/oauth/authorize' ||
     url === '/oauth/end-session' ||
     url.startsWith('/oauth/end-session/') ||
-    url === '/consents' ||
-    url.startsWith('/consents/') ||
-    url === '/auth/link/wallet' ||
-    url.startsWith('/auth/link/wallet/') ||
     url === '/auth/pass' ||
     url === '/auth/security-log' ||
     url === '/auth/admin-enrolment' ||
@@ -206,7 +202,6 @@ describe('route surface classes of the assembled app (#486)', () => {
       '/oid4vp/response',
       '/interaction/v1-rc.0/wallet/link',
       '/interaction/v1-rc.0/wallet/return',
-      '/auth/link/wallet',
       '/.well-known/assetlinks.json',
       '/.well-known/ssf-configuration',
       '/ssf/stream',

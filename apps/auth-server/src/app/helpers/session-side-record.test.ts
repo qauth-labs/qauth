@@ -33,23 +33,17 @@ describe('session side record', () => {
     await expect(readSessionSideRecord(fastify, SESSION)).resolves.toEqual({});
   });
 
-  it('keeps each value in its own field, keyed by the realm and the sid', async () => {
+  it('keeps the identifier in its own field, keyed by the realm and the sid', async () => {
     await writeSessionSideRecord(fastify, SESSION, { identifier: 'alice@example.com' });
-    await writeSessionSideRecord(fastify, SESSION, { apiCsrfToken: 'api-token' });
 
-    // A later write sets only what it names.
     await expect(readSessionSideRecord(fastify, SESSION)).resolves.toEqual({
       identifier: 'alice@example.com',
-      apiCsrfToken: 'api-token',
     });
-    expect([...(redis.hashes.get(KEY)?.keys() ?? [])].sort()).toEqual([
-      'apiCsrfToken',
-      'identifier',
-    ]);
+    expect([...(redis.hashes.get(KEY)?.keys() ?? [])]).toEqual(['identifier']);
   });
 
   it('expires with the session absolute end on every write, never later', async () => {
-    await writeSessionSideRecord(fastify, SESSION, { apiCsrfToken: 'a' });
+    await writeSessionSideRecord(fastify, SESSION, { identifier: 'a' });
     expect(redis.expiries.get(KEY)).toBe(SESSION.expiresAt);
 
     await writeSessionSideRecord(
@@ -73,6 +67,7 @@ describe('session side record', () => {
       new Map([
         ['identifier', 'alice@example.com'],
         ['csrfToken', 'consent-token'],
+        ['apiCsrfToken', 'api-token'],
         ['consentScopes:app-1', '["openid"]'],
       ])
     );
@@ -83,7 +78,7 @@ describe('session side record', () => {
   });
 
   it('deletes the whole record', async () => {
-    await writeSessionSideRecord(fastify, SESSION, { apiCsrfToken: 'a' });
+    await writeSessionSideRecord(fastify, SESSION, { identifier: 'a' });
 
     await deleteSessionSideRecord(fastify, SESSION.realmId, SESSION.sid);
 
@@ -104,7 +99,7 @@ describe('session side record', () => {
       exec: vi.fn().mockResolvedValue([[new Error('WRONGTYPE'), null]]),
     } as never);
 
-    await expect(writeSessionSideRecord(fastify, SESSION, { apiCsrfToken: 'a' })).rejects.toThrow(
+    await expect(writeSessionSideRecord(fastify, SESSION, { identifier: 'a' })).rejects.toThrow(
       'WRONGTYPE'
     );
   });

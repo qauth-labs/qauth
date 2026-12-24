@@ -130,7 +130,6 @@ import {
   type InteractionStep,
 } from '../helpers/interaction-record';
 import { answerRouteNotFound } from '../helpers/request-bounds';
-import { requestRealm } from '../helpers/request-realm';
 import {
   readWalletFlowBindings,
   SESSION_COOKIE_NAME,
@@ -139,11 +138,6 @@ import {
 } from '../helpers/session-cookie';
 import { recognizeSignInDevice } from '../helpers/sign-in-device';
 import { emitUserEvent } from '../helpers/user-events';
-import {
-  startWalletLinkFlow,
-  WALLET_LINK_CONFLICT,
-  WALLET_LINK_REFUSAL,
-} from '../helpers/wallet-link-flow';
 import type { WalletLoginFlow } from '../helpers/wallet-login-flow';
 import {
   linkWalletPresentation,
@@ -152,10 +146,7 @@ import {
   type WalletLinkTransaction,
 } from '../helpers/wallet-presentation';
 import {
-  WALLET_LINK_CONFLICT_TITLE,
-  WALLET_LINK_REJECTED_TITLE,
   walletLinkedPage,
-  walletLinkTerminalPage,
   walletReturnRefusalPage,
   walletSignedInPage,
 } from '../helpers/wallet-ui';
@@ -232,7 +223,7 @@ const REFUSAL_PAGE = walletReturnRefusalPage({ ...NONCES, returnPath: WALLET_RET
 let app: FastifyInstance;
 let sessions: BrowserSessionFixture;
 let redis: MemoryInteractionRedis;
-/** The wallet flows' records: flow, signal, parked presentation, done-marker. */
+/** The wallet flows' records: flow, signal, parked presentation. */
 let store: Map<string, unknown>;
 /** The Response Codes the intake minted, by digest (#405). */
 let codes: Map<string, { stateHash: string; expiresAt: number }>;
@@ -318,11 +309,6 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
         request: { ...AUTHORIZE_REQUEST, ...start.request },
         step: start.step ?? { name: IDENTIFIER, params: {}, alternatives: [] },
       });
-    });
-    // As `POST /auth/link/wallet` starts one: with no interaction.
-    scope.post('/start-api-link', async (request, reply) => {
-      const started = await startWalletLinkFlow(instance, request, reply, USER_ID);
-      return { handle: started?.handle, realm: requestRealm(request).id };
     });
     await scope.register(interactionApi);
     await scope.register(interactionWallet);
@@ -1644,52 +1630,20 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
   });
 });
 
-describe('the return leg of a link `/auth/link/wallet` started', () => {
-  async function startApiLink(browser = new Browser()) {
-    await browser.signIn();
-    const known = new Set(store.keys());
-    browser.absorb(
-      await app.inject({ method: 'POST', url: '/start-api-link', headers: browser.headers })
-    );
-    return { browser, ...newFlow(known) };
-  }
-
-  it('links, and leaves the word for the application’s next poll', async () => {
-    const { browser, handle, flow } = await startApiLink();
-    expect(flow.interactionId).toBeUndefined();
+describe('a link flow with no interaction, which an earlier release’s linking API started', () => {
+  it('gets the one refusal page, and the presentation is discarded', async () => {
+    const { browser, handle, flow } = await startLink();
+    const { interactionId: _interactionId, ...earlier } = flow;
+    store.set(`wallet-login:${handle}`, earlier);
     wallet(flow);
     linkAs(LINKED);
+
     const landed = await browser.follow(responseCode(flow));
+
     expect(landed.statusCode).toBe(200);
-    expect(landed.body).toContain('Wallet credential linked');
-    expect(store.get(`wallet-login-done:${handle}`)).toMatchObject({
-      binder: flow.binder,
-      mode: 'link',
-      outcome: 'linked',
-    });
-    expect(eventTypes()).toEqual([WALLET_LINKED_EVENT]);
-  });
-
-  it.each([
-    ['conflict', 409, WALLET_LINK_CONFLICT_TITLE, WALLET_LINK_CONFLICT],
-    ['rejected', 401, WALLET_LINK_REJECTED_TITLE, WALLET_LINK_REFUSAL],
-  ] as const)('renders %s on its own page', async (status, statusCode, title, message) => {
-    const { browser, flow } = await startApiLink();
-    wallet(flow);
-    vi.mocked(linkWalletPresentation).mockResolvedValue({ status });
-    const landed = await browser.follow(responseCode(flow));
-    expect(landed.statusCode).toBe(statusCode);
-    expect(landed.body).toBe(walletLinkTerminalPage({ cspNonce: NONCES.cspNonce, title, message }));
-  });
-
-  it('refuses a browser without the session that started it, and discards the presentation', async () => {
-    const { browser, handle, flow } = await startApiLink();
-    wallet(flow);
-    linkAs(LINKED);
-    browser.cookies.delete(SESSION_COOKIE_NAME);
-    expect((await browser.follow(responseCode(flow))).body).toBe(REFUSAL_PAGE);
-    expect(store.has(`wallet-presentation:${flow.stateHash}`)).toBe(false);
-    expect(store.has(`wallet-login:${handle}`)).toBe(true);
+    expect(landed.body).toBe(REFUSAL_PAGE);
     expect(linkWalletPresentation).not.toHaveBeenCalled();
+    expect(store.has(`wallet-presentation:${flow.stateHash}`)).toBe(false);
+    expect(eventTypes()).toEqual([]);
   });
 });
