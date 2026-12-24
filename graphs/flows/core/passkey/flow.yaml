@@ -69,7 +69,10 @@ scope:
       code binds, drawn by flows/core/passkey-sign-up (#655); and the passkeys of the account console: adding, renaming
       and removing one (flows/account/console-passkeys)'
     - 'the enrolment offer after a sign-in that proved no password (an upstream sign-in), which the account console
-      serves instead'
+      serves instead; and the passkey the MFA policy requires there of an account with no second factor (#1466): the
+      same registration with optional false and no way past it, then webauthn_get for the new passkey, since a
+      registration adds no amr value. No factor beyond the provider was proved, so a transaction whose proof is too old
+      to bind one ends (flows/federation/upstream-sign-in)'
     - "a realm that turns the offer off (#1083), or passkeys altogether (#1504), while it is offered: the realm's word is
       read again on every round that would offer it or take its answer, so the next round makes no offer, an answer to it binds nothing, and the
       sign-in completes"
@@ -702,7 +705,7 @@ states:
       The uniform first response of a realm that turned passkey-first off, with no login_hint: the identifier step,
       and webauthn_get beside it with the same params, since an account with no address has no other way in. The
       password follows the identifier (flows/core/sign-in) while the realm allows it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4064
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4070
     response:
       kind: step
       body:
@@ -863,7 +866,7 @@ states:
     description: >-
       The realm allows no password, and the transport does not serve webauthn_get. The FiPA endpoint answers
       redirect_to_web, the same for every account; the transaction ends with it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4093
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4099
     response:
       kind: redirect
       body: { reason: step_not_available, transaction: null }

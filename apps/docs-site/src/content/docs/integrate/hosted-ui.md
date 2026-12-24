@@ -330,11 +330,12 @@ Decision 6):
 - A client whose `client_id` is a Client ID Metadata Document URL is shown by
   that URL's host, in its ASCII (`xn--`) form, with the registrable domain in
   bold. A host under a shared-hosting suffix (the private section of the Public
-  Suffix List) is flagged. The host is all the screen shows, and all the server
-  verified: with the default `accept-any-https` trust policy, a document
-  anyone can publish on a host that serves anyone's files appears under that
-  host. A deployment that accepts third-party agents should give each realm
-  the `allowlist` trust policy
+  Suffix List) is flagged. With the default `accept-any-https` trust policy, a
+  document anyone can publish on a host that serves anyone's files appears
+  under that host, so the screen shows the whole URL under it, as text: its
+  path says whose document it is. In a realm whose `allowlist` trust policy
+  accepts the host, the host stands alone. A deployment that accepts
+  third-party agents should give each realm the `allowlist` trust policy
   ([CIMD](/operate/docker/#what-the-consent-screen-shows-for-a-cimd-client)).
 - A client the operator provisioned is shown by the domain the operator set on
   it: `verified_domain` in the `db:seed-oauth-clients` manifest, or
@@ -539,6 +540,17 @@ realm's MFA policy applies; and where the realm requires verified accounts, an
 account the provider left unverified has its address verified with a mailed
 code.
 
+The provider's sign-in is no second factor, and an authenticator app after it
+does not complete one (#1466). So where the MFA policy requires a second factor
+of an account that signs in only through a provider, the sign-in asks the person
+to set up a passkey, with no way to skip it, and then to use it. From then on
+the account gives that passkey after the provider. This needs passkeys: where
+the realm or the client does not allow them, or the server has them off
+(`WEBAUTHN_ENABLED`), such an account cannot finish signing in while the policy
+stands; nor can an unverified account whose address no code can verify, since it
+binds no passkey. The admin console's "Sign-in methods" screen says what the
+realm's MFA policy asks of these accounts, before a change is saved.
+
 ### Linking an upstream account to an existing one
 
 An identity no account holds does not create an account at once (#670). The
@@ -719,7 +731,9 @@ It must serve:
 
 - `/ui/interaction/{id}`: read the step with the id of the path, show it, and
   post the answer to the auth server. Show an error page for a step it does not
-  know and for `410`, and ignore members it does not know;
+  know and for `410`, and ignore members it does not know. Name the client
+  by its `client` display data: the verified domain first, and on the consent
+  step a `clientIdUrl`, when the read carries one, whole and as text under it;
 - `/ui/admin-enrolment`, when admins enrol with the break-glass CLI: take the
   token from the URL's fragment and post it to
   [`POST /auth/admin-enrolment`](/integrate/api-reference/#post-authadmin-enrolment);

@@ -1316,6 +1316,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The consent screen shows a CIMD client's whole `client_id` URL when its host
+  is not on the realm's allowlist** ([#917], ADR-019 Decision 6). With the
+  default `accept-any-https` trust policy, anyone who can publish a file on a
+  host that serves many people's files was shown under that host alone. The
+  screen now also shows the URL, with its port, path and query, under the host,
+  as text and never as a link. In a realm whose `allowlist` policy accepts the
+  host, the screen shows the host alone, as before. The Interaction API's
+  `ClientDisplay` carries the URL in the new optional member `clientIdUrl`, on
+  every step that names a client. **Upgrading:** a ceremony app of your own has
+  to show it under `verifiedDomain`; until it does, its consent screen shows
+  what it showed before.
 - **The admin API runs no plugin code** ([#950]). A process of the `admin` role
   imported every package of `AUTH_METHOD_PLUGINS`, only to read what the plugin
   is, and ran the plugin's own schema on a config with its secrets opened. That
@@ -1434,6 +1445,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An account that signs in only through an upstream provider can meet a
+  required MFA policy** ([#1466], ADR-017 Decision 4). Where `signIn.mfa`, the
+  realm's or the client's, required a second factor of such an account, its
+  sign-in ended with nothing to set up, and the account stayed locked out until
+  the policy was lowered. The sign-in now asks the person to set up a passkey,
+  with no way to skip it, and then to use it, so the tokens' `amr` is
+  `["pop","mfa"]`. This needs passkeys: where the policy does not allow them, or
+  the server has them off (`WEBAUTHN_ENABLED`), such an account still cannot
+  finish signing in. The admin console now says what the policy asks of these
+  accounts beside it, before the change is saved.
 - **A split deployment's `web` nodes mail their codes** ([#711], ADR-019
   Decisions 8 and 9). The `web` role serves the hosted sign-up, sign-in and
   password reset, but could not read a realm's SMTP password or Resend API
@@ -9859,6 +9880,7 @@ It adds migrations 0068 and 0069.
 [#915]: https://github.com/qauth-labs/qauth/issues/915
 [#929]: https://github.com/qauth-labs/qauth/issues/929
 [#916]: https://github.com/qauth-labs/qauth/issues/916
+[#917]: https://github.com/qauth-labs/qauth/issues/917
 [#472]: https://github.com/qauth-labs/qauth/issues/472
 [#933]: https://github.com/qauth-labs/qauth/issues/933
 [#934]: https://github.com/qauth-labs/qauth/issues/934
@@ -10649,6 +10671,7 @@ token carries; see Changed.
 [#691]: https://github.com/qauth-labs/qauth/issues/691
 [#692]: https://github.com/qauth-labs/qauth/issues/692
 [#693]: https://github.com/qauth-labs/qauth/issues/693
+[#1466]: https://github.com/qauth-labs/qauth/issues/1466
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 

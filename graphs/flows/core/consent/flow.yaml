@@ -303,12 +303,13 @@ states:
   describingClient:
     title: Describe the client from the server's own records
     description: >-
-      clientDisplay(client, { redirectUri }) (#593, ADR-019 Decision 6), computed once, as the interaction starts, and
-      kept in the interaction record (its optional member client; the record version stays): kind (cimd,
-      admin_registered or unverified), the verified domain, where the code goes (a host, this_device for a loopback
-      address, or an app's scheme), the declared name, sanitised and marked declared, and the newly registered badge
-      (isDynamicClientWithinBadgeWindow). Never a logo, never a URL the client supplied. A redirect URI the display
-      cannot describe refuses the start (InvalidRequestError), as the page does, and is never redirected to.
+      clientDisplay(client, { redirectUri, cimdPolicy }) (#593, ADR-019 Decision 6), computed once, as the interaction
+      starts, and kept in the interaction record (its optional member client; the record version stays): kind (cimd,
+      admin_registered or unverified), the verified domain, a CIMD client's whole client id URL unless the realm's
+      allowlist policy accepts its host (#917), where the code goes (a host, this_device for a loopback address, or an
+      app's scheme), the declared name, sanitised and marked declared, and the newly registered badge
+      (isDynamicClientWithinBadgeWindow). Never a logo, never another URL the client supplied. A redirect URI the
+      display cannot describe refuses the start (InvalidRequestError), as the page does, and is never redirected to.
     always:
       - guard: redirectUndescribable and atFinish
         target: invalid_request.redirect_uri_not_shown_at_finish
@@ -433,8 +434,9 @@ states:
         brand: "the realm's brand"
         expiresAt: 'when the interaction expires'
         client: >-
-          the client display the start computed: kind, verifiedDomain, redirect (host, this_device with the loopback
-          warning, or app), declaredName marked declared, newClient
+          the client display the start computed: kind, verifiedDomain, clientIdUrl (a CIMD client whose host is on no
+          allowlist, #917), redirect (host, this_device with the loopback warning, or app), declaredName marked
+          declared, newClient
         params:
           scopes: 'the shown scopes, in request order, each { scope, text?, sensitive, dangerous }'
           resources: "the request's resource indicators"

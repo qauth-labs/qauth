@@ -2703,6 +2703,10 @@
     "message": "The app publishes its details at this address.",
     "description": "Under the app's web address, which leads the page: how this service knows the address is the app's. The app's description is published at that address."
   },
+  "ceremony.consent.verified.cimd-url": {
+    "message": "The app publishes its details at <url></url>",
+    "description": "Under the app's web address, in place of \"The app publishes its details at this address.\", when other people may publish on the same site: the full address of the app's description. The page puts it between the <url> tags; keep the tags, with nothing between them."
+  },
   "ceremony.consent.verified.admin": {
     "message": "The operator of this service verified this address.",
     "description": "Under the app's web address: the people who run this sign-in service checked that the address belongs to the app."
@@ -10718,6 +10722,14 @@
   "admin.sign-in.mfa.required": {
     "message": "Required",
     "description": "An MFA policy: every sign-in must prove a second factor."
+  },
+  "admin.sign-in.mfa-upstream.passkey": {
+    "message": "An account that signs in only with an external provider must set up a passkey at its next sign-in, if this policy requires a second factor of it: the provider's sign-in is no second factor, and an authenticator app does not complete it. On a server with passkeys off (WEBAUTHN_ENABLED), it cannot finish signing in.",
+    "description": "Beside the MFA policy on the sign-in methods page, while the policy requires a second factor and the realm allows passkeys. WEBAUTHN_ENABLED is the name of a server setting: keep it as it is."
+  },
+  "admin.sign-in.mfa-upstream.locked-out": {
+    "message": "An account that signs in only with an external provider cannot finish signing in while this policy requires a second factor of it: it would need a passkey, and passkeys are not allowed here. Allow passkeys as well, or leave the policy lower.",
+    "description": "The warning beside the MFA policy on the sign-in methods page, while the policy requires a second factor and the realm does not allow passkeys."
   },
   "admin.sign-in.step-up-section": {
     "message": "Step-up",
