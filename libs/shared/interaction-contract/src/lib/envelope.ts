@@ -272,13 +272,15 @@ export const clientDisplaySchema = object(
       required: ['verifiedDomain'],
       properties: { federation: NEVER },
     }),
-    whenEquals('kind', ['admin_registered'], { properties: { clientIdUrl: NEVER } }),
     whenEquals('kind', ['federation'], {
       required: ['federation'],
-      properties: { verifiedDomain: NEVER, clientIdUrl: NEVER },
+      properties: { verifiedDomain: NEVER },
     }),
     whenEquals('kind', ['unverified'], {
-      properties: { verifiedDomain: NEVER, clientIdUrl: NEVER, federation: NEVER, logo: NEVER },
+      properties: { verifiedDomain: NEVER, federation: NEVER, logo: NEVER },
+    }),
+    whenEquals('kind', ['admin_registered', 'federation', 'unverified'], {
+      properties: { clientIdUrl: NEVER },
     }),
   ]
 );
