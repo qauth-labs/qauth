@@ -541,7 +541,7 @@ Beyond the standard `iss` / `sub` / `aud` / `exp` / `iat`, `id_token` carries
 | `amr`            | A sign-in backs the code and stored its methods: RFC 8176 values, `["pwd"]` for a password. Not after a registration or a reset, nor for a session from before QAuth stored them.  |
 | `qauth_upstream` | The sign-in that backs the code completed with an upstream provider's proof: that provider's type, as `qauth_upstream` routes to it (`oidc_corp`). Absent for every other sign-in. |
 | `sid`            | A browser session backs the code: its session id, the value the session cookie names.                                                                                              |
-| `name`           | The granted scope includes `profile` **and** the user has a `firstName` and/or `lastName` set.                                                                                     |
+| `name`           | The granted scope includes `profile` **and** the account has a [display name](#the-name-claim).                                                                                    |
 | `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                      |
 | `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                             |
 
@@ -561,6 +561,27 @@ advertise it yet.
 token and [UserInfo](#userinfo-oidc) use, so all three never disagree within
 one issuance. `name` follows the rule UserInfo applies (OIDC Core §5.4), so a
 client that asks only for `openid` gets no `name` from either.
+
+#### The `name` claim
+
+`name` is what a person is called. It is what the account holds in the `name`
+field of the realm's [user profile](/integrate/hosted-ui/#the-display-name): the
+person gives it when they sign up, or when the realm requires it and they have
+none, and changes it in the account console. Until they give one, it is the first
+and last name an admin or an import gave the account, joined with a space. An
+account with neither has no `name` claim, so treat it as optional. A name a person
+gives is one line of plain text in Unicode NFC, up to 100 characters unless the
+realm set another limit; a first and last name may be longer. A person may write
+any name there, so never decide from it who somebody is: that is `iss` and `sub`.
+
+A changed name is in the next ID token and the next [UserInfo](#userinfo-oidc)
+response. A refresh issues no ID token. To hear of a change without asking, have
+the realm's admin subscribe your app to the event
+[`user.profile_changed`](/reference/events/#userprofile_changed-v1-rc0) with a
+[webhook](/integrate/webhooks/). It names the account (`subject.id`, your `sub`)
+and the fields that changed, never a value: when `fields` holds `name`, read
+UserInfo with the user's access token. A person's own change sends it. An admin's
+change of the first or last name does not: it is in the realm's admin events.
 
 The **access token** follows the same `email` rule on every grant
 (`authorization_code`, `refresh_token`, token exchange, `jwt-bearer`): it
@@ -1621,13 +1642,14 @@ Return the authenticated end user's claims for a user-context access token:
 ```bash
 curl -s http://localhost:3000/oauth/userinfo \
   -H "Authorization: Bearer ACCESS_TOKEN" | jq
-# → { "sub": "…", "email": "…", "email_verified": true }
+# → { "sub": "…", "email": "…", "email_verified": true, "name": "…" }
 ```
 
 > `email`/`email_verified` require the `email` scope AND a **verified** email
 > attribute (ADR-002 trust order). With no verified email on record, **both
 > claims are omitted entirely** — treat `email` as optional. When present,
-> `email_verified` is always `true`.
+> `email_verified` is always `true`. `name` requires the `profile` scope and is
+> omitted for an account with [no name](#the-name-claim).
 
 UserInfo accepts an access token only when it is addressed to UserInfo. Its
 `aud` must contain either:

@@ -334,6 +334,9 @@ reset either: they sign in with the new password next.
 **Edit** (`users.update`; `users.write`). A JSON Merge Patch of the first and
 last name, with `Content-Type: application/merge-patch+json` and the
 account's `ETag` in `If-Match`: a member sets the name, `null` clears it.
+Apps receive the two, joined, as the [`name` claim](/integrate/oauth-flow/#the-name-claim)
+until the person gives a [display name](/integrate/hosted-ui/#the-display-name) of
+their own, which then takes their place.
 
 **Disable** (`users.disable`; `users.write`). It only takes away, so it needs
 no approval. Send it with the account's `ETag` in `If-Match` and no body. In

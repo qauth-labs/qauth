@@ -3860,6 +3860,30 @@ as is one over the rate limit. Each error that goes back is recorded as
 `authorization.failed` with the reason `request_malformed`. There is no
 migration.
 
+### A new realm asks people for their name: realm policy schema 1-rc.6
+
+The user profile schema of a **new** realm starts with a field, `name`: the person's display name,
+optional, which apps receive as the [`name` claim](/integrate/oauth-flow/#the-name-claim)
+([#1094](https://github.com/qauth-labs/qauth/issues/1094),
+[The display name](/integrate/hosted-ui/#the-display-name)). There is no migration.
+
+- **A realm you have keeps the schema it has.** The first boot writes down that a realm which stored
+  none has no field, under the policy schema `1-rc.6`. Its sign-ups ask nothing new, and its
+  people's `name` stays the first and last name you gave them. To ask for names there, add the field.
+  A realm that has no stored policies at all, last booted by a release before 0.2, counts as new.
+- **A field you had already named `name` is the claim now**, before the first and last name, for the
+  clients that were granted `profile`. Rename it, or remove it, if that is not what it holds.
+- **A realm file that leaves out `policies.userProfile` gets the field**, as every member a file
+  leaves out takes its default. The plan of an import shows it. To keep a realm without it, write
+  `"userProfile": { "fields": [] }`.
+- **A sign-up in a new realm has one more step**, `urn:qauth:ia:profile:v1-rc.0`, after the
+  password. A script that signs people up through the Interaction API answers it, with no `values`
+  for no name.
+- `user.profile_changed` is now also recorded when a person gives profile details at a sign-up or a
+  sign-in.
+- During a rolling upgrade, a node of the previous release releases `name` as it did, from the first
+  and last name alone.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

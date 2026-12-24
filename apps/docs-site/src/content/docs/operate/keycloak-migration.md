@@ -343,7 +343,8 @@ by their address.
 
 `preferred_username` is gone, as QAuth has no user names. `given_name` and
 `family_name` come only if the operator fills those profile fields, while `name` is
-there without that. `email` comes only when the address is verified.
+there without that: the first and last name, until the person gives another one in
+the profile field `name`, which the converted realm has. `email` comes only when the address is verified.
 
 The token an app gets for itself (`client_credentials`) has its `client_id` as the
 `sub`.

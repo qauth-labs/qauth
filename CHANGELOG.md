@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A display name a person gives, as the `name` claim** ([#1094], ADR-020 §2 E).
+  The claim came from the first and last name alone, which only an admin or an
+  import writes, so an account made with an address and a password had none. A new
+  realm's user profile schema now starts with the field `name`: optional, the
+  person's to edit, at most 100 characters, one line of plain text, stored in NFC.
+  Sign-up asks for it and takes it empty, a realm that sets it `required` asks an
+  account with no name once at its next sign-in, and the account console's profile
+  changes it. The ID token and userinfo release it under `profile` from their next
+  issue on, before the first and last name, which stay the claim until the person
+  gives a name; the lists of a client's and a realm's sessions name people the
+  same way. `user.profile_changed` is recorded at the hosted pages too, so a
+  webhook tells an app that a name changed. The realm policy schema steps to
+  `1-rc.6`: **a realm that exists keeps the profile schema it has**, with no field
+  where it had none, and a realm file that leaves `policies.userProfile` out takes
+  the new default. A profile field already named `name` becomes the claim. See the
+  upgrade guide.
 - **Every image a deployment runs, and the `qauth` command, with each release**
   ([#1513], ADR-018 §2, ADR-019 Decision 5). A release publishes the images
   `ceremony-app`, `account-console`, `admin-console` and `developer-portal`
@@ -9934,6 +9950,7 @@ It adds migrations 0068 and 0069.
 [#1088]: https://github.com/qauth-labs/qauth/issues/1088
 [#1090]: https://github.com/qauth-labs/qauth/issues/1090
 [#1093]: https://github.com/qauth-labs/qauth/issues/1093
+[#1094]: https://github.com/qauth-labs/qauth/issues/1094
 [#1106]: https://github.com/qauth-labs/qauth/issues/1106
 [#1107]: https://github.com/qauth-labs/qauth/issues/1107
 [#1108]: https://github.com/qauth-labs/qauth/issues/1108

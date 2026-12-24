@@ -202,7 +202,7 @@ states:
       - guard: noLiveFamily
         target: not_found.family
         say: "the client holds no such live family: it was revoked already, or is another client's"
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:332
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:331
       - target: clientPage
         effect: [revokeFamily]
         say: 'the family is revoked: its refresh token no longer refreshes'
@@ -223,7 +223,7 @@ states:
       - guard: notSignedIn
         target: not_found.session
         say: 'the session no longer signs a user in to this client'
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:373
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:372
       - target: clientPage
         effect: [endSession]
         say: "the client's part of the session ends, and the client is told"
@@ -244,16 +244,16 @@ states:
       - guard: 'not typedTheClientId'
         target: bad_request.confirmation
         say: "what was typed is not the client's client_id: nothing is revoked"
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:429
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:428
       - target: clientPage
         effect: [revokeEverything]
         say: 'every family and session of the client is revoked: every user must sign in to it again'
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:435
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:434
 
   refreshing:
     title: "Find the presented refresh token's family"
     description: 'A token of a revoked family is refused, as a replay is: the family stays revoked.'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2208
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2221
     always:
       - guard: familyLive
         target: clientPage
@@ -262,7 +262,7 @@ states:
       - target: invalid_grant.family_revoked
         effect: [answerInvalidGrant]
         say: 'the family was revoked'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1993
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2000
 
   # The answers.
 
@@ -280,7 +280,7 @@ states:
   not_found.family:
     type: final
     title: Answer a family the client does not hold live as not found
-    source: apps/auth-server/src/app/helpers/client-sessions.ts:332
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:331
     response:
       status: 404
       body:
@@ -291,7 +291,7 @@ states:
   not_found.session:
     type: final
     title: Answer a session that does not sign a user in to the client as not found
-    source: apps/auth-server/src/app/helpers/client-sessions.ts:373
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:372
     response:
       status: 404
       body:
@@ -302,7 +302,7 @@ states:
   bad_request.confirmation:
     type: final
     title: "Refuse a revocation of all whose confirmation is not the client's client_id"
-    source: apps/auth-server/src/app/helpers/client-sessions.ts:429
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:428
     response:
       status: 400
       body:
@@ -313,7 +313,7 @@ states:
   invalid_grant.family_revoked:
     type: final
     title: Refuse a refresh token of a revoked family
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1993
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2000
     response:
       status: 400
       body:
@@ -327,7 +327,7 @@ assertions:
   - id: revoking-all-needs-the-client-id
     never: "revokedAll and typed != 'clientId'"
     say: "All of a client's access is never revoked unless the client's client_id was typed"
-    source: apps/auth-server/src/app/helpers/client-sessions.ts:429
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:428
   - id: another-developer-revokes-nothing
     never: "caller != 'owner' and (revokedAll or not familyLive or not signedIn)"
     say: "Another developer's call never revokes a family or ends a session of the client"
@@ -335,4 +335,4 @@ assertions:
   - id: a-revoked-family-never-refreshes
     never: "answer == 'token' and not familyLive"
     say: "A revoked family's refresh token never obtains tokens"
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2208
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2221

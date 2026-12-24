@@ -280,7 +280,10 @@ nothing, and the step comes back with `profile_rejected`, each refused field and
 why. A field only an admin edits is never in the step, and an answer that names one
 is refused. An accepted value is the person's own word: it is stored as
 `self_reported`, never as verified, and a token carries it only through a
-[token mapper](/reference/token-mappers/). The values already known are personal
+[token mapper](/reference/token-mappers/), but for the
+[display name](#the-display-name). It records
+[`user.profile_changed`](/reference/events/#userprofile_changed-v1-rc0) when it
+changed a value. The values already known are personal
 data, which the step's personal read answers to the browser that holds the flow
 cookie. The page works without JavaScript, but then it cannot show them: it says so,
 and a field left empty keeps what the account has.
@@ -297,6 +300,40 @@ step: where the details are due, it answers `redirect_to_web`, and the person gi
 them on the hosted pages. A registration there gets the same answer from its first
 request, before anything is created, while the realm requires a field the person
 edits.
+
+### The display name
+
+A new realm's schema has one field, `name`: the person's display name, which apps
+receive as the [`name` claim](/integrate/oauth-flow/#the-name-claim). It is
+optional, so a sign-up shows the page and the person may leave it empty
+([#1094](https://github.com/qauth-labs/qauth/issues/1094)).
+
+```json
+{
+  "name": "name",
+  "label": "Name",
+  "help": "The apps you sign in to may show it to other people.",
+  "type": "text",
+  "required": false,
+  "editor": "user",
+  "validators": [{ "kind": "length", "min": 1, "max": 100 }]
+}
+```
+
+It is a field like any other, edited on the admin console's user profile screen or
+in the realm file's `policies.userProfile.fields`:
+
+- **Require it** with `"required": true`. An account with no name is then asked
+  once, at its next sign-in, before the app gets its code. One whose first and last
+  name an admin or an import gave has a name, and is not asked.
+- **Give it to your admins** with `"editor": "admin"`. The person then sees it and
+  does not change it.
+- **Remove it**, and nobody is asked. The claim is then the first and last name
+  alone.
+
+A realm from before this field keeps the schema it has, without it: add the field
+above to ask for names there. A realm that already had a field of its own named
+`name` now releases that one's value as the claim.
 
 ## Resetting a password
 
