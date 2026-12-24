@@ -351,8 +351,24 @@ describe('the display name (#1094)', () => {
     expect(at.writes).toEqual(['name self_reported Countess Ada', 'name self_reported null']);
   });
 
+  it('is the person’s own word beside a credential’s, as apps are told it, and theirs to change', async () => {
+    vi.mocked(trustedAttributeOf).mockResolvedValue('Augusta Ada King');
+    const at = serverWith(
+      [row('name', 'wallet', 'Augusta Ada King', true), row('name', 'self_reported', 'Ada')],
+      { fields }
+    );
+    expect((await readAccountProfile(at.server, OWNER)).fields[0]).toMatchObject({
+      value: 'Ada',
+      editable: true,
+      verified: false,
+    });
+    expect(await change(at, 'Countess Ada')).toMatchObject({ kind: 'updated' });
+    expect(at.writes).toEqual(['name self_reported Countess Ada']);
+  });
+
   it.each([
     ['a blank one', '   ', 'invalid_format'],
+    ['one nobody sees', '\u2800', 'invalid_format'],
     ['one of 101 characters', 'é'.repeat(101), 'too_long'],
     ['one with a control character', 'Ada\u0000Lovelace', 'invalid_format'],
   ])('is refused as %s, and nothing is written', async (_label, name, reason) => {

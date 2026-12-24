@@ -1,4 +1,5 @@
 import {
+  DISPLAY_NAME_FIELD,
   maxLengthOf,
   optionsOf,
   type ProfileField,
@@ -155,10 +156,15 @@ async function readFields(
   const values = await personalValuesOf(server, { realmId, userId }, fields, rows, tx);
   const view: AccountProfileFieldView[] = [];
   for (const field of fields) {
-    // Asked only where a verified row is there: few accounts hold one.
-    const verified = rows.some((row) => row.key === field.name && row.verified)
-      ? await trustedAttributeOf(server, { id: userId, realmId }, field.name, tx)
-      : undefined;
+    // Asked only where a verified row is there: few accounts hold one. Never
+    // for the display name (#1094): apps are told the person's own word, not a
+    // credential's (`displayNameOf`), so that word is what the person sees here
+    // and may change.
+    const verified =
+      field.name !== DISPLAY_NAME_FIELD &&
+      rows.some((row) => row.key === field.name && row.verified)
+        ? await trustedAttributeOf(server, { id: userId, realmId }, field.name, tx)
+        : undefined;
     // Own members only: a field may be named `constructor`.
     const value = Object.hasOwn(values, field.name) ? values[field.name] : null;
     view.push(profileFieldView(field, value, verified));

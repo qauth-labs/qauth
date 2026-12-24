@@ -575,13 +575,19 @@ realm set another limit; a first and last name may be longer. A person may write
 any name there, so never decide from it who somebody is: that is `iss` and `sub`.
 
 A changed name is in the next ID token and the next [UserInfo](#userinfo-oidc)
-response. A refresh issues no ID token. To hear of a change without asking, have
-the realm's admin subscribe your app to the event
-[`user.profile_changed`](/reference/events/#userprofile_changed-v1-rc0) with a
-[webhook](/integrate/webhooks/). It names the account (`subject.id`, your `sub`)
-and the fields that changed, never a value: when `fields` holds `name`, read
-UserInfo with the user's access token. A person's own change sends it. An admin's
-change of the first or last name does not: it is in the realm's admin events.
+response. A refresh issues no ID token, so an app that keeps the name reads UserInfo
+again, for example each time it refreshes.
+
+A person's own change is also the event
+[`user.profile_changed`](/reference/events/#userprofile_changed-v1-rc0), which the
+realm's admin may send to a [webhook](/integrate/webhooks/). It names the account
+(`subject.id`, the `sub`) and the fields that changed, never a value: when `fields`
+holds `name`, read UserInfo with that user's access token. A webhook is the realm's,
+not one app's: it gets the event for **every** account, whether or not the person
+uses the app or shared their profile with it, with the address and browser the change
+came from. Send it only to a receiver of the realm's operator, never to a third
+party's app. An admin's change of the first or last name is in the realm's admin
+events instead.
 
 The **access token** follows the same `email` rule on every grant
 (`authorization_code`, `refresh_token`, token exchange, `jwt-bearer`): it

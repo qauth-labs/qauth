@@ -775,18 +775,6 @@ export interface UserAttributesRepository {
    * another realm, and an id that is not a UUID, hold none.
    */
   listForAccount(realmId: string, userId: string, tx?: DbClient): Promise<AccountAttributeRow[]>;
-  /**
-   * The rows of one key of the realm's accounts `userIds` (#1094), in no set
-   * order, for a list that shows one attribute of several accounts, such as
-   * their display names. An account of another realm, and an id that is not a
-   * UUID, hold none.
-   */
-  listOfKey(
-    realmId: string,
-    userIds: readonly string[],
-    attrKey: string,
-    tx?: DbClient
-  ): Promise<(Pick<AccountAttributeRow, 'key' | 'source' | 'value'> & { userId: string })[]>;
   upsertMany(
     userId: string,
     attrs: readonly UpsertUserAttributeInput[],

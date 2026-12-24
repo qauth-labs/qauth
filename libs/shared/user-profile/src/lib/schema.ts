@@ -11,7 +11,8 @@
  * import wrote it ({@link IMPORTED_PROFILE_SOURCE}). They are
  * written unverified: claim resolution reads only verified rows, so a profile
  * value reaches no token unless a mapper exposes it, which is a security
- * operation of its own (ADR-020 fork E).
+ * operation of its own (ADR-020 fork E). The person's display name is the one
+ * exception ({@link DISPLAY_NAME_FIELD}, #1094).
  *
  * This library is plain TypeScript with no dependency, so the auth server,
  * the ceremony app, the account console and the admin console all check a

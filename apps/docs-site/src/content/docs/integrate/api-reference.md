@@ -978,7 +978,7 @@ endpoints. **`204 No Content`**. Errors: `400`, `401`, `403`, `404` (no such sec
 ### `GET /developer/v1-rc.1/clients/{clientId}/refresh-families`
 
 A client's live refresh families, newest first (#625): each with its `familyId`, its `user`
-(`{ "id", "displayName" }`: the user's id and their profile's display name, `null` when they have
+(`{ "id", "displayName" }`: the user's id and the first and last name an admin or an import gave them, `null` when they have
 none or have not shared their profile with the client, that is, their consent to it does not hold
 `profile`), `scopes`,
 `createdAt`, `lastUsedAt` (the client's last refresh; `null` before the first) and `expiresAt`.
@@ -1514,8 +1514,10 @@ or `sub`, `read_only` for a field an admin edits or the server verified, `requir
 field emptied, and `too_short`, `too_long`, `invalid_format` or `not_allowed` for a value the field
 does not take. A name that cannot be a field's, such as `email_verified`, is `400`. A value is
 stored as `self_reported`, never verified: it signs nobody in, matches no account, and reaches a
-token only through a mapper the realm attaches. No event is recorded. Answers the profile after the
-change. Needs no fresh sign-in and takes an act-chain token. Errors: `400`, `401`, `403`, `412`,
+token only through a mapper the realm attaches, but for the field `name`, which is the
+[`name` claim](/integrate/oauth-flow/#the-name-claim). A change records
+[`user.profile_changed`](/reference/events/#userprofile_changed-v1-rc0), which names the fields and
+no value. Answers the profile after the change. Needs no fresh sign-in and takes an act-chain token. Errors: `400`, `401`, `403`, `412`,
 `415`, `422`, `428`.
 
 ### `GET /account/v1-rc.1/addresses`

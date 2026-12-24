@@ -18,9 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   account with no name once at its next sign-in, and the account console's profile
   changes it. The ID token and userinfo release it under `profile` from their next
   issue on, before the first and last name, which stay the claim until the person
-  gives a name; the lists of a client's and a realm's sessions name people the
-  same way. `user.profile_changed` is recorded at the hosted pages too, so a
-  webhook tells an app that a name changed. The realm policy schema steps to
+  gives a name. `user.profile_changed` is recorded at the hosted pages too, so the
+  realm's webhooks hear of every change a person makes. The realm policy schema steps to
   `1-rc.6`: **a realm that exists keeps the profile schema it has**, with no field
   where it had none, and a realm file that leaves `policies.userProfile` out takes
   the new default. A profile field already named `name` becomes the claim. See the

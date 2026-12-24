@@ -281,7 +281,15 @@ describe('the display name (#1094)', () => {
   });
 
   it('takes the names people have, up to 100 characters', () => {
-    for (const name of ['Ada', 'Ada Lovelace', 'José Ñ. Öz-Şahin', '李小龍', "D'Arcy", 'X']) {
+    for (const name of [
+      'Ada',
+      'Ada Lovelace',
+      'José Ñ. Öz-Şahin',
+      '李小龍',
+      "D'Arcy",
+      'X',
+      '\u845b\u{e0100}\u57ce',
+    ]) {
       expect(change(required, name)).toEqual({ values: { name }, errors: [] });
     }
     const longest = '𝒜'.repeat(DISPLAY_NAME_MAX_LENGTH);
@@ -295,6 +303,11 @@ describe('the display name (#1094)', () => {
       ['\u3000', 'invalid_format'],
       ['\u200b', 'invalid_format'],
       ['\u3164', 'invalid_format'],
+      // Nothing a person sees: a blank Braille cell, and marks with no letter.
+      ['\u2800', 'invalid_format'],
+      ['\ufe0f', 'invalid_format'],
+      ['\u034f\u0301', 'invalid_format'],
+      ['\u{e0100}', 'invalid_format'],
       ['x'.repeat(DISPLAY_NAME_MAX_LENGTH + 1), 'too_long'],
       ['Ada\u0000', 'invalid_format'],
       ['Ada\tLovelace', 'invalid_format'],

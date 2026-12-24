@@ -6,6 +6,7 @@ import {
 } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 
+import { type AccountNameParts, joinedNameOf } from './account-name';
 import type { RealmRow } from './request-realm';
 
 /**
@@ -27,24 +28,6 @@ export type ProfileClaims = { name: string } | Record<string, never>;
 
 /** The OIDC scope that releases the profile claims (OIDC Core §5.4). */
 export const PROFILE_SCOPE = 'profile';
-
-/** The names an admin or an import gave the account, in the columns of `users`. */
-export interface AccountNameParts {
-  readonly firstName?: string | null;
-  readonly lastName?: string | null;
-}
-
-/**
- * The account's first and last name as one: `firstName` / `lastName` are
- * stored separately (both optional), so the non-blank parts are joined with a
- * space. `undefined` when neither is set, never an empty string.
- */
-export function joinedNameOf(account: AccountNameParts): string | undefined {
-  const parts = [account.firstName, account.lastName].filter(
-    (part): part is string => typeof part === 'string' && part.trim().length > 0
-  );
-  return parts.length > 0 ? parts.join(' ') : undefined;
-}
 
 /**
  * The person's display name, the OIDC `name` claim (OIDC Core §5.1): what the

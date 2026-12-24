@@ -7,12 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { testPolicyStore } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
-import {
-  displayNameOf,
-  joinedNameOf,
-  PROFILE_SCOPE,
-  resolveProfileClaimsForScopes,
-} from './profile-claims';
+import { joinedNameOf } from './account-name';
+import { displayNameOf, PROFILE_SCOPE, resolveProfileClaimsForScopes } from './profile-claims';
 
 const ADA = { firstName: 'Ada', lastName: 'Lovelace' };
 const NAMELESS = { firstName: null, lastName: null };

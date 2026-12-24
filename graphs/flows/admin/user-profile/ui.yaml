@@ -310,7 +310,7 @@ nodes:
     text: { key: UserProfile.invalid }
     when: "edit == 'invalid'"
     in: [editing, previewFailed]
-    source: libs/ui/src/primitives/setting-row.tsx:140
+    source: libs/ui/src/primitives/setting-row.tsx:154
 
   # The field form.
   formHeading:

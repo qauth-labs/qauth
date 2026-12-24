@@ -327,9 +327,14 @@ in the realm file's `policies.userProfile.fields`:
   once, at its next sign-in, before the app gets its code. One whose first and last
   name an admin or an import gave has a name, and is not asked.
 - **Give it to your admins** with `"editor": "admin"`. The person then sees it and
-  does not change it.
+  does not change it. A name the person gave before is not the claim any more: the
+  first and last name are, until an admin writes the field.
 - **Remove it**, and nobody is asked. The claim is then the first and last name
   alone.
+
+A person replaces a first and last name an admin gave, and cannot remove them: with
+the field emptied, those are the name again. An admin does not change the name a
+person gave while the field is the person's.
 
 A realm from before this field keeps the schema it has, without it: add the field
 above to ask for names there. A realm that already had a field of its own named

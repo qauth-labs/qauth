@@ -332,12 +332,30 @@ describe('the display name (#1094)', () => {
     expect(at.writes).toEqual([]);
     expect(await save(at, { name: 'Countess Ada' })).toEqual({ kind: 'saved' });
     expect(at.writes).toEqual(['true name self_reported Countess Ada']);
+    // The form starts with the admin's name: sent back as it was, it stays the
+    // admin's, and nothing changed.
+    vi.mocked(emitUserEvent).mockClear();
+    const same = serverWith({ fields: [REQUIRED], names: ADA });
+    expect(await save(same, { name: ' Ada Lovelace ' })).toEqual({ kind: 'saved' });
+    expect(same.writes).toEqual([]);
+    expect(emitUserEvent).not.toHaveBeenCalled();
     // A name the field refuses is no value of it.
     const long = serverWith({ fields: [REQUIRED], names: { ...ADA, lastName: 'L'.repeat(100) } });
     expect(await readProfileForm(long.server, REALM, USER)).toMatchObject({
       values: {},
       incomplete: true,
     });
+  });
+
+  it('is asked again once the realm gave the field to the person: an admin’s word is no longer it', async () => {
+    const at = serverWith({ fields: [REQUIRED], rows: [row('name', 'admin_reported', 'Ada')] });
+    expect(await readProfileForm(at.server, REALM, USER)).toMatchObject({
+      values: {},
+      incomplete: true,
+    });
+    // The same text, said by the person, is written: until then no app is told it.
+    expect(await save(at, { name: 'Ada' })).toEqual({ kind: 'saved' });
+    expect(at.writes).toEqual(['true name self_reported Ada']);
   });
 
   it('starts as what a provider sent, which the person has not said yet', async () => {

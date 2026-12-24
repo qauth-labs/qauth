@@ -65,8 +65,6 @@ function dataServer(sessions: Record<string, unknown>) {
   return {
     names,
     server: {
-      // A realm with no profile field: the names are the first and last ones (#1094).
-      policyStore: { get: async () => ({ policies: { userProfile: { fields: [] } } }) },
       repositories: {
         sessions,
         users: { findProfileNames: names },

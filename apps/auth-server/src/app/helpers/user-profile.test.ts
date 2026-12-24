@@ -154,6 +154,17 @@ describe('a change of profile values (#697)', () => {
     expect(writes).toEqual(['realm department admin_reported eng']);
   });
 
+  it('writes the text the other editor wrote before, as this editor’s word (#1094)', async () => {
+    const { server, writes } = serverWith([
+      { key: 'department', source: 'self_reported', value: 'eng' },
+    ]);
+    const change = { department: 'eng' };
+    expect(
+      await changeProfile(server, { realmId: REALM, userId: USER, editor: 'admin', change, tx: TX })
+    ).toEqual(['department']);
+    expect(writes).toEqual(['realm department admin_reported eng']);
+  });
+
   it('writes nothing when one member is refused', async () => {
     const { server, writes } = serverWith();
     for (const [editor, change] of [

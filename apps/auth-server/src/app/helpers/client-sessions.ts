@@ -10,7 +10,7 @@ import type {
   ClientRefreshFamilyRepresentation,
   ClientSessionRepresentation,
 } from '../schemas/client-sessions';
-import { displayNamesOf } from './display-names';
+import { joinedNameOf } from './account-name';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /**
@@ -165,7 +165,8 @@ async function displayNames(
           PROFILE_SCOPE,
           tx
         );
-  return displayNamesOf(fastify, client.realmId, shown, tx);
+  const rows = await fastify.repositories.users.findProfileNames(client.realmId, shown, tx);
+  return new Map(rows.map((row) => [row.id, joinedNameOf(row) ?? null]));
 }
 
 /** The event options of a revocation: the client is the subject, the caller the actor. */

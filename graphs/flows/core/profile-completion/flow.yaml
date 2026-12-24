@@ -207,7 +207,7 @@ states:
       not have are refused too), and writes the values as self_reported attributes, unverified. A value emptied removes
       its row. Nothing is written unless every value passes. A changed value records user.profile_changed with it, which
       names the fields and no value (#1094).
-    source: apps/auth-server/src/app/helpers/profile-step.ts:163
+    source: apps/auth-server/src/app/helpers/profile-step.ts:164
     invoke: { external: profiles }
     on:
       DONE:

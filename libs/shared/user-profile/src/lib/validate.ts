@@ -63,6 +63,18 @@ function isWebUrl(value: string): boolean {
 }
 
 /**
+ * Whether a person reading `value` sees something: a letter, a digit, a sign
+ * or a symbol. Characters Unicode has a reader ignore, the blank Braille cell
+ * and a mark with nothing to sit on show nothing by themselves, though some
+ * names hold them beside a letter (a variation selector, in Japanese).
+ */
+function showsSomething(value: string): boolean {
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(
+    value.replaceAll(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, '')
+  );
+}
+
+/**
  * What is wrong with `value` as `field`'s value, or `undefined` when it may be
  * stored. `null` is no value, which only a required field refuses. Who may
  * edit the field is {@link validateProfileChange}'s check, not this one's: the
@@ -78,6 +90,7 @@ export function profileValueProblem(
   if (length > PROFILE_VALUE_MAX_LENGTH) return 'too_long';
   if (!isDisplayText(value, PROFILE_VALUE_MAX_LENGTH)) return 'invalid_format';
   if (field.type === 'date' && !isFullDate(value)) return 'invalid_format';
+  if (field.name === DISPLAY_NAME_FIELD && !showsSomething(value)) return 'invalid_format';
   for (const validator of field.validators) {
     switch (validator.kind) {
       case 'length':

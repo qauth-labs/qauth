@@ -59,6 +59,20 @@ function docsHref(docs: string): string | undefined {
 }
 
 /**
+ * A default as its row says it: an item of a list that has a label of its own, such as a profile
+ * field, by that label. As JSON it would fill the row; a change still shows every member
+ * (`DiffBeforeSave`).
+ */
+function labelled(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value.map((item: unknown) =>
+    typeof item === 'object' && item !== null && 'label' in item && typeof item.label === 'string'
+      ? item.label
+      : item
+  );
+}
+
+/**
  * One setting on an admin screen (ADR-020 §5, criterion 2; #678): its label, its control, a
  * one-sentence explanation with a link to docs.qauth.dev, and a mark when the stored value differs
  * from the default, with the default beside it. A secret shows whether it is set, never its value
@@ -122,7 +136,7 @@ export function SettingRow({ setting, label, value, control, error, className }:
           <>
             {' '}
             {t('ui.setting-row.default', {
-              defaultValue: formatSettingValue(t, setting.default),
+              defaultValue: formatSettingValue(t, labelled(setting.default)),
             })}
           </>
         ) : null}

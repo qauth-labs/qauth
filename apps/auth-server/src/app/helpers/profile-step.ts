@@ -4,6 +4,7 @@ import type {
   ProfileSaveOutcome,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
+  DISPLAY_NAME_FIELD,
   isDisplayText,
   isProfileSource,
   maxLengthOf,
@@ -164,12 +165,14 @@ export function createServerAccountProfiles(
       server.db.transaction(async (tx): Promise<ProfileSaveOutcome> => {
         const fields = await profileFieldsOf(server, realmId, tx);
         const rows = await server.repositories.userAttributes.listForAccount(realmId, userId, tx);
-        const { values, errors } = validateProfileForm(
-          fields,
-          await personalValuesOf(server, { realmId, userId }, personalFields(fields), rows, tx),
-          form,
-          'user'
+        const own = await personalValuesOf(
+          server,
+          { realmId, userId },
+          personalFields(fields),
+          rows,
+          tx
         );
+        const { values, errors } = validateProfileForm(fields, own, form, 'user');
         if (errors.length > 0) {
           return {
             kind: 'rejected',
@@ -185,7 +188,13 @@ export function createServerAccountProfiles(
           userId,
           editor: 'user',
           fields,
-          values,
+          // The form starts with the name an admin gave (`readProfileForm`):
+          // sent back as it was, it stays the admin's, and nothing changed.
+          values: Object.fromEntries(
+            Object.entries(values).filter(
+              ([name, value]) => name !== DISPLAY_NAME_FIELD || value !== own[name]
+            )
+          ),
           rows,
           tx,
         });
