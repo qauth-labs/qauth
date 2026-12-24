@@ -19,6 +19,7 @@ import { Route as SignedInApprovalsRouteImport } from './routes/_signed-in/appro
 import { Route as SignedInClientsRouteImport } from './routes/_signed-in/clients'
 import { Route as SignedInGroupsRouteImport } from './routes/_signed-in/groups'
 import { Route as SignedInRealmFileRouteImport } from './routes/_signed-in/realm-file'
+import { Route as SignedInRealmsRouteImport } from './routes/_signed-in/realms'
 import { Route as SignedInResourceServersRouteImport } from './routes/_signed-in/resource-servers'
 import { Route as SignedInRolesRouteImport } from './routes/_signed-in/roles'
 import { Route as SignedInScopesRouteImport } from './routes/_signed-in/scopes'
@@ -33,6 +34,8 @@ import { Route as SignedInClientsClientIdRouteImport } from './routes/_signed-in
 import { Route as SignedInClientsNewRouteImport } from './routes/_signed-in/clients_.new'
 import { Route as SignedInGroupsGroupIdRouteImport } from './routes/_signed-in/groups_.$groupId'
 import { Route as SignedInRealmFileImportRouteImport } from './routes/_signed-in/realm-file_.import'
+import { Route as SignedInRealmsRealmIdRouteImport } from './routes/_signed-in/realms_.$realmId'
+import { Route as SignedInRealmsNewRouteImport } from './routes/_signed-in/realms_.new'
 import { Route as SignedInResourceServersResourceServerIdRouteImport } from './routes/_signed-in/resource-servers_.$resourceServerId'
 import { Route as SignedInRolesRoleIdRouteImport } from './routes/_signed-in/roles_.$roleId'
 import { Route as SignedInScopesScopeIdRouteImport } from './routes/_signed-in/scopes_.$scopeId'
@@ -99,6 +102,11 @@ const SignedInGroupsRoute = SignedInGroupsRouteImport.update({
 const SignedInRealmFileRoute = SignedInRealmFileRouteImport.update({
   id: '/realm-file',
   path: '/realm-file',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInRealmsRoute = SignedInRealmsRouteImport.update({
+  id: '/realms',
+  path: '/realms',
   getParentRoute: () => SignedInRoute,
 } as any)
 const SignedInResourceServersRoute = SignedInResourceServersRouteImport.update({
@@ -169,6 +177,16 @@ const SignedInGroupsGroupIdRoute = SignedInGroupsGroupIdRouteImport.update({
 const SignedInRealmFileImportRoute = SignedInRealmFileImportRouteImport.update({
   id: '/realm-file_/import',
   path: '/realm-file/import',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInRealmsRealmIdRoute = SignedInRealmsRealmIdRouteImport.update({
+  id: '/realms_/$realmId',
+  path: '/realms/$realmId',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInRealmsNewRoute = SignedInRealmsNewRouteImport.update({
+  id: '/realms_/new',
+  path: '/realms/new',
   getParentRoute: () => SignedInRoute,
 } as any)
 const SignedInResourceServersResourceServerIdRoute =
@@ -283,6 +301,7 @@ export interface FileRoutesByFullPath {
   '/clients': typeof SignedInClientsRoute
   '/groups': typeof SignedInGroupsRoute
   '/realm-file': typeof SignedInRealmFileRoute
+  '/realms': typeof SignedInRealmsRoute
   '/resource-servers': typeof SignedInResourceServersRoute
   '/roles': typeof SignedInRolesRoute
   '/scopes': typeof SignedInScopesRoute
@@ -297,6 +316,8 @@ export interface FileRoutesByFullPath {
   '/clients/new': typeof SignedInClientsNewRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
   '/realm-file/import': typeof SignedInRealmFileImportRoute
+  '/realms/$realmId': typeof SignedInRealmsRealmIdRoute
+  '/realms/new': typeof SignedInRealmsNewRoute
   '/resource-servers/$resourceServerId': typeof SignedInResourceServersResourceServerIdRoute
   '/roles/$roleId': typeof SignedInRolesRoleIdRoute
   '/scopes/$scopeId': typeof SignedInScopesScopeIdRoute
@@ -325,6 +346,7 @@ export interface FileRoutesByTo {
   '/clients': typeof SignedInClientsRoute
   '/groups': typeof SignedInGroupsRoute
   '/realm-file': typeof SignedInRealmFileRoute
+  '/realms': typeof SignedInRealmsRoute
   '/resource-servers': typeof SignedInResourceServersRoute
   '/roles': typeof SignedInRolesRoute
   '/scopes': typeof SignedInScopesRoute
@@ -340,6 +362,8 @@ export interface FileRoutesByTo {
   '/clients/new': typeof SignedInClientsNewRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
   '/realm-file/import': typeof SignedInRealmFileImportRoute
+  '/realms/$realmId': typeof SignedInRealmsRealmIdRoute
+  '/realms/new': typeof SignedInRealmsNewRoute
   '/resource-servers/$resourceServerId': typeof SignedInResourceServersResourceServerIdRoute
   '/roles/$roleId': typeof SignedInRolesRoleIdRoute
   '/scopes/$scopeId': typeof SignedInScopesScopeIdRoute
@@ -370,6 +394,7 @@ export interface FileRoutesById {
   '/_signed-in/clients': typeof SignedInClientsRoute
   '/_signed-in/groups': typeof SignedInGroupsRoute
   '/_signed-in/realm-file': typeof SignedInRealmFileRoute
+  '/_signed-in/realms': typeof SignedInRealmsRoute
   '/_signed-in/resource-servers': typeof SignedInResourceServersRoute
   '/_signed-in/roles': typeof SignedInRolesRoute
   '/_signed-in/scopes': typeof SignedInScopesRoute
@@ -385,6 +410,8 @@ export interface FileRoutesById {
   '/_signed-in/clients_/new': typeof SignedInClientsNewRoute
   '/_signed-in/groups_/$groupId': typeof SignedInGroupsGroupIdRoute
   '/_signed-in/realm-file_/import': typeof SignedInRealmFileImportRoute
+  '/_signed-in/realms_/$realmId': typeof SignedInRealmsRealmIdRoute
+  '/_signed-in/realms_/new': typeof SignedInRealmsNewRoute
   '/_signed-in/resource-servers_/$resourceServerId': typeof SignedInResourceServersResourceServerIdRoute
   '/_signed-in/roles_/$roleId': typeof SignedInRolesRoleIdRoute
   '/_signed-in/scopes_/$scopeId': typeof SignedInScopesScopeIdRoute
@@ -416,6 +443,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/groups'
     | '/realm-file'
+    | '/realms'
     | '/resource-servers'
     | '/roles'
     | '/scopes'
@@ -430,6 +458,8 @@ export interface FileRouteTypes {
     | '/clients/new'
     | '/groups/$groupId'
     | '/realm-file/import'
+    | '/realms/$realmId'
+    | '/realms/new'
     | '/resource-servers/$resourceServerId'
     | '/roles/$roleId'
     | '/scopes/$scopeId'
@@ -458,6 +488,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/groups'
     | '/realm-file'
+    | '/realms'
     | '/resource-servers'
     | '/roles'
     | '/scopes'
@@ -473,6 +504,8 @@ export interface FileRouteTypes {
     | '/clients/new'
     | '/groups/$groupId'
     | '/realm-file/import'
+    | '/realms/$realmId'
+    | '/realms/new'
     | '/resource-servers/$resourceServerId'
     | '/roles/$roleId'
     | '/scopes/$scopeId'
@@ -502,6 +535,7 @@ export interface FileRouteTypes {
     | '/_signed-in/clients'
     | '/_signed-in/groups'
     | '/_signed-in/realm-file'
+    | '/_signed-in/realms'
     | '/_signed-in/resource-servers'
     | '/_signed-in/roles'
     | '/_signed-in/scopes'
@@ -517,6 +551,8 @@ export interface FileRouteTypes {
     | '/_signed-in/clients_/new'
     | '/_signed-in/groups_/$groupId'
     | '/_signed-in/realm-file_/import'
+    | '/_signed-in/realms_/$realmId'
+    | '/_signed-in/realms_/new'
     | '/_signed-in/resource-servers_/$resourceServerId'
     | '/_signed-in/roles_/$roleId'
     | '/_signed-in/scopes_/$scopeId'
@@ -612,6 +648,13 @@ declare module '@tanstack/react-router' {
       path: '/realm-file'
       fullPath: '/realm-file'
       preLoaderRoute: typeof SignedInRealmFileRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/realms': {
+      id: '/_signed-in/realms'
+      path: '/realms'
+      fullPath: '/realms'
+      preLoaderRoute: typeof SignedInRealmsRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/resource-servers': {
@@ -710,6 +753,20 @@ declare module '@tanstack/react-router' {
       path: '/realm-file/import'
       fullPath: '/realm-file/import'
       preLoaderRoute: typeof SignedInRealmFileImportRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/realms_/$realmId': {
+      id: '/_signed-in/realms_/$realmId'
+      path: '/realms/$realmId'
+      fullPath: '/realms/$realmId'
+      preLoaderRoute: typeof SignedInRealmsRealmIdRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/realms_/new': {
+      id: '/_signed-in/realms_/new'
+      path: '/realms/new'
+      fullPath: '/realms/new'
+      preLoaderRoute: typeof SignedInRealmsNewRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/resource-servers_/$resourceServerId': {
@@ -849,6 +906,7 @@ interface SignedInRouteChildren {
   SignedInClientsRoute: typeof SignedInClientsRoute
   SignedInGroupsRoute: typeof SignedInGroupsRoute
   SignedInRealmFileRoute: typeof SignedInRealmFileRoute
+  SignedInRealmsRoute: typeof SignedInRealmsRoute
   SignedInResourceServersRoute: typeof SignedInResourceServersRoute
   SignedInRolesRoute: typeof SignedInRolesRoute
   SignedInScopesRoute: typeof SignedInScopesRoute
@@ -864,6 +922,8 @@ interface SignedInRouteChildren {
   SignedInClientsNewRoute: typeof SignedInClientsNewRoute
   SignedInGroupsGroupIdRoute: typeof SignedInGroupsGroupIdRoute
   SignedInRealmFileImportRoute: typeof SignedInRealmFileImportRoute
+  SignedInRealmsRealmIdRoute: typeof SignedInRealmsRealmIdRoute
+  SignedInRealmsNewRoute: typeof SignedInRealmsNewRoute
   SignedInResourceServersResourceServerIdRoute: typeof SignedInResourceServersResourceServerIdRoute
   SignedInRolesRoleIdRoute: typeof SignedInRolesRoleIdRoute
   SignedInScopesScopeIdRoute: typeof SignedInScopesScopeIdRoute
@@ -892,6 +952,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInClientsRoute: SignedInClientsRoute,
   SignedInGroupsRoute: SignedInGroupsRoute,
   SignedInRealmFileRoute: SignedInRealmFileRoute,
+  SignedInRealmsRoute: SignedInRealmsRoute,
   SignedInResourceServersRoute: SignedInResourceServersRoute,
   SignedInRolesRoute: SignedInRolesRoute,
   SignedInScopesRoute: SignedInScopesRoute,
@@ -907,6 +968,8 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInClientsNewRoute: SignedInClientsNewRoute,
   SignedInGroupsGroupIdRoute: SignedInGroupsGroupIdRoute,
   SignedInRealmFileImportRoute: SignedInRealmFileImportRoute,
+  SignedInRealmsRealmIdRoute: SignedInRealmsRealmIdRoute,
+  SignedInRealmsNewRoute: SignedInRealmsNewRoute,
   SignedInResourceServersResourceServerIdRoute:
     SignedInResourceServersResourceServerIdRoute,
   SignedInRolesRoleIdRoute: SignedInRolesRoleIdRoute,

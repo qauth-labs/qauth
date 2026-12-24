@@ -3224,6 +3224,190 @@ test.describe('the admin console’s client screens', () => {
   });
 });
 
+// #1505: the realm screens, end to end with JavaScript on, under the console's own policy. An
+// operator-realm admin creates a realm, adds an endpoint host (after a wildcard and a host another
+// realm has are refused on the field), creates its sandbox, disables it, and deletes both, the
+// sandbox first. The creations and the deletions are security operations: each goes through the
+// step-up dialog and the approval page. The host and the disabling are writes, saved at once. The
+// realms this browser creates are seen by it alone (the fake realm's `privateRealms`), so no other
+// check's page changes under it. Then the operator realm's page offers no disable and no delete,
+// and an admin who is listed the operator realm alone reads how to split it.
+const CONSOLE_REALMS = TARGETS.find((target) => target.id === 'admin-console/realms');
+const OPERATOR_REALM_ID = '0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01';
+/** The operator realm's second security admin, whose grant names that realm alone (fake realm). */
+const OPERATOR_ONLY_ADMIN_SUBJECT = '6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f';
+
+test.describe('the admin console’s realm screens', () => {
+  test.skip(CONSOLE_REALMS === undefined, 'the admin console is not among the apps checked');
+  const realms = CONSOLE_REALMS as NonNullable<typeof CONSOLE_REALMS>;
+
+  test('creates a realm, adds a host, creates its sandbox, disables it and deletes both', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    const origin = new URL(realms.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const run = Date.now().toString(36);
+    const name = `Initech ${run}`;
+    const host = `initech-${run}.example`;
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    const stepUp = page.getByRole('dialog', { name: 'Approve this change' });
+
+    const landed = async (done: string) => {
+      await page.waitForURL(new RegExp(`[?&]done=${done}`), { timeout: 30_000 });
+      await page.waitForLoadState('networkidle');
+    };
+    /** Save the change under review, approve it with the passkey, and wait for the page after it. */
+    const approve = async (done: string) => {
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await stepUp.getByRole('button', { name: 'Continue to approval' }).click();
+      const approvalLink = stepUp.getByRole('link', { name: 'Open the approval page' });
+      await expect(approvalLink).toBeVisible();
+      const [approvalPage] = await Promise.all([
+        context.waitForEvent('page'),
+        approvalLink.click(),
+      ]);
+      await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+      await expect(approvalPage.getByRole('status')).toContainText('approved');
+      await approvalPage.close();
+      await landed(done);
+    };
+    /** Save a write under review: it runs at once, with no step-up. */
+    const save = async (done: string) => {
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await landed(done);
+      await expect(stepUp).toHaveCount(0);
+    };
+    /** Delete the realm the page shows, `realm`, behind its name typed. */
+    const remove = async (realm: string) => {
+      await page.getByRole('button', { name: 'Delete realm', exact: true }).click();
+      const confirm = page.getByRole('alertdialog', { name: `Delete the realm ${realm}?` });
+      const goOn = confirm.getByRole('button', { name: 'Review the deletion', exact: true });
+      await confirm.getByRole('textbox').fill('another realm');
+      await expect(goOn).toBeDisabled();
+      await confirm.getByRole('textbox').fill(realm);
+      await goOn.click();
+      await expect(diff.locator('tr[data-path="realm"]')).toHaveAttribute('data-class', 'security');
+      await approve('deleted');
+      await expect(page.locator('[data-outcome]')).toContainText('The realm was deleted.');
+      await expect(page.getByRole('link', { name: realm, exact: true })).toHaveCount(0);
+    };
+
+    // The new realm: what is permanent and what is the operator's is said before the save. A
+    // wildcard is refused on the field, before anything is sent.
+    await page.goto(`${origin}/realms`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Realms' })).toBeVisible();
+    await page.getByRole('link', { name: 'New realm', exact: true }).click();
+    const create = page.getByRole('form', { name: 'Name and issuer' });
+    await expect(create).toContainText('The issuer host is permanent.');
+    await expect(create).toContainText('DNS and TLS are yours to set up');
+    await page.waitForLoadState('networkidle');
+    await create.getByLabel('Name', { exact: true }).fill(name);
+    const issuer = create.getByLabel('Issuer', { exact: true });
+    await issuer.fill(`https://*.${host}`);
+    await create.getByRole('button', { name: 'Review the change' }).click();
+    await expect(issuer).toHaveAttribute('aria-invalid', 'true');
+    await expect(create.locator('[data-field-error]')).toContainText('wildcard');
+    await issuer.fill(`https://${host}`);
+    await create.getByRole('button', { name: 'Review the change' }).click();
+    const issuerHost = diff.locator('tr[data-path="issuerHost"]');
+    await expect(issuerHost).toContainText(host);
+    await expect(issuerHost).toHaveAttribute('data-class', 'security');
+    await approve('created');
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    await expect(page.locator('[data-outcome]')).toContainText('The realm was created.');
+
+    // An endpoint host: the admin API's refusals come back to the field, with what was typed.
+    const addHost = page.getByRole('form', { name: 'Add an endpoint host' });
+    const field = addHost.getByLabel('Endpoint host', { exact: true });
+    for (const [refused, reason] of [
+      [`*.${host}`, 'Realm host is a wildcard; a realm owns exact hosts only'],
+      ['acme.example', 'A realm of this deployment has this host already.'],
+    ] as const) {
+      await field.fill(refused);
+      await addHost.getByRole('button', { name: 'Review the change' }).click();
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(addHost.locator('[data-field-error]')).toContainText(reason);
+      await expect(field).toHaveValue(refused);
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await expect(field).toBeFocused();
+    }
+    await field.fill(`auth-${run}.internal`);
+    await addHost.getByRole('button', { name: 'Review the change' }).click();
+    await expect(diff.locator('tr[data-path="host"]')).toHaveAttribute('data-class', 'write');
+    await save('host-added');
+    await expect(page.locator(`[data-host="auth-${run}.internal"]`)).toBeVisible();
+
+    // Its paired sandbox, whose page links back to it.
+    const sandbox = page.getByRole('form', { name: 'Create the sandbox' });
+    await expect(sandbox).toContainText('The issuer host is permanent.');
+    await sandbox.getByLabel('Name', { exact: true }).fill(`${name} sandbox`);
+    await sandbox.getByLabel('Issuer', { exact: true }).fill(`https://sandbox.${host}`);
+    await sandbox.getByRole('button', { name: 'Review the change' }).click();
+    await expect(diff.locator('tr[data-path="sandboxOf"]')).toContainText(name);
+    await approve('sandbox-created');
+    await expect(page.getByRole('heading', { level: 1, name: `${name} sandbox` })).toBeVisible();
+    await page.getByRole('link', { name: `Open the live realm ${name}`, exact: true }).click();
+
+    // The live realm: paired, disabled at once, and not deleted before its sandbox.
+    await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('button', { name: 'Delete realm', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Disable realm', exact: true }).click();
+    await expect(page.getByRole('heading', { name: `Review disabling ${name}` })).toBeVisible();
+    await expect(diff.locator('tr[data-path="enabled"]')).toContainText('Disabled');
+    await save('disabled');
+    await expect(page.locator('section[data-realm]')).toHaveAttribute('data-enabled', 'false');
+    await page
+      .getByRole('region', { name: 'Delete the realm' })
+      .getByRole('link', { name: `Open the sandbox ${name} sandbox`, exact: true })
+      .click();
+    await page.waitForLoadState('networkidle');
+    await remove(`${name} sandbox`);
+    await page.getByRole('link', { name, exact: true }).click();
+    await page.waitForLoadState('networkidle');
+    await remove(name);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('offers no disable and no delete of the operator realm', async ({ page }) => {
+    const origin = new URL(realms.url).origin;
+    await page.goto(`${origin}/realms/${OPERATOR_REALM_ID}`, { waitUntil: 'networkidle' });
+    await expect(page.getByText('The operator realm is never disabled or deleted')).toBeVisible();
+    for (const name of [/Disable/, /Enable/, /Delete/]) {
+      await expect(page.getByRole('button', { name })).toHaveCount(0);
+    }
+    await expect(page.getByRole('form', { name: 'Create the sandbox' })).toHaveCount(0);
+  });
+
+  test('explains the operator-realm split while the operator realm is the only one listed', async ({
+    page,
+  }) => {
+    const origin = new URL(realms.url).origin;
+    const signIn = `${origin}/__checks/sign-in?as=${OPERATOR_ONLY_ADMIN_SUBJECT}`;
+    expect((await page.request.post(signIn)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    for (const path of ['/realms', '/realms/new']) {
+      await page.goto(`${origin}${path}`, { waitUntil: 'networkidle' });
+      const split = page.locator('[data-split-first]');
+      await expect(split).toContainText('Split the operator realm first');
+      await expect(split.locator('pre')).toContainText(
+        `qauth realm split --realm ${OPERATOR_REALM_ID}`
+      );
+    }
+    await expect(page.getByRole('form', { name: 'Name and issuer' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Create a realm anyway', exact: true }).click();
+    await expect(page.getByRole('form', { name: 'Name and issuer' })).toBeVisible();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
 // #707: the realm file screens, end to end with JavaScript on, under the console's own policy.
 // An operator-realm admin exports Globex's sandbox (its file holds no secret), switches to the live
 // realm and promotes the sandbox: every value that describes the sandbox's environment starts

@@ -46,7 +46,7 @@ import { LOGIN_PATH } from './console-auth';
  * through its preview operation, which changes nothing.
  *
  * `start` also runs the few write operations the console's screens make
- * ({@link WRITE_OPERATIONS}, #681, #682, #683, #695, #699, #700): the admin API answers them at once,
+ * ({@link WRITE_OPERATIONS}, #681, #682, #683, #695, #699, #700, #1505): the admin API answers them at once,
  * with no approval and no fresh sign-in, so they never wait here. Any other
  * operation is refused before anything is sent: the function is no proxy to
  * the admin API.
@@ -99,7 +99,9 @@ export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Ob
  * (`secrets.seal`, #695): the value encrypted for one member of one security operation in the
  * realm, which sets nothing until that operation runs with its own approval, and the end of one
  * session's part in a client or the revocation of one of its refresh families (#701), each of
- * which takes one grant of access away. Each is a write of the admin API
+ * which takes one grant of access away, and a realm disabled or enabled again, and an endpoint
+ * host added to a realm or removed (#1505), which need `realms.write`, held by operator-realm
+ * admins alone, and change no account, client or key. Each is a write of the admin API
  * (`qauth:admin:write`, no approval), which answers it at once; the function
  * takes these and the security operations, and no other operation.
  */
@@ -117,6 +119,10 @@ export const WRITE_OPERATIONS: ReadonlySet<AdminOperationId> = new Set<AdminOper
   'secrets.seal',
   'clients.sessions.delete',
   'clients.refreshFamilies.delete',
+  'realms.disable',
+  'realms.enable',
+  'realms.hosts.add',
+  'realms.hosts.remove',
 ]);
 
 /** The request of an operation, as the browser sends it: what the admin SDK's `call` takes. */

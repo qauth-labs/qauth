@@ -4935,6 +4935,10 @@
     "message": "Admin roles",
     "description": "A section of the admin console's navigation: the built-in admin roles and the realm's custom admin roles."
   },
+  "admin.nav.realms": {
+    "message": "Realms",
+    "description": "A section of the admin console's navigation: the deployment's realms, for admins of the operator realm (#1505)."
+  },
   "admin.nav.service-accounts": {
     "message": "Service accounts",
     "description": "A section of the admin console's navigation: the operator realm's service accounts and the workload issuers CI uses, for admins of the operator realm."
@@ -5374,6 +5378,514 @@
   "admin.overview.local": {
     "message": "You manage this realm alone; the deployment is managed in the operator realm.",
     "description": "On the start page, under the realm, for an admin of a realm other than the operator realm."
+  },
+  "admin.realms.title": {
+    "message": "Realms",
+    "description": "The title of the realms page, in the browser's tab."
+  },
+  "admin.realms.heading": {
+    "message": "Realms",
+    "description": "The heading of the realms page."
+  },
+  "admin.realms.body": {
+    "message": "Every realm of this deployment that your role covers. Each realm has its own issuer, hosts, accounts, clients and keys.",
+    "description": "Under the heading of the realms page."
+  },
+  "admin.realms.operator-only": {
+    "message": "Only an admin of the operator realm manages realms. You manage your own realm.",
+    "description": "On every realm screen, for an admin of another realm than the operator realm, in place of the screen."
+  },
+  "admin.realms.refused": {
+    "message": "Your role does not let you see the deployment's realms.",
+    "description": "Shown when the admin API refuses the list of realms to an admin of the operator realm."
+  },
+  "admin.realms.list": {
+    "message": "Realms of this deployment",
+    "description": "The heading of the list of realms."
+  },
+  "admin.realms.pages": {
+    "message": "Pages of realms",
+    "description": "The accessible name of the paging links of the realm list."
+  },
+  "admin.realms.first-page": {
+    "message": "First page",
+    "description": "The link to the first page of the realm list."
+  },
+  "admin.realms.search.label": {
+    "message": "Search the realms",
+    "description": "The accessible name of the search form of the realms page."
+  },
+  "admin.realms.search": {
+    "message": "Search",
+    "description": "The label of the search box of the realms page."
+  },
+  "admin.realms.search-help": {
+    "message": "Part of a realm's name, ID, issuer or host.",
+    "description": "Help under the search box of the realms page."
+  },
+  "admin.realms.search.submit": {
+    "message": "Search",
+    "description": "The button of the search form of the realms page."
+  },
+  "admin.realms.search.more": {
+    "message": "This search read 1,000 realms, and there are more.",
+    "description": "Under the results of a search of the realms that did not read every realm."
+  },
+  "admin.realms.search.go-on": {
+    "message": "Search the next realms",
+    "description": "The link that goes on with a search of the realms where it stopped."
+  },
+  "admin.realms.filter.any": {
+    "message": "Any state",
+    "description": "The option of the state filter that keeps every realm."
+  },
+  "admin.realms.filter.clear": {
+    "message": "Clear the search",
+    "description": "The link that shows every realm again."
+  },
+  "admin.realms.empty.filtered": {
+    "message": "No realm matches this search.",
+    "description": "Shown when a search or the state filter keeps no realm."
+  },
+  "admin.realms.empty.page": {
+    "message": "This page lists no realm. Go back to the first page.",
+    "description": "Shown on a page of the realm list that lists none: a later page reached by an old link."
+  },
+  "admin.realms.split.heading": {
+    "message": "Split the operator realm first",
+    "description": "The heading of the next step shown while the operator realm is the only realm listed."
+  },
+  "admin.realms.split.body": {
+    "message": "{realm} is the only realm listed. While it is the only realm of this deployment, it is also the operator realm, whose admins administer every realm, and no second realm can be created. Split it first: this command creates an operator realm of its own, on a host of its own that is permanent, so put your own name and issuer in it. {realm} keeps its host, issuer, accounts and clients. Its admins then administer it alone, its service accounts must be created again, and the command prints, once, the link that enrols the new operator realm's first admin.",
+    "description": "What the operator-realm split is and why it comes first. {realm} is the operator realm's name."
+  },
+  "admin.realms.split.snippet": {
+    "message": "Split the operator realm",
+    "description": "The label of the command to copy that splits the operator realm: it also names its copy button."
+  },
+  "admin.realms.split.guide": {
+    "message": "How the split works, step by step",
+    "description": "The link to the documentation of the operator-realm split."
+  },
+  "admin.realms.split.unseen": {
+    "message": "Your role may not show you every realm.",
+    "description": "On the page that creates a realm, under the split's command: a realm the admin cannot see may exist, and then no split is needed."
+  },
+  "admin.realms.split.unseen-action": {
+    "message": "Create a realm anyway",
+    "description": "The link after admin.realms.split.unseen: it opens the form of a new realm."
+  },
+  "admin.realms.back": {
+    "message": "Back to the realms",
+    "description": "The link from a realm's page, or from the new-realm page, back to the list of realms."
+  },
+  "admin.realms.create.open": {
+    "message": "New realm",
+    "description": "The link on the realms page that opens the page that creates a realm."
+  },
+  "admin.realms.create.title": {
+    "message": "New realm",
+    "description": "The title and the heading of the page that creates a realm."
+  },
+  "admin.realms.create.page-body": {
+    "message": "A realm is a security domain of its own, with its own issuer, accounts, clients and keys.",
+    "description": "Under the heading of the page that creates a realm."
+  },
+  "admin.realms.create.heading": {
+    "message": "Name and issuer",
+    "description": "The heading of the form of a new realm."
+  },
+  "admin.realms.create.body": {
+    "message": "The realm starts enabled, with the deployment's default settings and keys of its own. It has no account, client or admin yet.",
+    "description": "The introduction of the form of a new realm."
+  },
+  "admin.realms.create.review": {
+    "message": "Review the new realm",
+    "description": "The heading of the review of a new realm."
+  },
+  "admin.realms.create.effect": {
+    "message": "The issuer host is permanent once the realm is created. You point its DNS at this deployment and serve TLS for it.",
+    "description": "Above the diff of a new realm: what the admin cannot change later and what is theirs to do."
+  },
+  "admin.realms.create.conflict": {
+    "message": "The realm was not created: while the operator realm is the deployment's only realm, no second realm can be created. Split the operator realm first, with qauth realm split.",
+    "description": "Shown above the form of a new realm when the admin API refused it because the operator realm is the only realm."
+  },
+  "admin.realms.before.title": {
+    "message": "Before you save",
+    "description": "The title of the notice above the fields of a new realm and of a new sandbox."
+  },
+  "admin.realms.before.permanent": {
+    "message": "The issuer host is permanent. It cannot be changed after the realm is created.",
+    "description": "In the notice above the fields of a new realm and of a new sandbox."
+  },
+  "admin.realms.before.dns-tls": {
+    "message": "DNS and TLS are yours to set up: point the host at this deployment and serve a certificate for it. QAuth does neither.",
+    "description": "In the notice above the fields of a new realm and of a new sandbox."
+  },
+  "admin.realms.name.help": {
+    "message": "Unique in this deployment. Admins see it in the realm list and the realm selector.",
+    "description": "Help under the name field of a new realm."
+  },
+  "admin.realms.name.required": {
+    "message": "Enter a name.",
+    "description": "The error of the name field when it is empty."
+  },
+  "admin.realms.name.taken": {
+    "message": "A realm of this deployment has this name already.",
+    "description": "The error of the name field when the admin API refused a name another realm has."
+  },
+  "admin.realms.issuer.help": {
+    "message": "The realm's address, such as https://auth.example.com: https and a host name, with no path. Every token of the realm names it.",
+    "description": "Help under the issuer field of a new realm."
+  },
+  "admin.realms.issuer.required": {
+    "message": "Enter an issuer.",
+    "description": "The error of the issuer field when it is empty."
+  },
+  "admin.realms.issuer.not-a-url": {
+    "message": "This is not a URL. Enter one such as https://auth.example.com.",
+    "description": "The error of the issuer field when its text is no URL."
+  },
+  "admin.realms.issuer.not-https": {
+    "message": "An issuer starts with https. Plain http is for localhost only.",
+    "description": "The error of the issuer field when its URL does not use https."
+  },
+  "admin.realms.issuer.not-an-origin": {
+    "message": "An issuer is https and a host alone: take out the slash at its end, any path, query, user name or password.",
+    "description": "The error of the issuer field when its URL holds more than a host."
+  },
+  "admin.realms.issuer.wildcard": {
+    "message": "The issuer host is a wildcard. A realm has exact hosts only.",
+    "description": "The error of the issuer field when it holds an asterisk."
+  },
+  "admin.realms.issuer.ip-address": {
+    "message": "The issuer host is an IP address. It must be a name, because a passkey cannot be bound to an address.",
+    "description": "The error of the issuer field when its host is an IP address."
+  },
+  "admin.realms.issuer.taken": {
+    "message": "Another realm has this host already, as its issuer host or as an endpoint host, or another realm has this name.",
+    "description": "The error of the issuer field when the admin API refused a new realm because one of its values is taken, and the name is not one the admin sees."
+  },
+  "admin.realms.issuer.none": {
+    "message": "Not set yet",
+    "description": "In place of the issuer and the issuer host of a realm that has none until the server gives it one at its next start."
+  },
+  "admin.realms.issuer-host.note": {
+    "message": "The issuer host is permanent: it goes only with the realm. You point its DNS at this deployment and serve TLS for it.",
+    "description": "Under a realm's facts, about its issuer host."
+  },
+  "admin.realms.enabled": {
+    "message": "Enabled",
+    "description": "A realm's state: it answers requests."
+  },
+  "admin.realms.disabled": {
+    "message": "Disabled",
+    "description": "A realm's state: it answers no request."
+  },
+  "admin.realms.kind.operator": {
+    "message": "Operator realm",
+    "description": "A realm's kind: its admins administer every realm."
+  },
+  "admin.realms.kind.live": {
+    "message": "Live realm",
+    "description": "A realm's kind: neither the operator realm nor a sandbox."
+  },
+  "admin.realms.kind.sandbox-of": {
+    "message": "Sandbox of {realm}",
+    "description": "A realm's kind: the paired sandbox of a live realm, whose page it links to. {realm} is the live realm's name, or its ID."
+  },
+  "admin.realms.field.id": {
+    "message": "ID",
+    "description": "The label of a realm's ID."
+  },
+  "admin.realms.field.name": {
+    "message": "Name",
+    "description": "The label of a realm's name."
+  },
+  "admin.realms.field.kind": {
+    "message": "Kind",
+    "description": "The label of whether a realm is the operator realm, a live realm or a sandbox."
+  },
+  "admin.realms.field.state": {
+    "message": "State",
+    "description": "The label of whether a realm is enabled, and of the filter by it."
+  },
+  "admin.realms.field.issuer": {
+    "message": "Issuer",
+    "description": "The label of a realm's issuer."
+  },
+  "admin.realms.field.issuer-host": {
+    "message": "Issuer host",
+    "description": "The label of the host of a realm's issuer on its page."
+  },
+  "admin.realms.field.issuer-host-permanent": {
+    "message": "Issuer host (permanent)",
+    "description": "The label of the host of a new realm's issuer in its review."
+  },
+  "admin.realms.field.endpoint-host": {
+    "message": "Endpoint host",
+    "description": "The label of one endpoint host: of the field that adds one, and in a review."
+  },
+  "admin.realms.field.endpoint-hosts": {
+    "message": "Endpoint hosts",
+    "description": "The label of a realm's endpoint hosts in the list."
+  },
+  "admin.realms.field.sandbox-of": {
+    "message": "Sandbox of",
+    "description": "The label, in the review of a new sandbox, of the live realm it is paired with."
+  },
+  "admin.realms.field.created": {
+    "message": "Created",
+    "description": "The label of when a realm was created."
+  },
+  "admin.realms.realm.title": {
+    "message": "Realm",
+    "description": "The title of a realm's page, and the label of a realm in the review of its deletion."
+  },
+  "admin.realms.realm.body": {
+    "message": "A live realm of this deployment.",
+    "description": "Under the heading of a live realm's page."
+  },
+  "admin.realms.realm.operator-body": {
+    "message": "The operator realm: its admins administer every realm of this deployment.",
+    "description": "Under the heading of the operator realm's page."
+  },
+  "admin.realms.realm.sandbox-body": {
+    "message": "The paired sandbox of {realm}: a realm of its own, to test in before a change goes live.",
+    "description": "Under the heading of a sandbox realm's page. {realm} is the live realm's name."
+  },
+  "admin.realms.realm.refused": {
+    "message": "Your role does not let you see this realm.",
+    "description": "Shown when the admin API refuses one realm to the signed-in admin."
+  },
+  "admin.realms.realm.disabled": {
+    "message": "This realm is disabled: its hosts answer no request, and none of its own admins can sign in to the admin console.",
+    "description": "Shown on the page of a disabled realm."
+  },
+  "admin.realms.realm.open": {
+    "message": "Open its users, clients and settings",
+    "description": "The link from a realm's page to the console's other pages with that realm picked."
+  },
+  "admin.realms.not-found.heading": {
+    "message": "No such realm",
+    "description": "The heading of a realm's page when no realm has its ID, or the admin's role does not cover it."
+  },
+  "admin.realms.not-found.body": {
+    "message": "No realm your role covers has this ID. It may have been deleted.",
+    "description": "Under admin.realms.not-found.heading."
+  },
+  "admin.realms.details": {
+    "message": "Details",
+    "description": "The heading of a realm's facts on its page."
+  },
+  "admin.realms.stale": {
+    "message": "The page holds no version of this realm, so it cannot delete it. Load the page again.",
+    "description": "Shown on a realm's page when the admin API gave no version of the realm."
+  },
+  "admin.realms.moved": {
+    "message": "The realm changed since this page loaded, so it was not deleted. Load the page again to see it as it is now.",
+    "description": "Shown on a realm's page when the admin API refused its deletion because the realm changed since the page read it."
+  },
+  "admin.realms.hosts.heading": {
+    "message": "Endpoint hosts",
+    "description": "The heading of a realm's endpoint hosts on its page."
+  },
+  "admin.realms.hosts.body": {
+    "message": "Names that servers call the realm by, such as an internal service name. They answer its API and none of its pages: people sign in at the issuer host. A host belongs to one realm.",
+    "description": "What endpoint hosts are."
+  },
+  "admin.realms.hosts.none": {
+    "message": "This realm has no endpoint host.",
+    "description": "Shown on a realm's page when it has no endpoint host."
+  },
+  "admin.realms.host.none": {
+    "message": "None",
+    "description": "In the realm list, in place of the endpoint hosts of a realm that has none."
+  },
+  "admin.realms.host.add": {
+    "message": "Add an endpoint host",
+    "description": "The heading of the form that adds an endpoint host."
+  },
+  "admin.realms.host.help": {
+    "message": "A host name or an IP address, with no path and no wildcard. A port is dropped.",
+    "description": "Help under the endpoint host field."
+  },
+  "admin.realms.host.required": {
+    "message": "Enter a host.",
+    "description": "The error of the endpoint host field when it is empty."
+  },
+  "admin.realms.host.taken": {
+    "message": "A realm of this deployment has this host already. A host belongs to one realm.",
+    "description": "The error of the endpoint host field when the admin API refused a host a realm already has."
+  },
+  "admin.realms.host.refused": {
+    "message": "The admin API does not take this as a host.",
+    "description": "The error of the endpoint host field when the admin API refused it and gave no message."
+  },
+  "admin.realms.host.add-review": {
+    "message": "Review the new endpoint host of {realm}",
+    "description": "The heading of the review of a new endpoint host. {realm} is the realm's name."
+  },
+  "admin.realms.host.add-effect": {
+    "message": "The realm answers its API on this host once it is saved. Keep the host on your internal network, for the servers that call the realm.",
+    "description": "Above the diff of a new endpoint host: what adding it does."
+  },
+  "admin.realms.host.remove": {
+    "message": "Remove",
+    "description": "The button beside an endpoint host that removes it."
+  },
+  "admin.realms.host.remove-named": {
+    "message": "Remove {host}",
+    "description": "The name screen readers give the button that removes an endpoint host. {host} is the host."
+  },
+  "admin.realms.host.remove-review": {
+    "message": "Review the removal of an endpoint host from {realm}",
+    "description": "The heading of the review of an endpoint host's removal. {realm} is the realm's name."
+  },
+  "admin.realms.host.remove-effect": {
+    "message": "Servers that call the realm by this host are refused, on every node within 30 seconds. A host that DEFAULT_REALM_ENDPOINT_HOSTS lists comes back when the server starts: take it out there too.",
+    "description": "Above the diff of an endpoint host's removal: what removing it does. DEFAULT_REALM_ENDPOINT_HOSTS is a server setting."
+  },
+  "admin.realms.operator.heading": {
+    "message": "Sandbox, disable and delete",
+    "description": "The heading of the part of the operator realm's page that says what it does not offer."
+  },
+  "admin.realms.operator.body": {
+    "message": "The operator realm is never disabled or deleted, and it has no sandbox: its admins administer every realm.",
+    "description": "In place of the sandbox, disable and delete parts, on the operator realm's page."
+  },
+  "admin.realms.sandbox.heading": {
+    "message": "Paired sandbox",
+    "description": "The heading of the part of a realm's page about its sandbox."
+  },
+  "admin.realms.sandbox.is-one": {
+    "message": "This realm is a sandbox. A sandbox has none of its own.",
+    "description": "On a sandbox realm's page, before the link to its live realm."
+  },
+  "admin.realms.sandbox.has-one": {
+    "message": "This realm has its sandbox.",
+    "description": "On a live realm's page, before the link to its sandbox."
+  },
+  "admin.realms.sandbox.open-live": {
+    "message": "Open the live realm {realm}",
+    "description": "The link from a sandbox's page to its live realm. {realm} is the live realm's name."
+  },
+  "admin.realms.sandbox.open-sandbox": {
+    "message": "Open the sandbox {realm}",
+    "description": "The link from a live realm's page to its sandbox. {realm} is the sandbox's name."
+  },
+  "admin.realms.sandbox.create": {
+    "message": "Create the sandbox",
+    "description": "The heading of the form that creates a live realm's sandbox."
+  },
+  "admin.realms.sandbox.body": {
+    "message": "A sandbox is a second realm, paired with {realm} for good, to test in before a change goes live. It has its own issuer, accounts, clients and keys, sends its mail to a test outbox, and copies nothing from {realm}. A realm has one sandbox.",
+    "description": "The introduction of the form of a new sandbox. {realm} is the live realm's name."
+  },
+  "admin.realms.sandbox.review": {
+    "message": "Review the new sandbox",
+    "description": "The heading of the review of a new sandbox."
+  },
+  "admin.realms.sandbox.effect": {
+    "message": "The pairing with {realm} and the issuer host are permanent once the sandbox is created. You point the host's DNS at this deployment and serve TLS for it.",
+    "description": "Above the diff of a new sandbox: what the admin cannot change later and what is theirs to do. {realm} is the live realm's name."
+  },
+  "admin.realms.sandbox.conflict": {
+    "message": "The sandbox was not created: this realm has a sandbox already, or takes none. Load the page again to see the realm as it is now.",
+    "description": "Shown above the form of a new sandbox when the admin API refused it because of the realm's state."
+  },
+  "admin.realms.disable.heading": {
+    "message": "Disable the realm",
+    "description": "The heading of the part of an enabled realm's page that disables it."
+  },
+  "admin.realms.disable.effect": {
+    "message": "A disabled realm answers no request: nobody signs in, no application gets a token, and its own admins cannot sign in to the admin console. This pauses the realm and ends nothing: enabling it brings back its accounts, clients, keys and settings, and every session and token that has not expired. Until it expires, an access token already issued may still be accepted by a service that verifies it without asking QAuth.",
+    "description": "What disabling a realm does: on its page and above its diff."
+  },
+  "admin.realms.disable.open": {
+    "message": "Disable realm",
+    "description": "The button that opens the review of disabling a realm."
+  },
+  "admin.realms.disable.review": {
+    "message": "Review disabling {realm}",
+    "description": "The heading of the review of disabling a realm. {realm} is the realm's name."
+  },
+  "admin.realms.enable.heading": {
+    "message": "Enable the realm",
+    "description": "The heading of the part of a disabled realm's page that enables it."
+  },
+  "admin.realms.enable.effect": {
+    "message": "The realm answers requests again, with its accounts, clients, keys and settings as they were when it was disabled. Its sessions and tokens that have not expired work again.",
+    "description": "What enabling a realm does: on its page and above its diff."
+  },
+  "admin.realms.enable.open": {
+    "message": "Enable realm",
+    "description": "The button that opens the review of enabling a realm."
+  },
+  "admin.realms.enable.review": {
+    "message": "Review enabling {realm}",
+    "description": "The heading of the review of enabling a realm. {realm} is the realm's name."
+  },
+  "admin.realms.delete.heading": {
+    "message": "Delete the realm",
+    "description": "The heading of the part of a realm's page that deletes it."
+  },
+  "admin.realms.delete.body": {
+    "message": "Deleting a realm removes its accounts, clients, keys, sessions, roles, settings and secrets at once, and frees its hosts. A service that verifies its tokens without asking QAuth stops accepting them once it reads the realm's keys again. It cannot be undone. Its events and audit log stay.",
+    "description": "What deleting a realm does: on its page, in its confirmation and above its diff."
+  },
+  "admin.realms.delete.sandbox-first": {
+    "message": "Delete its sandbox first: a live realm is not deleted while its sandbox exists.",
+    "description": "In place of the delete button, on the page of a live realm that has a sandbox; the link to the sandbox follows."
+  },
+  "admin.realms.delete.open": {
+    "message": "Delete realm",
+    "description": "The button that opens the typed confirmation of a realm's deletion."
+  },
+  "admin.realms.delete.confirm-title": {
+    "message": "Delete the realm {realm}?",
+    "description": "The title of the typed confirmation of a realm's deletion. {realm} is the realm's name."
+  },
+  "admin.realms.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The button of the confirmation that opens the deletion's diff."
+  },
+  "admin.realms.delete.review": {
+    "message": "Review the deletion of the realm",
+    "description": "The heading of the review of a realm's deletion."
+  },
+  "admin.realms.delete.conflict": {
+    "message": "The realm was not deleted. A live realm is not deleted while its sandbox exists, and the last realm beside the operator realm is never deleted.",
+    "description": "Shown on a realm's page when the admin API refused its deletion because of the deployment's other realms."
+  },
+  "admin.realms.done.created": {
+    "message": "The realm was created. Point the DNS of its issuer host at this deployment and serve TLS for it, then add its first admin, account or client.",
+    "description": "Shown on a realm's page once the realm was created."
+  },
+  "admin.realms.done.sandbox-created": {
+    "message": "The sandbox was created and paired. Point the DNS of its issuer host at this deployment and serve TLS for it.",
+    "description": "Shown on a sandbox's page once the sandbox was created."
+  },
+  "admin.realms.done.host-added": {
+    "message": "The endpoint host was added.",
+    "description": "Shown on a realm's page once an endpoint host was added."
+  },
+  "admin.realms.done.host-removed": {
+    "message": "The endpoint host was removed.",
+    "description": "Shown on a realm's page once an endpoint host was removed."
+  },
+  "admin.realms.done.disabled": {
+    "message": "The realm was disabled. Every node refuses its requests within 30 seconds.",
+    "description": "Shown on a realm's page once the realm was disabled."
+  },
+  "admin.realms.done.enabled": {
+    "message": "The realm was enabled.",
+    "description": "Shown on a realm's page once the realm was enabled."
+  },
+  "admin.realms.done.deleted": {
+    "message": "The realm was deleted.",
+    "description": "Shown on the realms page once a realm was deleted."
   },
   "admin.server-info.title": {
     "message": "Server info",

@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Realm screens in the admin console** ([#1505], ADR-019 Decisions 1 and 11,
+  ADR-020 §3). An operator-realm admin manages the deployment's realms without
+  calling the admin API: `/realms` lists them, with a search and a state
+  filter; `/realms/new` creates one, and says before anything is saved that the
+  issuer host is permanent and that its DNS and TLS are the operator's to set
+  up; a realm's page adds and removes endpoint hosts, creates the paired
+  sandbox and links the two realms to each other, disables and enables the
+  realm, and deletes it once its name is typed. Creating a realm or a sandbox
+  and deleting a realm go through the step-up and an approval; the rest is
+  saved at once after its review. A host the admin API refuses, a wildcard or
+  one another realm has, comes back to its field with the reason. The operator
+  realm's page offers no sandbox, no disable and no delete. In simple mode the
+  pages explain the operator-realm split and show the `qauth realm split`
+  command. A realm-local admin does not see the section.
 - **Import of PBKDF2 password hashes, replaced at the first sign-in** ([#1342],
   ADR-017 F1d and question 5). `db:import-users` takes over `pbkdf2-sha1`,
   `pbkdf2-sha256` and `pbkdf2-sha512` hashes of 10,000 to 2,000,000 iterations
@@ -9511,6 +9525,7 @@ It adds migrations 0068 and 0069.
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#696]: https://github.com/qauth-labs/qauth/issues/696
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
+[#1505]: https://github.com/qauth-labs/qauth/issues/1505
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702

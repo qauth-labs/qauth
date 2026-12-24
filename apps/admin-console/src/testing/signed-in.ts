@@ -49,7 +49,12 @@ export async function createSignedInApp(
   options: Partial<
     Pick<
       FakeOperatorRealmOptions,
-      'operator' | 'tenantGrantOnly' | 'twoAdmin' | 'eligibleApprovers' | 'realmPageSize'
+      | 'operator'
+      | 'tenantGrantOnly'
+      | 'twoAdmin'
+      | 'eligibleApprovers'
+      | 'realmPageSize'
+      | 'simpleMode'
     >
   > & {
     /** The most requests one admin keeps waiting for approvals. */

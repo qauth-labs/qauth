@@ -537,8 +537,8 @@ comes back when it is switched on again differs:
   client's row, so deleting the client deletes it too: QAuth then accepts the
   client's access tokens until they expire, as it did before. Delete a
   suspended client only once they have.
-- **A disabled realm** (`UPDATE realms SET enabled = false …`; no tool or API
-  disables one) is paused, not cut off, and records no time. While it is off,
+- **A disabled realm** (`realms.disable`, or **Disable realm** on the realm's
+  page of the admin console) is paused, not cut off, and records no time. While it is off,
   every request to its hosts is refused with `421`, so nothing of it is used.
   Enabling it again brings back every browser session and token of the realm
   that has not expired meanwhile, and no signal is sent either way. That is
