@@ -135,6 +135,12 @@ branch first, or run the same command afterwards.
   digest). Dependabot opens a pull request when a tag's digest moves; `.github/dependabot.yml` lists
   what it does not read. The test in `scripts/image-refs` fails on a `FROM` or an `image:` without a
   digest.
+- After you change a `uses:` in a workflow, or add a workflow, run `gh actions-lock` (once per
+  machine: `gh extension install github/gh-actions-lock`) and commit `actions.lock`, beside the
+  workflows, with it. The file pins every action to the commit of the release the workflow names,
+  and CI's `actionlint` job fails when the two do not match. Never edit it by hand. In a review, a
+  new `commit` under an unchanged `ref` is a release its publisher moved: find out why before you
+  accept it.
 - CI's `gitleaks` job (`scripts/secret-scan.sh`) fails on a secret in any commit the PR adds, a
   test key included, so generate test keys at run time. Removing the secret in a later commit does
   not turn the job green: revoke it if it is real, rewrite the commit that added it and

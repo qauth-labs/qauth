@@ -114,8 +114,9 @@ reviews:
         stands and cite path:line from that file.
         WHAT CI ALREADY CATCHES — do not repeat it: `nx affected` lint (with
         dependency-checks), typecheck, unit tests with coverage and
-        test-integration; `oxfmt --check` formatting; actionlint, zizmor and the
-        rule that every `uses:` names a major tag or a commit SHA; the stable-surface
+        test-integration; `oxfmt --check` formatting; actionlint, zizmor, the
+        lockfile that pins every action a workflow uses (actions.lock) and the rule
+        that every `uses:` names an exact release or a commit SHA; the stable-surface
         check of the public API. Commit messages are linted by a commit hook.
         Never comment on formatting, import order or naming style.
         SEVERITY. High or critical only for a defect you have confirmed: an

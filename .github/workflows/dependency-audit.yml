@@ -9,8 +9,9 @@ name: Dependency audit
 # - `main`, once a day and by hand, keeps one issue of every advisory open on
 #   main, whatever its severity.
 # - `actions`, once a day and by hand too, audits the actions the workflows use
-#   (#1553). Each is pinned to a commit, so no fix arrives on its own, and an
-#   advisory against one would otherwise go unseen.
+#   (#1553). The lockfile pins each to a commit, so no fix arrives on its own,
+#   and an advisory against one, or a tag its publisher moved, would otherwise
+#   go unseen.
 #
 # An npm advisory that no release fixes is accepted in one place,
 # `auditConfig.ignoreGhsas` in pnpm-workspace.yaml, each entry with why and
@@ -22,9 +23,6 @@ name: Dependency audit
 #
 # No install: `pnpm audit` reads the lockfile and the workspace file, and the
 # scripts use Node's standard library only.
-#
-# Every action is pinned to a commit, as in the release workflows: the `main`
-# job's token can write issues.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
@@ -55,13 +53,13 @@ jobs:
     steps:
       # The pull request merged into its base branch, and that branch, its
       # first parent. On a push to main, the merge and main before it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
 
       # For a stacked pull request, whose base may lack what main has.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         if: github.event_name == 'pull_request' && github.base_ref != 'main'
         with:
           ref: main
@@ -69,13 +67,13 @@ jobs:
           filter: tree:0
           persist-credentials: false
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
 
@@ -98,19 +96,19 @@ jobs:
       issues: write
     steps:
       # main, whichever branch a run by hand is started on.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           ref: main
           filter: tree:0
           persist-credentials: false
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
 
@@ -126,8 +124,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/dependency-audit/issue.mjs "$RUNNER_TEMP/audit.json" >> "$GITHUB_STEP_SUMMARY"
 
-  # The zizmor step of ci.yml's `actionlint` job, the same image, with the
-  # audits that ask GitHub always on, over main.
+  # The zizmor and lockfile steps of ci.yml's `actionlint` job, at the same
+  # versions, always with what they ask GitHub, over main.
   actions:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
@@ -136,7 +134,7 @@ jobs:
       contents: read
     steps:
       # main, whichever branch a run by hand is started on.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           ref: main
           filter: tree:0
@@ -148,3 +146,7 @@ jobs:
           args: --strict-collection --no-progress --color=always .github
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: The lockfile pins every action
+        if: always()
+        uses: github/gh-actions-lock@verify/v0.5.1

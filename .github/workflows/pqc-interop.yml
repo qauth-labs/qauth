@@ -119,14 +119,14 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       # The Go release go.mod names; crypto/mldsa is in the standard library
       # from Go 1.27. The module has no dependency, so there is nothing to
       # cache, and GOTOOLCHAIN=local below keeps go from fetching a toolchain.
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/pqc-interop/go.mod
           check-latest: true
