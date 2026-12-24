@@ -1,13 +1,16 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import {
   and,
+  countDistinct,
   desc,
   eq,
+  exists,
   getTableColumns,
   gt,
   gte,
   inArray,
   lt,
+  lte,
   notExists,
   or,
   type SQL,
@@ -894,6 +897,77 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
         };
       };
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
+    },
+
+    async countFamiliesOfRealmActiveSince(
+      realmId: string,
+      since: number | null,
+      now: number,
+      tx?: DbClient
+    ): Promise<number> {
+      const invoker = tx ?? defaultDb;
+      const touched = alias(refreshTokens, 'touched');
+      const [row] = await invoker
+        .select({ value: countDistinct(refreshTokens.familyId) })
+        .from(refreshTokens)
+        .innerJoin(oauthClients, eq(oauthClients.id, refreshTokens.oauthClientId))
+        .where(
+          and(
+            eq(oauthClients.realmId, realmId),
+            eq(refreshTokens.revoked, false),
+            gt(refreshTokens.expiresAt, now),
+            since === null
+              ? undefined
+              : exists(
+                  invoker
+                    .select({ one: sql`1` })
+                    .from(touched)
+                    .where(
+                      and(
+                        eq(touched.familyId, refreshTokens.familyId),
+                        or(gte(touched.createdAt, since), gte(touched.lastUsedAt, since))
+                      )
+                    )
+                )
+          )
+        );
+      return row?.value ?? 0;
+    },
+
+    async revokeFamiliesOpenedDuringSignOut(
+      realmId: string,
+      run: { readonly startedSince: number; readonly signedInThrough: number },
+      reason: string,
+      tx?: DbClient
+    ): Promise<RealmFamiliesRevocation> {
+      const revoke = async (invoker: DbClient): Promise<RealmFamiliesRevocation> => {
+        // As `revokeFamiliesOfRealmActiveSince`: each issue and rotation in
+        // flight commits first, and its token is revoked with its family.
+        await lockRealmTokens(invoker, realmId);
+        const revoked = await invoker
+          .update(refreshTokens)
+          .set({ revoked: true, revokedAt: Date.now(), revokedReason: reason })
+          .where(
+            and(
+              inArray(
+                refreshTokens.oauthClientId,
+                invoker
+                  .select({ id: oauthClients.id })
+                  .from(oauthClients)
+                  .where(eq(oauthClients.realmId, realmId))
+              ),
+              eq(refreshTokens.revoked, false),
+              gte(refreshTokens.familyCreatedAt, run.startedSince),
+              lte(refreshTokens.authTime, run.signedInThrough)
+            )
+          )
+          .returning({ familyId: refreshTokens.familyId });
+        return {
+          families: new Set(revoked.map((row) => row.familyId)).size,
+          tokens: revoked.length,
+        };
+      };
+      return tx ? revoke(tx) : defaultDb.transaction((innerTx) => revoke(innerTx));
     },
 
     /**

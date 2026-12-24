@@ -19,7 +19,9 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  *
  * - `realm_keys`, the private keys: only `signer` reads or writes it. Every
  *   other role verifies with `realm_public_keys`, which it may only read;
- *   only `signer` writes a published key.
+ *   only `signer` writes a published key. What `admin` shows of a realm's
+ *   keys (#1510) it reads through the function of migration 0125, which
+ *   names no column of a key's material or its wrapping.
  * - `events`: the roles that write events (`web`, `api`, `admin` for the
  *   events of an admin operation, such as `user.verified`, and `signer` for
  *   the audit events of the key rotation job, #542) may only insert,
@@ -235,6 +237,11 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // them, admin writes them, and the mail senders of `web`, which mails the
   // hosted pages' codes, and `api` read them (#711).
   realm_secrets: { web: S, api: S, admin: SIU, signer: SIU },
+  // The realm-wide sign-outs of the admin API (#1510), asked for by an admin
+  // or by an emergency key retirement: the admin role writes the row, moves
+  // it batch by batch and reads it. Nothing deletes one but the realm's
+  // cascade.
+  realm_session_revocations: { admin: SIU },
   // Each realm's generic upstream OIDC providers (#639): `web` lists them on
   // the sign-in pages and loads one at the upstream callback; `admin` adds,
   // changes and removes them (#714). `api` reads what names one, never its
@@ -661,6 +668,14 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"realms_delete"(uuid)': ['admin'],
   '"realm_hosts_remove_endpoint"(uuid, text)': ['admin'],
   '"realms_split_operator"(uuid, uuid, uuid, bytea, bigint, bigint, uuid)': ['admin'],
+  // What the admin API shows of a realm's keys and of its ended sessions
+  // (migration 0125, #1510): every key's kid, purpose, state and dates, never
+  // its material nor what wraps it, so `admin` still holds nothing on
+  // `realm_keys`; and which clients the end of a named session was told to by
+  // back-channel logout and where each delivery stands, read from `events`,
+  // which `admin` still only writes.
+  '"realm_keys_metadata"(uuid)': ['admin'],
+  '"session_logout_deliveries"(uuid, uuid[])': ['admin'],
   // The audit row of a call an admin makes with an act-chain token (migration
   // 0082, #523): the realm's chain head under its lock, and the row, whose
   // actor and act chain the token's admin_act_sessions row decides. The

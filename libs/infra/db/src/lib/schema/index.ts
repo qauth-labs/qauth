@@ -18,6 +18,7 @@ export * from './protected-resources';
 export * from './realm-brand-logos';
 export * from './realm-scopes';
 export * from './realm-secrets';
+export * from './realm-session-revocations';
 export * from './required-action-jobs';
 export * from './roles';
 export * from './service-accounts';

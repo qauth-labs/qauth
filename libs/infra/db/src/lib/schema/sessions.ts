@@ -215,6 +215,15 @@ export const sessions = pgTable(
     index('idx_sessions_revoked_at')
       .on(t.revokedAt)
       .where(sql`${t.revokedAt} IS NOT NULL`),
+    // The admin API's list of a realm's sessions (#1510), a page read from
+    // either end of the index: the live ones by when they began, the ended
+    // ones by when they ended.
+    index('idx_sessions_realm_created_active')
+      .on(t.realmId, t.createdAt, t.id)
+      .where(sql`${t.revokedAt} IS NULL`),
+    index('idx_sessions_realm_revoked')
+      .on(t.realmId, t.revokedAt, t.id)
+      .where(sql`${t.revokedAt} IS NOT NULL`),
     check('sessions_amr_is_array', sql`jsonb_typeof(${t.amr}) = 'array'`),
     check(
       'sessions_new_credential_ids_is_array',

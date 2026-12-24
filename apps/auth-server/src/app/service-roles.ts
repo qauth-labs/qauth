@@ -206,6 +206,10 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'upstreamProviderMappers',
       // The icons the upstream provider operations store (#714).
       'upstreamProviderIcons',
+      // The realm-wide sign-outs (#1510), which an admin or an emergency key
+      // retirement starts: the key operations read the keys themselves
+      // through `realmPublicKeys` and never `realm_keys`.
+      'realmSessionRevocations',
     ],
   },
   signer: {
