@@ -227,7 +227,8 @@ auth-server starts.
 
 - The image holds Node and one bundled program with the migrations beside it:
   no pnpm, nx or drizzle-kit. It reads `DATABASE_URL`, and the optional
-  system-client and database-user variables below.
+  system-client and database-user variables below, and the
+  [`DB_MIGRATION_*` time limits](/operate/database-limits/#the-migration-runners-limits).
 - It takes a Postgres advisory lock, so a second runner waits, then finds
   nothing to do. It logs each migration it applies with its duration.
 - It exits `0` when the database is current, whether it applied migrations or

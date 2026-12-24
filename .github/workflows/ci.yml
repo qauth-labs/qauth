@@ -33,11 +33,11 @@ jobs:
   # `coverage` job's single repo-wide run is every one of those tests under the
   # same settings. A `test` leg ran each of them a second time.
   #
-  # The lint leg runs two targets: `lint` (Oxlint, .oxlintrc.json) and
-  # `dependency-checks`, the one rule still on ESLint (@nx/dependency-checks on
-  # package.json files, eslint.config.mjs), which Oxlint cannot run because it
-  # does not lint JSON. Together they are what `lint` checked under ESLint,
-  # less formatting, which the `format` job checks.
+  # The lint leg runs `lint` (Oxlint, .oxlintrc.json), then checks that every
+  # package.json declares what its project's shipped source imports
+  # (scripts/dependency-checks), which Oxlint cannot do because it does not lint
+  # JSON. That check is not affected-scoped: it reads the whole project graph
+  # and takes seconds. The `format` job checks formatting.
   #
   # Remote cache (#960): a self-hosted server speaking Nx's HTTP cache spec
   # (`NX_REMOTE_CACHE_URL`, a repository variable). A push to main reads and
@@ -119,13 +119,18 @@ jobs:
           url: ${{ vars.NX_REMOTE_CACHE_URL }}
           token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.NX_REMOTE_CACHE_WRITE_TOKEN || secrets.NX_REMOTE_CACHE_READ_TOKEN }}
 
-      # The targets reach the script through the environment, not by
-      # interpolation into it. Nx takes a comma-separated list.
+      # The target reaches the script through the environment, not by
+      # interpolation into it.
       # `--output-style=static` prints every task's output, not only a failed
       # one's, so a slow task shows where its time went.
-      - run: pnpm exec nx affected -t "$TARGETS" --output-style=static
+      - run: pnpm exec nx affected -t "$TARGET" --output-style=static
         env:
-          TARGETS: ${{ matrix.target == 'lint' && 'lint,dependency-checks' || matrix.target }}
+          TARGET: ${{ matrix.target }}
+
+      # `!cancelled()` so one run reports both a lint error and this.
+      - name: Every import of shipped source is a declared dependency
+        if: matrix.target == 'lint' && !cancelled()
+        run: pnpm run dependency-checks
 
       # Only when the docs site ran in this leg: an unaffected docs site
       # leaves no cache to save.

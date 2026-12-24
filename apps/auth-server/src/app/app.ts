@@ -65,6 +65,7 @@ import {
   loadDeploymentAuthMethodPlugins,
 } from './helpers/auth-method-plugins';
 import { createServerBreachedPasswords } from './helpers/breached-passwords';
+import { databasePoolSettings } from './helpers/database-pool';
 import { type DefaultRealmBootSettings, emailBaseUrlWarning } from './helpers/default-realm-boot';
 import { createDeploymentNodeList, type DeploymentNodeList } from './helpers/deployment-nodes';
 import { verifyResourceRequestProof } from './helpers/dpop';
@@ -887,12 +888,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     },
     config: {
       connectionString: env.DATABASE_URL,
-      pool: {
-        max: env.DB_POOL_MAX,
-        min: env.DB_POOL_MIN,
-        idleTimeoutMillis: env.DB_POOL_IDLE_TIMEOUT,
-        connectionTimeoutMillis: env.DB_POOL_CONNECTION_TIMEOUT,
-      },
+      pool: databasePoolSettings(env),
     },
   });
 

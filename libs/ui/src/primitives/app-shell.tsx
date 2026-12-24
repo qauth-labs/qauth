@@ -103,7 +103,7 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(
           'border-border border-b',
           NAVIGATION_LIST,
           !phoneFirst &&
-            'px-4 py-2 lg:border-r lg:border-b-0 lg:px-6 lg:py-6 lg:[&_ul]:flex-col lg:[&_ul]:gap-1'
+            'px-4 py-2 lg:border-e lg:border-b-0 lg:px-6 lg:py-6 lg:[&_ul]:flex-col lg:[&_ul]:gap-1'
         )}
       >
         {phoneFirst ? <div className={cn(column, 'px-4 py-2')}>{navigation}</div> : navigation}
@@ -120,7 +120,7 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(
         <a
           href={`#${mainId}`}
           className={cn(
-            'bg-background text-primary-text border-border absolute top-2 left-2 z-50 border px-4 py-2 text-sm font-medium underline underline-offset-4',
+            'bg-background text-primary-text border-border absolute top-2 inset-s-2 z-50 border px-4 py-2 text-sm font-medium underline underline-offset-4',
             // Clipped to nothing until it has focus, where it stands: a screen reader still reads
             // it, a pointer cannot hit it, and it shows the moment Tab reaches it.
             '[clip-path:inset(50%)] focus:[clip-path:none]'

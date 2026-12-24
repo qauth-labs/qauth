@@ -68,7 +68,7 @@ function ResourceServerListPage() {
                         {server.resource}
                       </code>
                     </div>
-                    <div className="text-muted-foreground text-right text-xs">
+                    <div className="text-muted-foreground text-end text-xs">
                       <ResourceServerStatusLabel status={server.status} />
                       <div className="mt-1">
                         {server.scopes.length === 1 ? '1 scope' : `${server.scopes.length} scopes`}

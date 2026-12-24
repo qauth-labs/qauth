@@ -64,7 +64,7 @@ for the first, then finds nothing to do.
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `0`       | The database is current: the run applied the pending migrations, or there were none.                                                                                                             |
 | `1`       | A migration failed. The error names it, and the whole run rolled back: no migration of the run was applied. With `--check`: migrations are pending.                                              |
-| `2`       | Usage error: an unknown flag, `DATABASE_URL` is not set, or the system-client, account-console-client or `DB_USER_*` variables are incomplete or invalid. Nothing was done.                      |
+| `2`       | Usage error: an unknown flag, `DATABASE_URL` is not set, or the system-client, account-console-client, `DB_USER_*` or `DB_MIGRATION_*` variables are incomplete or invalid. Nothing was done.    |
 | `3`       | The run could not start: the database is unreachable, or the migrations folder cannot be read.                                                                                                   |
 | `4`       | Every migration is applied, but the system client set by `SYSTEM_CLIENT_REDIRECT_URI` could not be provisioned. The error names why.                                                             |
 | `5`       | Every migration is applied, but the grants of the roles' database users named by `DB_USER_*` could not be applied. They are as they were. It wins over `4` when both fail; the errors name both. |
@@ -82,7 +82,10 @@ The database lacks 1 of 36 migrations: 0035_event_deliveries. Run the migration 
 ```
 
 A failed run changed nothing. Fix the cause the error names, then run the
-runner again.
+runner again. A migration that waits more than two minutes for a lock, or a
+statement that runs more than an hour, fails too (`55P03` and `57014`):
+[the migration runner's limits](/operate/database-limits/#the-migration-runners-limits)
+says what to do and which variables change them.
 
 ### 3. Start the new version
 
@@ -3957,6 +3960,27 @@ starts the image changes nothing. Three others do:
 
 An AuthMethod plugin installs as before, at `/app/node_modules/<package name>`.
 
+### Time limits on the server's database work
+
+The server now has Postgres end a statement after 30 seconds, a wait for a lock
+after 10 and a transaction left idle after 60, and the migration runner has
+longer limits of its own
+([#1548](https://github.com/qauth-labs/qauth/issues/1548),
+[Database time limits](/operate/database-limits/)). Before, nothing did, unless
+the database set a limit itself. Check two things before you upgrade:
+
+- **A connection pooler** between QAuth and Postgres may refuse the new settings,
+  and then neither the runner nor the server connects. Follow
+  [Behind a connection pooler](/operate/database-limits/#behind-a-connection-pooler)
+  first.
+- **Limits you set on the database or its user** no longer apply to the server's
+  connections, which bring their own; nor do those in the `options` parameter of
+  `DATABASE_URL`. To keep yours, set `DB_STATEMENT_TIMEOUT`,
+  `DB_LOCK_TIMEOUT` and `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT` to `0`, or to the
+  same values.
+
+There is no migration.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]
@@ -4312,6 +4336,8 @@ of that release's migrations — nothing to sequence around.
   previous release working, and the CI check that refuses one that does not.
 - [Docker](/operate/docker/) — the `migration-runner` service; its
   Troubleshooting section points back here for a migration 0011 failure.
+- [Database time limits](/operate/database-limits/) — how long a migration may
+  run and wait for a lock.
 - [Configuration](/operate/configuration/) — `DB_MIGRATION_WAIT_MS`, the auth
   server's wait for missing migrations at boot.
 - [Keys](/operate/keys/) — the key store and the KEK that the upgrade to 0.2

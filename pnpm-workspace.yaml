@@ -48,61 +48,43 @@ auditConfig:
     # @fastify/static, is glob 14 (see the @fastify/static floor in
     # `overrides` below). Left is glob@10.5.0, whose line has no fix:
     # archiver-utils 5.0.2 (its latest release, under archiver 7 and
-    # testcontainers) asks for '^10.0.0', and jest-config and jest-runtime
-    # 30.4 (under @nx/jest) ask for '^10.5.0'. Both are development tooling,
-    # and neither passes a signal: testcontainers tars directories through
-    # readdir-glob and never calls archiver's glob(), and the workspace runs
-    # no jest. jest 30.5 asks for glob '^13.0.6', which takes the fixed
-    # 13.0.7, and testcontainers 12.2.3 (published 2026-12-14, so inside the
-    # release-age window until 2026-12-21) replaces archiver with tar-fs and
-    # takes the archiver-utils copy away: moving both clears this entry.
+    # testcontainers) asks for '^10.0.0'. It is development tooling and is
+    # passed no signal: testcontainers tars directories through readdir-glob
+    # and never calls archiver's glob(). testcontainers 12.2.3 (published
+    # 2026-12-14, so inside the release-age window until 2026-12-21) replaces
+    # archiver with tar-fs and takes this copy away, which clears this entry.
     # Checked 2026-12-06, and again on 2026-12-17. Until testcontainers 12.2.3
-    # and jest 30.5 can land, or 2027-01-06, whichever comes first.
+    # can land, or 2027-01-06, whichever comes first.
     - GHSA-3g3m-2fjr-6pw4
     # glob <=14.0.5, moderate: an absolute `ignore` pattern is dropped, and the
     # file it should exclude returned, when the walk's `root` or `cwd` path
-    # contains braces. Fixed only in 14.0.6, a major the copies left in range
-    # cannot take: glob@10 under archiver-utils and jest (GHSA-3g3m above), and
-    # glob@7 under test-exclude 6, which babel-plugin-istanbul 7 (jest's
-    # coverage) asks for. All are development tooling, and none reads an
-    # `ignore` option on a path QAuth runs: testcontainers never calls
-    # archiver's glob(), and the workspace runs no jest. The auth-server
-    # image's glob is 14.0.6. The newer releases of these consumers stay in
-    # range: jest 30.5 asks for glob 13 (13.0.7 is its latest), and
-    # babel-plugin-istanbul 8 for test-exclude 7, which asks for glob 10
-    # (test-exclude 8 asks for glob 13). Checked 2026-12-06, and again on
-    # 2026-12-17. Until those consumers move to glob 14.0.6 or later, or their
-    # lines carry the fix, or 2027-01-06, whichever comes first.
+    # contains braces. Fixed only in 14.0.6, a major the copy left in range
+    # cannot take: glob@10 under archiver-utils (GHSA-3g3m above). It is
+    # development tooling, and no `ignore` option reaches it on a path QAuth
+    # runs: testcontainers never calls archiver's glob(). The auth-server
+    # image's glob is 14.0.6. Checked 2026-12-06, and again on 2026-12-17.
+    # Until that copy goes, or its line carries the fix, or 2027-01-06,
+    # whichever comes first.
     - GHSA-c6wh-w8c3-cv3g
     # minimatch >=7.0.0 <11.0.1, moderate: a crafted pattern expands into
     # enough glob parts to stall matching (denial of service). Fixed only in
-    # 11.0.1, a major none of the copies in range can take: minimatch 10.2.5
-    # under typescript-eslint 8.71 (the parser and type-utils @nx/eslint-plugin
-    # brings), and 9.0.9 under glob@10. Nx 24.1 (an exact 11.0.8, which the
-    # `minimatch@11` floor in `overrides` lifts to 11.0.10), eslint 10.16 and
-    # @eslint/config-array 0.23.7 moved to 11, as did typescript-eslint 8.73
-    # (the copy under Nx's exact @typescript-eslint/utils pin), but glob@10's
-    # 9.0.9 would stay. All are development tooling, and
-    # every pattern they match comes from code or repository config, never
-    # from a request. The auth-server image's minimatch, under glob 14, is
-    # 11.0.10. minimatch 3.1.5 and 5.1.9 are below the range. The newer
-    # releases of glob@10's consumers stay in range: glob 13 (jest 30.5) and
-    # test-exclude 7.0.2 and 8 (babel-plugin-istanbul 8) ask for minimatch
-    # '^10.2.2'. Checked 2026-12-06, again for Nx 24.1.1 and eslint 10.16 on
-    # 2026-12-12, and again on 2026-12-17. Until the remaining consumers move
-    # to minimatch 11, or 2027-01-06, whichever comes first.
+    # 11.0.1, a major the copy left in range cannot take: 9.0.9 under glob@10.
+    # Nx 24.1 is on 11 (an exact 11.0.8, which the `minimatch@11` floor in
+    # `overrides` lifts to 11.0.10). It is development tooling, and every
+    # pattern it matches comes from code or repository config, never from a
+    # request. The auth-server image's minimatch, under glob 14, is 11.0.10.
+    # minimatch 5.1.9 is below the range. Checked 2026-12-06, again for Nx
+    # 24.1.1 on 2026-12-12, and again on 2026-12-17. Until glob@10 goes
+    # (GHSA-3g3m above), or 2027-01-06, whichever comes first.
     - GHSA-g3hv-75wg-m249
     # minimatch >=7.4.0 <=11.0.7, moderate: escape() leaves a leading `!` or
     # `#` and some backslashes unescaped, so an escaped string matches more or
     # less than the literal text it stands for. Fixed only in 11.0.8: the same
-    # copies and the same majors as GHSA-g3hv above. No consumer of them calls
-    # escape(): eslint, @eslint/config-array, typescript-eslint, nx, @nx/*,
-    # jest, archiver-utils and test-exclude were checked, and glob 10 only
-    # re-exports it. The copies under Nx 24.1, eslint 10.16 and
-    # @eslint/config-array 0.23.7 are past the fix (see GHSA-g3hv above).
-    # Checked 2026-12-06, and again on 2026-12-17. Until the remaining
-    # consumers move to minimatch 11.0.8 or later, or 2027-01-06, whichever
-    # comes first.
+    # copy and the same major as GHSA-g3hv above. Nothing over that copy calls
+    # escape(): archiver-utils was checked, and glob 10 only re-exports it.
+    # Nx 24.1's copy is past the fix (see GHSA-g3hv above). Checked
+    # 2026-12-06, and again on 2026-12-17. Until glob@10 goes, or 2027-01-06,
+    # whichever comes first.
     - GHSA-c859-jr93-m5j4
 # Workspace deps are linked into consumers as injected (hard-linked) COPIES
 # rather than symlinks. Required for `pnpm deploy`: from pnpm 10 a deploy is
@@ -135,11 +117,15 @@ onlyBuiltDependencies:
   - 'nx'
   - 'protobufjs'
   - 'ssh2'
-  - 'unrs-resolver'
 # Security floors for vulnerable transitive deps with no parent fix available
 # (mostly dev tooling). Direct runtime deps are bumped in the catalog instead.
 # Each entry maps to a Dependabot/`pnpm audit` finding — prune once it clears.
 overrides:
+  # `-` removes a dependency. @nx/oxlint needs @nx/eslint-plugin for its
+  # `/boundaries-plugin` entry point alone, and that would bring ESLint and
+  # typescript-eslint back. tools/oxlint/module-boundaries.mjs is the rule it
+  # carries (#1560).
+  '@nx/oxlint>@nx/eslint-plugin': '-'
   # GHSA-jqcg-44mw-7w3h (CVE-2026-90711): an IPv4-mapped IPv6 trust subnet
   # with a short prefix (e.g. `::ffff:10.0.0.0/8`) has zero leading bits and
   # matches EVERY IPv4 peer, so any client could choose its own `request.ip`
@@ -195,15 +181,14 @@ overrides:
   # regular program and one such as `"&calc` runs commands through cmd.exe.
   # 7.1.1 also carries the 7.1.0 fixes of GHSA-ghv9-86vm-4v8m (critical,
   # batch-file escaping) and GHSA-m6qr-m48x-3xhh (high, backslashes before a
-  # double quote). Development tooling only: cross-spawn comes through eslint
-  # and through foreground-child under glob 10, which archiver-utils
-  # (testcontainers) and jest pull in, all dev dependencies, so no image
-  # carries it; CI and the images run on Linux. A floor rather than a bump:
-  # eslint 10.16.0 and foreground-child 3.3.1, its only dependents, ask for
-  # '^7.0.6' and the lockfile simply held 7.0.6. Floored at 7.1.2, which
+  # double quote). Development tooling only: cross-spawn comes through
+  # foreground-child under glob 10, which archiver-utils (testcontainers)
+  # pulls in, all dev dependencies, so no image carries it; CI and the images
+  # run on Linux. A floor rather than a bump: foreground-child 3.3.1, its only
+  # dependent, asks for '^7.0.6' and the lockfile simply held 7.0.6. Floored at 7.1.2, which
   # undoes a 7.1.0 regression: a batch file found in PATH saw the current
   # directory in `%~dp0` instead of its own. Bounded to that 7.x line: 8.0
-  # is an ES module with named exports only, which neither dependent takes.
+  # is an ES module with named exports only, which its dependent does not take.
   cross-spawn: '>=7.1.2 <8'
   # GHSA-3924-r96c-gp9w (low), patched in 11.0.10: a `__proto__` key in the
   # options passed to minimatch() poisons its shared matcher cache, so a
@@ -212,7 +197,7 @@ overrides:
   # for '^11.0.5', though static globs only when registered with
   # `wildcard: false`, which swagger-ui never sets, and glob passes only its
   # own options. A floor rather than a bump: the lockfile simply held 11.0.9.
-  # Selected and bounded to the 11.x line, so the minimatch 3, 5, 9 and 10
+  # Selected and bounded to the 11.x line, so the minimatch 5 and 9
   # copies stay where their dependents ask (see auditConfig.ignoreGhsas).
   'minimatch@11': '>=11.0.10 <12'
   # One floor per major, each capped at that major. This replaces a blanket
@@ -222,22 +207,18 @@ overrides:
   # @9 call `require('brace-expansion')` as a function (or its default), but
   # 5.x exports a named `expand`, so any `{a,b}` pattern through those copies
   # threw "TypeError: expand is not a function". The suite stayed green only
-  # because no test globs a brace pattern through them. 1.1.21 / 2.1.7 /
-  # 5.0.12 are the fixes for GHSA-q2hr-2g5m-vwhr, the newest advisory, and
-  # clear every earlier one on their line (incl. GHSA-6j4f-fj2g-mc7p and
+  # because no test globs a brace pattern through them. 2.1.7 / 5.0.12 are
+  # the fixes for GHSA-q2hr-2g5m-vwhr, the newest advisory, and clear every
+  # earlier one on their line (incl. GHSA-6j4f-fj2g-mc7p and
   # GHSA-qhr7-859c-m2p7). Floored to the PATCHED version; see js-yaml below.
-  #   @1  minimatch@3 (eslint plugins, test-exclude, glob@7). Dev only.
-  #   @2  minimatch@5 / @9 (readdir-glob and glob@10, via archiver and jest).
-  #       Dev only.
-  #   @5  minimatch@10 (typescript-eslint) and minimatch@11. Shipped:
-  #       @fastify/swagger-ui -> @fastify/static -> glob@14 -> minimatch@11
-  #       is in the auth-server image, though static globs only its constant
-  #       '**/**', and only with `wildcard: false`, which swagger-ui never
-  #       sets.
+  #   @2  minimatch@5 / @9 (readdir-glob and glob@10, via archiver). Dev only.
+  #   @5  minimatch@11. Shipped: @fastify/swagger-ui -> @fastify/static ->
+  #       glob@14 -> minimatch@11 is in the auth-server image, though static
+  #       globs only its constant '**/**', and only with `wildcard: false`,
+  #       which swagger-ui never sets.
   # pnpm applies a selector when the requested range intersects it, so
-  # '^1.1.7' takes @1 and '^2.0.x' takes @2; nothing requests 3.x or 4.x.
+  # '^2.0.x' takes @2; nothing requests 1.x, 3.x or 4.x.
   # Capped like fast-uri and nanoid: a new major is a review, not a floor.
-  'brace-expansion@1': '>=1.1.21 <2'
   'brace-expansion@2': '>=2.1.7 <3'
   'brace-expansion@5': '>=5.0.12 <6'
   # Build-tooling floors, all dev-scope, all reached only through the Astro/Vite
@@ -383,8 +364,8 @@ overrides:
   # brace-expansion above.
   #   @6  Babel's line: @babel/core and its helpers ask for '^6.3.1'. Build and
   #       test only, through TanStack's router and Start plugins (the consoles
-  #       and the developer portal), nx and jest.
-  #   @7  nx, typescript-eslint, jest, commitlint and sharp, all dev; and
+  #       and the developer portal), and @nx/js.
+  #   @7  nx, commitlint and sharp, all dev; and
   #       fastify, which is SHIPPED: at boot it checks each plugin's declared
   #       `fastify` range against its own version. Those ranges come from the
   #       plugins' code, never from a request.
@@ -475,11 +456,16 @@ overrides:
   # only the others.
   'undici@7': '>=7.30.1 <8'
   'undici@8': '>=8.12.2 <9'
-  # Dedupe commitlint's loose TS resolution onto the workspace TS; cap <6.1 to
-  # stay within the `typescript <6.1.0` peer range of the typescript-eslint 8
-  # packages @nx/eslint-plugin depends on (its rules, and the parser it
-  # declares as an optional peer).
+  # Dedupe commitlint's loose TS resolution onto the workspace TS, the 6.0 line
+  # of the catalog.
   typescript: '~6.0.3'
+# eslint-plugin-simple-import-sort declares ESLint as a required peer, which pnpm
+# would install. Oxlint runs the plugin, and the plugin never loads ESLint.
+packageExtensions:
+  eslint-plugin-simple-import-sort:
+    peerDependenciesMeta:
+      eslint:
+        optional: true
 catalog:
   # The KMS client of the optional KEK adapter @qauth-labs/keys-aws-kms
   # (ADR-019 Decision 9, #577): Encrypt and Decrypt of data keys, request
@@ -521,36 +507,28 @@ catalog:
   ajv-formats: '^3.0.1'
   '@commitlint/cli': '^21.3.0'
   '@commitlint/config-conventional': '^21.3.0'
-  # Nx core and every @nx/* plugin move in lockstep (nx, @nx/vite, @nx/web and
-  # @nx/react sit further down): the plugins pin nx and each other EXACTLY,
-  # including the ones installed without a catalog entry (@nx/devkit,
-  # @nx/workspace, @nx/jest, @nx/docker), so a partial bump resolves two Nx
-  # lines. 24.1.1 is past every advisory against nx and @nx/docker
-  # (GHSA-w2vw-w76x-qr89, GHSA-w3vv-58gj-gw77, GHSA-hrvq-x7jp-36xv and
+  # Nx core and every @nx/* plugin move in lockstep (nx, @nx/vite and @nx/web
+  # sit further down): the plugins pin nx and each other EXACTLY, including the
+  # ones installed without a catalog entry (@nx/devkit, @nx/workspace), so a
+  # partial bump resolves two Nx lines. 24.1.1 is past every advisory against
+  # nx (GHSA-w2vw-w76x-qr89, GHSA-w3vv-58gj-gw77, GHSA-hrvq-x7jp-36xv and
   # GHSA-6vc5-vf29-ffr2, the newest patched in 23.2.1) and, like 23.3.0, pins
   # no axios (23.2.1 still pinned axios 1.18.1, open to twelve advisories).
-  # @nx/react 24 no longer lists express, http-proxy-middleware or
-  # @nx/module-federation even as optional peers (23.2 made them optional) and
-  # depends on neither @nx/rollup nor @svgr/webpack, which keeps the express
-  # subtree (proxy-addr, body-parser), the http-proxy-middleware path to braces
-  # and @svgr's svgo 3.x out of the tree.
+  # @nx/react and @nx/node are left out: only their generators were of use, and
+  # each depends on @nx/eslint, which installs ESLint (#1560).
   # Bump with `pnpm nx migrate <version>`, which rewrites these pins in place,
   # then `pnpm install` and `pnpm nx migrate --run-migrations`. Review what
   # each migration changes before committing it, then delete migrations.json
   # and the prompts it wrote under tools/ai-migrations/. From 24.1 the run
   # needs `--agentic=false` (its agentic mode wants .nx/migrate-runs ignored),
   # and a migration that rewrites nx.json drops every comment in it: apply
-  # its change by hand instead. 24.1 also adds `@eslint/js` to the root
-  # devDependencies; leave it out, as @nx/eslint-plugin only lists it as an
-  # optional peer and the root ESLint config loads the plugin's rules alone.
+  # its change by hand instead. Leave out any ESLint package a migration
+  # adds to the root devDependencies (24.1 adds `@eslint/js`).
   '@nx/esbuild': '24.1.1'
-  '@nx/eslint': '24.1.1'
-  '@nx/eslint-plugin': '24.1.1'
   '@nx/js': '24.1.1'
-  '@nx/node': '24.1.1'
-  # Infers the `lint` target that runs Oxlint, and carries the JS-plugin bridge
-  # (`@nx/oxlint/boundaries-plugin`) that runs Nx's enforce-module-boundaries
-  # rule inside Oxlint. Both are marked experimental in 24.1.1.
+  # Infers the `lint` target that runs Oxlint; marked experimental in 24.1.1.
+  # Its `/boundaries-plugin` entry point cannot load here: it needs
+  # @nx/eslint-plugin, which `overrides` removes (#1560).
   '@nx/oxlint': '24.1.1'
   '@nx/vitest': '24.1.1'
   # Pure-TS FIPS 204 (ML-DSA) signing backend for the PQC roadmap (ADR-005,
@@ -675,22 +653,10 @@ catalog:
   '@delurio/cli': '0.28.0'
   drizzle-kit: '^0.31.11'
   esbuild: '^0.28.2'
-  # Runs only `@nx/dependency-checks` on package.json files now (the
-  # `dependency-checks` target, eslint.config.mjs), because Oxlint does not lint
-  # JSON. Every other lint rule is Oxlint's.
-  eslint: '^10.16.0'
-  # The ESLint plugin itself, loaded by Oxlint as a JS plugin (.oxlintrc.json)
-  # so import and export order is checked by the same code as before.
+  # Loaded by Oxlint as a JS plugin (.oxlintrc.json), so import and export order
+  # is checked by the same code as before. It has no dependency, and
+  # `packageExtensions` keeps its ESLint peer from being installed.
   eslint-plugin-simple-import-sort: '^14.0.0'
-  # JSON parser for ESLint, used by the `@nx/dependency-checks` config block in
-  # eslint.config.mjs. It already ships as a transitive dep of
-  # @nx/eslint-plugin, but pnpm's isolated layout does not hoist it to the root
-  # node_modules, so the root flat config cannot import it unless it is declared
-  # here — the same class of phantom dependency this rule exists to catch. The
-  # root copy is on the 3.x line (ESM-only, named exports) while
-  # @nx/eslint-plugin keeps its own 2.x copy; dependency-checks reads only the
-  # `isJSON` parser service and the JSON* node types, which both lines emit.
-  'jsonc-eslint-parser': '^3.3.2'
   # Runs the git hooks (lefthook.yml), restaging what a fixer rewrote.
   lefthook: '^2.3.3'
   nx: '24.1.1'
@@ -704,8 +670,8 @@ catalog:
   # a README with no extension, and the HTML fixtures here come out the same.
   oxfmt: '0.81.0'
   # Oxlint runs the lint rules (.oxlintrc.json), through @nx/oxlint's `lint`
-  # target. EXACT pin: the JS-plugin API that runs Nx's boundaries rule,
-  # simple-import-sort and tools/oxlint/qauth-plugin.mjs is outside its semver.
+  # target. EXACT pin: the JS-plugin API that runs simple-import-sort and
+  # tools/oxlint/qauth-plugin.mjs is outside its semver.
   oxlint: '1.96.0'
   # Oxlint's type-aware rules (`typeAware` in .oxlintrc.json): a Go program on
   # TypeScript 7 that Oxlint starts by itself, for the rules that read types.
@@ -726,8 +692,8 @@ catalog:
   # targets and the ui and resource-guard builds run (`"compiler": "tsgo"` in
   # nx.json). Nx's option runs this package's binary. The `typescript` 7.x
   # package ships the same compiler as `tsc` and would replace the 6.0 package
-  # above, which Nx's plugins, the @nx/esbuild type-check, astro check and the
-  # ESLint config still load as a library. This is the package's final build
+  # above, which Nx's plugins, the @nx/esbuild type-check, astro check and
+  # scripts/dependency-checks still load as a library. This is the package's final build
   # (its `latest` tag, 7 Jul 2026, the day before typescript 7.0.2); later TS 7
   # builds are published only as `typescript`. No advisory names it. EXACT pin:
   # a dev-tagged build, so a move is a reviewed change.
@@ -877,7 +843,6 @@ catalog:
   jsdom: '^30.1.3'
   tailwindcss: '^4.3.5'
   '@tailwindcss/vite': '^4.3.5'
-  '@nx/react': '24.1.1'
   tailwind-merge: '^3.7.3'
   clsx: '^2.1.1'
   class-variance-authority: '^0.7.1'
@@ -999,4 +964,3 @@ allowBuilds:
   pkcs11js: false
   protobufjs: true
   ssh2: true
-  unrs-resolver: true

@@ -9,18 +9,6 @@
         "targetName": "lint"
       }
     },
-    // `dependency-checks`: the one rule still on ESLint, @nx/dependency-checks
-    // on package.json files (eslint.config.mjs), because Oxlint does not lint
-    // JSON. `extensions` makes a project's JSON files what earns it the target;
-    // eslint.config.mjs ignores every JSON file but package.json, so a project
-    // without one (test-vectors) gets none.
-    {
-      "plugin": "@nx/eslint/plugin",
-      "options": {
-        "targetName": "dependency-checks",
-        "extensions": ["json"]
-      }
-    },
     // Both @nx/js/typescript entries run TypeScript 7's `tsgo`
     // (@typescript/native-preview) in place of `tsc`: `tsgo -p <config>
     // --noEmit` for `typecheck`, and `tsgo --build tsconfig.lib.json` for the
@@ -200,12 +188,30 @@
     "test-kms": {
       "inputs": ["integration", "^default"]
     },
-    // The rules that read types (`typeAware` in .oxlintrc.json) also read what
-    // the inferred inputs, kept by "...", leave out: the options every project's
-    // tsconfig extends, and the types of the installed packages, which only the
-    // lockfile records (oxlint-tsgolint's own version too).
+    // `...` keeps the inputs @nx/oxlint infers. Two kinds of rule read more, and
+    // both are listed here: Nx takes a target's defaults from one key alone, so
+    // a `lint` entry beside this one would be ignored.
+    // - The rules that read types (`typeAware` in .oxlintrc.json): the options
+    //   every project's tsconfig extends, and the types of the installed
+    //   packages, which only the lockfile records (oxlint-tsgolint's own
+    //   version too).
+    // - `qauth/enforce-module-boundaries` (tools/oxlint/module-boundaries.mjs):
+    //   the project graph, which the imports and the package.json of a
+    //   project's dependencies shape.
     "@nx/oxlint:lint": {
-      "inputs": ["...", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/pnpm-lock.yaml"]
+      "inputs": [
+        "...",
+        "{workspaceRoot}/tsconfig.base.json",
+        "{workspaceRoot}/pnpm-lock.yaml",
+        {
+          "fileset": "{projectRoot}/**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
+          "dependencies": true
+        },
+        {
+          "fileset": "{projectRoot}/package.json",
+          "dependencies": true
+        }
+      ]
     },
     "@nx/esbuild:esbuild": {
       "cache": true,

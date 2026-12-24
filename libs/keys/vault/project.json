@@ -36,7 +36,7 @@
           "fields": ["compilerOptions"]
         },
         {
-          "externalDependencies": ["vitest", "oxlint", "@nx/oxlint", "nx", "typescript"]
+          "externalDependencies": ["vitest", "oxlint", "@nx/js", "nx", "typescript"]
         },
         {
           "env": "CI"
@@ -45,10 +45,11 @@
           "dependentTasksOutputFiles": "**/*.js",
           "transitive": true
         },
-        "{workspaceRoot}/.oxlintrc.json"
+        "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/tools/oxlint/*.mjs"
       ],
       "metadata": {
-        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `boundaries.test.ts` runs Nx's module-boundaries rule through Oxlint with the options of `.oxlintrc.json`, so a change to `.oxlintrc.json`, to Oxlint, @nx/oxlint, Nx or TypeScript must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared."
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `boundaries.test.ts` runs the module-boundaries rule of `tools/oxlint` through Oxlint with the options of `.oxlintrc.json`, so a change to either, to Oxlint, @nx/js, Nx or TypeScript must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared."
       }
     },
     "test-integration": {

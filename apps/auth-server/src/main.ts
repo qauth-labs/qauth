@@ -10,6 +10,7 @@ import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-
 
 import { createAdminServer } from './app/admin/listener';
 import { app } from './app/app';
+import { databasePoolSettings } from './app/helpers/database-pool';
 import {
   answerClientError,
   answerFrameworkError,
@@ -277,7 +278,7 @@ async function start() {
     await awaitDatabaseMigrations({
       connectionString: env.DATABASE_URL,
       waitMs: env.DB_MIGRATION_WAIT_MS,
-      connectTimeoutMs: env.DB_POOL_CONNECTION_TIMEOUT,
+      pool: databasePoolSettings(env),
       log: server.log,
     });
 
