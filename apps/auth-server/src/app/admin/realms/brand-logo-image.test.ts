@@ -14,14 +14,8 @@ import {
   rgbaPng,
   textChunk,
 } from '../../../testing/png-fixtures';
-import {
-  BRAND_LOGO_MAX_UPLOAD_BYTES,
-  BrandLogoImageError,
-  type BrandLogoRefusal,
-  decodeLogoUpload,
-  inflatedLength,
-  reencodeLogo,
-} from './brand-logo-image';
+import { inflatedLength, PngImageError, type PngImageRefusal } from '../images/png-upload';
+import { BRAND_LOGO_MAX_UPLOAD_BYTES, decodeLogoUpload, reencodeLogo } from './brand-logo-image';
 
 /**
  * The check and re-encoding of an uploaded brand logo (#695): what is
@@ -31,13 +25,12 @@ import {
  */
 
 /** Why `bytes` are refused, or `undefined` when they are not. */
-function refusalOf(bytes: Buffer): { reason: BrandLogoRefusal; message: string } | undefined {
+function refusalOf(bytes: Buffer): { reason: PngImageRefusal; message: string } | undefined {
   try {
     reencodeLogo(bytes);
     return undefined;
   } catch (error) {
-    if (error instanceof BrandLogoImageError)
-      return { reason: error.reason, message: error.message };
+    if (error instanceof PngImageError) return { reason: error.reason, message: error.message };
     throw error;
   }
 }

@@ -152,6 +152,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   // The upstream sign-in flow (#639): the start of a routed provider, and the
   // callbacks of the realm's OpenID Connect providers.
   'GET /interaction/v1-rc.0/upstream/:type/start',
+  // The icon of an upstream provider's button (#714).
+  'GET /interaction/v1-rc.0/upstream/:type/icon/:digest',
   'GET /upstream/:type/callback',
   'POST /upstream/:type/callback',
   // The account API's sign-in methods and password change (#1107).

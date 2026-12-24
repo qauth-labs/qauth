@@ -10,7 +10,8 @@
  * - `browser` — reads or sets a cookie of the browser's: `/oauth/authorize`,
  *   the Interaction API and its browser legs, `/consents`,
  *   `/auth/link/wallet` and the page a mailed pass opens
- *   (`GET /auth/pass`). Answers on the
+ *   (`GET /auth/pass`). So is the icon of a provider's button (#714), which
+ *   reads no cookie and only the sign-in page shows. Answers on the
  *   realm's primary host only; on an endpoint host it is `421`, because the
  *   session belongs to the realm host (ADR-019 Decision 3).
  * - `api` — called by a client or a server with its own credentials: token,

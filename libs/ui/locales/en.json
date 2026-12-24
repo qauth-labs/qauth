@@ -5279,6 +5279,10 @@
     "message": "Resource servers",
     "description": "A section of the admin console's navigation: the realm's resource servers (MCP servers and APIs), and the queue of the ones a developer registered that wait for an admin (#705)."
   },
+  "admin.nav.identity-providers": {
+    "message": "Identity providers",
+    "description": "A section of the admin console's navigation: the realm's upstream identity providers and the installed plugins (#714)."
+  },
   "admin.nav.user-events": {
     "message": "User events",
     "description": "A section of the admin console's navigation: what the realm's people did, such as their sign-ins (#706)."
@@ -12319,6 +12323,886 @@
     "message": "Review the deletion of the resource server",
     "description": "The heading of the review of a resource server's deletion."
   },
+  "admin.providers.title": {
+    "message": "Identity providers",
+    "description": "The page title of the admin console's identity provider list (#714)."
+  },
+  "admin.providers.heading": {
+    "message": "Identity providers",
+    "description": "The heading of the identity provider list."
+  },
+  "admin.providers.body": {
+    "message": "The other sign-in services people of {realm} may sign in with. The sign-in page shows a button for each one that is on and not hidden, in this order.",
+    "description": "Under the heading of the identity provider list. {realm} is the realm's name."
+  },
+  "admin.providers.refused": {
+    "message": "Your admin role does not let you see the identity providers of this realm.",
+    "description": "Shown in place of the identity providers when the admin API refuses them."
+  },
+  "admin.providers.add": {
+    "message": "Add an identity provider",
+    "description": "The link that opens the form of a new identity provider."
+  },
+  "admin.providers.back": {
+    "message": "All identity providers",
+    "description": "The link from an identity provider's page back to the list."
+  },
+  "admin.providers.docs": {
+    "message": "How identity providers work",
+    "description": "A link to the documentation of identity providers."
+  },
+  "admin.providers.more": {
+    "message": "The realm has more providers than this page shows, so their order cannot be changed here.",
+    "description": "Shown when the realm holds more identity providers than one page of the list."
+  },
+  "admin.providers.list.heading": {
+    "message": "Providers, in the order of the sign-in page",
+    "description": "The heading of the list of the realm's identity providers."
+  },
+  "admin.providers.kind.oidc": {
+    "message": "OpenID Connect",
+    "description": "The kind of an identity provider that is a generic OpenID Connect one."
+  },
+  "admin.providers.kind.plugin": {
+    "message": "Plugin",
+    "description": "The kind of an identity provider that an installed plugin gives."
+  },
+  "admin.providers.state.on": {
+    "message": "On, listed on the sign-in page",
+    "description": "Where an identity provider stands: on, and shown on the sign-in page."
+  },
+  "admin.providers.state.hidden": {
+    "message": "On, hidden from the sign-in page",
+    "description": "Where an identity provider stands: on, and left out of the sign-in page."
+  },
+  "admin.providers.state.unready": {
+    "message": "On, but nobody can sign in through it yet",
+    "description": "Where an identity provider stands: on, and not listed on the sign-in page because its client secret is missing, its signing key cannot be made or its settings cannot be read."
+  },
+  "admin.providers.state.off": {
+    "message": "Off",
+    "description": "Where an identity provider stands: nobody can sign in through it."
+  },
+  "admin.providers.yes": {
+    "message": "Yes",
+    "description": "A setting of an identity provider that is on."
+  },
+  "admin.providers.no": {
+    "message": "No",
+    "description": "A setting of an identity provider that is off."
+  },
+  "admin.providers.none": {
+    "message": "None",
+    "description": "An address or a value an identity provider does not have."
+  },
+  "admin.providers.linked": {
+    "message": "{count, plural, =0 {No account} one {# account} other {# accounts}}",
+    "description": "How many accounts are linked to an identity provider. {count} is the number."
+  },
+  "admin.providers.order.help": {
+    "message": "Move a provider up or down, then review the new order. Nothing changes until you approve it.",
+    "description": "Above the list, how its order is changed."
+  },
+  "admin.providers.order.up": {
+    "message": "Up",
+    "description": "The button that moves an identity provider one place up."
+  },
+  "admin.providers.order.up-label": {
+    "message": "Move {provider} up",
+    "description": "The accessible name of the button that moves an identity provider one place up. {provider} is its name."
+  },
+  "admin.providers.order.down": {
+    "message": "Down",
+    "description": "The button that moves an identity provider one place down."
+  },
+  "admin.providers.order.down-label": {
+    "message": "Move {provider} down",
+    "description": "The accessible name of the button that moves an identity provider one place down. {provider} is its name."
+  },
+  "admin.providers.order.moved": {
+    "message": "{provider} is now number {count}. The new order is not saved yet.",
+    "description": "What a screen reader hears once a provider moved in the list. {provider} is its name, {count} its new place."
+  },
+  "admin.providers.order.reset": {
+    "message": "Undo the moves",
+    "description": "The button that puts the list back in its stored order."
+  },
+  "admin.providers.order.reset-done": {
+    "message": "The list is back in its saved order.",
+    "description": "What a screen reader hears once the moves were undone."
+  },
+  "admin.providers.order.open": {
+    "message": "Review the new order",
+    "description": "The button that opens the review of the new order."
+  },
+  "admin.providers.order.review": {
+    "message": "Review the new order",
+    "description": "The heading of the review of a new order."
+  },
+  "admin.providers.order.effect": {
+    "message": "The sign-in page shows the buttons in the new order from the next sign-in on. It lists the first 16 providers that are on and not hidden.",
+    "description": "What a new order of the identity providers does."
+  },
+  "admin.providers.order.line": {
+    "message": "{count}. {provider} ({type})",
+    "description": "One provider of an order, in a diff. {count} is its place, {provider} its name, {type} its routing id."
+  },
+  "admin.providers.order.stale": {
+    "message": "The providers changed since this page loaded: load it again before you change their order.",
+    "description": "Shown when another admin changed the providers since the page read them."
+  },
+  "admin.providers.done.created": {
+    "message": "The identity provider was added. Test it, then sign in through it once.",
+    "description": "The outcome of adding an identity provider, on its page."
+  },
+  "admin.providers.done.updated": {
+    "message": "The identity provider was changed.",
+    "description": "The outcome of changing an identity provider."
+  },
+  "admin.providers.done.enabled": {
+    "message": "The identity provider is on.",
+    "description": "The outcome of turning an identity provider on."
+  },
+  "admin.providers.done.disabled": {
+    "message": "The identity provider is off.",
+    "description": "The outcome of turning an identity provider off."
+  },
+  "admin.providers.done.deleted": {
+    "message": "The identity provider was deleted, and every account linked to it was unlinked.",
+    "description": "The outcome of deleting an identity provider, on the list."
+  },
+  "admin.providers.done.reordered": {
+    "message": "The new order is saved.",
+    "description": "The outcome of changing the order of the identity providers."
+  },
+  "admin.providers.plugins.heading": {
+    "message": "Installed plugins",
+    "description": "The heading of the list of the AuthMethod plugins the deployment installed."
+  },
+  "admin.providers.plugins.body": {
+    "message": "Plugins add sign-in services that OpenID Connect does not cover. The deployment installs them; each realm sets up the ones it uses.",
+    "description": "Under the heading of the installed plugins."
+  },
+  "admin.providers.plugins.refused": {
+    "message": "Your admin role does not let you see the installed plugins.",
+    "description": "Shown in place of the installed plugins when the admin API refuses them."
+  },
+  "admin.providers.plugins.none": {
+    "message": "This deployment has no plugin installed.",
+    "description": "Shown while no plugin is installed."
+  },
+  "admin.providers.plugins.first-party": {
+    "message": "From QAuth · type {type}",
+    "description": "What an installed plugin is: one of QAuth's own. {type} is the type its sign-in routes have."
+  },
+  "admin.providers.plugins.third-party": {
+    "message": "Third party · type {type}",
+    "description": "What an installed plugin is: one of another publisher. {type} is the type its sign-in routes have."
+  },
+  "admin.providers.plugins.not-configured": {
+    "message": "Not set up in this realm. Set its configuration with plugins.update in the admin API, and it joins the providers above.",
+    "description": "Where an installed plugin stands in the realm: it was never configured. plugins.update is the name of an admin API operation, not translated."
+  },
+  "admin.providers.plugins.on": {
+    "message": "Set up and on",
+    "description": "Where an installed plugin stands in the realm."
+  },
+  "admin.providers.plugins.off": {
+    "message": "Set up and off",
+    "description": "Where an installed plugin stands in the realm."
+  },
+  "admin.providers.plugins.mismatch": {
+    "message": "Off: its stored configuration belongs to another package or version. Set it again with plugins.update in the admin API.",
+    "description": "Where an installed plugin stands in the realm when its stored state was written by another package or under another type. plugins.update is the name of an admin API operation, not translated."
+  },
+  "admin.providers.plugins.config": {
+    "message": "This provider is the plugin {plugin}. Its own configuration and its secrets are set with plugins.update in the admin API.",
+    "description": "On the page of a provider that a plugin gives. {plugin} is the plugin's name; plugins.update is the name of an admin API operation, not translated."
+  },
+  "admin.providers.field.name": {
+    "message": "Name",
+    "description": "A setting of an identity provider: the name on its button."
+  },
+  "admin.providers.field.alias": {
+    "message": "Alias",
+    "description": "A setting of an identity provider: the short name it is routed by."
+  },
+  "admin.providers.field.type": {
+    "message": "Routing id",
+    "description": "A fact of an identity provider: the id an app names it by in its authorization request."
+  },
+  "admin.providers.field.kind": {
+    "message": "Kind",
+    "description": "A fact of an identity provider: generic OpenID Connect, or a plugin."
+  },
+  "admin.providers.field.state": {
+    "message": "State",
+    "description": "A fact of an identity provider: on, hidden or off."
+  },
+  "admin.providers.field.plugin": {
+    "message": "Plugin",
+    "description": "A fact of an identity provider a plugin gives: the plugin's name."
+  },
+  "admin.providers.field.order": {
+    "message": "Order",
+    "description": "The order of the identity providers, in a diff."
+  },
+  "admin.providers.field.issuer": {
+    "message": "Issuer",
+    "description": "A setting of an identity provider: its issuer identifier, a URL."
+  },
+  "admin.providers.field.client-id": {
+    "message": "Client ID",
+    "description": "A setting of an identity provider: the client id QAuth has there."
+  },
+  "admin.providers.field.method": {
+    "message": "Client authentication",
+    "description": "A setting of an identity provider: how QAuth proves itself at its token endpoint."
+  },
+  "admin.providers.field.signing-algorithm": {
+    "message": "Signing algorithm of the assertion",
+    "description": "A setting of an identity provider that takes a signed assertion."
+  },
+  "admin.providers.field.secret": {
+    "message": "Client secret",
+    "description": "A setting of an identity provider: the client secret, never shown."
+  },
+  "admin.providers.field.scopes": {
+    "message": "Scopes",
+    "description": "A setting of an identity provider: the scopes QAuth asks it for."
+  },
+  "admin.providers.field.endpoints": {
+    "message": "Endpoints",
+    "description": "A setting of an identity provider: where its endpoints come from."
+  },
+  "admin.providers.field.authorization": {
+    "message": "Authorization endpoint",
+    "description": "A setting of an identity provider: the address of an endpoint set by hand."
+  },
+  "admin.providers.field.token": {
+    "message": "Token endpoint",
+    "description": "A setting of an identity provider: the address of an endpoint set by hand."
+  },
+  "admin.providers.field.jwks": {
+    "message": "Key set (JWKS)",
+    "description": "A setting of an identity provider: the address of its public keys, set by hand."
+  },
+  "admin.providers.field.userinfo": {
+    "message": "Userinfo endpoint",
+    "description": "A setting of an identity provider: the address of an endpoint set by hand."
+  },
+  "admin.providers.field.iss-parameter": {
+    "message": "The provider names itself in its answer (iss)",
+    "description": "A setting of an identity provider: whether its authorization response carries the iss parameter."
+  },
+  "admin.providers.field.response-mode": {
+    "message": "Response mode",
+    "description": "A setting of an identity provider: how it sends its answer back."
+  },
+  "admin.providers.field.algorithms": {
+    "message": "ID token algorithms",
+    "description": "A setting of an identity provider: the algorithms its ID tokens may be signed with."
+  },
+  "admin.providers.field.fetch-userinfo": {
+    "message": "Read the userinfo endpoint",
+    "description": "A setting of an identity provider: whether QAuth reads it after each sign-in."
+  },
+  "admin.providers.field.enabled": {
+    "message": "On",
+    "description": "A setting of an identity provider: whether anyone can sign in through it."
+  },
+  "admin.providers.field.hidden": {
+    "message": "Hide on the sign-in page",
+    "description": "A setting of an identity provider: whether the sign-in page leaves it out."
+  },
+  "admin.providers.field.marks-verified": {
+    "message": "New accounts count as verified",
+    "description": "A setting of an identity provider: the verified switch."
+  },
+  "admin.providers.field.icon": {
+    "message": "Icon",
+    "description": "A setting of an identity provider: the picture on its button."
+  },
+  "admin.providers.field.linked": {
+    "message": "Linked accounts",
+    "description": "A fact of an identity provider: how many accounts sign in through it."
+  },
+  "admin.providers.field.created": {
+    "message": "Added",
+    "description": "A fact of an identity provider: when it was added."
+  },
+  "admin.providers.field.updated": {
+    "message": "Last changed",
+    "description": "A fact of an identity provider: when it was last changed."
+  },
+  "admin.providers.method.basic": {
+    "message": "Client secret in the Authorization header (client_secret_basic)",
+    "description": "A client authentication method. The name in brackets is the protocol's, not translated."
+  },
+  "admin.providers.method.post": {
+    "message": "Client secret in the request body (client_secret_post)",
+    "description": "A client authentication method. The name in brackets is the protocol's, not translated."
+  },
+  "admin.providers.method.jwt": {
+    "message": "Signed assertion, no secret (private_key_jwt)",
+    "description": "A client authentication method. The name in brackets is the protocol's, not translated."
+  },
+  "admin.providers.secret.set": {
+    "message": "Set",
+    "description": "The client secret of an identity provider in a diff: one is set. Its value is never shown."
+  },
+  "admin.providers.secret.none": {
+    "message": "Not set",
+    "description": "The client secret of an identity provider in a diff: none is set."
+  },
+  "admin.providers.secret.new": {
+    "message": "Set to a new value (never shown)",
+    "description": "The client secret of an identity provider in a diff: it gets a new value, which nothing shows."
+  },
+  "admin.providers.secret-help.keep": {
+    "message": "A secret is set, and is never shown. Leave this empty to keep it.",
+    "description": "Under the client secret field when the provider has one."
+  },
+  "admin.providers.secret-help.missing": {
+    "message": "No secret is set yet: nobody can sign in through this provider until you enter one.",
+    "description": "Under the client secret field when the stored provider has none, such as an imported one."
+  },
+  "admin.providers.secret-help.needed": {
+    "message": "The secret the provider gave you with the client ID. It is encrypted, and never shown again.",
+    "description": "Under the client secret field when one must be entered."
+  },
+  "admin.providers.secret-help.moved": {
+    "message": "Enter the secret again. The stored one was set for another issuer or token endpoint, and is never sent to this one.",
+    "description": "Under the client secret field when the change sends it to another place."
+  },
+  "admin.providers.secret-missing": {
+    "message": "No client secret is set, so nobody can sign in through this provider. Enter it under Settings.",
+    "description": "A warning on the page of an identity provider that needs a client secret and has none."
+  },
+  "admin.providers.seal-failed": {
+    "message": "The client secret could not be encrypted, so nothing was sent. Try again.",
+    "description": "Shown when the client secret could not be sealed before the review."
+  },
+  "admin.providers.jwt-key": {
+    "message": "QAuth cannot make the signing key for this method yet, so nobody can sign in through a provider that uses it. Use a client secret if the provider takes one.",
+    "description": "A warning for the client authentication method private_key_jwt, which no operation makes a key for yet."
+  },
+  "admin.providers.endpoints.discovery": {
+    "message": "From the issuer's discovery document",
+    "description": "Where an identity provider's endpoints come from: its OpenID Connect discovery document."
+  },
+  "admin.providers.endpoints.manual": {
+    "message": "Set by hand",
+    "description": "Where an identity provider's endpoints come from: the admin entered them."
+  },
+  "admin.providers.icon.none": {
+    "message": "No icon",
+    "description": "The icon of an identity provider: none."
+  },
+  "admin.providers.icon.uploaded": {
+    "message": "The uploaded picture",
+    "description": "The icon of an identity provider: one an admin uploaded."
+  },
+  "admin.providers.icon.upload": {
+    "message": "Upload a PNG",
+    "description": "The choice that uploads a picture as the icon."
+  },
+  "admin.providers.icon.upload-text": {
+    "message": "A new picture: {file}",
+    "description": "The icon of an identity provider in a diff: an upload. {file} is the name of the chosen file."
+  },
+  "admin.providers.icon.file": {
+    "message": "PNG file",
+    "description": "The label of the file field of an icon."
+  },
+  "admin.providers.icon.file-help": {
+    "message": "A PNG of at most 64 KiB and 512 by 512 pixels, square looks best. QAuth encodes it again before it stores it.",
+    "description": "Under the file field of an icon."
+  },
+  "admin.providers.icon.too-large": {
+    "message": "This file is larger than 64 KiB. Choose a smaller one.",
+    "description": "The refusal of an icon that is too large."
+  },
+  "admin.providers.icon.not-png": {
+    "message": "This file is not a PNG. Choose a PNG file.",
+    "description": "The refusal of an icon that is no PNG."
+  },
+  "admin.providers.icon.unreadable": {
+    "message": "The browser could not read this file. Choose it again.",
+    "description": "Shown when the chosen icon could not be read."
+  },
+  "admin.providers.icon.briefcase": {
+    "message": "Briefcase",
+    "description": "The name of a built-in icon."
+  },
+  "admin.providers.icon.building": {
+    "message": "Building",
+    "description": "The name of a built-in icon."
+  },
+  "admin.providers.icon.globe": {
+    "message": "Globe",
+    "description": "The name of a built-in icon."
+  },
+  "admin.providers.icon.graduation-cap": {
+    "message": "Graduation cap",
+    "description": "The name of a built-in icon."
+  },
+  "admin.providers.icon.key": {
+    "message": "Key",
+    "description": "The name of a built-in icon."
+  },
+  "admin.providers.icon.landmark": {
+    "message": "Public building",
+    "description": "The name of a built-in icon: a building with columns, for a public body or a bank."
+  },
+  "admin.providers.icon.shield": {
+    "message": "Shield",
+    "description": "The name of a built-in icon."
+  },
+  "admin.providers.icon.users": {
+    "message": "People",
+    "description": "The name of a built-in icon."
+  },
+  "admin.providers.section.connection": {
+    "message": "Connection",
+    "description": "The heading of the settings that connect QAuth to an identity provider."
+  },
+  "admin.providers.section.advanced": {
+    "message": "More OpenID Connect settings",
+    "description": "Opens the settings few identity providers need changed."
+  },
+  "admin.providers.section.sign-in": {
+    "message": "On the sign-in page",
+    "description": "The heading of the settings that say how an identity provider shows on the sign-in page."
+  },
+  "admin.providers.name-help": {
+    "message": "What people see on its button, after “Sign in with”.",
+    "description": "Under the name field of an identity provider."
+  },
+  "admin.providers.alias-help": {
+    "message": "Lower-case letters, digits and _. It is part of the redirect URI and of the id apps route by, and it never changes.",
+    "description": "Under the alias field of a new identity provider."
+  },
+  "admin.providers.issuer-help": {
+    "message": "The https URL the provider names itself by, exactly as it writes it.",
+    "description": "Under the issuer field of an identity provider."
+  },
+  "admin.providers.client-id-help": {
+    "message": "The provider gives it when you register QAuth there.",
+    "description": "Under the client ID field of an identity provider."
+  },
+  "admin.providers.method-help": {
+    "message": "How QAuth proves itself to the provider. Its registration page says which it takes.",
+    "description": "Under the client authentication field of an identity provider."
+  },
+  "admin.providers.scopes-help": {
+    "message": "Separated by spaces, openid among them.",
+    "description": "Under the scopes field of an identity provider."
+  },
+  "admin.providers.endpoints-help": {
+    "message": "Most providers publish their endpoints under their issuer. Set them by hand only for one that does not.",
+    "description": "Above the choice of where an identity provider's endpoints come from."
+  },
+  "admin.providers.userinfo-help": {
+    "message": "Optional.",
+    "description": "Under the userinfo endpoint field."
+  },
+  "admin.providers.iss-parameter-help": {
+    "message": "Then an answer that does not name the issuer is refused, which stops an answer of another provider being taken for this one's.",
+    "description": "Under the setting of an identity provider that sends iss in its authorization response."
+  },
+  "admin.providers.response-mode-help": {
+    "message": "query unless the provider sends its answer as a form.",
+    "description": "Under the response mode field. query is a protocol value, not translated."
+  },
+  "admin.providers.algorithms-help": {
+    "message": "An ID token signed with any other algorithm is refused.",
+    "description": "Above the algorithms an ID token may be signed with."
+  },
+  "admin.providers.fetch-userinfo-help": {
+    "message": "Needed when the provider sends names or other claims only there.",
+    "description": "Under the setting that reads the userinfo endpoint."
+  },
+  "admin.providers.icon-help": {
+    "message": "Shown on the button. A built-in icon stands for a kind of organisation, not for a provider.",
+    "description": "Under the icon field of an identity provider."
+  },
+  "admin.providers.hidden-help": {
+    "message": "An app can still send people to it by naming its routing id (qauth_upstream).",
+    "description": "Under the setting that hides an identity provider. qauth_upstream is a protocol parameter, not translated."
+  },
+  "admin.providers.marks-verified-help": {
+    "message": "An account made through this provider needs no code by mail first, and an email address the provider says is verified is stored as verified.",
+    "description": "Under the verified switch of an identity provider."
+  },
+  "admin.providers.enabled-help": {
+    "message": "Turn it off to finish setting it up before anyone can use it.",
+    "description": "Under the setting that says whether a new identity provider is on."
+  },
+  "admin.providers.unreadable": {
+    "message": "This server cannot read the stored settings of this provider, so nobody can sign in through it. Enter them again.",
+    "description": "A warning above the form of an identity provider whose stored settings could not be read."
+  },
+  "admin.providers.problem.alias": {
+    "message": "Give it an alias of up to {count} lower-case letters, digits and _, starting with a letter or a digit.",
+    "description": "The refusal of an alias. {count} is the longest length."
+  },
+  "admin.providers.problem.alias-taken": {
+    "message": "This realm already has a provider with this alias.",
+    "description": "The refusal of an alias another identity provider has."
+  },
+  "admin.providers.problem.name": {
+    "message": "Give it a name of one line, of up to {count} characters.",
+    "description": "The refusal of a name. {count} is the longest length."
+  },
+  "admin.providers.problem.issuer": {
+    "message": "Enter an absolute https URL with no query and no fragment. Write an international host name in its xn-- form.",
+    "description": "The refusal of an issuer."
+  },
+  "admin.providers.problem.url": {
+    "message": "Enter an absolute https URL with no user name and no fragment. Write an international host name in its xn-- form.",
+    "description": "The refusal of an endpoint's address."
+  },
+  "admin.providers.problem.client-id": {
+    "message": "Enter the client ID, of up to {count} characters.",
+    "description": "The refusal of a client ID. {count} is the longest length."
+  },
+  "admin.providers.problem.secret": {
+    "message": "A client secret has up to {count} characters and no control character.",
+    "description": "The refusal of a client secret. {count} is the longest length."
+  },
+  "admin.providers.problem.secret-needed": {
+    "message": "Enter the client secret: this way of client authentication sends one.",
+    "description": "Shown when a client secret is needed and none was entered."
+  },
+  "admin.providers.problem.secret-moved": {
+    "message": "Enter the client secret again: the stored one is never sent to another issuer or token endpoint.",
+    "description": "Shown when a change sends the client secret elsewhere and none was entered."
+  },
+  "admin.providers.problem.scopes": {
+    "message": "Enter up to {count} scopes separated by spaces, openid among them.",
+    "description": "The refusal of a list of scopes. {count} is the most it may hold."
+  },
+  "admin.providers.problem.algorithms": {
+    "message": "Pick at least one algorithm.",
+    "description": "The refusal of an empty list of ID token algorithms."
+  },
+  "admin.providers.problem.icon": {
+    "message": "Choose a PNG file, or another icon.",
+    "description": "Shown when the admin picked the upload of an icon and chose no file."
+  },
+  "admin.providers.redirect-uri.label": {
+    "message": "Redirect URI to register at the provider",
+    "description": "The label of the redirect URI an operator copies to the identity provider."
+  },
+  "admin.providers.redirect-uri.help": {
+    "message": "Register this address at the provider, exactly as it is. A sign-in comes back to it.",
+    "description": "Under the redirect URI of an identity provider."
+  },
+  "admin.providers.redirect-uri.waiting": {
+    "message": "The redirect URI to register at the provider shows here once the alias is typed.",
+    "description": "In place of the redirect URI of a new identity provider while its alias is empty or not valid."
+  },
+  "admin.providers.redirect-uri.none": {
+    "message": "This realm has no issuer URL yet, so its providers have no redirect URI. Give the realm its URL first.",
+    "description": "In place of the redirect URI while the realm has no issuer."
+  },
+  "admin.providers.redirect-uri.plugin": {
+    "message": "The plugin's own documentation names the address to register at the provider.",
+    "description": "In place of the redirect URI of a plugin that is no OpenID Connect provider."
+  },
+  "admin.providers.create.title": {
+    "message": "Add an identity provider",
+    "description": "The page title of the form of a new identity provider."
+  },
+  "admin.providers.create.heading": {
+    "message": "Add an identity provider",
+    "description": "The heading of the form of a new identity provider."
+  },
+  "admin.providers.create.body": {
+    "message": "An OpenID Connect provider people of {realm} may sign in with. Register QAuth there with the redirect URI below, then enter what it gives you.",
+    "description": "Under the heading of the form of a new identity provider. {realm} is the realm's name."
+  },
+  "admin.providers.create.form": {
+    "message": "The new provider",
+    "description": "The heading of the form that adds an identity provider."
+  },
+  "admin.providers.create.full": {
+    "message": "This realm has {count} OpenID Connect providers, the most one realm holds. Delete one before you add another.",
+    "description": "Shown in place of the form when the realm holds the most providers. {count} is that number."
+  },
+  "admin.providers.create.review": {
+    "message": "Review the new identity provider",
+    "description": "The heading of the review of a new identity provider."
+  },
+  "admin.providers.create.effect": {
+    "message": "Whoever runs this provider decides who signs in through it. Check the issuer before you approve.",
+    "description": "What adding an identity provider does, above its diff."
+  },
+  "admin.providers.provider.title": {
+    "message": "Identity provider",
+    "description": "The page title of one identity provider."
+  },
+  "admin.providers.provider.body": {
+    "message": "An OpenID Connect provider of {realm}.",
+    "description": "Under the heading of an identity provider's page. {realm} is the realm's name."
+  },
+  "admin.providers.provider.plugin-body": {
+    "message": "A provider of {realm} that a plugin gives.",
+    "description": "Under the heading of the page of a provider that a plugin gives. {realm} is the realm's name."
+  },
+  "admin.providers.not-found.heading": {
+    "message": "No such identity provider",
+    "description": "The heading for an identity provider the realm does not hold."
+  },
+  "admin.providers.not-found.body": {
+    "message": "{realm} has no identity provider with this id: it may have been deleted.",
+    "description": "Under that heading. {realm} is the realm's name."
+  },
+  "admin.providers.details": {
+    "message": "Details",
+    "description": "The heading of an identity provider's facts."
+  },
+  "admin.providers.tabs": {
+    "message": "Parts of this provider",
+    "description": "The accessible name of the links between the tabs of an identity provider's page."
+  },
+  "admin.providers.tab.settings": {
+    "message": "Settings",
+    "description": "The settings tab of an identity provider's page."
+  },
+  "admin.providers.tab.mappers": {
+    "message": "Mappers",
+    "description": "The mappers tab of an identity provider's page."
+  },
+  "admin.providers.moved": {
+    "message": "This provider changed since the page loaded: no change runs until it is loaded again.",
+    "description": "Shown when another admin changed the identity provider since the page read it."
+  },
+  "admin.providers.stale": {
+    "message": "The admin API gave no version of this provider, so it cannot be changed here. Load the page again.",
+    "description": "Shown when the page has no version to name in a change."
+  },
+  "admin.providers.update.form": {
+    "message": "Change this provider",
+    "description": "The heading of the form that changes an identity provider."
+  },
+  "admin.providers.update.review": {
+    "message": "Review the change of {provider}",
+    "description": "The heading of the review of a change. {provider} is the identity provider's name."
+  },
+  "admin.providers.update.effect": {
+    "message": "The change applies from the next sign-in on. Sessions that are open stay open.",
+    "description": "What changing an identity provider does, above its diff."
+  },
+  "admin.providers.unlink.body": {
+    "message": "{count, plural, one {# account is} other {# accounts are}} linked to this provider as it is now. With this change it becomes another provider, so every link ends. Those accounts are not deleted, but one with no other way to sign in needs a set-up link from an admin.",
+    "description": "The warning of a change that ends the links of an identity provider. {count} is how many accounts are linked."
+  },
+  "admin.providers.unlink.confirm": {
+    "message": "{count, plural, one {Unlink this account} other {Unlink these # accounts}} with the change",
+    "description": "The checkbox that lets a change end the links of an identity provider. {count} is how many accounts are linked."
+  },
+  "admin.providers.unlink.missing": {
+    "message": "Tick the box to go on, or put the issuer and the endpoints back.",
+    "description": "Shown when a change ends links and the admin did not confirm it."
+  },
+  "admin.providers.switch.heading": {
+    "message": "Turn it on or off",
+    "description": "The heading of the switch of an identity provider."
+  },
+  "admin.providers.enable.open": {
+    "message": "Turn on",
+    "description": "The button that turns an identity provider on."
+  },
+  "admin.providers.enable.review": {
+    "message": "Turn on {provider}",
+    "description": "The heading of the review that turns an identity provider on. {provider} is its name."
+  },
+  "admin.providers.enable.effect": {
+    "message": "People can sign in through this provider again, and the accounts linked to it get their way in back.",
+    "description": "What turning an identity provider on does."
+  },
+  "admin.providers.disable.open": {
+    "message": "Turn off",
+    "description": "The button that turns an identity provider off."
+  },
+  "admin.providers.disable.review": {
+    "message": "Turn off {provider}",
+    "description": "The heading of the review that turns an identity provider off. {provider} is its name."
+  },
+  "admin.providers.disable.effect": {
+    "message": "Nobody can sign in through this provider while it is off. Its links and its settings stay, and sessions that are open stay open.",
+    "description": "What turning an identity provider off does."
+  },
+  "admin.providers.delete.heading": {
+    "message": "Delete this provider",
+    "description": "The heading of the deletion of an identity provider."
+  },
+  "admin.providers.delete.open": {
+    "message": "Delete the provider",
+    "description": "The button that opens the deletion of an identity provider."
+  },
+  "admin.providers.delete.effect": {
+    "message": "{count, plural, =0 {No account is linked to it.} one {The # account linked to it is unlinked, not deleted. With no other way to sign in, it needs a set-up link from an admin.} other {The # accounts linked to it are unlinked, not deleted. One with no other way to sign in needs a set-up link from an admin.}} Its settings, its secret and its mappers go with it. This cannot be undone.",
+    "description": "What deleting an identity provider does. {count} is how many accounts are linked to it."
+  },
+  "admin.providers.delete.confirm-title": {
+    "message": "Delete {provider}?",
+    "description": "The question before an identity provider is deleted. {provider} is its name."
+  },
+  "admin.providers.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The button that opens the review of a deletion."
+  },
+  "admin.providers.delete.review": {
+    "message": "Review the deletion of {provider}",
+    "description": "The heading of the review of a deletion. {provider} is the identity provider's name."
+  },
+  "admin.providers.test.heading": {
+    "message": "Test the connection",
+    "description": "The heading of the test of an identity provider."
+  },
+  "admin.providers.test.body": {
+    "message": "Reads the provider's discovery document, or looks up the endpoints set by hand, from the server. It tests the saved settings, signs nobody in and sends no secret.",
+    "description": "What the test of an identity provider does."
+  },
+  "admin.providers.test.run": {
+    "message": "Test the provider",
+    "description": "The button that tests an identity provider."
+  },
+  "admin.providers.test.running": {
+    "message": "Testing the provider…",
+    "description": "Shown while an identity provider is tested."
+  },
+  "admin.providers.test.failed": {
+    "message": "The test could not run. The server may be busy: try again in a moment.",
+    "description": "Shown when the test itself failed."
+  },
+  "admin.providers.test.passed": {
+    "message": "The provider answers, and its settings fit it. Sign in through it once to check the client ID and the secret.",
+    "description": "The outcome of a test that passed."
+  },
+  "admin.providers.test.checked": {
+    "message": "Tested on {time} UTC",
+    "description": "When an identity provider was tested. {time} is the date and time."
+  },
+  "admin.providers.test.target": {
+    "message": "Where: {setting}",
+    "description": "Which setting a failed test is about. {setting} is its name."
+  },
+  "admin.providers.test.endpoints": {
+    "message": "The endpoints a sign-in uses",
+    "description": "The accessible name of the list of endpoints a passed test found."
+  },
+  "admin.providers.test.finding.invalid-config": {
+    "message": "The saved settings cannot be read. Enter them again.",
+    "description": "What a test of an identity provider found."
+  },
+  "admin.providers.test.finding.address-refused": {
+    "message": "The address is not a public one, so QAuth does not call it. An operator can allow it in the egress allowlist.",
+    "description": "What a test of an identity provider found."
+  },
+  "admin.providers.test.finding.host-unreachable": {
+    "message": "The host does not answer. Check the address, and that the server may reach it.",
+    "description": "What a test of an identity provider found."
+  },
+  "admin.providers.test.finding.discovery-failed": {
+    "message": "The issuer answers, but with no discovery document. Check the issuer, or set the endpoints by hand.",
+    "description": "What a test of an identity provider found."
+  },
+  "admin.providers.test.finding.issuer-mismatch": {
+    "message": "The discovery document names another issuer. Enter the issuer exactly as the provider writes it.",
+    "description": "What a test of an identity provider found."
+  },
+  "admin.providers.test.finding.invalid-document": {
+    "message": "The discovery document lacks an endpoint, or does not support these settings.",
+    "description": "What a test of an identity provider found."
+  },
+  "admin.providers.test.finding.other": {
+    "message": "The test failed.",
+    "description": "What a test of an identity provider found, for a finding the console does not know."
+  },
+  "admin.providers.mappers.heading": {
+    "message": "Mappers",
+    "description": "The heading of the mappers of an identity provider."
+  },
+  "admin.providers.mappers.body": {
+    "message": "A mapper copies a claim the provider sends into a profile field of the account that signs in. Of two that write one field, the first that gives a value wins.",
+    "description": "Under the heading of the mappers of an identity provider."
+  },
+  "admin.providers.mappers.refused": {
+    "message": "Your admin role does not let you see the mappers of this provider.",
+    "description": "Shown in place of the mappers when the admin API refuses them."
+  },
+  "admin.providers.mappers.none": {
+    "message": "No mapper yet: only the default ones apply.",
+    "description": "Shown while an identity provider has no mapper."
+  },
+  "admin.providers.mappers.more": {
+    "message": "The provider has more mappers than this page shows.",
+    "description": "Shown when an identity provider holds more mappers than one page of the list."
+  },
+  "admin.providers.mappers.full": {
+    "message": "The provider has {count} mappers, the most it holds.",
+    "description": "Shown when an identity provider holds the most mappers. {count} is that number."
+  },
+  "admin.providers.mappers.defaults.summary": {
+    "message": "The default mappers",
+    "description": "Opens the list of the default mappers of an identity provider."
+  },
+  "admin.providers.mappers.defaults.body": {
+    "message": "Each one applies while no mapper above writes its field and the realm's user profile schema has that field.",
+    "description": "Above the list of the default mappers."
+  },
+  "admin.providers.mappers.defaults.entry": {
+    "message": "The claim {claim} to the field {attribute}",
+    "description": "A default mapper. {claim} is the claim it reads, {attribute} the profile field it writes; both are code, not translated."
+  },
+  "admin.providers.mappers.defaults.replaced": {
+    "message": "The claim {claim} to the field {attribute}: replaced by a mapper above",
+    "description": "A default mapper another one replaces. {claim} is the claim it reads, {attribute} the profile field it writes; both are code, not translated."
+  },
+  "admin.providers.mappers.field.claim": {
+    "message": "Claim of the provider",
+    "description": "A setting of a mapper of an identity provider: the claim it reads."
+  },
+  "admin.providers.mappers.name-help": {
+    "message": "What admins call it: one line, unique among the mappers of this provider.",
+    "description": "Under the name field of a mapper of an identity provider."
+  },
+  "admin.providers.mappers.claim-help": {
+    "message": "The claim to read, then up to {count} names in all, each a member inside the one before.",
+    "description": "Above the claim a mapper of an identity provider reads. {count} is the most names."
+  },
+  "admin.providers.mappers.attribute-help": {
+    "message": "A field of the realm's user profile schema. Never an identifier, a role, a group or a verified flag.",
+    "description": "Under the profile field a mapper of an identity provider writes."
+  },
+  "admin.providers.mappers.attribute-none": {
+    "message": "The realm's user profile schema has no field yet. Add one under User profile first.",
+    "description": "Under the profile field when the realm has none."
+  },
+  "admin.providers.mappers.problem.reserved-attribute": {
+    "message": "No provider writes this field: it is an identifier, a role, a group or a verified flag.",
+    "description": "The refusal of a profile field no identity provider writes."
+  },
+  "admin.providers.mappers.problem.unknown-attribute": {
+    "message": "The realm's user profile schema has no such field.",
+    "description": "The refusal of a profile field the realm does not have."
+  },
+  "admin.providers.mappers.create.effect": {
+    "message": "From an account's next sign-in through the provider on, the value is stored in the field, as the provider's word and never as verified. A passkey approval runs it.",
+    "description": "What adding a mapper to an identity provider does."
+  },
+  "admin.providers.mappers.update.effect": {
+    "message": "The change applies from an account's next sign-in through the provider on. A passkey approval runs it.",
+    "description": "What changing a mapper of an identity provider does."
+  },
+  "admin.providers.mappers.delete.effect": {
+    "message": "The next sign-ins through the provider no longer write the field, unless a default mapper does. Values already stored stay. A passkey approval runs it.",
+    "description": "What deleting a mapper of an identity provider does."
+  },
   "admin.mappers.heading": {
     "message": "Token mappers",
     "description": "The heading of a client's or a scope's Mappers tab (#704)."
@@ -13246,6 +14130,10 @@
   "admin.realm-file.holds.catalog": {
     "message": "The realm’s scope catalog, its roles and its groups.",
     "description": "What a realm file holds."
+  },
+  "admin.realm-file.holds.providers": {
+    "message": "The realm’s OpenID Connect identity providers and their mappers, without any client secret.",
+    "description": "A list item: what the realm file holds of the identity providers (#714)."
   },
   "admin.realm-file.leaves.heading": {
     "message": "What the file leaves out",

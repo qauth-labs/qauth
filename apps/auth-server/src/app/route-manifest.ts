@@ -155,6 +155,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // The state of a token mapper change and of a realm-file import that
       // reads the realm's mappers (#704).
       'tokenMappers',
+      // An import's removal of a provider's icon (#714).
+      'upstreamProviderIcons',
       'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
@@ -249,6 +251,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
       // The audience mappers the consent step lists (#703).
       'tokenMappers',
+      // The admin operations an approval step names: an import's removal of a
+      // provider's icon (#714). The sign-in itself reads no icon.
+      'upstreamProviderIcons',
       // The provider's claim mappers, at an upstream callback (#713).
       'upstreamProviderMappers',
       'userAttributes',
@@ -269,6 +274,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     plugins: [],
     repositories: [],
     load: () => import('./routes/interaction-document'),
+  },
+  {
+    // The icon a provider's button shows (#714): an image, and no sign-in.
+    module: 'interaction-upstream-icon',
+    roles: ['web'],
+    plugins: [],
+    repositories: ['upstreamProviderIcons'],
+    load: () => import('./routes/interaction-upstream-icon'),
   },
   {
     // The start of an upstream provider an authorization request routes to

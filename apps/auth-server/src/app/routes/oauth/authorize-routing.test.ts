@@ -158,7 +158,7 @@ async function buildServer(
     // transaction.
     sessions: { recordClient: vi.fn().mockResolvedValue(true) },
     // No upstream provider beside the first step.
-    realmUpstreamProviders: { listSummaries: vi.fn(async () => []), find: vi.fn() },
+    realmUpstreamProviders: { listByRealm: vi.fn(async () => []), find: vi.fn() },
   } as never);
   // A nested `transaction()` is a savepoint of the same transaction.
   const tx = { transaction: (cb: (inner: unknown) => Promise<unknown>) => cb(tx) };

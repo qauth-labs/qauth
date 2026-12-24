@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createTestApp, INTERACTION_ID, json } from '../../testing/render';
+import { createTestApp, INTERACTION_ID, json, REALM_ORIGIN } from '../../testing/render';
 
 // The pages render the app's own screens: no registry mock here.
 vi.mock('../../enhance/scripts', () => ({
@@ -114,6 +114,28 @@ describe('"Sign in with …" on the first sign-in page (#639)', () => {
     ]);
     // Under the address form.
     expect(html.indexOf('name="login_hint"')).toBeLessThan(html.indexOf('name="provider"'));
+  });
+
+  it('shows a provider’s icon before its name, from the page’s own host alone (#714)', async () => {
+    const icon = `/interaction/v1-rc.0/upstream/oidc_corp/icon/${'0a'.repeat(32)}`;
+    const providers = [
+      { ...CORP, icon: `${REALM_ORIGIN}${icon}` },
+      { provider: 'partner', name: 'Partner ID', icon: `https://cdn.example${icon}` },
+      { provider: 'plain', name: 'Plain' },
+    ];
+    const form = formOf(
+      await page(read('identifier', ['upstream'], { upstream: { providers } })),
+      'upstream'
+    );
+    expect(buttons(form).map((button) => button.replace(/<img[^>]*>/, '<img>'))).toEqual([
+      'provider=example-corp: <img>Sign in with Example Corp',
+      'provider=partner: Sign in with Partner ID',
+      'provider=plain: Sign in with Plain',
+    ]);
+    const image = /<img[^>]*>/.exec(form)?.[0];
+    expect(image).toContain(`src="${icon}"`);
+    // Decoration: the button's name is its text.
+    expect(image).toContain('alt=""');
   });
 
   it('is drawn only while the read offers the step', async () => {

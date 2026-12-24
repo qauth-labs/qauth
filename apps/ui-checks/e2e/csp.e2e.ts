@@ -3053,6 +3053,111 @@ test.describe('the admin console’s token mapper screens', () => {
   });
 });
 
+// #714: the identity provider screens, end to end with JavaScript on, under the console's own
+// policy, on Acme, whose provider list no registered page shows. An operator-realm admin adds a
+// generic OpenID Connect provider: the redirect URI to register shows as the alias is typed, the
+// client secret is sealed before the review, whose diff says only that one is set, and the save
+// asks for a passkey approval. Then the admin tests the provider, which names the endpoints a
+// sign-in would use, and moves it to the top of the list, which is one more change. Each run adds
+// a provider of its own alias, so a retry finds none taken.
+const CONSOLE_PROVIDERS = TARGETS.find(
+  (target) => target.id === 'admin-console/identity-providers'
+);
+
+test.describe('the admin console’s identity provider screens', () => {
+  test.skip(CONSOLE_PROVIDERS === undefined, 'the admin console is not among the apps checked');
+  const providers = CONSOLE_PROVIDERS as NonNullable<typeof CONSOLE_PROVIDERS>;
+
+  test('adds a generic OIDC provider with a diff and a passkey, tests it and moves it up', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(providers.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const alias = `e2e_${Date.now().toString(36)}`;
+    const type = `oidc_${alias}`;
+    const name = `Northwind ${alias}`;
+    const issuer = 'https://login.northwind.example';
+    const secret = 'northwind client secret';
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    /** Save the change under review, approve it with the passkey, and wait for the page after it. */
+    const approve = async (done: string) => {
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+      await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+      const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+      await expect(approvalLink).toBeVisible();
+      const [approvalPage] = await Promise.all([
+        context.waitForEvent('page'),
+        approvalLink.click(),
+      ]);
+      await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+      await expect(approvalPage.getByRole('status')).toContainText('approved');
+      await approvalPage.close();
+      await page.waitForURL(new RegExp(`[?&]done=${done}`), { timeout: 30_000 });
+      await page.waitForLoadState('networkidle');
+    };
+
+    await page.goto(`${origin}/identity-providers?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Identity providers' })).toBeVisible();
+    await page.getByRole('link', { name: 'Add an identity provider', exact: true }).click();
+    await page.waitForLoadState('networkidle');
+
+    // The form: the redirect URI follows the alias, and the client secret is typed hidden.
+    const form = page.getByRole('form', { name: 'The new provider' });
+    await form.getByLabel('Name', { exact: true }).fill(name);
+    await form.getByLabel('Alias', { exact: true }).fill(alias);
+    await expect(page.locator('[data-redirect-uri]')).toContainText(`/upstream/${type}/callback`);
+    await form.getByLabel('Issuer', { exact: true }).fill(issuer);
+    await form.getByLabel('Client ID', { exact: true }).fill('qauth-acme');
+    await form.getByLabel('Client secret', { exact: true }).fill(secret);
+    await form.getByLabel('Icon', { exact: true }).selectOption({ label: 'Building' });
+    await form.getByRole('button', { name: 'Review the change' }).click();
+
+    // The diff: the issuer as a loosening security change, the secret masked.
+    const line = diff.locator('tr[data-path="issuer"]');
+    await expect(line).toContainText(issuer);
+    await expect(line).toHaveAttribute('data-class', 'security');
+    await expect(line).toHaveAttribute('data-direction', 'loosening');
+    await expect(diff.locator('tr[data-path="clientSecret"]')).toContainText('never shown');
+    await expect(diff).not.toContainText(secret);
+    await approve('created');
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    await expect(page.locator('[data-outcome]')).toContainText('The identity provider was added.');
+    await expect(page.locator('[data-redirect-uri]')).toContainText(`/upstream/${type}/callback`);
+    expect(await page.content()).not.toContain(secret);
+
+    // The test: the endpoints of the discovery document, with no approval.
+    const check = page.locator('[data-provider-test]');
+    await check.getByRole('button', { name: 'Test the provider' }).click();
+    await expect(check.locator('[data-test-ok="true"]')).toBeVisible();
+    await expect(check).toContainText(`${issuer}/token`);
+
+    // The order: up to the top, then its diff, neutral.
+    await page.goto(`${origin}/identity-providers?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    const up = page.getByRole('button', { name: `Move ${name} up` });
+    while (await up.isEnabled()) await up.click();
+    await page.getByRole('button', { name: 'Review the new order' }).click();
+    await expect(diff.locator('tr[data-path="order"]')).toHaveAttribute(
+      'data-direction',
+      'neutral'
+    );
+    await approve('reordered');
+    await expect(page.locator('[data-outcome]')).toContainText('The new order is saved.');
+    await expect(page.locator('[data-provider]').first()).toHaveAttribute('data-provider', type);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
 // #701: the client screens, end to end with JavaScript on, under the console's own policy, on
 // Acme, whose clients no registered page shows. An operator-realm admin creates a web app with the
 // type-first wizard (a security change: its diff, the step-up dialog and the approval page), adds

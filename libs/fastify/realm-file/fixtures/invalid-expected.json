@@ -115,6 +115,20 @@
       "jsonSchema": "accepts",
       "why": "A mapper is matched by what it is attached to and its name: JSON Schema compares whole items, never members of them."
     },
+    "identity-provider-client-secret.json": {
+      "path": ["identityProviders", 0, "client_secret"],
+      "message": "a provider's client secret is set on the target realm, never copied"
+    },
+    "identity-provider-http-issuer.json": {
+      "path": ["identityProviders", 0, "issuer"],
+      "message": "is an absolute https URL with no query and no fragment"
+    },
+    "identity-provider-reserved-attribute.json": {
+      "path": ["identityProviders", 0, "mappers", 0, "definition", "attribute"],
+      "message": "is an attribute no upstream claim writes",
+      "jsonSchema": "accepts",
+      "why": "The attributes no upstream claim writes are the mapper language's rule (checkUpstreamClaimMapper), compared without case, _ or -, which the parser checks; the JSON Schema states the shape of a mapper only."
+    },
     "mapper-script-type.json": {
       "path": ["mappers", 0, "definition", "type"],
       "message": "Invalid discriminator value"

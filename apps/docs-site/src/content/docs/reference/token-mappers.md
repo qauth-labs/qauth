@@ -197,4 +197,5 @@ a mapper runs.
 
 The admin API manages the mappers of a provider
 ([Admin API](/reference/admin-api/#identity-provider-mappers)): each change is a security operation
-with an approval. The admin console and the realm file do not carry them yet (#714).
+with an approval. The admin console has them on the Mappers tab of a provider, and the
+[realm file](/reference/realm-file/) on its `identityProviders` entry.

@@ -184,6 +184,31 @@ describe('canonicalRealmFile', () => {
     expect(JSON.stringify(tier.value)).toBe('{"plan":[{"a":2,"z":1},"b","a"],"seats":25}');
   });
 
+  it("sorts identity providers by alias and their sets, and keeps the order of a provider's mappers (#714)", () => {
+    const entry = (alias: string) => ({
+      alias,
+      display_name: alias,
+      issuer: `https://${alias}.example.com`,
+      client_id: 'qauth',
+      token_endpoint_auth_method: 'client_secret_basic' as const,
+      scopes: ['openid', 'email'],
+      id_token_signing_algorithms: ['RS256', 'ES256'],
+      mappers: ['Second', 'First'].map((name) => ({
+        name,
+        definition: { claim: ['z', 'a'], attribute: 'department' },
+      })),
+    });
+    const { identityProviders = [] } = canonicalRealmFile(
+      parseRealmFile({ realm: 'master', identityProviders: [entry('zeta'), entry('acme')] })
+    );
+    expect(identityProviders.map(({ alias }) => alias)).toEqual(['acme', 'zeta']);
+    expect(identityProviders[0]).toMatchObject({
+      scopes: ['email', 'openid'],
+      id_token_signing_algorithms: ['ES256', 'RS256'],
+      mappers: [{ name: 'Second', definition: { claim: ['z', 'a'] } }, { name: 'First' }],
+    });
+  });
+
   it("sorts a client's sets, each value once, nested ones included", () => {
     const web = canonicalRealmFile(file()).clients?.find(({ client_id }) => client_id === 'web');
     expect(web?.grant_types).toEqual(['authorization_code', 'refresh_token']);

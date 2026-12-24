@@ -28,8 +28,9 @@ route mount, the plugin runtime and the first method on the contract. With the p
 server loads them at boot, and an admin enables, configures and disables each one per realm
 ([below](#installing-and-enabling-a-plugin)). The first method is the generic OpenID Connect
 upstream client (#601, [below](#the-generic-openid-connect-client)): a library that builds one
-method per configured provider, not a plugin package, so nothing registers it in a running server
-until provider administration (#714). The upstream sign-in flow (#639) offers the step and acts
+method per configured provider, not a plugin package. A realm's providers are added through the
+admin API ([Identity providers](/reference/admin-api/#identity-providers), #714), and the server
+builds the method of each from its stored settings. The upstream sign-in flow (#639) offers the step and acts
 on its outcome: each plugin a realm has enabled is one of the realm's upstream providers, and an
 account a plugin creates counts as verified. `WalletProvider` is not an
 AuthMethod and stays a plain provider whose `verify()` rejects; wallet sign-in keeps its own seam.
@@ -570,31 +571,35 @@ SHA-256 of the issuer and, for endpoints set by hand, the token endpoint. So a c
 another provider or realm does not decrypt, and neither does one whose config was pointed at
 another host: an admin who cannot read the write-only secret cannot send it elsewhere by changing
 `issuer` or `endpoints.token`. `openUpstreamOidcConfig` refuses such a config with
-`UpstreamClientSecretDestinationChangedError`, and provider administration (#714) asks for the
-secret again whenever either value changes. The signer lets the `api` role decrypt a context under
+`UpstreamClientSecretDestinationChangedError`, and the admin API (#714) asks for the secret again
+whenever either value changes. The signer lets the `api` role decrypt a context under
 `upstream-oidc:client-secret:`, and neither `web` nor `delivery`. `openUpstreamOidcConfig` decrypts
 the secret for the method's context, and `describeUpstreamOidcConfig` is the view an API or event
-may carry, with neither the secret nor its ciphertext. Where the stored form lives is provider
-administration's (#714): the client is not a plugin package, so the plugin runtime's
-`realm_auth_method_plugins` (#600), which seals a plugin's secrets under contexts of its own, does
-not hold it.
+may carry, with neither the secret nor its ciphertext. The stored form is a row of
+`realm_upstream_providers`, which the admin API writes (#714): the client is not a plugin package,
+so the plugin runtime's `realm_auth_method_plugins` (#600), which seals a plugin's secrets under
+contexts of its own, does not hold it.
 
 **How the sign-in flow ties the subject to its issuer.** `externalSub` is the provider's bare
 `sub`, and the type `oidc_<alias>` does not name the issuer, while only `iss` and `sub` together
 identify a person (OpenID Connect Core 1.0 §5.7). `rawClaims.iss` is always the checked issuer,
 and the upstream sign-in flow (#639) stores it with the credential and refuses a later sign-in
 under another issuer, so a provider re-pointed at another issuer never hands its subjects the
-old accounts. The host opens the stored
+old accounts. The admin API ends the links with such a change, and with a change of the key set or
+token endpoint set by hand, which the issuer alone does not show (#714). The host opens the stored
 config and builds the method's context as a signer caller that may decrypt the client secret and
 sign client assertions: `api` and `web`, the two roles that serve sign-in, may do both. Where the
 signer runs apart, the signer service holds the call to the role of the caller's certificate, which
 is `web` on the process that serves the sign-in pages where a method's routes mount and runs the
 code exchange.
 
-**At registration.** `checkUpstreamOidcProvider(egressClient, realmName, config)` runs discovery
-and the egress client's address checks on every endpoint without calling it, and answers one
-finding: `invalid_config`, `discovery_unavailable`, `invalid_document` or `destination_refused`.
-Each use checks again, since every call goes through the egress client.
+**The test of a provider.** `checkUpstreamOidcProvider(egressClient, realmName, settings)` runs
+discovery and the egress client's address checks on every endpoint without calling it, needs no
+client secret, and answers the first finding with the setting it is about: `invalid_config`,
+`address_refused`, `host_unreachable`, `discovery_failed`, `issuer_mismatch` or `invalid_document`.
+`upstreamProviders.test` of the admin API runs it ([Identity
+providers](/reference/admin-api/#identity-providers)). Each use checks again, since every call goes
+through the egress client.
 
 ## Preset plugins on the generic client
 

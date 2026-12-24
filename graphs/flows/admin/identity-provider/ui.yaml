@@ -1,0 +1,1024 @@
+# An identity provider's page in the admin console (#714; ADR-020 §3), its settings tab, as the console draws it
+# (apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx), with the form it shares with the new
+# provider's page (apps/admin-console/src/components/identity-providers.tsx), its test
+# (apps/admin-console/src/components/provider-test.tsx), the design system's copy field and typed confirmation
+# (libs/ui/src/primitives/copy-field.tsx, libs/ui/src/interactive/confirm-dialog.tsx, the latter drawn by
+# flows/admin/typed-confirmation/ui.yaml) and the review every administration screen shares
+# (apps/admin-console/src/components/client-review.tsx and administration.tsx).
+#
+# - The page renders on the server; the form, the test, the switch and the deletion run in its script, so they need
+#   JavaScript.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - The box that unlinks the accounts shows while the form's entry changes what the provider trusts.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml); the rest of the facts and of the form, which are the new
+#   provider's form (flows/admin/identity-provider-create/ui.yaml); the endpoints a passed test lists; and the focus as
+#   a review opens.
+schema: delurio-graph/0
+kind: ui
+id: admin.identity-provider
+flow: admin.identity-provider
+status: captured
+title: An identity provider's page in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: Provider.task }
+changes: { key: Provider.changes }
+samples:
+  realm: Acme
+  provider: Staff directory
+  type: oidc_staff
+  phrase: oidc_staff
+  plugin: example-campus
+  uri: https://auth.acme.example/upstream/oidc_staff/callback
+  issuer: https://login.acme.example
+  clientId: qauth
+  count: '2'
+  reason: denied
+  errorCode: conflict
+
+focus:
+  updated: doneNotice
+  turnedOn: doneNotice
+  turnedOff: doneNotice
+
+nodes:
+  providerPage:
+    type: page
+    component: Page
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+        providerNotFound,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:86
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Provider.back }
+    text: { key: Provider.back }
+    emits: NAVIGATE
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+        providerNotFound,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:1032
+  notFoundHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Provider.notFoundHeading }
+    in: [providerNotFound]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:95
+  notFoundBody:
+    type: text
+    component: Text
+    text: { key: Provider.notFoundBody, params: { realm: realm } }
+    in: [providerNotFound]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:96
+  providerHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Provider.name, params: { provider: provider } }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:141
+  providerBody:
+    type: text
+    component: Text
+    text: { oneOf: [Provider.body, Provider.pluginBody], params: { realm: realm } }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:145
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { oneOf: [Provider.doneUpdated, Provider.doneEnabled, Provider.doneDisabled] }
+    in: [updated, turnedOn, turnedOff]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:149
+  detailsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Provider.details }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:211
+  stateValue:
+    type: text
+    component: Text
+    text:
+      { oneOf: [Provider.stateOn, Provider.stateUnready, Provider.stateHidden, Provider.stateOff] }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:225
+  # Whether a client secret is set, never its value.
+  secretValue:
+    type: text
+    component: Text
+    text: { oneOf: [Provider.secretSet, Provider.secretNone] }
+    when: "kind == 'oidc'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:255
+  linkedValue:
+    type: text
+    component: Text
+    text: { key: Provider.linkedCount, params: { count: count } }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:264
+  # The address to register at the provider.
+  redirectUri:
+    type: list
+    component: List
+    role: group
+    name: { key: Provider.redirectUri }
+    when: "kind == 'oidc'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:311
+  redirectUriValue:
+    type: text
+    component: Text
+    text: { key: Provider.uriValue, params: { uri: uri } }
+    when: "kind == 'oidc'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:311
+  copyButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Provider.copyLabel }
+    text: { key: Provider.copy }
+    when: "kind == 'oidc'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: libs/ui/src/primitives/copy-field.tsx:124
+  tabs:
+    type: list
+    component: List
+    role: navigation
+    name: { key: Provider.tabs }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:151
+  settingsTab:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Provider.tabSettings }
+    text: { key: Provider.tabSettings }
+    emits: NAVIGATE
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:155
+  mappersTab:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Provider.tabMappers }
+    text: { key: Provider.tabMappers }
+    emits: NAVIGATE
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:155
+  # The page holds no version of the provider: it changes nothing.
+  staleNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Provider.stale }
+    when: "version == 'none' and not moved"
+    in: [providerShown]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:504
+  # The provider changed since the page loaded: a change was refused (412 or 404).
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Provider.moved }
+    when: moved
+    in: [providerShown, notMade]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:500
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Provider.reload }
+    text: { key: Provider.reload }
+    emits: RELOAD
+    when: moved
+    in: [providerShown, notMade]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:501
+  # Why the client secret could not be sealed: nothing was sent.
+  sealAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      { oneOf: [Provider.refusedChange, Provider.signedOut, Provider.lost, Provider.sealFailed] }
+    when: "formSays == 'notSealed'"
+    in: [providerShown]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:506
+  formHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Provider.form }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:518
+  nameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Provider.fieldName }
+    value: { key: Provider.name, params: { provider: provider } }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:526
+  issuerField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Provider.issuer }
+    value: { key: Provider.issuerValue, params: { issuer: issuer } }
+    when: "kind == 'oidc'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:557
+  clientIdField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Provider.clientId }
+    value: { key: Provider.clientIdValue, params: { clientId: clientId } }
+    when: "kind == 'oidc'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:567
+  # A password input: write-only, never filled from the server. The help under it says whether one is set.
+  secretField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Provider.secret }
+    value: { literal: '' }
+    when: "kind == 'oidc'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:706
+  secretHelp:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            Provider.secretKeep,
+            Provider.secretMissing,
+            Provider.secretNeeded,
+            Provider.secretMoved,
+          ],
+      }
+    when: "kind == 'oidc'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:687
+  hiddenBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Provider.hidden }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:619
+  verifiedBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Provider.marksVerified }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:626
+  # Under each field that does not pass, what it takes.
+  entryError:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            Provider.problemName,
+            Provider.problemIssuer,
+            Provider.problemClientId,
+            Provider.problemSecretMoved,
+          ],
+        params: { count: count },
+      }
+    when: "formSays == 'faults'"
+    in: [providerShown]
+    source: apps/admin-console/src/components/identity-providers.tsx:463
+  # The change makes the provider another one: every linked account is unlinked with it.
+  unlinkNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Provider.unlinkBody, params: { count: count } }
+    when: endsLinks
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:640
+  unlinkBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Provider.unlinkConfirm, params: { count: count } }
+    emits: UNLINK
+    when: endsLinks
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    disabledIn:
+      [
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/identity-providers.tsx:642
+  unlinkFirst:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Provider.unlinkMissing }
+    when: "formSays == 'unlinkFirst' and not unlink"
+    in: [providerShown]
+    source: apps/admin-console/src/components/identity-providers.tsx:646
+  unchangedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: neutral
+    text: { key: Provider.unchanged }
+    when: "formSays == 'unchanged'"
+    in: [providerShown]
+    source: apps/admin-console/src/components/identity-providers.tsx:653
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Provider.review }
+    text: { key: Provider.review }
+    emits: REVIEW
+    in: [providerShown, sealing, reviewing, steppingUp, notMade]
+    disabledIn: [sealing, reviewing, steppingUp, notMade]
+    disabledWhen: "version == 'none' or moved"
+    source: apps/admin-console/src/components/identity-providers.tsx:658
+  testHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Provider.testHeading }
+    when: "kind == 'oidc'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/provider-test.tsx:119
+  testBody:
+    type: text
+    component: Text
+    text: { key: Provider.testBody }
+    when: "kind == 'oidc'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/components/provider-test.tsx:121
+  testButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Provider.testRun }
+    text: { key: Provider.testRun }
+    emits: TEST
+    when: "kind == 'oidc'"
+    in: [providerShown, testing]
+    disabledIn: [testing]
+    source: apps/admin-console/src/components/provider-test.tsx:129
+  testRunning:
+    type: status
+    component: Status
+    role: status
+    tone: neutral
+    text: { key: Provider.testRunning }
+    in: [testing]
+    source: apps/admin-console/src/components/provider-test.tsx:133
+  testPassed:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Provider.testPassed }
+    when: "testSays == 'passed'"
+    in: [providerShown]
+    source: apps/admin-console/src/components/provider-test.tsx:154
+  # The first check that failed: what it means and what to do.
+  testFinding:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      {
+        oneOf:
+          [
+            Provider.findingConfig,
+            Provider.findingAddress,
+            Provider.findingHost,
+            Provider.findingDiscovery,
+            Provider.findingIssuer,
+            Provider.findingDocument,
+          ],
+      }
+    when: "testSays == 'finding'"
+    in: [providerShown]
+    source: apps/admin-console/src/components/provider-test.tsx:158
+  testNotRun:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [Provider.testFailed, Provider.refusedChange] }
+    when: "testSays == 'notRun'"
+    in: [providerShown]
+    source: apps/admin-console/src/components/provider-test.tsx:134
+  # A plugin's configuration is the admin API's to set.
+  pluginConfig:
+    type: text
+    component: Text
+    text: { key: Provider.pluginConfig, params: { plugin: plugin } }
+    when: "kind == 'plugin'"
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:523
+  switchHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Provider.switchHeading }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:528
+  turnOffButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Provider.turnOff }
+    text: { key: Provider.turnOff }
+    emits: SWITCH
+    when: enabled
+    in: [providerShown, sealing, reviewing, steppingUp, notMade]
+    disabledIn: [sealing, reviewing, steppingUp, notMade]
+    disabledWhen: "version == 'none' or moved"
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:535
+  turnOnButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Provider.turnOn }
+    text: { key: Provider.turnOn }
+    emits: SWITCH
+    when: not enabled
+    in: [providerShown, sealing, reviewing, steppingUp, notMade]
+    disabledIn: [sealing, reviewing, steppingUp, notMade]
+    disabledWhen: "version == 'none' or moved"
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:535
+  deleteHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Provider.deleteHeading }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:541
+  deleteBody:
+    type: text
+    component: Text
+    text: { key: Provider.deleteEffect, params: { count: count } }
+    in:
+      [
+        providerShown,
+        testing,
+        sealing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        updated,
+        turnedOn,
+        turnedOff,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:543
+  deleteButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: Provider.deleteOpen }
+    text: { key: Provider.deleteOpen }
+    emits: DELETE
+    in: [providerShown, sealing, reviewing, steppingUp, notMade]
+    disabledIn: [sealing, reviewing, steppingUp, notMade]
+    disabledWhen: "version == 'none' or moved"
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:551
+
+  # The typed confirmation.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    initialFocus: phraseField
+    in: [confirmingDelete]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:556
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Provider.confirmTitle, params: { provider: provider } }
+    in: [confirmingDelete]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:557
+  confirmBody:
+    type: text
+    component: Text
+    text: { key: Provider.deleteEffect, params: { count: count } }
+    in: [confirmingDelete]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:563
+  phraseField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Provider.typeLabel, params: { phrase: phrase } }
+    value: { literal: '' }
+    emits: TYPE
+    in: [confirmingDelete]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Provider.cancel }
+    text: { key: Provider.cancel }
+    emits: CANCEL
+    in: [confirmingDelete]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:75
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: Provider.confirm }
+    text: { key: Provider.confirm }
+    emits: CONFIRM
+    in: [confirmingDelete]
+    disabledWhen: 'not typed'
+    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+  # The review of a change, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            Provider.updateReview,
+            Provider.enableReview,
+            Provider.disableReview,
+            Provider.deleteReview,
+          ],
+        params: { provider: provider },
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  # What the change does.
+  reviewNote:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            Provider.updateEffect,
+            Provider.unlinkBody,
+            Provider.enableEffect,
+            Provider.disableEffect,
+            Provider.deleteEffect,
+          ],
+        params: { count: count },
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: Provider.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Provider.save }
+    text: { key: Provider.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Provider.backToEditing }
+    text: { key: Provider.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why it did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      { oneOf: [Provider.closed, Provider.refusedChange, Provider.signInAgain, Provider.signedOut] }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+
+rules:
+  - id: every-change-through-the-step-up
+    rule: >-
+      Changing a provider, turning it on or off and deleting it each run through the step-up, with a fresh passkey and an
+      approval, against the provider's version as the page read it.
+  - id: the-secret-is-write-only
+    rule: >-
+      The page says whether a client secret is set and never its value; a new one is sealed before the change is
+      reviewed, and the diff says only that it is set to a new value.
+  - id: links-end-in-sight
+    rule: >-
+      A change that makes the provider another one says how many linked accounts are unlinked, asks for a tick before the
+      review opens, and shows the number in the diff.
+  - id: typed-before-deleted
+    rule: >-
+      A provider's deletion opens its diff only once its routing id is typed in the dialog: Review the deletion and
+      Enter do nothing before.
+  - id: the-test-changes-nothing
+    rule: >-
+      The test reads the provider as it is stored, sends no client secret and signs nobody in, so it asks for no
+      approval.

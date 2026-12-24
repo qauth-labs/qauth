@@ -46,6 +46,8 @@ function stateOf(clients: readonly Record<string, unknown>[] = [APP]): ImportSta
     unmanagedResources: new Map(),
     approvedResources: new Set(),
     mappers: [],
+    identityProviders: [],
+    unmanagedIdentityProviders: new Map(),
     reservedClientId: () => undefined,
   };
 }
@@ -77,6 +79,8 @@ describe('realms.imports.apply (#531)', () => {
         'roles.read',
         'groups.read',
         'mappers.read',
+        'upstreamProviders.read',
+        'upstreamProviders.mappers.read',
         'realms.policies.write',
         'realms.policies.security',
         'clients.write',
@@ -87,9 +91,11 @@ describe('realms.imports.apply (#531)', () => {
         'roles.security',
         'groups.security',
         'mappers.security',
+        'upstreamProviders.security',
+        'upstreamProviders.mappers.security',
       ],
     });
-    expect(operation?.effects).toContain('import');
+    expect(operation?.effects).toEqual(expect.arrayContaining(['import', 'credential-path']));
     const plan = planOf({ clients: [APP] });
     expect(operation?.stateVersion?.(plan)).toBe(plan.digest);
   });
@@ -124,6 +130,8 @@ describe('realms.imports.apply (#531)', () => {
         'resourceServers.read',
         'roles.read',
         'scopes.read',
+        'upstreamProviders.mappers.read',
+        'upstreamProviders.read',
       ],
       failedClosed: null,
     });
@@ -140,6 +148,8 @@ describe('realms.imports.apply (#531)', () => {
         'resourceServers.read',
         'roles.read',
         'scopes.read',
+        'upstreamProviders.mappers.read',
+        'upstreamProviders.read',
       ],
       failedClosed: null,
     });
@@ -158,6 +168,8 @@ describe('realms.imports.apply (#531)', () => {
         'resourceServers.read',
         'roles.read',
         'scopes.read',
+        'upstreamProviders.mappers.read',
+        'upstreamProviders.read',
       ],
       failedClosed: null,
       stateVersion: security.digest,

@@ -562,7 +562,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.upstream_unlinked v1-rc.0
 
-**Upstream account unlinked.** A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin.
+**Upstream account unlinked.** A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API, with an approval; the actor is then the admin. That is one account’s (`users.linkedAccounts.delete`), or every account’s at a provider: when the provider is deleted (`upstreamProviders.delete`, or an import that prunes it), or when a change of what it trusts unlinks its accounts (`upstreamProviders.update` with `unlinkCredentials`). Each account records its own event then, and no email is sent.
 
 - Identifier: `urn:qauth:event:user.upstream_unlinked:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0

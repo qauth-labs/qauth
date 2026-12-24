@@ -129,8 +129,20 @@ export {
   primaryIdentityKindOf,
   VERIFIED_OWNER_REFUSAL_REASONS,
 } from '@qauth-labs/server-federation';
-export type { UpstreamAssertionClient, UpstreamOidcConfig } from '@qauth-labs/server-upstream-oidc';
+export type {
+  StoredUpstreamOidcConfig,
+  UpstreamAssertionClient,
+  UpstreamOidcConfig,
+  UpstreamOidcSettings,
+  UpstreamOidcTrust,
+  UpstreamProviderCheck,
+  UpstreamProviderCheckTarget,
+  UpstreamProviderFinding,
+} from '@qauth-labs/server-upstream-oidc';
 export {
+  // The administration of a realm's generic providers (#714): the settings an
+  // admin sets, their stored form, what a link stands on and the test.
+  checkUpstreamOidcProvider,
   createUpstreamOidcMethod,
   // The loader builds a preset package's method with it (#671).
   createUpstreamOidcPresetMethod,
@@ -138,7 +150,29 @@ export {
   // admin API reads from the preset's manifest and stores for the signer when
   // it writes a realm's preset config.
   declaredUpstreamAssertionClient,
+  DEFAULT_UPSTREAM_ID_TOKEN_ALGORITHMS,
+  DEFAULT_UPSTREAM_SCOPES,
+  describeUpstreamOidcConfig,
+  MAX_UPSTREAM_CLIENT_ID_LENGTH,
+  MAX_UPSTREAM_CLIENT_SECRET_LENGTH,
+  MAX_UPSTREAM_URL_LENGTH,
   openUpstreamOidcConfig,
+  sameUpstreamOidcTrust,
+  sealUpstreamClientSecret,
+  storeUpstreamOidcSettings,
+  UPSTREAM_ASSERTION_ALGORITHMS,
+  UPSTREAM_CLIENT_AUTHENTICATION_METHODS,
+  UPSTREAM_ID_TOKEN_ALGORITHMS,
+  UPSTREAM_OIDC_PURPOSES,
+  upstreamClientSecretDestination,
+  upstreamClientSecretMissing,
+  UpstreamClientSecretMissingError,
+  UpstreamOidcConfigError,
+  upstreamOidcRedirectUri,
+  upstreamOidcSettingsOf,
+  upstreamOidcSettingsSchema,
+  upstreamOidcTrust,
+  UpstreamProviderCheckBusyError,
 } from '@qauth-labs/server-upstream-oidc';
 
 // Re-exported provider surface: app code (scope:app) may only depend on

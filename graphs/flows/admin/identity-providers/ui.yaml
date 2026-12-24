@@ -1,0 +1,273 @@
+# The identity provider list of the admin console (#714; ADR-020 §3), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/identity-providers.tsx), with the review every administration screen shares
+# (apps/admin-console/src/components/client-review.tsx and administration.tsx).
+#
+# - The list renders on the server; Up, Down and the review run in the page's script, so they need JavaScript.
+# - A row of the providers and of the plugins is drawn once, by its link and its buttons.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - The links stay in place under an open review; each is drawn where the flow takes it.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml); the empty state's SDK code; and the focus as a review opens,
+#   which goes to the region around it, a node with no role or name of its own.
+schema: delurio-graph/0
+kind: ui
+id: admin.identity-providers
+flow: admin.identity-providers
+status: captured
+title: The identity provider list of the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: Providers.task }
+changes: { key: Providers.changes }
+samples:
+  realm: Acme
+  provider: Staff directory
+  type: oidc_staff
+  count: '1'
+  reason: denied
+  errorCode: conflict
+
+focus:
+  reordered: doneNotice
+
+nodes:
+  listPage:
+    type: page
+    component: Page
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:63
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Providers.heading }
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:67
+  listBody:
+    type: text
+    component: Text
+    text: { key: Providers.body, params: { realm: realm } }
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:68
+  # The new order before this page load: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Providers.doneReordered }
+    in: [reordered]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:95
+  addLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Providers.add }
+    text: { key: Providers.add }
+    emits: ADD
+    in: [listShown]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:102
+  docsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Providers.docs }
+    text: { key: Providers.docs }
+    emits: NAVIGATE
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:104
+  providersHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Providers.listHeading }
+    when: "providers != 'none'"
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:202
+  orderHelp:
+    type: text
+    component: Text
+    text: { key: Providers.orderHelp }
+    when: "providers == 'several'"
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:204
+  # The providers changed since the page loaded: a new order was refused.
+  staleNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Providers.stale }
+    when: moved
+    in: [listShown, notMade]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:208
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Providers.reload }
+    text: { key: Providers.reload }
+    emits: RELOAD
+    when: moved
+    in: [listShown, notMade]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:209
+  providerList:
+    type: list
+    component: List
+    role: list
+    name: { key: Providers.listHeading }
+    when: "providers != 'none'"
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:213
+  # A row's name: a link to the provider's page.
+  providerLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Providers.providerName, params: { provider: provider } }
+    text: { key: Providers.providerName, params: { provider: provider } }
+    emits: OPEN_PROVIDER
+    when: "providers != 'none'"
+    in: [listShown]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:223
+  kindText:
+    type: text
+    component: Text
+    text: { oneOf: [Providers.kindOidc, Providers.kindPlugin] }
+    when: "providers != 'none'"
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:233
+  # The first row's Up and the last row's Down are disabled too.
+  upButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Providers.upLabel, params: { provider: provider } }
+    text: { key: Providers.up }
+    emits: MOVE
+    when: "providers == 'several'"
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    disabledIn: [reviewing, steppingUp, notMade]
+    disabledWhen: moved
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:246
+  downButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Providers.downLabel, params: { provider: provider } }
+    text: { key: Providers.down }
+    emits: MOVE
+    when: "providers == 'several'"
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    disabledIn: [reviewing, steppingUp, notMade]
+    disabledWhen: moved
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:257
+  reviewOrderButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Providers.reviewOrder }
+    text: { key: Providers.reviewOrder }
+    emits: REVIEW
+    when: "providers == 'several'"
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    disabledIn: [reviewing, steppingUp, notMade]
+    disabledWhen: "moved or order == 'saved'"
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:274
+  undoButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Providers.undo }
+    text: { key: Providers.undo }
+    emits: UNDO
+    when: "providers == 'several'"
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    disabledIn: [reviewing, steppingUp, notMade]
+    disabledWhen: "moved or order == 'saved'"
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:285
+  pluginsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Providers.pluginsHeading }
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:310
+  pluginsBody:
+    type: text
+    component: Text
+    text: { key: Providers.pluginsBody }
+    in: [listShown, reviewing, steppingUp, notMade, reordered]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:312
+  # The review of a change, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Providers.reviewHeading }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  # What the change does.
+  reviewNote:
+    type: text
+    component: Text
+    text: { key: Providers.effect }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: Providers.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Providers.save }
+    text: { key: Providers.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Providers.backToEditing }
+    text: { key: Providers.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why it did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [Providers.closed, Providers.refusedChange, Providers.signInAgain, Providers.signedOut],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+rules:
+  - id: a-new-order-is-one-change
+    rule: >-
+      Up and Down move a provider in the page alone; the new order is one change, saved through the step-up with a fresh
+      passkey and an approval, against the list's version as the page read it.
+  - id: buttons-name-their-provider
+    rule: >-
+      Each Up and Down names the provider it moves, and a status says the provider's new place, so the order can be
+      changed without seeing the list.

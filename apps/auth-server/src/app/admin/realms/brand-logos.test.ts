@@ -5,8 +5,9 @@ import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { ContentTooLargeError } from '../../helpers/interaction-errors';
+import { PngImageError } from '../images/png-upload';
 import type { AdminRateLimitCheck } from '../pipeline';
-import { BRAND_LOGO_MAX_UPLOAD_BYTES, BrandLogoImageError } from './brand-logo-image';
+import { BRAND_LOGO_MAX_UPLOAD_BYTES } from './brand-logo-image';
 import { BRAND_LOGO_OPERATION_IDS, NO_BRAND_LOGO_VERSION } from './brand-logo-operations';
 import { auditedLogo, BRAND_LOGO_UPLOAD_BODY_LIMIT, logoRefusal } from './brand-logo-routes';
 
@@ -91,7 +92,7 @@ describe('the brand logo operations in the registry (#695)', () => {
 
 describe('the refusal of an upload (#695)', () => {
   it('answers an image over 256 KiB with 413', () => {
-    const answer = logoRefusal(new BrandLogoImageError('too_large', 'big'));
+    const answer = logoRefusal(new PngImageError('too_large', 'big'));
     expect(answer).toBeInstanceOf(ContentTooLargeError);
     expect(answer).toMatchObject({ statusCode: 413, message: 'big' });
   });
@@ -99,7 +100,7 @@ describe('the refusal of an upload (#695)', () => {
   it.each(['unsupported_type', 'malformed', 'dimensions', 'stored_too_large'] as const)(
     'answers %s with 422, naming /image',
     (reason) => {
-      const answer = logoRefusal(new BrandLogoImageError(reason, 'why'));
+      const answer = logoRefusal(new PngImageError(reason, 'why'));
       expect(answer).toBeInstanceOf(UnprocessableContentError);
       expect((answer as UnprocessableContentError).fields).toEqual([
         { pointer: '/image', message: 'why' },

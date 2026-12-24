@@ -34,7 +34,7 @@ import {
  * THE IDENTITY-PROVIDER MAPPER OPERATIONS OF THE ADMIN API (ADR-020 §2 E,
  * ADR-019 Decision 7, issue #713): list and read the claim mappers of one
  * upstream provider of a realm, add one, change it and remove it. The
- * operations on the provider itself are #714's.
+ * operations on the provider itself are in `./provider-operations.ts` (#714).
  *
  * A mapper decides which claims of an upstream provider become data of the
  * accounts that sign in through it, so adding, changing and removing one are

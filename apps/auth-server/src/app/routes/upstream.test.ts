@@ -12,14 +12,14 @@ vi.mock('../../config/env', () => ({
 
 /** A realm with no generic OpenID Connect provider (#639). */
 const NO_PROVIDERS = {
-  realmUpstreamProviders: { listSummaries: async () => [], find: async () => undefined },
+  realmUpstreamProviders: { listByRealm: async () => [], find: async () => undefined },
 };
 
 /**
  * Which AuthMethods `routes/upstream.ts` mounts (#600): the installed
  * plugins' only. A built-in AuthMethod in the registry has no plugin row,
- * and behind the plugin gate would answer 404 forever; #714 mounts it with
- * its own context.
+ * and behind the plugin gate would answer 404 forever. A realm's generic
+ * providers (#714) come back to the sign-in flow's own callback (#639).
  */
 describe('the plugin route mount (#600)', () => {
   it("mounts the installed plugins' routes, and no built-in AuthMethod's", async () => {
@@ -102,7 +102,7 @@ describe("the realm's OpenID Connect providers' callbacks (#639)", () => {
       type === 'oidc_off' ? { type, enabled: false } : undefined
     );
     const app = await familyApp({
-      realmUpstreamProviders: { listSummaries: async () => [], find },
+      realmUpstreamProviders: { listByRealm: async () => [], find },
     });
     try {
       for (const type of ['oidc_none', 'oidc_off', 'corp_sso', 'OIDC_X']) {

@@ -200,6 +200,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // the Interaction API's prefix (#709), and the callbacks of the realm's
   // OpenID Connect providers.
   'GET /interaction/v1-rc.0/upstream/:type/start',
+  // The icon of an upstream provider's button (#714).
+  'GET /interaction/v1-rc.0/upstream/:type/icon/:digest',
   'GET /upstream/:type/callback',
   'POST /upstream/:type/callback',
   // The page an account ceremony with no app to go back to ends on (#709).

@@ -423,6 +423,108 @@ describe('applying a realm-file import (#531, real containers)', () => {
     });
   });
 
+  // The identityProviders section (#714), on the database's own rules.
+  it('creates, changes and prunes an identity provider with its mappers, and unlinks its accounts', async () => {
+    const realm = await tenant('bravo-idp');
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const applyApproved = async (wanted: RealmFile, prune = false) => {
+      const planned = await plan(realm.id, securityAdmin, wanted, prune);
+      expect(planned).toMatchObject({ class: 'security', approvalRequired: true });
+      const filed = await file(realm.id, securityAdmin, wanted, planned.digest, prune);
+      expect((await approve(realm.id, filed.id, securityAdmin)).status).toBe('approved');
+      const applied = await apply(realm.id, securityAdmin, wanted, planned.digest, {
+        approvalId: filed.id,
+        prune,
+      });
+      expect(applied.statusCode, applied.body).toBe(200);
+      return applied.json<ApplyBody & { secretsToSet: string[]; warnings: string[] }>();
+    };
+    const base = await exported(realm.id, securityAdmin);
+    const field = {
+      name: 'department',
+      label: 'Department',
+      help: null,
+      type: 'text',
+      required: false,
+      editor: 'user',
+      validators: [],
+    };
+    const corp = {
+      alias: 'corp',
+      display_name: 'Corp',
+      // A public address, so the check of it needs no name to resolve.
+      issuer: 'https://93.184.215.14',
+      client_id: 'qauth',
+      token_endpoint_auth_method: 'client_secret_basic',
+      mappers: [
+        { name: 'Second', definition: { claim: ['b'], attribute: 'department' } },
+        { name: 'First', definition: { claim: ['a'], attribute: 'department' } },
+      ],
+    };
+    const wanted = {
+      ...base,
+      policies: {
+        ...base.policies,
+        userProfile: { ...base.policies?.['userProfile'], fields: [field] },
+      },
+      identityProviders: [corp],
+    };
+    // An address the server may not call is refused before an approval is filed.
+    const inside = { ...wanted, identityProviders: [{ ...corp, issuer: 'https://10.0.0.5' }] };
+    const insidePlan = await plan(realm.id, securityAdmin, inside);
+    const unreachable = await apply(realm.id, securityAdmin, inside, insidePlan.digest);
+    expect(unreachable.statusCode, unreachable.body).toBe(422);
+    expect(unreachable.body).toContain('/file/identityProviders/0/issuer');
+    expect((await applyApproved(wanted)).secretsToSet).toEqual([
+      'identityProviders.corp.client_secret',
+    ]);
+    const again = await exported(realm.id, securityAdmin);
+    expect(again).toMatchObject({ identityProviders: [corp] });
+    expect((await plan(realm.id, securityAdmin, wanted)).changes).toEqual([]);
+
+    // The mappers swap places: the realm then applies them in the new order.
+    const swapped = {
+      ...wanted,
+      identityProviders: [
+        { ...corp, display_name: 'Corp SSO', mappers: [...corp.mappers].reverse() },
+      ],
+    };
+    await applyApproved(swapped);
+    expect(await exported(realm.id, securityAdmin)).toMatchObject({
+      identityProviders: swapped.identityProviders,
+    });
+
+    // An account links to it: the file may not change its issuer any more, and
+    // a pruning import ends the link with the provider.
+    const { id: userId } = await app().repositories.users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
+    await app().repositories.userCredentials.create({
+      realmId: realm.id,
+      userId,
+      providerType: 'oidc_corp',
+      externalSub: `import-${randomUUID()}`,
+      credentialData: { kind: 'upstream', iss: 'https://93.184.215.14', verified: true },
+    });
+    const moved = await send('POST', `${realmPath(realm.id)}/imports`, securityAdmin.token, {
+      mode: 'dry-run',
+      file: { ...wanted, identityProviders: [{ ...corp, issuer: 'https://93.184.215.15' }] },
+    });
+    expect(moved.statusCode, moved.body).toBe(422);
+    expect(moved.body).toContain('/file/identityProviders/0/issuer');
+
+    const pruned = await applyApproved({ ...wanted, identityProviders: [] }, true);
+    expect(pruned.warnings).toEqual([expect.stringContaining('corp')]);
+    expect(await exported(realm.id, securityAdmin)).toMatchObject({ identityProviders: [] });
+    expect(await rowsText('events', realm.id)).toContain('user.upstream_unlinked');
+    const { rows } = await app().dbPool.query(
+      "SELECT 1 FROM user_credentials WHERE realm_id = $1 AND provider_type = 'oidc_corp'",
+      [realm.id]
+    );
+    expect(rows).toEqual([]);
+  });
+
   // Acceptance criterion 3 of #531.
   it('answers 409 plan_changed for a plan that changed between the dry run and the apply, and changes nothing', async () => {
     const realm = await tenant('charlie');

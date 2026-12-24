@@ -32,6 +32,8 @@ import {
 } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
+import { realmFileIdentityProviderSchema } from './identity-providers';
+
 /**
  * The sections of the realm file (ADR-018 §5, #515): every top-level key but
  * `format` and `realm`.
@@ -677,6 +679,21 @@ function sortedMappers(value: unknown): unknown {
     .sort((a, b) => byCodeUnit(mapperEntryKey(a), mapperEntryKey(b)));
 }
 
+/**
+ * An identity provider in canonical order: its scopes and its ID token
+ * algorithms, each a set, sorted. Its mappers stay as written: their order is
+ * the one they apply in.
+ */
+function canonicalIdentityProvider(entry: unknown): unknown {
+  if (!isRecord(entry)) return structuredClone(entry);
+  return Object.fromEntries(
+    Object.entries(entry).map(([member, value]) => [
+      member,
+      isStringList(value) ? sortedSet(value) : structuredClone(value),
+    ])
+  );
+}
+
 /** The policies in canonical order: every field the registry declares a set, sorted. */
 function canonicalPolicies(value: unknown): unknown {
   const canonical = structuredClone(value);
@@ -767,6 +784,15 @@ export const REALM_FILE_SECTIONS: readonly RealmFileSection[] = Object.freeze([
       "The realm's token mappers (ADR-020 §2 E): each one attached to a client the operator manages, by client_id, or to a scope of the catalog, by scope, with its name and its definition in the mapper language, matched by what it is attached to and its name. No script mappers; a mapper of a client no realm file names is never in a file.",
     schema: () => realmFileMapperSchema,
     canonical: sortedMappers,
+  },
+  {
+    name: 'identityProviders',
+    kind: 'list',
+    naturalKey: 'alias',
+    summary:
+      "The realm's generic OpenID Connect providers (ADR-020 §3): each one's issuer, client id, authentication method, scopes and endpoints, its button's name, built-in icon and place, whether it is on, hidden and marks accounts verified, and its mappers, matched by alias. Never a client secret or an uploaded icon; no plugin, whose config is its own.",
+    schema: () => realmFileIdentityProviderSchema,
+    canonical: (value) => sortedEntries(value, 'alias', canonicalIdentityProvider),
   },
   {
     name: 'system_client',

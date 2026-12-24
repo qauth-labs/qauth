@@ -1,0 +1,259 @@
+# The identity provider list of the admin console (#714; ADR-020 §3): /identity-providers, which shows the realm's
+# upstream identity providers in the order of the sign-in page, changes that order, and lists the AuthMethod plugins the
+# deployment installed with where each stands in the realm.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/identity-providers.tsx), its loader
+#   (apps/admin-console/src/server/identity-providers.ts), and the review and the step-up every administration screen
+#   shares (apps/admin-console/src/components/client-review.tsx and administration.tsx).
+# - Up and Down move a provider in the page alone. The new order is one change, upstreamProviders.reorder, which names
+#   every provider once and the version of the list the page read (If-Match): a provider added, removed or moved since is
+#   refused (412, or 422 for a list that no longer names each), and the page then offers no move until it loads again.
+# - A plugin is configured through the admin API (plugins.update), so the plugin list has links and no change.
+# - The dialog, its note, the approval and the wait are flows/admin/settings-change and flows/admin/console-step-up.
+schema: delurio-graph/0
+kind: flow
+id: admin.identity-providers
+status: captured
+title: See a realm's identity providers and change their order in the admin console
+summary: >-
+  The list names each provider, its issuer or its type, its kind and whether it is on, hidden or off, in the order of
+  the sign-in page, each linked to its page, with Up and Down while the realm has two at least. Moves change nothing
+  until the admin reviews the new order: its diff, then the step-up, a fresh passkey and an approval. A realm with no
+  provider sees what to do next, with the SDK code of its first one. Under the list are the installed plugins, each
+  with where it stands in the realm. Add an identity provider leads to its form.
+
+scope:
+  shows: one visit to the list, and one new order reviewed and saved
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's loader runs (flows/admin/console-sign-in)"
+    - "the loader's reads (upstreamProviders.list, plugins.list and realms.get on the realm the pages act on) and their
+      failures: a refused read of the providers says the admin's role does not let them see them, any other failure that
+      the admin API could not answer, with its trace id; a refused read of the plugins says so in their section alone"
+    - 'a realm with more providers than one page of the list holds: the page says the order cannot be changed there'
+    - "a new provider's form (flows/admin/identity-provider-create) and a provider's page (flows/admin/identity-provider)"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks: the permission upstreamProviders.security, the approval and the If-Match"
+
+context:
+  providers:
+    values: [none, one, several]
+    initial: any
+    say:
+      none: 'the realm has no provider: the page shows its next step, with the SDK code'
+      one: 'it has one, so there is no order to change'
+      several: 'it has two at least'
+  order:
+    values: [saved, changed]
+    initial: saved
+    say:
+      saved: 'the page shows the order the admin API holds'
+      changed: 'a provider was moved in the page, and nothing was sent'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'nothing told the page the providers changed since it loaded'
+      'true': 'the admin API refused a new order: the providers changed since'
+
+guards:
+  hasProviders: "providers != 'none'"
+  movable: "providers == 'several' and not moved"
+  reviewable: "movable and order == 'changed'"
+  stale: moved
+
+effects:
+  move: { set: { order: changed } }
+  undo: { set: { order: saved } }
+  markMoved: { set: { moved: true } }
+  # Another admin may have added or removed one since: the page reads the list again.
+  readAgain: { set: { moved: false, order: saved }, havoc: [providers] }
+
+failures:
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed, unprocessable_content]
+
+# The main story: an admin moves a provider up, reviews the new order and approves it with a passkey.
+main:
+  given:
+    providers: several
+  events: [MOVE, REVIEW, SAVE, DONE]
+
+initial: listShown
+states:
+  listShown:
+    title: List the realm's identity providers and the installed plugins
+    description: >-
+      Add an identity provider and How identity providers work; then the providers in the order of the sign-in page, each
+      its name, linked to its page, its issuer or its type, its kind and its state, with Up and Down while there are
+      two at least, the first's Up and the last's Down disabled; then Review the new order and Undo the moves, enabled
+      once one was moved. A realm with none shows the empty state instead. Installed plugins lists each plugin of the
+      deployment, its package, whose it is and where it stands in the realm.
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:82
+    on:
+      OPEN_PROVIDER:
+        target: providerOpened
+        guard: hasProviders
+        say: "the admin follows a provider's name, in the list or beside its plugin"
+        source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:223
+      ADD:
+        target: formOpened
+        say: 'the admin follows Add an identity provider'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:99
+      MOVE:
+        target: listShown
+        guard: movable
+        effect: [move]
+        say: "the admin presses a provider's Up or Down: it moves in the page, and a status says its new place"
+        source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:161
+      UNDO:
+        target: listShown
+        guard: reviewable
+        effect: [undo]
+        say: 'the admin presses Undo the moves: the list is back in its saved order'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:281
+      REVIEW:
+        target: reviewing
+        guard: reviewable
+        say: 'the admin presses Review the new order'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:168
+      RELOAD:
+        target: listShown
+        guard: stale
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the providers as they now stand'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:209
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the list, by the documentation or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:104
+
+  reviewing:
+    title: Review the new order before saving it
+    description: >-
+      The diff the console describes: the providers in their saved order and in the new one, each a numbered line with
+      its name and its type, marked neither tightening nor loosening. Above it, that the sign-in page follows the new
+      order from the next sign-in on and lists the first 16 that are on and not hidden. Every Up, Down, Undo and Review
+      is disabled while the review is open.
+    source: apps/admin-console/src/components/client-review.tsx:66
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: listShown
+        say: 'the admin presses Back to editing: nothing is sent, and the moves stay in the page'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  steppingUp:
+    title: Run the new order through the step-up
+    description: >-
+      The review posts upstreamProviders.reorder, with every provider once and the version of the list, to the console's
+      step-up function, which files its approval; the admin approves it with a passkey on the approval page, a second
+      admin too where the realm's two-admin rule names the operation, and it runs once.
+    source: apps/admin-console/src/components/administration.tsx:139
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: reordered
+        say: 'the order is saved: the console loads the list again with ?done=reordered'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:194
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses it, the sign-in is older than five
+          minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: notMade
+        effect: [markMoved]
+        say: 'the admin API answers 412: the providers changed since the page read them; a 422, an order that no longer names each once, is said the same'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:146
+
+  notMade:
+    title: Say the new order was not saved
+    description: >-
+      Under the diff, what the step-up answered. Nothing changed, and the diff stays. When the providers changed since
+      the page loaded, a warning over the review says so, with a link that loads the page again.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: listShown
+        say: 'the admin presses Back to editing: the review closes'
+        source: apps/admin-console/src/components/client-review.tsx:70
+      RELOAD:
+        target: listShown
+        guard: stale
+        effect: [readAgain]
+        say: 'the admin follows Load the page again'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:209
+
+  reordered:
+    type: final
+    title: Say the new order is saved, on the list loaded again
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:95
+    response:
+      body:
+        outcome: >-
+          reordered: the list loads again with ?done=reordered, says the new order is saved, and shows it; the sign-in
+          page follows it from the next sign-in on
+
+  providerOpened:
+    type: final
+    title: Open a provider's page
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:223
+    response:
+      body: { outcome: "opened: the provider's page loads (flows/admin/identity-provider)" }
+
+  formOpened:
+    type: final
+    title: Open the form of a new provider
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:99
+    response:
+      body:
+        {
+          outcome: 'opened: the form of a new provider loads (flows/admin/identity-provider-create)',
+        }
+
+  left:
+    type: final
+    title: Leave the list with nothing changed
+    response:
+      body: { outcome: 'left: the providers and their order are as they were' }
+
+assertions:
+  - id: an-order-needs-two
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'reordered'] and providers != 'several'"
+    say: 'A new order is reviewed, and saved, only in a realm with two providers at least'
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:148
+  - id: an-unchanged-order-is-never-sent
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'reordered'] and order == 'saved'"
+    say: 'An order is reviewed only once a provider was moved in the page'
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:150
+  - id: nothing-reviewed-once-moved
+    never: "state == 'reviewing' and moved"
+    say: 'Once the admin API said the providers changed since the page loaded, no order is reviewed until it loads again'
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:149

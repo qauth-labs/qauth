@@ -7,6 +7,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  text,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -49,6 +50,11 @@ import { EPOCH_MS_NOW, JSONB_EMPTY_OBJECT } from './sql-helpers';
  *   switch and the type, the only columns it may read). All `NULL` for a
  *   plugin that signs no client assertion, and on a row no configure or
  *   enable wrote since they were added.
+ * - `display_name`, `display_order`, `hidden`, `marks_verified`, `icon_name`
+ *   and `icon_sha256` are what the realm's admin sets of the plugin as an
+ *   identity provider of the sign-in page (#714), as the columns of the same
+ *   names of `realm_upstream_providers` are for a generic one. A `NULL`
+ *   name shows the one the plugin declares. A configure keeps them.
  *
  * Deleting the realm deletes its rows. A plugin removed from the deployment
  * keeps its rows, which nothing reads until it is installed again.
@@ -86,6 +92,18 @@ export const realmAuthMethodPlugins = pgTable(
     assertionIssuer: varchar('assertion_issuer', { length: 255 }),
     /** The algorithm of the key registered with the provider, set with the client id. */
     assertionAlgorithm: varchar('assertion_algorithm', { length: 16 }),
+    /** What its button shows (#714); NULL for the name the plugin declares. */
+    displayName: text('display_name'),
+    /** Its place in the sign-in page's list, lowest first (#714). */
+    displayOrder: integer('display_order').notNull().default(0),
+    /** Left off the sign-in page's list; still reachable by direct routing (#714). */
+    hidden: boolean('hidden').notNull().default(false),
+    /** Whether an account created through it counts as verified (#714). */
+    marksVerified: boolean('marks_verified').notNull().default(true),
+    /** The built-in icon of its button, by name (#714); NULL for none or an uploaded one. */
+    iconName: varchar('icon_name', { length: 32 }),
+    /** The SHA-256 of its uploaded icon (#714); NULL for none or a built-in one. */
+    iconSha256: varchar('icon_sha256', { length: 64 }),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
@@ -137,6 +155,14 @@ export const realmAuthMethodPlugins = pgTable(
     check(
       'realm_auth_method_plugins_assertion_algorithm_form',
       sql`${t.assertionAlgorithm} IN ('RS256', 'ES256', 'EdDSA')`
+    ),
+    check(
+      'realm_auth_method_plugins_display_name_length',
+      sql`char_length(${t.displayName}) BETWEEN 1 AND 64`
+    ),
+    check(
+      'realm_auth_method_plugins_icon_form',
+      sql`num_nonnulls(${t.iconName}, ${t.iconSha256}) <= 1 AND (${t.iconName} IS NULL OR ${t.iconName} ~ '^[a-z][a-z0-9-]{0,31}$') AND (${t.iconSha256} IS NULL OR ${t.iconSha256} ~ '^[0-9a-f]{64}$')`
     ),
   ]
 );

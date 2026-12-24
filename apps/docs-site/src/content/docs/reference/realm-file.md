@@ -3,20 +3,21 @@ title: Realm file
 description: The declarative realm file, format urn:qauth:realm-file:v1-rc.0. Its top-level keys and sections, the natural keys an import matches by, what a file never holds, and the rules by which the format grows within version 1.
 sidebar:
   order: 9
-lastVerified: '2026-12-20'
+lastVerified: '2026-12-24'
 ---
 
 A realm file describes one realm's configuration as a JSON document: its
 [policies](/reference/realm-policies/), the clients the operator manages, the
 scopes granted to Client ID Metadata Document (CIMD) clients, the protected
 resources it registers, its scope catalog, its roles and groups, its token
-mappers, and the developer portal's system client. It holds no secret value. The admin API exports and imports it, and the `qauth` command
+mappers, its generic OpenID Connect identity providers, and the developer
+portal's system client. It holds no secret value. The admin API exports and imports it, and the `qauth` command
 line does both through the admin API
 ([Realm files from the command line](/operate/realm-file/)); an import first
 shows a dry-run diff of every change, authorized change by change
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
 Decision 11). The export, that dry run and applying an import are served now,
-for the `policies`, `clients`, `resources`, `scopes`, `roles`, `groups` and `mappers` sections ([The export](#the-export),
+for the `policies`, `clients`, `resources`, `scopes`, `roles`, `groups`, `mappers` and `identityProviders` sections ([The export](#the-export),
 [The import plan](#the-import-plan), [Applying an import](#applying-an-import)), and so is
 promoting a sandbox realm's configuration to its live realm
 ([Promoting a sandbox](#promoting-a-sandbox)). The format itself is fixed now, and it is inside the 1.0
@@ -65,11 +66,12 @@ reaches. Its `policies` and `clients` go through the same plan and apply as
 always did, each entry converged on the file: `cimd_clients` and
 `system_client` an import does not plan yet, and the seed keeps its own step
 for `resources`, which removes no resource. It refuses an entry whose
-indicator a developer registered through the developer API. A file that lists any scope of the catalog, role, group or
-token mapper the seed refuses, naming the section: a realm's scope catalog,
-roles, groups and mappers are imported through the admin API, which
-authorizes each change. An empty `scopes`, `roles`, `groups` or `mappers`,
-as the export of a realm that never changed them writes it, the seed takes.
+indicator a developer registered through the developer API. A file that lists any scope of the catalog, role, group,
+token mapper or identity provider the seed refuses, naming the section: a
+realm's scope catalog, roles, groups, mappers and identity providers are
+imported through the admin API, which authorizes each change. An empty
+`scopes`, `roles`, `groups`, `mappers` or `identityProviders`, as the export
+of a realm that never changed them writes it, the seed takes.
 
 The JSON Schema (draft 2020-12) of the format is published at
 [`/schemas/realm-file-v1-rc.0.json`](/schemas/realm-file-v1-rc.0.json). It is
@@ -77,19 +79,20 @@ generated from the parser's own schema.
 
 ## The file
 
-| Key             | Required | Holds                                                                                                                                                                   |
-| --------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`        | no       | `urn:qauth:realm-file:v1-rc.0`, which a file without the key is read as. A file of another format is refused, and the message names both.                               |
-| `realm`         | yes      | The realm's name. It only advises: the caller of an import chooses the target realm, and another name there is a warning, so a sandbox's file can go to its live realm. |
-| `policies`      | no       | The realm's policies.                                                                                                                                                   |
-| `clients`       | no       | The operator-managed OAuth clients.                                                                                                                                     |
-| `cimd_clients`  | no       | The operator's grants to CIMD clients.                                                                                                                                  |
-| `resources`     | no       | The realm's protected resources.                                                                                                                                        |
-| `scopes`        | no       | The realm's scope catalog: each scope's consent texts, whether it is sensitive, and the clients it is open to.                                                          |
-| `roles`         | no       | The realm's roles: realm roles and client roles.                                                                                                                        |
-| `groups`        | no       | The realm's flat groups, with their attributes and roles.                                                                                                               |
-| `mappers`       | no       | The realm's token mappers, each attached to a client or to a scope of the catalog.                                                                                      |
-| `system_client` | no       | The developer portal's system client.                                                                                                                                   |
+| Key                 | Required | Holds                                                                                                                                                                   |
+| ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`            | no       | `urn:qauth:realm-file:v1-rc.0`, which a file without the key is read as. A file of another format is refused, and the message names both.                               |
+| `realm`             | yes      | The realm's name. It only advises: the caller of an import chooses the target realm, and another name there is a warning, so a sandbox's file can go to its live realm. |
+| `policies`          | no       | The realm's policies.                                                                                                                                                   |
+| `clients`           | no       | The operator-managed OAuth clients.                                                                                                                                     |
+| `cimd_clients`      | no       | The operator's grants to CIMD clients.                                                                                                                                  |
+| `resources`         | no       | The realm's protected resources.                                                                                                                                        |
+| `scopes`            | no       | The realm's scope catalog: each scope's consent texts, whether it is sensitive, and the clients it is open to.                                                          |
+| `roles`             | no       | The realm's roles: realm roles and client roles.                                                                                                                        |
+| `groups`            | no       | The realm's flat groups, with their attributes and roles.                                                                                                               |
+| `mappers`           | no       | The realm's token mappers, each attached to a client or to a scope of the catalog.                                                                                      |
+| `identityProviders` | no       | The realm's generic OpenID Connect providers, each with its mappers, never a client secret.                                                                             |
+| `system_client`     | no       | The developer portal's system client.                                                                                                                                   |
 
 A section a file leaves out says nothing about what it describes. Within a
 section, every member a file leaves out takes its default.
@@ -234,6 +237,23 @@ members open, and refuses its private ones.
         "tokens": ["access_token"],
         "transform": "lowercase"
       }
+    }
+  ],
+  "identityProviders": [
+    {
+      "alias": "corp",
+      "display_name": "Corp",
+      "icon": "building",
+      "issuer": "https://id.corp.example.com",
+      "client_id": "qauth",
+      "token_endpoint_auth_method": "client_secret_basic",
+      "scopes": ["openid", "profile", "email"],
+      "mappers": [
+        {
+          "name": "Department",
+          "definition": { "claim": ["department"], "attribute": "department" }
+        }
+      ]
     }
   ],
   "system_client": {
@@ -417,6 +437,45 @@ realm registers and approves once the file is applied, through its
 
 Which account a mapper gives which claim is never in a file.
 
+### `identityProviders`
+
+Natural key: `alias`.
+
+Each entry is a generic OpenID Connect provider of the realm
+([Identity providers](/reference/admin-api/#identity-providers)), with the
+members the admin API gives it under the file's names:
+
+- `alias`, 1 to 58 lower-case letters, digits and `_`. The provider's type is
+  `oidc_<alias>`: the routing id, and a part of the redirect URI to register
+  at the provider;
+- how its button looks and whether it is offered: `display_name`, `icon`
+  (the name of a built-in one), `order`, `hidden` and `enabled`;
+- `marks_verified`, whether an account created through the provider counts as
+  verified, and an email address the provider says is verified is stored as
+  verified;
+- the client: `issuer`, `client_id`, `token_endpoint_auth_method`
+  (`client_secret_basic`, `client_secret_post` or `private_key_jwt`),
+  `token_endpoint_auth_signing_alg`, `scopes`, `endpoints` when they are set
+  by hand and not discovered, `response_mode`, `id_token_signing_algorithms`
+  and `fetch_userinfo`;
+- `mappers`, its claim mappers
+  ([Identity-provider mappers](/reference/token-mappers/#identity-provider-mappers)),
+  each a `name` and a `definition`, in the order they apply. The list is the
+  whole of them: a mapper it leaves out is removed.
+
+**The client secret is never in a file**, and neither is whether one is set.
+A provider an import creates has none, and one it points at another issuer,
+or at another token endpoint set by hand, loses the stored one, which was
+given for the old place. The plan names it in `secretsToSet` as
+`identityProviders.<alias>.client_secret`. Until an admin sets it with
+`upstreamProviders.update`, the provider signs nobody in and the sign-in page
+leaves it out.
+
+An icon an admin uploaded is not in a file either: an entry with no `icon`
+keeps it. The providers of an AuthMethod plugin, with their config, are
+outside the file. So are the accounts linked to a provider: a file never says
+who signs in. A realm holds at most 32 generic providers.
+
 ### `system_client`
 
 Natural key: `client_id`, `system` unless the file or `SYSTEM_CLIENT_ID` names
@@ -430,10 +489,12 @@ The developer portal's system client, as the migration runner provisions it:
 
 - The realm's host, its endpoint hosts and its issuer.
 - The realm's keys and its passkey RP ID.
-- Users and sessions, and so who holds a role or belongs to a group.
+- Users and sessions, and so who holds a role, belongs to a group or is linked
+  to an identity provider. An account made to try a provider is a user like any
+  other, so no file and no promotion moves one.
 - Secret values: a client's `client_secret`, a secret policy field such as the
   SMTP password, a JWK's private members (`d`, `p`, `q`, `dp`, `dq`, `qi`,
-  `oth`, `k`, `priv`), and a user name or password in a URL, such as
+  `oth`, `k`, `priv`), an identity provider's client secret, and a user name or password in a URL, such as
   `https://user:password@keys.example.com/jwks.json`. No string of a file is
   such a URL, whatever member holds it. An import lists the secrets the target
   realm still needs as `secretsToSet`.
@@ -442,6 +503,8 @@ The developer portal's system client, as the migration runner provisions it:
 - Clients a developer owns and dynamically registered clients, and their
   token mappers.
 - Resource servers a developer registered.
+- AuthMethod plugins and their config, and an identity provider's uploaded
+  icon.
 
 ## Validation
 
@@ -454,8 +517,9 @@ its usual form, `scheme://user:password@host`. Some rules only the parser
 checks, before any import:
 
 - the rules between values: a `client_id`, a `resource`, a role (by its
-  client and name), a group or a mapper (by its attachment and name) listed
-  once in a file, a role listed once in a group, a mapper attached to
+  client and name), a group, a mapper (by its attachment and name) or an
+  identity provider's alias listed once in a file, a provider's mapper listed
+  once in its provider, a role listed once in a group, a mapper attached to
   exactly one client or scope, and the seed manifest's rules between a
   client's fields, such as `jwks` or `jwks_uri` but not both;
 - the rules on one value that no JSON Schema keyword states, such as a
@@ -483,14 +547,15 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
   scope of the realm's catalog but a system scope at the text QAuth ships,
   `roles`, every role of the realm, and `groups`, every group with its
   `default`, `attributes` and `roles`, `resources`, every resource the
-  operator registers, and `mappers`, every token mapper of a client the
-  operator manages or of a scope of the catalog; each list is `[]` when there is none,
+  operator registers, `mappers`, every token mapper of a client the
+  operator manages or of a scope of the catalog, and `identityProviders`,
+  every generic provider with its mappers; each list is `[]` when there is none,
   so the file describes the whole section. The other sections are written once the
   import plans them. No account is named: neither who holds a role nor who
-  belongs to a group.
+  belongs to a group nor who is linked to a provider.
 - **No secret**: a secret policy field, such as `mail.smtp.password`, is left
   out, with no `Set` flag or other marker; no client's secret or private key
-  member is in it. A client a developer owns, one that registered itself, a
+  member is in it, nor a provider's client secret or whether one is set. A client a developer owns, one that registered itself, a
   CIMD client, the system client and a service account's are left out, with
   their mappers, and so is a resource server a developer registered.
 - **Where the realm runs**: fields bound to the environment stay, such as a
@@ -501,12 +566,14 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
   `scopes` by scope with each one's texts by locale, `roles` by name with
   client roles by `<client_id>/<role>`, `groups` by name, `mappers` by
   `client:<client_id>/<name>` or `scope:<scope>/<name>` with each one's
-  definition in the mapper language's canonical form, every set sorted, two-space JSON with a final newline. Two exports of the
+  definition in the mapper language's canonical form, `identityProviders` by
+  alias with each one's mappers in the order they apply, every set sorted, two-space JSON with a final newline. Two exports of the
   same state are byte-identical, and an import of the file into the same
   realm plans no change.
 - **Refused** (422): a realm holding a value no realm file can hold, such as
   a stored URL with a user name or password, or a client the seed
-  manifest's rules refuse. Each issue names the client and member, never the
+  manifest's rules refuse, or an identity provider whose stored settings this
+  release cannot read. Each issue names the item and member, never the
   value; no file is written in part.
 
 ## The import plan
@@ -519,7 +586,8 @@ nothing.
 - **Each change** names its `section`, its item by the natural key (`key`, a
   client's `client_id`, a scope's value, a role's name or
   `<client_id>/<role>`, a group's name, a mapper's
-  `client:<client_id>/<name>` or `scope:<scope>/<name>`; `null` for `policies`), the field's `path`, its `op`
+  `client:<client_id>/<name>` or `scope:<scope>/<name>`, an identity
+  provider's alias; `null` for `policies`), the field's `path`, its `op`
   (`create`, `update` or `delete`), the value `before` and `after`, its
   `direction` (`tightening`, `loosening` or `neutral`; an unknown direction
   counts as loosening), and the `class`, `effects`, `permissions` and
@@ -547,12 +615,20 @@ nothing.
   `token-content` (`mappers.security`), as the mapper operations are: a
   mapper added, removed, or a change of its `definition`, replaced whole
   and compared in the mapper language's canonical form.
+  Every change of an identity provider is a security change with the effect
+  `credential-path` (`upstreamProviders.security`), as the provider operations
+  are: a provider added, removed, or a change of one of its members. Each of
+  its mappers is a change of its own at the path `mappers.<name>`, which needs
+  `upstreamProviders.mappers.security`. A mapper that moves among the others
+  is removed and added again, since a mapper's place is when it was added.
   `environmentBound` marks a value that describes where the realm runs
   (for `redirect_uris` and `post_logout_redirect_uris`, a change that adds
   or removes a URI that uses `http` or a loopback host; for a client
   created or deleted, one that is not `production`, has a back-channel
   logout URI, or has such a URI; for a resource registered or removed, one
-  whose indicator uses `http` or a loopback host);
+  whose indicator uses `http` or a loopback host; for an identity provider,
+  one created or deleted, and a change of its `issuer`, `client_id` or
+  `endpoints`);
   `selected` marks such a value a [promotion](#promoting-a-sandbox)
   selected; `needsSecret` marks a change that leaves the realm needing a
   secret it does not hold.
@@ -571,13 +647,16 @@ nothing.
   form of the realm id, the base `policies_version`, the prune flag and the
   changes. Anything the plan would do, and the base version, changes it.
 - **Nothing is deleted** unless the request sets `prune: true`: a client, a
-  resource, a scope of the catalog, a role, a group or a mapper the file leaves out stays, and a section the file leaves
+  resource, a scope of the catalog, a role, a group, a mapper or an identity provider the file leaves out stays, and a section the file leaves
   out says nothing. A role or a group is matched by its name, so renaming
   one in a file deletes it, with every assignment or membership, when the
   import prunes, and creates another; so is a mapper, by its attachment
   and name. A client a pruning import deletes takes its client roles and
   its mappers with it, and a scope its mappers, so they are no change of
-  their own.
+  their own. **An identity provider a pruning import deletes ends the link of
+  every account linked to it**, as `upstreamProviders.delete` does: the plan's
+  `warnings` say how many. The mappers of a provider the file lists are the
+  file's whether or not the import prunes.
 - **A scope's direction**: a scope added or removed loosens, and so does a
   change of its text, which is what users consent to; `sensitive` turned
   on tightens and turned off loosens; `clients` loosens when it opens the
@@ -599,6 +678,11 @@ nothing.
 - **A mapper's direction** is never known: what a claim or an audience
   means is the relying party's, which may grant on it or refuse on it. Every
   change of a mapper counts as loosening.
+- **An identity provider's direction**: a provider created loosens, one
+  deleted tightens; `enabled` and `marks_verified` loosen when turned on and
+  tighten when turned off; `display_name`, `icon`, `order` and `hidden` are
+  neutral; every other member, and every change of a mapper, counts as
+  loosening.
 - **Its source**: `source` is `{ "type": "file", "realmId": null, "select": [] }`
   for a file, and names the sandbox for a promotion; `withheld` lists what a
   promotion left as the realm holds it, and is empty for a file.
@@ -616,7 +700,16 @@ nothing.
   a client or a scope the realm will not hold, or to one the import
   deletes, an `audience` mapper whose resource the realm will not register
   and approve once the file is applied, and a client or a scope left with
-  more than 50 mappers.
+  more than 50 mappers; and an identity provider that
+  - changes what the provider trusts while accounts are linked to it: its
+    `issuer`, its key set or token endpoint set by hand, or whether its
+    endpoints are set by hand. A file cannot say that those accounts lose
+    their link: `upstreamProviders.update` can, with `unlinkCredentials`;
+  - has a mapper of an attribute the realm's user profile schema will not hold
+    once the file's policies are applied;
+  - would leave the realm with more than 32 generic providers; or
+  - names the alias of a provider whose stored settings this release cannot
+    read. No import changes or deletes that one.
 
 No plan holds a secret: a secret policy field shows only `set` or `not set`,
 and a URL the realm stores with a user name or password shows them as `***`.
@@ -637,7 +730,8 @@ the same digest, quoted.
   lists for it, and the request needs them all, with the dry run's
   (`realms.import.plan`, `realms.read`, `clients.read`,
   `resourceServers.read`, `scopes.read`, `roles.read`, `groups.read`,
-  `mappers.read`): a caller lacking one is refused (403) for the whole
+  `mappers.read`, `upstreamProviders.read`,
+  `upstreamProviders.mappers.read`): a caller lacking one is refused (403) for the whole
   import. A plan of neutral client fields
   alone, such as `name`, is a write (`qauth:admin:write`) with no approval;
   a plan that changes nothing is a read.
@@ -659,14 +753,17 @@ the same digest, quoted.
   the admin API either:
   a change of one, or a created client that sets one, is refused (422).
   The seed manifest sets them on the host.
+- **The identity providers it leaves** are checked as
+  `upstreamProviders.create` and `.update` check theirs: an address the server
+  may not call, such as a private one, is refused (422) at its member.
 - **One transaction**: the policies first, as one change conditional on the
   plan's base `policies_version`, then the clients, then the resources, then
-  the scope catalog, then the roles, then the groups, then the mappers, each in the plan's
+  the scope catalog, then the roles, then the groups, then the mappers, then the identity providers, each in the plan's
   order. Each resource, scope, role or group the plan changes or deletes is
   locked and must still hold what the plan replaces, or the answer is 409
   `plan_changed`; a mapper is changed or removed only at the version the
   transaction read, and its mappers are removed before any is changed or
-  added, so a file that replaces one of a client's 50 mappers applies; so is a resource a developer registered meanwhile. A failure anywhere rolls back every change.
+  added, so a file that replaces one of a client's 50 mappers applies; so is a resource a developer registered meanwhile. An identity provider must still hold what the plan replaces too, and have no account linked since when the plan changes what it trusts. A failure anywhere rolls back every change.
 - **A created client** belongs to no developer, is provisioned by the
   operator and is enabled. One whose `token_endpoint_auth_method` is
   `client_secret_basic` or `client_secret_post` gets a new secret, answered
@@ -680,8 +777,9 @@ the same digest, quoted.
   (for a promotion, the sandbox's id and the selected paths) and how many
   values were withheld, the prune flag, every change with its values masked as the plan
   masks them, and the `client_id` of each client given a secret. Each client created, changed or deleted also
-  records the event its admin operation records; a role, group or mapper
-  change is recorded by that audit row alone.
+  records the event its admin operation records, and each account a deleted
+  identity provider unlinks records `user.upstream_unlinked`; a role, group,
+  mapper or identity provider change is recorded by that audit row alone.
 
 The same file applied again plans nothing, and its apply changes nothing.
 
@@ -705,20 +803,23 @@ against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
   `registration.cimd.trustedDomains`, `admin.workloadIssuers`), a client's
   `environment` and `backchannel_logout_uri`, a client created or deleted
   whole that is environment-bound, a resource registered or removed whose
-  indicator uses `http` or a loopback host, and each redirect URI or post-logout
-  redirect URI that uses `http` or a loopback host, weighed one by one. A
+  indicator uses `http` or a loopback host, each redirect URI or post-logout
+  redirect URI that uses `http` or a loopback host, weighed one by one, an
+  identity provider created or deleted whole, and the `issuer`, `client_id` and
+  `endpoints` of one both realms hold. A
   withheld value is planned as unchanged, never as a delete, even with
   `prune: true`. The plan lists each in `withheld`, as a path and a reason:
   `/policies/<field path>`, `/clients/<client_id>`, `/resources/<resource>`,
-  `/clients/<client_id>/<member>`, or
-  `/clients/<client_id>/<member>/<uri>`, each segment escaped as a JSON
+  `/clients/<client_id>/<member>`, `/clients/<client_id>/<member>/<uri>`,
+  `/identityProviders/<alias>` or `/identityProviders/<alias>/<member>`, each segment escaped as a JSON
   Pointer token.
 - **Selecting** a path from `withheld` puts its change in the plan, marked
   `selected`. A dry run refuses a path that is not in `withheld` (422 at
   `/source/select/<index>`); an apply answers 409 `plan_changed` for it, as
   the sandbox or the realm moved since the dry run that offered it.
 - **No secret is copied**: none is read from the sandbox. `secretsToSet`
-  names the live realm's own missing secrets.
+  names the live realm's own missing secrets, and the client secret a promoted
+  identity provider needs.
 - **Applied as any import**, with the same `source` and the plan's digest:
   the plan is made again from the sandbox as it stands, each change
   authorized as its single operation, a security change approved against
@@ -730,8 +831,8 @@ against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
 
 The format grows within version 1 by these rules:
 
-- A later minor release may add an optional section: identity providers,
-  resource servers, agent types or brand. The
+- A later minor release may add an optional section, such as agent types or
+  brand. The
   area that builds the feature adds its section.
 - A section is added with its schema, its natural key and its diff rules. No
   section is added without them.
@@ -748,12 +849,14 @@ The format grows within version 1 by these rules:
 A file QAuth writes is in canonical order: `format` and `realm` first, then
 the sections in the order above. Each list of entries is sorted by its natural
 key, and each set is sorted with each value once: a client's grant types,
-scopes, audience and redirect URIs, a resource's scopes, a mapper's tokens, and each policy field
+scopes, audience and redirect URIs, a resource's scopes, a mapper's tokens, an
+identity provider's scopes and algorithms, and each policy field
 that [Realm policies](/reference/realm-policies/) marks "fewer entries" or "more
 entries". A scope's texts are sorted by locale. Strings sort by UTF-16 code
 unit, as [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) sorts object
 members. A key set keeps its keys in the order written, and each key's
 members are sorted. A mapper's claim path keeps its order, which names the
 claim, and so do the items of a constant's list; the members of a
-constant's object are sorted. A file a person writes may be in any
+constant's object are sorted. An identity provider's mappers keep their order,
+which is the order they apply in. A file a person writes may be in any
 order.

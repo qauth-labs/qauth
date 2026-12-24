@@ -83,11 +83,23 @@ export const DEFAULT_UPSTREAM_SCOPES: readonly string[] = Object.freeze([
 /** A scope token (RFC 6749 §3.3): printable ASCII but space, `"` and `\`. */
 const SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]{1,128}$/;
 
+/** What a URL is written in: printable ASCII but the space and the backslash. */
+const URL_CHARACTERS = /^[\x21-\x5b\x5d-\x7e]+$/;
+
+/** The host and port of an `https` URL, as they are written. */
+const WRITTEN_AUTHORITY = /^https:\/\/([^/?#]+)/i;
+
 /**
  * Why `value` cannot be an endpoint URL, or `undefined` when it can: an
  * absolute `https` URL with a host, no credentials and no fragment, at most
  * {@link MAX_UPSTREAM_URL_LENGTH} characters. A query is allowed (RFC 6749
  * §3.1 and §3.2).
+ *
+ * The host is written as it is called: a parser also takes one in other
+ * letters (a Cyrillic "o" in a known name), behind a backslash or in another
+ * number base, and an admin who approves the address would read another host
+ * than the one QAuth calls. An internationalized name is written in its ASCII
+ * form (`xn--`).
  */
 export function upstreamUrlProblem(value: unknown): string | undefined {
   if (typeof value !== 'string') return 'is not a string';
@@ -102,8 +114,13 @@ export function upstreamUrlProblem(value: unknown): string | undefined {
   }
   if (url.protocol !== 'https:') return 'is not https';
   if (url.hostname === '') return 'has no host';
+  if (!URL_CHARACTERS.test(value)) return 'has a character no URL has';
   if (url.username !== '' || url.password !== '') return 'carries credentials';
   if (value.includes('#')) return 'has a fragment';
+  const written = WRITTEN_AUTHORITY.exec(value)?.[1].toLowerCase();
+  if (written !== url.host && written !== `${url.host}:443`) {
+    return `does not write its host as it is called: ${url.host}`;
+  }
   return undefined;
 }
 
@@ -130,7 +147,7 @@ const issuerUrl = z.string().superRefine((value, context) => {
 });
 
 /** A client secret: write-only, so an admin API never returns it. */
-const clientSecret = z
+export const upstreamClientSecretSchema = z
   .string()
   .min(1)
   .max(MAX_UPSTREAM_CLIENT_SECRET_LENGTH)
@@ -176,8 +193,14 @@ const upstreamAssertionIssuerSchema = z.string().superRefine((value, context) =>
 
 /** How the client authenticates at the token endpoint. */
 export const upstreamClientAuthenticationSchema = z.discriminatedUnion('method', [
-  z.strictObject({ method: z.literal('client_secret_basic'), clientSecret }),
-  z.strictObject({ method: z.literal('client_secret_post'), clientSecret }),
+  z.strictObject({
+    method: z.literal('client_secret_basic'),
+    clientSecret: upstreamClientSecretSchema,
+  }),
+  z.strictObject({
+    method: z.literal('client_secret_post'),
+    clientSecret: upstreamClientSecretSchema,
+  }),
   z.strictObject({
     method: z.literal('private_key_jwt'),
     /** The algorithm of the key registered with the provider. */
@@ -330,6 +353,26 @@ export const upstreamOidcClientConfigSchema = upstreamOidcConfigMembers
   })
   .superRefine(userinfoReachable);
 
+/**
+ * A generic provider's config without its client secret (#714): what an
+ * admin sets, reads and tests. The secret is write-only, travels sealed and
+ * is stored beside the settings (`stored-config.ts`), and it plays no part in
+ * discovery, so nothing that only checks a provider needs it.
+ */
+export const upstreamOidcSettingsSchema = upstreamOidcConfigMembers
+  .extend({
+    clientAuthentication: z.discriminatedUnion('method', [
+      z.strictObject({ method: z.literal('client_secret_basic') }),
+      z.strictObject({ method: z.literal('client_secret_post') }),
+      z.strictObject({
+        method: z.literal('private_key_jwt'),
+        /** The algorithm of the key registered with the provider. */
+        signingAlgorithm: z.enum(UPSTREAM_ASSERTION_ALGORITHMS).default('RS256'),
+      }),
+    ]),
+  })
+  .superRefine(userinfoReachable);
+
 /** Refuse userinfo reads with endpoints set by hand that name no userinfo endpoint. */
 function userinfoReachable(
   config: {
@@ -365,6 +408,63 @@ export type UpstreamOidcClientConfig = z.output<typeof upstreamOidcClientConfigS
 
 /** A preset plugin's provider config, before parsing. */
 export type UpstreamOidcClientConfigInput = z.input<typeof upstreamOidcClientConfigSchema>;
+
+/** A generic provider's settings, parsed: its config without the client secret. */
+export type UpstreamOidcSettings = z.output<typeof upstreamOidcSettingsSchema>;
+
+/** A generic provider's settings, before parsing. */
+export type UpstreamOidcSettingsInput = z.input<typeof upstreamOidcSettingsSchema>;
+
+/**
+ * What the provider's metadata is read and checked against: a config with or
+ * without its client secret.
+ */
+export type UpstreamOidcMetadataConfig = Omit<UpstreamOidcClientConfig, 'clientAuthentication'> & {
+  readonly clientAuthentication:
+    | { readonly method: 'client_secret_basic' | 'client_secret_post' }
+    | {
+        readonly method: 'private_key_jwt' | typeof UPSTREAM_SIGNED_CLIENT_SECRET;
+        readonly signingAlgorithm: (typeof UPSTREAM_ASSERTION_ALGORITHMS)[number];
+      };
+};
+
+/**
+ * What a provider's links stand on (#714): its issuer and, with the
+ * endpoints set by hand, where its keys and its tokens come from. Whoever
+ * answers for these decides which subject an ID token names, so an account
+ * linked under one trust is not to be signed in under another.
+ */
+export interface UpstreamOidcTrust {
+  readonly issuer: string;
+  /** The key set and token endpoint set by hand; `null` when discovery names them. */
+  readonly endpoints: { readonly jwks: string; readonly token: string } | null;
+}
+
+/** The trust of a config, stored, parsed or as an admin set it. */
+export function upstreamOidcTrust(config: {
+  readonly issuer: string;
+  readonly endpoints?: { readonly jwks: string; readonly token: string } | null | undefined;
+}): UpstreamOidcTrust {
+  return {
+    issuer: config.issuer,
+    endpoints: config.endpoints
+      ? { jwks: config.endpoints.jwks, token: config.endpoints.token }
+      : null,
+  };
+}
+
+/**
+ * Whether two configs trust the same provider. A switch between discovery
+ * and endpoints set by hand is a change, whatever the endpoints are: the
+ * document is the issuer's own word, the endpoints the admin's.
+ */
+export function sameUpstreamOidcTrust(left: UpstreamOidcTrust, right: UpstreamOidcTrust): boolean {
+  return (
+    left.issuer === right.issuer &&
+    left.endpoints?.jwks === right.endpoints?.jwks &&
+    left.endpoints?.token === right.endpoints?.token
+  );
+}
 
 /**
  * The discovery document URL of an issuer: the issuer with a terminating `/`

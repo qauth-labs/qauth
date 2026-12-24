@@ -131,12 +131,17 @@ const SECRET_SCREENS: Readonly<Record<string, string>> = {
   mail: '/settings/email',
 };
 
+/** The client secret of an identity provider, by its alias (#714): it is set on the provider's page. */
+const PROVIDER_SECRET_PATTERN = /^identityProviders\.([a-z0-9][a-z0-9_]{0,57})\.client_secret$/;
+
 /**
- * The screen where the secret at `path` (a policy path, such as `mail.smtp.password`) is set, or
- * `undefined` when no screen of the console sets it: an import never sets a secret, so the realm
- * gets it there (`secretsToSet`).
+ * The screen where the secret at `path` (a policy path, such as `mail.smtp.password`, or
+ * `identityProviders.<alias>.client_secret`) is set, or `undefined` when no screen of the console
+ * sets it: an import never sets a secret, so the realm gets it there (`secretsToSet`).
  */
 export function secretScreenOf(path: string): string | undefined {
+  const alias = PROVIDER_SECRET_PATTERN.exec(path)?.[1];
+  if (alias !== undefined) return `/identity-providers/oidc_${alias}`;
   const group = path.split('.')[0] ?? '';
   return Object.hasOwn(SECRET_SCREENS, group) ? SECRET_SCREENS[group] : undefined;
 }

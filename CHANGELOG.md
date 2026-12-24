@@ -127,6 +127,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `method_not_allowed`. The realm policy schema steps to `1-rc.5`: a stored
   `signIn.stepUp.freshSignInSeconds` under 60, which nothing read, becomes 60 at
   the first boot.
+- **Identity providers in the admin API, the admin console and the realm file**
+  ([#714], ADR-020 §3, ADR-019 Decisions 7 and 12). An admin lists, adds,
+  changes, orders, turns on and off, tests and deletes the upstream identity
+  providers of a realm (`upstreamProviders.*`): generic OpenID Connect ones, and
+  each AuthMethod plugin the realm configured. Until now a provider was a row an
+  operator wrote. Every change is a security operation with the effect
+  `credential-path`: it needs `qauth:admin:security`, the new permission
+  `upstreamProviders.security` and an approval. The client secret is write-only,
+  sealed before it is sent, and asked for again when the issuer or the token
+  endpoint set by hand changes. A change of what a provider trusts (its issuer,
+  or its key set or token endpoint set by hand) is refused while accounts are
+  linked unless the same change unlinks them, and a deletion always does; each
+  account records `user.upstream_unlinked`. Since the accounts may be admins',
+  both need a second admin where the realm makes any operation a two-admin one.
+  `upstreamProviders.test` runs discovery through the egress client and says
+  what failed, and signs nobody in.
+  A provider's button has a name, a place, and an icon: a built-in one, or a PNG
+  the server re-encodes and the realm origin serves
+  (`GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}`), which the
+  `upstream` step carries as `icon`. The admin console has the list with its
+  order, the provider's form with the redirect URI to register, its test, its
+  mappers and the installed plugins. The realm file gains `identityProviders`,
+  without the client secrets; a promotion leaves a provider's issuer, client id
+  and endpoints as the live realm has them until they are chosen. A provider
+  that authenticates with `private_key_jwt` signs nobody in yet, and the
+  sign-in page does not offer it: no operation makes its key. Migration 0124.
 - **Identity-provider mappers** ([#713], ADR-020 §2 E, ADR-019 Decision
   7). A realm copies the claims an upstream provider sends into the
   attributes of the accounts that sign in through it, with the language
@@ -146,8 +172,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which needs `qauth:admin:security`, the new permission
   `upstreamProviders.mappers.security` and an approval. Each is recorded
   as `admin.change_applied`, whose `operation` now takes a camelCase id,
-  as the permission catalog does. The providers' own operations, the
-  console screens and the realm file's section come with [#714].
+  as the permission catalog does. The admin console has them on a
+  provider's page, and the realm file in `identityProviders` ([#714]).
 - **People in `qauth migrate keycloak`, and accounts that keep their `sub`**
   ([#1341], ADR-017 F1d). The converter writes `users.jsonl`, a file for
   `db:import-users` that only its owner can read, with a record for each person

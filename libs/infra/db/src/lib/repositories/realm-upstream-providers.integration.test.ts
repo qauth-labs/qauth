@@ -14,12 +14,14 @@ import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { realms } from '../schema';
+import { realms, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 import {
   createRealmUpstreamProvidersRepository,
   type RealmUpstreamProvidersRepository,
 } from './realm-upstream-providers.repository';
+import { createUpstreamProviderIconsRepository } from './upstream-provider-icons.repository';
+import { createUserCredentialsRepository } from './user-credentials.repository';
 
 /** A stored config; its client secret is a sealed value, never plaintext. */
 const CONFIG = { issuer: 'https://idp.example.com', clientId: 'qauth', clientSecret: 'v1.k.iv.ct' };
@@ -109,13 +111,16 @@ describe('realm upstream providers (real Postgres, #639)', () => {
       'oidc_alpha',
     ]);
     // The summaries (#1507): the same rows and order, without the configs.
-    const summaries = rows.map(({ type, displayName, hidden, enabled, marksVerified }) => ({
-      type,
-      displayName,
-      hidden,
-      enabled,
-      marksVerified,
-    }));
+    const summaries = rows.map(
+      ({ type, displayName, displayOrder, hidden, enabled, marksVerified }) => ({
+        type,
+        displayName,
+        displayOrder,
+        hidden,
+        enabled,
+        marksVerified,
+      })
+    );
     expect(await repo.listSummaries(realmId)).toEqual(summaries);
     expect(await repo.findSummary(realmId, 'oidc_beta')).toEqual(summaries[1]);
     expect(await repo.findSummary(realmId, 'oidc_other')).toBeUndefined();
@@ -267,6 +272,154 @@ describe('realm upstream providers (real Postgres, #639)', () => {
 
     await repo.update(realmId, 'oidc_signed', { enabled: false });
     expect(await repo.findAssertionClient(realmId, 'oidc_signed')).toBeUndefined();
+  });
+
+  it('raises the version with each write, and refuses a write of an older one (#714)', async () => {
+    const realmId = await realm('alpha');
+    const created = await repo.create({
+      realmId,
+      type: 'oidc_corp',
+      displayName: 'Example Corp',
+      config: CONFIG,
+    });
+    expect(created.version).toBe(1);
+
+    const updated = await repo.update(
+      realmId,
+      'oidc_corp',
+      { hidden: true },
+      { expectedVersion: 1 }
+    );
+    expect(updated).toMatchObject({ hidden: true, version: 2 });
+    expect(
+      await repo.update(realmId, 'oidc_corp', { hidden: false }, { expectedVersion: 1 })
+    ).toBeUndefined();
+    expect(await repo.delete(realmId, 'oidc_corp', { expectedVersion: 1 })).toBe(false);
+    expect(await repo.delete(realmId, 'oidc_corp', { expectedVersion: 2 })).toBe(true);
+  });
+
+  it('keeps one uploaded icon per provider, and deletes it with the provider (#714)', async () => {
+    const realmId = await realm('alpha');
+    const provider = { providerType: 'oidc_corp' } as const;
+    await repo.create({ realmId, type: 'oidc_corp', displayName: 'Example Corp', config: CONFIG });
+    const icons = createUpstreamProviderIconsRepository(database().db);
+    const iconOf = (text: string, letter: string) => ({
+      width: 64,
+      height: 32,
+      image: Buffer.from(text),
+      sha256: letter.repeat(64),
+    });
+
+    await database().db.transaction((tx) => icons.put(realmId, provider, iconOf('one', 'a'), tx));
+    await database().db.transaction((tx) => icons.put(realmId, provider, iconOf('two!', 'b'), tx));
+
+    expect(await icons.find(realmId, provider)).toEqual({
+      width: 64,
+      height: 32,
+      size: 4,
+      sha256: 'b'.repeat(64),
+    });
+    expect(await icons.findImage(realmId, provider, 'a'.repeat(64))).toBeUndefined();
+    expect((await icons.findImage(realmId, provider, 'b'.repeat(64)))?.toString()).toBe('two!');
+    expect(await icons.find(await realm('beta'), provider)).toBeUndefined();
+
+    expect(await repo.delete(realmId, 'oidc_corp')).toBe(true);
+    expect(await icons.find(realmId, provider)).toBeUndefined();
+  });
+
+  it('refuses a built-in icon beside an uploaded one (#714)', async () => {
+    const realmId = await realm('alpha');
+    await expect(
+      repo.create({
+        realmId,
+        type: 'oidc_corp',
+        displayName: 'Example Corp',
+        config: CONFIG,
+        iconName: 'building',
+        iconSha256: 'a'.repeat(64),
+      })
+    ).rejects.toMatchObject({
+      cause: { code: '23514', constraint: 'realm_upstream_providers_icon_form' },
+    });
+  });
+
+  it('ends every link to one provider of one realm, and no other credential (#714)', async () => {
+    const alpha = await realm('alpha');
+    const beta = await realm('beta');
+    const credentials = createUserCredentialsRepository(database().db);
+    for (const realmId of [alpha, beta]) {
+      for (const type of ['oidc_corp', 'oidc_other']) {
+        await repo.create({ realmId, type, displayName: type, config: CONFIG });
+      }
+    }
+    const linked = async (realmId: string, type: string, sub: string, kind = 'upstream') => {
+      const [user] = await database().db.insert(users).values({ realmId }).returning();
+      const credential = await credentials.create({
+        userId: user.id,
+        realmId,
+        providerType: type,
+        externalSub: sub,
+        credentialData: { kind, iss: 'https://idp.example.com', verified: true },
+      });
+      return { realmId, credentialId: credential.id, userId: user.id };
+    };
+    const first = await linked(alpha, 'oidc_corp', 'one');
+    const second = await linked(alpha, 'oidc_corp', 'two');
+    const kept = [
+      await linked(alpha, 'oidc_other', 'one'),
+      await linked(beta, 'oidc_corp', 'one'),
+      // A credential of the type that is no upstream identity.
+      await linked(alpha, 'oidc_corp', 'three', 'other'),
+    ];
+    expect(await repo.countLinks(alpha, 'oidc_other')).toBe(1);
+
+    const ended = await database().db.transaction((tx) => repo.endLinks(alpha, 'oidc_corp', tx));
+
+    expect(ended).toHaveLength(2);
+    expect(ended).toEqual(
+      expect.arrayContaining(
+        [first, second].map(({ credentialId, userId }) => ({ credentialId, userId }))
+      )
+    );
+    for (const { realmId, credentialId } of kept) {
+      expect(await credentials.findById(realmId, credentialId)).toBeDefined();
+    }
+    // A type the realm has no provider of ends nothing.
+    const left = await linked(alpha, 'oidc_gone', 'one');
+    expect(await database().db.transaction((tx) => repo.endLinks(alpha, 'oidc_gone', tx))).toEqual(
+      []
+    );
+    expect(await credentials.findById(alpha, left.credentialId)).toBeDefined();
+  });
+
+  it('makes a change of the trust wait for a sign-in that uses it (#714)', async () => {
+    const realmId = await realm('alpha');
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held: () => void = () => undefined;
+    const holding = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    const signIn = database().db.transaction(async (tx) => {
+      await repo.lockTrust(realmId, 'oidc_corp', 'use', tx);
+      held();
+      await released;
+      order.push('sign-in');
+    });
+    await holding;
+    // Another sign-in shares the lock.
+    await database().db.transaction((tx) => repo.lockTrust(realmId, 'oidc_corp', 'use', tx));
+    const change = database().db.transaction(async (tx) => {
+      await repo.lockTrust(realmId, 'oidc_corp', 'change', tx);
+      order.push('change');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    await Promise.all([signIn, change]);
+    expect(order).toEqual(['sign-in', 'change']);
   });
 
   it('deletes the rows of a deleted realm', async () => {

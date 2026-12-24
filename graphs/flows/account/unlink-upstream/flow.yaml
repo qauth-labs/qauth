@@ -140,7 +140,7 @@ states:
       In one transaction: the user's row locked, the account's credentials read, the target found among its upstream
       identities of the request's realm, the last-way-in check, then the delete and user.upstream_unlinked. The
       attributes the provider gave when it created the account stay.
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:435
+    source: apps/auth-server/src/app/helpers/upstream-links.ts:451
     invoke: { external: upstreamLinkStore }
     on:
       DONE:

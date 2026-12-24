@@ -1,0 +1,427 @@
+# The Mappers tab of an identity provider's page in the admin console (#714), as the console draws it
+# (apps/admin-console/src/components/upstream-mappers.tsx), with the design system's typed confirmation
+# (libs/ui/src/interactive/confirm-dialog.tsx, drawn by flows/admin/typed-confirmation/ui.yaml) and the review every
+# administration screen shares (apps/admin-console/src/components/client-review.tsx and administration.tsx).
+#
+# - The tab renders on the server; the editor, the deletion and the review run in its script, so they need JavaScript.
+# - A row of the list is drawn once, by its two buttons.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - Not drawn: the provider's page around the tab (flows/admin/identity-provider/ui.yaml), whose alert says what a change
+#   did; the shell; the default mappers' list; and the focus as a review opens.
+schema: delurio-graph/0
+kind: ui
+id: admin.identity-provider-mappers
+flow: admin.identity-provider-mappers
+status: captured
+title: The Mappers tab of an identity provider's page in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: ProviderMappers.task }
+changes: { key: ProviderMappers.changes }
+samples:
+  mapper: Department
+  phrase: Department
+  claim: department
+  count: '1'
+  reason: denied
+  errorCode: conflict
+
+nodes:
+  mappersTab:
+    type: page
+    component: Page
+    in:
+      [
+        listShown,
+        editing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        created,
+        updated,
+        deleted,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:86
+  mappersHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ProviderMappers.heading }
+    in:
+      [
+        listShown,
+        editing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        created,
+        updated,
+        deleted,
+      ]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:246
+  mappersBody:
+    type: text
+    component: Text
+    text: { key: ProviderMappers.body }
+    in:
+      [
+        listShown,
+        editing,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        created,
+        updated,
+        deleted,
+      ]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:249
+  # A mapper changed since the tab loaded: a change was refused (412 or 404).
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ProviderMappers.moved }
+    when: moved
+    in: [listShown, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:252
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ProviderMappers.reload }
+    text: { key: ProviderMappers.reload }
+    emits: RELOAD
+    when: moved
+    in: [listShown, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:252
+  noMappers:
+    type: text
+    component: Text
+    text: { key: ProviderMappers.none }
+    when: "mappers == 'none'"
+    in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:257
+  mapperList:
+    type: list
+    component: List
+    role: list
+    name: { key: ProviderMappers.list }
+    when: "mappers != 'none'"
+    in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:259
+  mapperName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ProviderMappers.entry, params: { count: count, mapper: mapper } }
+    when: "mappers != 'none'"
+    in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:332
+  editButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: ProviderMappers.editLabel, params: { mapper: mapper } }
+    text: { key: ProviderMappers.edit }
+    emits: EDIT
+    when: "mappers != 'none'"
+    in: [listShown, editing, reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade]
+    disabledWhen: moved
+    source: apps/admin-console/src/components/upstream-mappers.tsx:352
+  deleteButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    tone: danger
+    name: { key: ProviderMappers.deleteLabel, params: { mapper: mapper } }
+    text: { key: ProviderMappers.deleteOpen }
+    emits: DELETE
+    when: "mappers != 'none'"
+    in: [listShown, editing, reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade]
+    disabledWhen: moved
+    source: apps/admin-console/src/components/upstream-mappers.tsx:361
+  # Opens the default mappers, each with whether a mapper of the provider replaces it.
+  defaultsSummary:
+    type: text
+    component: Text
+    text: { key: ProviderMappers.defaults }
+    in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:377
+  addButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ProviderMappers.add }
+    text: { key: ProviderMappers.add }
+    emits: ADD
+    when: "editor == 'closed'"
+    in: [listShown, reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade]
+    disabledWhen: "mappers == 'full' or moved"
+    source: apps/admin-console/src/components/upstream-mappers.tsx:278
+  fullNote:
+    type: text
+    component: Text
+    text: { key: ProviderMappers.full, params: { count: count } }
+    when: "mappers == 'full' and editor == 'closed'"
+    in: [listShown, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:283
+  # The editor of a new mapper, or of one of the list.
+  editorHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf: [ProviderMappers.newHeading, ProviderMappers.updateHeading],
+        params: { mapper: mapper },
+      }
+    when: "editor != 'closed'"
+    in: [editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:510
+  nameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ProviderMappers.name }
+    value: { key: ProviderMappers.nameValue, params: { mapper: mapper } }
+    emits: TYPE
+    when: "editor != 'closed'"
+    in: [editing, confirmingDelete, reviewing, steppingUp, notMade]
+    disabledIn: [confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:514
+  claimField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ProviderMappers.claim }
+    value: { key: ProviderMappers.claimValue, params: { claim: claim } }
+    when: "editor != 'closed'"
+    in: [editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:536
+  attributeSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ProviderMappers.attribute }
+    value: { key: ProviderMappers.attributeValue }
+    when: "editor != 'closed'"
+    in: [editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:576
+  transformSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ProviderMappers.transform }
+    value: { key: ProviderMappers.transformValue }
+    when: "editor != 'closed'"
+    in: [editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:605
+  # Under each field that does not pass, what it takes.
+  entryError:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            ProviderMappers.problemName,
+            ProviderMappers.problemClaim,
+            ProviderMappers.problemAttribute,
+            ProviderMappers.problemReserved,
+            ProviderMappers.problemUnknown,
+          ],
+        params: { count: count },
+      }
+    when: "editorSays == 'faults'"
+    in: [editing]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:456
+  unchangedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: neutral
+    text: { key: ProviderMappers.unchanged }
+    when: "editorSays == 'unchanged'"
+    in: [editing]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:619
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ProviderMappers.review }
+    text: { key: ProviderMappers.review }
+    emits: REVIEW
+    when: "editor != 'closed'"
+    in: [editing, reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:624
+  cancelEditButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ProviderMappers.cancelEdit }
+    text: { key: ProviderMappers.cancelEdit }
+    emits: CANCEL
+    when: "editor != 'closed'"
+    in: [editing, reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:627
+
+  # The typed confirmation.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    initialFocus: phraseField
+    in: [confirmingDelete]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:298
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ProviderMappers.confirmTitle, params: { mapper: mapper } }
+    in: [confirmingDelete]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:299
+  confirmBody:
+    type: text
+    component: Text
+    text: { key: ProviderMappers.deleteEffect }
+    in: [confirmingDelete]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:305
+  phraseField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ProviderMappers.typeLabel, params: { phrase: phrase } }
+    value: { literal: '' }
+    emits: TYPE
+    in: [confirmingDelete]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ProviderMappers.cancel }
+    text: { key: ProviderMappers.cancel }
+    emits: CANCEL
+    in: [confirmingDelete]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:75
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: ProviderMappers.confirm }
+    text: { key: ProviderMappers.confirm }
+    emits: CONFIRM
+    in: [confirmingDelete]
+    disabledWhen: 'not typed'
+    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+  # The review of a change, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            ProviderMappers.createReview,
+            ProviderMappers.updateReview,
+            ProviderMappers.deleteReview,
+          ],
+        params: { mapper: mapper },
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  # What the change does.
+  reviewNote:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            ProviderMappers.createEffect,
+            ProviderMappers.updateEffect,
+            ProviderMappers.deleteEffect,
+          ],
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: ProviderMappers.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ProviderMappers.save }
+    text: { key: ProviderMappers.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ProviderMappers.backToEditing }
+    text: { key: ProviderMappers.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why it did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            ProviderMappers.closed,
+            ProviderMappers.refusedChange,
+            ProviderMappers.signInAgain,
+            ProviderMappers.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+
+rules:
+  - id: every-change-through-the-step-up
+    rule: >-
+      Adding, changing and deleting a mapper each run through the step-up, with a fresh passkey and an approval; a change
+      and a deletion against the mapper's version as the tab read it.
+  - id: buttons-name-their-mapper
+    rule: >-
+      Edit and Delete name the mapper they act on, so the list can be used without seeing it.

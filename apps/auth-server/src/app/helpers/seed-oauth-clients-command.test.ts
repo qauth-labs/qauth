@@ -144,6 +144,22 @@ describe('parseSeedFile', () => {
         },
       ],
     });
+    // Nor does it apply an identity provider (#714).
+    expect(
+      issuesOf({
+        realm: 'master',
+        clients: [CLIENT],
+        identityProviders: [
+          {
+            alias: 'corp',
+            display_name: 'Corp',
+            issuer: 'https://id.corp.example.com',
+            client_id: 'qauth',
+            token_endpoint_auth_method: 'client_secret_basic',
+          },
+        ],
+      })
+    ).toMatchObject({ exitCode: 1, issues: [{ pointer: '/identityProviders' }] });
     // An export of a realm with no mapper writes it empty.
     expect(parseSeedFile({ realm: 'master', clients: [CLIENT], mappers: [] }, {})).toMatchObject({
       mappers: [],

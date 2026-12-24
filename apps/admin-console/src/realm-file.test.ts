@@ -88,6 +88,7 @@ describe('the Export screen', () => {
     expect(html).toContain('href="/realm-file" aria-current="page"');
     for (const key of [
       'admin.realm-file.holds.policies',
+      'admin.realm-file.holds.providers',
       'admin.realm-file.leaves.secrets',
       'admin.realm-file.leaves.hosts-keys',
       'admin.realm-file.leaves.users',
@@ -544,6 +545,10 @@ describe('what the realm file screens read', () => {
 
   it('names the screen of a secret and a portable file name', () => {
     expect(secretScreenOf('mail.smtp.password')).toBe('/settings/email');
+    expect(secretScreenOf('identityProviders.corp_1.client_secret')).toBe(
+      '/identity-providers/oidc_corp_1'
+    );
+    expect(secretScreenOf('identityProviders.corp/../x.client_secret')).toBeUndefined();
     expect(secretScreenOf('webhooks.signingKey')).toBeUndefined();
     expect(secretScreenOf('constructor')).toBeUndefined();
     expect(realmFileName('Acme')).toBe('Acme.realm.json');

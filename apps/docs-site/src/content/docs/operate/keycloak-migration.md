@@ -15,8 +15,8 @@ authenticator apps and, by default, the `sub` your apps know them by.
   order.
 - **You own an app:** read [What changes for each app](#what-changes-for-each-app).
 - **You are still deciding:** read [What does not carry over](#what-does-not-carry-over)
-  first. A realm whose people sign in through an identity provider has to
-  [wait](#6-register-the-new-redirect-uris) for now.
+  first. A realm whose people sign in through an identity provider needs
+  [a step of its own](#6-register-the-new-redirect-uris) before its people come.
 
 ## Before you start
 
@@ -214,22 +214,25 @@ maps each old id to the new `sub` for whoever could not keep theirs.
 This step is for a realm whose people sign in through an identity provider, such
 as Google or a company's own.
 
-**Such a realm has to wait for now.** The converter does not convert identity
-providers ([#1339](https://github.com/qauth-labs/qauth/issues/1339)), and neither
-the admin API, the console nor a realm file can add an OpenID Connect provider to
-a realm ([#714](https://github.com/qauth-labs/qauth/issues/714)). Whoever has a
-password as well can move today and signs in with that, but the import then leaves
-the link to the provider out. Whoever has none is refused by the import until the
-realm has the provider.
+**Do it before [step 5](#5-import-the-people).** The converter does not convert
+identity providers ([#1339](https://github.com/qauth-labs/qauth/issues/1339)), so
+you add each one to the realm yourself: in the admin console under Identity
+providers, or with `upstreamProviders.create` of the
+[admin API](/reference/admin-api/#identity-providers). A person whose provider the
+realm lacks at the import loses the link to it, and whoever has no password either
+is refused by the import.
 
-Once it can have one, add each provider before [step 5](#5-import-the-people):
-
-- At the provider, add QAuth's redirect URI to **the registration Keycloak uses**.
-  Do not make a new one: some providers give each app another `sub` for the same
-  person, and then nobody is recognised.
-- Leave Keycloak's redirect URI there until [the end](#10-turn-keycloak-off).
 - Give the provider in QAuth the alias that the report names: Keycloak's own in
   lower case, with `_` for every character that is not a letter or a digit.
+- Give it the issuer, the client id and the client secret of **the registration
+  you have now**. Do not make a new one: some providers give each app another
+  `sub` for the same person, and then nobody is recognised.
+- At the provider, add QAuth's redirect URI to that registration. The console shows
+  it on the provider's page, with a button that copies it.
+- Leave Keycloak's redirect URI there until [the end](#10-turn-keycloak-off).
+
+QAuth signs in to a provider with a client secret. A registration that uses a key
+instead (`private_key_jwt`) needs a secret first.
 
 |          | Redirect URI                                                     |
 | -------- | ---------------------------------------------------------------- |
@@ -388,7 +391,7 @@ only those the request names:
 | Recovery codes                                       | Keycloak keeps them in a form that QAuth does not read.                                                                                                                   | People get new ones at the first sign-in with their app.                                                                                             |
 | Consents                                             | A person gave them for the scopes of Keycloak, and an app's scopes change here.                                                                                           | People are asked for consent once.                                                                                                                   |
 | User names, and people with no address of their own  | People sign in to QAuth with their email address.                                                                                                                         | Tell people. Give whoever has no address one in Keycloak, before the export.                                                                         |
-| Identity providers and their mappers                 | The converter does not convert them yet ([#1339](https://github.com/qauth-labs/qauth/issues/1339)).                                                                       | [Wait](#6-register-the-new-redirect-uris), if people need them to sign in.                                                                           |
+| Identity providers and their mappers                 | The converter does not convert them yet ([#1339](https://github.com/qauth-labs/qauth/issues/1339)).                                                                       | [Add each one yourself](#6-register-the-new-redirect-uris), before the people come.                                                                  |
 | SAML clients                                         | QAuth has no SAML in 1.0. It comes [in 1.x](/reference/records/adr/018-1-0-scope-and-stability/): checking XML signatures is prone to defects, and would widen the audit. | Move the app to OpenID Connect, or leave it on Keycloak.                                                                                             |
 | User federation: LDAP and Kerberos                   | [LDAP comes in 1.x, and Kerberos is not planned.](/reference/records/adr/018-1-0-scope-and-stability/) The passwords of these people are in the directory.                | [Invite](/operate/accounts/#manage-accounts-through-the-admin-api) the people, or wait.                                                              |
 | Authentication flows                                 | QAuth 1.0 has [sign-in policies, not a flow editor](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/). One comes in 1.x.                                   | Set the realm's [`signIn` policies](/reference/realm-policies/#signin).                                                                              |

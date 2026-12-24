@@ -23,8 +23,8 @@ import { createEngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
 import { passkeysAllowed } from '../../helpers/sign-in-policy';
 import {
+  linkableUpstreamProviders,
   MAX_OFFERED_UPSTREAM_PROVIDERS,
-  offeredUpstreamProviders,
 } from '../../helpers/upstream-providers';
 import { resolveWalletLoginCapabilityIn } from '../../helpers/wallet-login-request';
 import { tokenUserIdOf } from './token-subject';
@@ -158,7 +158,7 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
           count: Math.min(methods.linkedCount, MAX_LINKED_ACCOUNTS),
           // What the sign-in page lists: a hidden provider is reached only by
           // who knows its name, so it is not named here either.
-          providers: (await offeredUpstreamProviders(fastify, realm.id)).map(
+          providers: (await linkableUpstreamProviders(fastify, realm.id)).map(
             ({ provider, name }) => ({ provider, providerName: name })
           ),
         },

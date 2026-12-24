@@ -21,6 +21,7 @@ import { importedClientProblems, unwritableMemberProblems } from './client-check
 import { PlanChangedError } from './errors';
 import type { ImportPlan } from './plan';
 import type { PromotionSourceBody } from './promotion';
+import { importedProviderProblems } from './provider-checks';
 import { planOfRequest } from './request-plan';
 
 /**
@@ -69,8 +70,8 @@ export const IMPORT_OPERATION_IDS = Object.freeze({
 
 /**
  * What every import needs, as a plan shows the realm's policies, clients,
- * resources, scope catalog, roles, groups and token mappers: the dry run's
- * permissions.
+ * resources, scope catalog, roles, groups, token mappers and identity
+ * providers: the dry run's permissions.
  */
 const PLAN_PERMISSIONS: readonly string[] = Object.freeze([
   'realms.import.plan',
@@ -81,6 +82,8 @@ const PLAN_PERMISSIONS: readonly string[] = Object.freeze([
   'roles.read',
   'groups.read',
   'mappers.read',
+  'upstreamProviders.read',
+  'upstreamProviders.mappers.read',
 ]);
 
 /** The message of an import whose plan an approver could not be shown in full. */
@@ -110,6 +113,8 @@ function changeEffects(): SecurityEffect[] {
   );
   // A client created or deleted with an admin scope changes who administers.
   declared.add('administration');
+  // An identity provider decides who signs in (#714).
+  declared.add('credential-path');
   declared.add('import');
   return SECURITY_EFFECTS.filter((effect) => declared.has(effect));
 }
@@ -137,13 +142,13 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
   // Every apply needs the dry run's permissions, whatever it changes. The
   // pipeline reads the state of a caller that holds any one declared
   // permission; one that cannot read the realm, its clients, its roles, its
-  // groups and its mappers learns nothing of them here, neither from a refusal of the file nor from
+  // groups, its mappers and its identity providers learns nothing of them here, neither from a refusal of the file nor from
   // whether its digest matches.
   if (PLAN_PERMISSIONS.some((id) => !caller.permissions.has(id))) {
     throw new ForbiddenError('The caller lacks a permission this admin operation needs');
   }
   const body = input.body as ApplyBody;
-  const { file, plan, refusal } = await planOfRequest(request, caller.targetRealm, body, {
+  const { file, state, plan, refusal } = await planOfRequest(request, caller.targetRealm, body, {
     operationId: IMPORT_OPERATION_IDS.apply,
     applying: true,
     // Inside a handler (approvals.create files the import from its own), the
@@ -158,7 +163,8 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
   // A client the import writes passes the checks clients.create and
   // clients.update make, and changes no member no admin operation writes:
   // the import grants nothing the single operations would not. A changed
-  // client's row is read in the same transaction as the plan.
+  // client's row is read in the same transaction as the plan. An identity
+  // provider's addresses are checked as its own operations check them.
   const refused = [
     ...unwritableMemberProblems(file, plan),
     ...(await importedClientProblems(
@@ -166,6 +172,14 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
       caller.targetRealm,
       file,
       plan,
+      request.adminPipeline?.transaction
+    )),
+    ...(await importedProviderProblems(
+      request,
+      caller.targetRealm,
+      file,
+      plan,
+      state,
       request.adminPipeline?.transaction
     )),
   ];
@@ -225,7 +239,7 @@ export const IMPORT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     effects: [],
     permissions: [...PLAN_PERMISSIONS],
     description:
-      "Plan the import of a realm file into a realm as a dry run: every change it would make to the realm's policies, its operator-managed clients, the resources the operator registers, its scope catalog, its roles, its groups and its token mappers, each before and after with its direction, class, effects, permissions and scopes, what the whole import would need, the secrets the realm would still need set, and the digest its approval binds to; it applies nothing, deletes an item the file leaves out only when it prunes, and never shows a secret.",
+      "Plan the import of a realm file into a realm as a dry run: every change it would make to the realm's policies, its operator-managed clients, the resources the operator registers, its scope catalog, its roles, its groups, its token mappers and its identity providers, each before and after with its direction, class, effects, permissions and scopes, what the whole import would need, the secrets the realm would still need set, and the digest its approval binds to; it applies nothing, deletes an item the file leaves out only when it prunes, and never shows a secret.",
   },
   {
     id: IMPORT_OPERATION_IDS.apply,
@@ -243,9 +257,11 @@ export const IMPORT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       'roles.security',
       'groups.security',
       'mappers.security',
+      'upstreamProviders.security',
+      'upstreamProviders.mappers.security',
     ],
     description:
-      "Apply the import of a realm file whose dry-run plan the request names by its digest: the realm's policies, then its operator-managed clients, then the resources the operator registers, then its scope catalog, then its roles and its groups, then its token mappers, in one transaction, refused with 409 plan_changed when the plan moved since; each change needs its own permissions, a plan with a security change needs qauth:admin:security, an approval and, where the realm makes any operation mandatory, a second admin's, and a client created with a client secret answers it once.",
+      "Apply the import of a realm file whose dry-run plan the request names by its digest: the realm's policies, then its operator-managed clients, then the resources the operator registers, then its scope catalog, then its roles and its groups, then its token mappers, then its identity providers, in one transaction, refused with 409 plan_changed when the plan moved since; each change needs its own permissions, a plan with a security change needs qauth:admin:security, an approval and, where the realm makes any operation mandatory, a second admin's, and a client created with a client secret answers it once.",
     loadState: loadApplyState as AdminOperationDefinition['loadState'],
     stateVersion: (state: unknown) => (state as ImportPlan).digest,
     classify: (request: ClassifyInput, state: unknown) =>

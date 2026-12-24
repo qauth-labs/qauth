@@ -27,9 +27,10 @@ import { type ImportReadTransaction, readImportState } from './state';
  *   sandbox, as its grants and its token's scopes give it there; the import
  *   itself is authorized on the live realm as any import is.
  * - **The sandbox's realm file.** The sandbox is read and exported as
- *   `realms.export` writes it (CFG-08): its policies with no secret, and the
- *   clients its operator manages. No secret value is read, so none is
- *   copied; the plan's `secretsToSet` names the live realm's own.
+ *   `realms.export` writes it (CFG-08): its policies with no secret, the
+ *   clients its operator manages and its identity providers among them. No
+ *   secret value is read, so none is copied; the plan's `secretsToSet` names
+ *   the live realm's own, and those a promoted provider needs.
  * - **Environment-bound values withheld.** Each section declares the values
  *   that describe the environment (`environmentBoundPaths`): the plan treats
  *   every one the admin does not select as unchanged, lists it in `withheld`

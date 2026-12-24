@@ -11,6 +11,7 @@ import {
 } from '../contract';
 import { screenFor } from '../screens/registry';
 import { CAPTCHA_STEP } from '../screens/sign-up/steps';
+import { withProviderIcons } from '../screens/upstream/provider-icons';
 import { challengeFrameUrl, isHostedChallengeProvider } from './challenge-frame';
 import { challengeOrigin, interactionApiUrl } from './config';
 import { createStepReader, type StepRead } from './interaction-api';
@@ -179,7 +180,7 @@ export async function loadStartPage(
       return {
         kind: 'step',
         interactionId,
-        interaction,
+        interaction: withProviderIcons(interaction, request.host),
         locale,
         locales: request.locales,
         brand: pageBrand(interaction.brand, {

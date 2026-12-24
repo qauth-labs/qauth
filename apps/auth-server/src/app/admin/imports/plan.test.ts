@@ -73,6 +73,8 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
     unmanagedResources: new Map(),
     approvedResources: new Set(),
     mappers: [],
+    identityProviders: [],
+    unmanagedIdentityProviders: new Map(),
     reservedClientId: (clientId) =>
       clientId === 'portal-system'
         ? 'the system client, which the system_client section describes'

@@ -242,6 +242,22 @@
       "retiredIn": null
     },
     {
+      "id": "upstreamProviders.read",
+      "class": "read",
+      "resource": "upstreamProviders",
+      "description": "List and read a realm's upstream identity providers, never a client secret, and test one (#714).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "upstreamProviders.security",
+      "class": "security",
+      "resource": "upstreamProviders",
+      "description": "Add, change, order, turn on and off and remove a realm's upstream identity providers: a provider decides which credentials sign an account in (#714).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
       "id": "upstreamProviders.mappers.read",
       "class": "read",
       "resource": "upstreamProviders.mappers",
@@ -366,6 +382,7 @@
         "resourceServers.read",
         "scopes.read",
         "mappers.read",
+        "upstreamProviders.read",
         "upstreamProviders.mappers.read",
         "roles.read",
         "groups.read",
@@ -400,6 +417,7 @@
         "resourceServers.read",
         "scopes.read",
         "mappers.read",
+        "upstreamProviders.read",
         "upstreamProviders.mappers.read",
         "roles.read",
         "roles.write",
@@ -448,6 +466,8 @@
         "scopes.security",
         "mappers.read",
         "mappers.security",
+        "upstreamProviders.read",
+        "upstreamProviders.security",
         "upstreamProviders.mappers.read",
         "upstreamProviders.mappers.security",
         "roles.read",

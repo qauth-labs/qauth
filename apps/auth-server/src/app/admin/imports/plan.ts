@@ -15,6 +15,7 @@ import { ADMIN_SCOPES } from '../../helpers/admin-scopes';
 import { CHANGE_DIRECTIONS, scopesOf } from '../change-preview';
 import { CLIENTS_SECTION } from './clients-section';
 import { GROUPS_SECTION } from './groups-section';
+import { IDENTITY_PROVIDERS_SECTION } from './identity-providers-section';
 import { MAPPERS_SECTION } from './mappers-section';
 import { POLICIES_SECTION } from './policies-section';
 import { RESOURCES_SECTION } from './resources-section';
@@ -85,6 +86,7 @@ export const IMPORT_SECTIONS: readonly ImportSection[] = Object.freeze([
   ROLES_SECTION,
   GROUPS_SECTION,
   MAPPERS_SECTION,
+  IDENTITY_PROVIDERS_SECTION,
 ]);
 
 /** The section `name` an import plans, if it plans one. */
@@ -103,19 +105,19 @@ export const importChangeSchema = z
   .object({
     section: z.string().meta({
       description:
-        'The section of the realm file: policies, clients, resources, scopes, roles, groups or mappers.',
+        'The section of the realm file: policies, clients, resources, scopes, roles, groups, mappers or identityProviders.',
     }),
     key: z.string().nullable().meta({
       description:
-        "The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>), a group's name or a token mapper's attachment and name (client:<client_id>/<name> or scope:<scope>/<name>); null for the policies, whose fields are matched by their path.",
+        "The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>), a group's name, a token mapper's attachment and name (client:<client_id>/<name> or scope:<scope>/<name>) or an identity provider's alias; null for the policies, whose fields are matched by their path.",
     }),
     path: z.string().meta({
       description:
-        'The dotted path of the field within the item, such as password.minScore or redirect_uris; empty when the change creates or deletes the whole item.',
+        'The dotted path of the field within the item, such as password.minScore, redirect_uris or, for a mapper of an identity provider, mappers.<name>; empty when the change creates or deletes the whole item.',
     }),
     op: z.enum(IMPORT_CHANGE_OPS).meta({
       description:
-        'create for an item the realm lacks, update for a field of one it has, delete for an item it has and the file leaves out, which only a pruning import deletes.',
+        'create for an item the realm lacks, update for a field of one it has, delete for an item it has and the file leaves out, which only a pruning import deletes. A mapper of an identity provider is created and deleted with the list of its entry, whether or not the import prunes.',
     }),
     before: z.unknown().meta({
       description:
@@ -149,7 +151,7 @@ export const importChangeSchema = z
     }),
     needsSecret: z.boolean().meta({
       description:
-        'Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one.',
+        'Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one. An identity provider without its client secret signs nobody in until upstreamProviders.update sets it.',
     }),
     selected: z.boolean().meta({
       description:
@@ -244,11 +246,11 @@ export const importPlanSchema = z
     }),
     secretsToSet: z.array(z.string()).meta({
       description:
-        "The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password: set on the realm itself, never by an import.",
+        "The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password or identityProviders.<alias>.client_secret: set on the realm itself, never by an import.",
     }),
     warnings: z.array(z.string()).meta({
       description:
-        'What the import does not stop on but says, such as a file written for a realm of another name.',
+        'What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to.',
     }),
     changes: z.array(importChangeSchema).meta({
       description:
@@ -456,12 +458,14 @@ export function planImport(
   });
   const changes: ImportChange[] = [];
   const secrets = new Set<string>();
+  const warnings: string[] = [];
   for (const section of IMPORT_SECTIONS) {
     const diff = section.diff({ state, file: planned, prune });
     for (const draft of diff.changes) {
       changes.push(changeOf(section, draft, permissions, selected));
     }
     for (const path of diff.secretsToSet ?? []) secrets.add(path);
+    warnings.push(...(diff.warnings ?? []));
   }
 
   const security = changes.some((change) => change.class === 'security');
@@ -486,7 +490,7 @@ export function planImport(
     scopes: scopesOf(needed, permissions),
     approvalRequired: security,
     secretsToSet: [...secrets],
-    warnings: warning === undefined ? [] : [warning],
+    warnings: [...(warning === undefined ? [] : [warning]), ...warnings],
     changes,
     withheld: withheld.map(({ path, reason }) => ({ path, reason })),
   };

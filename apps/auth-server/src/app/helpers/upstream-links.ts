@@ -22,6 +22,7 @@ import { sendLinkNotice } from './link-notice';
 import type { RealmRow } from './request-realm';
 import { signInMethodAllowed, signInPolicyReaderOf } from './sign-in-policy';
 import { storeMappedAttributes } from './upstream-mapped-attributes';
+import { holdUpstreamProviderTrust } from './upstream-provider-trust';
 import { upstreamProviderCatalog } from './upstream-providers';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
@@ -55,6 +56,11 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  *   identity of a provider switched off (#844), and a credential of a method
  *   the realm does not allow (#1504) sign in with none.
  *
+ * - **The provider it was proved by.** An identity joins no account once the
+ *   provider changed what it trusts, or was deleted, since it proved it
+ *   (#714, `upstream-provider-trust.ts`): that is `account_unavailable`, as
+ *   when the realm turned upstream sign-in off meanwhile.
+ *
  * Each change locks the user's row, so a link, an unlink and its
  * last-credential check of one account never interleave, and its event
  * (`user.upstream_linked`, `user.upstream_unlinked`) commits with it; a
@@ -81,6 +87,8 @@ export interface UpstreamIdentity {
   readonly externalSub: string;
   /** The issuer that named the subject. */
   readonly iss: string;
+  /** What the provider trusted when it proved the identity (#714). */
+  readonly trust?: string | undefined;
   /** What the person knows it by ({@link upstreamAccountLabel}), when the provider said. */
   readonly label?: string;
 }
@@ -165,6 +173,13 @@ export async function linkUpstreamIdentity(
   let result: LinkUpstreamResult;
   try {
     result = await fastify.db.transaction(async (tx): Promise<LinkUpstreamResult> => {
+      // Before the user's row: an admin's change of the provider takes the
+      // same lock first (#714).
+      if (
+        !(await holdUpstreamProviderTrust(fastify, realm.id, identity.provider, identity.trust, tx))
+      ) {
+        return refused('account_unavailable');
+      }
       if (!(await repositories.userCredentials.lockUser(realm.id, userId, tx))) {
         return refused('account_unavailable');
       }
@@ -298,6 +313,7 @@ export async function finishHeldUpstreamLink(
       provider: link.provider,
       externalSub: link.externalSub,
       iss: link.iss,
+      trust: link.trust,
       ...(link.label === undefined ? {} : { label: link.label }),
     },
     providerName: link.name,

@@ -261,7 +261,7 @@ function makeFastify() {
       },
       // The realm's upstream providers (#639): none, unless a test says otherwise.
       realmUpstreamProviders: {
-        listSummaries: vi.fn().mockResolvedValue([]),
+        listByRealm: vi.fn().mockResolvedValue([]),
         find: vi.fn().mockResolvedValue(undefined),
       },
     },
@@ -1167,7 +1167,7 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
         tokenMappers: { listForToken: async () => [] },
         oauthConsents: { findActive: vi.fn() },
         authorizationCodes: { create: vi.fn().mockResolvedValue({ id: 'code-1' }) },
-        realmUpstreamProviders: { listSummaries: vi.fn(async () => []), find: vi.fn() },
+        realmUpstreamProviders: { listByRealm: vi.fn(async () => []), find: vi.fn() },
       },
       jwtUtils: {
         extractFromHeader: vi.fn(),
@@ -3896,9 +3896,7 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (
-      fastify.repositories.realmUpstreamProviders.listSummaries as unknown as Mock
-    ).mockResolvedValue([
+    (fastify.repositories.realmUpstreamProviders.listByRealm as unknown as Mock).mockResolvedValue([
       { ...PROVIDER_ROW, hidden: false },
       { ...PROVIDER_ROW, type: 'oidc_hidden', displayName: 'Hidden Corp' },
     ]);
@@ -4048,7 +4046,7 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
     expect(input.request).toMatchObject({ prompt: 'create', client_id: BASE_QUERY.client_id });
     expect(input.transaction).toBeUndefined();
     expect(input.carriedSession).toBeUndefined();
-    expect(fastify.repositories.realmUpstreamProviders.listSummaries).not.toHaveBeenCalled();
+    expect(fastify.repositories.realmUpstreamProviders.listByRealm).not.toHaveBeenCalled();
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
   });
 

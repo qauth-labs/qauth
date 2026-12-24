@@ -1,0 +1,697 @@
+# Adding, changing, testing, turning on and off and deleting an upstream identity provider, through the admin API (#714;
+# ADR-020 §3, ADR-019 Decisions 7 and 12): who may do it, what each refusal answers, and when the links of a provider's
+# accounts end.
+#
+# - Written with the operations, so every state cites the code (`source:`): the operations and the state they read
+#   (apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts), their routes (provider-routes.ts beside
+#   it), what a creation and a patch may hold (provider-settings.ts), and the admin pipeline's permission check and
+#   approval gate (apps/auth-server/src/app/admin/pipeline.ts).
+# - The mappers of a provider are admin.upstream-mappers; the console's screens over these operations are
+#   admin.identity-providers, admin.identity-provider-create, admin.identity-provider and
+#   admin.identity-provider-mappers. What a provider does at a sign-in is federation.upstream-sign-in.
+# - Exits are HTTP answers of the admin API, named `<error>.<cause>` (graphs/README.md, "Protocol exits"). No answer holds
+#   a client secret: a provider says clientSecretSet, true or false.
+schema: delurio-graph/0
+kind: flow
+id: admin.upstream-providers
+status: captured
+title: Add, change, test, turn on or off and delete an upstream identity provider
+summary: >-
+  An admin of the realm adds a generic OpenID Connect provider, its client secret sealed: the body schema refuses one
+  without the secret its method sends, the pipeline checks the permission upstreamProviders.security and the approval, and
+  the handler the addresses, the alias and the realm's limit. A change is a JSON Merge Patch against the version it names.
+  One that would send the stored secret to another issuer or token endpoint needs the secret again; one that changes what
+  the provider trusts needs unlinkCredentials while accounts are linked, and then ends every link in the same transaction.
+  A deletion ends them always. A test is a read: it runs the provider's discovery through the egress client and says the
+  first thing that fails.
+
+scope:
+  shows: one admin adding a provider, then testing it, turning it on or off, changing it or deleting it
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'filing and giving the approval (approvals.create, the approval page, the factor): filing runs the same body check,
+      and for a request about a stored provider the same state checks; an addition the handler refuses (an address, the
+      alias, the limit) is refused only once it is approved'
+    - 'the second admin’s approval, which a deletion and a change that unlinks accounts need where the realm makes any
+      operation a two-admin one, since the accounts may be admins’ (flows/admin/two-admin)'
+    - 'sealing the client secret for the operation (secrets.seal), and a sealed value of another operation or provider'
+    - 'the token guard, the DPoP proof, the realm lookup and the fresh sign-in, which run before or beside every state
+      drawn here; a request without If-Match (428)'
+    - 'the reads (upstreamProviders.list and upstreamProviders.get, which need upstreamProviders.read), and
+      upstreamProviders.reorder, a security operation like the ones drawn, against the version of the whole list'
+    - 'any other fault of a body: a member the schema does not take, an icon that is no PNG or built-in one (400), a
+      setting of a patch the provider cannot hold, unlinkCredentials on a change that leaves the trust as it is, and an
+      installed plugin’s config or secrets, which plugins.update sets (422)'
+    - 'an installed plugin turned on, whose stored config its schema checks again'
+    - 'what a sign-in or a linking in progress meets when the provider changes under it (flows/federation/upstream-sign-in,
+      flows/federation/upstream-link)'
+
+context:
+  # What the caller's grants and token give it.
+  caller:
+    values: [securityAdmin, writeScopeOnly, noSecurityRole]
+    initial: any
+    say:
+      securityAdmin: 'its role holds upstreamProviders.security and its token carries qauth:admin:security'
+      writeScopeOnly: 'its role holds the permission, and its token carries qauth:admin:write but not qauth:admin:security'
+      noSecurityRole: 'its role holds upstreamProviders.read and no security permission, such as a viewer'
+  approval:
+    values: [approved, missing]
+    initial: any
+    say:
+      approved: 'QAuth-Approval names an approval filed for exactly this request by this caller, approved and unexpired'
+      missing: 'it names none, or one for another request, or one not approved, expired or used'
+  secret:
+    values: [enough, missing]
+    initial: any
+    say:
+      enough: 'the body holds the sealed client secret, or nothing asks for it'
+      missing: >-
+        it holds none, and one is needed: a new provider or a new method that sends one, or a change of the issuer or the
+        token endpoint, to which the stored secret is never sent
+  address:
+    values: [public, refused]
+    initial: any
+    say:
+      public:
+        'every new address of the provider names a host that resolves only to public addresses, or one the
+        deployment opened'
+      refused: 'one does not'
+  place:
+    values: [free, aliasTaken, full, linksLeft]
+    initial: any
+    say:
+      free: 'the realm has room for the provider under its alias'
+      aliasTaken: 'another provider of the realm has the alias'
+      full: 'the realm holds 32 generic providers, the most one holds'
+      linksLeft: 'accounts are still linked under the alias, to a provider removed another way'
+  provider:
+    values: [current, moved, unknown]
+    initial: any
+    say:
+      current: 'the path names a provider of the realm, and If-Match its version'
+      moved: >-
+        the provider changed since the caller read it, or since its approval was filed, or it was deleted and created
+        again under its alias
+      unknown: 'the realm has no such provider'
+  kind:
+    values: [oidc, plugin]
+    initial: any
+    say:
+      oidc: 'a generic OpenID Connect provider'
+      plugin: 'an installed plugin the realm configured'
+  linked:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'no account is linked to the provider'
+      'true': 'some are'
+  trust:
+    values: [kept, changed]
+    initial: any
+    say:
+      kept: 'the patch leaves the issuer, a key set or token endpoint set by hand, and where the endpoints come from'
+      changed: 'it changes one of them: the subjects the links name are then another provider’s to give'
+  unlink:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the patch does not say unlinkCredentials'
+      'true': 'it says unlinkCredentials true'
+  storedSecret:
+    values: [set, none]
+    initial: any
+    say:
+      set: 'the provider holds what its method needs'
+      none: >-
+        its method sends a client secret, and it holds none, as after a realm import; or it signs with a key, which
+        nothing makes yet
+  upstream:
+    values: [sound, faulty, busy]
+    initial: any
+    say:
+      sound: 'every check of the test passes'
+      faulty: 'one fails: the settings, an address, the host, the document, its issuer or its members'
+      busy: 'the server makes the most provider calls it makes at once'
+  switchTo: { values: ['on', 'off'], initial: 'on' }
+  linksEnded: { values: [false, true], initial: false }
+
+guards:
+  roleLacksPermission: "caller == 'noSecurityRole'"
+  scopeLacksSecurity: "caller == 'writeScopeOnly'"
+  noApproval: "approval == 'missing'"
+  secretMissing: "secret == 'missing'"
+  addressRefused: "address == 'refused'"
+  aliasTaken: "place == 'aliasTaken'"
+  realmFull: "place == 'full'"
+  linksLeft: "place == 'linksLeft'"
+  providerUnknown: "provider == 'unknown'"
+  providerMoved: "provider == 'moved'"
+  isPlugin: "kind == 'plugin'"
+  linksInTheWay: "kind == 'oidc' and linked and trust == 'changed' and not unlink"
+  endsLinks: "kind == 'oidc' and trust == 'changed'"
+  cannotTurnOn: "switchTo == 'on' and kind == 'oidc' and storedSecret == 'none'"
+  turnsOn: "switchTo == 'on'"
+  testBusy: "upstream == 'busy'"
+  testPasses: "upstream == 'sound'"
+
+effects:
+  endLinks: { set: { linksEnded: true } }
+  switchOn: { set: { switchTo: 'on' } }
+  switchOff: { set: { switchTo: 'off' } }
+  # each later request is one of its own: its caller, its approval, what its path names and what its body holds
+  nextRequest:
+    {
+      havoc:
+        [
+          caller,
+          approval,
+          secret,
+          address,
+          provider,
+          kind,
+          linked,
+          trust,
+          unlink,
+          storedSecret,
+          upstream,
+        ],
+    }
+
+# The main story: a security admin adds a provider with an approval.
+main:
+  given:
+    caller: securityAdmin
+    approval: approved
+    secret: enough
+    address: public
+    place: free
+  events: [ADD]
+
+initial: noProvider
+states:
+  noProvider:
+    title: The realm does not have the admin's provider yet
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:531
+    on:
+      ADD:
+        target: authorizingAdd
+        say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/upstream-providers'
+
+  authorizingAdd:
+    title: Check the body, the permission and the approval of the addition
+    description: >-
+      upstreamProviders.create is a security operation with the effect credential-path: it needs
+      upstreamProviders.security, a permission of class security, which a token uses only with qauth:admin:security.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:542
+    always:
+      - guard: secretMissing
+        target: bad_request.no_client_secret
+        say: 'client_secret_basic and client_secret_post need the sealed clientSecret'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-settings.ts:373
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks upstreamProviders.security: no token would pass'
+        source: apps/auth-server/src/app/admin/pipeline.ts:785
+      - guard: scopeLacksSecurity
+        target: insufficient_scope.no_security_scope
+        say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
+        source: apps/auth-server/src/app/admin/pipeline.ts:785
+      - guard: noApproval
+        target: approval_required.no_approval
+        say: 'no approval for exactly this request: the operation never runs'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1004
+      - target: adding
+        say: 'the caller holds the permission and the approval, which the handler transaction consumes'
+
+  adding:
+    title: Check the addresses, the alias and the realm's limit, and store the provider
+    description: >-
+      Nothing is fetched: each address is checked as a destination an admin names, through the egress client. The client
+      secret is opened and encrypted again for the provider and its destination.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:550
+    always:
+      - guard: addressRefused
+        target: unprocessable_content.address_refused
+        say: 'an address does not name a host that resolves only to public addresses'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:295
+      - guard: aliasTaken
+        target: already_exists.alias_taken
+        say: 'the realm has a provider of the alias'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:557
+      - guard: realmFull
+        target: unprocessable_content.realm_full
+        say: 'the realm holds 32 generic providers'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:559
+      - guard: linksLeft
+        target: unprocessable_content.alias_still_linked
+        say: 'the links of a provider removed another way must not become the new one’s'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:572
+      - target: providerStored
+        say: '201 with the provider, its redirect URI and its ETag; the audit row and admin.change_applied commit with it'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:615
+
+  providerStored:
+    title: The realm has the provider
+    description: >-
+      It is on and last in the order unless the body said otherwise, and the sign-in page lists it unless it is hidden.
+      GET …/upstream-providers/:provider reads it, with how many accounts are linked to it.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:508
+    on:
+      TEST:
+        target: testing
+        effect: [nextRequest]
+        say: 'an admin sends POST …/upstream-providers/:provider/test'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:889
+      TURN_ON:
+        target: authorizingSwitch
+        effect: [nextRequest, switchOn]
+        say: 'an admin sends POST …/upstream-providers/:provider/enable, with If-Match'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:849
+      TURN_OFF:
+        target: authorizingSwitch
+        effect: [nextRequest, switchOff]
+        say: 'an admin sends POST …/upstream-providers/:provider/disable, with If-Match'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:869
+      CHANGE:
+        target: authorizingChange
+        effect: [nextRequest]
+        say: 'an admin sends PATCH …/upstream-providers/:provider, a JSON Merge Patch, with If-Match'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:694
+      REMOVE:
+        target: authorizingRemoval
+        effect: [nextRequest]
+        say: 'an admin sends DELETE …/upstream-providers/:provider, with If-Match'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:915
+
+  testing:
+    title: Test the provider as it is stored
+    description: >-
+      A read, for upstreamProviders.read: the settings, the discovery document through the egress client, its issuer and
+      its members, then the host of each endpoint. No client secret is sent and nobody is signed in, and the check holds
+      no database connection while it waits.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:393
+    always:
+      - guard: providerUnknown
+        target: not_found.no_such_provider
+        say: 'the realm has no such provider: another realm may'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:204
+      - guard: isPlugin
+        target: unprocessable_content.plugin_not_tested
+        say: 'a plugin alone knows the addresses it calls'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:397
+      - guard: testBusy
+        target: temporarily_unavailable.checks_busy
+        say: 'the server makes the most provider calls it makes at once'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:423
+      - guard: testPasses
+        target: tested.passed
+        say: 'every check passed'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:378
+      - target: tested.finding
+        say:
+          'the first check that failed: invalid_config, address_refused, host_unreachable, discovery_failed,
+          issuer_mismatch or invalid_document'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:369
+
+  authorizingSwitch:
+    title: Check the permission, the provider as it stands and the approval of turning it on or off
+    description: >-
+      upstreamProviders.enable and upstreamProviders.disable are security operations, against the version If-Match names.
+      Turning a provider on is refused while it could sign nobody in.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:560
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks upstreamProviders.security: no token would pass'
+        source: apps/auth-server/src/app/admin/pipeline.ts:821
+      - guard: scopeLacksSecurity
+        target: insufficient_scope.no_security_scope
+        say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
+        source: apps/auth-server/src/app/admin/pipeline.ts:821
+      - guard: providerUnknown
+        target: not_found.no_such_provider
+        say: 'the realm has no such provider: another realm may'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:204
+      - guard: cannotTurnOn
+        target: unprocessable_content.cannot_authenticate
+        say: 'it has nothing to authenticate with, so it could sign nobody in'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:356
+      - guard: providerMoved
+        target: precondition_failed.provider_moved
+        say: 'If-Match names another version'
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:296
+      - guard: noApproval
+        target: approval_required.no_approval
+        say: 'no approval for exactly this request against this version'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1004
+      - guard: turnsOn
+        target: turnedOn
+        say: '200: people sign in through it from now on'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:865
+      - target: turnedOff
+        say: '200: nobody signs in through it, a person who is at the provider included; its links and open sessions stay'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:885
+
+  authorizingChange:
+    title: Check the permission, the provider as it stands, the patch and the approval of the change
+    description: >-
+      The patch is checked against the provider before the approval is asked for, so an approver is shown a change the
+      server would make: each line as it stands beside what the patch makes it, the client secret only as changed, and that
+      every account linked when it runs is unlinked, with how many there are now.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:334
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks upstreamProviders.security: no token would pass'
+        source: apps/auth-server/src/app/admin/pipeline.ts:821
+      - guard: scopeLacksSecurity
+        target: insufficient_scope.no_security_scope
+        say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
+        source: apps/auth-server/src/app/admin/pipeline.ts:821
+      - guard: providerUnknown
+        target: not_found.no_such_provider
+        say: 'the realm has no such provider: another realm may'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:204
+      - guard: secretMissing
+        target: unprocessable_content.client_secret_needed
+        say: 'the stored secret was set for another issuer or token endpoint, and is never sent to this one'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-settings.ts:549
+      - guard: linksInTheWay
+        target: unprocessable_content.still_linked
+        say: 'accounts are linked to the provider as it is, and the patch does not say that they are unlinked'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-settings.ts:583
+      - guard: addressRefused
+        target: unprocessable_content.address_refused
+        say: 'a new address does not name a host that resolves only to public addresses'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:295
+      - guard: providerMoved
+        target: precondition_failed.provider_moved
+        say: 'If-Match names another version'
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:296
+      - guard: noApproval
+        target: approval_required.no_approval
+        say: 'no approval for exactly this request against this version'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1004
+      - guard: endsLinks
+        target: changing
+        effect: [endLinks]
+        say: 'the change makes the provider another one: every link to it ends in the same transaction'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:737
+      - target: changing
+        say: 'the caller holds the permission and the approval'
+
+  changing:
+    title: Store the changed provider
+    description: >-
+      Behind the provider's trust lock, which a sign-in that writes a link takes too: a link proved under the old trust is
+      never written after the change.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:731
+    always:
+      - target: changed
+        say: '200 with the provider and its new ETag; user.upstream_unlinked is written for each account that lost its link'
+
+  authorizingRemoval:
+    title: Check the permission, the provider as it stands and the approval of the deletion
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:587
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks upstreamProviders.security: no token would pass'
+        source: apps/auth-server/src/app/admin/pipeline.ts:821
+      - guard: scopeLacksSecurity
+        target: insufficient_scope.no_security_scope
+        say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
+        source: apps/auth-server/src/app/admin/pipeline.ts:821
+      - guard: providerUnknown
+        target: not_found.no_such_provider
+        say: 'the realm has no such provider: another realm may'
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:204
+      - guard: providerMoved
+        target: precondition_failed.provider_moved
+        say: 'If-Match names another version'
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:296
+      - guard: noApproval
+        target: approval_required.no_approval
+        say: 'no approval for exactly this request against this version'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1004
+      - target: deleted
+        effect: [endLinks]
+        say: >-
+          204: every link ends first, so a later provider of the alias signs none of the accounts in; then the provider
+          goes with its settings, its secret, its mappers and its icon
+        source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:950
+
+  # Exits: answers.
+
+  tested.passed:
+    type: final
+    title: Answer that every check passed, with the endpoints a sign-in would use
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:378
+    response:
+      status: 200
+      body: { ok: true }
+
+  tested.finding:
+    type: final
+    title: Answer the first check that failed, with the address it is about
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:369
+    response:
+      status: 200
+      body: { ok: false }
+
+  turnedOn:
+    type: final
+    title: The provider is on
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:865
+    response:
+      status: 200
+      body: { enabled: true }
+
+  turnedOff:
+    type: final
+    title: The provider is off
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:885
+    response:
+      status: 200
+      body: { enabled: false }
+
+  changed:
+    type: final
+    title: The provider is changed
+    description: The answer says clientSecretSet, never the secret.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:792
+    response:
+      status: 200
+
+  deleted:
+    type: final
+    title: The provider is deleted, with every link to it
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:973
+    response:
+      status: 204
+
+  # Exits: refusals. Each leaves the provider and its links as they were.
+
+  bad_request.no_client_secret:
+    type: final
+    title: Refuse a new provider without the client secret its method sends
+    description: >-
+      The problem names the member, /clientSecret.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-settings.ts:373
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        status: 400
+        code: bad_request
+
+  forbidden.no_permission:
+    type: final
+    title: Refuse a caller whose role lacks the permission
+    source: apps/auth-server/src/app/admin/pipeline.ts:785
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  insufficient_scope.no_security_scope:
+    type: final
+    title: Refuse a token without qauth:admin:security, naming the scope
+    source: apps/auth-server/src/app/admin/pipeline.ts:785
+    response:
+      status: 403
+      headers:
+        WWW-Authenticate: 'the challenge names error="insufficient_scope" and scope="qauth:admin:security"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  approval_required.no_approval:
+    type: final
+    title: Refuse a security operation without its approval
+    source: apps/auth-server/src/app/admin/pipeline.ts:1004
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+
+  not_found.no_such_provider:
+    type: final
+    title: Refuse a provider the realm does not have
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:204
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+
+  already_exists.alias_taken:
+    type: final
+    title: Refuse an alias a provider of the realm has
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:557
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#already-exists
+        status: 409
+        code: already_exists
+
+  precondition_failed.provider_moved:
+    type: final
+    title: Refuse a request written against another version of the provider
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:296
+    response:
+      status: 412
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#precondition-failed
+        status: 412
+        code: precondition_failed
+
+  unprocessable_content.address_refused:
+    type: final
+    title: Refuse an address the server may not call
+    description: >-
+      The problem names each member and not whether the host resolved to a private address or not at all.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:295
+    response:
+      status: 422
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+
+  unprocessable_content.realm_full:
+    type: final
+    title: Refuse a provider more than a realm holds
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:559
+    response:
+      status: 422
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+
+  unprocessable_content.alias_still_linked:
+    type: final
+    title: Refuse an alias accounts are still linked under
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:572
+    response:
+      status: 422
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+
+  unprocessable_content.plugin_not_tested:
+    type: final
+    title: Refuse to test an installed plugin
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:397
+    response:
+      status: 422
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+
+  unprocessable_content.cannot_authenticate:
+    type: final
+    title: Refuse to turn on a provider that could sign nobody in
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:356
+    response:
+      status: 422
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+
+  unprocessable_content.client_secret_needed:
+    type: final
+    title: Ask for the client secret again when the change would send it somewhere new
+    description: >-
+      The problem names /clientSecret. Someone who may change a provider cannot make the server send its stored secret to an address of their own.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-settings.ts:549
+    response:
+      status: 422
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+
+  unprocessable_content.still_linked:
+    type: final
+    title: Refuse a change of what the provider trusts while accounts are linked to it
+    description: >-
+      The problem names /unlinkCredentials and how many accounts are linked.
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-settings.ts:583
+    response:
+      status: 422
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+
+  temporarily_unavailable.checks_busy:
+    type: final
+    title: Ask to try the test again in a moment
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:423
+    response:
+      status: 503
+      headers:
+        Retry-After: '5'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#temporarily-unavailable
+        status: 503
+        code: temporarily_unavailable
+
+assertions:
+  - id: write-scope-changes-no-provider
+    never: "state in ['adding', 'changing', 'turnedOn', 'turnedOff', 'deleted'] and scopeLacksSecurity"
+    say: 'A token that carries qauth:admin:write but not qauth:admin:security adds, changes, turns and deletes no provider'
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:514
+  - id: no-change-without-approval
+    never: "state in ['adding', 'changing', 'turnedOn', 'turnedOff', 'deleted'] and noApproval"
+    say: 'A provider is added, changed, turned on or off or deleted only by a request an approval was given for'
+    source: apps/auth-server/src/app/admin/pipeline.ts:1004
+  - id: a-stored-secret-goes-nowhere-new
+    never: "state in ['changing', 'changed'] and secretMissing"
+    say: 'No change points a provider at another issuer or token endpoint with the client secret it already holds'
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-settings.ts:493
+  - id: no-link-outlives-its-trust
+    never: "state in ['changing', 'changed'] and endsLinks and not linksEnded"
+    say: 'A change of what a provider trusts ends every link to it, so another provider signs nobody in by a subject'
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:259
+  - id: links-end-only-when-said
+    never: "state in ['changing', 'changed'] and linked and linksEnded and not unlink"
+    say: 'No change unlinks an account unless the request says unlinkCredentials'
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-settings.ts:583
+  - id: a-deletion-ends-every-link
+    never: "state == 'deleted' and not linksEnded"
+    say: 'A deleted provider leaves no link behind'
+    source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:950

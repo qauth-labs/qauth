@@ -15,6 +15,8 @@ import {
 import { isCsrfValue } from './csrf';
 import { errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
+import { MAX_PROVIDER_TEST_BODY_BYTES, PROVIDER_TEST_ACTION_PATH } from './identity-provider-path';
+import { providerTestInputOf, runProviderTest } from './identity-providers';
 import { consoleLogger, type Logger } from './log';
 import { MAPPER_PREVIEW_ACTION_PATH, MAX_MAPPER_PREVIEW_BODY_BYTES } from './mapper-preview-path';
 import { mapperPreviewInputOf, runMapperPreview } from './mappers';
@@ -52,8 +54,11 @@ export const SERVER_FN_PREFIX = '/_serverFn';
  */
 export const STEP_UP_PATH = '/actions/step-up';
 
-/** The largest body the step-up function reads: an operation's request. */
-export const MAX_STEP_UP_BODY_BYTES = 64 * 1024;
+/**
+ * The largest body the step-up function reads: an operation's request, the largest of which is a
+ * change of an identity provider with the base64 of a 64 KiB icon in it (#714).
+ */
+export const MAX_STEP_UP_BODY_BYTES = 128 * 1024;
 
 /**
  * The largest body the brand logo's route reads (`brand-logo.ts`): the base64 of a 256 KiB PNG,
@@ -111,11 +116,11 @@ export function reachesServerFunctions(pathname: string): boolean {
 }
 
 /**
- * The largest request body the console accepts: 1 MiB. It reads seven: the
- * sign-out form, the step-up function's JSON, which takes 64 KiB at most,
+ * The largest request body the console accepts: 1 MiB. It reads eight: the
+ * sign-out form, the step-up function's JSON, which takes 128 KiB at most,
  * the brand logo's, 352 KiB at most, a realm-file import's, 1 MiB, the
- * search's and the token inspection's, 4 KiB and 20 KiB, and the token
- * mapper preview's, 8 KiB.
+ * search's and the token inspection's, 4 KiB and 20 KiB, the token mapper
+ * preview's, 8 KiB, and the identity provider test's, 4 KiB.
  * A body declared larger gets `413` and the connection closes; a `POST`
  * anywhere else gets `405`, and a `GET`'s body is discarded unread.
  */
@@ -207,7 +212,7 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    `GET /auth/callback`, and `POST /auth/logout`, which must come from the
  *    console's own pages (`Origin`) and carry the session's check value.
  * 7. `POST /actions/step-up`, the step-up function (`step-up.ts`): JSON of
- *    64 KiB at most, from the console's own pages, with the session's check
+ *    128 KiB at most, from the console's own pages, with the session's check
  *    value; it answers JSON. It starts and continues a security operation,
  *    and previews the change of one whose preview the admin API offers.
  * 8. `POST /actions/brand-logo` (`brand-logo.ts`, #695): the same rules as
@@ -222,7 +227,9 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    neither logs nor answers the token. `POST /actions/mapper-preview`
  *    (`mappers.ts`, #704): the same rules, with JSON of 8 KiB at most; the
  *    token mapper preview's search of the realm's accounts and its dry run,
- *    which answers claims, never a token.
+ *    which answers claims, never a token. `POST /actions/provider-test`
+ *    (`identity-providers.ts`, #714): the same rules, with JSON of 4 KiB at
+ *    most; it tests an identity provider as it is stored.
  * 9. `GET /users/<id>/export`, an account's data as a JSON file
  *    (`user-export.ts`, #699), `GET /realm-file/download`, the realm's file
  *    (`realm-file.ts`, #707), and `GET /settings/brand/logo/<scheme>`, a
@@ -312,7 +319,8 @@ export function createConsoleHandler(
       pathname === REALM_IMPORT_ACTION_PATH ||
       pathname === SEARCH_ACTION_PATH ||
       pathname === INSPECT_TOKEN_ACTION_PATH ||
-      pathname === MAPPER_PREVIEW_ACTION_PATH;
+      pathname === MAPPER_PREVIEW_ACTION_PATH ||
+      pathname === PROVIDER_TEST_ACTION_PATH;
     if (request.method === 'POST' && posts) {
       return pathname === LOGOUT_PATH
         ? signOut(request, traceId, locale, signedIn)
@@ -430,7 +438,9 @@ export function createConsoleHandler(
               ? MAX_INSPECT_TOKEN_BODY_BYTES
               : pathname === MAPPER_PREVIEW_ACTION_PATH
                 ? MAX_MAPPER_PREVIEW_BODY_BYTES
-                : MAX_STEP_UP_BODY_BYTES;
+                : pathname === PROVIDER_TEST_ACTION_PATH
+                  ? MAX_PROVIDER_TEST_BODY_BYTES
+                  : MAX_STEP_UP_BODY_BYTES;
     if (auth === undefined) return json(404, { kind: 'refused', status: 404, code: 'not_found' });
     if (!fromOwnPages(request, auth.settings.publicOrigin)) {
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
@@ -465,6 +475,7 @@ export function createConsoleHandler(
       return search(pathname, body, admin, traceId);
     }
     if (pathname === MAPPER_PREVIEW_ACTION_PATH) return mapperPreview(body, admin, traceId);
+    if (pathname === PROVIDER_TEST_ACTION_PATH) return providerTest(body, admin, traceId);
     // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
     const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
     if (pathname === REALM_IMPORT_ACTION_PATH) return realmImport(body, admin, returnTo, traceId);
@@ -598,6 +609,27 @@ export function createConsoleHandler(
       return json(200, await runMapperPreview(admin.admin, input));
     } catch (error) {
       log('error', 'a token mapper preview failed', {
+        traceId,
+        error: error instanceof Error ? error.name : 'a non-error value',
+      });
+      return json(200, { kind: 'failed' });
+    }
+  }
+
+  /** `POST /actions/provider-test`, its checks passed: the test of a stored identity provider. */
+  async function providerTest(
+    body: object,
+    admin: SignedInAdmin,
+    traceId: string
+  ): Promise<Response> {
+    const input = providerTestInputOf(body);
+    if (input === undefined) {
+      return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
+    }
+    try {
+      return json(200, await runProviderTest(admin.admin, input));
+    } catch (error) {
+      log('error', 'a test of an identity provider failed', {
         traceId,
         error: error instanceof Error ? error.name : 'a non-error value',
       });

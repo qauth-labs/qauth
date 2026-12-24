@@ -844,6 +844,12 @@ plugin's manifest names, since neither runs plugin code. An enable of a plugin t
 nothing. So after upgrading a plugin whose mapping of its configuration
 changed, or a plugin enabled before this release, configure it again.
 
+A generic OpenID Connect provider
+([Identity providers](/reference/admin-api/#identity-providers)) that uses
+`private_key_jwt` has no such operations: these two are a plugin's alone, and
+none makes or imports a key for it. Until one does, such a provider signs
+nobody in. Use a client secret where the provider takes one.
+
 The operations run on the process that holds the signer role, which holds the
 KEK: in a deployment that splits the roles, the admin API of a process without
 it answers `503`.

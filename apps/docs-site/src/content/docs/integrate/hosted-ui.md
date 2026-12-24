@@ -499,6 +499,11 @@ The auth server shows a short page of its own on the way, "Continuing to your
 sign-in provider", which leads on at once. The provider sends the browser back
 to `/upstream/{type}/callback` on the realm host.
 
+Each provider in the step has the name an admin gave it and, when it has one,
+an `icon`: an absolute URL on the realm host, which serves the PNG at
+`GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}` (#714). The icon only
+decorates the button, so a page that shows none loses nothing.
+
 Only the browser that started may complete the sign-in, once. The account is
 found by the provider's subject under its issuer, never by email.
 

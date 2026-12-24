@@ -8,7 +8,7 @@
  *   reaches;
  * - `sealUpstreamOidcConfig`: a provider's config as a realm's
  *   `realm_upstream_providers` row stores it, its client secret sealed with
- *   the server's signer, as the provider administration (#714) will write it;
+ *   the server's signer, as the provider administration (#714) writes it;
  * - `examplePresetPackage`: a preset plugin on the generic client (#951), as
  *   a plugin package exports it, for the plugin runtime's suites, and
  *   `exampleTenantPresetPackage`, one whose issuer a tenant member shapes

@@ -159,6 +159,50 @@
       }
     }
   ],
+  "identityProviders": [
+    {
+      "alias": "acme",
+      "display_name": "Acme SSO",
+      "icon": "building",
+      "order": 0,
+      "marks_verified": false,
+      "issuer": "https://login.acme.example",
+      "client_id": "qauth",
+      "token_endpoint_auth_method": "client_secret_basic",
+      "mappers": [
+        {
+          "name": "Department",
+          "definition": {
+            "claim": ["org", "department"],
+            "attribute": "department",
+            "transform": "trim"
+          }
+        }
+      ]
+    },
+    {
+      "alias": "campus",
+      "display_name": "Campus",
+      "order": 1,
+      "hidden": true,
+      "enabled": false,
+      "issuer": "https://idp.campus.example/realms/staff",
+      "client_id": "qauth-staff",
+      "token_endpoint_auth_method": "private_key_jwt",
+      "token_endpoint_auth_signing_alg": "ES256",
+      "scopes": ["openid", "email"],
+      "endpoints": {
+        "authorization": "https://idp.campus.example/realms/staff/auth",
+        "token": "https://idp.campus.example/realms/staff/token",
+        "jwks": "https://idp.campus.example/realms/staff/certs",
+        "userinfo": "https://idp.campus.example/realms/staff/userinfo",
+        "iss_parameter_supported": true
+      },
+      "response_mode": "form_post",
+      "id_token_signing_algorithms": ["ES256"],
+      "fetch_userinfo": true
+    }
+  ],
   "system_client": {
     "redirect_uris": ["https://portal.example.com/auth/callback"],
     "jwks_uri": "https://portal.example.com/.well-known/jwks.json"

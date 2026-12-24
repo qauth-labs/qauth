@@ -392,6 +392,100 @@ in its [`mappers` section](/reference/realm-file/#mappers): the export writes th
 plans each mapper it adds, changes or removes as the security change of `mappers.create`,
 `mappers.update` or `mappers.delete`.
 
+## Identity providers
+
+| Operation                                                                    | `operationId`               | What it does                                                                           |
+| ---------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/upstream-providers`                     | `upstreamProviders.list`    | List the realm's identity providers, in the order of the sign-in page.                 |
+| `POST /admin/v1-rc.0/realms/{realmId}/upstream-providers`                    | `upstreamProviders.create`  | Add a generic OpenID Connect provider.                                                 |
+| `PUT /admin/v1-rc.0/realms/{realmId}/upstream-providers/order`               | `upstreamProviders.reorder` | Set the order of the providers. The body names every one once.                         |
+| `GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}`          | `upstreamProviders.get`     | Read a provider, with its redirect URI and how many accounts are linked to it.         |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}`        | `upstreamProviders.update`  | Change a provider: a JSON Merge Patch.                                                 |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}`       | `upstreamProviders.delete`  | Delete a provider with its settings, its secret, its icon, its mappers and every link. |
+| `POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/enable`  | `upstreamProviders.enable`  | Turn a provider on.                                                                    |
+| `POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/disable` | `upstreamProviders.disable` | Turn a provider off: nobody signs in through it, and its links and settings stay.      |
+| `POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/test`    | `upstreamProviders.test`    | Run discovery and the address checks for a generic provider, and say what failed.      |
+
+An identity provider is another service people may sign in to the realm with (#714, ADR-020 §3).
+There are two kinds in one list. A generic OpenID Connect provider is added here; its type, which
+`{provider}` names, is `oidc_` and its `alias`. An installed
+[AuthMethod plugin](#authmethod-plugins-and-secrets) becomes a provider once `plugins.update` first
+configures it; its type is the plugin's, its configuration and its secrets stay with `plugins.*`,
+and the operations here set how it shows, turn it on and off, and remove it. The admin console has
+the same under Identity providers.
+
+Reading and testing need `upstreamProviders.read`. Every change is a security operation with the
+effect `credential-path`, since a provider decides who signs in to an account: it needs
+`qauth:admin:security`, the permission `upstreamProviders.security` and an approval, and
+`qauth:admin:write` changes nothing. A change names the provider's ETag in `If-Match`, and a new
+order the ETag of the list. A provider of another realm is 404. The accounts linked to a provider
+may be admins': so where the realm makes any operation a
+[two-admin one](/reference/security-operations/#two-admin-approval), a deletion and a change that unlinks accounts need a second
+admin too.
+
+**Settings.** `oidc` holds the `issuer`, the `client_id`, the `token_endpoint_auth_method`
+(`client_secret_basic`, `client_secret_post` or `private_key_jwt`), the `scopes` (`openid`, `email`
+and `profile` by default), and `endpoints` for a provider without a discovery document. `alias` is
+the routing id and never changes. `redirectUri` is the address to register at the provider:
+`<realm origin>/upstream/<type>/callback`. A realm holds 32 generic providers at most, and the
+sign-in page lists the first 16 that are on and not hidden. An address is written with its host as
+it is called: one in other letters, such as a Cyrillic look-alike, is refused (422), and an
+internationalized name is written in its `xn--` form. A provider with `private_key_jwt` signs nobody
+in yet: no operation makes the key its assertion needs, so the sign-in page leaves it out and
+`upstreamProviders.enable` refuses it, as both do for a provider with no client secret.
+
+**The client secret** is write-only. It is sealed with `secrets.seal` first, for the member
+`/clientSecret` of the operation that stores it, and no answer, approval, event or log line shows
+it: an answer says `clientSecretSet`. The stored secret is never sent to a new place, so a change of
+the issuer, or of the token endpoint set by hand, needs it again (422 without it).
+
+**Display.** `displayName` is the name on the button, `order` its place, and `hidden` leaves it off
+the sign-in page, while an app can still send people to it with
+[`qauth_upstream`](/integrate/oauth-flow/#routing-to-an-upstream-provider). `icon` is a built-in one
+(`{ "builtin": "building" }`: `briefcase`, `building`, `globe`, `graduation-cap`, `key`, `landmark`,
+`shield` or `users`) or a PNG in base64 (`{ "image": "…" }`), of at most 64 KiB and 512 by 512
+pixels. The server decodes an uploaded PNG and stores only the one it wrote itself, as it does
+[the brand logo](#the-brand-logo). The realm origin serves it to the sign-in page at
+`GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}`, whose `digest` is the SHA-256 of the image.
+`marksVerified`, on by default, is the verified switch: an account created through the provider
+counts as verified, and an email address the provider says is verified is stored as verified. With
+it off, neither is.
+
+**What a link stands on.** An account is linked to a provider by the subject the provider gives the
+person. So a change of who gives that subject ends the links: another `issuer`, another key set or
+token endpoint set by hand, or a switch between discovery and endpoints set by hand. While accounts
+are linked, such a change is refused (422) unless it says `unlinkCredentials: true`, and then it
+deletes every link in the same transaction. Deleting a provider always deletes them, so a later
+provider of the same alias signs none of the old accounts in. Each unlinked account records
+`user.upstream_unlinked`. No account is deleted, no open session ends and no mail is sent; an account
+with no other way to sign in needs a set-up link from an admin
+([Accounts](/operate/accounts/)). A plugin's configuration means nothing to the server, so a change
+of it with `plugins.update` ends no link: delete the provider to end them.
+
+A person may be at the provider, or have an identity it proved waiting to be linked, while an admin
+changes it. Neither signs in nor is linked once the provider is off, deleted or another one. A
+sign-in the provider already proved, which only waits for another step such as a second factor, goes
+on to its end.
+
+**The test** reads the stored settings, never an address of the request. It fetches the discovery
+document through the egress client, or resolves the endpoints set by hand, signs nobody in and sends
+no secret. It answers `ok` with the endpoints a sign-in would use, or the first `finding` with the
+setting it is about (`target`):
+
+| `finding`          | What it means                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| `invalid_config`   | The stored settings do not parse.                                                  |
+| `address_refused`  | The host is, or resolves to, an address that is not public.                        |
+| `host_unreachable` | The host does not resolve, or gives no answer.                                     |
+| `discovery_failed` | The issuer's host answers, and not with a discovery document.                      |
+| `issuer_mismatch`  | The document names another issuer than the settings.                               |
+| `invalid_document` | The document fails another check, such as an endpoint or a method that is missing. |
+
+A plugin has no test (422), and a server busy with other calls answers 503.
+
+[The realm file](/reference/realm-file/) carries the generic providers in `identityProviders`,
+without their client secrets.
+
 ## Identity-provider mappers
 
 | Operation                                                                                 | `operationId`                      | What it does                                                       |
@@ -415,7 +509,7 @@ approval, and `qauth:admin:write` changes nothing. Reading needs `upstreamProvid
 A mapper that writes an identifier, a role, a group or a verified flag is refused before an
 approval is filed (400), and one whose attribute the realm's user profile schema does not hold with
 422, for a change before its approval is filed. A change and a deletion name the mapper's ETag in
-`If-Match`; a name its provider already holds is 409, and a provider or a mapper of another realm 404. The operations on the providers themselves are still to come (#714).
+`If-Match`; a name its provider already holds is 409, and a provider or a mapper of another realm 404.
 
 ## Webhook subscriptions
 

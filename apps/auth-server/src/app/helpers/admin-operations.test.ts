@@ -408,19 +408,28 @@ describe('defineOperation: secret members (#984)', () => {
     ).toThrow(/only a security operation declares secret members/);
   });
 
-  it('declares the plugin configure, the plugin key import and the policy patch secrets in the server registry', () => {
+  it('declares the plugin, plugin key, policy and upstream provider secrets in the server registry', () => {
     expect(OPERATION_REGISTRY.get('plugins.update')?.secretMembers).toEqual(['/secrets/*']);
     expect(OPERATION_REGISTRY.get('plugins.keys.import')?.secretMembers).toEqual(['/privateKey']);
     expect(OPERATION_REGISTRY.get('realms.policies.update')?.secretMembers).toEqual([
       '/mail/smtp/password',
       '/mail/resend/apiKey',
     ]);
+    for (const id of ['upstreamProviders.create', 'upstreamProviders.update']) {
+      expect(OPERATION_REGISTRY.get(id)?.secretMembers).toEqual(['/clientSecret']);
+    }
     expect(
       OPERATION_REGISTRY.all
         .filter((operation) => operation.secretMembers !== undefined)
         .map((operation) => operation.id)
         .sort()
-    ).toEqual(['plugins.keys.import', 'plugins.update', 'realms.policies.update']);
+    ).toEqual([
+      'plugins.keys.import',
+      'plugins.update',
+      'realms.policies.update',
+      'upstreamProviders.create',
+      'upstreamProviders.update',
+    ]);
   });
 });
 
@@ -748,6 +757,7 @@ describe('the server registry and reserved table (#508)', () => {
     expect(
       RESERVED_OPERATIONS.filter((entry) => entry.selfProtecting).map((entry) => entry.id)
     ).toEqual([
+      'upstreamProviders.delete',
       'admins.create',
       'admins.credentials.update',
       'adminGrants.create',

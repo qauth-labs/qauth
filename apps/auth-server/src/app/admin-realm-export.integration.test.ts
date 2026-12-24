@@ -249,8 +249,8 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
     // The realm holds no role or group (#1324) and registers no resource
     // (#605): those sections are written, empty. Its scope catalog holds only
     // the system scopes at their shipped text, which the export leaves out
-    // (#702): written, empty too. It holds no token mapper (#704): written,
-    // empty.
+    // (#702): written, empty too. It holds no token mapper (#704) and no
+    // identity provider (#714): written, empty.
     expect(Object.keys(file)).toEqual([
       'format',
       'realm',
@@ -261,6 +261,7 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
       'roles',
       'groups',
       'mappers',
+      'identityProviders',
     ]);
     expect(file).toMatchObject({
       resources: [],
@@ -268,6 +269,7 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
       roles: [],
       groups: [],
       mappers: [],
+      identityProviders: [],
     });
     expect(file).toMatchObject({ format: 'urn:qauth:realm-file:v1-rc.0', realm: 'alpha' });
     expect(file.clients.map((entry) => entry['client_id'])).toEqual(['portal', 'reports']);

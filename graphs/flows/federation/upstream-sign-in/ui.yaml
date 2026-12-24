@@ -4,7 +4,8 @@
 #
 # - The buttons stand under the address form of the sign-in's first page (core.sign-in draws that page) and on the
 #   refused step's own page: one plain form, one button per provider, in the read's order. The list is the same for
-#   every account. A provider's name is the operator's, shown as text.
+#   every account. A provider's name is the operator's, shown as text. Its icon, one of the built-in set or the PNG an
+#   admin uploaded, stands before the name (#714): decorative, with no name of its own, so no node here draws it.
 # - The refused step's page says what happened, naming the provider while the read does (error_provider, which may be one
 #   the list does not show), with the trace id the callback was logged under, and offers what the first page does. A pick
 #   that could not start comes back the same way, with no trace id.
