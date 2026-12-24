@@ -3,7 +3,7 @@ title: Observability Guide
 description: QAuth's observability surface — structured logging, request-id tracking, auth events, failed sign-in throttling, health and readiness, Prometheus metrics, events as OpenTelemetry logs, and alerting.
 sidebar:
   order: 3
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 This guide covers QAuth's observability surface: structured logging, request-id
@@ -652,6 +652,30 @@ user that runs the job that grant, and the reads it needs. While a deployment
 runs every role as one database user, that user owns the tables and holds
 every grant.
 
+### Approval retention
+
+An approval for a security operation ([API conventions](/reference/api-conventions/#approvals))
+expires 5 minutes after it is filed. Once it is closed (used, denied, withdrawn or expired) the
+server keeps its row in `admin_approvals` for 90 days after that expiry, so an admin still finds a
+past request in the approvals list. Then the `approval-purge` job deletes it
+([Background jobs](#background-jobs)). The job never deletes an approval that is still open. The 90
+days are a constant, the fewest days a realm may keep its admin events: no environment key and no
+realm policy changes them.
+
+After that the admin audit log (`admin_audit_log`), from which no job deletes, still holds:
+
+- the filing: who asked, for which operation, with which path parameters and query, and the reason;
+- each approval and denial: who decided and when, and the credential an approval was given with;
+- the run: what it changed, with every secret masked, and the approval's `op_hash` as
+  `request_digest`.
+
+**What the approver was shown goes with the row.** The log holds neither `display`, the operation as
+the approval page showed it, nor the request's body. For a request that was used, the run's own row
+says what changed. For one that was denied, withdrawn or left to expire, what its body asked for,
+such as the role a refused grant named, is then in no record. The admin API answers `display` only
+while an approval is open, so read it from the table. If an investigation or a compliance rule needs
+it for longer, copy the rows out before their 90 days are over.
+
 ### Admin event chain
 
 An admin event records a change made by an administrator, a service account or
@@ -912,6 +936,7 @@ why every job must be safe to repeat.
 | Job                 | Interval | Time limit | What it does                                                                                                                                                                                                  |
 | ------------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `purge-expired`     | 1 hour   | 5 minutes  | Deletes expired authorization codes, email verification tokens and OID4VP requests, and each refresh-token family whose every token has expired.                                                              |
+| `approval-purge`    | 1 hour   | 5 minutes  | Deletes each closed approval for a security operation 90 days after it expired (see [Approval retention](#approval-retention)).                                                                               |
 | `ssf-subject-sweep` | 1 hour   | 5 minutes  | Deletes each SSF user subject whose receiver is no longer related to the user, once every event about the user has reached the stream (see [SSF transmitter](/operate/ssf-transmitter/#register-a-receiver)). |
 
 How a run is placed:

@@ -3780,6 +3780,37 @@ is `urn:qauth:aud:developer:v1-rc.1`, and nothing is served at
 
 There is no migration.
 
+### Closed approvals are deleted after 90 days: migration 0128
+
+An approval for a security operation used to stay in `admin_approvals` for good. Now the hourly
+`approval-purge` job of the `admin` role deletes a closed one 90 days after it expired
+([#903](https://github.com/qauth-labs/qauth/issues/903)). It leaves the admin console's
+**Approvals** page and `approvals.list` then, and its id answers `404`.
+
+:::caution[Copy what you must keep before the upgrade]
+The job's first run deletes every closed approval already past the 90 days, within an hour of the
+upgrade and for good. The admin audit log keeps what was filed, decided and run. It does not hold
+what the approver was shown (`display`), which for a request that was denied, withdrawn or left to
+expire is the only record of the values its body asked for
+([Approval retention](/operate/observability/#approval-retention)). If you need those, copy the
+table first.
+:::
+
+Migration 0128 adds two indexes on `admin_approvals`, one for the job and one for the deletion of a
+realm. It rewrites no row. While it builds them it locks the table against writes, so filing,
+approving and using an approval wait until the runner commits. A deployment whose migration runner
+grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT DELETE ON "admin_approvals" TO <admin_role>;
+```
+
+Without it the job fails every hour, logs `permission denied for table admin_approvals` and deletes
+nothing; no route needs the grant.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

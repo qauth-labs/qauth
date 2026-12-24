@@ -1122,6 +1122,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Closed approvals are deleted after 90 days** ([#903], ADR-019 Decision 7). An
+  approval for a security operation that was used, denied, withdrawn or left to
+  expire stayed in the database for good. The new `approval-purge` job, hourly on
+  the `admin` role, deletes it 90 days after it expired, a constant; it leaves the
+  approvals list then, and its id answers `404`. An open approval is never deleted.
+  The admin audit log keeps what was filed, decided and run, but not what the
+  approver was shown, nor what a request that never ran asked for in its body.
+  Migration 0128 adds the index the job reads, and one for the approvals a realm's
+  accounts filed, which deleting that realm read the whole table to find.
+  **Upgrading:** the first run deletes every closed approval already past the 90
+  days, so copy the table first if you must keep them. With database users granted
+  by hand, the `admin` role needs `DELETE` on `admin_approvals`
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#closed-approvals-are-deleted-after-90-days-migration-0128)).
 - **The developer API moves to `v1-rc.1`** ([#1512], ADR-018 §5). **Breaking.**
   `GET` and `DELETE /developer/v1-rc.0/consents` are gone (under Removed), and
   before 1.0.0 removing an operation raises the release candidate: the
@@ -9806,6 +9819,7 @@ It adds migrations 0068 and 0069.
 [#896]: https://github.com/qauth-labs/qauth/issues/896
 [#901]: https://github.com/qauth-labs/qauth/issues/901
 [#902]: https://github.com/qauth-labs/qauth/issues/902
+[#903]: https://github.com/qauth-labs/qauth/issues/903
 [#908]: https://github.com/qauth-labs/qauth/issues/908
 [#913]: https://github.com/qauth-labs/qauth/issues/913
 [#914]: https://github.com/qauth-labs/qauth/issues/914
