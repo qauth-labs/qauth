@@ -88,6 +88,22 @@ describe('yamlImages', () => {
     ]);
   });
 
+  it('reads the short form of a job container, and flow mappings', () => {
+    const text = [
+      '    container: node:26-alpine',
+      '      redis: { image: redis:7-alpine, ports: [6379] }',
+      "      - { name: db, 'image': 'postgres:18-alpine' }",
+      '    container: { image: nginx:1.30-alpine } # the proxy',
+    ].join('\n');
+
+    expect(yamlImages(text)).toEqual([
+      { line: 1, image: 'node:26-alpine' },
+      { line: 2, image: 'redis:7-alpine' },
+      { line: 3, image: 'postgres:18-alpine' },
+      { line: 4, image: 'nginx:1.30-alpine' },
+    ]);
+  });
+
   it('skips what names no image of its own', () => {
     const text = [
       '# image: commented:1',
@@ -97,6 +113,8 @@ describe('yamlImages', () => {
       'image: true',
       'image:',
       'my-image: other:1',
+      'container:',
+      'container_name: qauth-postgres',
     ].join('\n');
 
     expect(yamlImages(text)).toEqual([]);

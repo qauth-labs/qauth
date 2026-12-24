@@ -1,23 +1,28 @@
 /**
- * Pinned container images (#1547): every image a Dockerfile, a Compose file
- * or a workflow names carries its tag and its digest, `tag@sha256:…`.
+ * Pinned container images (#1547): every image a Dockerfile builds on, a
+ * Compose file runs or a workflow's `image:` or `container:` names carries its
+ * tag and its digest, `tag@sha256:…`.
  *
  * A tag can be pushed again, so a tag alone does not say which bytes run. The
  * digest does. The tag stays beside it for the reader, and because Dependabot
  * looks up the newer digest of the tag it finds there
  * (`.github/dependabot.yml`).
  *
- * The files are read line by line, not parsed. What cannot be read as a
- * pinned image is refused rather than skipped, so an unusual spelling cannot
- * hide one: a `FROM` with a build argument, say, or an unclosed quote.
- *
- * `uses:` in a workflow is the ground of `scripts/action-refs`.
+ * The files are read line by line, not parsed. A value that is not a pinned
+ * image is refused, also when it cannot be read: a `FROM` with a build
+ * argument, say, or an unclosed quote. Not seen are an `image:` whose value
+ * stands on the next line or inside a workflow expression, and an image that a
+ * command names (`docker run node:26` in a `run:` step). `uses:` in a workflow
+ * is the ground of `scripts/action-refs`.
  *
  * Zero runtime dependencies — no imports at all.
  */
 
 /** `name:tag@sha256:<64 hex digits>`, with a registry and its port or without. */
 const PINNED = /^[\w.-]+(?::\d+)?(?:\/[\w.-]+)*:[\w][\w.-]*@sha256:[0-9a-f]{64}$/;
+
+/** An `image` or `container` key inside a flow mapping; group 1 is its value. */
+const FLOW_IMAGE = /[{,]\s*["']?(?:image|container)["']?\s*:\s+([^,}]+)/g;
 
 /** Whether `image` names a tag and a digest. */
 export const isPinned = (image) => PINNED.test(image);
@@ -58,7 +63,9 @@ export function dockerfileImages(text) {
 }
 
 /**
- * Every image a Compose file or a workflow names under an `image:` key.
+ * Every image a Compose file or a workflow names under an `image:` key, or a
+ * workflow under the short form `container: <image>`, in a block or a flow
+ * mapping (`{ image: … }`).
  *
  * Skipped are the values that name no image of this repository's choosing: a
  * variable with no default (`${QAUTH_AUTH_SERVER_IMAGE:?…}`, which whoever runs
@@ -71,16 +78,21 @@ export function dockerfileImages(text) {
 export function yamlImages(text) {
   const images = [];
   for (const [index, content] of text.split(/\r?\n/).entries()) {
-    const key = /^\s*(?:-\s+)?["']?image["']?\s*:(?:\s+(.*))?$/.exec(content);
-    if (key === null) continue;
     // In a plain YAML value a comment starts at a `#` after whitespace.
-    const value = (key[1] ?? '').replace(/(?:^|\s)#.*$/, '').trim();
-    const image = value.replace(/^(["'])(.*)\1$/, '$2');
-    if (['', 'true', 'false'].includes(image) || image.startsWith('${{')) continue;
+    const code = content.replace(/(?:^|\s)#.*$/, '');
+    const key = /^\s*(?:-\s+)?["']?(?:image|container)["']?\s*:(?:\s+(.*))?$/.exec(code);
+    const values =
+      key !== null && !/^\{/.test(key[1] ?? '')
+        ? [key[1] ?? '']
+        : [...code.matchAll(FLOW_IMAGE)].map(([, value]) => value);
+    for (const value of values) {
+      const image = value.trim().replace(/^(["'])(.*)\1$/, '$2');
+      if (['', 'true', 'false'].includes(image) || image.startsWith('${{')) continue;
 
-    const variable = /^\$\{\w+(?::?([-?])(.*))?\}$/.exec(image);
-    if (variable === null) images.push({ line: index + 1, image });
-    else if (variable[1] === '-') images.push({ line: index + 1, image: variable[2] });
+      const variable = /^\$\{\w+(?::?([-?])(.*))?\}$/.exec(image);
+      if (variable === null) images.push({ line: index + 1, image });
+      else if (variable[1] === '-') images.push({ line: index + 1, image: variable[2] });
+    }
   }
   return images;
 }
