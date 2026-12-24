@@ -217,8 +217,6 @@
           "json": "{workspaceRoot}/package.json",
           "fields": [
             "packageManager",
-            "pnpm.onlyBuiltDependencies",
-            "pnpm.neverBuiltDependencies",
             "pnpm.allowBuilds",
             "pnpm.supportedArchitectures",
             "pnpm.patchedDependencies"

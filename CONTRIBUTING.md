@@ -118,7 +118,7 @@ branch first, or run the same command afterwards.
   once a day, fails on any high or critical advisory on any path, development tooling included,
   and lists moderate and low ones in its job summary. Fix an advisory with a floor in
   `overrides` in `pnpm-workspace.yaml`: a direct update can leave a second, vulnerable copy
-  that a transitive dependent pins. Accept one under `auditConfig.ignoreGhsas` only when no
+  that a transitive dependent pins. Accept one under `audit.ignore` only when no
   release fixes it, with a comment that says why and until when.
 - All code, comments, docs, commits, and PRs are in **English**; only user-facing
   content may be localized.

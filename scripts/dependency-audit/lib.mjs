@@ -8,7 +8,7 @@
  * exit code fails the job on a high or critical advisory; this summary lists
  * every advisory the report holds, whatever its severity, and never decides
  * the job. An advisory accepted in `pnpm-workspace.yaml`
- * (`auditConfig.ignoreGhsas`) is not in the report, so it is not listed.
+ * (`audit.ignore`) is not in the report, so it is not listed.
  *
  * Every advisory is listed by the paths it is reached through, never by a
  * development or production label: the paths say which code pulls it in.
@@ -190,7 +190,7 @@ export function renderSummary(advisories) {
     lines.push(
       gated.length === 0
         ? 'None is high or critical, so none fails this job: they are listed here until they are fixed.'
-        : `${gated.length} high or critical: this job fails until each is fixed, or accepted with a reason in \`pnpm-workspace.yaml\` under \`auditConfig.ignoreGhsas\`. Moderate and low ones are listed and do not fail it.`
+        : `${gated.length} high or critical: this job fails until each is fixed, or accepted with a reason in \`pnpm-workspace.yaml\` under \`audit.ignore\`. Moderate and low ones are listed and do not fail it.`
     );
     lines.push('');
     lines.push('| Severity | Package | Installed | Fixed in | Advisory | Paths |');
@@ -210,7 +210,7 @@ export function renderSummary(advisories) {
 
   lines.push('');
   lines.push(
-    'Advisories accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) are left out; each entry there says why and until when.'
+    'Advisories accepted in `pnpm-workspace.yaml` (`audit.ignore`) are left out; each entry there says why and until when.'
   );
   return `${lines.join('\n')}\n`;
 }

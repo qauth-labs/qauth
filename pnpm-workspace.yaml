@@ -30,6 +30,13 @@ minimumReleaseAgeExclude:
   - '@delurio/cli-linux-x64-gnu@0.28.0'
   - '@delurio/cli-linux-x64-musl@0.28.0'
   - '@delurio/cli-win32-x64-msvc@0.28.0'
+# Refuse a version published with weaker trust evidence than an earlier release
+# of the same package had (a trusted publisher, then provenance, then none): a
+# hijacked account that publishes by hand looks like that. pnpm checks every
+# entry of the lockfile as well as new resolutions. A version checked and found
+# legitimate is listed by its exact version under trustPolicyExclude, with why;
+# remove each once the tree moves past it.
+trustPolicy: no-downgrade
 # Advisories accepted rather than fixed (#795). CI's dependency audit runs
 # `pnpm audit --audit-level high` on every pull request, on main and once a day,
 # and fails on any high or critical advisory on any path, development tooling
@@ -41,8 +48,8 @@ minimumReleaseAgeExclude:
 # entry as soon as a fix can land. `pnpm audit --ignore <id>` writes an entry
 # into this file as well, with no reason beside it: give it one, or edit the
 # list by hand.
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     # glob >=9 <13.0.7, moderate: aborting a walk through its AbortSignal
     # does not stop it, so it goes on reading directories after the timeout.
     # Fixed in 13.0.7 and 14.0.2. The auth-server image's copy, under
@@ -131,13 +138,6 @@ injectWorkspacePackages: true
 # npm never packs, such as a package's `.npmrc`; .dockerignore keeps secrets
 # of that kind out of the image's build context.
 deployAllFiles: true
-onlyBuiltDependencies:
-  - '@swc/core'
-  - 'esbuild'
-  - 'nx'
-  - 'protobufjs'
-  - 'ssh2'
-  - 'unrs-resolver'
 # Security floors for vulnerable transitive deps with no parent fix available
 # (mostly dev tooling). Direct runtime deps are bumped in the catalog instead.
 # Each entry maps to a Dependabot/`pnpm audit` finding — prune once it clears.
@@ -979,11 +979,12 @@ catalog:
   # resolution, so the guard can never silently drift onto a second,
   # differently-behaved copy of the same algorithm.
   github-slugger: '2.0.0'
-# pnpm 11 requires an explicit build decision per dependency with a postinstall
-# script (it no longer infers them from onlyBuiltDependencies). Mirror the
-# approved set; cpu-features is an optional ssh2 native accel we don't build.
+# pnpm requires an explicit build decision per dependency with an install
+# script: `true` runs it, `false` does not, and an install fails on a
+# dependency that has a script and no entry here.
 allowBuilds:
   '@swc/core': true
+  # An optional native accelerator of ssh2, which works without it.
   cpu-features: false
   esbuild: true
   # Its script only runs `lefthook install`, done once by hand (CONTRIBUTING.md).

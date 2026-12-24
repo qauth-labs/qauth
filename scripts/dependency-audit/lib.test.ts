@@ -170,7 +170,7 @@ describe('renderSummary', () => {
         '',
         '`pnpm audit` reports no advisory.',
         '',
-        'Advisories accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) are left out; each entry there says why and until when.',
+        'Advisories accepted in `pnpm-workspace.yaml` (`audit.ignore`) are left out; each entry there says why and until when.',
         '',
       ].join('\n')
     );
@@ -219,7 +219,7 @@ describe('renderSummary', () => {
       '| moderate | `glob` | `10.5.0`, `13.0.6` | `>=14.0.2` | [GHSA-3g3m-2fjr-6pw4](https://example.test/advisories/GHSA-3g3m-2fjr-6pw4) Glob: AbortSignal cancellation bypass | 2, e.g. `apps__auth-server>@fastify/static>glob` |',
       '| low | `deepmerge` | `4.3.1` | no release | [GHSA-gcqx-w48m-w2h4](https://example.test/advisories/GHSA-gcqx-w48m-w2h4) deepmerge prototype poisoning | 1, e.g. `.>html-to-text>deepmerge` |',
       '',
-      'Advisories accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) are left out; each entry there says why and until when.',
+      'Advisories accepted in `pnpm-workspace.yaml` (`audit.ignore`) are left out; each entry there says why and until when.',
       '',
     ]);
   });
@@ -245,7 +245,7 @@ describe('renderSummary', () => {
 
     expect(summary).toContain('`pnpm audit` reports 3 advisories: 1 critical, 1 high, 1 moderate.');
     expect(summary).toContain(
-      '2 high or critical: this job fails until each is fixed, or accepted with a reason in `pnpm-workspace.yaml` under `auditConfig.ignoreGhsas`. Moderate and low ones are listed and do not fail it.'
+      '2 high or critical: this job fails until each is fixed, or accepted with a reason in `pnpm-workspace.yaml` under `audit.ignore`. Moderate and low ones are listed and do not fail it.'
     );
     expect(summary).toContain('| high | `follow-redirects` | `1.16.1` | `>=1.16.2` |');
   });

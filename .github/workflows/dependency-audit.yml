@@ -4,7 +4,7 @@ name: Dependency audit
 # high or critical advisory against the lockfile, on every path, development
 # tooling included; moderate and low ones go to the job summary and fail
 # nothing. An advisory that no release fixes is accepted in one place,
-# `auditConfig.ignoreGhsas` in pnpm-workspace.yaml, each entry with why and
+# `audit.ignore` in pnpm-workspace.yaml, each entry with why and
 # until when.
 #
 # The CI workflow calls this on every pull request and every push to main, so
