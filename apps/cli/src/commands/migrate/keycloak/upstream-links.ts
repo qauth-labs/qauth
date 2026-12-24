@@ -1,4 +1,4 @@
-import type { KeycloakRealm, KeycloakUser } from './export-model';
+import type { KeycloakIdentityProviderMapper, KeycloakRealm, KeycloakUser } from './export-model';
 import type { Finding } from './report';
 import { filled } from './values';
 
@@ -84,6 +84,15 @@ export const issuersOf = (setting: string | null | undefined): string[] => [
   ...new Set((setting ?? '').split(',').flatMap((issuer) => filled(issuer)?.trim() ?? [])),
 ];
 
+/**
+ * Whether `mapper` writes the id under which Keycloak keeps a person's link,
+ * in place of their `sub` (`UsernameTemplateMapper`, whose target is the user
+ * name unless it says so).
+ */
+export const writesSubject = (mapper: KeycloakIdentityProviderMapper): boolean =>
+  mapper.identityProviderMapper === 'oidc-username-idp-mapper' &&
+  mapper.config?.['target'] === 'BROKER_ID';
+
 /** The longest `sub` a record holds. */
 const SUBJECT_MAX_LENGTH = 255;
 
@@ -124,6 +133,11 @@ const LINKS = Object.freeze({
     detail:
       'QAuth knows a person at a provider by the `sub` of their ID token. For this kind of provider Keycloak keeps another id, so the links do not carry over.',
   },
+  'another id': {
+    status: 'needs-operator',
+    detail:
+      'A mapper of this provider has Keycloak know these people by another text than their `sub` (`BROKER_ID`). QAuth knows a person by the `sub` alone, and at the provider that text may be the `sub` of somebody else. So the links do not carry over.',
+  },
   unreadable: {
     status: 'needs-operator',
     detail:
@@ -148,12 +162,18 @@ export function convertLinksOf(realm: KeycloakRealm): (user: KeycloakUser) => Co
     (realm.identityProviders ?? []).map((provider) => [provider.alias, provider])
   );
   const aliases = upstreamAliasesOf(realm);
+  const withOtherIds = new Set(
+    (realm.identityProviderMappers ?? [])
+      .filter(writesSubject)
+      .map(({ identityProviderAlias }) => identityProviderAlias)
+  );
 
   const convert = (provider: string, userId: string | undefined) => {
     const found = providers.get(provider);
     if (found === undefined) return { kind: 'not in the export' } as const;
     const providerId = filled(found.providerId) ?? '';
     if (!SUBJECT_PROVIDERS.has(providerId)) return { kind: 'no subject' } as const;
+    if (withOtherIds.has(provider)) return { kind: 'another id' } as const;
     const alias = aliases.get(provider);
     if (alias === undefined) return { kind: 'no alias' } as const;
     if (userId === undefined || userId.length > SUBJECT_MAX_LENGTH) {

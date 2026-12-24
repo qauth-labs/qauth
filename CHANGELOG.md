@@ -334,12 +334,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `oidc` or `keycloak-oidc`, with its issuer, client id, scopes, name, place and
   verified switch, and the mappers that copy a claim to an attribute, with the
   profile fields they write. The client secret stays in the export, and the report
-  gives the redirect URI to register at each provider. A provider that Keycloak
-  keeps people out of by a rule QAuth does not have (`linkOnly`, `filteredByClaim`,
-  a flow after the sign-in) is written turned off. One without an issuer, or with
-  several, stays out with the reason. Google, Microsoft, Apple and GitHub are left
-  to their plugins, and SAML and other types are reported. So are the mappers that
-  give a role, a group or a fixed value, which no mapper of a provider writes.
+  gives the redirect URI to register at each provider. A provider that Keycloak may
+  keep people out of by a rule QAuth does not have, such as `linkOnly`,
+  `filteredByClaim` or a first sign-in flow of your own, is written turned off. One
+  without an issuer, with several or at a private address stays out with the reason.
+  Google, Microsoft, Apple and GitHub are left to their plugins, and SAML and other
+  types are reported. So are the mappers that give a role, a group or a fixed value,
+  which no mapper of a provider writes. The links of people whose id at the provider
+  a mapper replaced (`BROKER_ID`) no longer carry over, since it is not their `sub`.
 - **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
   ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
   and each client's `scopes`. The client scopes of the export become entries of

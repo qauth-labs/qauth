@@ -140,6 +140,10 @@ describe('where a provider is', () => {
     ['login.corp.example', 'an `https` URL'],
     ['https://me:pw-in-clear@login.corp.example', 'a user name or a password'],
     [`https://login.corp.example/${SECRET}`, 'holds a secret'],
+    // The server would refuse the whole import.
+    ['https://192.168.1.5/realms/x', 'at a private address'],
+    ['https://[fd00::1]:8443', 'at a private address'],
+    ['https://localhost/realms/x', 'at a private address'],
   ])('keeps it out when its issuer is %s', async (issuer, reason) => {
     const { entry, line, result } = await convertCorp({}, { issuer });
     expect(entry).toBeUndefined();
@@ -294,6 +298,11 @@ describe('who signs in with a provider', () => {
     [{ enabled: false }, {}, '.enabled', 'mapped'],
     // What keeps people out in Keycloak, and has no counterpart.
     [{ linkOnly: true }, {}, '.linkOnly', 'needs-operator'],
+    [{ firstBrokerLoginFlowAlias: 'own' }, {}, '.firstBrokerLoginFlowAlias', 'needs-operator'],
+    [{ organizationId: 'o-1' }, {}, '.organizationId', 'needs-operator'],
+    [{ organizationLinks: [{ id: 'o-1' }] }, {}, '.organizationLinks', 'needs-operator'],
+    [{}, { 'kc.org.domain': 'acme.example' }, '.config.kc.org.domain', 'needs-operator'],
+    [{}, { hostedDomain: 'acme.example' }, '.config.hostedDomain', 'needs-operator'],
     [{ postBrokerLoginFlowAlias: 'otp' }, {}, '.postBrokerLoginFlowAlias', 'needs-operator'],
     [
       {},
@@ -306,6 +315,88 @@ describe('who signs in with a provider', () => {
     expect(entry?.enabled).toBe(false);
     expect(line(name)?.status).toBe(status);
     expect(line('.enabled')?.status).toBe(name === '.enabled' ? 'mapped' : 'changed');
+  });
+
+  describe('depends on the flow of a first sign-in, which', () => {
+    const FIRST = 'first broker login';
+    /** Keycloak's own flow, whose step that makes an account is within another flow. */
+    const flows = (step: string, inner = 'REQUIRED') => ({
+      authenticationFlows: [
+        {
+          alias: FIRST,
+          authenticationExecutions: [
+            { authenticator: 'idp-review-profile', requirement: 'REQUIRED' },
+            { flowAlias: 'User creation or linking', requirement: inner },
+          ],
+        },
+        {
+          alias: 'User creation or linking',
+          authenticationExecutions: [
+            { authenticator: 'idp-create-user-if-unique', requirement: step },
+            { flowAlias: 'Handle Existing Account', requirement: 'ALTERNATIVE' },
+          ],
+        },
+      ],
+    });
+
+    it.each([
+      ['is Keycloak’s own', {}, flows('ALTERNATIVE'), true],
+      ['is not in the export', {}, {}, true],
+      ['is the realm’s', {}, { firstBrokerLoginFlow: FIRST }, true],
+      ['makes no account', {}, flows('DISABLED'), false],
+      [
+        'makes no account, by the flow around the step',
+        {},
+        flows('ALTERNATIVE', 'DISABLED'),
+        false,
+      ],
+      ['is the realm’s, and of its own', {}, { firstBrokerLoginFlow: 'own' }, false],
+      [
+        'is the provider’s, whatever the realm’s is',
+        { firstBrokerLoginFlowAlias: FIRST },
+        { firstBrokerLoginFlow: 'own' },
+        true,
+      ],
+    ])('%s', async (_, members, realm, enabled) => {
+      const { entry, line } = await convertCorp(members, {}, realm);
+      expect(entry?.enabled).toBe(enabled);
+      const status = line('.firstBrokerLoginFlowAlias')?.status;
+      if (enabled) expect(status).not.toBe('needs-operator');
+      else expect(status).toBe('needs-operator');
+    });
+  });
+
+  it.each([
+    ['google', { hostedDomain: 'acme.example' }, 'config.hostedDomain'],
+    ['microsoft', { tenantId: 't-1' }, 'config.tenantId'],
+    ['gitlab', { filteredByClaim: 'true' }, 'config.filteredByClaim'],
+    // One that stays out for another reason.
+    [
+      'oidc',
+      { clientAuthMethod: 'client_secret_jwt', filteredByClaim: 'true' },
+      'config.filteredByClaim',
+    ],
+  ])('is said of one that is not in the file too: %s', async (providerId, config, name) => {
+    const { entry, line } = await convertCorp(
+      { providerId, enabled: false, linkOnly: true, trustEmail: false },
+      config
+    );
+    expect(entry).toBeUndefined();
+    for (const of of ['enabled', 'trustEmail', 'linkOnly', name]) {
+      expect(line(`.${of}`)?.status, of).toBe('needs-operator');
+    }
+    expect(line('.linkOnly')?.detail).toContain('add it turned off');
+  });
+
+  it('is no matter for one that nobody can add: a SAML one', async () => {
+    const { line } = await convertCorp({ providerId: 'saml', linkOnly: true });
+    expect(line('.linkOnly')).toBeUndefined();
+  });
+
+  it('is everybody when Google takes any domain', async () => {
+    const { line } = await convertCorp({ providerId: 'google' }, { hostedDomain: '*' });
+    expect(line('.config.hostedDomain')).toBeUndefined();
+    expect(line('')?.detail).toContain('/upstream/oidc_<alias>/callback');
   });
 
   it('is everybody when those rules are off', async () => {
@@ -341,7 +432,6 @@ describe('the other settings of a provider', () => {
       'dropped',
     ],
     [{ firstBrokerLoginFlowAlias: null }, {}, '.firstBrokerLoginFlowAlias', 'dropped'],
-    [{ firstBrokerLoginFlowAlias: 'own' }, {}, '.firstBrokerLoginFlowAlias', 'needs-operator'],
     [{}, { syncMode: 'IMPORT' }, '.config.syncMode', 'changed'],
     [{}, { validateSignature: 'true' }, '.config.validateSignature', 'dropped'],
     [{}, { validateSignature: 'false' }, '.config.validateSignature', 'changed'],
@@ -354,11 +444,22 @@ describe('the other settings of a provider', () => {
       'unsupported',
     ],
     [{}, { jwtAuthorizationGrantAny: '1' }, '.config.jwtAuthorizationGrantAny', 'dropped'],
-    [{}, { 'kc.org.domain': 'acme.example' }, '.config.kc.org.domain', 'unsupported'],
+    [{}, { 'kc.org.broker.public': 'true' }, '.config.kc.org.broker.public', 'unsupported'],
   ])('go to the report: %o %o', async (members, config, name, status) => {
     const { entry, line } = await convertCorp(members, config);
     expect(entry).toBeDefined();
     expect(line(name)?.status).toBe(status);
+  });
+
+  it.each([
+    ['keycloak-oidc', {}, 'needs-operator'],
+    ['keycloak-oidc', { isAccessTokenJWT: 'false' }, 'needs-operator'],
+    ['oidc', { isAccessTokenJWT: 'true' }, 'needs-operator'],
+    ['oidc', { isAccessTokenJWT: 'false' }, 'dropped'],
+    ['oidc', {}, undefined],
+  ])('say that no mapper reads the access token of %s: %o', async (providerId, config, status) => {
+    const { line } = await convertCorp({ providerId }, config);
+    expect(line('.config.isAccessTokenJWT')?.status).toBe(status);
   });
 
   it('are named, and never quoted, when the converter does not know them', async () => {
@@ -599,19 +700,46 @@ describe('a mapper of a provider', () => {
 });
 
 describe('the links of the people (#1343)', () => {
+  const linkedAt = (identityProvider: string) => [
+    {
+      id: '52be61a7-cf53-40c2-8189-73a0cfe52606',
+      username: 'jane',
+      email: 'jane@acme.example',
+      emailVerified: true,
+      enabled: true,
+      federatedIdentities: [{ identityProvider, userId: 'u-7' }],
+    },
+  ];
+
+  it.each([
+    ['BROKER_ID', 'needs-operator', 0],
+    ['BROKER_USERNAME', 'dropped', 1],
+    ['LOCAL', 'dropped', 1],
+    [undefined, 'dropped', 1],
+  ])('stay behind when a mapper replaces the `sub`: %s', async (target, status, count) => {
+    const result = await convertRealm({
+      identityProviders: [corp()],
+      identityProviderMappers: [
+        {
+          name: 'number',
+          identityProviderAlias: 'corp',
+          identityProviderMapper: 'oidc-username-idp-mapper',
+          config: { template: '${CLAIM.employee_id}', target },
+        },
+      ],
+      users: linkedAt('corp'),
+    });
+    expect(result.users.flatMap(({ upstream_links }) => upstream_links ?? [])).toHaveLength(count);
+    expect(realmLine(result, 'identityProviderMappers["corp/number"]')?.status).toBe(status);
+    expect(realmLine(result, 'users.federatedIdentities["corp"]')?.status).toBe(
+      count === 0 ? 'needs-operator' : 'mapped'
+    );
+  });
+
   it('name the provider as its entry does, with the same issuer', async () => {
     const { users, file } = await convertRealm({
       identityProviders: [corp({ alias: 'Acme-ID' })],
-      users: [
-        {
-          id: '52be61a7-cf53-40c2-8189-73a0cfe52606',
-          username: 'jane',
-          email: 'jane@acme.example',
-          emailVerified: true,
-          enabled: true,
-          federatedIdentities: [{ identityProvider: 'Acme-ID', userId: 'u-7' }],
-        },
-      ],
+      users: linkedAt('Acme-ID'),
     });
     const [entry] = file.identityProviders ?? [];
     expect(users[0]?.upstream_links).toEqual([

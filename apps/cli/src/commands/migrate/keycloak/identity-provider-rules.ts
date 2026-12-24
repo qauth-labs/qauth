@@ -46,15 +46,12 @@ export const PROVIDER_RULES: RuleTable = Object.freeze({
     detail:
       'QAuth sends nobody to a provider by itself. An app names the provider in its request, with `qauth_upstream`.',
   }),
+  // `identity-provider-access.ts` has the rules that keep people out: these are the rest.
+  linkOnly: () => OFF,
+  postBrokerLoginFlowAlias: () => OFF,
   firstBrokerLoginFlowAlias: whenNamed(
-    unless(
-      ['first broker login'],
-      'Keycloak’s own flow. QAuth never finds an account by the address a provider sends: whoever has an account signs in to it once, which links the two.',
-      {
-        status: 'needs-operator',
-        detail:
-          'A flow of your own, which does not carry over: QAuth has no flow editor. Check whether it keeps anybody out, before you set the provider’s client secret. In QAuth everybody whom the provider signs in gets an account if the realm policies’ `accounts.allowSignUp` is on.',
-      }
+    dropped(
+      'Keycloak’s own flow. QAuth never finds an account by the address a provider sends: whoever has an account signs in to it once, which links the two.'
     )
   ),
   organizationId: organizations,
@@ -69,7 +66,7 @@ const partOfLogout = dropped('Part of the sign-out at the provider, which QAuth 
 const addresses = whenSet({
   status: 'changed',
   detail:
-    'QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or is at a private address, write its addresses in `endpoints`, before the people come.',
+    'QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or its host has a private address, write its addresses in `endpoints` before the import. The server refuses an import with an address that does not resolve, or a private one that the deployment’s egress allowlist does not open (`EGRESS_ALLOWLIST_PATH`).',
 });
 const ownKey = whenNamed(dropped('QAuth takes the provider’s keys from its key set alone.'));
 const asTokenIssuer = whenSet({
@@ -186,6 +183,9 @@ export const PROVIDER_CONFIG_RULES: RuleTable = Object.freeze({
   }),
 
   // What it does with the answer.
+  filteredByClaim: () => OFF,
+  claimFilterName: () => OFF,
+  claimFilterValue: () => OFF,
   isAccessTokenJWT: whenSet({
     status: 'needs-operator',
     detail:

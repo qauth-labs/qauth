@@ -284,7 +284,37 @@ const PROVIDER_CASES: readonly Case[] = [
   ofProviderMember('trustEmail', `${is(false)}, or not set`, { trustEmail: false }),
   ofProviderMember('hideOnLogin', is(true), { hideOnLogin: true }),
   ofProviderMember('linkOnly', is(true), { linkOnly: true }),
+  ofProviderMember(
+    'firstBrokerLoginFlowAlias',
+    'a flow of your own, the provider’s or the realm’s',
+    {
+      firstBrokerLoginFlowAlias: 'own',
+    }
+  ),
+  ofRealm(
+    'firstBrokerLoginFlowAlias',
+    'Keycloak’s own, and its step that makes an account is off',
+    {
+      identityProviders: [{ ...PROVIDER, config: PROVIDER_CONFIG }],
+      authenticationFlows: [
+        {
+          alias: 'first broker login',
+          authenticationExecutions: [
+            { authenticator: 'idp-create-user-if-unique', requirement: 'DISABLED' },
+          ],
+        },
+      ],
+    },
+    'identityProviders["corp"].firstBrokerLoginFlowAlias'
+  ),
   ofProviderMember('postBrokerLoginFlowAlias', '', { postBrokerLoginFlowAlias: 'own' }),
+  ...['organizationId', 'organizationLinks'].map((name) =>
+    ofProviderMember(name, '', { [name]: ['acme'] })
+  ),
+  ofProviderConfig('kc.org.domain', '', { 'kc.org.domain': 'acme.example' }),
+  ...['hostedDomain', 'tenantId'].map((name) =>
+    ofProviderConfig(name, '', { [name]: 'acme.example' })
+  ),
   ofProviderConfig('hideOnLoginPage', is(true), { hideOnLoginPage: 'true' }),
   ofProviderConfig('guiOrder', between(0, 9999), { guiOrder: '1' }),
   ofProviderConfig('guiOrder', 'any other', { guiOrder: '10000' }),
@@ -293,6 +323,7 @@ const PROVIDER_CASES: readonly Case[] = [
   ofProviderConfig('issuer', 'more than one, with commas', {
     issuer: 'https://a.example,https://b.example',
   }),
+  ofProviderConfig('issuer', 'at a private address', { issuer: 'https://10.0.0.25' }),
   ofProviderConfig('issuer', 'any other', { issuer: 'http://login.corp.example' }),
   ofProviderConfig('clientId', ''),
   ofProviderConfig('clientId', 'not set', { clientId: undefined }),
@@ -376,6 +407,11 @@ const LIST_CASES: readonly Case[] = [
   ofProviderMapper('a hardcoded attribute', 'hardcoded-attribute-idp-mapper'),
   ofProviderMapper('to a note of the session', 'oidc-user-session-note-idp-mapper'),
   ofProviderMapper('to the user name', 'oidc-username-idp-mapper'),
+  ofProviderMapper(
+    `to the user name, and its ${is('target')} is ${is('BROKER_ID')}`,
+    'oidc-username-idp-mapper',
+    { target: 'BROKER_ID' }
+  ),
   ofProviderMapper('any other type', 'example-idp-mapper'),
   ...[...Object.keys(COMPONENTS), REGISTRATION_POLICY].map((type) => ofComponent(type)),
   ofComponent('com.example.Provider', 'components', 'of any other type'),
@@ -783,7 +819,7 @@ export async function mappingSections(): Promise<MappingSection[]> {
     ),
     section(
       'Settings of an identity provider',
-      'The members of each provider of the type `oidc` or `keycloak-oidc`. Those that begin with `config.` are in its `config`.',
+      'The members of each provider of the type `oidc` or `keycloak-oidc`. Those that begin with `config.` are in its `config`. For a provider that is not converted, the report names only what keeps it out of `realm.json`, and the rules that keep people out of it in Keycloak.',
       PROVIDER_CASES,
       PROVIDER_RULES,
       inConfig(PROVIDER_CONFIG_RULES),
