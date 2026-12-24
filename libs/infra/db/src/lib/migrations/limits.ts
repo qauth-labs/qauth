@@ -19,7 +19,8 @@ export interface MigrationLimits {
  * transaction. The lock limit is above the server's default for an idle
  * transaction, one minute, so a stuck one gives way before the migration does,
  * and no higher, because every query on a table queues behind a migration that
- * waits to lock it.
+ * waits to lock it. The server's bulk work, such as a purge, may hold a table
+ * longer; the run then rolls back and is run again.
  */
 export const DEFAULT_MIGRATION_LIMITS: MigrationLimits = Object.freeze({
   statementTimeoutMs: 3_600_000,

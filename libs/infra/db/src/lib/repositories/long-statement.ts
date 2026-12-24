@@ -3,26 +3,28 @@ import { sql } from 'drizzle-orm';
 import type { DbClient } from '../../types';
 
 /**
- * How long a statement that may touch every row of a realm, a client or a
- * table may run, in milliseconds: five minutes, the time limit of the
- * background jobs that send most of them.
+ * How long a statement that may touch every row of a table, a realm or a
+ * client may run or wait for a lock, in milliseconds: an hour. Long enough
+ * that a purge or a revocation finishes whatever the size of the database, and
+ * still an end for one that is stuck.
  */
-export const LONG_STATEMENT_TIMEOUT_MS = 300_000;
+export const LONG_STATEMENT_TIMEOUT_MS = 3_600_000;
 
 /**
  * Give the rest of a transaction at least {@link LONG_STATEMENT_TIMEOUT_MS}
- * per statement (#1548). The pool's own limit is meant for a request; a purge,
- * a realm's deletion or a realm-wide revocation on a large database can need
- * longer, and cut off it would roll back and never finish.
+ * per statement and per wait for a lock (#1548). The pool's own limits are
+ * meant for a request. Bulk work on a large database can need longer, and cut
+ * off it would roll back and start over forever; and a write that must not be
+ * given up, such as a revocation, has to outwait bulk work on the same rows.
  *
  * It only raises: a longer limit, or none, stays as the operator set it. The
- * setting is transaction-local, so the pooled connection keeps its own.
+ * settings are transaction-local, so the pooled connection keeps its own.
  */
 export async function allowLongStatement(tx: DbClient): Promise<void> {
   await tx.execute(
-    sql`select set_config('statement_timeout', ${String(LONG_STATEMENT_TIMEOUT_MS)}, true)
+    sql`select set_config(name, ${String(LONG_STATEMENT_TIMEOUT_MS)}, true)
           from pg_settings
-         where name = 'statement_timeout'
+         where name in ('statement_timeout', 'lock_timeout')
            and setting::bigint between 1 and ${LONG_STATEMENT_TIMEOUT_MS - 1}`
   );
 }

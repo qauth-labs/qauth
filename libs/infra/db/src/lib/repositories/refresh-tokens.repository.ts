@@ -910,32 +910,33 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       now: number,
       tx?: DbClient
     ): Promise<number> {
-      const invoker = tx ?? defaultDb;
       const touched = alias(refreshTokens, 'touched');
-      const [row] = await invoker
-        .select({ value: countDistinct(refreshTokens.familyId) })
-        .from(refreshTokens)
-        .innerJoin(oauthClients, eq(oauthClients.id, refreshTokens.oauthClientId))
-        .where(
-          and(
-            eq(oauthClients.realmId, realmId),
-            eq(refreshTokens.revoked, false),
-            gt(refreshTokens.expiresAt, now),
-            since === null
-              ? undefined
-              : exists(
-                  invoker
-                    .select({ one: sql`1` })
-                    .from(touched)
-                    .where(
-                      and(
-                        eq(touched.familyId, refreshTokens.familyId),
-                        or(gte(touched.createdAt, since), gte(touched.lastUsedAt, since))
+      const [row] = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .select({ value: countDistinct(refreshTokens.familyId) })
+          .from(refreshTokens)
+          .innerJoin(oauthClients, eq(oauthClients.id, refreshTokens.oauthClientId))
+          .where(
+            and(
+              eq(oauthClients.realmId, realmId),
+              eq(refreshTokens.revoked, false),
+              gt(refreshTokens.expiresAt, now),
+              since === null
+                ? undefined
+                : exists(
+                    invoker
+                      .select({ one: sql`1` })
+                      .from(touched)
+                      .where(
+                        and(
+                          eq(touched.familyId, refreshTokens.familyId),
+                          or(gte(touched.createdAt, since), gte(touched.lastUsedAt, since))
+                        )
                       )
-                    )
-                )
+                  )
+            )
           )
-        );
+      );
       return row?.value ?? 0;
     },
 

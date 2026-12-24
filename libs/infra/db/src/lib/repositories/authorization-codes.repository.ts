@@ -206,17 +206,18 @@ export function createAuthorizationCodesRepository(
      * @returns Number of invalidated codes
      */
     async invalidateForClient(oauthClientId: string, tx?: DbClient): Promise<number> {
-      const invoker = tx ?? defaultDb;
-      const result = await invoker
-        .update(authorizationCodes)
-        .set({ used: true, usedAt: Date.now() })
-        .where(
-          and(
-            eq(authorizationCodes.oauthClientId, oauthClientId),
-            eq(authorizationCodes.used, false)
+      const result = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .update(authorizationCodes)
+          .set({ used: true, usedAt: Date.now() })
+          .where(
+            and(
+              eq(authorizationCodes.oauthClientId, oauthClientId),
+              eq(authorizationCodes.used, false)
+            )
           )
-        )
-        .returning({ id: authorizationCodes.id });
+          .returning({ id: authorizationCodes.id })
+      );
       return result.length;
     },
 
@@ -235,22 +236,25 @@ export function createAuthorizationCodesRepository(
       since: number | null,
       tx?: DbClient
     ): Promise<number> {
-      const invoker = tx ?? defaultDb;
-      const realmClients = invoker
-        .select({ id: oauthClients.id })
-        .from(oauthClients)
-        .where(eq(oauthClients.realmId, realmId));
-      const result = await invoker
-        .update(authorizationCodes)
-        .set({ used: true, usedAt: Date.now() })
-        .where(
-          and(
-            inArray(authorizationCodes.oauthClientId, realmClients),
-            eq(authorizationCodes.used, false),
-            since === null ? undefined : gte(authorizationCodes.createdAt, since)
+      const result = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .update(authorizationCodes)
+          .set({ used: true, usedAt: Date.now() })
+          .where(
+            and(
+              inArray(
+                authorizationCodes.oauthClientId,
+                invoker
+                  .select({ id: oauthClients.id })
+                  .from(oauthClients)
+                  .where(eq(oauthClients.realmId, realmId))
+              ),
+              eq(authorizationCodes.used, false),
+              since === null ? undefined : gte(authorizationCodes.createdAt, since)
+            )
           )
-        )
-        .returning({ id: authorizationCodes.id });
+          .returning({ id: authorizationCodes.id })
+      );
       return result.length;
     },
 

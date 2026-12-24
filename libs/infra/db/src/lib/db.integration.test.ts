@@ -70,11 +70,12 @@ describe('createDatabase time limits (real Postgres)', () => {
     return rows[0]?.pid ?? 0;
   }
 
-  async function statementTimeout(database: DatabaseInstance): Promise<string | undefined> {
-    const { rows } = await database.pool.query<{ limit: string }>(
-      `SELECT current_setting('statement_timeout') AS limit`
+  async function limits(database: DatabaseInstance): Promise<unknown> {
+    const { rows } = await database.pool.query(
+      `SELECT current_setting('statement_timeout') AS statement,
+              current_setting('lock_timeout') AS lock`
     );
-    return rows[0]?.limit;
+    return rows[0];
   }
 
   it('ends a slow query and gives its connection back to the pool', async (ctx) => {
@@ -150,15 +151,32 @@ describe('createDatabase time limits (real Postgres)', () => {
     expect(rows).toEqual([{ application_name: 'qauth-limits' }]);
   });
 
-  it('raises the statement limit for a bulk statement, in its transaction only', async (ctx) => {
-    const database = open(ctx, { statementTimeoutMillis: 200 });
+  it('raises the limits for bulk work, in its transaction only', async (ctx) => {
+    const database = open(ctx, { statementTimeoutMillis: 200, lockTimeoutMillis: 100 });
     // Longer than the pool's limit.
     await withLongStatement(database.db, undefined, (tx) => tx.execute(sql`select pg_sleep(0.6)`));
-    expect(await statementTimeout(database)).toBe('200ms');
+    expect(await limits(database)).toEqual({ statement: '200ms', lock: '100ms' });
+  });
+
+  it('lets bulk work outwait a lock that a request gives up on', async (ctx) => {
+    const holder = open(ctx, {});
+    const database = open(ctx, { lockTimeoutMillis: 100 });
+    const client = await holder.pool.connect();
+    try {
+      await client.query('SELECT pg_advisory_lock(15480)');
+      const waiting = withLongStatement(database.db, undefined, (tx) =>
+        tx.execute(sql`select pg_advisory_xact_lock(15480)`)
+      );
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await client.query('SELECT pg_advisory_unlock(15480)');
+      await expect(waiting).resolves.toBeDefined();
+    } finally {
+      client.release(true);
+    }
   });
 
   it.for([
-    ['a longer limit', LONG_STATEMENT_TIMEOUT_MS * 2, '10min'],
+    ['a longer limit', LONG_STATEMENT_TIMEOUT_MS * 2, '2h'],
     ['no limit', 0, '0'],
   ] as const)('leaves %s as it is for a bulk statement', async (row, ctx) => {
     const [, statementTimeoutMillis, shown] = row;

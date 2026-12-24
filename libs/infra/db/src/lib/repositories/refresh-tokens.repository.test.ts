@@ -292,7 +292,7 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
     // One lock, however many clients the realm has: never one per client.
     expect(sql.filter((t) => t.includes('pg_advisory'))).toHaveLength(1);
     // A realm's tokens may need longer than a request's statement (#1548).
-    expect(sql[1]).toContain("set_config('statement_timeout'");
+    expect(sql[1]).toContain('set_config(name');
     expect(sql[2]).toMatch(/pg_advisory_xact_lock\(/);
     expect(sql[2]).toContain(REALM_KEY);
     expect(sql[2]).not.toContain(CLIENT_KEY);
@@ -349,7 +349,7 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
     expect(await repository.countFamiliesOfRealmActiveSince(REALM_ID, 7, 9)).toBe(0);
     await repository.countFamiliesOfRealmActiveSince(REALM_ID, null, 9);
 
-    const [since, every] = texts(queries);
+    const [since, every] = texts(queries).filter((t) => t.includes('count(distinct'));
     expect(since).toContain('count(distinct "refresh_tokens"."family_id")');
     expect(since).toContain('"oauth_clients"."realm_id" = $1');
     expect(since).toContain('exists (select 1 from "refresh_tokens" "touched"');
@@ -399,7 +399,7 @@ describe('refresh-token purge', () => {
     // In a transaction whose statement limit it raised (#1548).
     const sql = texts(queries);
     expect(sql).toHaveLength(4);
-    expect(sql[1]).toContain("set_config('statement_timeout'");
+    expect(sql[1]).toContain('set_config(name');
     const statement = sql[2];
     expect(statement.startsWith('delete from "refresh_tokens"')).toBe(true);
     // The family test is correlated on family_id and asks for a live row,

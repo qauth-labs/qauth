@@ -33,7 +33,7 @@ describe('withLongStatement', () => {
 
     expect(queries.map(({ text }) => text)).toEqual([
       'begin',
-      expect.stringContaining("set_config('statement_timeout', $1, true)"),
+      expect.stringContaining('set_config(name, $1, true)'),
       'delete from "t"',
       'commit',
     ]);
