@@ -1,0 +1,146 @@
+# "Your details" (#1506; ADR-020 fork E, §3 and §5): the profile step of this flow, as the reference ceremony app
+# draws it (apps/ceremony-app/src/screens/profile), at sign-up, at the first sign-in through an upstream provider, and
+# at a later sign-in.
+#
+# - The page works without JavaScript (script: optional): one plain form that posts straight to the Interaction API
+#   with the step's CSRF value, each field as values.<name>. The fields are the realm's own, so this graph draws one
+#   required and one optional as an example; a field's control follows its type (a line of text, a date, a native list),
+#   and its label and help text are the realm's words, shown as text.
+# - The values known are personal data, which the ceremony app's server never reads (ADR-019 Decision 6): the page's
+#   script fills them in from the personal read, with the account's name. Without it the page says it cannot show them
+#   (needsScript), and a field left empty keeps what it has.
+# - The browser holds a required field to a value before it posts only on a new account's page, where there can be none
+#   yet; on every other page the server says which is missing.
+# - Not drawn, because this flow has no state or variable for them: the reason beside each refused field, which follows
+#   the validator that refused it, and the line at the top for a refused field the page no longer shows.
+# - Not drawn: the language picker under each page (#1365), as in flows/core/recovery-code.
+schema: delurio-graph/0
+kind: ui
+id: core.profile-completion
+flow: core.profile-completion
+status: captured
+title: The profile details screen
+catalog: catalog/en.json
+locales: [en]
+samples:
+  account: alice@example.com
+  requiredLabel: Job title
+  label: Nickname
+task: { key: Profile.task }
+changes: { key: Profile.changes }
+
+nodes:
+  detailsPage:
+    type: page
+    component: Page
+    in: [offeringProfile, profileRefused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  detailsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Profile.heading }
+    in: [offeringProfile, profileRefused]
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  # Why the page asks, by the read's purpose.
+  leadRegistered:
+    type: text
+    component: Text
+    text: { key: Profile.lead.signUp }
+    in: [offeringProfile, profileRefused]
+    when: "account == 'registered'"
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  leadUpstream:
+    type: text
+    component: Text
+    text: { key: Profile.lead.firstUpstream }
+    in: [offeringProfile, profileRefused]
+    when: "account == 'upstream'"
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  leadRequested:
+    type: text
+    component: Text
+    text: { key: Profile.lead.requested }
+    in: [offeringProfile, profileRefused]
+    when: "account == 'known' and profileOwed"
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  leadMissing:
+    type: text
+    component: Text
+    text: { key: Profile.lead.missing }
+    in: [offeringProfile, profileRefused]
+    when: "account == 'known' and not profileOwed"
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  # Filled in by the page's script from the personal read.
+  accountLine:
+    type: text
+    component: Text
+    text: { key: Profile.account, params: { account: account } }
+    in: [offeringProfile, profileRefused]
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: Profile.refused.title }
+    text: { key: Profile.refused.body }
+    in: [profileRefused]
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  # The realm's fields: one the account must have, and one the person may leave empty.
+  requiredField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Profile.field.required, params: { requiredLabel: requiredLabel } }
+    text: { key: Profile.field.required, params: { requiredLabel: requiredLabel } }
+    in: [offeringProfile, profileRefused]
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  optionalField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Profile.field.optional, params: { label: label } }
+    text: { key: Profile.field.optional, params: { label: label } }
+    in: [offeringProfile, profileRefused]
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  continueButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Profile.submit }
+    text: { key: Profile.submit }
+    emits: ANSWER
+    in: [offeringProfile, profileRefused]
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+  # Ends the interaction: the client gets access_denied, and the account stays.
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Profile.cancel }
+    text: { key: Profile.cancel }
+    in: [offeringProfile, profileRefused]
+    source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
+
+edges:
+  - { triggers: [continueButton, savingProfile] }
+
+rules:
+  - id: works-without-javascript
+    rule: >-
+      The form posts a plain HTML form with the step's CSRF value; the page's scripts only fill in the known values and
+      the account's name, and send the answer as JSON once (ADR-020 §5 criterion 5).
+  - id: known-values-stay-in-the-browser
+    rule: >-
+      What the account has and what a provider sent reach the page through the personal read alone, never through the
+      ceremony app's server; without JavaScript the page says that it cannot show them, and that a field left empty
+      keeps what it has.
+  - id: optional-says-so
+    rule: 'An optional field says so in its label; a required one does not need to.'
+  - id: no-other-account
+    rule: >-
+      The page names no account but the one signed in, and offers no link, match or switch, whatever the provider sent.

@@ -106,6 +106,12 @@ export interface UpstreamProof {
   /** The account that holds the provider's identity. */
   readonly account: ProvedAccount;
   /**
+   * The transport created the account for this proof (#670): the sign-in
+   * then shows the person their profile details, with what the provider sent
+   * (the `profile` step, #1506).
+   */
+  readonly created?: true;
+  /**
    * The address the provider gave, normalised: what rule 8 verifies with an
    * emailed code when the account is not verified. Absent when it gave none.
    */

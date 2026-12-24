@@ -19,7 +19,7 @@ import { ConfirmRemoval, type UserReview } from './user-credentials';
 /**
  * REQUIRED ACTIONS (#700): what an account's next sign-in asks of the person,
  * after every factor the sign-in needs: a new password, an authenticator app's
- * set-up or a passkey's registration.
+ * set-up, a passkey's registration or the profile details.
  *
  * - The Required actions tab of an account's page lists what the account owes
  *   (`users.requiredActions.list`), who asked for each and when; requires one
@@ -32,19 +32,20 @@ import { ConfirmRemoval, type UserReview } from './user-credentials';
  *   job's progress (`groups.requiredActionJobs.get`), which a link reads again.
  *
  * Each is a write of the admin API, which runs at once: a required action adds
- * a duty and takes no protection away. The console offers the three actions an
- * admin may ask; profile completion waits for the realm's profile schema
- * (#697), and the admin API refuses it until then.
+ * a duty and takes no protection away. The console offers every action, and
+ * says of profile completion (#1506) that it needs a field the person edits in
+ * the realm's profile schema: the admin API refuses it while there is none.
  */
 
-/** The actions an admin may require here. */
-export type AskedAction = 'update_password' | 'setup_mfa' | 'setup_passkey';
+/** The actions an admin may require here: every one the admin API names. */
+export type AskedAction = AdminSchemas.AdminRequiredActionName;
 
 /** The actions an admin may require, in the order the form offers them. */
 export const ASKED_ACTIONS: readonly AskedAction[] = [
   'update_password',
   'setup_mfa',
   'setup_passkey',
+  'complete_profile',
 ];
 
 /** An action's name. Each key is written out, so the catalog check reads it. */

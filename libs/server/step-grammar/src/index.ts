@@ -47,7 +47,14 @@ export {
   StepMappingError,
   type StepMappingErrorCode,
 } from './lib/mapping-error';
-export type { AnswerEncoding, CurrentStep, OfferedStep, ReadAnswer, StepOffer } from './lib/offer';
+export {
+  type AnswerEncoding,
+  type CurrentStep,
+  declaresAnswerMember,
+  type OfferedStep,
+  type ReadAnswer,
+  type StepOffer,
+} from './lib/offer';
 export { generatedStepSchemaFile } from './lib/step-files';
 export {
   EMAIL_CODE_PURPOSES,

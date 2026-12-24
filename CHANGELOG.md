@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The person's profile details, at sign-up and at sign-in** ([#1506], ADR-020
+  §2 E, §3 and Appendix). The hosted pages ask for the fields of the realm's user
+  profile schema that the person edits, with the new step
+  `urn:qauth:ia:profile:v1-rc.0` of the Interaction API: at sign-up, at the first
+  sign-in through an upstream provider, whose claims the page starts with, once at
+  a sign-in while a required field has no value, and when an admin asks. It comes
+  last, before the app gets its code. An optional field can stay empty. The answer
+  is checked by the schema's own validators and stored as `self_reported`, never
+  verified; a refused one stores nothing and comes back with `profile_rejected` and
+  each refused field. A field an admin edits is never shown, and an answer for it
+  is refused. An admin may now require `complete_profile` of an account, or of every
+  member of a group, once the realm's schema has a field the person edits; until
+  then it is still a 409. The ceremony app's "Your details" page works without
+  JavaScript. `POST /oauth/authorize-challenge` does not serve the step: it answers
+  `redirect_to_web`. A realm with no such field asks nothing. With per-service
+  database users, run the migration runner again: the web role now writes profile
+  values.
 - **Realm screens in the admin console** ([#1505], ADR-019 Decisions 1 and 11,
   ADR-020 §3). An operator-realm admin manages the deployment's realms without
   calling the admin API: `/realms` lists them, with a search and a state
@@ -9550,6 +9567,7 @@ It adds migrations 0068 and 0069.
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#696]: https://github.com/qauth-labs/qauth/issues/696
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
+[#1506]: https://github.com/qauth-labs/qauth/issues/1506
 [#1505]: https://github.com/qauth-labs/qauth/issues/1505
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701

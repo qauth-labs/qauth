@@ -73,6 +73,8 @@ import { SESSION_COOKIE } from '../testing/session-cookie-value';
  * - the provider's claim mappers (#713) store the claims they name under the
  *   provider's source, unverified, at every sign-in, and no query that finds
  *   an account takes one of their values;
+ * - a new account of a realm with a user profile schema is asked for the
+ *   required details the provider did not send, before the client (#1506);
  * - a hidden provider is listed nowhere and reachable by `qauth_upstream`;
  * - a callback replayed in another browser is refused before any code is
  *   redeemed, and the original browser still completes;
@@ -119,6 +121,7 @@ const IDENTIFIER = stepUrn('identifier');
 const UPSTREAM = stepUrn('upstream');
 const EMAIL_CODE = stepUrn('email_code');
 const UPSTREAM_LINK = stepUrn('upstream_link');
+const PROFILE = stepUrn('profile');
 const SIGN_IN_FAILED = 'urn:qauth:event:user.sign_in_failed:v1-rc.0';
 const REGISTERED = 'urn:qauth:event:user.registered:v1-rc.0';
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
@@ -781,6 +784,63 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         codeAt(await createAtChoice(app, jar, await callbackAt(app, jar, TYPE, answer)));
         expect(await credentialsOf(app, TYPE)).toBe(1);
       });
+
+      it('shows what the provider sent and asks for a required field it did not, before the redirect to the client (#1506)', async () => {
+        const app = server.app();
+        const field = (name: string, label: string, required: boolean) => ({
+          name,
+          label,
+          help: null,
+          type: 'text',
+          required,
+          editor: 'user',
+          validators: [],
+        });
+        await realmPolicies(app, {
+          userProfile: {
+            fields: [field('name', 'Name', true), field('department', 'Department', true)],
+          },
+        });
+        const jar = new CookieJar();
+
+        const asked = await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const id = ceremonyIdOf(asked);
+        const step = await stepOf(app, id);
+        expect(step.step).toBe(PROFILE);
+        expect(step.params[PROFILE]).toMatchObject({
+          purpose: 'first_upstream',
+          fields: [{ name: 'name' }, { name: 'department' }],
+        });
+        // Nothing here offers or joins another account. "Not you?" is beside
+        // every step that can show the person's account.
+        expect(step.alternatives).toEqual([IDENTIFIER]);
+        expect(await codes(app)).toBe(0);
+        const personal = await get(app, jar, `${INTERACTION_API_PREFIX}/${id}/personal`);
+        expect(personal.json<{ data: Record<string, unknown> }>().data[PROFILE]).toMatchObject({
+          values: { name: 'Ada Lovelace' },
+        });
+
+        const answered = await answerStep(app, jar, id, {
+          type: PROFILE,
+          'values.name': 'Ada Lovelace',
+          'values.department': 'Engines',
+        });
+        codeAt(leavePageTarget(answered));
+        const { userId } = await credentialOf(app, server.realmId());
+        const { rows } = await app.dbPool.query<{ attr_key: string; verified: boolean }>(
+          `SELECT attr_key, verified FROM user_attributes
+            WHERE user_id = $1 AND source = 'self_reported' ORDER BY attr_key`,
+          [userId]
+        );
+        expect(rows).toEqual([
+          { attr_key: 'department', verified: false },
+          { attr_key: 'name', verified: false },
+        ]);
+
+        // The next sign-in through the provider asks nothing.
+        const second = new CookieJar();
+        codeAtCallback(second, await signInAtProvider(app, second));
+      });
     });
 
     describe('a returning sign-in', () => {
@@ -970,7 +1030,10 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         },
       });
 
-      /** The realm's user profile schema: text fields named `names`. */
+      /**
+       * The realm's user profile schema: text fields named `names`. An admin
+       * edits them, so no sign-in asks the person for them (#1506).
+       */
       const profileSchema = (app: FastifyInstance, names: readonly string[]) =>
         realmPolicies(app, {
           userProfile: {
@@ -980,7 +1043,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
               help: null,
               type: 'text',
               required: false,
-              editor: 'user',
+              editor: 'admin',
               validators: [],
             })),
           },

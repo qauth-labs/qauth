@@ -23,9 +23,9 @@ import type { DataTransaction } from './account-data';
  *   signs in to nothing a person sees; an admin's sign-in and credentials are
  *   the administration's own matter, under the two-admin rule (#521). Both
  *   are refused one at a time, and skipped by a job.
- * - **Profile completion** fills in what the realm's profile schema requires
- *   (ADR-020 fork E). No realm has one until #697 adds it, so no admin asks
- *   for it yet: the step would ask for nothing.
+ * - **Profile completion** asks for the fields of the realm's user profile
+ *   schema that the person edits (ADR-020 fork E, #1506). A realm whose
+ *   schema has no such field refuses it: the step would ask for nothing.
  * - **Clearing** takes back what an admin asked for. An `update_password`
  *   the person asked for themselves (`user_report`: a sign-in that was not
  *   theirs) is cleared only by a new password.
@@ -66,18 +66,13 @@ void everyAction;
 /** What these reads and checks take of the server. */
 export type RequiredActionServer = Pick<FastifyInstance, 'repositories'>;
 
-/** The actions an admin may ask for now: every one but profile completion, until #697. */
-export const ADMIN_REQUIRED_ACTIONS = Object.freeze(
-  USER_REQUIRED_ACTIONS.filter((action) => action !== 'complete_profile')
-) as readonly Exclude<UserRequiredAction, 'complete_profile'>[];
-
 const timestamp = z.iso.datetime();
 
 /** An action, as a path or a body names it. */
 export const requiredActionSchema = z.enum(USER_REQUIRED_ACTIONS).meta({
   id: 'AdminRequiredActionName',
   description:
-    'update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: fill in what the realm’s profile schema requires; refused 409 until a realm has one.',
+    'update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field.',
 });
 
 /**
@@ -207,26 +202,33 @@ export function adminRequiredActionJobOf(job: RequiredActionJob): AdminRequiredA
 }
 
 /**
- * Refuse an action no sign-in can meet here: profile completion, until the
- * realm's profile schema exists (#697), and a passkey's registration while
+ * Refuse an action no sign-in can meet here: profile completion while the
+ * realm's profile schema has no field the person edits (#1506), where the
+ * step would ask for nothing, and a passkey's registration while
  * this server signs in with none (`WEBAUTHN_ENABLED` off), which would stop
  * every sign-in that owes it at a step no page serves, or while the realm
  * does not allow passkeys (`signIn.methods`, #1504), where no sign-in asks
  * for it.
  *
- * @param passkeys - whether the realm signs people in with passkeys now
- *   (`passkeysAllowed`), asked only for `setup_passkey`
+ * @param reads.passkeys - whether the realm signs people in with passkeys
+ *   now (`passkeysAllowed`), asked only for `setup_passkey`
+ * @param reads.profileFields - whether the realm's profile schema has a
+ *   field the person edits (`asksProfileOfPeople`), asked only for
+ *   `complete_profile`
  * @throws AccountAdministrationConflictError `profile_schema_missing` or
  *   `passkey_sign_in_off`
  */
 export async function requireAskableAction(
   action: UserRequiredAction,
-  passkeys: () => Promise<boolean>
+  reads: {
+    readonly passkeys: () => Promise<boolean>;
+    readonly profileFields: () => Promise<boolean>;
+  }
 ): Promise<void> {
-  if (action === 'complete_profile') {
+  if (action === 'complete_profile' && !(await reads.profileFields())) {
     throw new AccountAdministrationConflictError('profile_schema_missing');
   }
-  if (action === 'setup_passkey' && !(await passkeys())) {
+  if (action === 'setup_passkey' && !(await reads.passkeys())) {
     throw new AccountAdministrationConflictError('passkey_sign_in_off');
   }
 }

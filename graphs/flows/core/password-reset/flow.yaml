@@ -91,6 +91,9 @@ scope:
     - 'the binding of a passkey or a TOTP, which refuses an unclaimed account (as
       account_unclaimed): an unclaimed account is ended here, once a new password passes after its mailbox
       proof'
+    - 'the profile details (#1506): a reset that keeps the account asks for none, since the next sign-in does; one that
+      ended an unclaimed account and registered its address again asks as a sign-up does
+      (flows/core/profile-completion)'
     - "the transport's finish of a reset: it sets no browser session, and the authorization code it mints carries no
       auth_time and no amr; the consent screen follows as for a sign-in"
     - "resolveBrowserSession, which treats a browser session created before the user's session epoch as absent and

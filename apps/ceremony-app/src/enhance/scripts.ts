@@ -7,6 +7,7 @@ import deviceCodeScript from './device-code.js?url';
 import deviceConfirmScript from './device-confirm.js?url';
 import hostedChallengeScript from './hosted-challenge.js?url';
 import passkeyScript from './passkey.js?url';
+import profileScript from './profile.js?url';
 import recoveryCodesScript from './recovery-codes.js?url';
 import resendScript from './resend.js?url';
 import selectAccountScript from './select-account.js?url';
@@ -70,13 +71,31 @@ export const THEME_SCRIPT_URL: string = themeScript;
  *   form's throttled message with the wait its `Retry-After` names, and a
  *   `503` or no answer at all shows the unavailable one, both keeping what
  *   was typed; anything else (the next step, an ended interaction, a stale
- *   view) reloads the page, which reads the step as it now is.
+ *   view) reloads the page, which reads the step as it now is. A form whose
+ *   answer is no flat list of its fields says what to send: its
+ *   `qauthAnswer()` returns the body (the profile page's script, #1506).
  * Without it every form still posts as a plain HTML form, and the auth server
  * answers with a `303`. A throttled or unavailable answer gets one too
  * (#1369): the page it leads to shows the same message above the step, from
  * the step read's notice (`StepNotice`), and the form comes back empty.
  */
 export const SIGN_IN_SCRIPT_URL: string = signInScript;
+
+/**
+ * The URL of the profile page's script (`profile.js`), named in the head of
+ * the `profile` step's page alone, before the sign-in script (#1506). It
+ * fills each field marked `data-profile-field` with the value known of it,
+ * from the personal data the sign-in script reads (`window.qauthPersonal`):
+ * what the account has, what an upstream provider sent, or, after a refused
+ * answer, what the person typed. A field the person filled in first keeps
+ * what it holds. It marks its form `data-answer` and gives it `qauthAnswer()`,
+ * so the sign-in script sends the values as the step's `values` map. In that
+ * answer a blank field empties its value, once the page showed the values;
+ * until then, or when they could not be read, a blank field is left out and
+ * keeps the value it has. Without this script the form posts as a plain HTML
+ * form, where the auth server takes every blank field as left out.
+ */
+export const PROFILE_SCRIPT_URL: string = profileScript;
 
 /**
  * The URL of the bot challenge's script (`challenge.js`), named in the head of

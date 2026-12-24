@@ -524,8 +524,15 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
   const etags = new Map<string, number>();
   // Every realm's brand logos (#695): none until a test uploads one.
   const brandLogos = createFakeBrandLogos();
+  // The realm's profile schema (#697), as its policies store it.
+  const profileFields = (realmId: string): FakeProfileField[] => {
+    const fields = policies.valueOf(realmId, 'userProfile.fields');
+    return Array.isArray(fields) ? (fields as FakeProfileField[]) : [];
+  };
   // The roles and groups read the accounts, and the accounts them: each reads the other lazily.
   const rolesGroups = createFakeRolesGroups({
+    asksProfileOfPeople: (realmId) =>
+      profileFields(realmId).some((field) => field.editor === 'user'),
     operatorRealmId,
     tenantRealmId,
     accountExists: (realmId, userId) => users.exists(realmId, userId),
@@ -587,11 +594,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     adminSubject,
     issuer,
     rolesGroups: () => rolesGroups,
-    // The realm's profile schema (#697), as its policies store it.
-    profileFields: (realmId) => {
-      const fields = policies.valueOf(realmId, 'userProfile.fields');
-      return Array.isArray(fields) ? (fields as FakeProfileField[]) : [];
-    },
+    profileFields,
   });
 
   const etagOf = (realmId: string): string => `"realm-${realmId}-${etags.get(realmId) ?? 0}"`;

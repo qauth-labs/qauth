@@ -94,6 +94,7 @@ policies and the request. The names below stand for
 | [`select_account`](/reference/interaction-api/#select_account)                                                                                                                     | Picks one of the browser's accounts                                                        |
 | [`consent`](/reference/interaction-api/#consent)                                                                                                                                   | Allows or denies the app's request                                                         |
 | [`device_code`](/reference/interaction-api/#device_code), [`device_confirm`](/reference/interaction-api/#device_confirm)                                                           | Enters a device's code, and confirms the device                                            |
+| [`profile`](/reference/interaction-api/#profile)                                                                                                                                   | Fills in, or looks over, the realm's profile details                                       |
 | [`logout_confirm`](/reference/interaction-api/#logout_confirm)                                                                                                                     | Confirms a sign-out an app asked for                                                       |
 | [`account_setup`](/reference/interaction-api/#account_setup), [`admin_enrolment`](/reference/interaction-api/#admin_enrolment), [`approval`](/reference/interaction-api/#approval) | Sets up an invited account, enrols an admin's first passkey, approves a security operation |
 
@@ -249,6 +250,47 @@ allowing sign-up, picking "Create account" is refused, and the sign-in stays
 where it was. A sign-in to
 [link an upstream account](#linking-an-upstream-account-to-an-existing-one)
 never offers it.
+
+## The profile details
+
+A realm may keep more about its people than how they sign in: the fields of its
+[user profile schema](/reference/realm-policies/#userprofile), each edited by the
+person or by an admin. The hosted pages ask for the person's own fields with the
+`profile` step (#1506). It comes last, after every factor, the recovery codes and
+anything else the sign-in owes, and before the app gets its code:
+
+- **At sign-up**, once the account is created. An optional field can stay empty.
+- **At the first sign-in through an upstream provider**, once its account is
+  created. The page starts with what the provider sent for the fields, through its
+  [claim mappers](/reference/token-mappers/#identity-provider-mappers), and the person checks it. It never
+  names, matches or links another account.
+- **At a later sign-in**, when a required field of theirs has no value. The answer
+  is stored, so the next sign-in does not ask.
+- **When an admin asked for it** with the
+  [required action](/operate/accounts/#manage-accounts-through-the-admin-api) `complete_profile`.
+
+An answer is checked against the schema as it is then. A refused one stores
+nothing, and the step comes back with `profile_rejected`, each refused field and
+why. A field only an admin edits is never in the step, and an answer that names one
+is refused. An accepted value is the person's own word: it is stored as
+`self_reported`, never as verified, and a token carries it only through a
+[token mapper](/reference/token-mappers/). The values already known are personal
+data, which the step's personal read answers to the browser that holds the flow
+cookie. The page works without JavaScript, but then it cannot show them: it says so,
+and a field left empty keeps what the account has.
+
+A person who cancels gets no code, and the app gets `access_denied`. The account
+stays, and its next sign-in asks again while a required field has no value.
+
+A sign-in with a [wallet](/integrate/wallet-login/) does not ask for the details,
+as it asks for no other required action: a missing field and a `complete_profile`
+wait for the person's next sign-in another way.
+
+The [first-party login endpoint](/integrate/first-party-login/) does not serve this
+step: where the details are due, it answers `redirect_to_web`, and the person gives
+them on the hosted pages. A registration there gets the same answer from its first
+request, before anything is created, while the realm requires a field the person
+edits.
 
 ## Resetting a password
 

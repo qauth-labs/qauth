@@ -52,7 +52,7 @@
         const r = await fetch(form.action, {
           method: 'POST',
           headers: { 'content-type': json, accept: json },
-          body: JSON.stringify(Object.fromEntries(new FormData(form))),
+          body: JSON.stringify(form.qauthAnswer?.() ?? Object.fromEntries(new FormData(form))),
         });
         if (r.ok) {
           const result = await r.json();

@@ -35,6 +35,7 @@ operations:
           upstream-sign-in,
           approval,
           recovery-code,
+          profile-completion,
           select-account,
           wallet-sign-in,
           wallet-link,
@@ -42,7 +43,17 @@ operations:
     }
   GET /interaction/v1-rc.0/{interactionId}/personal:
     {
-      flow: [consent, logout, approval, recovery-code, select-account, wallet-sign-in, wallet-link],
+      flow:
+        [
+          consent,
+          logout,
+          approval,
+          recovery-code,
+          profile-completion,
+          select-account,
+          wallet-sign-in,
+          wallet-link,
+        ],
     }
   GET /interaction/v1-rc.0/{interactionId}/qr-code: { flow: [totp, wallet-sign-in] }
   GET /interaction/v1-rc.0/{interactionId}/device-details: { flow: [device-grant] }
@@ -61,13 +72,25 @@ operations:
           upstream-sign-in,
           approval,
           recovery-code,
+          profile-completion,
           select-account,
           wallet-sign-in,
           wallet-link,
         ],
     }
   POST /interaction/v1-rc.0/{interactionId}/cancel:
-    { flow: [authorization, logout, approval, recovery-code, wallet-sign-in, wallet-link] }
+    {
+      flow:
+        [
+          authorization,
+          logout,
+          approval,
+          recovery-code,
+          profile-completion,
+          wallet-sign-in,
+          wallet-link,
+        ],
+    }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable: { flow: [plugin-enable] }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable: { flow: [plugin-enable] }
   DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}: { flow: [account-delete] }

@@ -13,6 +13,7 @@ import {
 } from './account';
 import { approval } from './approval';
 import { consent, deviceCode, deviceConfirm, logoutConfirm } from './authorization';
+import { profile } from './profile';
 import {
   addAccount,
   captcha,
@@ -34,6 +35,7 @@ export {
   NEW_PASSWORD_UPDATE_CAUSES,
   type NewPasswordUpdateCause,
 } from './account';
+export { PROFILE_PURPOSES } from './profile';
 
 /**
  * Every step of the grammar, in the order of the Interaction API contract:
@@ -65,6 +67,7 @@ export const STEP_LIST = Object.freeze([
   logoutConfirm,
   adminEnrolment,
   accountSetup,
+  profile,
   approval,
   wallet,
   walletLink,

@@ -789,6 +789,9 @@ export async function decideUpstreamLinkChoice(
       {
         provider: provider.entry,
         account: { userId: account.userId, enabled: account.enabled, verified: account.verified },
+        // A new account's person is shown their profile details, with what
+        // the provider sent (#1506), before the client gets anything.
+        ...(account.created ? { created: true as const } : {}),
         ...(address === undefined ? {} : { address }),
       },
       input.context(receivedAt, { linking: false })

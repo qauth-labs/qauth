@@ -1119,6 +1119,29 @@ describe('audit events', () => {
     }
   });
 
+  it('maps the profile details’ records: an answer, and a refused value (#1506)', () => {
+    const passed = signInAuditEvent({ outcome: 'passed', step: 'profile', userId: USER });
+    const refused = signInAuditEvent({
+      outcome: 'refused',
+      step: 'profile',
+      reason: 'profile_rejected',
+      userId: USER,
+    });
+    expect(passed).toEqual({
+      type: 'urn:qauth:event:user.sign_in_step_passed:v1-rc.0',
+      data: { step: STEP_URNS.profile },
+      userId: USER,
+    });
+    expect(refused).toEqual({
+      type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
+      data: { method: 'password', reason: 'profile_rejected', step: STEP_URNS.profile },
+      userId: USER,
+    });
+    for (const event of [passed, refused]) {
+      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(true);
+    }
+  });
+
   it('names the refused step, so a wrong TOTP code is told from a wrong password (#689)', () => {
     const totp = signInAuditEvent({
       outcome: 'refused',

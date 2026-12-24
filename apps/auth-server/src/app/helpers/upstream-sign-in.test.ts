@@ -620,6 +620,8 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       redirect,
     } as unknown as FastifyReply;
     const decided: Record<string, unknown>[] = [];
+    /** What each round of a proved provider was called with. */
+    const completions: unknown[][] = [];
     let outcome: 'step' | 'stale' = 'step';
     answerInteraction.mockReset();
     answerInteraction.mockImplementation(async (_request, _reply, _answer, decide) => {
@@ -640,13 +642,20 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       catalog: { offered: async () => [], find },
       engines: () =>
         ({
-          of: () => ({ completeUpstream: async () => round, advance: async () => FIRST_STEP }),
+          of: () => ({
+            completeUpstream: async (...input: unknown[]) => {
+              completions.push(input);
+              return round;
+            },
+            advance: async () => FIRST_STEP,
+          }),
           sendCode: () => undefined,
         }) as never,
     });
     return {
       fastify,
       request,
+      completions,
       upsertMany,
       listByProvider,
       create,
@@ -738,6 +747,51 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     ]);
     // The provider's own attributes stay out of the record: a link stores none.
     expect(JSON.stringify(at.decided)).not.toContain('ada@example.com');
+  });
+
+  it('tells the engine which account it just created, whose person is shown the details (#1506)', async () => {
+    const choose = (at: ReturnType<typeof setUp>) =>
+      decideUpstreamLinkChoice(
+        at.fastify,
+        at.request,
+        {} as unknown as FastifyReply,
+        {
+          engine: {
+            completeUpstream: async (...input: unknown[]) => {
+              at.completions.push(input);
+              return COMPLETE;
+            },
+          },
+          state: {
+            purpose: 'authorization',
+            step: { name: stepUrn('upstream_link'), params: {}, alternatives: [] },
+            upstreamLink: {
+              state: 'choosing',
+              provider: 'oidc_corp',
+              name: 'Corp',
+              externalSub: 'corp-user-1',
+              iss: ISSUER,
+              create: true,
+              attributes: [],
+            },
+          },
+          decision: 'create',
+          receivedAt: 1,
+          context: () => ({}),
+          signedIn: () => undefined,
+          catalog: { offered: async () => [], find: async () => provider },
+        } as unknown as UpstreamLinkChoice
+      );
+    const created = setUp(false);
+    await choose(created);
+    expect(created.create).toHaveBeenCalledOnce();
+    expect(created.completions.map(([, proof]) => proof)).toMatchObject([{ created: true }]);
+
+    // A returning person's account is not new: nothing says it is.
+    const returning = setUp(true);
+    await returning.callBack();
+    expect(returning.completions).toHaveLength(1);
+    expect(returning.completions[0]?.[1]).not.toHaveProperty('created');
   });
 
   it('carries them from the choice of the existing account to its sign-in', async () => {

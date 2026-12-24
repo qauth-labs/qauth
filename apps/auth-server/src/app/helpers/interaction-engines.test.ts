@@ -365,6 +365,7 @@ describe('requestRoundFlagsOf: what the request asks of every round (#1106)', ()
       'email_code',
       'new_password',
       'captcha',
+      'profile',
     ]);
   });
 });
