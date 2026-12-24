@@ -72,7 +72,7 @@ access token, and redirects to `/login` when it returns `null`
 ### The start-up check
 
 With sign-in set up, the portal checks the system client's row before it listens
-(`apps/developer-portal/src/node-entry.ts:77`; `checkClientRow` at
+(`apps/developer-portal/src/node-entry.ts:80`; `checkClientRow` at
 `apps/developer-portal/src/server/portal-auth.ts:443`). It reads the realm's discovery document,
 which must name a revocation and an end-session endpoint, and then revokes a random token with a
 client assertion. The realm answers `200` for a token it does not know, and `invalid_client` when
