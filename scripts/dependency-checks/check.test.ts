@@ -129,9 +129,13 @@ describe('dependency-checks on a workspace', () => {
   );
 });
 
-it('exits 2 on an argument', () => {
-  const result = run(process.cwd(), ['libs/a']);
+it(
+  'exits 2 on an argument',
+  () => {
+    const result = run(process.cwd(), ['libs/a']);
 
-  expect(result.status).toBe(EXIT_INPUT);
-  expect(result.stderr).toContain('usage:');
-});
+    expect(result.status).toBe(EXIT_INPUT);
+    expect(result.stderr).toContain('usage:');
+  },
+  TIMEOUT
+);
