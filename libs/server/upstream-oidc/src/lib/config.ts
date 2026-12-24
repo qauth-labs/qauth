@@ -83,11 +83,23 @@ export const DEFAULT_UPSTREAM_SCOPES: readonly string[] = Object.freeze([
 /** A scope token (RFC 6749 §3.3): printable ASCII but space, `"` and `\`. */
 const SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]{1,128}$/;
 
+/** What a URL is written in: printable ASCII but the space and the backslash. */
+const URL_CHARACTERS = /^[\x21-\x5b\x5d-\x7e]+$/;
+
+/** The host and port of an `https` URL, as they are written. */
+const WRITTEN_AUTHORITY = /^https:\/\/([^/?#]+)/i;
+
 /**
  * Why `value` cannot be an endpoint URL, or `undefined` when it can: an
  * absolute `https` URL with a host, no credentials and no fragment, at most
  * {@link MAX_UPSTREAM_URL_LENGTH} characters. A query is allowed (RFC 6749
  * §3.1 and §3.2).
+ *
+ * The host is written as it is called: a parser also takes one in other
+ * letters (a Cyrillic "o" in a known name), behind a backslash or in another
+ * number base, and an admin who approves the address would read another host
+ * than the one QAuth calls. An internationalized name is written in its ASCII
+ * form (`xn--`).
  */
 export function upstreamUrlProblem(value: unknown): string | undefined {
   if (typeof value !== 'string') return 'is not a string';
@@ -102,8 +114,13 @@ export function upstreamUrlProblem(value: unknown): string | undefined {
   }
   if (url.protocol !== 'https:') return 'is not https';
   if (url.hostname === '') return 'has no host';
+  if (!URL_CHARACTERS.test(value)) return 'has a character no URL has';
   if (url.username !== '' || url.password !== '') return 'carries credentials';
   if (value.includes('#')) return 'has a fragment';
+  const written = WRITTEN_AUTHORITY.exec(value)?.[1].toLowerCase();
+  if (written !== url.host && written !== `${url.host}:443`) {
+    return `does not write its host as it is called: ${url.host}`;
+  }
   return undefined;
 }
 

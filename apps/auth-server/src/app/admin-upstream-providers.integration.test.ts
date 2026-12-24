@@ -776,10 +776,23 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     const securityAdmin = await adminWith('security-admin');
     await addProvider(securityAdmin);
     const userId = await firstSignIn();
+    const renamed = { displayName: 'Renamed' };
+    const { etag, body: before } = await readProvider(securityAdmin);
     await change(securityAdmin, 'delete');
     expect(await linked()).toBe(0);
 
     await addProvider(securityAdmin, { issuer: second.issuer, secret: SECOND_SECRET });
+    // The new provider stands at the same version, and is another one all the same.
+    const again = await readProvider(securityAdmin);
+    expect(again.body.version).toBe(before.version);
+    expect(again.etag).not.toBe(etag);
+    const stale = await call(securityAdmin, 'update', {
+      provider: TYPE,
+      body: renamed,
+      etag,
+      approval: await approved(securityAdmin, 'update', TYPE, renamed),
+    });
+    expect(stale.statusCode, stale.body).toBe(412);
     const jar = new CookieJar();
     // The same `sub` at another provider is an identity no account is linked to.
     expect(await asksForAnAccount(await callbackOf(jar, second))).toBeDefined();
@@ -893,7 +906,7 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       oidc_nothing: 'discovery_failed',
     });
 
-    // And a private address is refused when it is set, before anyone approves it.
+    // And a private address is refused when it is set.
     const body = await createBody(securityAdmin, { issuer: 'https://10.0.0.1' });
     const refused = await call(securityAdmin, 'create', {
       body,

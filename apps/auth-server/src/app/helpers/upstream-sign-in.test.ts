@@ -485,7 +485,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
   const BINDING = 'b'.repeat(43);
   const ISSUER = 'https://idp.example';
   /** The realm's row of the provider, and the trust the catalog read of it (#714). */
-  const ROW = { id: 'provider-1', config: { issuer: ISSUER } };
+  const ROW = { id: 'provider-1', enabled: true, config: { issuer: ISSUER } };
   const TRUST = upstreamProviderTrustOf(ROW);
   const FIELDS = [
     {
@@ -848,6 +848,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     it.each([
       ['another issuer', { ...ROW, config: { issuer: 'https://other.example' } }],
       ['a provider created again under the alias', { ...ROW, id: 'provider-2' }],
+      ['the provider turned off', { ...ROW, enabled: false }],
       ['no provider', undefined],
     ])('creates no account from an identity proved before it: %s', async (_change, row) => {
       const at = setUp(false);

@@ -757,6 +757,7 @@ describe('the server registry and reserved table (#508)', () => {
     expect(
       RESERVED_OPERATIONS.filter((entry) => entry.selfProtecting).map((entry) => entry.id)
     ).toEqual([
+      'upstreamProviders.delete',
       'admins.create',
       'admins.credentials.update',
       'adminGrants.create',

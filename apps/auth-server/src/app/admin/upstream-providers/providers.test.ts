@@ -773,12 +773,24 @@ describe('the state of a provider operation (#714)', () => {
 
   it('refuses to turn on a provider that could sign nobody in', () => {
     const noSecret = { clientAuthentication: { method: 'client_secret_basic' } };
-    for (const stored of [config(noSecret), { issuer: 1 }]) {
+    const noKey = {
+      clientAuthentication: { method: 'private_key_jwt', signingAlgorithm: 'RS256' },
+    };
+    for (const stored of [config(noSecret), config(noKey), { issuer: 1 }]) {
       expect(() => assertProviderCanBeEnabled(detail({ config: stored }))).toThrow(
         expect.objectContaining({ statusCode: 422 })
       );
     }
     expect(() => assertProviderCanBeEnabled(detail())).not.toThrow();
+  });
+
+  it('binds an approval to the provider it was filed for, not to a later one of its alias', () => {
+    const { stateVersion } = operation(UPSTREAM_PROVIDER_OPERATION_IDS.update);
+    const first = stateVersion?.(detail({ version: 1 }));
+    expect(stateVersion?.(detail({ version: 1 }))).toBe(first);
+    expect(stateVersion?.(detail({ version: 2 }))).not.toBe(first);
+    const again = detail({ version: 1, createdAt: Date.UTC(2026, 11, 1, 0, 4) });
+    expect(stateVersion?.(again)).not.toBe(first);
   });
 });
 
@@ -802,6 +814,13 @@ describe('what an approver is shown of a provider change (#714)', () => {
     expect(JSON.stringify(rendered)).not.toContain(SEALED.sealed);
   });
 
+  it('says that a change unlinks accounts even while none is linked, as one may be when it runs', () => {
+    const move = { oidc: { issuer: 'https://other.example' }, clientSecret: SEALED };
+    const unlinks = render('update', patchOf({ ...move, unlinkCredentials: true }), detail());
+    expect(field(unlinks, 'accounts unlinked')?.value).toContain('when this runs (0 now)');
+    expect(field(render('update', patchOf(move), detail()), 'accounts unlinked')).toBeUndefined();
+  });
+
   it('shows a change beside what it replaces, and how many accounts it unlinks', () => {
     const patch = patchOf({
       oidc: { issuer: 'https://other.example' },
@@ -810,7 +829,7 @@ describe('what an approver is shown of a provider change (#714)', () => {
     });
     const rendered = render('update', patch, detail({}, 2));
     expect(rendered?.title).toContain('whom it trusts');
-    expect(field(rendered, 'accounts unlinked')?.value).toMatch(/^2:/);
+    expect(field(rendered, 'accounts unlinked')?.value).toContain('when this runs (2 now)');
     expect(field(rendered, 'issuer')).toEqual({
       label: 'issuer',
       value: 'https://other.example',
@@ -830,7 +849,9 @@ describe('what an approver is shown of a provider change (#714)', () => {
   });
 
   it('shows what a deletion ends, and an order before and after', () => {
-    expect(field(render('delete', null, detail({}, 7)), 'accounts unlinked')?.value).toBe('7');
+    expect(field(render('delete', null, detail({}, 7)), 'accounts unlinked')?.value).toBe(
+      'every account linked to it when this runs (7 now)'
+    );
     const state = ['oidc_a', 'oidc_b'].map((provider, order) => ({
       ...detail(),
       provider,

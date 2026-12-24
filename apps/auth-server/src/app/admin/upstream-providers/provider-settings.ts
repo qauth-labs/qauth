@@ -356,7 +356,7 @@ export const providerCreateBodySchema = z
       .meta({ description: 'Whether anyone can sign in through it.' }),
     marksVerified: z.boolean().default(true).meta({
       description:
-        'The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified.',
+        'The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is.',
     }),
     oidc: oidcInputSchema,
     clientSecret: SEALED_VALUE_SCHEMA.optional(),
@@ -437,7 +437,7 @@ export const providerPatchBodySchema = z
     }),
     marksVerified: z.boolean().optional().meta({
       description:
-        'The verified switch: an account created through the provider from now on counts as verified, or does not. An account that exists keeps its state.',
+        'The verified switch: whether an account created through the provider from now on counts as verified, and the email address the provider says is verified with it. An account that exists keeps its state.',
     }),
     oidc: oidcPatchSchema.optional(),
     clientSecret: SEALED_VALUE_SCHEMA.optional(),
@@ -465,8 +465,14 @@ export interface ProviderUpdate {
   readonly settings: UpstreamOidcSettings | undefined;
   /** The sealed client secret the patch sets. */
   readonly sealedSecret: string | undefined;
-  /** Whether what the provider trusts changes: every link ends. */
+  /** Whether what the provider trusts changes. */
   readonly trustChanges: boolean;
+  /**
+   * Whether the change ends every link: what the provider trusts changes, and
+   * the patch says so. One that does not say so is refused once an account is
+   * linked, when it is filed and when it runs.
+   */
+  readonly unlinks: boolean;
 }
 
 /** Whether `after` trusts another provider than `before`, whose settings may be unreadable. */
@@ -594,6 +600,7 @@ export function applyProviderPatch(
       hidden: patch.hidden ?? state.hidden,
       marksVerified: patch.marksVerified ?? state.marksVerified,
       ...oidc,
+      unlinks: oidc.trustChanges && patch.unlinkCredentials === true,
       sealedSecret: patch.clientSecret?.sealed,
     },
     problems,
@@ -613,7 +620,7 @@ export function patchLinesOf(
     marksVerified: update.marksVerified,
     oidc: update.oidc,
     secretChanges: update.sealedSecret !== undefined,
-    unlinks: update.trustChanges ? state.linkedCredentials : 0,
+    unlinks: update.unlinks,
   });
 }
 

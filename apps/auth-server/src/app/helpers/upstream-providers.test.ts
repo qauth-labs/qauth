@@ -112,16 +112,22 @@ describe('the providers a sign-in lists', () => {
     ]);
   });
 
-  it('leave out one that is hidden, off or without the client secret it needs', async () => {
+  it('leave out one that is hidden, off or without what it authenticates with', async () => {
     const unusable = {
       issuer: 'https://idp.example',
       clientAuthentication: { method: 'client_secret_post' },
+    } as unknown as RealmUpstreamProvider['config'];
+    // No operation makes the key this one would sign with.
+    const keyless = {
+      issuer: 'https://idp.example',
+      clientAuthentication: { method: 'private_key_jwt', signingAlgorithm: 'RS256' },
     } as unknown as RealmUpstreamProvider['config'];
     const { catalog } = catalogOf(
       [
         generic('oidc_hidden', { hidden: true }),
         generic('oidc_off', { enabled: false }),
         generic('oidc_secretless', { config: unusable }),
+        generic('oidc_keyless', { config: keyless }),
         generic('oidc_ready'),
       ],
       pluginState({ hidden: true })
@@ -132,6 +138,7 @@ describe('the providers a sign-in lists', () => {
     expect(await catalog.find(REALM_ID, 'corp_sso')).toMatchObject({ hidden: true });
     expect(await catalog.find(REALM_ID, 'oidc_off')).toBeUndefined();
     expect(await catalog.find(REALM_ID, 'oidc_secretless')).toBeUndefined();
+    expect(await catalog.find(REALM_ID, 'oidc_keyless')).toBeUndefined();
   });
 });
 

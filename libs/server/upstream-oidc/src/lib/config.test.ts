@@ -34,6 +34,25 @@ describe('upstreamOidcConfigSchema', () => {
     ['an issuer with a fragment', { issuer: 'https://idp.example.com/#x' }],
     ['an issuer with credentials', { issuer: 'https://u:p@idp.example.com' }],
     ['a relative issuer', { issuer: '/idp' }],
+    // Each parses to another host than it reads as, or is written another way.
+    ['a look-alike host in other letters', { issuer: 'https://accounts.g\u043e\u043egle.example' }],
+    ['a full-width dot in the host', { issuer: 'https://idp.example\uff0ecom' }],
+    ['a host behind a backslash', { issuer: 'https://good.example\\@evil.example' }],
+    ['a percent-encoded host', { issuer: 'https://%69dp.example.com' }],
+    ['a host in another number base', { issuer: 'https://0x5db8d70e/' }],
+    ['a third slash before the host', { issuer: 'https:///idp.example.com' }],
+    ['a tab inside the host', { issuer: 'https://idp.exa\tmple.com' }],
+    ['a space around it', { issuer: ' https://idp.example.com' }],
+    [
+      'a look-alike token endpoint set by hand',
+      {
+        endpoints: {
+          authorization: 'https://idp.example.com/a',
+          token: 'https://\u0456dp.example.com/t',
+          jwks: 'https://idp.example.com/j',
+        },
+      },
+    ],
     ['scopes without openid', { scopes: ['email'] }],
     ['repeated scopes', { scopes: ['openid', 'openid'] }],
     ['a scope with a space', { scopes: ['openid', 'a b'] }],
@@ -67,6 +86,17 @@ describe('upstreamOidcConfigSchema', () => {
     ['an unknown response mode', { responseMode: 'fragment' }],
   ])('refuses %s', (_name, overrides) => {
     expect(upstreamOidcConfigSchema.safeParse({ ...BASE, ...overrides }).success).toBe(false);
+  });
+
+  it.each([
+    'https://idp.example.com:8443/realms/a',
+    'https://idp.example.com:443',
+    'https://Login.Example.com/tenant',
+    'https://xn--bcher-kva.example',
+    'https://93.184.215.14',
+    'https://[2606:2800:21f:cb07:6820:80da:af6b:8b2c]/',
+  ])('takes the issuer %s as it is written', (issuer) => {
+    expect(upstreamOidcConfigSchema.parse({ ...BASE, issuer }).issuer).toBe(issuer);
   });
 
   it('refuses userinfo reads when the endpoints set by hand name no userinfo endpoint', () => {

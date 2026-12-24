@@ -46,6 +46,9 @@ export interface ProviderChangeLines {
 
 const yesNo = (value: boolean): string => (value ? 'yes' : 'no');
 
+/** The verified switch, by all it does. */
+const VERIFIED_LABEL = 'new accounts, and the email address it verified, count as verified';
+
 function iconText(icon: ShownProviderIcon | null): string {
   if (icon === null) return '(none)';
   if (icon.kind === 'builtin') return `built-in: ${icon.name ?? '(unknown)'}`;
@@ -169,7 +172,7 @@ export function providerCreateLines(provider: ShownNewProvider): ProviderChangeL
       },
       { label: 'enabled', value: yesNo(provider.enabled) },
       { label: 'hidden on the sign-in page', value: yesNo(provider.hidden) },
-      { label: 'new accounts count as verified', value: yesNo(provider.marksVerified) },
+      { label: VERIFIED_LABEL, value: yesNo(provider.marksVerified) },
       { label: 'icon', value: iconText(provider.icon) },
       { label: 'order', value: provider.order === null ? 'last' : String(provider.order) },
     ],
@@ -188,8 +191,8 @@ export interface ShownProviderUpdate {
   readonly marksVerified: boolean;
   readonly oidc: AdminUpstreamProviderOidc | null;
   readonly secretChanges: boolean;
-  /** How many accounts the change unlinks. */
-  readonly unlinks: number;
+  /** Whether the change unlinks every linked account, those linked after it was filed included. */
+  readonly unlinks: boolean;
 }
 
 /** A value that fits one line on each side, when it changes. */
@@ -243,11 +246,11 @@ export function providerChangeLines(
   const hasSecret = update.oidc?.clientSecretSet === true;
   return shownInFull(
     [
-      ...(update.unlinks > 0
+      ...(update.unlinks
         ? [
             {
               label: 'accounts unlinked',
-              value: `${update.unlinks}: each loses its link to the provider and no longer signs in through it; one with no other way to sign in cannot sign in until an admin sends it a link`,
+              value: `every account linked to it when this runs (${state.linkedCredentials} now): each loses its link to the provider and no longer signs in through it; one with no other way to sign in cannot sign in until an admin sends it a link`,
             },
           ]
         : []),
@@ -269,11 +272,7 @@ export function providerChangeLines(
             hasSecret ? 'set (not shown)' : '(none)'
           )),
       ...changed('hidden on the sign-in page', yesNo(state.hidden), yesNo(update.hidden)),
-      ...changed(
-        'new accounts count as verified',
-        yesNo(state.marksVerified),
-        yesNo(update.marksVerified)
-      ),
+      ...changed(VERIFIED_LABEL, yesNo(state.marksVerified), yesNo(update.marksVerified)),
       ...(update.icon === undefined
         ? []
         : changed('icon', iconText(iconOf(state)), iconText(update.icon))),

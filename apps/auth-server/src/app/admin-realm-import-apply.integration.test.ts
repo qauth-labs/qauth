@@ -505,7 +505,7 @@ describe('applying a realm-file import (#531, real containers)', () => {
       userId,
       providerType: 'oidc_corp',
       externalSub: `import-${randomUUID()}`,
-      credentialData: {},
+      credentialData: { kind: 'upstream', iss: 'https://93.184.215.14', verified: true },
     });
     const moved = await send('POST', `${realmPath(realm.id)}/imports`, securityAdmin.token, {
       mode: 'dry-run',

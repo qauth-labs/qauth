@@ -177,7 +177,7 @@ export interface AdminUpstreamProviderCreateRequestInput {
   hidden?: boolean;
   /** Whether anyone can sign in through it. */
   enabled?: boolean;
-  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified. */
+  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is. */
   marksVerified?: boolean;
   oidc: AdminUpstreamProviderOidcSettingsInput;
   /** A secret, sealed with secrets.seal for this member of this operation in the realm: never the value itself. */
@@ -196,7 +196,7 @@ export interface AdminUpstreamProviderPatchInput {
   order?: number;
   /** Leave it out of the sign-in page. An authorization request still reaches it with qauth_upstream. */
   hidden?: boolean;
-  /** The verified switch: an account created through the provider from now on counts as verified, or does not. An account that exists keeps its state. */
+  /** The verified switch: whether an account created through the provider from now on counts as verified, and the email address the provider says is verified with it. An account that exists keeps its state. */
   marksVerified?: boolean;
   oidc?: AdminUpstreamProviderOidcPatchInput;
   /** A secret, sealed with secrets.seal for this member of this operation in the realm: never the value itself. */
@@ -1455,13 +1455,13 @@ export interface AdminUpstreamProvider {
   hidden: boolean;
   /** Whether anyone can sign in through it. */
   enabled: boolean;
-  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified. */
+  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is. */
   marksVerified: boolean;
   /** The settings of a generic provider. null for a plugin, and for a row whose stored settings this server cannot read: an update that sets every required one replaces them. */
   oidc: AdminUpstreamProviderOidc | null;
   /** The redirect URI to register at the provider. null for a plugin that is no OpenID Connect provider, whose own documentation names it, and while the realm has no issuer. */
   redirectUri: string | null;
-  /** Raised by one with every change: the provider’s ETag. A plugin’s is the version of the realm’s state of it, which its config shares. */
+  /** Raised by one with every change. The ETag names it together with createdAt, so one deleted and created again has another. A plugin’s is the version of the realm’s state of it, which its config shares. */
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -1486,13 +1486,13 @@ export interface AdminUpstreamProviderDetail {
   hidden: boolean;
   /** Whether anyone can sign in through it. */
   enabled: boolean;
-  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified. */
+  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is. */
   marksVerified: boolean;
   /** The settings of a generic provider. null for a plugin, and for a row whose stored settings this server cannot read: an update that sets every required one replaces them. */
   oidc: AdminUpstreamProviderOidc | null;
   /** The redirect URI to register at the provider. null for a plugin that is no OpenID Connect provider, whose own documentation names it, and while the realm has no issuer. */
   redirectUri: string | null;
-  /** Raised by one with every change: the provider’s ETag. A plugin’s is the version of the realm’s state of it, which its config shares. */
+  /** Raised by one with every change. The ETag names it together with createdAt, so one deleted and created again has another. A plugin’s is the version of the realm’s state of it, which its config shares. */
   version: number;
   createdAt: string;
   updatedAt: string;

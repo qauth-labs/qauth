@@ -874,7 +874,7 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Turn off an upstream identity provider',
         description:
-          'Nobody signs in through the provider until it is turned on again, a sign-in in progress included. The accounts linked to it stay linked, and sessions already open stay open: end them with the account operations. A security operation: it needs upstreamProviders.security and an approval. If-Match names the ETag of the provider (428 without it, 412 when it moved).',
+          'Nobody signs in through the provider until it is turned on again, a person who is at the provider now included. A sign-in the provider already proved goes on to its end. The accounts linked to it stay linked, and sessions already open stay open: end them with the account operations. A security operation: it needs upstreamProviders.security and an approval. If-Match names the ETag of the provider (428 without it, 412 when it moved).',
         'x-qauth-errors': [400, 401, 403, 404, 412, 428],
         params: providerParams,
         headers: ifMatchHeadersSchema,

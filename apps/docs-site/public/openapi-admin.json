@@ -18273,7 +18273,7 @@
       "post": {
         "operationId": "upstreamProviders.disable",
         "summary": "Turn off an upstream identity provider",
-        "description": "Nobody signs in through the provider until it is turned on again, a sign-in in progress included. The accounts linked to it stay linked, and sessions already open stay open: end them with the account operations. A security operation: it needs upstreamProviders.security and an approval. If-Match names the ETag of the provider (428 without it, 412 when it moved).",
+        "description": "Nobody signs in through the provider until it is turned on again, a person who is at the provider now included. A sign-in the provider already proved goes on to its end. The accounts linked to it stay linked, and sessions already open stay open: end them with the account operations. A security operation: it needs upstreamProviders.security and an approval. If-Match names the ETag of the provider (428 without it, 412 when it moved).",
         "requestBody": {
           "required": false,
           "content": {
@@ -27816,7 +27816,7 @@
           },
           "marksVerified": {
             "default": true,
-            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified.",
+            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is.",
             "type": "boolean"
           },
           "oidc": {
@@ -27885,7 +27885,7 @@
             "type": "boolean"
           },
           "marksVerified": {
-            "description": "The verified switch: an account created through the provider from now on counts as verified, or does not. An account that exists keeps its state.",
+            "description": "The verified switch: whether an account created through the provider from now on counts as verified, and the email address the provider says is verified with it. An account that exists keeps its state.",
             "type": "boolean"
           },
           "oidc": {
@@ -32555,7 +32555,7 @@
           },
           "marksVerified": {
             "type": "boolean",
-            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified."
+            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is."
           },
           "oidc": {
             "anyOf": [
@@ -32579,7 +32579,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 9007199254740991,
-            "description": "Raised by one with every change: the provider’s ETag. A plugin’s is the version of the realm’s state of it, which its config shares."
+            "description": "Raised by one with every change. The ETag names it together with createdAt, so one deleted and created again has another. A plugin’s is the version of the realm’s state of it, which its config shares."
           },
           "createdAt": {
             "type": "string",
@@ -32671,7 +32671,7 @@
           },
           "marksVerified": {
             "type": "boolean",
-            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified."
+            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is."
           },
           "oidc": {
             "anyOf": [
@@ -32695,7 +32695,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 9007199254740991,
-            "description": "Raised by one with every change: the provider’s ETag. A plugin’s is the version of the realm’s state of it, which its config shares."
+            "description": "Raised by one with every change. The ETag names it together with createdAt, so one deleted and created again has another. A plugin’s is the version of the realm’s state of it, which its config shares."
           },
           "createdAt": {
             "type": "string",

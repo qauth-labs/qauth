@@ -205,7 +205,7 @@ export const realmFileIdentityProviderSchema = z
       .boolean()
       .optional()
       .describe(
-        'The verified switch: whether an account created through the provider counts as verified. It marks no email address or other attribute verified. Left out: true.'
+        'The verified switch: whether an account created through the provider counts as verified, and whether an email address the provider says is verified is stored as verified. Left out: true.'
       ),
     issuer: z
       .string()

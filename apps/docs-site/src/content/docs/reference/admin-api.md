@@ -418,15 +418,21 @@ Reading and testing need `upstreamProviders.read`. Every change is a security op
 effect `credential-path`, since a provider decides who signs in to an account: it needs
 `qauth:admin:security`, the permission `upstreamProviders.security` and an approval, and
 `qauth:admin:write` changes nothing. A change names the provider's ETag in `If-Match`, and a new
-order the ETag of the list. A provider of another realm is 404.
+order the ETag of the list. A provider of another realm is 404. The accounts linked to a provider
+may be admins': so where the realm makes any operation a
+[two-admin one](/reference/security-operations/#two-admin-approval), a deletion and a change that unlinks accounts need a second
+admin too.
 
 **Settings.** `oidc` holds the `issuer`, the `client_id`, the `token_endpoint_auth_method`
 (`client_secret_basic`, `client_secret_post` or `private_key_jwt`), the `scopes` (`openid`, `email`
 and `profile` by default), and `endpoints` for a provider without a discovery document. `alias` is
 the routing id and never changes. `redirectUri` is the address to register at the provider:
 `<realm origin>/upstream/<type>/callback`. A realm holds 32 generic providers at most, and the
-sign-in page lists the first 16 that are on and not hidden. A provider with `private_key_jwt`
-signs nobody in yet: no operation makes the key its assertion needs.
+sign-in page lists the first 16 that are on and not hidden. An address is written with its host as
+it is called: one in other letters, such as a Cyrillic look-alike, is refused (422), and an
+internationalized name is written in its `xn--` form. A provider with `private_key_jwt` signs nobody
+in yet: no operation makes the key its assertion needs, so the sign-in page leaves it out and
+`upstreamProviders.enable` refuses it, as both do for a provider with no client secret.
 
 **The client secret** is write-only. It is sealed with `secrets.seal` first, for the member
 `/clientSecret` of the operation that stores it, and no answer, approval, event or log line shows
@@ -442,7 +448,8 @@ pixels. The server decodes an uploaded PNG and stores only the one it wrote itse
 [the brand logo](#the-brand-logo). The realm origin serves it to the sign-in page at
 `GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}`, whose `digest` is the SHA-256 of the image.
 `marksVerified`, on by default, is the verified switch: an account created through the provider
-counts as verified. It verifies no email address.
+counts as verified, and an email address the provider says is verified is stored as verified. With
+it off, neither is.
 
 **What a link stands on.** An account is linked to a provider by the subject the provider gives the
 person. So a change of who gives that subject ends the links: another `issuer`, another key set or
@@ -454,6 +461,11 @@ provider of the same alias signs none of the old accounts in. Each unlinked acco
 with no other way to sign in needs a set-up link from an admin
 ([Accounts](/operate/accounts/)). A plugin's configuration means nothing to the server, so a change
 of it with `plugins.update` ends no link: delete the provider to end them.
+
+A person may be at the provider, or have an identity it proved waiting to be linked, while an admin
+changes it. Neither signs in nor is linked once the provider is off, deleted or another one. A
+sign-in the provider already proved, which only waits for another step such as a second factor, goes
+on to its end.
 
 **The test** reads the stored settings, never an address of the request. It fetches the discovery
 document through the egress client, or resolves the endpoints set by hand, signs nobody in and sends

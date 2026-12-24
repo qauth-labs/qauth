@@ -358,9 +358,11 @@ export function assertProviderCanBeEnabled(state: AdminUpstreamProvider): void {
   const problem =
     state.oidc === null
       ? 'the stored settings of the provider cannot be read: set them again first'
-      : state.oidc.token_endpoint_auth_method !== 'private_key_jwt' && !state.oidc.clientSecretSet
-        ? 'the provider has no client secret: set it first'
-        : undefined;
+      : state.oidc.token_endpoint_auth_method === 'private_key_jwt'
+        ? 'nothing makes the signing key of private_key_jwt yet: authenticate with a client secret'
+        : !state.oidc.clientSecretSet
+          ? 'the provider has no client secret: set it first'
+          : undefined;
   if (problem !== undefined) {
     throw new UnprocessableContentError(
       [{ pointer: '', message: problem }],
@@ -446,6 +448,10 @@ function renderUpdate(input: RenderInput): RenderedOperation {
   };
 }
 
+/** How many accounts a change unlinks: the links there are when it runs, not when it was filed. */
+const unlinkedText = (count: number): string =>
+  `every account linked to it when this runs (${count} now)`;
+
 /** `count` accounts, as a line says it. */
 const accounts = (count: number): string => (count === 1 ? '1 account' : `${count} accounts`);
 
@@ -473,7 +479,7 @@ function renderDisable(input: RenderInput): RenderedOperation {
       { label: 'enabled', value: 'no', before: state.enabled ? 'yes' : 'no' },
       {
         label: 'effect',
-        value: `Nobody signs in through the provider until it is turned on again. The ${accounts(state.linkedCredentials)} linked to it stay linked, and sessions already open stay open.`,
+        value: `Nobody signs in through the provider until it is turned on again, but for a sign-in it already proved, which goes on. The ${accounts(state.linkedCredentials)} linked to it stay linked, and sessions already open stay open.`,
       },
     ],
   };
@@ -485,7 +491,7 @@ function renderDelete(input: RenderInput): RenderedOperation {
     title: 'Remove an identity provider, and every link to it',
     fields: [
       ...providerSubjectLines(state),
-      { label: 'accounts unlinked', value: String(state.linkedCredentials) },
+      { label: 'accounts unlinked', value: unlinkedText(state.linkedCredentials) },
       {
         label: 'effect',
         value:
@@ -580,6 +586,8 @@ export const UPSTREAM_PROVIDER_OPERATION_DEFINITIONS: readonly AdminOperationDef
     {
       id: UPSTREAM_PROVIDER_OPERATION_IDS.delete,
       ...SECURITY,
+      // It ends the links of admins too, which no other operation removes.
+      selfProtecting: true,
       description:
         'Remove an upstream identity provider against the version it names, with its claim mappers, its icon and every account link to it.',
       loadState: (request: FastifyRequest, input: ClassifyInput) =>

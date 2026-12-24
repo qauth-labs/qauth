@@ -71,11 +71,13 @@ export type UpstreamTrustServer = Pick<
 
 /**
  * Hold the trust of the realm's provider of `type` until `tx` ends, and say
- * whether it is still `trust`. Call it before `tx` locks any row, and write no
+ * whether it is still `trust` and the provider still on: a person may keep a
+ * proved identity for minutes before it is linked, and an admin may turn a
+ * compromised provider off meanwhile. Call it before `tx` locks any row, and write no
  * credential of the provider when it answers `false`.
  *
  * `trust` is `undefined` for an identity a server from before #714 kept: it
- * carries none, and is taken while the provider exists.
+ * carries none, and is taken while the provider is on.
  */
 export async function holdUpstreamProviderTrust(
   fastify: UpstreamTrustServer,
@@ -88,7 +90,7 @@ export async function holdUpstreamProviderTrust(
   let now: string | undefined;
   if (UPSTREAM_OIDC_TYPE_PATTERN.test(type)) {
     const row = await fastify.repositories.realmUpstreamProviders.find(realmId, type, tx);
-    now = row === undefined ? undefined : upstreamProviderTrustOf(row);
+    now = row?.enabled === true ? upstreamProviderTrustOf(row) : undefined;
   } else {
     // A process that loads no plugin (`authMethodPlugins` unset) has none.
     const plugin = (fastify.authMethodPlugins as AuthMethodPluginRuntime | undefined)?.ofType(type);
@@ -98,7 +100,7 @@ export async function holdUpstreamProviderTrust(
         : await fastify.repositories.realmAuthMethodPlugins.find(realmId, plugin.id, tx);
     now =
       plugin === undefined ||
-      state === undefined ||
+      state?.enabled !== true ||
       authMethodPluginStateMismatch(plugin, state) !== null
         ? undefined
         : pluginProviderTrustOf(state);
@@ -107,7 +109,7 @@ export async function holdUpstreamProviderTrust(
   if (!holds) {
     fastify.log.warn(
       { realmId, upstreamProvider: type },
-      'an upstream identity was not linked: what its provider trusts changed since it proved it'
+      'an upstream identity was not linked: its provider was turned off, or what it trusts changed, since it proved it'
     );
   }
   return holds;

@@ -224,7 +224,7 @@ const providerMembers = {
   enabled: z.boolean().meta({ description: 'Whether anyone can sign in through it.' }),
   marksVerified: z.boolean().meta({
     description:
-      'The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified.',
+      'The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is.',
   }),
   oidc: providerOidcSchema.nullable().meta({
     description:
@@ -236,7 +236,7 @@ const providerMembers = {
   }),
   version: z.int().min(1).meta({
     description:
-      'Raised by one with every change: the provider’s ETag. A plugin’s is the version of the realm’s state of it, which its config shares.',
+      'Raised by one with every change. The ETag names it together with createdAt, so one deleted and created again has another. A plugin’s is the version of the realm’s state of it, which its config shares.',
   }),
   createdAt: isoTime,
   updatedAt: isoTime,
@@ -405,11 +405,16 @@ export function inOrder(providers: readonly AdminUpstreamProvider[]): AdminUpstr
   );
 }
 
-/** The version of a provider: its row version, as the opaque value of its `ETag`. */
+/**
+ * The version of a provider, as the opaque value of its `ETag`: its row
+ * version, with when the row was created. An alias is free again once its
+ * provider is deleted, and a new row starts at version 1: an approval given
+ * for the old provider must not run on the new one.
+ */
 export function adminUpstreamProviderVersion(
-  provider: Pick<AdminUpstreamProvider, 'version'>
+  provider: Pick<AdminUpstreamProvider, 'version' | 'createdAt'>
 ): string {
-  return String(provider.version);
+  return `${provider.version}.${Date.parse(provider.createdAt)}`;
 }
 
 /**

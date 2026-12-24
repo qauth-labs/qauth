@@ -40,7 +40,11 @@ const EMAIL = 'ada@example.com';
 const IDENTITY = { provider: 'oidc_corp', externalSub: 'corp-user-1', iss: 'https://idp.example' };
 const TX = { transaction: 'tx' };
 /** The realm's row of the provider (#714): what an identity it proved stands on. */
-const PROVIDER_ROW = { id: 'provider-1', config: { issuer: 'https://idp.example' } };
+const PROVIDER_ROW = {
+  id: 'provider-1',
+  enabled: true,
+  config: { issuer: 'https://idp.example' },
+};
 const HELD: Record<string, (...args: never[]) => unknown> = {
   'realmUpstreamProviders.lockTrust': async () => undefined,
   'realmUpstreamProviders.find': async () => PROVIDER_ROW,
@@ -262,7 +266,7 @@ describe('linkUpstreamIdentity (#670)', () => {
     [
       'the provider trusts another key set since it proved the identity (#714)',
       {
-        id: 'provider-1',
+        ...PROVIDER_ROW,
         config: {
           issuer: 'https://idp.example',
           endpoints: { jwks: 'https://a.example/jwks', token: 'https://a.example/token' },
@@ -270,6 +274,7 @@ describe('linkUpstreamIdentity (#670)', () => {
       },
     ],
     ['the provider was deleted and created again (#714)', { ...PROVIDER_ROW, id: 'provider-2' }],
+    ['the provider was turned off (#714)', { ...PROVIDER_ROW, enabled: false }],
     ['the provider was deleted (#714)', undefined],
   ])('attaches nothing once %s', async (_change, row) => {
     const { server, calls } = recordingServer({ 'realmUpstreamProviders.find': async () => row });

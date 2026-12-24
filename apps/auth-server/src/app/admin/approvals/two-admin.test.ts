@@ -5,6 +5,7 @@ import type { FastifyRequest } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestApprovalFactor } from '../../../testing/approval-factor';
+import { ADMIN_OPERATIONS } from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import { SECURITY_CHANGE_EVENTS, securityChangeOfEvent } from '../../helpers/admin-security-change';
 import { emitUserEvent } from '../../helpers/user-events';
@@ -599,6 +600,23 @@ describe('how many approvals a request needs (#521)', () => {
   it('needs a second admin for a self-protecting operation once the set is not empty', () => {
     expect(approvalsRequiredFor({ operation: grantCreate, mandatory: ['keys.rotate'] })).toBe(2);
     expect(approvalsRequiredFor({ operation: grantCreate, mandatory: [] })).toBe(1);
+  });
+
+  it('needs a second admin where a change of an upstream provider unlinks accounts, some maybe admins’ (#714)', () => {
+    const update = { id: 'upstreamProviders.update' };
+    const mandatory = ['keys.rotate'];
+    const unlinks = { oidc: { issuer: 'https://other.example' }, unlinkCredentials: true };
+    expect(approvalsRequiredFor({ operation: update, mandatory, body: unlinks })).toBe(2);
+    expect(approvalsRequiredFor({ operation: update, mandatory: [], body: unlinks })).toBe(1);
+    expect(
+      approvalsRequiredFor({ operation: update, mandatory, body: { displayName: 'Corp' } })
+    ).toBe(1);
+    expect(RESERVED_OPERATIONS.find(({ id }) => id === 'upstreamProviders.delete')).toMatchObject({
+      selfProtecting: true,
+    });
+    expect(ADMIN_OPERATIONS.find(({ id }) => id === 'upstreamProviders.delete')).toMatchObject({
+      selfProtecting: true,
+    });
   });
 
   it('lets one admin add to the mandatory set, and needs two for any other change of it', () => {

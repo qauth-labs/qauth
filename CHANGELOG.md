@@ -75,7 +75,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   endpoint set by hand changes. A change of what a provider trusts (its issuer,
   or its key set or token endpoint set by hand) is refused while accounts are
   linked unless the same change unlinks them, and a deletion always does; each
-  account records `user.upstream_unlinked`. `upstreamProviders.test` runs
+  account records `user.upstream_unlinked`. Since the accounts may be admins',
+  both need a second admin where the realm makes any operation a two-admin one. `upstreamProviders.test` runs
   discovery through the egress client and says what failed, and signs nobody in.
   A provider's button has a name, a place, and an icon: a built-in one, or a PNG
   the server re-encodes and the realm origin serves
@@ -85,8 +86,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mappers and the installed plugins. The realm file gains `identityProviders`,
   without the client secrets; a promotion leaves a provider's issuer, client id
   and endpoints as the live realm has them until they are chosen. A provider
-  that authenticates with `private_key_jwt` signs nobody in yet: no operation
-  makes its key. Migration 0123.
+  that authenticates with `private_key_jwt` signs nobody in yet, and is not
+  offered: no operation makes its key. Migration 0123.
 - **Identity-provider mappers** ([#713], ADR-020 §2 E, ADR-019 Decision
   7). A realm copies the claims an upstream provider sends into the
   attributes of the accounts that sign in through it, with the language

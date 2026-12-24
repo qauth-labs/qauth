@@ -8,6 +8,7 @@ import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import type { RealmRow } from '../../helpers/request-realm';
 import { REALM_LIFECYCLE_OPERATION_DEFINITIONS } from '../realms/lifecycle-operations';
 import { REALM_OPERATION_IDS } from '../realms/operations';
+import { UPSTREAM_PROVIDER_OPERATION_IDS } from '../upstream-providers/provider-operations';
 import { ID_JAG_SUBJECT_OPERATION_IDS } from '../users/id-jag-subject-operations';
 import type { ApprovalFactorReadOptions } from './factor';
 import type { ApprovalAccount } from './standing';
@@ -92,6 +93,22 @@ function mandatorySetPatch(
   return { after, onlyTheSet: leaves.every((leaf) => leaf === MANDATORY_SET_POINTER) };
 }
 
+/**
+ * Whether a request of `operation` is self-protecting: the operation is, or it
+ * is a change of an upstream identity provider that unlinks the accounts
+ * linked to it (#714). Those may be admins', so the change removes a
+ * credential of each, as the provider's deletion does. Any other change of a
+ * provider touches nobody's credentials.
+ */
+function protectsItself(operation: ApprovalsRequiredInput['operation'], body: unknown): boolean {
+  if (operation.selfProtecting === true) return true;
+  return (
+    operation.id === UPSTREAM_PROVIDER_OPERATION_IDS.update &&
+    (body as { readonly unlinkCredentials?: unknown } | null | undefined)?.unlinkCredentials ===
+      true
+  );
+}
+
 /** What {@link approvalsRequiredFor} decides from. */
 export interface ApprovalsRequiredInput {
   /** The operation, as the registry holds it. */
@@ -123,7 +140,8 @@ const BULK_OPERATIONS: Readonly<Record<string, readonly string[]>> = Object.free
  *   update itself is mandatory, so one admin can always tighten the set;
  * - an operation in the set needs 2, and so does one that makes many
  *   changes of an operation in the set (`BULK_OPERATIONS`);
- * - a `selfProtecting` operation needs 2 while the set is not empty;
+ * - a `selfProtecting` operation needs 2 while the set is not empty, and so
+ *   does a change of an upstream provider that unlinks accounts (`protectsItself`);
  * - every other one needs 1.
  */
 export function approvalsRequiredFor(input: ApprovalsRequiredInput): 1 | 2 {
@@ -138,7 +156,7 @@ export function approvalsRequiredFor(input: ApprovalsRequiredInput): 1 | 2 {
   }
   if (mandatory.includes(operation.id)) return 2;
   if ((BULK_OPERATIONS[operation.id] ?? []).some((id) => mandatory.includes(id))) return 2;
-  if (operation.selfProtecting === true && mandatory.length > 0) return 2;
+  if (mandatory.length > 0 && protectsItself(operation, input.body)) return 2;
   return 1;
 }
 
@@ -243,7 +261,7 @@ export async function operationApprovalRequirement(
       approvalsRequiredFor({ operation: input.operation, mandatory, body: input.body })
     );
   }
-  if (input.operation.selfProtecting !== true || !input.realm.isOperator) {
+  if (!input.realm.isOperator || !protectsItself(input.operation, input.body)) {
     return own;
   }
   for (const record of await fastify.repositories.realms.listPolicyRecords(tx)) {

@@ -282,8 +282,10 @@ one \`x-qauth-two-admin: recommended\`. A realm makes the second admin mandatory
   different, eligible admin gives it.
 - The rule protects itself. While the realm's list is not empty, the operations marked
   self-protecting below (creating an admin, granting or removing an admin role, changing what a
-  custom role gives, changing an admin's credentials, identifier or contact address, and an import
-  that can rewrite the list) need a second admin too, and so does every change to the list but an
+  custom role gives, changing an admin's credentials, identifier or contact address, deleting an
+  upstream identity provider, whose linked accounts may be admins', and an import that can rewrite
+  the list) need a second admin too. So does a change of an upstream identity provider that unlinks
+  accounts (\`unlinkCredentials\`), and so does every change to the list but an
   addition: one admin alone can add an operation to it, never remove one, replace the list or
   empty it. On the operator realm, whose admins administer every realm, a self-protecting
   operation needs a second admin while any realm's list is not empty. The operations that change

@@ -210,6 +210,20 @@ async function entriesOf(
   });
 }
 
+/**
+ * Whether QAuth holds nothing to authenticate with at a generic provider, so
+ * nobody can sign in through it: its client secret is not set, or it is to
+ * sign with a key (`private_key_jwt`), which no operation makes yet (#714).
+ * Such a provider is offered to nobody, and cannot be turned on.
+ */
+export function upstreamClientCredentialMissing(config: unknown): boolean {
+  if (upstreamClientSecretMissing(config)) return true;
+  const { clientAuthentication } = (config ?? {}) as {
+    readonly clientAuthentication?: { readonly method?: unknown } | null;
+  };
+  return clientAuthentication?.method === 'private_key_jwt';
+}
+
 /** The realm's upstream providers over the server's repositories and plugins. */
 export function upstreamProviderCatalog(fastify: UpstreamProviderServer): UpstreamProviderCatalog {
   return Object.freeze({
@@ -221,7 +235,7 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
           !row.enabled ||
           row.hidden ||
           !UPSTREAM_OIDC_TYPE_PATTERN.test(row.type) ||
-          upstreamClientSecretMissing(row.config)
+          upstreamClientCredentialMissing(row.config)
         ) {
           continue;
         }
@@ -254,7 +268,7 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
     async find(realmId: string, type: string): Promise<RealmUpstreamProviderOf | undefined> {
       if (UPSTREAM_OIDC_TYPE_PATTERN.test(type)) {
         const row = await fastify.repositories.realmUpstreamProviders.find(realmId, type);
-        if (row === undefined || !row.enabled || upstreamClientSecretMissing(row.config)) {
+        if (row === undefined || !row.enabled || upstreamClientCredentialMissing(row.config)) {
           return undefined;
         }
         const method = upstreamOidcMethod(type);

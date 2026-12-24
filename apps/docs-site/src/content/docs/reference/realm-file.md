@@ -450,8 +450,9 @@ members the admin API gives it under the file's names:
   at the provider;
 - how its button looks and whether it is offered: `display_name`, `icon`
   (the name of a built-in one), `order`, `hidden` and `enabled`;
-- `marks_verified`, whether an email address the provider says is verified is
-  stored as verified;
+- `marks_verified`, whether an account created through the provider counts as
+  verified, and an email address the provider says is verified is stored as
+  verified;
 - the client: `issuer`, `client_id`, `token_endpoint_auth_method`
   (`client_secret_basic`, `client_secret_post` or `private_key_jwt`),
   `token_endpoint_auth_signing_alg`, `scopes`, `endpoints` when they are set

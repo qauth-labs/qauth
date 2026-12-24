@@ -466,7 +466,7 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     `${ADR_019}, #714`,
     'Disable an upstream identity provider.'
   ),
-  reserve(
+  reserveSelfProtecting(
     'upstreamProviders.delete',
     ['credential-path'],
     `${ADR_019}, #714`,
