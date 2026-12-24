@@ -534,7 +534,7 @@ export function ProviderForm({
       </div>
       {generic ? (
         <>
-          <fieldset className="flex flex-col gap-4">
+          <fieldset className="flex min-w-0 flex-col gap-4">
             <legend className="text-foreground mb-2 font-semibold">
               {t('admin.providers.section.connection')}
             </legend>
@@ -586,7 +586,7 @@ export function ProviderForm({
           />
         </>
       ) : null}
-      <fieldset className="flex flex-col gap-4">
+      <fieldset className="flex min-w-0 flex-col gap-4">
         <legend className="text-foreground mb-2 font-semibold">
           {t('admin.providers.section.sign-in')}
         </legend>
@@ -742,7 +742,7 @@ function EndpointFields({
 }) {
   const { t } = useTranslator();
   return (
-    <fieldset className="flex flex-col gap-4" aria-describedby={`${id}-endpoints-help`}>
+    <fieldset className="flex min-w-0 flex-col gap-4" aria-describedby={`${id}-endpoints-help`}>
       <legend className="text-foreground mb-2 font-semibold">
         {t('admin.providers.field.endpoints')}
       </legend>
@@ -847,7 +847,10 @@ function AdvancedFields({
           ]}
           description={t('admin.providers.response-mode-help')}
         />
-        <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-algorithms-help`}>
+        <fieldset
+          className="flex min-w-0 flex-col gap-2"
+          aria-describedby={`${id}-algorithms-help`}
+        >
           <legend className="text-foreground mb-1 text-sm font-medium">
             {t('admin.providers.field.algorithms')}
           </legend>

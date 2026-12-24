@@ -519,7 +519,7 @@ function MapperForm({
         help={t('admin.providers.mappers.name-help')}
         error={errors.name}
       />
-      <fieldset className="flex flex-col gap-3" aria-describedby={`${id}-claim-help`}>
+      <fieldset className="flex min-w-0 flex-col gap-3" aria-describedby={`${id}-claim-help`}>
         <legend className="text-foreground mb-1 font-semibold">
           {t('admin.providers.mappers.field.claim')}
         </legend>

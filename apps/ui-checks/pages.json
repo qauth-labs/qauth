@@ -1398,6 +1398,10 @@
             { "name": "plugin", "path": "/identity-providers/campus" },
             { "name": "plugin-mappers", "path": "/identity-providers/campus?tab=mappers" },
             {
+              "name": "acme",
+              "path": "/identity-providers/oidc_staff?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
+            },
+            {
               "name": "acme-mappers",
               "path": "/identity-providers/oidc_staff?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&tab=mappers"
             },
