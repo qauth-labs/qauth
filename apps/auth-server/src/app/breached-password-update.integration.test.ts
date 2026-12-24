@@ -26,6 +26,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
 
@@ -302,6 +303,7 @@ describe('the breach list and the forced password update (#635, real containers)
     notices.clear();
     // The boot step puts the default realm back, with the policies' defaults.
     await resetE2eState(server.app);
+    await withoutProfileFields(server.app);
   });
 
   function app(): FastifyInstance {

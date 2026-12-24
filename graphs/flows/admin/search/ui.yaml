@@ -26,6 +26,7 @@ status: captured
 title: The admin console's search page and search box
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Search.task }
 samples:
   realm: Acme
@@ -448,6 +449,9 @@ nodes:
     emits: OPEN_INSPECTOR
     in: [paletteToken]
     source: libs/ui/src/interactive/command-palette.tsx:247
+
+edges:
+  - { returnsFocus: [paletteDialog, paletteTrigger] }
 
 rules:
   - id: a-token-is-never-searched

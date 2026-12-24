@@ -50,6 +50,7 @@ status: proposed
 title: The approval screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   realmId: 3b6f1c2e-5d4a-4f7b-9a1c-0e8d2b7a6c41
   approvalId: c9a2e7d4-18b3-4a65-8f0d-52e1b6c3a790

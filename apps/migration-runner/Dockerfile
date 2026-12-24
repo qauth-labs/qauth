@@ -10,10 +10,10 @@
 # Requires BuildKit (default on Docker 23+) for the `--mount=type=cache`
 # pnpm-store mount.
 #
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 
 # Stage 1: build the bundle with the workspace's own tools.
-FROM node:26-alpine AS builder
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder
 WORKDIR /app
 # pnpm comes from npm at the exact version CI uses. Node 26 no longer ships
 # corepack. It stays in this stage.
@@ -36,7 +36,7 @@ RUN NX_DAEMON=false NX_NO_CLOUD=true \
     pnpm nx run migration-runner:build --skip-nx-cache
 
 # Stage 2: Node and the bundle, nothing else.
-FROM node:26-alpine AS runner
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runner
 WORKDIR /app
 
 RUN addgroup -g 1001 -S nodejs && \

@@ -269,13 +269,16 @@ jobs:
           digest="$(cut -d' ' -f1 "$CRATE_DIR/qauth-crypto-native.${TARGET}.node.sha256")"
           echo "- \`qauth-crypto-native.${TARGET}.node\`: sha256 \`${digest}\`; reproducible: a rebuild into another target directory inside the image build is byte-identical" >> "$GITHUB_STEP_SUMMARY"
 
-      # The image's own base, so the binding is proved to load where the
-      # auth-server image runs it.
-      - name: Load the addon in node:26-alpine and check it against OpenSSL
+      # The image's own base, digest included, read from its Dockerfile, so the
+      # binding is proved to load where the auth-server image runs it.
+      - name: Load the addon in the image's base and check it against OpenSSL
         if: ${{ matrix.image }}
         shell: bash
         run: |
-          docker run --rm -v "${GITHUB_WORKSPACE}/${CRATE_DIR}:/crate:ro" node:26-alpine \
+          set -euo pipefail
+          base="$(sed -n 's/^FROM \([^ ]*\) AS runner$/\1/p' apps/auth-server/Dockerfile)"
+          test -n "$base"
+          docker run --rm -v "${GITHUB_WORKSPACE}/${CRATE_DIR}:/crate:ro" "$base" \
             node /crate/scripts/smoke-addon.mjs "/crate/qauth-crypto-native.${TARGET}.node"
 
       # --- Every leg ------------------------------------------------------------

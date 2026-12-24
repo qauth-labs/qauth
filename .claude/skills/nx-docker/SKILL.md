@@ -42,9 +42,12 @@ pnpm nx run auth-server:prune
 
 ## Multi-Stage Build Pattern
 
+Every image carries its tag and its digest (`scripts/image-refs` fails otherwise); a directory with a
+new Dockerfile or Compose image is listed in `.github/dependabot.yml`, which moves the digests.
+
 ```dockerfile
 # Stage 1: Build
-FROM node:26-alpine AS builder
+FROM node:26-alpine@sha256:<digest> AS builder
 WORKDIR /app
 RUN npm install --global pnpm@12.14.0
 COPY . .
@@ -53,7 +56,7 @@ RUN pnpm nx build auth-server --configuration=production
 RUN pnpm nx run auth-server:prune
 
 # Stage 2: Run
-FROM node:26-alpine AS runner
+FROM node:26-alpine@sha256:<digest> AS runner
 WORKDIR /app
 RUN npm install --global pnpm@12.14.0
 COPY --from=builder /app/dist/apps/auth-server .

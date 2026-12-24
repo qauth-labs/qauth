@@ -26,6 +26,7 @@ status: captured
 title: The account console's account deletion page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: AccountDeletion.task }
 changes: { key: AccountDeletion.changes }
 samples:

@@ -19,6 +19,7 @@ status: captured
 title: The deletion on an account's page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: UserDelete.task }
 changes: { key: UserDelete.changes }
 samples:
@@ -82,7 +83,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     tone: danger
     name: { key: UserDelete.open }
     text: { key: UserDelete.open }
@@ -222,6 +223,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: typed-before-reviewed

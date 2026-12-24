@@ -49,16 +49,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # The pull request merged into its base branch, and that branch, its
-      # first parent. On a push to main, the merge and main before it.
+      # The pull request merged into its base, and that base, its first parent:
+      # the base branch or, in a native stack, main with every pull request
+      # below merged in. On a push to main, the merge and main before it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
 
-      # For a stacked pull request, whose base may lack what main has.
+      # main as it is now, for a pull request that has taken in more of it than
+      # its base holds. Another branch can be behind main, and so can the base
+      # of a native stack: GitHub does not make it again when main moves. There
+      # `github.base_ref` is `main` too, so it cannot tell when this is needed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        if: github.event_name == 'pull_request'
         with:
           ref: main
           path: main-tree

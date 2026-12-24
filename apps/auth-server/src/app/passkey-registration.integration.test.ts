@@ -19,6 +19,7 @@ import {
   pkcePair,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { passkeyCreationOptions } from '../testing/passkey-creation';
@@ -174,6 +175,7 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     }
     const app = booted.app;
     await resetE2eState(app);
+    await withoutProfileFields(app);
     attempted.length = 0;
     mailedCodes.length = 0;
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);

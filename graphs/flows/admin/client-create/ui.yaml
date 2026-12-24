@@ -21,6 +21,7 @@ status: captured
 title: The new-client page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ClientCreate.task }
 changes: { key: ClientCreate.changes }
 samples:

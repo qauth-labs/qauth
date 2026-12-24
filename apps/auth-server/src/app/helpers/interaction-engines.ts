@@ -559,7 +559,9 @@ export function createInteractionEngines(
     if (checks === undefined) throw new Error('a FiPA round without its request checks');
     return checks(round);
   };
-  const profiles = createServerAccountProfiles(fastify);
+  const profiles = createServerAccountProfiles(fastify, {
+    requestOf: () => roundRequests.getStore(),
+  });
   const build = (requireVerifiedAccount: boolean) =>
     createCheckedSignInEngine({
       accounts: createRepositoryAccountDirectory(
