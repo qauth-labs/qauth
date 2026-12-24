@@ -304,6 +304,11 @@ reviewer of a graph holds them:
 A dialog whose closing loads another page, such as the one that shows a new client's secret, has no
 `returnsFocus`: no node of this flow is left to take the focus.
 
+delurio reads a `returnsFocus` on every way the dialog closes while the node is still drawn, and has
+no edge for one way alone. Where a confirm leads on to a review, the app gives the focus to the review
+and the opener is disabled, so the edge is true of Cancel and Escape only. A comment above the edge
+says so, and a replay (#566) must not hold it after the confirm.
+
 `apps/docs-checks/fixtures/revoke-consent` is ADR-021's worked example, and
 `apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies. It also holds
 that delurio still passes the copies of the rules it does not enforce, so the pull request that moves
@@ -323,8 +328,10 @@ and `secondary`, and says how a node looks with `tone`. QAuth's map to them so:
 | none of them   | `intent: secondary`, or no `intent` | every other action                                            | `secondary`         |
 
 A button that only opens the confirmation is never `confirm`, however destructive what follows is: it
-is `secondary`, with `tone: danger` where the app draws it so. A `confirm` between the press and the
-effect is what tells a reader, and delurio's coming rule, that the person was asked.
+is `secondary` or has no `intent`, with `tone: danger` where the app draws it so. What tells a reader
+that the person was asked is a `confirm` inside a dialog or a review, between the press and the
+effect. A page's primary action carries the same word and proves nothing of the kind, so it never
+leads straight to a destructive effect.
 
 ### The kit
 
@@ -349,8 +356,9 @@ pnpm nx run graphs:kit-check
 
 draws every state of every UI graph with the kit, opens it in Chromium, and compares the
 accessibility tree with the graph: each node must have the role (`kit-role`), the accessible name
-(`kit-name`) and the disabled state (`kit-disabled`) the graph gives it. delurio draws the screens and
-says what to expect; `scripts/graph-kit/` opens them and compares, as delurio's published command line
+(`kit-name`), the words (`kit-text`) and the disabled state (`kit-disabled`) the graph gives it. A
+dialog is not held: delurio draws it as its screen, with no element of its own. delurio draws the
+screens and says what to expect; `scripts/graph-kit/` opens them and compares, as delurio's published command line
 has no `kit check` yet, and goes once it has one. It needs the browser `apps/ui-checks` pins:
 `pnpm --dir apps/ui-checks exec playwright install chromium-headless-shell`.
 

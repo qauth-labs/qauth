@@ -14,6 +14,8 @@ interface Drawn {
   readonly role?: string;
   readonly name?: string;
   readonly disabled?: boolean;
+  /** Its words are on the page and not in the accessibility tree (`aria-hidden`, `display: none`). */
+  readonly hidden?: boolean;
 }
 
 /** One screen, the state `shown`, holding these nodes in order. */
@@ -28,7 +30,7 @@ function screen(...drawn: readonly Drawn[]) {
   ];
   const axNodes: Record<string, unknown>[] = [];
   let next = 2;
-  for (const { id, text = '', role, name = '', disabled = false } of drawn) {
+  for (const { id, text = '', role, name = '', disabled = false, hidden = false } of drawn) {
     const [marked, element, words] = [next++, next++, next++];
     domNodes.push(
       {
@@ -41,6 +43,9 @@ function screen(...drawn: readonly Drawn[]) {
       { nodeId: element, backendNodeId: element, parentId: marked, nodeType: 1, attributes: [] },
       { nodeId: words, backendNodeId: words, parentId: element, nodeType: 3, nodeValue: text }
     );
+    if (!hidden) {
+      axNodes.push({ backendDOMNodeId: words, ignored: false, role: { value: 'StaticText' } });
+    }
     if (role !== undefined) {
       axNodes.push({
         backendDOMNodeId: element,
@@ -111,6 +116,12 @@ describe('mismatches', () => {
     expect(rules(BUTTON, remove, { id: 'other', role: 'button' })).toEqual(['kit-role']);
   });
 
+  it('holds the words on a button that has a name of its own', () => {
+    const drawn = { id: 'remove', text: '', role: 'button', name: 'Remove Example Notes' };
+    expect(rules(BUTTON, remove, drawn, ['Remove'])).toEqual(['kit-text']);
+    expect(rules(BUTTON, remove, { ...drawn, text: 'Remove' }, ['Remove'])).toEqual([]);
+  });
+
   it('holds a field to its label, which delurio gives among its texts', () => {
     const field = { type: 'field', component: 'TextField', role: 'textbox' };
     const want = { id: 'name', role: 'textbox' };
@@ -136,19 +147,42 @@ describe('mismatches', () => {
 
   it('holds an alert to its words, and to a name of its own where the graph gives one', () => {
     const alert = { type: 'alert', component: 'Alert', role: 'alert' };
+    const words = ['It was not done.'];
     const want = { id: 'failed', role: 'alert', name: 'It was not done.' };
     const drawn = { id: 'failed', text: 'It was not done.', role: 'alert' };
-    expect(rules(alert, want, drawn)).toEqual([]);
-    expect(rules(alert, want, { ...drawn, text: '' })).toEqual(['kit-name']);
-    expect(rules(alert, { ...want, name: 'Failed' }, drawn)).toEqual(['kit-name']);
-    expect(rules(alert, { ...want, name: 'Failed' }, { ...drawn, name: 'Failed' })).toEqual([]);
+    expect(rules(alert, want, drawn, words)).toEqual([]);
+    expect(rules(alert, want, { ...drawn, text: '' }, words)).toEqual(['kit-text']);
+    expect(rules(alert, { ...want, name: 'Failed' }, drawn, words)).toEqual(['kit-name']);
+    expect(rules(alert, { ...want, name: 'Failed' }, { ...drawn, name: 'Failed' }, words)).toEqual(
+      []
+    );
   });
 
-  it('holds a text with no role to its words', () => {
+  it('holds a node with a role to its words where delurio expects no name', () => {
+    const note = { type: 'alert', component: 'Alert', role: 'note' };
+    const want = { id: 'warning', role: 'note' };
+    const drawn = { id: 'warning', text: 'Unverified app', role: 'note' };
+    expect(rules(note, want, drawn, ['Unverified app'])).toEqual([]);
+    expect(rules(note, want, { ...drawn, text: '' }, ['Unverified app'])).toEqual(['kit-text']);
+  });
+
+  it('holds a text to its words, and to words a screen reader reads', () => {
     const want = { id: 'intro', role: 'text', name: 'Say this.' };
     const text = { type: 'text', component: 'Text' };
-    expect(rules(text, want, { id: 'intro', text: ' Say\n this. ' })).toEqual([]);
-    expect(rules(text, want, { id: 'intro', text: 'Say that.' })).toEqual(['kit-name']);
+    const says = ['Say this.'];
+    expect(rules(text, want, { id: 'intro', text: ' Say\n this. ' }, says)).toEqual([]);
+    expect(rules(text, want, { id: 'intro', text: 'Say that.' }, says)).toEqual(['kit-text']);
+    expect(rules(text, want, { id: 'intro', text: 'Say this.', hidden: true }, says)).toEqual([
+      'kit-text',
+    ]);
+  });
+
+  it('holds a list and a status the graph gives no role to the role of their type', () => {
+    const list = { type: 'list', component: 'List' };
+    const want = { id: 'keys', role: 'list', name: 'Keys' };
+    expect(rules(list, want, { id: 'keys', role: 'list', name: 'Keys' })).toEqual([]);
+    expect(rules(list, want, { id: 'keys', role: 'list' })).toEqual(['kit-name']);
+    expect(rules(list, want, { id: 'keys', role: 'generic' })).toEqual(['kit-role']);
   });
 
   it("reads Chromium's image as WAI-ARIA's img", () => {
@@ -168,10 +202,10 @@ describe('drawnElements', () => {
       { nodeId: 5, backendNodeId: 5, parentId: 2, nodeType: 1, attributes: ['data-node', 'item'] },
       { nodeId: 6, backendNodeId: 6, parentId: 5, nodeType: 3, nodeValue: 'Two' },
     ]);
-    expect(list.get('shown list')).toEqual([{ ids: [2], text: '' }]);
+    expect(list.get('shown list')).toEqual([{ ids: [2], texts: [] }]);
     expect(list.get('shown item')).toEqual([
-      { ids: [3, 4], text: 'One' },
-      { ids: [5, 6], text: 'Two' },
+      { ids: [3, 4], texts: [{ id: 4, value: 'One' }] },
+      { ids: [5, 6], texts: [{ id: 6, value: 'Two' }] },
     ]);
   });
 });

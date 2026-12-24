@@ -53,14 +53,14 @@ export function drawnElements(domNodes) {
     let own = owner;
     const id = attributes.get('data-node');
     if (id !== undefined) {
-      own = { ids: [], text: '' };
+      own = { ids: [], texts: [] };
       const key = `${inState} ${id}`;
       if (!drawn.has(key)) drawn.set(key, []);
       drawn.get(key).push(own);
     }
     if (own !== undefined) {
       own.ids.push(node.backendNodeId);
-      if (node.nodeType === 3) own.text += node.nodeValue;
+      if (node.nodeType === 3) own.texts.push({ id: node.backendNodeId, value: node.nodeValue });
     }
     for (const child of children.get(node.nodeId) ?? []) walk(child, inState, own);
   };
@@ -92,11 +92,13 @@ function exposedNodes(axNodes) {
  * the words delurio gives a node (`nodeTexts`), and `domNodes` and `axNodes` the DevTools protocol's
  * `DOM.getFlattenedDocument` and `Accessibility.getFullAXTree`.
  *
- * - `kit-role`: no element of the node has its role. A node with no role in the graph is held to
- *   none, but a control must have one, or say which `native` control it is.
+ * - `kit-role`: no element of the node has its role. A plain text has none to hold; a control must
+ *   have one, or say which `native` control it is.
  * - `kit-name`: the element's accessible name is not the node's. A control always has one. WAI-ARIA
- *   names a status, an alert or a paragraph by no words of its own, so one whose name is what it
- *   says is held to its words.
+ *   names an alert or a paragraph by no words of its own, so one whose name is what it says is held
+ *   to its words.
+ * - `kit-text`: what the accessibility tree reads of the node is not its words: they are missing, or
+ *   hidden from it. Where a control or a heading is named by its words, `kit-name` holds them.
  * - `kit-disabled`: it is enabled where the graph disables it, or the other way round.
  */
 export function mismatches({ expected, nodes, textsOf, domNodes, axNodes }) {
@@ -116,19 +118,23 @@ export function mismatches({ expected, nodes, textsOf, domNodes, axNodes }) {
       report('kit-role', 'the graph gives the control neither a role nor a native kind');
       continue;
     }
-    const own = element.ids.flatMap((id) => exposed.get(id) ?? []);
-    const text = words(element.text);
-    // A field's name is its label, which delurio gives among its texts; `undefined` where the graph
-    // leaves the name open, such as a table named by one of two messages.
-    const name = words(want.name ?? (control ? textsOf(want.id)[want.index] : undefined));
-
-    if (node.role === undefined && !control) {
-      if (node.type === 'text' && text !== name) {
-        report('kit-name', `it says "${text}", and the graph "${name}"`);
-      }
-      continue;
+    const texts = textsOf(want.id);
+    const says = words(texts[want.index] ?? texts[0]);
+    const reads = words(
+      element.texts.map(({ id, value }) => (exposed.has(id) ? value : '')).join('')
+    );
+    // A field's name is its label, which delurio gives among its texts. It gives no name where the
+    // graph leaves it open, such as a table named by one of two messages.
+    const name = words(want.name ?? (control ? says : undefined));
+    const namedByContent = control || want.role === 'heading';
+    const heldByName = namedByContent && name === says;
+    if (says !== '' && !heldByName && want.role !== 'img' && reads !== says) {
+      report('kit-text', `it reads "${reads}"; the graph says "${says}"`);
     }
+    // The type of a node with no role of its own is no role of WAI-ARIA when it is a text.
+    if (want.role === 'text') continue;
 
+    const own = element.ids.flatMap((id) => exposed.get(id) ?? []);
     const candidates = own.filter((ax) =>
       want.roleGiven ? ax.role === want.role : CONTROL_ROLES.has(ax.role)
     );
@@ -142,11 +148,10 @@ export function mismatches({ expected, nodes, textsOf, domNodes, axNodes }) {
       report('kit-name', 'the graph gives the control no accessible name');
       continue;
     }
-    const namedByContent = control || want.role === 'heading';
     if (
       name !== '' &&
       !candidates.some((ax) => ax.name === name) &&
-      (namedByContent || text !== name)
+      (namedByContent || name !== says)
     ) {
       const drawnName =
         candidates[0].name === '' ? 'has no accessible name' : `is named "${candidates[0].name}"`;
