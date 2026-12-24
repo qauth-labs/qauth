@@ -7,6 +7,7 @@ import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventio
 import { rfc3339 } from '../../api-conventions/time';
 import { LastCredentialError } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { createEngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
 import { pageLinkedWallets, unlinkWallet } from '../../helpers/wallet-links';
 import { tokenUserIdOf } from './token-subject';
@@ -40,6 +41,7 @@ const walletSchema = z.object({
 const walletParamsSchema = z.object({ walletId: z.uuid() });
 
 export function registerAccountWalletRoutes(fastify: FastifyInstance): void {
+  const mailer = createEngineMailer(fastify);
   const list = accountOperation({
     operationId: 'account.wallets.list',
     operationClass: 'read',
@@ -108,9 +110,10 @@ export function registerAccountWalletRoutes(fastify: FastifyInstance): void {
     config: { surface: 'api' },
     handler: async (request, reply) => {
       const result = await unlinkWallet(fastify, request, {
-        realmId: requestRealm(request).id,
+        realm: requestRealm(request),
         userId: tokenUserIdOf(request),
         credentialId: request.params.walletId,
+        mailer,
       });
       if (result.kind === 'not_found') {
         throw new NotFoundError('Wallet', request.params.walletId);

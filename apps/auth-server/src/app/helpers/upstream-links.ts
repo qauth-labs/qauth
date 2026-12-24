@@ -1,7 +1,6 @@
 import {
   isIdJagSubjectType,
   isUpstreamCredentialData,
-  PASSWORD_PROVIDER_TYPE,
   UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH,
   UPSTREAM_CREDENTIAL_KIND,
   upstreamCredentialDataSchema,
@@ -19,6 +18,7 @@ import { ownerCredentialStore, removeAccountCredential } from './credential-remo
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { refusedLinkStep } from './interaction-outcomes';
 import type { InteractionStep, UpstreamLink } from './interaction-record';
+import { sendLinkNotice } from './link-notice';
 import type { RealmRow } from './request-realm';
 import { signInMethodAllowed, signInPolicyReaderOf } from './sign-in-policy';
 import { storeMappedAttributes } from './upstream-mapped-attributes';
@@ -234,7 +234,7 @@ export async function linkUpstreamIdentity(
     return result;
   }
   if (result.created) {
-    await notifyOwner(fastify, input.mailer, realm, userId, {
+    await sendLinkNotice(fastify, input.mailer, realm, userId, {
       template: 'upstream_linked',
       providerName: input.providerName,
     });
@@ -448,7 +448,7 @@ export async function unlinkUpstreamIdentity(
   if (outcome.kind !== 'removed') return outcome;
   const providerType = outcome.credential.providerType;
   const provider = await upstreamProviderCatalog(fastify).find(realm.id, providerType);
-  await notifyOwner(fastify, input.mailer, realm, userId, {
+  await sendLinkNotice(fastify, input.mailer, realm, userId, {
     template: 'upstream_unlinked',
     // A provider switched off since keeps its type as its name.
     providerName: provider?.entry.name ?? providerType,
@@ -513,40 +513,4 @@ export async function pageLinkedAccounts(
         )
         .slice(0, limit)
   );
-}
-
-/**
- * Tell the owner of `userId` by email, at the address of its password, after
- * the change committed. A notice that cannot go out is logged: the change
- * stands, and the security log has it.
- */
-async function notifyOwner(
-  fastify: UpstreamLinkServer,
-  mailer: EngineMailer,
-  realm: MailRealm,
-  userId: string,
-  mail: {
-    readonly template: 'upstream_linked' | 'upstream_unlinked';
-    readonly providerName: string;
-  }
-): Promise<void> {
-  try {
-    const password = await fastify.repositories.userCredentials.findByUserIdAndType(
-      userId,
-      PASSWORD_PROVIDER_TYPE
-    );
-    if (password === undefined || password.realmId !== realm.id) return;
-    mailer.sendUncounted(
-      realm,
-      password.externalSub,
-      mail.template === 'upstream_linked'
-        ? { template: 'upstream_linked', providerName: mail.providerName }
-        : { template: 'upstream_unlinked', providerName: mail.providerName }
-    );
-  } catch (error) {
-    fastify.log.error(
-      { err: error, realmId: realm.id },
-      'an upstream account changed, but its notice failed'
-    );
-  }
 }

@@ -3,8 +3,10 @@ import type { WalletStatus } from '@qauth-labs/shared-interaction-contract';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { isFreshSignIn } from './account-operation-guard';
 import { asksForWalletLink } from './authorization-actions';
 import { resolveBrowserSession } from './browser-session';
+import type { EngineMailer } from './engine-mail';
 import {
   answerInteraction,
   type InteractionDecision,
@@ -132,6 +134,8 @@ export interface WalletAnswer {
   /** The sign-in's first step again, as the engine offers it. */
   readonly restart: () => Promise<InteractionDecision>;
   readonly answered: WalletAnswered;
+  /** Tells the account's owner by email of a wallet that was linked (#1507). */
+  readonly mailer: EngineMailer;
 }
 
 /**
@@ -165,14 +169,20 @@ export async function decideWalletAnswer(
             assertedIdentifier: normalizeEmail(String(given['login_hint'])),
             sameDevice: given['device'] === 'this',
           });
-    case WALLET_LINK_STEP:
-      return given['device'] === undefined
-        ? atStep(walletLinkStep())
-        : startPresentation(fastify, request, reply, 'link', {
-            mode: 'link',
-            interactionId: answer.interactionId,
-            linkUserId: await linkingUser(fastify, request, reply, state),
-          });
+    case WALLET_LINK_STEP: {
+      if (given['device'] === undefined) return atStep(walletLinkStep());
+      const linkUserId = await linkingUser(fastify, request, reply, state);
+      // A wallet is a new way into the account, so its link rests on a recent
+      // sign-in (ADR-017 Decision 8), not on a page left open since.
+      if (!isFreshSignIn(state.transaction.authTime, Date.now())) {
+        return atStep(walletResultStep('link', 'expired'));
+      }
+      return startPresentation(fastify, request, reply, 'link', {
+        mode: 'link',
+        interactionId: answer.interactionId,
+        linkUserId,
+      });
+    }
     case WALLET_PRESENTATION_STEP:
       return checkPresentation(fastify, request, reply, answer);
     case WALLET_RESULT_STEP:
@@ -295,7 +305,7 @@ async function advancePresentation(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  held: Pick<WalletAnswer, 'interactionId' | 'state'>,
+  held: Pick<WalletAnswer, 'interactionId' | 'state' | 'mailer'>,
   via: WalletFlowSurface
 ): Promise<Advanced> {
   const { state, interactionId } = held;
@@ -313,7 +323,10 @@ async function advancePresentation(
       return { kind: 'ended', outcome: 'expired' };
     }
     return linkOutcome(
-      await advanceWalletLinkFlow(fastify, request, reply, handle, userId, { via })
+      await advanceWalletLinkFlow(fastify, request, reply, handle, userId, {
+        via,
+        mailer: held.mailer,
+      })
     );
   }
   const outcome = await advanceWalletSignInFlow(fastify, request, { handle, interactionId }, via);
@@ -439,7 +452,8 @@ export async function settleWalletReturn(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  returning: { readonly handle: string; readonly flow: WalletLoginFlow }
+  returning: { readonly handle: string; readonly flow: WalletLoginFlow },
+  mailer: EngineMailer
 ): Promise<WalletReturn> {
   const { handle, flow } = returning;
   const { interactionId } = flow;
@@ -459,7 +473,7 @@ export async function settleWalletReturn(
       fastify,
       request,
       reply,
-      { interactionId, state },
+      { interactionId, state, mailer },
       'return'
     );
     // The code is spent and the wallet's response never reached the store:

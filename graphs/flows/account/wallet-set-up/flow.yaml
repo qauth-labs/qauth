@@ -5,8 +5,8 @@
 # a code, as any authorization request does.
 #
 # - It is the passkey set-up of flows/account/passkey-set-up for a wallet: the same rules of who may ask
-#   (helpers/authorization-actions.ts), a fresh sign-in whatever session the browser has, and a code however it ends, so
-#   a client reads the account's wallets (GET /account/v1-rc.1/wallets) to learn whether one was linked. A passkey is
+#   (helpers/authorization-actions.ts), a fresh sign-in whatever session the browser has, and a code whether or not one
+#   was linked, unless the person cancels, so a client reads the account's wallets (GET /account/v1-rc.1/wallets) to learn whether one was linked. A passkey is
 #   bound inside the sign-in's own interaction; a wallet is linked after it, since its link is bound to a browser session.
 # - Each exit is a final state named <error>.<cause>, one per distinct cause, or after what happened, with the response
 #   the browser gets. /oauth/authorize is an OAuth protocol endpoint: a refusal here goes back to the client's
@@ -23,8 +23,8 @@ summary: >-
   An authorization request with qauth_action=link_wallet from a client whose audience lists the account API, while the
   realm offers wallet sign-in, starts an interaction whatever session the browser has. The person signs in fresh, with
   the account's strongest bound factor, then goes on to the ceremony app's wallet link page, where they confirm and
-  present a credential from a wallet on this device. However the link ends, the request goes on without the action: the
-  consent if one is owed, and the code. A request that also asks for prompt=create or qauth_link, from any other client,
+  present a credential from a wallet on this device. Linked or refused, the request goes on without the action: the
+  consent if one is owed, and the code; a person who cancels sends access_denied. A request that also asks for prompt=create or qauth_link, from any other client,
   or to a realm that offers no wallet sign-in is refused at the client's redirect URI; under prompt=none it gets
   login_required. Nobody registers in such an interaction.
 
@@ -217,18 +217,18 @@ states:
       The link's own steps, from the person's confirmation to the page that says how it ended: only the session the
       sign-in made links it, on the wallet's return to this browser. "Continue" on that page finishes the interaction,
       and the request goes on without its action.
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:104
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:106
     invoke: { flow: federation.wallet-link }
     on:
       DONE:
         - guard: heldElsewhere
           target: code_issued.held_elsewhere
           say: 'another account holds the credential: nothing changed'
-          source: apps/auth-server/src/app/helpers/wallet-interaction.ts:348
+          source: apps/auth-server/src/app/helpers/wallet-interaction.ts:361
         - target: code_issued.linked
           effect: [link]
           say: 'the credential is on the account, and wallet.linked is recorded'
-          source: apps/auth-server/src/app/helpers/wallet-interaction.ts:348
+          source: apps/auth-server/src/app/helpers/wallet-interaction.ts:361
       FAIL.cancelled:
         target: access_denied.cancelled
         say: 'the person cancels the link: they stay signed in at the realm'
@@ -241,7 +241,7 @@ states:
     description: authorization.failed is recorded with the reason action_with_prompt_create.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -255,7 +255,7 @@ states:
     description: authorization.failed is recorded with the reason action_with_link.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -269,7 +269,7 @@ states:
     description: authorization.failed is recorded with the reason action_not_allowed_for_client.
     redirect: error
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -283,7 +283,7 @@ states:
     description: authorization.failed is recorded with the reason action_not_offered.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -296,7 +296,7 @@ states:
     title: Tell the client prompt=none cannot link a wallet
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:399
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:448
     response:
       status: 302
       headers:
@@ -322,7 +322,7 @@ states:
       (core.consent), then the code.
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1604
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1608
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -334,7 +334,7 @@ states:
     title: Send the code with nothing linked, as another account holds the credential
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1604
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1608
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -346,7 +346,7 @@ states:
     title: Send the code with nothing linked, as the realm takes no wallet now
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1604
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1608
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:

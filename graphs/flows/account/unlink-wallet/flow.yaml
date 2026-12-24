@@ -4,8 +4,7 @@
 # - It is the removal of an upstream identity (flows/account/unlink-upstream) for a wallet's credential: the same guard
 #   (a sign-in at most five minutes old with the account's strongest bound factor, no act-chain token,
 #   helpers/account-operation-guard.ts) and the same transaction (helpers/credential-removal.ts). Its record is
-#   user.wallet_unlinked, and the owner is mailed nothing: they removed it themselves after a fresh sign-in, and the
-#   notices of changed sign-in methods are #693's.
+#   user.wallet_unlinked, and the owner is told by email after it (helpers/link-notice.ts).
 # - It does not ask whether the realm still offers wallet sign-in: a wallet linked before it was turned off can be
 #   removed. One of a provider or a method switched off counts as no way in.
 # - Each exit is a final state named <error>.<cause>, one per distinct cause, with the response the caller gets.
@@ -19,7 +18,7 @@ summary: >-
   The account API checks the token's sign-in, then, under the user's row lock, finds the wallet among the account's own
   and refuses to remove the last way to sign in: a password, a passkey, another wallet or an upstream identity must
   remain; an authenticator app is a second factor, never a way in on its own. The delete and user.wallet_unlinked commit
-  together.
+  together, and the owner is mailed at the account's password address.
 
 scope:
   shows: the unlink, from the guarded request to the response
@@ -93,31 +92,31 @@ initial: idle
 states:
   idle:
     title: Wait for an unlink request with a valid account API token
-    source: apps/auth-server/src/app/routes/account/wallets.ts:95
+    source: apps/auth-server/src/app/routes/account/wallets.ts:97
     on:
       UNLINK:
         target: checkingToken
         say: 'DELETE /account/v1-rc.1/wallets/:walletId, past the token guard'
-        source: apps/auth-server/src/app/routes/account/wallets.ts:96
+        source: apps/auth-server/src/app/routes/account/wallets.ts:98
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:309
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:399
     always:
       - guard: delegated
         target: delegated_token_refused.act_chain
         say: 'a token with an act chain'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:311
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:400
       - guard: stale
         target: insufficient_user_authentication.too_old
         say: 'a sign-in older than five minutes'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:326
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:414
       - target: readingFactors
         say: 'a fresh sign-in'
 
   readingFactors:
     title: Read the account's bound factors
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:349
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:427
     invoke: { action: UserCredential.findAllByUserId }
     on:
       DONE:
@@ -129,12 +128,12 @@ states:
 
   checkingFactor:
     title: Ask for the account's strongest factor
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:366
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:450
     always:
       - guard: weakerFactor
         target: insufficient_user_authentication.strongest_factor
         say: "the sign-in did not use the account's strongest factor"
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:387
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:483
       - target: unlinking
         say: 'the guard lets the request through'
 
@@ -144,7 +143,7 @@ states:
       In one transaction: the user's row locked, the account's credentials read, the target found among its wallets of
       the request's realm, the last-way-in check, then the delete and user.wallet_unlinked. A credential marked
       disabled, one of a method the realm turned off and the identity of a provider switched off are no way in.
-    source: apps/auth-server/src/app/helpers/wallet-links.ts:119
+    source: apps/auth-server/src/app/helpers/wallet-links.ts:123
     invoke: { external: walletLinkStore }
     on:
       DONE:
@@ -156,20 +155,20 @@ states:
 
   decidingUnlink:
     title: Answer as the unlink's transaction did
-    source: apps/auth-server/src/app/routes/account/wallets.ts:110
+    source: apps/auth-server/src/app/routes/account/wallets.ts:112
     always:
       - guard: missingTarget
         target: not_found.wallet
         say: "no wallet of the account has that id: another account's reads the same"
-        source: apps/auth-server/src/app/routes/account/wallets.ts:115
+        source: apps/auth-server/src/app/routes/account/wallets.ts:118
       - guard: lastWayIn
         target: last_credential
         say: "the wallet is the account's last way to sign in"
-        source: apps/auth-server/src/app/routes/account/wallets.ts:118
+        source: apps/auth-server/src/app/routes/account/wallets.ts:121
       - target: unlinked
         effect: [unlink]
-        say: 'the wallet is removed'
-        source: apps/auth-server/src/app/routes/account/wallets.ts:119
+        say: 'the wallet is removed, and the owner is mailed'
+        source: apps/auth-server/src/app/routes/account/wallets.ts:122
 
   # Exits
 
@@ -177,8 +176,8 @@ states:
     type: final
     title: Unlink the wallet
     description: >-
-      user.wallet_unlinked is recorded, which the security log shows as account_unlinked. The wallet's credential no
-      longer signs the account in.
+      user.wallet_unlinked is recorded, which the security log shows as account_unlinked; the owner is mailed at the
+      address of the account's password. The wallet's credential no longer signs the account in.
     response:
       status: 204
 
@@ -269,15 +268,15 @@ assertions:
   - id: no-unlink-on-a-stale-sign-in
     never: 'unlinked and stale'
     say: 'A sign-in older than five minutes never unlinks'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:326
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:414
   - id: no-unlink-by-an-agent
     never: 'unlinked and delegated'
     say: 'An act-chain token never unlinks'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:311
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:400
   - id: no-unlink-without-the-strongest-factor
     never: 'unlinked and weakerFactor'
     say: "Only a sign-in with the account's strongest factor unlinks"
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:366
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:483
   - id: the-last-way-in-stays
     never: 'unlinked and lastWayIn'
     say: 'An unlink never leaves the account without a way to sign in'

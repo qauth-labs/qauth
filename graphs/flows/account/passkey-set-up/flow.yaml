@@ -245,7 +245,7 @@ states:
     description: authorization.failed is recorded with the reason action_with_prompt_create.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -259,7 +259,7 @@ states:
     description: authorization.failed is recorded with the reason action_with_link.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -273,7 +273,7 @@ states:
     description: authorization.failed is recorded with the reason action_not_allowed_for_client.
     redirect: error
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -289,7 +289,7 @@ states:
       set-up done, so the request is refused rather than run without the enrolment.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -302,7 +302,7 @@ states:
     title: Tell the client prompt=none cannot set up a passkey
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:399
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:448
     response:
       status: 302
       headers:
@@ -328,7 +328,7 @@ states:
       the code.
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:481
+    source: apps/auth-server/src/app/routes/interaction-api.ts:482
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -341,7 +341,7 @@ states:
     title: Send the code with no passkey, which the person declined
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:481
+    source: apps/auth-server/src/app/routes/interaction-api.ts:482
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -354,7 +354,7 @@ states:
     title: Send the code with no passkey, which an unclaimed account cannot bind
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:481
+    source: apps/auth-server/src/app/routes/interaction-api.ts:482
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:

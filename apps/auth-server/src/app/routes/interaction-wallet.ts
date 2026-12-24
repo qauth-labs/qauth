@@ -15,8 +15,10 @@ import { z } from 'zod';
 import { env } from '../../config/env';
 import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../constants';
 import { accountCeremonies } from '../helpers/account-interaction';
+import { isFreshSignIn } from '../helpers/account-operation-guard';
 import { createBackgroundTasks } from '../helpers/background-tasks';
 import { resolveBrowserSession } from '../helpers/browser-session';
+import { createEngineMailer, type EngineMailer } from '../helpers/engine-mail';
 import { startAccountInteraction } from '../helpers/interaction';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
 import { buildRealmUrl } from '../helpers/realm-url';
@@ -72,6 +74,9 @@ export default async function (fastify: FastifyInstance) {
   if (!env.WALLET_FEDERATION_ENABLED) return;
 
   const app = fastify.withTypeProvider<ZodTypeProvider>();
+  // The engines' mail registers a hook, so its tasks are made here.
+  const tasks = createBackgroundTasks(fastify);
+  const mailer = createEngineMailer(fastify, tasks);
 
   /**
    * The same-device RETURN LEG (#405, ADR-013 D5): where a wallet on this
@@ -202,9 +207,9 @@ export default async function (fastify: FastifyInstance) {
       // (4) Complete it where it belongs.
       const { flow } = candidate;
       if (flow.mode === 'link' && flow.interactionId === undefined) {
-        return completeApiLinkReturn(fastify, request, reply, candidate, refused);
+        return completeApiLinkReturn(fastify, request, reply, candidate, mailer, refused);
       }
-      const settled = await settleWalletReturn(fastify, request, reply, candidate);
+      const settled = await settleWalletReturn(fastify, request, reply, candidate, mailer);
       const ceremonyPage = () =>
         buildRealmUrl(realm, ceremonyPagePath(flow.interactionId as string));
       switch (settled.kind) {
@@ -234,14 +239,14 @@ export default async function (fastify: FastifyInstance) {
     }
   );
 
-  // The engines' mail registers a hook, so its tasks are made here.
-  const ceremonies = accountCeremonies(fastify, createBackgroundTasks(fastify));
+  const ceremonies = accountCeremonies(fastify, tasks);
 
   /**
    * Start linking a wallet credential to the signed-in person's account (#238,
    * #620; ADR-009 §5). A signed-in browser gets `303` to the ceremony page of
    * a new account interaction at the `wallet_link` step, for its browser
-   * session; a signed-out one signs in first and comes back here. Opening this
+   * session; a signed-out one, and one whose sign-in is over five minutes old
+   * (ADR-017 Decision 8, #1507), signs in first and comes back here. Opening this
    * URL starts nothing at a wallet: the person confirms the link on the page.
    */
   app.get(
@@ -249,7 +254,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          'Start adding a wallet credential to the signed-in account (#238, #620). A signed-in browser gets 303 to the ceremony page of a new interaction, which asks the person to confirm; a signed-out browser gets 303 to a sign-in that comes back here. The redirect carries the interaction id alone and sets the flow cookie.',
+          'Start adding a wallet credential to the signed-in account (#238, #620). A browser that signed in at most five minutes ago gets 303 to the ceremony page of a new interaction, which asks the person to confirm; a signed-out browser, or one whose sign-in is older, gets 303 to a sign-in that comes back here. The redirect carries the interaction id alone and sets the flow cookie.',
         tags: ['UI'],
         'x-qauth-stability': 'experimental',
         'x-qauth-errors': [429],
@@ -271,7 +276,7 @@ export default async function (fastify: FastifyInstance) {
       reply.header('Cache-Control', 'no-store');
       reply.header('Referrer-Policy', 'no-referrer');
       const session = await resolveBrowserSession(fastify, request, reply);
-      if (session === null) {
+      if (session === null || !isFreshSignIn(session.authTime, Date.now())) {
         return reply.redirect(
           await ceremonies.start(request, reply, { returnTo: WALLET_LINK_START_PATH }),
           303
@@ -371,6 +376,7 @@ async function completeApiLinkReturn(
   request: FastifyRequest,
   reply: FastifyReply,
   candidate: { handle: string; flow: WalletLoginFlow },
+  mailer: EngineMailer,
   refused: () => FastifyReply
 ): Promise<FastifyReply> {
   const userId = await linkReturnUser(fastify, request, reply, candidate.flow);
@@ -385,6 +391,7 @@ async function completeApiLinkReturn(
 
   const outcome = await advanceWalletLinkFlow(fastify, request, reply, candidate.handle, userId, {
     via: 'return',
+    mailer,
   });
   switch (outcome.status) {
     case 'linked':

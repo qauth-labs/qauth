@@ -718,7 +718,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.wallet_unlinked v1-rc.0
 
-**Wallet unlinked.** A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user, and no email is sent. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin, and the person is told by email.
+**Wallet unlinked.** A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin. The person is told by email either way.
 
 - Identifier: `urn:qauth:event:user.wallet_unlinked:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.12
@@ -1383,7 +1383,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### wallet.linked v1-rc.0
 
-**Wallet linked.** A signed-in user linked a wallet credential to their account.
+**Wallet linked.** A signed-in user linked a wallet credential to their account. The person is told by email.
 
 - Identifier: `urn:qauth:event:wallet.linked:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0

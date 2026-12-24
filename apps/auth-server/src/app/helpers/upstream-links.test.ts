@@ -325,11 +325,6 @@ describe('linkUpstreamIdentity (#670)', () => {
   });
 });
 
-/**
- * What the provider's claim mappers gave the sign-in (#713) is written to
- * the account the identity joined, once it did: a refused link writes
- * nothing to it.
- */
 describe('upstreamAccountLabel (#1507)', () => {
   /** The attributes a provider gave, as the sign-in holds them. */
   const given = (values: Record<string, string>) =>
@@ -362,6 +357,11 @@ describe('upstreamAccountLabel (#1507)', () => {
   });
 });
 
+/**
+ * What the provider's claim mappers gave the sign-in (#713) is written to
+ * the account the identity joined, once it did: a refused link writes
+ * nothing to it.
+ */
 describe('finishHeldUpstreamLink, the mapped attributes (#713)', () => {
   const field = (name: string) => ({
     name,

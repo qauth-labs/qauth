@@ -24,9 +24,9 @@ import type { RoundContext } from '@qauth-labs/fastify-plugin-sign-in-engine';
  * holds no browser session of the realm, which a wallet's link is bound to.
  * The fresh sign-in comes first, then the ceremony app's wallet link page as
  * the request's next interaction, for the session that sign-in just made
- * (`finishAuthorization`); however the link ends, the request goes on without
- * the action ({@link withoutAction}). The code comes back either way, and the
- * account API's wallets say what was linked.
+ * (`finishAuthorization`); linked or refused, the request then goes on without
+ * the action ({@link withoutAction}) to its code, and the account API's wallets
+ * say what was linked. A person who cancels there sends `access_denied`.
  *
  * Nobody registers in such an interaction: it offers no switch to a
  * registration and no new account from an upstream identity.

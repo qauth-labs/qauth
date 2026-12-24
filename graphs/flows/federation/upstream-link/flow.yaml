@@ -323,7 +323,7 @@ states:
       CANCEL:
         target: cancelled
         say: 'the person cancels the sign-in'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1650
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1654
       ABANDON:
         target: abandoned
         say: 'the person leaves the page'
@@ -437,7 +437,7 @@ states:
       realm, picked beside the first step (#1080), whose start and callback are federation.upstream-sign-in's. A
       session the browser already holds is not asked for and counts for nothing.
     by: human
-    source: apps/auth-server/src/app/routes/interaction-api.ts:892
+    source: apps/auth-server/src/app/routes/interaction-api.ts:894
     on:
       SIGNED_IN:
         guard: "signInWay == 'ownFactors'"
@@ -474,7 +474,7 @@ states:
 
   checkingSignIn:
     title: Link only after a sign-in that succeeded in the interaction's own browser
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1569
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1573
     always:
       - guard: answeredElsewhere
         target: interaction_expired.other_browser
@@ -485,7 +485,7 @@ states:
       - target: linking
         effect: [signIn]
         say: 'the sign-in finished: the account it proved is the one the identity joins'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1584
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1588
 
   linking:
     title: Link the identity under the account's row lock
@@ -509,7 +509,7 @@ states:
 
   decidingLink:
     title: Go on as the link's transaction answered
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1592
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1596
     always:
       - guard: "linkCheck == 'takenMeanwhile'"
         target: link_refused.already_linked
@@ -608,7 +608,7 @@ states:
       sign-in no app started, on the page that says nothing was changed (core.account-end). The same at the
       Interaction API's last answer, and at the provider's callback whose proof finished the sign-in (#1080).
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1596
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1600
     response:
       status: 303
       headers:

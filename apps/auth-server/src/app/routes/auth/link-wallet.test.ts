@@ -49,6 +49,12 @@ vi.mock('../../helpers/wallet-presentation', () => ({
   resolveWalletPresentation: vi.fn().mockResolvedValue({ status: 'rejected' }),
 }));
 
+// The poll never links, so it never mails: what the notice says is pinned in
+// `helpers/wallet-link-flow.test.ts`.
+vi.mock('../../helpers/engine-mail', () => ({
+  createEngineMailer: () => ({ sendUncounted: vi.fn() }),
+}));
+
 vi.mock('../../helpers/user-events', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
@@ -61,6 +67,7 @@ import {
 } from '../../../testing/browser-sessions';
 import { testRealm } from '../../../testing/request-realm';
 import { WALLET_RETURN_CODE_TTL_MS } from '../../constants';
+import type { EngineMailer } from '../../helpers/engine-mail';
 import { emitUserEvent } from '../../helpers/user-events';
 import {
   advanceWalletLinkFlow,
@@ -275,7 +282,7 @@ async function returnLeg(fastify: FastifyInstance, handle: string, userId: strin
     reply,
     handle,
     userId,
-    { via: 'return' }
+    { via: 'return', mailer: { sendUncounted: vi.fn() } as unknown as EngineMailer }
   );
 }
 
@@ -341,6 +348,29 @@ describe('wallet linking API — a session is the whole authority (ADR-009 §5)'
     await expect(
       routes.get('POST /link/wallet')!({ headers: {}, ip: '1.2.3.4' }, reply)
     ).rejects.toMatchObject({ statusCode: 401 });
+    expect(fastify.repositories.oid4vpRequestStates.create).not.toHaveBeenCalled();
+  });
+
+  it('(#1507) refuses to start a flow on a sign-in over five minutes old', async () => {
+    const { fastify, routes, sessions } = makeFastify();
+    await linkWalletRoute(fastify);
+    const session = await signIn(sessions, 'user-1');
+    const request = {
+      headers: { cookie: session.cookie, 'x-csrf-token': session.apiCsrfToken },
+      ip: '1.2.3.4',
+    };
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5 * 60_000 + 1 });
+    try {
+      await expect(
+        routes.get('POST /link/wallet')!(request, createReply().reply)
+      ).rejects.toMatchObject({
+        statusCode: 401,
+        message: 'Sign in again before linking a wallet credential.',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
     expect(fastify.repositories.oid4vpRequestStates.create).not.toHaveBeenCalled();
   });
 

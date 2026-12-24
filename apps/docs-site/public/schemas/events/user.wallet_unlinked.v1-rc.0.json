@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.wallet_unlinked.v1-rc.0.json",
   "title": "urn:qauth:event:user.wallet_unlinked:v1-rc.0",
-  "description": "The user.wallet_unlinked event, v1-rc.0. A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user, and no email is sent. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin, and the person is told by email.",
+  "description": "The user.wallet_unlinked event, v1-rc.0. A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin. The person is told by email either way.",
   "type": "object",
   "properties": {
     "id": {

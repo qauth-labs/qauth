@@ -84,6 +84,7 @@ import {
   LOGOUT_CONFIRM_STEP,
   type LogoutDecision,
 } from '../helpers/end-session';
+import type { EngineMailer } from '../helpers/engine-mail';
 import {
   answerInteraction,
   type AnswerRefusal,
@@ -783,6 +784,7 @@ async function decideAnswer(
   reply: FastifyReply,
   engine: SignInEngine,
   sendCode: EmailCodeSender,
+  mailer: EngineMailer,
   answer: {
     readonly fields: unknown;
     readonly encoding: AnswerEncoding;
@@ -959,6 +961,7 @@ async function decideAnswer(
       restart: async () =>
         decisionOf(reply, await engine.advance(null, null, context(Date.now())), answer.receivedAt),
       answered,
+      mailer,
     });
   }
   if (state.purpose !== 'mailed_pass' && state.step.name === UPSTREAM_LINK_STEP) {
@@ -1383,6 +1386,7 @@ export default async function (fastify: FastifyInstance) {
                   }
                 : {}
             ),
+            engines.mailer,
             { fields, encoding: parsed.encoding, receivedAt },
             state,
             {

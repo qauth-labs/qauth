@@ -7,6 +7,8 @@ vi.mock('./credential-removal', () => ({
   removeAccountCredential,
 }));
 
+import { testRealm } from '../../testing/request-realm';
+import type { EngineMailer } from './engine-mail';
 import { linkedWalletOf, pageLinkedWallets, unlinkWallet } from './wallet-links';
 
 /** The account's wallets (#1507): what the list says of one, its order and its removal. */
@@ -97,13 +99,25 @@ describe('pageLinkedWallets', () => {
 });
 
 describe('unlinkWallet', () => {
+  const password = { realmId: REALM, externalSub: 'ada@example.com' };
   const fastify = {
     db: { transaction: async (work: (tx: unknown) => Promise<unknown>) => work('tx') },
+    repositories: { userCredentials: { findByUserIdAndType: async () => password } },
   } as never;
   const request = {} as FastifyRequest;
-  const input = { realmId: REALM, userId: USER, credentialId: 'wallet-1' };
+  const sendUncounted = vi.fn();
+  const realm = testRealm({ id: REALM });
+  const input = {
+    realm,
+    userId: USER,
+    credentialId: 'wallet-1',
+    mailer: { sendUncounted } as unknown as EngineMailer,
+  };
 
-  beforeEach(() => removeAccountCredential.mockReset());
+  beforeEach(() => {
+    removeAccountCredential.mockReset();
+    sendUncounted.mockReset();
+  });
 
   it('removes the wallet by id as its owner, never the last way in, in one transaction', async () => {
     removeAccountCredential.mockResolvedValue({ kind: 'removed' });
@@ -117,6 +131,9 @@ describe('unlinkWallet', () => {
       { type: 'wallet', id: 'wallet-1' },
       { lastWayIn: true, secondFactorRequired: false, event: { actor: 'user' } }
     );
+    expect(sendUncounted).toHaveBeenCalledExactlyOnceWith(realm, 'ada@example.com', {
+      template: 'wallet_unlinked',
+    });
   });
 
   it('passes on what the removal refuses', async () => {
@@ -124,5 +141,6 @@ describe('unlinkWallet', () => {
       removeAccountCredential.mockResolvedValue({ kind });
       expect(await unlinkWallet(fastify, request, input)).toEqual({ kind });
     }
+    expect(sendUncounted).not.toHaveBeenCalled();
   });
 });

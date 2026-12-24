@@ -209,7 +209,7 @@ states:
       SWITCH:
         target: sign_in_started.another_account
         say: 'the person presses Use another account: an answer whose type is the identifier step'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1352
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1355
 
   readingPersonal:
     title: Check that the flow cookie binds the interaction
@@ -218,7 +218,7 @@ states:
       - guard: readFails
         target: listUnavailable
         say: 'the read is throttled, fails or gets no answer'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1173
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1176
       - guard: noFlowCookie
         target: interaction_expired.no_flow_cookie
         say: 'no flow cookie of this browser binds the interaction'
@@ -236,7 +236,7 @@ states:
     description: >-
       The personal-data read is over its rate limit (429, drawn here), the server cannot answer (500, 503), or no
       answer comes. The interaction stays as it is.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1173
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1176
     response:
       status: 429
       headers:
@@ -256,7 +256,7 @@ states:
       SWITCH:
         target: sign_in_started.another_account
         say: 'the person presses Use another account'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1352
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1355
 
   noAccountLeft:
     title: Refuse the list when every account it showed was signed out since
@@ -279,7 +279,7 @@ states:
       SWITCH:
         target: sign_in_started.another_account
         say: 'the ceremony page sends the identifier switch, or the person presses Use another account'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1352
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1355
 
   showingPersonal:
     title: Return the chooser's list
@@ -307,19 +307,19 @@ states:
       SWITCH:
         target: sign_in_started.another_account
         say: 'the person presses Use another account'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1352
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1355
 
   checkingAnswer:
     title: Check the answer against the step's grammar
     description: >-
       { type: urn:qauth:ia:select_account:v1-rc.0, csrf, account, decision }, nothing else; decision is select, the
       default, or sign_out. No engine round runs. A refusal gives the turn back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:728
+    source: apps/auth-server/src/app/routes/interaction-api.ts:729
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:737
+        source: apps/auth-server/src/app/routes/interaction-api.ts:738
       - target: resolvingChoice
         say: 'the answer names a reference'
 
@@ -467,7 +467,7 @@ states:
     type: final
     title: Refuse an answer the step grammar does not accept
     description: The turn is given back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:737
+    source: apps/auth-server/src/app/routes/interaction-api.ts:738
     redirect: never
     response:
       status: 400

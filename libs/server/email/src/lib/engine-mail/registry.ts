@@ -66,6 +66,12 @@ import {
   UpstreamLinkedEmail,
   UpstreamUnlinkedEmail,
 } from '../templates/engine/upstream-account';
+import {
+  WALLET_LINKED_SUBJECT,
+  WALLET_UNLINKED_SUBJECT,
+  WalletLinkedEmail,
+  WalletUnlinkedEmail,
+} from '../templates/engine/wallet-credential';
 import { renderEmail, renderEmailText } from '../templates/render';
 import { type MailBrand, mailImagesOf } from './brand';
 import { isMailBaseUrl, isMailPass, mailPassUrl } from './links';
@@ -189,6 +195,9 @@ export type EngineMail =
       /** Set when an administrator removed the link (#1323). */
       readonly by?: 'admin';
     }
+  | { readonly template: 'wallet_linked' }
+  /** The owner removed it; an administrator's removal is `admin_account_change`. */
+  | { readonly template: 'wallet_unlinked' }
   | {
       readonly template: 'account_link';
       /** What the link does: set up how the person signs in, or choose a new password. */
@@ -533,6 +542,22 @@ export const ENGINE_MAIL_TEMPLATES: {
         providerName: checkProviderName(mail.providerName),
         by: checkBy(mail.by),
       }),
+  }),
+  wallet_linked: Object.freeze({
+    realmMaySwitchOff: false,
+    carriesPass: false,
+    carriesCode: () => false,
+    subject: () => WALLET_LINKED_SUBJECT,
+    element: (_mail: MailOf<'wallet_linked'>, { baseUrl, brand }: EngineMailContext) =>
+      createElement(WalletLinkedEmail, { brand, baseUrl }),
+  }),
+  wallet_unlinked: Object.freeze({
+    realmMaySwitchOff: false,
+    carriesPass: false,
+    carriesCode: () => false,
+    subject: () => WALLET_UNLINKED_SUBJECT,
+    element: (_mail: MailOf<'wallet_unlinked'>, { baseUrl, brand }: EngineMailContext) =>
+      createElement(WalletUnlinkedEmail, { brand, baseUrl }),
   }),
   account_link: Object.freeze({
     realmMaySwitchOff: false,

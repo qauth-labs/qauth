@@ -5,7 +5,9 @@ import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../../constants';
+import { isFreshSignIn } from '../../helpers/account-operation-guard';
 import { resolveBrowserSession } from '../../helpers/browser-session';
+import { createEngineMailer } from '../../helpers/engine-mail';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { csrfTokensEqual } from '../../helpers/session-cookie';
 import { readSessionSideRecord } from '../../helpers/session-side-record';
@@ -154,18 +156,28 @@ function signInFirst(): WalletLinkRefusal {
   return new WalletLinkRefusal(401, 'Sign in before linking a wallet credential.');
 }
 
+/**
+ * The refusal of a session whose sign-in is over five minutes old (#1507): a
+ * wallet is a new way into the account, so its link needs a recent sign-in
+ * (ADR-017 Decision 8).
+ */
+function signInAgain(): WalletLinkRefusal {
+  return new WalletLinkRefusal(401, 'Sign in again before linking a wallet credential.');
+}
+
 export default async function (fastify: FastifyInstance) {
   if (!env.WALLET_FEDERATION_ENABLED) {
     fastify.log.debug('wallet linking API not registered (WALLET_FEDERATION_ENABLED is off)');
     return;
   }
+  const mailer = createEngineMailer(fastify);
 
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/link/wallet',
     {
       schema: {
         description:
-          "Start linking a wallet credential to the signed-in account. Requires a valid session cookie and an `X-CSRF-Token` header matching the per-session token returned by `GET /consents`. Issues an OID4VP 1.0 presentation request in LINKING mode: the validated response is bound to the caller's authenticated users.id and is never used to resolve or create an account (ADR-009 §5). Linking is same-device only (ADR-013, amended 2026-11-07): the wallet must be on the device the browser runs on, the link completes on the browser's return leg at `GET /interaction/v1-rc.0/wallet/return`, and the poll answers `pending` until then (OID4VP 1.0 §14.2, HAIP 1.0 §5.1). The optional `device` field accepts only `this`, which is also what an absent field or body means; `other` (cross-device) is refused with `400` `validation_error`. Issues #238, #405.",
+          "Start linking a wallet credential to the signed-in account. Requires a valid session cookie whose sign-in is at most five minutes old (an older one gets `401`: sign in again) and an `X-CSRF-Token` header matching the per-session token returned by `GET /consents`. Issues an OID4VP 1.0 presentation request in LINKING mode: the validated response is bound to the caller's authenticated users.id and is never used to resolve or create an account (ADR-009 §5). Linking is same-device only (ADR-013, amended 2026-11-07): the wallet must be on the device the browser runs on, the link completes on the browser's return leg at `GET /interaction/v1-rc.0/wallet/return`, and the poll answers `pending` until then (OID4VP 1.0 §14.2, HAIP 1.0 §5.1). The optional `device` field accepts only `this`, which is also what an absent field or body means; `other` (cross-device) is refused with `400` `validation_error`. Issues #238, #405.",
         tags: ['Auth'],
         'x-qauth-stability': 'experimental',
         'x-qauth-errors': [400, 401, 404],
@@ -196,6 +208,7 @@ export default async function (fastify: FastifyInstance) {
         );
         throw new InvalidCsrfTokenError();
       }
+      if (!isFreshSignIn(session.authTime, Date.now())) throw signInAgain();
 
       // The body carries nothing the handler reads: the schema has refused
       // every `device` but `this`, and the helper starts a same-device flow
@@ -256,6 +269,7 @@ export default async function (fastify: FastifyInstance) {
 
       const outcome = await advanceWalletLinkFlow(fastify, request, reply, handle, session.userId, {
         via: 'poll',
+        mailer,
       });
 
       switch (outcome.status) {

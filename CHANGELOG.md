@@ -24,8 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `label` (what identifies it at the provider, kept from the next link on), and
   says in `GET /account/v1-rc.1/sign-in-methods` which providers can be linked
   and whether wallets can (`linkedAccounts.providers`, `wallets`).
-  `user.wallet_unlinked` is recorded for a person's own removal too. **Upgrade
-  the auth server before the console**, which needs the new members.
+  `user.wallet_unlinked` is recorded for a person's own removal too, and the
+  account's owner is told by email when a wallet is linked or removed. **A wallet
+  link now needs a sign-in at most five minutes old**: `POST /auth/link/wallet`
+  answers an older session `401`, and `GET /interaction/v1-rc.0/wallet/link`
+  sends it to sign in again first. **Upgrade the auth server before the
+  console**, which needs the new members.
 - **Realm screens in the admin console** ([#1505], ADR-019 Decisions 1 and 11,
   ADR-020 §3). An operator-realm admin manages the deployment's realms without
   calling the admin API: `/realms` lists them, with a search and a state

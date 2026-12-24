@@ -865,7 +865,7 @@ export const userWalletUnlinked = defineEventType({
   rc: 0,
   title: 'Wallet unlinked',
   description:
-    'A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user, and no email is sent. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin, and the person is told by email.',
+    'A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin. The person is told by email either way.',
   category: 'user',
   severity: 'warning',
   since: 'v0.2.12',

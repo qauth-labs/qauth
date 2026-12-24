@@ -8,6 +8,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { readPage } from '../api-conventions/cursor';
 import type { Page } from '../api-conventions/paging';
 import { ownerCredentialStore, removeAccountCredential } from './credential-removal';
+import type { EngineMailer } from './engine-mail';
+import { sendLinkNotice } from './link-notice';
+import type { RealmRow } from './request-realm';
 import type { UpstreamLinkServer } from './upstream-links';
 
 /**
@@ -114,14 +117,20 @@ export type UnlinkWalletResult =
  * account API, has checked a fresh sign-in and refused an act-chain token.
  * The removal is `credential-removal`'s, as an upstream identity's is
  * (`unlinkUpstreamIdentity`): under the account's lock, refused for its last
- * way in, with `user.wallet_unlinked` in the same transaction.
+ * way in, with `user.wallet_unlinked` in the same transaction, and the owner
+ * told by email after it.
  */
 export async function unlinkWallet(
   fastify: UpstreamLinkServer,
   request: FastifyRequest,
-  input: { readonly realmId: string; readonly userId: string; readonly credentialId: string }
+  input: {
+    readonly realm: RealmRow;
+    readonly userId: string;
+    readonly credentialId: string;
+    readonly mailer: EngineMailer;
+  }
 ): Promise<UnlinkWalletResult> {
-  const account = { realmId: input.realmId, userId: input.userId };
+  const account = { realmId: input.realm.id, userId: input.userId };
   const outcome = await fastify.db.transaction((tx) =>
     removeAccountCredential(
       fastify,
@@ -136,5 +145,9 @@ export async function unlinkWallet(
   if (outcome.kind === 'second_factor_required') {
     throw new Error('the removal of a wallet refused it as a second factor');
   }
-  return outcome.kind === 'removed' ? { kind: 'unlinked' } : outcome;
+  if (outcome.kind !== 'removed') return outcome;
+  await sendLinkNotice(fastify, input.mailer, input.realm, input.userId, {
+    template: 'wallet_unlinked',
+  });
+  return { kind: 'unlinked' };
 }
