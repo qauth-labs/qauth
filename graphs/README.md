@@ -14,8 +14,8 @@ builds no graph tooling (ADR-021, amendment of 2026-10-22).
 
 ## Layout
 
-This is the target layout. `bindings/` and `kits/` do not exist yet; each arrives with the first
-graph that needs it.
+This is the target layout. `bindings/` does not exist yet; it arrives with the first graph that
+needs it.
 
 ```text
 graphs/
@@ -31,7 +31,7 @@ graphs/
   bindings/              shared bindings that per-flow binding.yaml files extend: where the server
                          and the apps run, and how a replay signs in
   fixtures/              the seed data a replay starts from
-  kits/                  delurio kits that draw the state pages with QAuth's own components
+  kits/libs-ui/          the delurio kit that draws the state pages with the look of libs/ui
   claims.yaml            which API operations and UI routes each graph covers, or why one is exempt
 ```
 
@@ -91,8 +91,8 @@ To read a flow as a page, with its diagram, every way it ends and its guarantees
 pnpm exec delurio page graphs/flows/core/logout
 ```
 
-writes `graphs/flows/core/logout/viz/`, which is git-ignored. CI does not run the check yet: #568
-will run it on every pull request, with no account and no key.
+writes `graphs/flows/core/logout/viz/`, which is git-ignored. CI runs neither this check nor the kit
+check ("UI graphs", below) yet: #568 will run them on every pull request, with no account and no key.
 
 Moving to a new delurio version, or a new format version, is one pull request that moves the pin
 and the graphs together.
@@ -272,6 +272,90 @@ chooses the answer. QAuth fetches a document from a public address over a verifi
 no other way, so the job that starts QAuth (#568) gives the machine a public address nobody else
 answers at, makes a CA for the run and trusts it with `NODE_EXTRA_CA_CERTS`. The binding's header
 has the commands.
+
+## UI graphs
+
+A flow with screens has a `ui.yaml`. It names the kit its screens are drawn with, the same for every
+graph, and `docs-checks` fails on one that does not:
+
+```yaml
+kit: ../../../kits/libs-ui
+```
+
+### UI rules
+
+ADR-021 Decision 2 ("Rules") and ADR-020 §5 ask these of every screen. delurio's checker holds some
+of them; the others are open with delurio
+([delurio-labs/delurio#3](https://github.com/delurio-labs/delurio/issues/3)), and until they land the
+reviewer of a graph holds them:
+
+| Rule                                                                        | Held by                                                                |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Every control has an accessible name                                        | `graphs:kit-check` (`kit-name`)                                        |
+| Every control says its role, or which `native` control it is                | `graphs:kit-check` (`kit-role`); `graphs:check` warns (`role-missing`) |
+| An event is handled in every state that shows its node enabled              | `graphs:check` (`event-unhandled`)                                     |
+| The focus goes to a node that is shown, and returns from a dialog           | `graphs:check` (`focus-not-shown`, `returns-focus-not-dialog`)         |
+| A step has a failure path                                                   | `graphs:check` (`effect-needs-failure`)                                |
+| A dialog is labelled by its title: `{ labelledBy: [dialog, title] }`        | review                                                                 |
+| A dialog says where the focus returns: `{ returnsFocus: [dialog, opener] }` | review                                                                 |
+| A destructive action reaches its effect through a `confirm`                 | review                                                                 |
+| Every node is shown in some situation the flow reaches                      | review                                                                 |
+
+A dialog whose closing loads another page, such as the one that shows a new client's secret, has no
+`returnsFocus`: no node of this flow is left to take the focus.
+
+`apps/docs-checks/fixtures/revoke-consent` is ADR-021's worked example, and
+`apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies. It also holds
+that delurio still passes the copies of the rules it does not enforce, so the pull request that moves
+delurio to a release that does learns it there, and moves the rule in the table above.
+
+### Intents
+
+ADR-021 gives an action one of four intents. delurio has three words for them, `confirm`, `dismiss`
+and `secondary`, and says how a node looks with `tone`. QAuth's map to them so:
+
+| QAuth's intent | In `ui.yaml`                        | What it is                                                    | Drawn as `Button`'s |
+| -------------- | ----------------------------------- | ------------------------------------------------------------- | ------------------- |
+| primary        | `intent: confirm`                   | the action a page is for: Continue, Save changes              | `default`           |
+| confirm        | `intent: confirm`                   | the answer that lets the action of a dialog or a review run   | `default`           |
+| destructive    | `intent: confirm`, `tone: danger`   | the same, where the action removes, ends or refuses something | `destructive`       |
+| dismiss        | `intent: dismiss`                   | leaves without acting: Cancel, Back to editing                | `outline`           |
+| none of them   | `intent: secondary`, or no `intent` | every other action                                            | `secondary`         |
+
+A button that only opens the confirmation is never `confirm`, however destructive what follows is: it
+is `secondary`, with `tone: danger` where the app draws it so. A `confirm` between the press and the
+effect is what tells a reader, and delurio's coming rule, that the person was asked.
+
+### The kit
+
+`kits/libs-ui/` is a delurio kit (delurio's SPEC.md §8): one template per component a UI graph uses,
+the words of the intents and the tones, and the CSS, all data. `graphs:check` fails when a graph uses
+a component, an intent or a tone the kit has no answer for (`kit-uncovered`).
+
+Its colours, sizes and fonts are the tokens of `libs/ui`. `tokens.json` is a copy of
+`libs/ui/src/tokens/tokens.json`, and `dark.json` holds its dark values, which delurio reads from a
+file of their own. They are copies because delurio's hosted check reads `graphs/` alone. After a
+token changed, write both again, or CI fails:
+
+```sh
+pnpm nx test docs-checks -- -u
+```
+
+A template can lose what the component has: a button drawn as a `<div>`, a field without its label.
+
+```sh
+pnpm nx run graphs:kit-check
+```
+
+draws every state of every UI graph with the kit, opens it in Chromium, and compares the
+accessibility tree with the graph: each node must have the role (`kit-role`), the accessible name
+(`kit-name`) and the disabled state (`kit-disabled`) the graph gives it. delurio draws the screens and
+says what to expect; `scripts/graph-kit/` opens them and compares, as delurio's published command line
+has no `kit check` yet, and goes once it has one. It needs the browser `apps/ui-checks` pins:
+`pnpm --dir apps/ui-checks exec playwright install chromium-headless-shell`.
+
+It checks the kit against the graphs, not the app: the replay of the graphs on the running pages
+(#566) and `ui-checks` do that.
 
 ## Writing a graph
 
