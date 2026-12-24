@@ -24,6 +24,7 @@ status: captured
 title: The admin console's server info page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ServerInfo.task }
 samples:
   admin: Ada Admin

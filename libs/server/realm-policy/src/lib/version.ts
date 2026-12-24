@@ -14,6 +14,8 @@
  *   at least 60; a stored value past the floor reads as the floor.
  * - `1-rc.5`: `signIn.stepUp.freshSignInSeconds` is at least 60, now that the
  *   server reads it (#1504); a stored number under it reads as 60.
+ * - `1-rc.6`: the default of `userProfile.fields` is the person's display name
+ *   (#1094); a realm that stored no schema keeps having none.
  *
  * The admin API's realm representation carries it as `policySchemaVersion`,
  * the realm row stores it beside the policies, and the realm file names it
@@ -74,7 +76,7 @@
  *    release boots; only a change the previous release reads as strictly
  *    may roll.
  */
-export const REALM_POLICY_SCHEMA_VERSION = '1-rc.5';
+export const REALM_POLICY_SCHEMA_VERSION = '1-rc.6';
 
 /**
  * The schema version of the first stored policy documents (migration 0046,

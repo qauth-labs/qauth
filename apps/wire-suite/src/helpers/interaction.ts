@@ -23,6 +23,7 @@ export const STEPS = {
   password: 'urn:qauth:ia:password:v1-rc.0',
   emailCode: 'urn:qauth:ia:email_code:v1-rc.0',
   newPassword: 'urn:qauth:ia:new_password:v1-rc.0',
+  profile: 'urn:qauth:ia:profile:v1-rc.0',
   consent: 'urn:qauth:ia:consent:v1-rc.0',
   logoutConfirm: 'urn:qauth:ia:logout_confirm:v1-rc.0',
 } as const;

@@ -22,6 +22,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
 
@@ -161,6 +162,7 @@ describe('the switch between a sign-in and a registration (#1079, real container
     }
     const app = booted.app;
     await resetE2eState(app);
+    await withoutProfileFields(app);
     mails.clear();
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');

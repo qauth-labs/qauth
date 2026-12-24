@@ -41,6 +41,17 @@ export const ADMIN_APPROVAL_STATUSES = [
 /** The statuses of an approval that is still open: it may still be approved or used. */
 export const ADMIN_APPROVAL_OPEN_STATUSES = ['pending', 'approved'] as const;
 
+/**
+ * The statuses of a closed approval: nothing approves, uses or changes it any
+ * more, and the approval purge deletes it once its retention has passed (#903).
+ */
+export const ADMIN_APPROVAL_CLOSED_STATUSES = [
+  'denied',
+  'cancelled',
+  'consumed',
+  'expired',
+] as const;
+
 export type AdminApprovalStatus = (typeof ADMIN_APPROVAL_STATUSES)[number];
 
 /** The most approvals one request can need: the requester's own, and a second admin's. */
@@ -139,8 +150,9 @@ const sqlList = (values: readonly string[]) =>
  * operation consumes it, once, with a conditional `UPDATE … WHERE status =
  * 'approved'` in its own transaction: a rolled-back operation leaves it
  * approved, and two concurrent retries cannot both use it. Every approval
- * expires `expires_at`, five minutes after it was filed. No job removes
- * approvals.
+ * expires `expires_at`, five minutes after it was filed. A closed approval is
+ * deleted 90 days after that by the `approval-purge` job (#903). The admin
+ * audit log keeps what was filed, decided and run, but not `display`.
  */
 export const adminApprovals = pgTable(
   'admin_approvals',
@@ -210,10 +222,16 @@ export const adminApprovals = pgTable(
   (t) => [
     index('idx_admin_approvals_realm_created').on(t.realmId, t.createdAt),
     index('idx_admin_approvals_requester').on(t.requesterId),
+    // The cascade of a realm's deletion to the approvals its accounts filed.
+    index('idx_admin_approvals_requester_realm').on(t.requesterRealmId),
     // The expiry sweep's scan: the open approvals, by expiry.
     index('idx_admin_approvals_open_expiry')
       .on(t.expiresAt)
       .where(sql`${t.status} in (${sqlList(ADMIN_APPROVAL_OPEN_STATUSES)})`),
+    // The purge's scan (#903): the closed approvals, by expiry.
+    index('idx_admin_approvals_closed_expiry')
+      .on(t.expiresAt)
+      .where(sql`${t.status} in (${sqlList(ADMIN_APPROVAL_CLOSED_STATUSES)})`),
     check(
       'admin_approvals_requester_kind',
       sql`${t.requesterKind} in (${sqlList(ADMIN_APPROVAL_REQUESTER_KINDS)})`

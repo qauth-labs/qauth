@@ -897,6 +897,13 @@
       "when": 1798103933160,
       "tag": "0127_realm_keys_and_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798115690939,
+      "tag": "0128_admin_approvals_retention_indexes",
+      "breakpoints": true
     }
   ]
 }

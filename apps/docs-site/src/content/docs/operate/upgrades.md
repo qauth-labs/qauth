@@ -3862,6 +3862,81 @@ until you rebuild them.
 
 There is no migration.
 
+### Closed approvals are deleted after 90 days: migration 0128
+
+An approval for a security operation used to stay in `admin_approvals` for good. Now the hourly
+`approval-purge` job of the `admin` role deletes a closed one 90 days after it expired
+([#903](https://github.com/qauth-labs/qauth/issues/903)). It leaves the admin console's
+**Approvals** page and `approvals.list` then, and its id answers `404`.
+
+:::caution[Copy what you must keep before the upgrade]
+The job's first run deletes every closed approval already past the 90 days, within an hour of the
+upgrade and for good. The admin audit log keeps what was filed, decided and run. It does not hold
+what the approver was shown (`display`), which for a request that was denied, withdrawn or left to
+expire is the only record of the values its body asked for
+([Approval retention](/operate/observability/#approval-retention)). If you need those, copy the
+table first.
+:::
+
+Migration 0128 adds two indexes on `admin_approvals`, one for the job and one for the deletion of a
+realm. It rewrites no row. While it builds them it locks the table against writes, so filing,
+approving and using an approval wait until the runner commits. A deployment whose migration runner
+grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT DELETE ON "admin_approvals" TO <admin_role>;
+```
+
+Without it the job fails every hour, logs `permission denied for table admin_approvals` and deletes
+nothing; no route needs the grant.
+
+### A malformed authorization request goes back to the client
+
+A request to `/oauth/authorize` with a parameter missing, repeated, malformed or
+over its bound used to leave the browser on a JSON page, `400` with
+`invalid_request`. When its `client_id` and `redirect_uri` check out, the
+browser now follows a redirect to the client with `error=invalid_request`,
+`error_description`, `state` and `iss`, as OAuth 2.1 asks
+([#1402](https://github.com/qauth-labs/qauth/issues/1402)). For a client the
+operator did not provision, the browser gets QAuth's "Sign-in not completed"
+page instead, with a link that carries the same error. This holds in every
+realm, with or without a ceremony error page.
+
+A client that handles the errors of the authorization endpoint at its redirect
+URI needs nothing. A test or a monitor that sends such a request and expects
+`400` expects a `302` now. A request whose `client_id` or `redirect_uri` is
+missing, unknown or not registered is answered as before and never redirected,
+as is one over the rate limit. Each error that goes back is recorded as
+`authorization.failed` with the reason `request_malformed`. There is no
+migration.
+
+### A new realm asks people for their name: realm policy schema 1-rc.6
+
+The user profile schema of a **new** realm starts with a field, `name`: the person's display name,
+optional, which apps receive as the [`name` claim](/integrate/oauth-flow/#the-name-claim)
+([#1094](https://github.com/qauth-labs/qauth/issues/1094),
+[The display name](/integrate/hosted-ui/#the-display-name)). There is no migration.
+
+- **A realm you have keeps the schema it has.** The first boot writes down that a realm which stored
+  none has no field, under the policy schema `1-rc.6`. Its sign-ups ask nothing new, and its
+  people's `name` stays the first and last name you gave them. To ask for names there, add the field.
+  A realm that has no stored policies at all, last booted by a release before 0.2, counts as new.
+- **A field you had already named `name` is the claim now**, before the first and last name, for the
+  clients that were granted `profile`. Rename it, or remove it, if that is not what it holds.
+- **A realm file that leaves out `policies.userProfile` gets the field**, as every member a file
+  leaves out takes its default. The plan of an import shows it. To keep a realm without it, write
+  `"userProfile": { "fields": [] }`.
+- **A sign-up in a new realm has one more step**, `urn:qauth:ia:profile:v1-rc.0`, after the
+  password. A script that signs people up through the Interaction API answers it, with no `values`
+  for no name.
+- `user.profile_changed` is now also recorded when a person gives profile details at a sign-up or a
+  sign-in.
+- During a rolling upgrade, a node of the previous release releases `name` as it did, from the first
+  and last name alone.
+
 ### The auth-server image runs a bundle
 
 The image no longer holds QAuth's sources or `tsx`. It holds Node and one program for each thing it

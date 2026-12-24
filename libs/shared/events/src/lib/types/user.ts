@@ -805,7 +805,7 @@ export const userProfileChanged = defineEventType({
   rc: 0,
   title: 'Profile details changed',
   description:
-    'A person, or an app or agent acting for them, changed values of their own profile through the account API (`account.profile.update`): fields of the realm’s user profile schema that the person edits. The event names the fields and holds no value. No sign-in address, contact address or verified attribute changes this way.',
+    'A person, or an app or agent acting for them, changed values of their own profile: fields of the realm’s user profile schema that the person edits, through the account API (`account.profile.update`) or on the page of a sign-up or a sign-in that asks for them. The event names the fields and holds no value; `name` among them means that the person’s `name` claim changed, which the next userinfo response carries. No sign-in address, contact address or verified attribute changes this way.',
   category: 'user',
   severity: 'info',
   since: 'v0.3.2',

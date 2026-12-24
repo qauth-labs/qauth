@@ -197,6 +197,25 @@ export const STEP_UP_WINDOW_FLOOR_UPGRADE: PolicySchemaUpgrade = Object.freeze({
 });
 
 /**
+ * 1-rc.5 to 1-rc.6 (#1094): a new realm's user profile schema starts with the
+ * person's display name, which the person edits. A realm that stored no schema
+ * had none, so it is written down as it was: with no field. Left to take the
+ * new default, an upgrade would add a page to the realm's sign-ups and let
+ * people change the name its admins had given them. A stored schema, empty or
+ * not, and a value the schema refuses are left as they are.
+ */
+export const DISPLAY_NAME_FIELD_UPGRADE: PolicySchemaUpgrade = Object.freeze({
+  from: '1-rc.5',
+  to: '1-rc.6',
+  upgrade(document: Record<string, unknown>): Record<string, unknown> {
+    const group = document['userProfile'];
+    if (group === undefined) document['userProfile'] = { fields: [] };
+    else if (isPlainObject(group) && !Object.hasOwn(group, 'fields')) group['fields'] = [];
+    return document;
+  },
+});
+
+/**
  * The upgrades of QAuth's realm policy registry, one per version change,
  * oldest first, from {@link FIRST_REALM_POLICY_SCHEMA_VERSION}. The release
  * that changes `REALM_POLICY_SCHEMA_VERSION` appends its upgrade here, and the
@@ -208,6 +227,7 @@ export const REALM_POLICY_UPGRADES: readonly PolicySchemaUpgrade[] = Object.free
   WORKLOAD_ISSUER_ENTRIES_UPGRADE,
   BRUTE_FORCE_FLOOR_UPGRADE,
   STEP_UP_WINDOW_FLOOR_UPGRADE,
+  DISPLAY_NAME_FIELD_UPGRADE,
 ]);
 
 /**

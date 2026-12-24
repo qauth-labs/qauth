@@ -13,6 +13,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createManualClock, type ManualClock } from '../../testing/manual-clock';
 import { jobsPlugin } from '../plugins/jobs';
 import { metricsPlugin } from '../plugins/metrics';
+import { createApprovalExpiryJob } from './approval-expiry';
+import { APPROVAL_RETENTION_DAYS, createApprovalPurgeJob } from './approval-purge';
 import { createEventRetentionJob } from './event-retention';
 import { defineJob, jitterWindowMs, type JobSpec } from './job-runner';
 import { createPurgeExpiredJob } from './purge-expired';
@@ -25,8 +27,8 @@ import { createPurgeExpiredJob } from './purge-expired';
  * that a node whose session dies frees the job, with nobody releasing the lock.
  * Each "node" is a Fastify instance with its own connection pool, its own job
  * runner and the same manual clock, so the nodes agree on time as synchronised
- * clocks would. And `purge-expired` against the real tables and the real
- * `deleteExpired` statements.
+ * clocks would. And `purge-expired`, `approval-purge` and `event-retention`
+ * against the real tables and the repositories' real statements.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -438,6 +440,83 @@ describe('job runner on a real Postgres', () => {
       expect(lines.find((line) => line.msg === 'expired rows purged')?.job).toBe('purge-expired');
       const { rows } = await dbPool.query('SELECT id FROM authorization_codes');
       expect(rows).toEqual([]);
+    });
+  });
+
+  describe('approval-purge (#903)', () => {
+    // Acceptance criterion: a closed approval past the retention is deleted,
+    // an open one is not.
+    it('deletes a closed approval 90 days after it expired, and never an open one', async () => {
+      const { repositories } = database();
+      const realm = await repositories.realms.create({ name: 'approvals' });
+      const requester = await repositories.users.create(
+        { realmId: realm.id },
+        {
+          providerType: 'password',
+          externalSub: 'admin@example.com',
+          credentialData: { password_hash: 'argon2-hash', email_verified: false },
+        }
+      );
+      const filedAt = Date.now();
+      const expiresAt = filedAt + 5 * 60_000;
+      const file = () =>
+        repositories.adminApprovals.create({
+          realmId: realm.id,
+          requesterKind: 'human',
+          requesterRealmId: realm.id,
+          requesterId: requester.id,
+          operationId: 'keys.rotate',
+          method: 'POST',
+          params: { realmId: realm.id },
+          query: {},
+          display: { operation: 'keys.rotate', title: 'Rotate a key', fields: [], reason: null },
+          opHash: randomBytes(32),
+          nonce: randomBytes(32),
+          reason: null,
+          classification: { class: 'security', effects: ['key-custody'], permissions: [] },
+          approvalsRequired: 1,
+          createdAt: filedAt,
+          expiresAt,
+        });
+      const closed = await file();
+      const open = await file();
+      expect(
+        await repositories.adminApprovals.cancel(realm.id, closed.id, {
+          requesterRealmId: realm.id,
+          requesterId: requester.id,
+          expected: { status: 'pending', approvalCount: 0 },
+          now: filedAt,
+        })
+      ).toMatchObject({ status: 'cancelled' });
+
+      /** Run a job at `at`, and answer the fields it logged. */
+      const run = async (job: ReturnType<typeof createApprovalPurgeJob>, at: number) => {
+        const info = vi.fn();
+        await job.run({
+          signal: new AbortController().signal,
+          now: () => at,
+          log: { info } as unknown as FastifyInstance['log'],
+        });
+        return info.mock.calls[0]?.[0] as unknown;
+      };
+      const purge = (at: number) => run(createApprovalPurgeJob(repositories), at);
+      const kept = async (id: string) =>
+        (await repositories.adminApprovals.findById(realm.id, id))?.status;
+      const retained = expiresAt + APPROVAL_RETENTION_DAYS * DAY;
+
+      expect(await purge(retained)).toEqual({ deleted: 0 });
+      expect(await kept(closed.id)).toBe('cancelled');
+
+      expect(await purge(retained + 1)).toEqual({ deleted: 1 });
+      expect(await kept(closed.id)).toBeUndefined();
+      expect(await kept(open.id)).toBe('pending');
+
+      // The expiry job closes it, and the next purge deletes it.
+      expect(await run(createApprovalExpiryJob(repositories), retained + 1)).toEqual({
+        expired: 1,
+      });
+      expect(await purge(retained + 1)).toEqual({ deleted: 1 });
+      expect(await kept(open.id)).toBeUndefined();
     });
   });
 

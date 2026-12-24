@@ -1,0 +1,137 @@
+# How delurio draws the screens of QAuth's ui.yaml graphs: with the look of libs/ui (delurio's SPEC.md §8). Each ui.yaml
+# names this kit (`kit: ../../../kits/libs-ui`), so `delurio page` draws with it and `graphs:check` fails on a component,
+# an intent or a tone it has no answer for (`kit-uncovered`); `graphs:kit-check` holds each template to the role, the
+# name and the disabled state the graph expects, in a browser.
+#
+# A kit is data: nothing in it runs or is fetched. The templates are the components of libs/ui written as plain HTML, each
+# with its role and its name; kit.css gives them the look of the component's Tailwind classes, from the same tokens.
+#
+# - tokens.json is libs/ui/src/tokens/tokens.json and dark.json its dark values. Both are written by
+#   `pnpm nx test docs-checks -- -u`, and that test fails when they differ from the source: change libs/ui, never these.
+#   They are copies because delurio's hosted check reads graphs/ alone.
+# - The intents are delurio's three; graphs/README.md ("Intents") says which of QAuth's each one stands for. A
+#   destructive action is `tone: danger` beside its intent, and is drawn as libs/ui's destructive button.
+# - fonts/ holds the Latin files of the three fonts libs/ui loads, each under the SIL Open Font License beside it.
+schema: delurio-graph/0
+kind: kit
+id: qauth-libs-ui
+title: QAuth's libs/ui
+tokens: tokens.json
+dark: dark.json
+css: kit.css
+
+fonts:
+  - { family: DM Sans Variable, file: fonts/dm-sans-latin-wght-normal.woff2, weight: '100 1000' }
+  - {
+      family: JetBrains Mono Variable,
+      file: fonts/jetbrains-mono-latin-wght-normal.woff2,
+      weight: '100 800',
+    }
+  - { family: Instrument Serif, file: fonts/instrument-serif-latin-400-normal.woff2, weight: '400' }
+
+tones:
+  neutral: q-neutral
+  info: q-info
+  success: q-success
+  warning: q-warning
+  danger: q-danger
+  default: ''
+
+components:
+  # primitives/heading.tsx
+  Heading:
+    template: '<h2 class="q-heading {tone}"{?named} aria-label="{name}"{/named}>{text}</h2>'
+
+  # primitives/text.tsx, and the native elements the screens set their values in
+  Text:
+    template: '<p class="q-text {tone}">{text}</p>'
+    roles:
+      blockquote: '<blockquote class="q-quote {tone}">{text}</blockquote>'
+      cell: '<div class="q-cell {tone}" role="cell">{text}</div>'
+      code: '<code class="q-code {tone}">{text}</code>'
+      columnheader: '<div class="q-cell q-columnheader {tone}" role="columnheader">{text}</div>'
+      definition: '<p class="q-text {tone}" role="definition">{text}</p>'
+      group: '<div class="q-text {tone}" role="group"{?named} aria-label="{name}"{/named}>{text}</div>'
+      img: '<span class="q-image" role="img" aria-label="{name}">{text}</span>'
+      note: '<p class="q-text {tone}" role="note"{?named} aria-label="{name}"{/named}>{text}</p>'
+      rowheader: '<div class="q-cell {tone}" role="rowheader">{text}</div>'
+      status: '<p class="q-text {tone}" role="status"{?named} aria-label="{name}"{/named}>{text}</p>'
+      term: '<p class="q-term {tone}" role="term">{text}</p>'
+
+  # primitives/button.tsx: `default` for the action a page is for, `outline` to leave, `secondary` for the rest
+  Button:
+    template: >-
+      <button type="button" class="q-button {intent} {tone}"{?named} aria-label="{name}"{/named}{?disabled}
+      disabled{/disabled}>{text}</button>
+    intents:
+      confirm: q-primary
+      dismiss: q-outline
+      secondary: q-secondary
+      default: q-secondary
+
+  # primitives/link.tsx
+  LinkButton:
+    template: >-
+      <a class="q-link {tone}" href="#{id}"{?named} aria-label="{name}"{/named}{?disabled}
+      aria-disabled="true"{/disabled}>{text}</a>
+
+  # primitives/form-field.tsx: the label, and the field it names
+  TextField:
+    template: >-
+      <label class="q-field"><span class="q-label">{text}</span><input type="text" class="q-input"{?named}
+      aria-label="{name}"{/named}{?disabled} disabled{/disabled}></label>
+    roles:
+      searchbox: >-
+        <label class="q-field"><span class="q-label">{text}</span><input type="search" class="q-input"{?named}
+        aria-label="{name}"{/named}{?disabled} disabled{/disabled}></label>
+      spinbutton: >-
+        <label class="q-field"><span class="q-label">{text}</span><input type="number" class="q-input"{?named}
+        aria-label="{name}"{/named}{?disabled} disabled{/disabled}></label>
+      combobox: >-
+        <label class="q-field"><span class="q-label">{text}</span><input type="text" role="combobox"
+        aria-expanded="false" class="q-input"{?named} aria-label="{name}"{/named}{?disabled}
+        disabled{/disabled}></label>
+
+  # The native select of the consoles; interactive/select.tsx where a script runs
+  Select:
+    template: >-
+      <label class="q-field"><span class="q-label">{text}</span><select class="q-input q-select"{?named}
+      aria-label="{name}"{/named}{?disabled} disabled{/disabled}><option></option></select></label>
+
+  # interactive/checkbox.tsx, whose box is a native checkbox
+  Checkbox:
+    template: >-
+      <label class="q-choice"><input type="checkbox"{?named} aria-label="{name}"{/named}{?checked}
+      checked{/checked}{?disabled} disabled{/disabled}><span>{text}</span></label>
+  Radio:
+    template: >-
+      <label class="q-choice"><input type="radio"{?named} aria-label="{name}"{/named}{?checked}
+      checked{/checked}{?disabled} disabled{/disabled}><span>{text}</span></label>
+
+  # Lists, and the groups, tables (primitives/data-table.tsx) and landmarks a list node stands for
+  List:
+    template: '<ul class="q-list"{?named} aria-label="{name}"{/named}>{children}</ul>'
+    roles:
+      group: '<div class="q-group" role="group"{?named} aria-label="{name}"{/named}>{children}</div>'
+      listbox: '<div class="q-listbox" role="listbox"{?named} aria-label="{name}"{/named}>{children}</div>'
+      navigation: '<nav class="q-navigation"{?named} aria-label="{name}"{/named}>{children}</nav>'
+      radiogroup: '<div class="q-group" role="radiogroup"{?named} aria-label="{name}"{/named}>{children}</div>'
+      region: '<section class="q-region"{?named} aria-label="{name}"{/named}>{children}</section>'
+      table: '<div class="q-table" role="table"{?named} aria-label="{name}"{/named}>{children}</div>'
+  ListItem:
+    template: '<li class="q-item {tone}">{text}</li>'
+    roles:
+      option: '<div class="q-option {tone}" role="option"{?named} aria-label="{name}"{/named}>{text}</div>'
+
+  # primitives/alert.tsx in its `info` and `success` looks, which wait for a pause
+  Status:
+    template: '<div class="q-status {tone}" role="status"{?named} aria-label="{name}"{/named}>{text}</div>'
+    roles:
+      progressbar: '<progress class="q-progress" aria-label="{name}"></progress>'
+
+  # primitives/alert.tsx
+  Alert:
+    template: '<div class="q-alert {tone}" role="alert"{?named} aria-label="{name}"{/named}>{text}</div>'
+    roles:
+      note: '<div class="q-alert {tone}" role="note"{?named} aria-label="{name}"{/named}>{text}</div>'
+      status: '<div class="q-alert {tone}" role="status"{?named} aria-label="{name}"{/named}>{text}</div>'

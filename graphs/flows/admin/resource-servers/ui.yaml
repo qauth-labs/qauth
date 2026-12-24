@@ -32,6 +32,7 @@ status: captured
 title: The resource server list and a resource server's page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ResourceServers.task }
 changes: { key: ResourceServers.changes }
 samples:
@@ -963,7 +964,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     tone: danger
     name: { key: ResourceServers.deleteOpen }
     text: { key: ResourceServers.deleteOpen }
@@ -1129,6 +1130,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: every-change-through-the-step-up

@@ -25,6 +25,7 @@ status: captured
 title: The admin console's approvals page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Approvals.task }
 changes: { key: Approvals.changes }
 samples:

@@ -1,4 +1,4 @@
-import type { KeycloakRealm, KeycloakUser } from './export-model';
+import type { KeycloakIdentityProviderMapper, KeycloakRealm, KeycloakUser } from './export-model';
 import type { Finding } from './report';
 import { filled } from './values';
 
@@ -27,6 +27,20 @@ export function upstreamAliasOf(alias: string): string | undefined {
 }
 
 /**
+ * The alias in QAuth of each provider of `realm`, by its alias in Keycloak. One
+ * that can have none, or that would share it with another, is left out: with
+ * one alias for two, a person of one could be let in as a person of the other.
+ */
+export function upstreamAliasesOf(realm: KeycloakRealm): ReadonlyMap<string, string> {
+  const aliases = (realm.identityProviders ?? []).flatMap(({ alias }) => {
+    const name = upstreamAliasOf(alias);
+    return name === undefined ? [] : [[alias, name] as const];
+  });
+  const names = aliases.map(([, name]) => name);
+  return new Map(aliases.filter(([, name]) => names.indexOf(name) === names.lastIndexOf(name)));
+}
+
+/**
  * The providers whose `userId` of a linked person is the `sub` of the
  * provider's ID token, by their `providerId`. For the rest Keycloak keeps
  * another id of the person: the one of the provider's own API, or the name of a
@@ -47,10 +61,37 @@ const KNOWN_ISSUERS: ReadonlyMap<string, string> = new Map([
   ['gitlab', 'https://gitlab.com'],
 ]);
 
+/**
+ * The providers that a plugin of QAuth signs people in with, by their
+ * `providerId`: the same name is the plugin's type.
+ */
+export const PLUGIN_PROVIDERS: ReadonlySet<string> = new Set([
+  'apple',
+  'github',
+  'google',
+  'microsoft',
+]);
+
+/**
+ * The issuer a provider of the realm file needs for the links people have to a
+ * provider of the type `providerId`, when Keycloak knows it itself.
+ */
+export const knownIssuerOf = (providerId: string): string | undefined =>
+  KNOWN_ISSUERS.get(providerId);
+
 /** The issuers a provider's setting names: Keycloak reads it as a list with commas. */
-const issuersOf = (setting: string | undefined): string[] => [
+export const issuersOf = (setting: string | null | undefined): string[] => [
   ...new Set((setting ?? '').split(',').flatMap((issuer) => filled(issuer)?.trim() ?? [])),
 ];
+
+/**
+ * Whether `mapper` writes the id under which Keycloak keeps a person's link,
+ * in place of their `sub` (`UsernameTemplateMapper`, whose target is the user
+ * name unless it says so).
+ */
+export const writesSubject = (mapper: KeycloakIdentityProviderMapper): boolean =>
+  mapper.identityProviderMapper === 'oidc-username-idp-mapper' &&
+  mapper.config?.['target'] === 'BROKER_ID';
 
 /** The longest `sub` a record holds. */
 const SUBJECT_MAX_LENGTH = 255;
@@ -92,6 +133,11 @@ const LINKS = Object.freeze({
     detail:
       'QAuth knows a person at a provider by the `sub` of their ID token. For this kind of provider Keycloak keeps another id, so the links do not carry over.',
   },
+  'another id': {
+    status: 'needs-operator',
+    detail:
+      'A mapper of this provider has Keycloak know these people by another text than their `sub` (`BROKER_ID`). QAuth knows a person by the `sub` alone, and at the provider that text may be the `sub` of somebody else. So the links do not carry over.',
+  },
   unreadable: {
     status: 'needs-operator',
     detail:
@@ -115,22 +161,25 @@ export function convertLinksOf(realm: KeycloakRealm): (user: KeycloakUser) => Co
   const providers = new Map(
     (realm.identityProviders ?? []).map((provider) => [provider.alias, provider])
   );
-  const names = [...providers.keys()].map(upstreamAliasOf);
+  const aliases = upstreamAliasesOf(realm);
+  const withOtherIds = new Set(
+    (realm.identityProviderMappers ?? [])
+      .filter(writesSubject)
+      .map(({ identityProviderAlias }) => identityProviderAlias)
+  );
 
   const convert = (provider: string, userId: string | undefined) => {
     const found = providers.get(provider);
     if (found === undefined) return { kind: 'not in the export' } as const;
     const providerId = filled(found.providerId) ?? '';
     if (!SUBJECT_PROVIDERS.has(providerId)) return { kind: 'no subject' } as const;
-    const alias = upstreamAliasOf(provider);
-    // With one alias for two, a person of one could be let in as a person of the other.
-    if (alias === undefined || names.filter((name) => name === alias).length > 1) {
-      return { kind: 'no alias' } as const;
-    }
+    if (withOtherIds.has(provider)) return { kind: 'another id' } as const;
+    const alias = aliases.get(provider);
+    if (alias === undefined) return { kind: 'no alias' } as const;
     if (userId === undefined || userId.length > SUBJECT_MAX_LENGTH) {
       return { kind: 'unreadable' } as const;
     }
-    const [named, ...others] = issuersOf(found.config?.['issuer'] ?? undefined);
+    const [named, ...others] = issuersOf(found.config?.['issuer']);
     if (others.length > 0) return { kind: 'several issuers' } as const;
     const issuer = named ?? KNOWN_ISSUERS.get(providerId);
     if (issuer === undefined)

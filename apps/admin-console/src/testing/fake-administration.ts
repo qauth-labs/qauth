@@ -471,7 +471,9 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     securityOperations: SECURITY_OPERATIONS.map((entry) => entry.operation),
   });
   // The tenant realm's user profile schema (#697): a choice an admin edits, a date and a text the
-  // person edits. The operator realm keeps the default, no field.
+  // person edits. The operator realm has no field, as a realm from before the default, the person's
+  // display name (#1094).
+  policies.seed(operatorRealmId, 'userProfile.fields', []);
   policies.seed(tenantRealmId, 'userProfile.fields', [
     {
       name: 'department',

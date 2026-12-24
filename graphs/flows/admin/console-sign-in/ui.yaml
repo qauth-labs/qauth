@@ -19,6 +19,7 @@ status: captured
 title: The admin console's signed-out page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ConsoleSignIn.task }
 
 nodes:

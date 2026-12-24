@@ -18,6 +18,7 @@ status: captured
 title: A realm's keys page and a key's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: RealmKeys.task }
 changes: { key: RealmKeys.changes }
 samples:
@@ -340,7 +341,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     tone: danger
     name: { key: RealmKeys.retireOpen }
     text: { key: RealmKeys.retireOpen }
@@ -468,6 +469,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  - { returnsFocus: [confirmDialog, retireButton] }
 
 rules:
   - id: impact-before-the-button
