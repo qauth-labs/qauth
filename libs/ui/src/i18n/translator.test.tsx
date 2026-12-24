@@ -271,6 +271,8 @@ describe('the test locale', () => {
       claim: 'C',
       reserved: 'R',
       prefixes: 'P',
+      // #714: the admin console's identity provider screens.
+      plugin: 'P',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>
