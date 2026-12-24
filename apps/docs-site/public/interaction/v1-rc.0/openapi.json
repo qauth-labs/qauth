@@ -7825,25 +7825,6 @@
             "if": {
               "properties": {
                 "kind": {
-                  "const": "admin_registered"
-                }
-              },
-              "required": [
-                "kind"
-              ]
-            },
-            "then": {
-              "properties": {
-                "clientIdUrl": {
-                  "not": {}
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "kind": {
                   "const": "federation"
                 }
               },
@@ -7857,9 +7838,6 @@
               ],
               "properties": {
                 "verifiedDomain": {
-                  "not": {}
-                },
-                "clientIdUrl": {
                   "not": {}
                 }
               }
@@ -7881,13 +7859,33 @@
                 "verifiedDomain": {
                   "not": {}
                 },
-                "clientIdUrl": {
-                  "not": {}
-                },
                 "federation": {
                   "not": {}
                 },
                 "logo": {
+                  "not": {}
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "admin_registered",
+                    "federation",
+                    "unverified"
+                  ]
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "properties": {
+                "clientIdUrl": {
                   "not": {}
                 }
               }
