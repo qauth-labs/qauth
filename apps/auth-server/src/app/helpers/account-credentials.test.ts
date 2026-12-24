@@ -12,7 +12,7 @@ vi.mock('./user-events', () => ({ emitUserEvent }));
 vi.mock('./upstream-providers', () => ({
   upstreamProviderCatalog: () => ({
     offered: async () => [],
-    find: async (_realmId: string, type: string) =>
+    describe: async (_realmId: string, type: string) =>
       type === 'oidc_on' ? { entry: { provider: type, name: 'On' } } : undefined,
   }),
 }));

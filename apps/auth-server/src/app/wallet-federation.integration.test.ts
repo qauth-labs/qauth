@@ -23,6 +23,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  cancelInteractionStep,
   confirmWalletLink,
   CookieJar,
   decodeHtmlEntities,
@@ -947,12 +948,16 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     describe('for the account console (qauth_action=link_wallet, #1507)', () => {
       const SIGN_IN_AGAIN = 'Bearer error="insufficient_user_authentication", max_age="300"';
 
-      /** The seeded client lists the account API's audience, as the account console's does. */
+      /**
+       * The seeded client as the account console's: it lists the account API's
+       * audience, and an operator provisioned it, so an authorization error
+       * goes back to it.
+       */
       async function asAccountClient(app: FastifyInstance, clientId: string): Promise<void> {
-        await app.dbPool.query('UPDATE oauth_clients SET audience = $2::jsonb WHERE id = $1', [
-          clientId,
-          JSON.stringify([ACCOUNT_API_AUDIENCE]),
-        ]);
+        await app.dbPool.query(
+          'UPDATE oauth_clients SET audience = $2::jsonb, provisioned_by_operator = true WHERE id = $1',
+          [clientId, JSON.stringify([ACCOUNT_API_AUDIENCE])]
+        );
       }
 
       /** An account API token of a sign-in `secondsAgo` old, as the code exchange mints it. */
@@ -1192,7 +1197,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         });
       }, 180_000);
 
-      it('returns to the client with nothing linked when the wallet’s answer is refused', async () => {
+      it('offers another try when the wallet’s answer is refused, and a cancel returns to the client with nothing linked', async () => {
         const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
         const rogue = await createMockIssuer(UNTRUSTED_ISSUER, 'k1');
         const { wallet } = await walletHolding(rogue);
@@ -1216,10 +1221,18 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           if (redirectUri !== undefined) await followRedirect(app, jar, redirectUri);
           expect(await advanceWallet(app, linking)).toEqual({ status: 'rejected' });
 
-          const done = await answerInteractionStep(app, linking, { type: WALLET_RESULT });
-          const back = new URL(done.json<{ location: string }>().location);
+          // Going on from the refusal starts the link again, in the same request.
+          const again = await answerInteractionStep(app, linking, { type: WALLET_RESULT });
+          expect(again.statusCode, again.body).toBe(200);
+          expect((await readInteractionStep(app, linking.interactionId)).step).toBe(WALLET_LINK);
+
+          const cancelled = await cancelInteractionStep(app, linking);
+          expect(cancelled.statusCode, cancelled.body).toBe(200);
+          const back = new URL(cancelled.json<{ location: string }>().location);
           expect(`${back.origin}${back.pathname}`).toBe(REDIRECT_URI);
-          expect(back.searchParams.get('code')).toEqual(expect.any(String));
+          expect(back.searchParams.get('error')).toBe('access_denied');
+          expect(back.searchParams.get('state')).toBe('link-state');
+          expect(back.searchParams.has('code')).toBe(false);
           expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password']);
         });
       }, 180_000);

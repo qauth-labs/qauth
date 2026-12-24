@@ -407,7 +407,7 @@ export async function signsInNow(
   if (live.some((credential) => !isUpstreamCandidate(credential))) return true;
   const catalog = upstreamProviderCatalog(fastify);
   for (const credential of live) {
-    if ((await catalog.find(realmId, credential.providerType)) !== undefined) return true;
+    if ((await catalog.describe(realmId, credential.providerType)) !== undefined) return true;
   }
   return false;
 }
@@ -447,7 +447,7 @@ export async function unlinkUpstreamIdentity(
   }
   if (outcome.kind !== 'removed') return outcome;
   const providerType = outcome.credential.providerType;
-  const provider = await upstreamProviderCatalog(fastify).find(realm.id, providerType);
+  const provider = await upstreamProviderCatalog(fastify).describe(realm.id, providerType);
   await sendLinkNotice(fastify, input.mailer, realm, userId, {
     template: 'upstream_unlinked',
     // A provider switched off since keeps its type as its name.
@@ -492,7 +492,7 @@ export async function pageLinkedAccounts(
       cursor: page.cursor,
       position: (row) => ({ at: row.createdAt, id: row.id }),
       item: async (row): Promise<LinkedAccount> => {
-        const provider = await catalog.find(realmId, row.providerType);
+        const provider = await catalog.describe(realmId, row.providerType);
         const data = upstreamCredentialDataSchema.safeParse(row.credentialData);
         return {
           id: row.id,

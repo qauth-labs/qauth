@@ -12,7 +12,8 @@ import { realmUpstreamProviders } from '../schema/upstream-providers';
 /**
  * The generic upstream OpenID Connect providers of each realm
  * (`realm_upstream_providers`, ADR-020, issue #639). The admin API writes
- * them (#714); the sign-in pages and the upstream callback read them.
+ * them (#714); the sign-in pages and the upstream callback read them, and the
+ * account API reads what names them (#1507).
  *
  * The repository stores what it is given: the config's client secret is
  * sealed by the caller with the realm's `data_at_rest` key, and its shape is
@@ -22,6 +23,15 @@ import { realmUpstreamProviders } from '../schema/upstream-providers';
 
 /** One provider of a realm. */
 export type RealmUpstreamProvider = InferSelectModel<typeof realmUpstreamProviders>;
+
+/**
+ * What names one provider of a realm and says whether it is on (#1507): never
+ * its config, which holds its client and that client's sealed secret.
+ */
+export type RealmUpstreamProviderSummary = Pick<
+  RealmUpstreamProvider,
+  'type' | 'displayName' | 'hidden' | 'enabled' | 'marksVerified'
+>;
 
 /** What {@link RealmUpstreamProvidersRepository.create} writes. */
 export type NewRealmUpstreamProvider = InferInsertModel<typeof realmUpstreamProviders>;
@@ -40,6 +50,18 @@ export interface RealmUpstreamProvidersRepository {
   listByRealm(realmId: string, tx?: DbClient): Promise<RealmUpstreamProvider[]>;
   /** The realm's provider of the type, or `undefined`. */
   find(realmId: string, type: string, tx?: DbClient): Promise<RealmUpstreamProvider | undefined>;
+  /**
+   * {@link listByRealm} without the configs (#1507), in the same order. It
+   * and {@link findSummary} read only the columns the `api` role's database
+   * user may read.
+   */
+  listSummaries(realmId: string, tx?: DbClient): Promise<RealmUpstreamProviderSummary[]>;
+  /** {@link find} without the config (#1507). */
+  findSummary(
+    realmId: string,
+    type: string,
+    tx?: DbClient
+  ): Promise<RealmUpstreamProviderSummary | undefined>;
   /**
    * Add a provider to its realm.
    *
@@ -85,6 +107,15 @@ export interface UpstreamProviderAssertionClient {
   /** The algorithm of the key registered with the provider. */
   readonly algorithm: string;
 }
+
+/** The columns of a {@link RealmUpstreamProviderSummary}. */
+const SUMMARY_COLUMNS = {
+  type: realmUpstreamProviders.type,
+  displayName: realmUpstreamProviders.displayName,
+  hidden: realmUpstreamProviders.hidden,
+  enabled: realmUpstreamProviders.enabled,
+  marksVerified: realmUpstreamProviders.marksVerified,
+};
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -141,6 +172,25 @@ export function createRealmUpstreamProvidersRepository(
       if (!isRealmId(realmId)) return undefined;
       const [row] = await (tx ?? defaultDb)
         .select()
+        .from(realmUpstreamProviders)
+        .where(inRealm(realmId, type))
+        .limit(1);
+      return row;
+    },
+
+    async listSummaries(realmId, tx) {
+      if (!isRealmId(realmId)) return [];
+      return (tx ?? defaultDb)
+        .select(SUMMARY_COLUMNS)
+        .from(realmUpstreamProviders)
+        .where(eq(realmUpstreamProviders.realmId, realmId))
+        .orderBy(asc(realmUpstreamProviders.displayOrder), asc(realmUpstreamProviders.type));
+    },
+
+    async findSummary(realmId, type, tx) {
+      if (!isRealmId(realmId)) return undefined;
+      const [row] = await (tx ?? defaultDb)
+        .select(SUMMARY_COLUMNS)
         .from(realmUpstreamProviders)
         .where(inRealm(realmId, type))
         .limit(1);

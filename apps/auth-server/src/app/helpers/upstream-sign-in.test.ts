@@ -103,6 +103,8 @@ describe('upstreamRouteHost (#639)', () => {
           }
         : undefined
     ),
+    // The sign-in speaks to the provider: it never takes one without its context.
+    describe: vi.fn(async () => undefined),
   };
   // The realm's ceremony app error page (#1106), which a test may set.
   const policies = { errorPage: null as string | null };
@@ -631,7 +633,11 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       return { kind: outcome };
     });
     const host = upstreamRouteHost(fastify, {
-      catalog: { offered: async () => [], find: async () => provider },
+      catalog: {
+        offered: async () => [],
+        find: async () => provider,
+        describe: async () => undefined,
+      },
       engines: () =>
         ({
           of: () => ({

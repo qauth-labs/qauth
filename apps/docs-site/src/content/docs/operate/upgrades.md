@@ -3543,10 +3543,26 @@ The account console lists, links and removes upstream accounts and wallets
   `POST /auth/link/wallet` gets `401` for an older one and signs the person in
   again first; `/interaction/v1-rc.0/wallet/link` does that by itself. The
   account's owner is told by email when a wallet is linked or removed.
+- **With a database user per role**, the `api` role's user now reads which
+  upstream providers a realm has, never their configs. A deployment whose
+  migration runner grants the users
+  ([above](#each-role-can-connect-as-a-database-user-of-its-own)) runs it
+  before the new version starts, and needs nothing else. One that applies the
+  grants by hand adds the one below: without it, `GET /sign-in-methods` answers
+  `500`, with `permission denied for table realm_upstream_providers` in the log.
+- **With service roles**, a process with the `api` role alone names and offers
+  the realm's OpenID Connect providers only. Those an AuthMethod plugin brings
+  are missing from the console's list to link, because plugins load on `web`
+  and `admin`.
 - An upstream account linked before this release, or brought by an import of
   users, shows the provider and the date alone: the server does not hold what
   identifies it there. Removing and linking it again adds that.
 - There is no migration.
+
+```sql
+GRANT SELECT ("realm_id", "type", "display_name", "display_order", "hidden", "enabled", "marks_verified")
+  ON TABLE "realm_upstream_providers" TO <api_role>;
+```
 
 ### An import brings more than a password: migration 0123
 

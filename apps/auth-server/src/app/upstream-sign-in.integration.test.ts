@@ -56,7 +56,7 @@ import { runUserImport } from '../testing/user-import';
  * Covers the acceptance criteria of #639:
  *
  * - a first sign-in creates one user, one credential (`oidc_<alias>`, the
- *   external `sub`, `{ kind: 'upstream', iss, verified }`) and the provider's
+ *   external `sub`, `{ kind: 'upstream', iss, verified, label }`) and the provider's
  *   claims as attributes of its source, in one go; a second one signs the
  *   same user in;
  * - a stored credential stands only under the issuer it was created with;
@@ -759,6 +759,8 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
           kind: 'upstream',
           iss: provider.issuer,
           verified: true,
+          // What the person knows the identity by (#1507).
+          label: EMAIL,
         });
         // The provider's claims, under its source only; `email` verified as the provider said.
         expect(await attributesOf(app, credential.userId)).toEqual([
@@ -1000,6 +1002,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
           kind: 'upstream',
           iss: provider.issuer,
           verified: false,
+          label: EMAIL,
         });
         expect(await attributesOf(app, credential.userId)).toEqual([
           { key: 'email', value: EMAIL, verified: false },

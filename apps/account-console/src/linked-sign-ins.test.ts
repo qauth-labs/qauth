@@ -12,7 +12,7 @@ import {
   OTHER_SUBJECT,
   PERSON_SUBJECT,
 } from './testing/fake-account-realm';
-import { readPage } from './testing/page-code';
+import { readPage, wordsOf } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE } from './testing/render';
 import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './testing/signed-in';
 
@@ -124,10 +124,6 @@ function entryOf(html: string, id: string): string {
   return html.slice(html.lastIndexOf('<li', at), html.indexOf('</li>', at) + '</li>'.length);
 }
 
-/** The words of a page: its HTML with no script and no tag. */
-const textOf = (html: string) =>
-  html.replaceAll(/<script\b[\s\S]*?<\/script>/g, '').replaceAll(/<[^>]*>/g, ' ');
-
 describe('the linked sign-ins page', () => {
   it('lists the person’s accounts and wallets with what each one is', async () => {
     const { page } = await signedIn({
@@ -180,12 +176,13 @@ describe('the linked sign-ins page', () => {
     });
     const from = realm.requests.length;
     const { html } = await page();
-    expect(textOf(html)).not.toMatch(/wallet/i);
+    expect(wordsOf(html)).toContain('Example Work');
+    expect(wordsOf(html)).not.toMatch(/wallet/i);
     expect(html).not.toContain(WALLET.id);
     expect(realm.requests.slice(from).some(({ url }) => url.includes('/wallets'))).toBe(false);
     // Nor in the section that links here, whose count leaves the wallet out.
     const security = (await page('/security')).html;
-    expect(textOf(security)).not.toMatch(/wallet/i);
+    expect(wordsOf(security)).not.toMatch(/wallet/i);
     expect(security).toContain(
       escaped(en.t('account.security.linked-sign-ins.status', { count: 1 }))
     );
