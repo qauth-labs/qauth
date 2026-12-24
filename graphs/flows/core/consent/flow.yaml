@@ -193,7 +193,8 @@ context:
       resourcesDiffer: "the shown resources are not the request's (defensive: they cannot differ by construction)"
       promptLogin: >-
         prompt=login, or the client's first-party profile is native_backend (forcesLoginPrompt), and the sign-in is
-        older than the realm's step-up window (signIn.stepUp.freshSignInSeconds, #1504; two minutes by default)
+        older than the realm's step-up window (signIn.stepUp.freshSignInSeconds, #1504; two minutes by default) or the
+        client's own shorter one (#1511)
       maxAgeExceeded: 'the request carries max_age, and the sign-in is older than that many whole seconds'
       dangerousScope: >-
         a shown scope is dangerous, the client is not a development client, and the sign-in is older than the realm's

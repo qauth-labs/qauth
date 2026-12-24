@@ -446,7 +446,7 @@ states:
     description: >-
       As every answer (#616), once the origin, the flow cookie and the CSRF value pass: one answer of the step is
       decided, and any other waits or is refused. The body is at most 64 KiB, as webauthn_create's.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1442
+    source: apps/auth-server/src/app/helpers/interaction.ts:1446
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -544,7 +544,7 @@ states:
     description: >-
       The record is deleted and its secret leaves the flow cookie; interaction.answered is recorded. The interaction
       signs nobody in: its transaction is empty, no session is opened and no code is minted.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1101
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1104
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -570,7 +570,7 @@ states:
         say: >-
           the interaction's deadline passed while the answer was decided, or the expiry sweep took the record first:
           what the transaction committed stands, the passkey included
-        source: apps/auth-server/src/app/helpers/interaction.ts:1616
+        source: apps/auth-server/src/app/helpers/interaction.ts:1620
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
@@ -623,7 +623,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted, its secret leaves the flow cookie, and
       interaction.cancelled is recorded. Nothing is stored and the enrolment stays unspent: the URL works until it
       expires.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1237
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1240
     invoke: { external: interactionStore }
     on:
       DONE:

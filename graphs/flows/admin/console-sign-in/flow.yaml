@@ -175,18 +175,18 @@ states:
   browser:
     title: A browser at the admin console
     description: 'Every request of this flow is the browser at the console: a page, the sign-in routes or the sign-out form.'
-    source: apps/admin-console/src/server/handler.ts:300
+    source: apps/admin-console/src/server/handler.ts:305
     on:
       SIGN_IN:
         target: startingSignIn
         say: >-
           the browser sends GET /auth/login: the signed-out page's Sign in, a link with ?fresh from a security
           operation that needs a fresh sign-in, or the address itself
-        source: apps/admin-console/src/server/handler.ts:346
+        source: apps/admin-console/src/server/handler.ts:352
       CALLBACK:
         target: takingCallback
         say: 'the browser comes to GET /auth/callback with an answer that this browser did not get from the realm just now'
-        source: apps/admin-console/src/server/handler.ts:364
+        source: apps/admin-console/src/server/handler.ts:370
       OPEN_PAGE:
         target: gatingPage
         say: 'the browser asks for a signed-in page of the console, such as / or /server-info'
@@ -194,7 +194,7 @@ states:
       SIGN_OUT:
         target: checkingSignOut
         say: "the admin presses Sign out in the console's header: the form posts to POST /auth/logout"
-        source: apps/admin-console/src/server/handler.ts:325
+        source: apps/admin-console/src/server/handler.ts:331
       OPEN_SIGNED_OUT:
         target: showingSignedOut
         say: 'the browser asks for /signed-out'
@@ -212,11 +212,11 @@ states:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/admin-console/src/server/handler.ts:348
+        source: apps/admin-console/src/server/handler.ts:354
       - guard: tooManyStarts
         target: too_many_requests.sign_in_starts
         say: 'the browser started 20 sign-ins this minute: no pending login is kept, so none of the admins is pushed out'
-        source: apps/admin-console/src/server/handler.ts:353
+        source: apps/admin-console/src/server/handler.ts:359
       - guard: foreignReturnTo
         target: sign_in_failed.return_to
         say: 'returnTo is no path of the console: the SDK refuses it, and the console logs the refusal'
@@ -269,7 +269,7 @@ states:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/admin-console/src/server/handler.ts:348
+        source: apps/admin-console/src/server/handler.ts:354
       - guard: noLoginCookie
         target: sign_in_failed.no_login_cookie
         say: 'no single login cookie names a sign-in'
@@ -365,7 +365,7 @@ states:
       FAIL.server:
         target: server_error.session_store
         say: 'the session cannot be kept: the request fails'
-        source: apps/admin-console/src/server/handler.ts:294
+        source: apps/admin-console/src/server/handler.ts:299
 
   # A signed-in page.
 
@@ -456,24 +456,24 @@ states:
   checkingSignOut:
     title: Check the sign-out post
     description: "It must come from the console's own pages and carry the check value of the session it ends."
-    source: apps/admin-console/src/server/handler.ts:395
+    source: apps/admin-console/src/server/handler.ts:404
     always:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/admin-console/src/server/handler.ts:401
+        source: apps/admin-console/src/server/handler.ts:410
       - guard: foreignOrigin
         target: forbidden.foreign_origin
         say: "the post is not from the console's own pages"
-        source: apps/admin-console/src/server/handler.ts:402
+        source: apps/admin-console/src/server/handler.ts:411
       - guard: notSignedIn
         target: signed_out.no_session
         say: 'no session to end'
-        source: apps/admin-console/src/server/handler.ts:406
+        source: apps/admin-console/src/server/handler.ts:415
       - guard: wrongCsrf
         target: forbidden.csrf
         say: "the form's check value is not the session's"
-        source: apps/admin-console/src/server/handler.ts:413
+        source: apps/admin-console/src/server/handler.ts:422
       - target: findingEndSession
         say: "the post is the admin's own"
 
@@ -519,7 +519,7 @@ states:
       FAIL.server:
         target: server_error.session_store_sign_out
         say: 'the store cannot drop it: the request fails'
-        source: apps/admin-console/src/server/handler.ts:294
+        source: apps/admin-console/src/server/handler.ts:299
 
   answeringSignOut:
     title: Send the browser on, signed out
@@ -567,7 +567,7 @@ states:
     type: final
     title: Show the signed-in page
     description: "The page asked for, in the console's shell: its sections, the realm selector, who is signed in and the sign-out form."
-    source: apps/admin-console/src/server/handler.ts:391
+    source: apps/admin-console/src/server/handler.ts:400
     response:
       status: 200
       headers:
@@ -762,7 +762,7 @@ states:
   signed_out.no_session:
     type: final
     title: Send a sign-out with no session to end to the signed-out page
-    source: apps/admin-console/src/server/handler.ts:407
+    source: apps/admin-console/src/server/handler.ts:416
     response:
       status: 303
       headers:
@@ -772,7 +772,7 @@ states:
   forbidden.foreign_origin:
     type: final
     title: Refuse a sign-out that is not from the console's own pages
-    source: apps/admin-console/src/server/handler.ts:403
+    source: apps/admin-console/src/server/handler.ts:412
     response:
       status: 403
       headers:
@@ -784,7 +784,7 @@ states:
   forbidden.csrf:
     type: final
     title: Refuse a sign-out without the session's check value
-    source: apps/admin-console/src/server/handler.ts:414
+    source: apps/admin-console/src/server/handler.ts:423
     response:
       status: 403
       headers:
@@ -795,7 +795,7 @@ states:
   too_many_requests.sign_in_starts:
     type: final
     title: Refuse a browser that started too many sign-ins
-    source: apps/admin-console/src/server/handler.ts:358
+    source: apps/admin-console/src/server/handler.ts:364
     response:
       status: 429
       headers:
@@ -807,7 +807,7 @@ states:
   not_found.sign_in_not_set_up:
     type: final
     title: Answer the sign-in routes as missing while the console has no sign-in settings
-    source: apps/admin-console/src/server/handler.ts:348
+    source: apps/admin-console/src/server/handler.ts:354
     response:
       status: 404
       headers:
@@ -817,7 +817,7 @@ states:
   server_error.session_store:
     type: final
     title: Fail a sign-in whose session cannot be kept
-    source: apps/admin-console/src/server/handler.ts:294
+    source: apps/admin-console/src/server/handler.ts:299
     response:
       status: 500
       headers:
@@ -827,7 +827,7 @@ states:
   server_error.session_store_sign_out:
     type: final
     title: Fail a sign-out whose session cannot be dropped
-    source: apps/admin-console/src/server/handler.ts:294
+    source: apps/admin-console/src/server/handler.ts:299
     response:
       status: 500
       headers:
@@ -894,4 +894,4 @@ assertions:
   - id: sign-out-only-from-the-console
     never: "state in ['signed_out.end_session', 'signed_out.no_end_session'] and (origin == 'foreign' or csrf == 'wrong')"
     say: "A session ends only by a post from the console's own pages with the session's check value"
-    source: apps/admin-console/src/server/handler.ts:413
+    source: apps/admin-console/src/server/handler.ts:422

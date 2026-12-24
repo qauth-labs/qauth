@@ -1,9 +1,11 @@
 # A client's roles in the admin console (#701; ADR-020 §2 D and §3, ADM-13): the Roles tab of a client's page
 # (?tab=roles) lists the client roles the client defines, each linking to its role's page, and creates one for a client
-# an operator manages.
+# an operator manages. Under them, Service account roles (#1511) lists the roles the client holds as itself, takes one
+# away and assigns one.
 #
 # - Written with the console's code, so every state cites it (`source:`): the client's page and its Roles tab
-#   (RolesTab in apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), the review the tab waits on
+#   (RolesTab in apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), its service account roles
+#   (apps/admin-console/src/components/client-service-roles.tsx), the review the tab waits on
 #   (apps/admin-console/src/components/client-review.tsx) and ChangeReview, which shows a change's diff and runs it
 #   (apps/admin-console/src/components/administration.tsx).
 # - Only a client an operator manages holds client roles: one the realm's file, the seed or the admin API made, which
@@ -13,21 +15,31 @@
 #   page posts it to the console's step-up function, which runs it at once (flows/admin/console-step-up); Save opens no
 #   step-up dialog. It names no version of the client.
 # - A role is changed, assigned and deleted on its own page (flows/admin/roles), which each role of the tab links to.
+# - Assigning a role to the client's service account and removing one are security operations of the admin API
+#   (clients.serviceAccountRoles.assign and .remove, roles.security): Save opens the step-up dialog, a fresh passkey
+#   and an approval, drawn by flows/admin/settings-change and flows/admin/console-step-up, whose answers are the
+#   classes here. Each names If-Match *: the approval binds the roles it was filed against, and the admin API refuses
+#   with 412 a state that moved before the change ran.
+# - Only a client with the client_credentials grant is given a role, never one registered from its metadata document. A
+#   client that lost the grant keeps its roles, in no token, and the tab still takes them away.
 # - Exits are what the page says once the change ran, named in camelCase: the client's page, loaded again on the Roles
-#   tab with ?done=role-created.
+#   tab with ?done=role-created, ?done=service-role-assigned or ?done=service-role-removed.
 schema: delurio-graph/0
 kind: flow
 id: admin.client-roles
 status: captured
-title: List a client's roles and create one from the admin console
+title: List a client's roles, create one, and assign and remove its service account's from the admin console
 summary: >-
   The Roles tab of a client says that the roles a client defines give nothing until they are assigned on the role's
   page, and lists them, each by its name, linking to its page, with its description. For a client an operator manages,
   New client role takes a name and a description; Review the change opens the new role's diff, and Save creates it at
-  once. Another client's tab says only a client an operator manages holds client roles.
+  once. Another client's tab says only a client an operator manages holds client roles. Service account roles lists
+  the roles the client holds as itself, each linking to its page with Remove, and, for a client with the client
+  credentials grant, picks another role of the realm to assign; each change opens its diff, and Save runs it through
+  the step-up.
 
 scope:
-  shows: "one opening of a client's Roles tab, and a client role created from it"
+  shows: "one opening of a client's Roles tab, and one change made on it"
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - "opening the client's page: clients.get, a client the realm does not hold (flows/admin/client-settings), and the
@@ -35,7 +47,15 @@ scope:
     - "a role's page and what it changes (flows/admin/roles)"
     - "the admin API's own checks of a new role: the permission roles.write, the name's rule, a name the client holds
       already (409) and the client_id"
-    - "the tab's note that a client's service account's roles are not in the admin API yet"
+    - "what the service account roles read (clients.serviceAccountRoles.list, and the realm's roles for the picker): a
+      refused or failed read of what the client holds is said in place of the list and the picker"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks of a service account's role: the permission roles.security, a role of another realm
+      (404), a client that takes none (409), such as a service account of the admin API, a role it holds already, the
+      approval and the If-Match"
+    - 'where the roles reach a token: a client_credentials token carries them through a role mapper of the client or of
+      a granted scope (flows/core/token, flows/core/token-mappers)'
 
 context:
   managed:
@@ -56,18 +76,79 @@ context:
     say:
       given: "the new role's name holds more than spaces"
       empty: 'it is empty'
+  takesRoles:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the client has the client credentials grant, and no metadata document governs it'
+      'false': 'it has no such grant, or its metadata document governs it: no role is offered'
+  holds:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the client holds a role as itself'
+      none: 'it holds none'
+  offer:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the realm has a role the client does not hold as itself'
+      none: 'it has none to offer: the roles could not be read, the realm has none, or the client holds each'
+  change:
+    values: [none, createRole, assignRole, removeRole]
+    initial: none
+    say:
+      none: 'no change is chosen yet'
+      createRole: 'the admin creates a client role'
+      assignRole: "they assign a role to the client's service account"
+      removeRole: 'they remove a role from it'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'nothing told the page the client changed since it loaded'
+      'true': 'the admin API refused a change with 412: what its approval was filed against moved before it ran'
 
 guards:
   canCreate: 'managed'
   nameMissing: "name == 'empty'"
+  canRemove: "holds == 'some'"
+  canAssign: "takesRoles and offer == 'some'"
+  creating: "change == 'createRole'"
+  assigning: "change == 'assignRole'"
+  wasMoved: 'moved'
 
 effects:
   fixName: { set: { name: given } }
+  chooseCreate: { set: { change: createRole } }
+  chooseAssign: { set: { change: assignRole } }
+  chooseRemove: { set: { change: removeRole } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false, change: none }, havoc: [roles, holds, offer] }
 
 failures:
   savingRole:
     from: stepUpFunction
     notRun: [forbidden, not_found, bad_request, conflict, server_error, bad_response, session_ended]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
 
 # The main story: an admin creates a client role, reviews it and saves it, and the tab says it was added.
 main:
@@ -79,37 +160,59 @@ main:
 initial: rolesShown
 states:
   rolesShown:
-    title: List the client's roles
+    title: List the client's roles and its service account's
     description: >-
       Under Client roles, what a client role is, and the client's roles, each by its name, a link to its page, with its
       description where it has one, or that the client has no roles. Then New client role, its name and description
       and Review the change, for a client an operator manages; for another, a note that only such a client holds
-      client roles. The form is disabled while a review is open.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:780
+      client roles. Then Service account roles: the roles the client holds as itself, each linking to its page with
+      Remove, or that it holds none, and the picker of a role to assign, or why none is offered. The forms are
+      disabled while a review is open. After a change the admin API refused with 412, a warning over the page says
+      the client changed since it loaded, with a link that loads it again; the tab's changes stay offered.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:812
     on:
       CREATE:
         - guard: 'canCreate and nameMissing'
           target: createRefused
           say: 'the admin presses Review the change with no name: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:743
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:771
         - guard: canCreate
           target: reviewing
+          effect: [chooseCreate]
           say: 'the admin presses Review the change'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:753
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:781
       OPEN_ROLE:
         target: left
         guard: "roles == 'some'"
         say: "the admin follows a role's name: its page loads (flows/admin/roles)"
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:793
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:825
+      REMOVE_ROLE:
+        target: reviewing
+        guard: canRemove
+        effect: [chooseRemove]
+        say: 'the admin presses Remove on a role the client holds as itself'
+        source: apps/admin-console/src/components/client-service-roles.tsx:123
+      ASSIGN_ROLE:
+        target: reviewing
+        guard: canAssign
+        effect: [chooseAssign]
+        say: 'the admin picks a role under Service account roles and presses Review the change'
+        source: apps/admin-console/src/components/client-service-roles.tsx:152
+      RELOAD:
+        target: rolesShown
+        guard: wasMoved
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the tab reads the client as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:279
       NAVIGATE:
         target: left
-        say: 'the admin leaves the tab: another tab, Back to the clients, or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:100
+        say: "the admin leaves the tab: another tab, a held role's page, Back to the clients, or the navigation"
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:104
 
   createRefused:
     title: Say the new role needs a name
     description: 'An error alert over the form, Fill this in. Nothing is sent.'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:815
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:847
     on:
       TYPE:
         target: createRefused
@@ -119,27 +222,53 @@ states:
         - guard: nameMissing
           target: createRefused
           say: 'the admin presses Review the change again, with no name'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:743
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:771
         - target: reviewing
+          effect: [chooseCreate]
           say: 'the admin presses Review the change with a name'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:753
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:781
+      REMOVE_ROLE:
+        target: reviewing
+        guard: canRemove
+        effect: [chooseRemove]
+        say: 'the admin presses Remove on a role the client holds as itself'
+        source: apps/admin-console/src/components/client-service-roles.tsx:123
+      ASSIGN_ROLE:
+        target: reviewing
+        guard: canAssign
+        effect: [chooseAssign]
+        say: 'the admin picks a role under Service account roles and presses Review the change'
+        source: apps/admin-console/src/components/client-service-roles.tsx:152
+      RELOAD:
+        target: rolesShown
+        guard: wasMoved
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the tab reads the client as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:279
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:100
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:104
 
   reviewing:
-    title: Review the new client role before saving it
+    title: Review the change before saving it
     description: >-
-      Over the client's facts, the review the tab waits on: the role is added to this client and gives nobody anything
-      until it is assigned; and its diff, the role's name and the client ID, each from none. roles.create is a write, so
-      the review says Save saves it at once. The review takes the focus.
+      Over the client's facts, the review the tab waits on, which takes the focus. For a new client role: that it is
+      added to this client and gives nobody anything until it is assigned, and its diff, the role's name and the client
+      ID, each from none; roles.create is a write, so the review says Save saves it at once. For the service account's
+      roles: from when the client's tokens carry the role or no longer do, and the roles it holds before and after,
+      marked loosening for a role assigned and tightening for one removed; each is a security operation, so the review
+      says it needs the step-up.
     source: apps/admin-console/src/components/client-review.tsx:66
     on:
       SAVE:
-        target: savingRole
-        say: 'the admin presses Save changes: no step-up dialog opens'
-        source: apps/admin-console/src/components/administration.tsx:155
+        - guard: creating
+          target: savingRole
+          say: 'the admin presses Save changes on a new client role: no step-up dialog opens'
+          source: libs/ui/src/interactive/diff-before-save.tsx:138
+        - target: steppingUp
+          say: "the admin presses Save changes on the service account's roles: the step-up dialog opens, and its Continue files the approval"
+          source: libs/ui/src/interactive/diff-before-save.tsx:142
       CANCEL:
         target: rolesShown
         say: 'the admin presses Back to editing: the review closes, nothing is sent, and the form keeps what was typed'
@@ -157,50 +286,118 @@ states:
       DONE:
         target: roleCreated
         say: 'the role was created: the console loads the tab again with ?done=role-created'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:411
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:431
       FAIL.notRun:
         target: notMade
         say: 'the admin API refuses the role (a name the client holds already among them), or the session ended'
         source: apps/admin-console/src/components/administration.tsx:161
 
-  notMade:
-    title: Say the role was not created
+  steppingUp:
+    title: Run the change of the service account's roles through the step-up
     description: >-
-      Under the diff, what the step-up function answered: the refusal with its code and trace id, or that the session
-      ended. Nothing was created, and the diff stays.
+      The page's security operation posts clients.serviceAccountRoles.assign or clients.serviceAccountRoles.remove with
+      the role and If-Match * to the console's step-up function, which files its approval; the admin approves it with a
+      passkey on the approval page, a second admin too where the realm's two-admin rule names it, and the change runs
+      once.
+    source: apps/admin-console/src/components/client-service-roles.tsx:78
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: assigning
+          target: serviceRoleAssigned
+          say: 'the role was assigned: the console loads the tab again with ?done=service-role-assigned'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:431
+        - target: serviceRoleRemoved
+          say: 'the role was removed: the tab loads again with ?done=service-role-removed'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:431
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
+          than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: notMade
+        effect: [markMoved]
+        say: 'the admin API answers 412: the roles the approval was filed against moved before the change ran'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:175
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id,
+      a link to sign in again, or that the session ended. Nothing changed, and the diff stays. After a 412, the page
+      also says the client changed since it loaded.
     source: apps/admin-console/src/components/administration.tsx:161
     on:
       SAVE:
-        target: savingRole
-        say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:155
+        - guard: creating
+          target: savingRole
+          say: 'the admin presses Save changes again on a new client role'
+          source: apps/admin-console/src/components/administration.tsx:155
+        - target: steppingUp
+          say: "the admin presses Save changes again on the service account's roles"
+          source: apps/admin-console/src/components/administration.tsx:155
       CANCEL:
         target: rolesShown
         say: 'the admin presses Back to editing: the review closes'
         source: apps/admin-console/src/components/client-review.tsx:70
+      RELOAD:
+        target: rolesShown
+        guard: wasMoved
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the tab reads the client as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:279
 
   # The outcomes.
 
   roleCreated:
     type: final
     title: Say the client role was added, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1008
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1049
     response:
       body:
         outcome: 'role created: the tab loads again with ?done=role-created, says the role was added, and lists it'
 
+  serviceRoleAssigned:
+    type: final
+    title: Say the role was assigned to the client's service account, on the tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1051
+    response:
+      body:
+        outcome: >-
+          service role assigned: the tab loads again with ?done=service-role-assigned, says the role was assigned, and
+          lists it under Service account roles
+
+  serviceRoleRemoved:
+    type: final
+    title: Say the role was removed from the client's service account, on the tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1053
+    response:
+      body:
+        outcome: >-
+          service role removed: the tab loads again with ?done=service-role-removed, says the role was removed, and no
+          longer lists it under Service account roles
+
   left:
     type: final
-    title: Leave the tab with nothing created
+    title: Leave the tab with nothing changed
     response:
       body: { outcome: "left: the client's roles are as they were" }
 
 assertions:
   - id: only-a-managed-client-gets-a-role
-    never: "state in ['reviewing', 'savingRole', 'notMade', 'roleCreated'] and not managed"
+    never: "state in ['reviewing', 'savingRole', 'notMade', 'roleCreated'] and change == 'createRole' and not managed"
     say: 'A client role is created only for a client an operator manages'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:805
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:837
   - id: no-role-without-a-name
-    never: "state in ['reviewing', 'savingRole', 'notMade', 'roleCreated'] and name == 'empty'"
+    never: "state in ['reviewing', 'savingRole', 'notMade', 'roleCreated'] and change == 'createRole' and name == 'empty'"
     say: 'A client role is created only with a name'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:743
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:771
+  - id: only-a-client-credentials-client-is-given-a-role
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'serviceRoleAssigned'] and change == 'assignRole' and not takesRoles"
+    say: 'A role is assigned only to a client with the client credentials grant that no metadata document governs'
+    source: apps/admin-console/src/components/client-service-roles.tsx:132
+  - id: service-roles-change-through-the-step-up
+    never: "state == 'savingRole' and change in ['assignRole', 'removeRole']"
+    say: "A service account's role is assigned and removed only through the step-up, never at once as a write"

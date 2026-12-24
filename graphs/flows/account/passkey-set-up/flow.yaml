@@ -66,8 +66,8 @@ context:
     values: [yes, no]
     initial: any
     say:
-      yes: "passkey sign-in (WEBAUTHN_ENABLED) is on, and the realm's signIn.methods holds passkey (#1504)"
-      no: 'it is off, or the realm does not allow passkeys'
+      yes: "passkey sign-in (WEBAUTHN_ENABLED) is on, and the realm's signIn.methods and the client's own hold passkey (#1504, #1511)"
+      no: 'it is off, or the realm or the client does not allow passkeys'
   signIn:
     values: [finished, cancelled]
     initial: any
@@ -167,13 +167,13 @@ states:
       The request is decided as one with no browser session, so it signs in. The interaction holds the request with its
       qauth_action, which every round of its sign-in reads: a fresh sign-in, the passkey enrolment asked for, and no
       switch to a registration. The browser is sent to the ceremony page with the interaction id.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:427
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:438
     invoke: { external: interactionStore }
     on:
       DONE:
         target: signingIn
         say: 'the interaction starts: 302 to the ceremony page'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:432
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:443
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -199,13 +199,13 @@ states:
 
   checkingAccount:
     title: Bind no passkey to an unclaimed account
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4352
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4366
     always:
       - guard: unclaimed
         target: code_issued.unclaimed
         effect: [signInFresh]
         say: 'the account is not claimed: the sign-in completes with no enrolment'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4352
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4366
       - target: offeringPasskey
         say: 'the account is claimed'
 
@@ -215,7 +215,7 @@ states:
       The webauthn_create step, drawn on the ceremony app's "add a passkey" page, with the
       realm's relying party. It is asked for, so the realm's passkeys.offerAfterSignIn does not turn it off; it stays
       optional.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4998
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5012
     always:
       - guard: declined
         target: code_issued.declined
@@ -226,7 +226,7 @@ states:
 
   bindingPasskey:
     title: Verify and bind the passkey
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5003
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5017
     invoke: { flow: core.passkey }
     on:
       DONE:
@@ -302,7 +302,7 @@ states:
     title: Tell the client prompt=none cannot set up a passkey
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:448
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:450
     response:
       status: 302
       headers:
@@ -399,8 +399,8 @@ assertions:
   - id: no-passkey-for-an-unclaimed-account
     never: 'bound and unclaimed'
     say: 'An unclaimed account binds no passkey'
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4352
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4366
   - id: no-passkey-the-person-declined
     never: 'bound and declined'
     say: 'A passkey the person declined is never bound'
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4998
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5012

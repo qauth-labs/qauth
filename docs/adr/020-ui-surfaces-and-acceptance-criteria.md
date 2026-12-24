@@ -63,7 +63,7 @@
 >
 > **Amended 2026-12-24** with #1511, the client settings that were still missing:
 >
-> - Web origins leave the Appendix's "Clients" row. Nothing would read them: ADR-018 §4 ships no
+> - Web origins leave the Appendix's "Clients" row. Nothing would read them: ADR-018 §6 ships no
 >   browser token SDK and browser apps use a BFF, so no endpoint answers a browser app by its
 >   client, and the one CORS setting is the deployment's (`CORS_ORIGIN`). An endpoint that a browser
 >   app calls directly would bring them back with a decision of its own.
