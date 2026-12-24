@@ -668,6 +668,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm takes the field's row away with its button, and names no other node.
   - { returnsFocus: [confirmDialog, removeButton] }
 
 rules:
