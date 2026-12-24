@@ -14,7 +14,6 @@ import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as AuthedCimdRouteImport } from './routes/_authed/cimd'
-import { Route as AuthedConsentsRouteImport } from './routes/_authed/consents'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedFlowTestRouteImport } from './routes/_authed/flow-test'
 import { Route as AuthedSearchRouteImport } from './routes/_authed/search'
@@ -52,11 +51,6 @@ const RegisterRoute = RegisterRouteImport.update({
 const AuthedCimdRoute = AuthedCimdRouteImport.update({
   id: '/cimd',
   path: '/cimd',
-  getParentRoute: () => AuthedRoute,
-} as any)
-const AuthedConsentsRoute = AuthedConsentsRouteImport.update({
-  id: '/consents',
-  path: '/consents',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
@@ -138,7 +132,6 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/cimd': typeof AuthedCimdRoute
-  '/consents': typeof AuthedConsentsRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/flow-test': typeof AuthedFlowTestRoute
   '/search': typeof AuthedSearchRoute
@@ -159,7 +152,6 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/cimd': typeof AuthedCimdRoute
-  '/consents': typeof AuthedConsentsRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/flow-test': typeof AuthedFlowTestRoute
   '/search': typeof AuthedSearchRoute
@@ -182,7 +174,6 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/_authed/cimd': typeof AuthedCimdRoute
-  '/_authed/consents': typeof AuthedConsentsRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/flow-test': typeof AuthedFlowTestRoute
   '/_authed/search': typeof AuthedSearchRoute
@@ -205,7 +196,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/cimd'
-    | '/consents'
     | '/dashboard'
     | '/flow-test'
     | '/search'
@@ -226,7 +216,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/cimd'
-    | '/consents'
     | '/dashboard'
     | '/flow-test'
     | '/search'
@@ -248,7 +237,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/_authed/cimd'
-    | '/_authed/consents'
     | '/_authed/dashboard'
     | '/_authed/flow-test'
     | '/_authed/search'
@@ -311,13 +299,6 @@ declare module '@tanstack/react-router' {
       path: '/cimd'
       fullPath: '/cimd'
       preLoaderRoute: typeof AuthedCimdRouteImport
-      parentRoute: typeof AuthedRoute
-    }
-    '/_authed/consents': {
-      id: '/_authed/consents'
-      path: '/consents'
-      fullPath: '/consents'
-      preLoaderRoute: typeof AuthedConsentsRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/dashboard': {
@@ -423,7 +404,6 @@ declare module '@tanstack/react-router' {
 
 interface AuthedRouteChildren {
   AuthedCimdRoute: typeof AuthedCimdRoute
-  AuthedConsentsRoute: typeof AuthedConsentsRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedFlowTestRoute: typeof AuthedFlowTestRoute
   AuthedSearchRoute: typeof AuthedSearchRoute
@@ -438,7 +418,6 @@ interface AuthedRouteChildren {
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCimdRoute: AuthedCimdRoute,
-  AuthedConsentsRoute: AuthedConsentsRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedFlowTestRoute: AuthedFlowTestRoute,
   AuthedSearchRoute: AuthedSearchRoute,

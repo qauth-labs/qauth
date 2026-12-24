@@ -370,9 +370,9 @@ describe('authServerClient.listClients', () => {
       data: { clients: [sampleView, { ...sampleView, id: 'row-2' }] },
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchCall(0)[0]).toBe('http://auth-server:3001/developer/v1-rc.0/clients?limit=200');
+    expect(fetchCall(0)[0]).toBe('http://auth-server:3001/developer/v1-rc.1/clients?limit=200');
     expect(fetchCall(1)[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients?limit=200&cursor=page-2'
+      'http://auth-server:3001/developer/v1-rc.1/clients?limit=200&cursor=page-2'
     );
     expect(fetchCall(0)[1].headers).toMatchObject({ Authorization: 'Bearer at' });
   });
@@ -447,7 +447,7 @@ describe('authServerClient.getClient', () => {
     mockFetches({ status: 200, body: sampleClient, headers: { etag: '"v1"' } });
     const result = await authServerClient.getClient('at', 'row-1');
     expect(result).toEqual({ ok: true, data: { ...sampleView, etag: '"v1"' } });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/clients/row-1');
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/clients/row-1');
   });
 
   it('maps 404 to NOT_FOUND (not owned / missing)', async () => {
@@ -469,7 +469,7 @@ describe('authServerClient.createClient', () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.data.clientSecret).toHaveLength(64);
     const [url, init] = fetchCall();
-    expect(url).toBe('http://auth-server:3001/developer/v1-rc.0/clients');
+    expect(url).toBe('http://auth-server:3001/developer/v1-rc.1/clients');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toEqual({
       client_name: 'My App',
@@ -524,7 +524,7 @@ describe('authServerClient.updateClient', () => {
       data: { ...sampleView, name: 'Renamed', etag: '"v2"' },
     });
     const [url, init] = fetchCall();
-    expect(url).toBe('http://auth-server:3001/developer/v1-rc.0/clients/row-1');
+    expect(url).toBe('http://auth-server:3001/developer/v1-rc.1/clients/row-1');
     expect(init.method).toBe('PATCH');
     expect(init.headers).toMatchObject({
       'Content-Type': 'application/merge-patch+json',
@@ -566,7 +566,7 @@ describe('authServerClient.deleteClient', () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.data).toBeNull();
     expect(jsonSpy).not.toHaveBeenCalled();
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/clients/row-1');
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/clients/row-1');
   });
 
   it('maps 404 to NOT_FOUND', async () => {
@@ -622,7 +622,7 @@ describe('authServerClient client secrets (#606)', () => {
       },
     });
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/secrets?limit=200'
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1/secrets?limit=200'
     );
   });
 
@@ -631,7 +631,7 @@ describe('authServerClient client secrets (#606)', () => {
     const result = await authServerClient.addClientSecret('at', 'row-1', { label: 'Rotation' });
     expect(result.ok && result.data.clientSecret).toBe('b'.repeat(64));
     expect(result.ok && result.data.id).toBe('secret-1');
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/clients/row-1/secrets');
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/clients/row-1/secrets');
     expect(fetchCall()[1].method).toBe('POST');
     expect(JSON.parse(fetchCall()[1].body as string)).toEqual({ label: 'Rotation' });
   });
@@ -659,7 +659,7 @@ describe('authServerClient client secrets (#606)', () => {
     const result = await authServerClient.retireClientSecret('at', 'row-1', 'secret/1');
     expect(result.ok).toBe(true);
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/secrets/secret%2F1'
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1/secrets/secret%2F1'
     );
     expect(fetchCall()[1].method).toBe('DELETE');
   });
@@ -703,7 +703,7 @@ describe("authServerClient a client's sessions and refresh families (#625)", () 
       },
     });
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/refresh-families?limit=50&cursor=c%2F1'
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1/refresh-families?limit=50&cursor=c%2F1'
     );
   });
 
@@ -732,7 +732,7 @@ describe("authServerClient a client's sessions and refresh families (#625)", () 
       expiresAt: Date.parse('2026-12-15T09:00:00.000Z'),
     });
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/sessions?limit=50'
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1/sessions?limit=50'
     );
   });
 
@@ -740,14 +740,14 @@ describe("authServerClient a client's sessions and refresh families (#625)", () 
     mockFetches({ status: 204, body: null });
     expect((await authServerClient.revokeClientRefreshFamily('at', 'row-1', 'f/1')).ok).toBe(true);
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/refresh-families/f%2F1'
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1/refresh-families/f%2F1'
     );
     expect(fetchCall()[1].method).toBe('DELETE');
 
     mockFetches({ status: 204, body: null });
     expect((await authServerClient.endClientSession('at', 'row-1', 's/1')).ok).toBe(true);
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/sessions/s%2F1'
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1/sessions/s%2F1'
     );
     expect(fetchCall()[1].method).toBe('DELETE');
   });
@@ -757,7 +757,7 @@ describe("authServerClient a client's sessions and refresh families (#625)", () 
     const result = await authServerClient.revokeAllClientAccess('at', 'row-1', 'app-1');
     expect(result).toEqual({ ok: true, data: { revokedRefreshTokens: 3, endedSessions: 2 } });
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/sessions/revoke-all'
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1/sessions/revoke-all'
     );
     expect(fetchCall()[1].method).toBe('POST');
     expect(JSON.parse(fetchCall()[1].body as string)).toEqual({ confirm: 'app-1' });
@@ -765,85 +765,6 @@ describe("authServerClient a client's sessions and refresh families (#625)", () 
     mockProblem(400, 'bad_request');
     const refused = await authServerClient.revokeAllClientAccess('at', 'row-1', 'App');
     expect(!refused.ok && refused.error.code).toBe('VALIDATION_ERROR');
-  });
-});
-
-describe('authServerClient consents (#524)', () => {
-  it('lists the developer API consents and maps them, naming each client by its display data (#915)', async () => {
-    const client = {
-      kind: 'cimd',
-      verifiedDomain: {
-        host: 'agent.example.com',
-        registrableDomain: 'example.com',
-        sharedHosting: false,
-      },
-      declaredName: 'Agent',
-      newClient: false,
-    };
-    mockFetches({
-      status: 200,
-      body: {
-        items: [
-          {
-            id: 'c-1',
-            client_id: 'https://agent.example.com/client.json',
-            client_name: '‮Agent',
-            scopes: ['openid'],
-            grantedAt: '2025-06-15T15:06:40.000Z',
-            client,
-          },
-        ],
-        nextCursor: null,
-      },
-    });
-    const result = await authServerClient.listConsents('at');
-    // The raw `client_name` is not mapped: a page can only name the client by `client`.
-    expect(result).toEqual({
-      ok: true,
-      data: {
-        consents: [
-          {
-            id: 'c-1',
-            clientId: 'https://agent.example.com/client.json',
-            client,
-            scopes: ['openid'],
-            grantedAt: 1_750_000_000_000,
-          },
-        ],
-      },
-    });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/consents?limit=200');
-  });
-
-  it('describes a client the answer does not describe as unverified, with no name', async () => {
-    mockFetches({
-      status: 200,
-      body: {
-        items: [
-          {
-            id: 'c-1',
-            client_id: 'app-1',
-            client_name: 'notes.example.com',
-            scopes: ['openid'],
-            grantedAt: '2025-06-15T15:06:40.000Z',
-          },
-        ],
-        nextCursor: null,
-      },
-    });
-    const result = await authServerClient.listConsents('at');
-    expect(result.ok && result.data.consents[0]?.client).toEqual({
-      kind: 'unverified',
-      newClient: false,
-    });
-  });
-
-  it('revokes one at its developer API path', async () => {
-    mockFetches({ status: 204, body: null });
-    const result = await authServerClient.revokeConsent('at', 'c-1');
-    expect(result.ok).toBe(true);
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/consents/c-1');
-    expect(fetchCall()[1].method).toBe('DELETE');
   });
 });
 
@@ -866,7 +787,7 @@ describe('authServerClient CIMD validator (#604)', () => {
     const result = await authServerClient.validateCimd('at', 'http://app.example.com/c.json');
 
     expect(result).toEqual({ ok: true, data: answer });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/cimd/validate');
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/cimd/validate');
     expect(fetchCall()[1].method).toBe('POST');
     expect(fetchCall()[1].headers).toMatchObject({
       Authorization: 'Bearer at',
@@ -893,7 +814,7 @@ describe('authServerClient search and token inspector (#607)', () => {
 
     expect(result).toEqual({ ok: true, data: answer });
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/search?q=a+b%26c&limit=7'
+      'http://auth-server:3001/developer/v1-rc.1/search?q=a+b%26c&limit=7'
     );
     expect(fetchCall()[1].method).toBe('GET');
     expect(fetchCall()[1].headers).toMatchObject({ Authorization: 'Bearer at' });
@@ -905,7 +826,7 @@ describe('authServerClient search and token inspector (#607)', () => {
     const result = await authServerClient.searchRealm('at', 'app');
 
     expect(result).toEqual({ ok: true, data: { clients: [], sessions: [], tokens: [] } });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/search?q=app');
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/search?q=app');
   });
 
   it('maps a refused query to VALIDATION_ERROR', async () => {
@@ -938,7 +859,7 @@ describe('authServerClient search and token inspector (#607)', () => {
     const result = await authServerClient.inspectToken('at', TOKEN);
 
     expect(result).toEqual({ ok: true, data: inspection });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/tokens/inspect');
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/tokens/inspect');
     expect(fetchCall()[0]).not.toContain(TOKEN);
     expect(fetchCall()[1].method).toBe('POST');
     expect(fetchCall()[1].headers).toMatchObject({
@@ -1001,10 +922,10 @@ describe('authServerClient resource servers (#605)', () => {
       data: { resourceServers: [mapped, { ...mapped, name: null }] },
     });
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/resource-servers?limit=200'
+      'http://auth-server:3001/developer/v1-rc.1/resource-servers?limit=200'
     );
     expect(fetchCall(1)[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/resource-servers?limit=200&cursor=page-2'
+      'http://auth-server:3001/developer/v1-rc.1/resource-servers?limit=200&cursor=page-2'
     );
     expect(fetchCall()[1].headers).toMatchObject({ Authorization: 'Bearer at' });
   });
@@ -1015,7 +936,7 @@ describe('authServerClient resource servers (#605)', () => {
       ok: true,
       data: mapped,
     });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/resource-servers/a%2Fb');
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/resource-servers/a%2Fb');
 
     mockFetches({
       status: 404,
@@ -1038,7 +959,7 @@ describe('authServerClient resource servers (#605)', () => {
       ok: true,
       data: mapped,
     });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/resource-servers');
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/resource-servers');
     expect(fetchCall()[1].method).toBe('POST');
     expect(JSON.parse(fetchCall()[1].body as string)).toEqual(input);
 
@@ -1075,7 +996,7 @@ describe('authServerClient API keys (#524)', () => {
       },
     });
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/api-keys?limit=200'
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1/api-keys?limit=200'
     );
 
     mockFetches({ status: 201, body: { ...wireKey, revokedAt: null, key: 'qauth_abc_secret' } });
@@ -1087,7 +1008,7 @@ describe('authServerClient API keys (#524)', () => {
     const revoked = await authServerClient.revokeApiKey('at', 'row-1', 'key-1');
     expect(revoked.ok).toBe(true);
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/api-keys/key-1'
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1/api-keys/key-1'
     );
   });
 });

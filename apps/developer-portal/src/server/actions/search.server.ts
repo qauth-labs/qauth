@@ -1,7 +1,7 @@
 import { setResponseHeader } from '@tanstack/react-start/server';
 
 import { authServerClient, type Result, type SearchResults } from '../auth-server-client';
-import { UNAUTHENTICATED } from './consents';
+import { UNAUTHENTICATED } from './clients';
 import { readAccessToken } from './session.server';
 
 /**

@@ -1,6 +1,6 @@
 # Developer Portal
 
-TanStack Start application that lets QAuth users sign in, sign up on the realm's hosted page, and manage their OAuth clients and consent grants.
+TanStack Start application that lets QAuth users sign in, sign up on the realm's hosted page, and manage their OAuth clients and resource servers.
 
 > For the user-facing guide to this app — the session model, every flow, and an honest account of
 > where it's still thin — see the [Portal guide](https://docs.qauth.dev/portal/guide/) on the docs

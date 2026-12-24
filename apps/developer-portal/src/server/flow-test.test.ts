@@ -592,9 +592,9 @@ describe('developerApiOver', () => {
       }),
     });
     expect(seen).toEqual([
-      { url: 'http://auth:3000/developer/v1-rc.0/realm', authorization: 'Bearer token-1' },
+      { url: 'http://auth:3000/developer/v1-rc.1/realm', authorization: 'Bearer token-1' },
       {
-        url: `http://auth:3000/developer/v1-rc.0/clients/${CLIENT_ROW}`,
+        url: `http://auth:3000/developer/v1-rc.1/clients/${CLIENT_ROW}`,
         authorization: 'Bearer token-1',
       },
     ]);

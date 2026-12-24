@@ -4411,6 +4411,59 @@ test.describe('the developer portal’s sign-up link', () => {
   });
 });
 
+// #1512: the portal's own address, `/`, draws no page: with a session it leads to the dashboard, whose
+// every card leads to a page of the portal, and in a browser that is signed in nowhere it leads to
+// the sign-in page. The consents page is gone: the account console lists a person's connected apps.
+test.describe('the developer portal’s address and its dashboard', () => {
+  test.skip(PORTAL_CLIENTS === undefined, 'the developer portal is not among the apps checked');
+  const portalUrl = (path: string) =>
+    new URL(path, (PORTAL_CLIENTS as NonNullable<typeof PORTAL_CLIENTS>).url).href;
+
+  test('lead a signed-in developer to each of the portal’s tools', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(portalUrl('/'), { waitUntil: 'networkidle' });
+    await expect(page).toHaveURL(portalUrl('/dashboard'));
+    await expect(page.getByRole('heading', { level: 1, name: /^Welcome, / })).toBeVisible();
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+
+    const main = page.getByRole('main');
+    await expect(main).not.toContainText(/coming soon/i);
+    const tools = [
+      ['Manage clients', '/clients'],
+      ['Pick a client', '/clients'],
+      ['Manage resource servers', '/resource-servers'],
+      ['Validate a document', '/cimd'],
+      ['Inspect a token', '/token-inspector'],
+    ] as const;
+    await expect(main.getByRole('link')).toHaveText(tools.map(([name]) => name));
+    for (const [name, path] of tools) {
+      await page.goto(portalUrl('/dashboard'), { waitUntil: 'networkidle' });
+      await main.getByRole('link', { name, exact: true }).click();
+      await expect(page).toHaveURL(portalUrl(path));
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    }
+  });
+
+  test('lead a browser without a session to the sign-in page', async ({ page }) => {
+    await page
+      .context()
+      .addCookies([{ name: 'ui_checks_session', value: 'signed-out', url: portalUrl('/') }]);
+    for (const path of ['/', '/dashboard']) {
+      await page.goto(portalUrl(path), { waitUntil: 'networkidle' });
+      await expect(page).toHaveURL(portalUrl('/login'));
+      await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    }
+  });
+
+  test('have no consents page: its old address answers 404', async ({ page }) => {
+    const response = await page.goto(portalUrl('/consents'), { waitUntil: 'networkidle' });
+    expect(response?.status()).toBe(404);
+    await page.goto(portalUrl('/clients'), { waitUntil: 'networkidle' });
+    await expect(page.locator('a[href*="consents"]')).toHaveCount(0);
+  });
+});
+
 // #685: the account console's sign-in and security page, with JavaScript on, under the console's
 // own policy. The person the checks server signed in to the fake realm has a password alone,
 // `violet-anchor-meadow-41` (apps/account-console/src/testing/fake-account-realm.ts), and the
