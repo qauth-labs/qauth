@@ -313,6 +313,54 @@ describe('the client display data and the problem body', () => {
     expect(client({ ...cimd, unknownMember: true })).toBe(false);
   });
 
+  it('carry the whole client id URL of a CIMD client alone, in any form a client_id may have (#917)', () => {
+    const client = validator.schema('ClientDisplay');
+    const verifiedDomain = {
+      host: 'files.example.com',
+      registrableDomain: 'example.com',
+      sharedHosting: false,
+    };
+    const cimd = { kind: 'cimd', verifiedDomain, newClient: false };
+    // Without it, the realm's allowlist policy accepts the host.
+    expect(client(cimd), describeErrors(client)).toBe(true);
+    for (const clientIdUrl of [
+      'https://files.example.com/alice/client.json',
+      'https://files.example.com:8443/client.json?file=alice',
+      'https://files.example.com/%E2%80%AE/client.json',
+      // What a URL parser leaves as it is in a query, though RFC 3986 does not.
+      'https://files.example.com/raw?file=a\\b|c^{d}`e',
+    ]) {
+      expect(client({ ...cimd, clientIdUrl }), `${clientIdUrl}\n${describeErrors(client)}`).toBe(
+        true
+      );
+    }
+    for (const clientIdUrl of [
+      '',
+      'https://',
+      'http://files.example.com/client.json',
+      'javascript:alert(1)',
+      'https://files.example.com/a b',
+      'https://files.example.com/<b>',
+      `https://files.example.com/${'a'.repeat(2048)}`,
+      `https://files.example.com/${String.fromCodePoint(0x202e)}nosj.tneilc`,
+    ]) {
+      expect(client({ ...cimd, clientIdUrl }), clientIdUrl).toBe(false);
+    }
+    const clientIdUrl = 'https://files.example.com/alice/client.json';
+    for (const other of [
+      { kind: 'admin_registered', verifiedDomain, newClient: false },
+      {
+        kind: 'federation',
+        federation: { entityId: 'https://rp.example.com', trustMarks: [] },
+        newClient: false,
+      },
+      { kind: 'unverified', newClient: true },
+    ]) {
+      expect(client(other), `${other.kind}\n${describeErrors(client)}`).toBe(true);
+      expect(client({ ...other, clientIdUrl }), other.kind).toBe(false);
+    }
+  });
+
   it('hold a step read to its step: its own params, a unique list of alternatives, a consent screen’s client', () => {
     const interaction = validator.schema('Interaction');
     const consent = 'urn:qauth:ia:consent:v1-rc.0';

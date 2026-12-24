@@ -1251,7 +1251,9 @@ grant to the same client keeps its place, so a page never skips one).
 then `declaredName`, the name the client gave itself with control and bidirectional characters
 removed and capped at 64 characters, and `newClient` for a recently self-registered client. Name a
 client by `client`, and show `declaredName` only labelled as declared, never in place of the
-verified domain. `client_name` is the raw declared name, kept for existing callers.
+verified domain. A `cimd` client's `client_id` is the whole URL of its metadata document, which the
+consent screen shows on a host the realm's allowlist does not accept (#917): two apps on one host
+differ only there. `client_name` is the raw declared name, kept for existing callers.
 
 **`200 OK`**
 

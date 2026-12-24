@@ -4,6 +4,7 @@
   "Consent.heading": "Allow access to your account?",
   "Consent.domain": "{domain}",
   "Consent.verified.cimd": "The app publishes its details at this address.",
+  "Consent.verified.cimdUrl": "The app publishes its details at {url}",
   "Consent.verified.admin": "The operator of this service verified this address.",
   "Consent.sharedHosting": "This address is on a shared hosting service, where anyone can publish an app. Check that the whole address is the one you expect.",
   "Consent.unverified.title": "Unverified app",

@@ -235,7 +235,9 @@ client's allowlist as its ceiling.
 `redirect_uri` and each `resource` are absolute URIs of at most 2048
 characters, written in ASCII as RFC 3986 requires: an internationalised host in
 its `xn--` form, any other non-ASCII character percent-encoded. A raw Unicode
-character or a space is refused with `400`.
+character or a space is refused: with `400` in `redirect_uri`, and with
+`invalid_request` at your `redirect_uri` in a `resource`
+([Errors](#errors)).
 
 #### Routing to an upstream provider
 
@@ -311,7 +313,7 @@ to learn whether one was added. The request is refused, by a redirect to your
 | `prompt=none`: a set-up always signs the person in                                       | `login_required`      |
 
 Only an operator gives a client the account API's audience. Any other value of
-the parameter is refused with `400`, never redirected. QAuth-defined, so other
+the parameter is refused the same way, with `invalid_request`. QAuth-defined, so other
 authorization servers ignore it. [Account API from a backend](/integrate/account-api-backend/#adding-a-passkey)
 shows the request a console sends.
 
@@ -1731,8 +1733,15 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > [error model](/integrate/api-reference/#error-model).
 >
 > `/oauth/authorize` is different by design. Once `client_id` and `redirect_uri`
-> validate it returns `invalid_scope`, `access_denied`, `login_required` and
-> `consent_required` as redirect query parameters built in the route itself.
+> validate it returns `invalid_request`, `invalid_scope`, `access_denied`,
+> `login_required` and `consent_required` as redirect query parameters, with
+> `state` and `iss`. A parameter that is missing, repeated, malformed or over
+> its bound is `invalid_request`, whichever it is: no `code_challenge`, a
+> `code_challenge_method` other than `S256`, a `response_type` other than
+> `code`, a `prompt` QAuth does not know
+> ([#1402](https://github.com/qauth-labs/qauth/issues/1402)). Its
+> `error_description` names the parameter. A `state` that is itself repeated or
+> longer than 2048 characters is not sent back.
 > The errors RFC 6749 §4.1.2.1 forbids redirecting — a `client_id` that names
 > no client, and a `redirect_uri` that is not registered or not permitted for
 > the environment — reach the caller in the JSON body instead, as
@@ -1752,12 +1761,12 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > It does the same for two refusals answered before the route runs
 > ([#1374](https://github.com/qauth-labs/qauth/issues/1374)): a request over
 > the endpoint's rate limit, which otherwise gets `temporarily_unavailable`
-> (HTTP `429`), goes there with `code=too_many_requests`; and a request the
-> endpoint's schema refuses, which otherwise gets `invalid_request` (HTTP
-> `400`), goes there with `reason=request` when its `client_id` or
-> `redirect_uri` is what the schema refuses, or with the reason the client
-> and redirect URI checks give when they refuse it. A request the schema
-> refuses whose client and redirect URI check out keeps its `400`.
+> (HTTP `429`), goes there with `code=too_many_requests`; and a request whose
+> `client_id` or `redirect_uri` is missing, repeated, malformed or over its
+> bound, which otherwise gets `invalid_request` (HTTP `400`), goes there with
+> `reason=request`. The `429` is never redirected to the client, even for a
+> valid request: the limit counts the address before QAuth reads anything in
+> the request.
 >
 > **Clients no operator provisioned.** RFC 9700 §4.11.2 lets an
 > authorization server redirect automatically only to a redirect URI it trusts.
@@ -1768,7 +1777,8 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > from a Client ID Metadata Document, and one a developer account created
 > through `POST /api/clients`. For such a client an error that would leave the
 > issuer before any QAuth page is shown (for example `login_required` for an
-> unauthenticated `prompt=none`) is rendered on an issuer page, with HTTP 400
+> unauthenticated `prompt=none`, or `invalid_request` for a missing
+> `code_challenge`) is rendered on an issuer page, with HTTP 400
 > and a link that carries the full error response to the redirect URI, instead
 > of a 302. An owner who changes the redirect URIs of an operator-provisioned
 > client through `PATCH /api/clients/{id}` removes that trust.

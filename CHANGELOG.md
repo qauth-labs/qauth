@@ -1151,6 +1151,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Closed approvals are deleted after 90 days** ([#903], ADR-019 Decision 7). An
+  approval for a security operation that was used, denied, withdrawn or left to
+  expire stayed in the database for good. The new `approval-purge` job, hourly on
+  the `admin` role, deletes it 90 days after it expired, a constant; it leaves the
+  approvals list then, and its id answers `404`. An open approval is never deleted.
+  The admin audit log keeps what was filed, decided and run, but not what the
+  approver was shown, nor what a request that never ran asked for in its body.
+  Migration 0128 adds the index the job reads, and one for the approvals a realm's
+  accounts filed, which deleting that realm read the whole table to find.
+  **Upgrading:** the first run deletes every closed approval already past the 90
+  days, so copy the table first if you must keep them. With database users granted
+  by hand, the `admin` role needs `DELETE` on `admin_approvals`
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#closed-approvals-are-deleted-after-90-days-migration-0128)).
+- **A malformed authorization request goes back to the client** ([#1402],
+  ADR-019 Decision 7, OAuth 2.1 §4.1.2.1). `/oauth/authorize` checks the client,
+  then its redirect URI, then the rest of the request. Once the first two check
+  out, a parameter that is missing, repeated, malformed or over its bound, such
+  as no `code_challenge`, a `code_challenge_method` other than `S256` or an
+  unknown `response_type`, sends the browser to the client with
+  `error=invalid_request`, a description that names the parameter, `state` and
+  `iss`; it left the person on a `400` in JSON. For a client the operator did
+  not provision, the error is shown on the "Sign-in not completed" page, as its
+  other errors are. In every realm, with an error page or without. A request
+  whose `client_id` or `redirect_uri` is missing, unknown or not registered is
+  answered as before and never redirected, and so is one over the rate limit,
+  which is counted before any client is looked up. The error is recorded as
+  `authorization.failed` with the reason `request_malformed`
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#a-malformed-authorization-request-goes-back-to-the-client)).
 - **The developer API moves to `v1-rc.1`** ([#1512], ADR-018 §5). **Breaking.**
   `GET` and `DELETE /developer/v1-rc.0/consents` are gone (under Removed), and
   before 1.0.0 removing an operation raises the release candidate: the
@@ -1314,6 +1342,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The consent screen shows a CIMD client's whole `client_id` URL when its host
+  is not on the realm's allowlist** ([#917], ADR-019 Decision 6). With the
+  default `accept-any-https` trust policy, anyone who can publish a file on a
+  host that serves many people's files was shown under that host alone. The
+  screen now also shows the URL, with its port, path and query, under the host,
+  as text and never as a link. In a realm whose `allowlist` policy accepts the
+  host, the screen shows the host alone, as before. The Interaction API's
+  `ClientDisplay` carries the URL in the new optional member `clientIdUrl`, on
+  every step that names a client. **Upgrading:** a ceremony app of your own has
+  to show it under `verifiedDomain`; until it does, its consent screen shows
+  what it showed before.
 - **The admin API runs no plugin code** ([#950]). A process of the `admin` role
   imported every package of `AUTH_METHOD_PLUGINS`, only to read what the plugin
   is, and ran the plugin's own schema on a config with its secrets opened. That
@@ -1432,6 +1471,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An account that signs in only through an upstream provider can meet a
+  required MFA policy** ([#1466], ADR-017 Decision 4). Where `signIn.mfa`, the
+  realm's or the client's, required a second factor of such an account, its
+  sign-in ended with nothing to set up, and the account stayed locked out until
+  the policy was lowered. The sign-in now asks the person to set up a passkey,
+  with no way to skip it, and then to use it, so the tokens' `amr` is
+  `["pop","mfa"]`. This needs passkeys: where the policy does not allow them, or
+  the server has them off (`WEBAUTHN_ENABLED`), such an account still cannot
+  finish signing in. The admin console now says what the policy asks of these
+  accounts beside it, before the change is saved.
 - **A split deployment's `web` nodes mail their codes** ([#711], ADR-019
   Decisions 8 and 9). The `web` role serves the hosted sign-up, sign-in and
   password reset, but could not read a realm's SMTP password or Resend API
@@ -9852,12 +9901,14 @@ It adds migrations 0068 and 0069.
 [#896]: https://github.com/qauth-labs/qauth/issues/896
 [#901]: https://github.com/qauth-labs/qauth/issues/901
 [#902]: https://github.com/qauth-labs/qauth/issues/902
+[#903]: https://github.com/qauth-labs/qauth/issues/903
 [#908]: https://github.com/qauth-labs/qauth/issues/908
 [#913]: https://github.com/qauth-labs/qauth/issues/913
 [#914]: https://github.com/qauth-labs/qauth/issues/914
 [#915]: https://github.com/qauth-labs/qauth/issues/915
 [#929]: https://github.com/qauth-labs/qauth/issues/929
 [#916]: https://github.com/qauth-labs/qauth/issues/916
+[#917]: https://github.com/qauth-labs/qauth/issues/917
 [#472]: https://github.com/qauth-labs/qauth/issues/472
 [#933]: https://github.com/qauth-labs/qauth/issues/933
 [#934]: https://github.com/qauth-labs/qauth/issues/934
@@ -9960,6 +10011,7 @@ It adds migrations 0068 and 0069.
 [#1345]: https://github.com/qauth-labs/qauth/issues/1345
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
+[#1402]: https://github.com/qauth-labs/qauth/issues/1402
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated
@@ -10647,6 +10699,7 @@ token carries; see Changed.
 [#691]: https://github.com/qauth-labs/qauth/issues/691
 [#692]: https://github.com/qauth-labs/qauth/issues/692
 [#693]: https://github.com/qauth-labs/qauth/issues/693
+[#1466]: https://github.com/qauth-labs/qauth/issues/1466
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 

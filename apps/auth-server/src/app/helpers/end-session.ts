@@ -23,6 +23,7 @@ import {
   ceremonyErrorPageUrl,
   sendToCeremonyErrorPage,
 } from './ceremony-error-page';
+import { cimdPolicyOf } from './cimd-policy';
 import { clientDisplay } from './client-display';
 import { resolveClient, type ResolvedClient } from './client-resolution';
 import { isClientUsable } from './client-status';
@@ -592,7 +593,10 @@ export async function answerEndSession(
   const carried: CarriedSession = { userId: session.userId, sid: session.sid };
   const step: InteractionStep = { name: LOGOUT_CONFIRM_STEP, params: {}, alternatives: [] };
   const shown = await confirmPersonal(fastify, step, session, accounts.sessions);
-  const display = client === null ? undefined : clientDisplay(client);
+  const display =
+    client === null
+      ? undefined
+      : clientDisplay(client, { cimdPolicy: () => cimdPolicyOf(fastify, realm) });
   const started = await startLogoutInteraction(request, reply, {
     request: logout,
     step,

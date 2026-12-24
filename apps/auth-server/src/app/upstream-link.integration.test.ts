@@ -41,7 +41,7 @@ import {
 } from '../testing/e2e-harness';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
-import { softPasskey } from '../testing/soft-passkey';
+import { softPasskey, type SoftPasskeyCreation } from '../testing/soft-passkey';
 import type { BackgroundTasks } from './helpers/background-tasks';
 import type { InteractionEngines } from './helpers/interaction-engines';
 import type { MfaPolicySource } from './helpers/sign-in-policy';
@@ -78,6 +78,10 @@ import type { MfaPolicySource } from './helpers/sign-in-policy';
  * provider, on every way in, and gives its passkey after it; an identity of
  * that provider no account holds signs in to nothing and creates nothing; no
  * account is found by an email address.
+ *
+ * And of #1466, in the deployment with passkeys on: an account with only an
+ * upstream identity sets up a passkey where MFA is required, and signs in only
+ * once that passkey answered.
  *
  * No page and no step view shows the account's email address, and nothing
  * finds the account by it: the unit tests of `helpers/upstream-links.ts`
@@ -139,6 +143,7 @@ const PASSWORD = stepUrn('password');
 const TOTP = stepUrn('totp');
 const UPSTREAM = stepUrn('upstream');
 const UPSTREAM_LINK = stepUrn('upstream_link');
+const WEBAUTHN_CREATE = stepUrn('webauthn_create');
 const WEBAUTHN_GET = stepUrn('webauthn_get');
 const RECOVERY_CODES = stepUrn('recovery_codes');
 const LINKED = 'urn:qauth:event:user.upstream_linked:v1-rc.0';
@@ -1482,8 +1487,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(await upstreamCredentials()).toBe(0);
 
       // A provider adds no amr value, so its TOTP cannot make the `mfa` the
-      // policy requires: the sign-in cannot complete here, as no sign-in
-      // through a provider can (#653), and the link never happens.
+      // policy requires. The set-up there is a passkey (#1466), which this
+      // deployment has off: the sign-in cannot complete, and the link never
+      // happens.
       const ended = await answer(jar, id, TOTP, { otp: totpCodeAt(secret, Date.now()) });
       expect(ended.statusCode, withServerLog(ended.body)).toBe(410);
       expect(ended.json()).toMatchObject({ code: 'interaction_expired' });
@@ -1645,6 +1651,62 @@ describe('linking an upstream account to an existing one (#670, real containers)
       codeAt(target);
       expect((await upstreamCredentialOf())?.userId).toBe(owner.id);
       expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([owner.id]);
+    });
+
+    it('has an account with only an upstream identity set up a passkey where MFA is required, and signs it in once that passkey answered (#1466)', async () => {
+      policy = POLICY_REQUIRED;
+      const owner = await accountHolding();
+      const passkeys = () =>
+        count(
+          "SELECT count(*) AS count FROM user_credentials WHERE user_id = $1 AND provider_type = 'webauthn'",
+          [owner.id]
+        );
+      const jar = new CookieJar();
+
+      const callback = await throughProvider(jar, { qauth_upstream: TYPE });
+
+      expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
+      const id = ceremonyIdOf(callback.headers['location']);
+      const setUp = await read(id);
+      expect(setUp.step).toBe(WEBAUTHN_CREATE);
+      const creation = setUp.params?.[WEBAUTHN_CREATE] as
+        | { readonly optional: boolean; readonly options: SoftPasskeyCreation }
+        | undefined;
+      if (creation === undefined) throw new Error('the webauthn_create step carries no options');
+      expect(creation.optional).toBe(false);
+      const personal = await app().inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${id}/personal`,
+        headers: { cookie: jar.header() ?? '' },
+      });
+      expect(personal.statusCode, withServerLog(personal.body)).toBe(200);
+      const { user } = personal.json<{ data: Record<string, { user: { id: string } }> }>().data[
+        WEBAUTHN_CREATE
+      ] as { user: { id: string } };
+      const passkey = softPasskey(new URL(ORIGIN).hostname, user.id);
+
+      // The registration alone signs nobody in: the new passkey is asked for.
+      const second = await answerToNext(jar, id, WEBAUTHN_CREATE, {
+        webauthn_response: passkey.create(creation.options),
+      });
+      expect(second.step).toBe(WEBAUTHN_GET);
+      expect(await passkeys()).toBe(1);
+      expect(jar.get(SESSION_COOKIE)).toBeUndefined();
+
+      const request = second.params?.[WEBAUTHN_GET] as
+        | { readonly challenge: string; readonly rpId: string }
+        | undefined;
+      if (request === undefined) throw new Error('the webauthn_get step carries no options');
+      const codes = await answerToNext(jar, id, WEBAUTHN_GET, {
+        webauthn_response: passkey.assert(request),
+      });
+      expect(codes.step).toBe(RECOVERY_CODES);
+      codeAt(leavePageTarget(await answer(jar, id, RECOVERY_CODES, { acknowledged: 'true' })));
+
+      const { rows } = await app().dbPool.query<{ user_id: string; amr: string[] }>(
+        'SELECT user_id, amr FROM sessions'
+      );
+      expect(rows).toEqual([{ user_id: owner.id, amr: ['pop', 'mfa'] }]);
     });
   });
 });
