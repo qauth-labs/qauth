@@ -26,7 +26,6 @@ import errorHandler from './plugins/error-handler';
 import { registerAccountConsentRoutes } from './routes/account/consents';
 import { registerDeveloperApiKeyRoutes } from './routes/developer/api-keys';
 import { registerDeveloperClientRoutes } from './routes/developer/clients';
-import { registerDeveloperConsentRoutes } from './routes/developer/consents';
 
 /**
  * The scopes of the developer and account APIs (#933), on the routes the
@@ -126,7 +125,6 @@ beforeAll(async () => {
       );
       registerDeveloperClientRoutes(scope);
       registerDeveloperApiKeyRoutes(scope);
-      registerDeveloperConsentRoutes(scope);
     },
     { prefix: API_FAMILY_PREFIXES.developer }
   );
@@ -182,8 +180,6 @@ describe('the scopes of the developer and account APIs (#933)', () => {
       'developer.clients.list',
       'developer.clients.regenerateSecret',
       'developer.clients.update',
-      'developer.consents.delete',
-      'developer.consents.list',
     ]);
     for (const operation of operations) {
       expect(['read', 'write'], operation.operationId).toContain(operation.operationClass);
@@ -195,7 +191,7 @@ describe('the scopes of the developer and account APIs (#933)', () => {
     }
   });
 
-  it('refuses a developer token with only the read scope on create, update, delete, secret regeneration, API keys and consent revocation', async () => {
+  it('refuses a developer token with only the read scope on create, update, delete, secret regeneration and API keys', async () => {
     const readOnly = await token('developer', API_FAMILY_SCOPES.developer.read);
     const writes = operationsOf('developer', 'write');
     expect(writes.map((operation) => operation.operationId).sort()).toEqual([
@@ -205,7 +201,6 @@ describe('the scopes of the developer and account APIs (#933)', () => {
       'developer.clients.delete',
       'developer.clients.regenerateSecret',
       'developer.clients.update',
-      'developer.consents.delete',
     ]);
     for (const operation of writes) {
       const response = await call(operation, readOnly);
@@ -220,7 +215,7 @@ describe('the scopes of the developer and account APIs (#933)', () => {
   it('lets the same token read', async () => {
     const readOnly = await token('developer', API_FAMILY_SCOPES.developer.read);
     const reads = operationsOf('developer', 'read');
-    expect(reads.length).toBe(4);
+    expect(reads.length).toBe(3);
     for (const operation of reads) {
       const response = await call(operation, readOnly);
       expect(response.statusCode, `${operation.operationId}: ${response.body}`).toBe(200);

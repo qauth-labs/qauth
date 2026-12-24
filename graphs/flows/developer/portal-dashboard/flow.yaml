@@ -1,0 +1,178 @@
+# The developer portal's address and its first page (#1512; ADR-020 §1): `/` sends a signed-in developer to the
+# dashboard and anyone else to the sign-in page, and the dashboard names the portal's tools, each with the link that
+# opens it.
+#
+# - Written with the code, so every state cites it (`source:`): the root route
+#   (apps/developer-portal/src/routes/index.tsx), the dashboard (apps/developer-portal/src/routes/_authed/dashboard.tsx),
+#   the gate of the signed-in pages (apps/developer-portal/src/routes/_authed.tsx) and the read of the signed-in
+#   developer both share (apps/developer-portal/src/server/actions/current-user.server.ts).
+# - The root route and the gate ask the same question, who is signed in, and answer no one with the same redirect, so
+#   one exit stands for both. `asked` says which address the browser asked for.
+# - The gate itself, the sign-in and the header over the page are flows/developer/portal-sign-in. Here only what the
+#   dashboard draws under that header is: ui.yaml beside this file.
+schema: delurio-graph/0
+kind: flow
+id: developer.portal-dashboard
+status: captured
+title: Open the developer portal and choose a tool on its dashboard
+summary: >-
+  A browser that opens the portal's address, /, sees no page there: a developer with a live session, whose token the
+  realm's userinfo answers, is sent to /dashboard, and anyone else to the sign-in page. The dashboard greets the
+  developer and lists what they do here, one card a tool: their OAuth clients, the API keys of a client, their resource
+  servers, the CIMD validator and the token inspector, each with a link to its page.
+
+scope:
+  shows: "one browser at the portal's address, and at its dashboard"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the sign-in, which the sign-in page starts, and the header of the signed-in pages (flows/developer/portal-sign-in)'
+    - 'a portal with no sign-in settings: it holds no session, so both addresses lead to the sign-in page, which says
+      so'
+    - "the refresh of a session's access token, on the server, when it is due: a refresh the realm refuses ends the
+      session, which reads as none"
+    - 'the pages the cards lead to, whose sections have their flows (flows/developer/add-app, client-sessions,
+      resource-server-registration, cimd-validation, token-inspection)'
+    - 'the flow test console (flows/developer/flow-test), which the header links to and the dashboard does not'
+
+context:
+  session:
+    values: [live, none]
+    initial: any
+    say:
+      live: "the browser's session cookie names a live session of the portal"
+      none: 'it names none: no cookie, or a session that ended or expired'
+  asked:
+    values: [root, dashboard]
+    initial: root
+    say:
+      root: 'the browser asked for /'
+      dashboard: 'it asked for /dashboard'
+
+guards:
+  noSession: "session == 'none'"
+  askedRoot: "asked == 'root'"
+
+effects:
+  askRoot: { set: { asked: root } }
+  askDashboard: { set: { asked: dashboard } }
+  # The dashboard reads the session again: it may have ended since / read it.
+  readAgain: { havoc: [session] }
+
+failures:
+  readingDeveloper:
+    from: realmUserinfo
+    refused: [invalid_token, insufficient_scope, server_error, network_error]
+
+# The main story: a signed-in developer opens the portal's address and lands on the dashboard.
+main:
+  given:
+    session: live
+  events: [OPEN_ROOT, DONE, FOLLOW, DONE]
+
+initial: browser
+states:
+  browser:
+    title: A browser at the developer portal
+    source: apps/developer-portal/src/node-entry.ts:112
+    on:
+      OPEN_ROOT:
+        target: checkingSession
+        effect: [askRoot]
+        say: "the browser asks for the portal's address, /"
+        source: apps/developer-portal/src/routes/index.tsx:9
+      OPEN_DASHBOARD:
+        target: checkingSession
+        effect: [askDashboard]
+        say: 'the browser asks for /dashboard, from a link or the end of a sign-in'
+        source: apps/developer-portal/src/routes/_authed/dashboard.tsx:13
+
+  checkingSession:
+    title: Look for the browser's session
+    description: >-
+      The page's beforeLoad asks the server for the signed-in developer, before anything is drawn: the root route its
+      own, the dashboard the one every signed-in page has.
+    source: apps/developer-portal/src/server/actions/current-user.server.ts:12
+    always:
+      - guard: noSession
+        target: sign_in_required.no_session
+        say: 'the browser holds no live session'
+        source: apps/developer-portal/src/server/actions/current-user.server.ts:13
+      - target: readingDeveloper
+        say: "the session's access token, refreshed when it is due"
+        source: apps/developer-portal/src/server/actions/current-user.server.ts:15
+
+  readingDeveloper:
+    title: "Read the developer from the realm's userinfo"
+    source: apps/developer-portal/src/server/actions/current-user.server.ts:15
+    invoke: { external: realmUserinfo }
+    on:
+      DONE:
+        - guard: askedRoot
+          target: sendingToDashboard
+          say: 'the developer is signed in: / sends them to their dashboard'
+          source: apps/developer-portal/src/routes/index.tsx:12
+        - target: dashboard_shown
+          say: 'the developer is signed in: the gate lets the page through'
+          source: apps/developer-portal/src/routes/_authed.tsx:14
+      FAIL.refused:
+        target: sign_in_required.userinfo_refused
+        say: 'the realm refuses the token, answers an error, or cannot be reached: it is read as no developer'
+        source: apps/developer-portal/src/server/actions/current-user.server.ts:16
+
+  sendingToDashboard:
+    title: Send a signed-in developer from / to the dashboard
+    description: '/ has no page of its own: it always answers a redirect.'
+    source: apps/developer-portal/src/routes/index.tsx:12
+    response:
+      status: 307
+      headers:
+        Location: /dashboard
+    on:
+      FOLLOW:
+        target: checkingSession
+        effect: [askDashboard, readAgain]
+        say: 'the browser follows the redirect to /dashboard'
+
+  # The answers.
+
+  dashboard_shown:
+    type: final
+    title: Show the dashboard
+    description: >-
+      Under the portal's header, a greeting with the developer's address (or their subject when the realm names none)
+      and one card for each tool: OAuth Clients, API Keys, Resource Servers, CIMD Validator and Token Inspector. A
+      client's API keys are on the client's own page, so their card leads to the client list, as the clients' does.
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:65
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+      body: "the dashboard, under the portal's header"
+
+  sign_in_required.no_session:
+    type: final
+    title: Send a browser without a session to the sign-in page
+    source: apps/developer-portal/src/routes/index.tsx:12
+    response:
+      status: 307
+      headers:
+        Location: /login
+
+  sign_in_required.userinfo_refused:
+    type: final
+    title: "Send a browser whose session's token the realm's userinfo refused to the sign-in page"
+    source: apps/developer-portal/src/routes/index.tsx:12
+    response:
+      status: 307
+      headers:
+        Location: /login
+
+assertions:
+  - id: no-dashboard-without-a-session
+    never: "state in ['sendingToDashboard', 'dashboard_shown'] and session != 'live'"
+    say: 'Only a browser with a live session is sent to the dashboard, or shown it'
+    source: apps/developer-portal/src/routes/index.tsx:12
+  - id: root-shows-no-page
+    never: "state == 'dashboard_shown' and asked == 'root'"
+    say: "The portal's address, /, shows no page of its own: it redirects"
+    source: apps/developer-portal/src/routes/index.tsx:9

@@ -7099,7 +7099,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     );
     (
       fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
-    ).mockResolvedValue({ ...storedToken, resource: ['urn:qauth:aud:developer:v1-rc.0'] });
+    ).mockResolvedValue({ ...storedToken, resource: ['urn:qauth:aud:developer:v1-rc.1'] });
 
     await tokenRoute(fastify);
     if (!ctx.handler) throw new Error('Handler missing');
@@ -9346,7 +9346,7 @@ describe('POST /oauth/token — ID-JAG CONSUME (jwt-bearer grant, ADR-011)', () 
   it('redeems an assertion for a QAuth API audience only for a client that lists it (#509)', async () => {
     // The ID-JAG targets name what an assertion may be redeemed for; a QAuth
     // API audience is issued only to a client whose `audience` lists it too.
-    const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+    const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
     enableIdJag();
     const idpKey = await wireTrustedIdp();
     const unlisted = setupConsumeStub({ idJagTargets: [DEVELOPER_AUDIENCE] });

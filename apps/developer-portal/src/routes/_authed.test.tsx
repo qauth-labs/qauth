@@ -24,7 +24,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     // Route.useRouteContext() goes through the internal ./useRouter.js which reads React context
     // — that is provided by RouterContextProvider below.
     Outlet: () => null,
-    // The header gained navigation links in #366. A real `Link` calls
+    // The header holds navigation links. A real `Link` calls
     // `router.buildLocation()`, which `fakeRouter` below deliberately does not
     // implement — it is the minimum needed for `useRouteContext`. Render an
     // anchor that KEEPS `to`, so the nav assertions below are still checking
@@ -106,18 +106,23 @@ describe('AuthedLayout component', () => {
     expect(html).toContain('method="post"');
   });
 
-  it('renders navigation to clients and the consent screen (#366)', () => {
-    // The consent screen was unreachable by navigation for its whole life —
-    // a developer could only find it by typing the URL. Between that and having
-    // no test, nothing exercised the page and its 401 went unnoticed.
+  it('links to every tool of the portal, and to no page of consents (#1512)', () => {
+    // The account console lists and revokes a person's connected apps (#691),
+    // so the portal's own page of them is gone.
     const html = renderToString(
       <RouterContextProvider router={fakeRouter}>
         <PageComponent />
       </RouterContextProvider>
     );
-    expect(html).toContain('href="/clients"');
-    expect(html).toContain('href="/consents"');
-    expect(html).toContain('Authorized apps');
+    const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
+    expect([...nav.matchAll(/href="([^"]+)"/g)].map(([, href]) => href)).toEqual([
+      '/clients',
+      '/cimd',
+      '/resource-servers',
+      '/token-inspector',
+      '/flow-test',
+    ]);
+    expect(html).not.toContain('Authorized apps');
   });
 
   it('renders the search box, whose trigger is a link to the search page, and the token inspector link (#607)', () => {

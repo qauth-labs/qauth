@@ -96,7 +96,7 @@ const TSX_CLI = createRequire(path.join(AUTH_SERVER, 'package.json')).resolve('t
 
 const EMAIL = 'cli-developer@example.test';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
-const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 const SCOPE = 'openid qauth:developer:read qauth:developer:write';
 
 /** The operator-listed CLI client, and its twin the operator did not list. */
@@ -376,15 +376,9 @@ describe('an operator-listed public CLI client for scripted management tokens (#
       headers: bearer(first.accessToken),
     });
     expect(listed.statusCode, listed.body).toBe(200);
-    const consents = await app().inject({
-      method: 'GET',
-      url: '/developer/v1-rc.0/consents',
-      headers: bearer(first.accessToken),
-    });
-    expect(consents.statusCode, consents.body).toBe(200);
     const developerApi = await app().inject({
       method: 'GET',
-      url: '/developer/v1-rc.0/clients',
+      url: '/developer/v1-rc.1/clients',
       headers: bearer(first.accessToken),
     });
     expect(developerApi.statusCode, developerApi.body).toBe(200);
@@ -465,7 +459,7 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     // lists on a client, not the flag (the docs say so).
     const developerApi = await app().inject({
       method: 'GET',
-      url: '/developer/v1-rc.0/clients',
+      url: '/developer/v1-rc.1/clients',
       headers: bearer(accessToken),
     });
     expect(developerApi.statusCode, developerApi.body).toBe(200);
@@ -515,7 +509,7 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     // The developer API refuses a member it does not name.
     const refusedCreate = await app().inject({
       method: 'POST',
-      url: '/developer/v1-rc.0/clients',
+      url: '/developer/v1-rc.1/clients',
       headers: bearer(accessToken),
       payload: {
         client_name: 'Mine',
@@ -549,13 +543,13 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     expect(renamed.statusCode, renamed.body).toBe(200);
     const read = await app().inject({
       method: 'GET',
-      url: `/developer/v1-rc.0/clients/${id}`,
+      url: `/developer/v1-rc.1/clients/${id}`,
       headers: bearer(accessToken),
     });
     expect(read.statusCode, read.body).toBe(200);
     const patched = await app().inject({
       method: 'PATCH',
-      url: `/developer/v1-rc.0/clients/${id}`,
+      url: `/developer/v1-rc.1/clients/${id}`,
       headers: {
         ...bearer(accessToken),
         'content-type': 'application/merge-patch+json',

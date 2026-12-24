@@ -25,12 +25,11 @@ export const consentClientSchema = z.object({
 });
 
 /**
- * One active consent, as the account API (`/account/v1-rc.1/consents`) and
- * the developer API (`/developer/v1-rc.0/consents`) show it (#524): the grant
- * a user gave a client, in the API conventions' representation. The client is
- * named by its OAuth `client_id`, which may be a URL (a Client ID Metadata
- * Document client), and by `client`, who it is by the display rules (#915,
- * #691), which the account console and the developer portal name it by.
+ * One active consent, as the account API (`/account/v1-rc.1/consents`) shows
+ * it (#524): the grant a user gave a client, in the API conventions'
+ * representation. The client is named by its OAuth `client_id`, which may be a
+ * URL (a Client ID Metadata Document client), and by `client`, who it is by the
+ * display rules (#915, #691), which the account console names it by.
  * `client_name` stays for the callers that read it, unstripped: it is the raw
  * declared name, never the client's identity.
  */

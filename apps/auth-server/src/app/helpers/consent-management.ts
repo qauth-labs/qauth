@@ -9,10 +9,9 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  * Consent listing and revocation, shared by the surfaces that expose it
  * (issue #150, issue #366):
  *
- *   - `/account/v1-rc.1/consents` and `/developer/v1-rc.0/consents` (#524):
- *     a token for the account or the developer API family, and the API
- *     conventions' representation and paging (`helpers/family-consents.ts`).
- *     The account console's connected apps call the first (#691).
+ *   - `/account/v1-rc.1/consents` (`routes/account/consents.ts`, #524): a
+ *     token for the account API, and the API conventions' representation and
+ *     paging. The account console's connected apps call it (#691).
  *   - the admin API's consents of an account (#699), in its audited
  *     transaction, for an account the route has resolved.
  *

@@ -134,13 +134,13 @@ states:
         target: checkingCaller
         effect: [clearVerdict]
         say:
-          "the developer presses Validate: GET /cimd?url=…, whose loader sends POST /developer/v1-rc.0/cimd/validate
+          "the developer presses Validate: GET /cimd?url=…, whose loader sends POST /developer/v1-rc.1/cimd/validate
           with the session's token"
         source: apps/developer-portal/src/server/actions/cimd.server.ts:41
       CALL:
         target: checkingCaller
         effect: [clearVerdict]
-        say: 'a caller sends POST /developer/v1-rc.0/cimd/validate itself'
+        say: 'a caller sends POST /developer/v1-rc.1/cimd/validate itself'
 
   checkingCaller:
     title: "Check the caller's token, then count the developer's validations"

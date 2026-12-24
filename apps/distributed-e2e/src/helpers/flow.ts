@@ -78,7 +78,7 @@ function postJson(endpoint: Endpoint, path: string, body: unknown, token?: strin
 const CLI_CLIENT: Client = { clientId: 'distributed-e2e-cli' };
 
 /** The audience of the developer API. */
-const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 
 /**
  * A new password account, made as a person makes one in a browser: a request

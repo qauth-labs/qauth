@@ -45,34 +45,34 @@ const REGISTRATION = {
   scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' } }],
 };
 
-describe('[GET /developer/v1-rc.0/resource-servers] the list of a developer’s resource servers', () => {
+describe('[GET /developer/v1-rc.1/resource-servers] the list of a developer’s resource servers', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized('GET', '/developer/v1-rc.0/resource-servers');
+    await expectUnauthorized('GET', '/developer/v1-rc.1/resource-servers');
   });
 });
 
-describe('[POST /developer/v1-rc.0/resource-servers] the registration of a resource server', () => {
+describe('[POST /developer/v1-rc.1/resource-servers] the registration of a resource server', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized('POST', '/developer/v1-rc.0/resource-servers', REGISTRATION);
+    await expectUnauthorized('POST', '/developer/v1-rc.1/resource-servers', REGISTRATION);
   });
 });
 
-describe('[GET /developer/v1-rc.0/resource-servers/{resourceServerId}] a developer’s resource server', () => {
+describe('[GET /developer/v1-rc.1/resource-servers/{resourceServerId}] a developer’s resource server', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized('GET', `/developer/v1-rc.0/resource-servers/${SOME_ID}`);
+    await expectUnauthorized('GET', `/developer/v1-rc.1/resource-servers/${SOME_ID}`);
   });
 });
 
-describe('[PATCH /developer/v1-rc.0/resource-servers/{resourceServerId}] a change of a resource server', () => {
+describe('[PATCH /developer/v1-rc.1/resource-servers/{resourceServerId}] a change of a resource server', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized('PATCH', `/developer/v1-rc.0/resource-servers/${SOME_ID}`, {
+    await expectUnauthorized('PATCH', `/developer/v1-rc.1/resource-servers/${SOME_ID}`, {
       name: 'Renamed',
     });
   });
 });
 
-describe('[DELETE /developer/v1-rc.0/resource-servers/{resourceServerId}] the deletion of a resource server', () => {
+describe('[DELETE /developer/v1-rc.1/resource-servers/{resourceServerId}] the deletion of a resource server', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized('DELETE', `/developer/v1-rc.0/resource-servers/${SOME_ID}`);
+    await expectUnauthorized('DELETE', `/developer/v1-rc.1/resource-servers/${SOME_ID}`);
   });
 });

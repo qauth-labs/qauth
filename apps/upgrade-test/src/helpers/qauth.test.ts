@@ -4,12 +4,13 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createPkcePair } from './pkce';
-import { authorizeInBrowser, createAccount, passwordLogin } from './qauth';
+import { authorizeInBrowser, createAccount, listConsents, passwordLogin } from './qauth';
 
 /**
  * The sign-in against both kinds of server the upgrade test meets, imitated on
  * a loopback port: a release that renders its own pages, and one that sends the
- * browser to a ceremony page and serves the Interaction API.
+ * browser to a ceremony page and serves the Interaction API. And where each
+ * kind lists a person's consents.
  */
 
 const REDIRECT_URI = 'http://127.0.0.1:9/callback';
@@ -321,13 +322,68 @@ describe('an account and a developer token on a server without the /auth routes'
       userId: 'user-1',
     });
 
-    expect(authorizations[1].get('resource')).toBe('urn:qauth:aud:developer:v1-rc.0');
+    expect(authorizations[1].get('resource')).toBe('urn:qauth:aud:developer:v1-rc.1');
     expect(authorizations[1].get('prompt')).toBeNull();
     expect(Object.fromEntries(new URLSearchParams(exchanges[0]))).toMatchObject({
       grant_type: 'authorization_code',
       code: 'new',
       client_id: 'upgrade-cli',
-      resource: 'urn:qauth:aud:developer:v1-rc.0',
+      resource: 'urn:qauth:aud:developer:v1-rc.1',
     });
+  });
+});
+
+describe('the consents of a person', () => {
+  const PERSON = { email: 'a@example.com', password: PASSWORD, accessToken: DEVELOPER_TOKEN };
+
+  it('are read from GET /api/consents on a release that has it, with the developer token', async () => {
+    const seen: string[] = [];
+    const baseUrl = await start(({ method, url, headers }) => {
+      seen.push(`${method} ${url.pathname} ${headers['authorization']}`);
+      return json({ consents: [{ clientId: 'app', scopes: ['openid'] }] });
+    });
+
+    expect(await listConsents(baseUrl, PERSON)).toEqual([{ clientId: 'app', scopes: ['openid'] }]);
+    expect(seen).toEqual([`GET /api/consents Bearer ${DEVELOPER_TOKEN}`]);
+  });
+
+  it('are read from the account API after #691, with a token for it that the seeded client gets', async () => {
+    const signIn = interactions(false);
+    let asked: URLSearchParams | undefined;
+    let exchanged: URLSearchParams | undefined;
+    const baseUrl = await start((request) => {
+      const { method, url, headers, body } = request;
+      switch (`${method} ${url.pathname}`) {
+        case 'GET /api/consents':
+          return { status: 404 };
+        case 'GET /oauth/authorize':
+          asked = url.searchParams;
+          return signIn(request);
+        case 'POST /oauth/token':
+          exchanged = new URLSearchParams(body);
+          return json({ access_token: 'account-token' });
+        case 'GET /account/v1-rc.1/consents':
+          return headers['authorization'] === 'Bearer account-token'
+            ? json({ items: [{ client_id: 'app', scopes: ['openid'] }], nextCursor: null })
+            : { status: 401 };
+        default: {
+          const reply = signIn(request);
+          return reply.body?.includes(REDIRECT_URI)
+            ? json({
+                result: 'redirect',
+                location: `${asked?.get('redirect_uri')}?code=new&state=${asked?.get('state')}`,
+              })
+            : reply;
+        }
+      }
+    });
+
+    expect(await listConsents(baseUrl, PERSON)).toEqual([{ clientId: 'app', scopes: ['openid'] }]);
+    expect(Object.fromEntries(asked ?? [])).toMatchObject({
+      client_id: 'upgrade-cli',
+      scope: 'openid qauth:account:read',
+      resource: 'urn:qauth:aud:account:v1-rc.1',
+    });
+    expect(exchanged?.get('resource')).toBe('urn:qauth:aud:account:v1-rc.1');
   });
 });

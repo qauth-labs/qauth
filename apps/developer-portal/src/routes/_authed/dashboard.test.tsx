@@ -6,7 +6,10 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
-    Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+    // An anchor that keeps `to`, so a test reads where each link goes.
+    Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+      <a href={to}>{children}</a>
+    ),
   };
 });
 
@@ -50,23 +53,31 @@ describe('DashboardPage component', () => {
     expect(html).toContain('Welcome');
   });
 
-  it('renders the OAuth Clients card with a link to manage clients', () => {
+  it('leads to each tool of the portal from its own card (#1512)', () => {
     const html = renderToString(
       <RouterContextProvider router={fakeRouter}>
         <PageComponent />
       </RouterContextProvider>
     );
-    expect(html).toContain('OAuth Clients');
-    expect(html).toContain('Manage clients');
-  });
-
-  it('renders the API Keys placeholder card', () => {
-    const html = renderToString(
-      <RouterContextProvider router={fakeRouter}>
-        <PageComponent />
-      </RouterContextProvider>
-    );
-    expect(html).toContain('API Keys');
-    expect(html).toContain('Coming soon');
+    const titles = [...html.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map(([, title]) => title);
+    const links = [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map(([, href, text]) => [
+      href,
+      text,
+    ]);
+    expect(titles).toEqual([
+      'OAuth Clients',
+      'API Keys',
+      'Resource Servers',
+      'CIMD Validator',
+      'Token Inspector',
+    ]);
+    expect(links).toEqual([
+      ['/clients', 'Manage clients'],
+      // A client's keys are on the client's own page (#98).
+      ['/clients', 'Pick a client'],
+      ['/resource-servers', 'Manage resource servers'],
+      ['/cimd', 'Validate a document'],
+      ['/token-inspector', 'Inspect a token'],
+    ]);
   });
 });

@@ -50,7 +50,7 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * (`requireDockerOrSkip`).
  */
 
-const RESOURCE_SERVERS = '/developer/v1-rc.0/resource-servers';
+const RESOURCE_SERVERS = '/developer/v1-rc.1/resource-servers';
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
 const MERGE_PATCH = 'application/merge-patch+json';

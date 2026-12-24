@@ -465,7 +465,7 @@ describe('one audience per API family and a guard for each (#509, real container
       { audience: API_FAMILY_AUDIENCES.developer },
       { audience: ['https://api.example.com', API_FAMILY_AUDIENCES.admin] },
       { resource: API_FAMILY_AUDIENCES.account },
-      { resource: ['URN:QAUTH:AUD:developer:v1-rc.0'] },
+      { resource: ['URN:QAUTH:AUD:developer:v1-rc.1'] },
     ])('POST /oauth/register ignores %j and registers the client', async (metadata) => {
       const response = await register(metadata);
       expect(response.statusCode).toBe(201);
@@ -570,7 +570,7 @@ describe('one audience per API family and a guard for each (#509, real container
       expect(clients.json()).toMatchObject({ clients: [] });
       // The management API's first call creates the system client.
       expect(await systemClientAudience()).toEqual([[API_FAMILY_AUDIENCES.developer]]);
-      expect((await call('/developer/v1-rc.0/consents', token)).statusCode).toBe(200);
+      expect((await call('/developer/v1-rc.1/clients', token)).statusCode).toBe(200);
       expect((await call('/oauth/userinfo', token)).json()).toEqual({ sub: userId });
       expect((await call(probePath('developer'), token)).statusCode).toBe(200);
       expect((await call(probePath('account'), token)).statusCode).toBe(401);

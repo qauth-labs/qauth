@@ -17,9 +17,9 @@ const { baseUrl } = wireConfig();
 /** A compact JWS of no realm: its shape alone, which the inspector never reads without a token. */
 const PASTED = 'eyJhbGciOiJFUzM4NCIsInR5cCI6ImF0K2p3dCJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
 
-describe('[GET /developer/v1-rc.0/search] the search box', () => {
+describe('[GET /developer/v1-rc.1/search] the search box', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.0/search?q=client'), {
+    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.1/search?q=client'), {
       redirect: 'manual',
     });
 
@@ -30,9 +30,9 @@ describe('[GET /developer/v1-rc.0/search] the search box', () => {
   });
 });
 
-describe('[POST /developer/v1-rc.0/tokens/inspect] the token inspector', () => {
+describe('[POST /developer/v1-rc.1/tokens/inspect] the token inspector', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.0/tokens/inspect'), {
+    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.1/tokens/inspect'), {
       method: 'POST',
       redirect: 'manual',
       headers: { 'content-type': 'application/json' },

@@ -425,6 +425,23 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     }
   }, 120_000);
 
+  /** The sign-out a retirement started, once it ran to its end behind the answer. */
+  async function signedOut(
+    realmId: string,
+    retirement: LightMyRequestResponse,
+    by: Admin
+  ): Promise<unknown> {
+    const { id } = retirement.json<{ sessionRevocation: { id: string } }>().sessionRevocation;
+    return vi.waitFor(
+      async () => {
+        const read = await send('GET', `${realmPath(realmId)}/session-revocations/${id}`, by.token);
+        expect(read.json()).toMatchObject({ state: 'completed' });
+        return read.json<unknown>();
+      },
+      { timeout: 20_000, interval: 200 }
+    );
+  }
+
   // Acceptance criterion: a rotation publishes the next key and signs with it
   // only after the pre-publication window; a second call returns the same
   // next key.
@@ -466,7 +483,13 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     // A second call, under an approval of its own, makes no second key.
     const again = await change(realm.id, requester, 'rotate', old);
     expect(again.response.statusCode, again.response.body).toBe(200);
-    expect(rotationOf(again.response)).toEqual({ ...rotation, created: false });
+    const repeated = rotationOf(again.response);
+    expect(repeated).toMatchObject({ keys: rotation?.keys, created: false });
+    // The first answer was planned a moment before the key was stored, and the
+    // second reads the stored key: the same window, some milliseconds apart.
+    const apart = Date.parse(repeated?.signsAt as string) - Date.parse(rotation?.signsAt as string);
+    expect(apart).toBeGreaterThanOrEqual(0);
+    expect(apart).toBeLessThan(60_000);
     expect(await tokenKeys(realm.id, requester.token, 'next')).toEqual(waiting);
     expect(await eventsOf(realm.id, NEXT_CREATED)).toEqual(created);
 
@@ -548,17 +571,7 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
 
     // The sessions it served end, and the answer says where that is read.
     expect(retired.sessionRevocation).toMatchObject({ reason: 'key_retired', retiredKid: kid });
-    await vi.waitFor(
-      async () => {
-        const progress = await send(
-          'GET',
-          `${realmPath(realm.id)}/session-revocations/${retired.sessionRevocation.id}`,
-          requester.token
-        );
-        expect(progress.json()).toMatchObject({ state: 'completed', total: 1, ended: 1 });
-      },
-      { timeout: 20_000, interval: 200 }
-    );
+    expect(await signedOut(realm.id, response, requester)).toMatchObject({ total: 1, ended: 1 });
     expect(await app().sessionService.get({ realmId: realm.id, sid: session.id })).toBeNull();
     expect(await eventsOf(realm.id, EMERGENCY_RETIRED)).toEqual([
       {
@@ -672,6 +685,8 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
       expect((await approve(realm.id, id, second)).status).toBe('approved');
       const done = await run();
       expect(done.statusCode, done.body).toBe(200);
+      // The next test empties the tables: the sign-out is over by then.
+      if (verb === 'retire') await signedOut(realm.id, done, requester);
     }
     expect((await storedStatus(realm.id))[kid]).toBe('compromised');
   }, 180_000);

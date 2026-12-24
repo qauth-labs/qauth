@@ -1243,14 +1243,14 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
   it('accepts the token of the developer portal, with the developer audience (#509)', async () => {
     const { run } = await callWith({
       clientId: 'system',
-      aud: 'urn:qauth:aud:developer:v1-rc.0',
+      aud: 'urn:qauth:aud:developer:v1-rc.1',
       scope: undefined,
     });
 
     await expect(run()).resolves.toEqual({ sub: 'user-1' });
   });
 
-  it.each(['urn:qauth:aud:developer:v1-rc.0', 'urn:qauth:aud:account:v1-rc.1'])(
+  it.each(['urn:qauth:aud:developer:v1-rc.1', 'urn:qauth:aud:account:v1-rc.1'])(
     'refuses an API family token (%s) issued to any client but the system client',
     async (aud) => {
       const { run } = await callWith({ clientId: 'client-1', aud });

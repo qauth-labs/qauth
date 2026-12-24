@@ -111,7 +111,7 @@ describe('manifestSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  it.each(['urn:qauth:aud:developer:v1-rc.0', 'URN:QAUTH:AUD:account:v1-rc.1'])(
+  it.each(['urn:qauth:aud:developer:v1-rc.1', 'URN:QAUTH:AUD:account:v1-rc.1'])(
     'refuses a CIMD entry granting the reserved audience %s (#509)',
     (audience) => {
       const result = manifestSchema.safeParse({
@@ -1012,7 +1012,7 @@ describe('the management API allowlist (#656, ADR-017 Decision 12)', () => {
     token_endpoint_auth_method: 'none',
     redirect_uris: ['http://127.0.0.1/callback'],
     scopes: ['openid', 'qauth:developer:read', 'qauth:developer:write'],
-    audience: ['urn:qauth:aud:developer:v1-rc.0'],
+    audience: ['urn:qauth:aud:developer:v1-rc.1'],
     management_api_access: true,
   };
 
@@ -1057,7 +1057,7 @@ describe('the management API allowlist (#656, ADR-017 Decision 12)', () => {
       "management_api_access requires audience to list the developer API's audience"
     );
     expect(messages({ ...cliClient, audience: ['https://mcp.example.com/mcp'] })).toContain(
-      'urn:qauth:aud:developer:v1-rc.0'
+      'urn:qauth:aud:developer:v1-rc.1'
     );
     // Without the flag, the same client needs no audience.
     expect(parse({ ...cliClient, audience: undefined, management_api_access: false }).success).toBe(

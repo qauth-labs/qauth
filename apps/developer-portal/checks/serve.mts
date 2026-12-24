@@ -28,8 +28,8 @@
  *   portal cannot show both.
  * - `127.0.0.1:4462`, the stub developer API the portal reads
  *   (`AUTH_SERVER_URL`): it answers only a live access token of the realm,
- *   which the portal's server sends from the session. A developer with no
- *   consents, and two public clients of theirs. `demo` has two users signed
+ *   which the portal's server sends from the session. A developer with two
+ *   public clients of theirs. `demo` has two users signed
  *   in and three refresh tokens, one of the users with no name on their
  *   profile; `empty` has neither. A revocation answers as the API does and
  *   changes nothing, so every check, in any order, reads the same page. A
@@ -89,7 +89,7 @@ const PORTAL = `http://${HOST}:${PORTAL_PORT}`;
 const REALM = `http://${HOST}:${REALM_PORT}`;
 /** The realm that offers no sign-up (#711). */
 const CLOSED_REALM = `http://${HOST}:${CLOSED_REALM_PORT}`;
-const DEVELOPER = '/developer/v1-rc.0';
+const DEVELOPER = '/developer/v1-rc.1';
 /** The session cookie on a plain-http loopback origin (`src/server/portal-auth.ts`). */
 const SESSION_COOKIE = 'qauth_portal_session';
 /** The flow test console's redirect URI (#715): the portal's public URL is the front's. */
@@ -643,10 +643,6 @@ const api = createServer((request, response) => {
       .catch(() => {
         response.destroy();
       });
-    return;
-  }
-  if (path === `${DEVELOPER}/consents` && request.method === 'GET') {
-    json(response, 200, page([]));
     return;
   }
   if (path === `${DEVELOPER}/clients` && request.method === 'POST') {

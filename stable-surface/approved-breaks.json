@@ -329,6 +329,424 @@
       },
       "ref": "#711",
       "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients",
+        "fingerprint": "5e24641d86a5",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /developer/v1-rc.0/clients",
+        "fingerprint": "85d6221a706b",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/clients/{clientId}",
+        "fingerprint": "8b6b411c5d47",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients/{clientId}",
+        "fingerprint": "f22be2dd30ea",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "PATCH /developer/v1-rc.0/clients/{clientId}",
+        "fingerprint": "84170b8831c4",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients/{clientId}/api-keys",
+        "fingerprint": "8806b33a57dd",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /developer/v1-rc.0/clients/{clientId}/api-keys",
+        "fingerprint": "e21d1a0dd4d7",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/api-keys/{keyId}",
+        "fingerprint": "0fbb0d3f925c",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients/{clientId}/refresh-families",
+        "fingerprint": "7a77b11c42ae",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/refresh-families/{familyId}",
+        "fingerprint": "49748ec5e7f1",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-with-deprecation",
+        "operation": "POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret",
+        "fingerprint": "c8305a293477",
+        "text": "api path removed with deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients/{clientId}/secrets",
+        "fingerprint": "367e5408e0a6",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /developer/v1-rc.0/clients/{clientId}/secrets",
+        "fingerprint": "492759f64867",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}",
+        "fingerprint": "d669bf25f47e",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients/{clientId}/sessions",
+        "fingerprint": "9b591517365c",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /developer/v1-rc.0/clients/{clientId}/sessions/revoke-all",
+        "fingerprint": "2fd1f838cdfc",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/sessions/{sessionId}",
+        "fingerprint": "9e27b46d4cb5",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/consents",
+        "fingerprint": "f789505f1721",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/consents/{consentId}",
+        "fingerprint": "29df6ca516c1",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients",
+        "fingerprint": "5e24641d86a5",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /developer/v1-rc.0/clients",
+        "fingerprint": "85d6221a706b",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/clients/{clientId}",
+        "fingerprint": "8b6b411c5d47",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients/{clientId}",
+        "fingerprint": "f22be2dd30ea",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "PATCH /developer/v1-rc.0/clients/{clientId}",
+        "fingerprint": "84170b8831c4",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients/{clientId}/api-keys",
+        "fingerprint": "8806b33a57dd",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /developer/v1-rc.0/clients/{clientId}/api-keys",
+        "fingerprint": "e21d1a0dd4d7",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/api-keys/{keyId}",
+        "fingerprint": "0fbb0d3f925c",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients/{clientId}/refresh-families",
+        "fingerprint": "7a77b11c42ae",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/refresh-families/{familyId}",
+        "fingerprint": "49748ec5e7f1",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-with-deprecation",
+        "operation": "POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret",
+        "fingerprint": "c8305a293477",
+        "text": "api path removed with deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients/{clientId}/secrets",
+        "fingerprint": "367e5408e0a6",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /developer/v1-rc.0/clients/{clientId}/secrets",
+        "fingerprint": "492759f64867",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}",
+        "fingerprint": "d669bf25f47e",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/clients/{clientId}/sessions",
+        "fingerprint": "9b591517365c",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /developer/v1-rc.0/clients/{clientId}/sessions/revoke-all",
+        "fingerprint": "2fd1f838cdfc",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/sessions/{sessionId}",
+        "fingerprint": "9e27b46d4cb5",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /developer/v1-rc.0/consents",
+        "fingerprint": "f789505f1721",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /developer/v1-rc.0/consents/{consentId}",
+        "fingerprint": "29df6ca516c1",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1512",
+      "release": "v0.4.0"
     }
   ]
 }

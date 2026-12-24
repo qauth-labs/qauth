@@ -220,7 +220,7 @@ describe('systemClientColumns (#710)', () => {
       redirectUris: [CALLBACK],
       grantTypes: ['authorization_code', 'refresh_token'],
       scopes: ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'],
-      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      audience: ['urn:qauth:aud:developer:v1-rc.1'],
       postLogoutRedirectUris: ['https://portal.example.com/login'],
     });
   });

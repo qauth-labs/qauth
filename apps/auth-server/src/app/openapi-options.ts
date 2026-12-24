@@ -307,7 +307,7 @@ export const openapiOptions: SwaggerPlugin.FastifyDynamicSwaggerOptions = {
       {
         name: 'Developer API',
         description:
-          "The developer API, `/developer/v1-rc.0`. A token reaches an operation here for its subject when its only audience is `urn:qauth:aud:developer:v1-rc.0` and it carries the developer scope of the operation's `x-qauth-class`: `qauth:developer:read` for a `read` operation, `qauth:developer:write` for a `write` one. The two are independent. A token without the scope gets 403 `forbidden` with an `insufficient_scope` challenge naming it. The operation's `x-qauth-permission` (`clients.read`, `clients.write`, ...) is a permission of that class. Only an operator can give a client the audience, and the scopes are issued only to such a client; the developer portal's token carries both.",
+          "The developer API, `/developer/v1-rc.1`. A token reaches an operation here for its subject when its only audience is `urn:qauth:aud:developer:v1-rc.1` and it carries the developer scope of the operation's `x-qauth-class`: `qauth:developer:read` for a `read` operation, `qauth:developer:write` for a `write` one. The two are independent. A token without the scope gets 403 `forbidden` with an `insufficient_scope` challenge naming it. The operation's `x-qauth-permission` (`clients.read`, `clients.write`, ...) is a permission of that class. Only an operator can give a client the audience, and the scopes are issued only to such a client; the developer portal's token carries both.",
       },
       {
         name: 'Account API',

@@ -6,18 +6,16 @@ import { registerDeveloperCimdRoutes } from './cimd';
 import { registerDeveloperClientSecretRoutes } from './client-secrets';
 import { registerDeveloperClientSessionRoutes } from './client-sessions';
 import { registerDeveloperClientRoutes } from './clients';
-import { registerDeveloperConsentRoutes } from './consents';
 import { registerDeveloperRealmRoutes } from './realm';
 import { registerDeveloperResourceServerRoutes } from './resource-servers';
 import { registerDeveloperSearchRoutes } from './search';
 
 /**
- * THE DEVELOPER API, `/developer/v1-rc.0` (ADR-019 Decision 7, #524).
+ * THE DEVELOPER API, `/developer/v1-rc.1` (ADR-019 Decision 7, #524).
  *
- * A developer manages their OAuth clients, the clients' static API keys and,
- * until the account console takes them over (v0.4), their own consents, and
- * validates a Client ID Metadata Document before a client presents its URL
- * (#604); they search their clients and inspect their clients' tokens
+ * A developer manages their OAuth clients and the clients' static API keys,
+ * and validates a Client ID Metadata Document before a client presents its
+ * URL (#604); they search their clients and inspect their clients' tokens
  * (#607), and read the realm they work in, which the portal's flow test
  * console runs in (#715). Every
  * route follows the API conventions (`reference/api-conventions.md`, #506):
@@ -25,7 +23,7 @@ import { registerDeveloperSearchRoutes } from './search';
  * problem documents for errors.
  *
  * Every route is guarded by `requireFamilyToken('developer')` (#509): a token
- * whose only audience is `urn:qauth:aud:developer:v1-rc.0`, with no `act`
+ * whose only audience is `urn:qauth:aud:developer:v1-rc.1`, with no `act`
  * claim, whose subject is an enabled user of the request's realm (#869), and
  * which carries the developer scope of the operation's class (#933,
  * `familyOperation`): `qauth:developer:read` for a list or a read,
@@ -40,12 +38,14 @@ import { registerDeveloperSearchRoutes } from './search';
  * which the OpenAPI document publishes. Each route still looks its rows up in
  * `requestRealm(request)`.
  *
- * The domain logic is shared: with the deprecated `/api/clients`, which keeps
- * its old shape (`helpers/developer-clients.ts`, `helpers/developer-api-keys.ts`),
- * and with the account API's consents (`helpers/consent-management.ts`). A
- * client owned by another developer is 404, never 403 (ADR-012).
+ * The domain logic is shared with the deprecated `/api/clients`, which keeps
+ * its old shape (`helpers/developer-clients.ts`, `helpers/developer-api-keys.ts`).
+ * A client owned by another developer is 404, never 403 (ADR-012).
+ *
+ * The release candidate is `v1-rc.1` since the person's own consents left this
+ * API for the account API (#1512): a removal before 1.0.0 raises it (ADR-018 §5).
  */
-export const autoPrefix = '/developer/v1-rc.0';
+export const autoPrefix = '/developer/v1-rc.1';
 
 export default async function (fastify: FastifyInstance) {
   // A PATCH body here is a JSON Merge Patch (RFC 7396), parsed as JSON is.
@@ -60,7 +60,6 @@ export default async function (fastify: FastifyInstance) {
   registerDeveloperApiKeyRoutes(fastify);
   registerDeveloperClientSecretRoutes(fastify);
   registerDeveloperClientSessionRoutes(fastify);
-  registerDeveloperConsentRoutes(fastify);
   registerDeveloperCimdRoutes(fastify);
   registerDeveloperResourceServerRoutes(fastify);
   registerDeveloperSearchRoutes(fastify);

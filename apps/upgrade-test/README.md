@@ -52,6 +52,10 @@ answer. No registration names the user it makes, so the user id comes from the d
 password) and gets the token through the code flow of `upgrade-cli`. The script seeds that client
 from `seed/clients.json` once the new build is up.
 
+**Listing the consents** calls the baseline's `GET /api/consents` with that token. #691 removed it, so
+a newer server answers `404`, and the test reads them from the account API, with a token `upgrade-cli`
+gets for that API the same way.
+
 **Signing in** follows where the authorization endpoint redirects (`helpers/qauth.ts`): a release that
 renders its own pages is signed in to through their HTML forms, and one that sends the browser to a
 ceremony page (`/ui/interaction/<id>`, #709) through the Interaction API, as that page does it. The

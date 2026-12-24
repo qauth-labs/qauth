@@ -41,7 +41,7 @@ answers with an RFC 9457 problem details document, sent as `application/problem+
   "title": "Validation error",
   "status": 400,
   "detail": "The request is not valid.",
-  "instance": "/developer/v1-rc.0/clients",
+  "instance": "/developer/v1-rc.1/clients",
   "code": "validation_error",
   "trace_id": "7d1c2e9a-5b8f-4f3e-9c6a-1e2d3f4a5b6c",
   "errors": [
@@ -783,10 +783,11 @@ The pages themselves are steps of the
 
 ---
 
-## Developer API (`developer` family, v1-rc.0)
+## Developer API (`developer` family, v1-rc.1)
 
-A developer's OAuth clients, their static API keys, and the developer's own consents (#524). The
-paths follow the [API conventions](/reference/api-conventions/): JSON members in `camelCase`, except
+A developer's OAuth clients and their static API keys (#524), and the developer's resource servers.
+The developer's own consents are the [account API's](#get-accountv1-rc1consents) (#1512). The paths
+follow the [API conventions](/reference/api-conventions/): JSON members in `camelCase`, except
 registered OAuth client metadata, which keeps its RFC 7591 name (`client_id`, `client_name`,
 `redirect_uris`, `grant_types`, `response_types`, `token_endpoint_auth_method`, `client_secret`);
 times as RFC 3339 strings; lists as `{ "items": [...], "nextCursor": ... }` with `limit` (1 to 200,
@@ -794,12 +795,12 @@ default 50) and `cursor`; an `ETag` on every read of a client, and `If-Match` on
 problem documents.
 
 **Authentication.** `Authorization: Bearer <access_token>` (or `DPoP` while DPoP is on), where the
-token's only audience is `urn:qauth:aud:developer:v1-rc.0`, it carries no `act` claim, and its subject
+token's only audience is `urn:qauth:aud:developer:v1-rc.1`, it carries no `act` claim, and its subject
 is an enabled user of the realm. A token for another family, or with no family audience, is refused with
 `401` `invalid_access_token`, before the request is validated.
 
 **Scopes.** A list or a read needs `qauth:developer:read`; a create, update, delete, secret
-regeneration, API key mint or revocation, and consent revocation needs `qauth:developer:write`
+regeneration, and API key mint or revocation needs `qauth:developer:write`
 (#933). The two are independent. A token without the scope an operation needs is refused with `403`
 `forbidden` and `WWW-Authenticate: Bearer realm="OAuth", error="insufficient_scope", scope="…"`,
 before the request is validated. The developer portal's token carries both, and so does the token
@@ -822,7 +823,7 @@ whatever port the system gives it.
 2. Open `GET /oauth/authorize` in the person's browser with `response_type=code`, the CLI client's
    `client_id`, `redirect_uri=http://127.0.0.1:<port>/callback`,
    `scope=openid qauth:developer:read qauth:developer:write`,
-   `resource=urn:qauth:aud:developer:v1-rc.0`, the challenge and the `state`. The `resource` is
+   `resource=urn:qauth:aud:developer:v1-rc.1`, the challenge and the `state`. The `resource` is
    required: a client's default audience never names one of QAuth's own APIs, so without it the
    token's `aud` is the client id and the APIs below refuse it. The person signs in and sees the
    consent screen. The client is not first party, and the screen shows at every sign-in, even after
@@ -858,12 +859,12 @@ every use, so the script stores the new one each time
 **Ownership.** Every route reads only the caller's own clients. A client that does not exist, that
 another developer owns, or that belongs to another realm is `404` `not_found`, never `403`.
 
-**Document.** `GET /developer/v1-rc.0/openapi.json` returns the developer API's own OpenAPI 3.1
+**Document.** `GET /developer/v1-rc.1/openapi.json` returns the developer API's own OpenAPI 3.1
 document, unauthenticated, with `Cache-Control: public, max-age=3600`: the operations below that
 the server serves, with the API's contract version as `info.version`
 ([Admin API](/reference/admin-api/#the-documents) lists the three family documents).
 
-### `GET /developer/v1-rc.0/clients`
+### `GET /developer/v1-rc.1/clients`
 
 List the caller's clients, newest first.
 
@@ -902,7 +903,7 @@ List the caller's clients, newest first.
 are read-only. Errors: `400` (`validation_error` for a `limit` above 200, `invalid_cursor` for a cursor
 this list did not issue), `401`, `403`.
 
-### `POST /developer/v1-rc.0/clients`
+### `POST /developer/v1-rc.1/clients`
 
 Create a client. The body is a closed object: `client_name` (required), `description`,
 `redirect_uris`, `scopes`, `grant_types`, `response_types`, `token_endpoint_auth_method`. Left out,
@@ -914,13 +915,13 @@ client, in this answer only. Errors: `400` (`validation_error`, `invalid_redirec
 `invalid_client_metadata` for a scope the realm does not allow), `401`, `403` (the scope, or the per-developer
 client limit), `429`.
 
-### `GET /developer/v1-rc.0/clients/{clientId}`
+### `GET /developer/v1-rc.1/clients/{clientId}`
 
 One client, with its `ETag`. `{clientId}` is the client's `id`, not its `client_id`. The `ETag` covers
 every member but `lastUsedAt`, which changes whenever the client is used and no update writes.
 Errors: `400`, `401`, `403`, `404`.
 
-### `PATCH /developer/v1-rc.0/clients/{clientId}`
+### `PATCH /developer/v1-rc.1/clients/{clientId}`
 
 Change a client with a JSON Merge Patch (RFC 7396), sent as `application/merge-patch+json`, naming
 the version it changes in `If-Match`. Members: `client_name`, `description`, `redirect_uris`,
@@ -939,11 +940,11 @@ changed since that `ETag`; read it again), `415` (a body that is not a merge pat
 (`unprocessable_content`: `client_name` set to `null`), `428` (`precondition_required`: no
 `If-Match`).
 
-### `DELETE /developer/v1-rc.0/clients/{clientId}`
+### `DELETE /developer/v1-rc.1/clients/{clientId}`
 
 Delete a client. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`.
 
-### `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret`
+### `POST /developer/v1-rc.1/clients/{clientId}/regenerate-secret`
 
 **Deprecated** (`Deprecation: @1797206400`; use the secrets below). Replace a confidential client's
 `client_secret`: the new one is added and the client's other secrets are retired in the same
@@ -953,14 +954,14 @@ working (#606). **`200 OK`**: the client and `client_secret`, in this answer onl
 public client has no secret), `401`, `403`, `404`, `409` (the client holds two secrets, and the body
 keeps them), `429`.
 
-### `GET /developer/v1-rc.0/clients/{clientId}/secrets`
+### `GET /developer/v1-rc.1/clients/{clientId}/secrets`
 
 A confidential client's secrets, one or two, newest first (#606): each with its `id`, `label`,
 `createdAt` and `lastUsedAt` (when it last authenticated the client, to the minute; `null` when never).
 Never a value or a hash. **Query**: `limit`, `cursor`. **`200 OK`**: `{ "items": [...], "nextCursor": ... }`.
 Errors: `400`, `401`, `403`, `404`.
 
-### `POST /developer/v1-rc.0/clients/{clientId}/secrets`
+### `POST /developer/v1-rc.1/clients/{clientId}/secrets`
 
 Add a secret: `{ "label": "Production, December" }`, or `{}` for `Secret` and the day. Either secret
 authenticates the client until one is retired, so the app moves to the new one with no downtime.
@@ -968,13 +969,13 @@ authenticates the client until one is retired, so the app moves to the new one w
 answer only. Errors: `400` (a client that takes no secret), `401`, `403`, `404`, `409` (the client
 holds two secrets: retire one first), `429`.
 
-### `DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}`
+### `DELETE /developer/v1-rc.1/clients/{clientId}/secrets/{secretId}`
 
 Retire a secret: from then on it answers `invalid_client` at the token, introspection and revocation
 endpoints. **`204 No Content`**. Errors: `400`, `401`, `403`, `404` (no such secret of this client),
 `409` (the client's only secret: add another first).
 
-### `GET /developer/v1-rc.0/clients/{clientId}/refresh-families`
+### `GET /developer/v1-rc.1/clients/{clientId}/refresh-families`
 
 A client's live refresh families, newest first (#625): each with its `familyId`, its `user`
 (`{ "id", "displayName" }`: the user's id and their profile's display name, `null` when they have
@@ -984,12 +985,12 @@ none or have not shared their profile with the client, that is, their consent to
 Never a token's value or hash, nor an address. **Query**: `limit`, `cursor`. **`200 OK`**
 (`Cache-Control: no-store`): `{ "items": [...], "nextCursor": ... }`. Errors: `400`, `401`, `403`, `404`.
 
-### `DELETE /developer/v1-rc.0/clients/{clientId}/refresh-families/{familyId}`
+### `DELETE /developer/v1-rc.1/clients/{clientId}/refresh-families/{familyId}`
 
 Revoke one refresh family: every token of it answers `invalid_grant` from then on; an access token
 already issued from it runs out within its lifetime. **`204 No Content`**. Errors: `400`, `401`, `403`, `404` (no such live family of this client).
 
-### `GET /developer/v1-rc.0/clients/{clientId}/sessions`
+### `GET /developer/v1-rc.1/clients/{clientId}/sessions`
 
 The browser sessions that signed a user in to the client, newest first: each with
 its `sessionId`, its `user`, `signedInAt`, `firstSeenAt` (when the session first served this client)
@@ -997,86 +998,37 @@ and `expiresAt`. Never where it was used from, nor the other clients it served. 
 `cursor`. **`200 OK`** (`Cache-Control: no-store`): `{ "items": [...], "nextCursor": ... }`. Errors:
 `400`, `401`, `403`, `404`.
 
-### `DELETE /developer/v1-rc.0/clients/{clientId}/sessions/{sessionId}`
+### `DELETE /developer/v1-rc.1/clients/{clientId}/sessions/{sessionId}`
 
 End the client's part of one session: the session no longer serves the client, the client's refresh
 families of that sign-in are revoked, and a client with a `backchannel_logout_uri` is sent a logout
 token. The user stays signed in to other clients. **`204 No Content`**. Errors: `400`, `401`, `403`,
 `404` (the session no longer serves this client).
 
-### `POST /developer/v1-rc.0/clients/{clientId}/sessions/revoke-all`
+### `POST /developer/v1-rc.1/clients/{clientId}/sessions/revoke-all`
 
 Revoke all of the client's access: `{ "confirm": "<the client's client_id>" }`. Every refresh token
 of the client is revoked and its part of every session ends, so every user must sign in to it again.
 **`200 OK`**: `{ "revokedRefreshTokens": n, "endedSessions": n }`. Errors: `400` (the confirmation
 is not the client's `client_id`: nothing was revoked), `401`, `403`, `404`.
 
-### `GET /developer/v1-rc.0/clients/{clientId}/api-keys`
+### `GET /developer/v1-rc.1/clients/{clientId}/api-keys`
 
 A client's static API keys, newest first, masked (`prefix`, `last4`), revoked ones included
 (`revokedAt` set). `clientId` in each key is the client's `id`. **Query**: `limit`, `cursor`.
 **`200 OK`**: `{ "items": [...], "nextCursor": ... }`. Errors: `400`, `401`, `403`, `404`.
 
-### `POST /developer/v1-rc.0/clients/{clientId}/api-keys`
+### `POST /developer/v1-rc.1/clients/{clientId}/api-keys`
 
 Mint a key: `{ "name": "ci" }`. Only while the client's effective environment is `development`
 (ADR-008 §6). **`201 Created`**: the key's fields and the plaintext `key`, in this answer only.
 Errors: `400`, `401`, `403` (the scope, or not a development client: use `client_credentials`), `404`, `429`.
 
-### `DELETE /developer/v1-rc.0/clients/{clientId}/api-keys/{keyId}`
+### `DELETE /developer/v1-rc.1/clients/{clientId}/api-keys/{keyId}`
 
 Revoke a key, idempotently: **`200 OK`** with the key, `revokedAt` set. Errors: `400`, `401`, `403`, `404`.
 
-### `GET /developer/v1-rc.0/consents`
-
-The caller's own active consents, as a user, by when each was first given, newest first (a new grant
-to the same client keeps its place, so a page never skips one). It serves the developer portal's own
-consents page; the account console's connected apps read the
-[account API's](#get-accountv1-rc1consents).
-
-`client` says who the client is by the same display rules as the consent screen (ADR-019 Decision 6,
-#915): `kind`, then for a `cimd` or `admin_registered` client the `verifiedDomain` the server checked,
-then `declaredName`, the name the client gave itself with control and bidirectional characters
-removed and capped at 64 characters, and `newClient` for a recently self-registered client. Name a
-client by `client`, and show `declaredName` only labelled as declared, never in place of the
-verified domain. `client_name` is the raw declared name, kept for existing callers.
-
-**`200 OK`**
-
-```json
-{
-  "items": [
-    {
-      "id": "0b9f7d4e-5c1a-4f7e-9d2b-3a6c8e1f0a42",
-      "client_id": "https://agent.example.com/client.json",
-      "client_name": "My Agent",
-      "scopes": ["openid"],
-      "grantedAt": "2026-10-31T09:30:00.000Z",
-      "client": {
-        "kind": "cimd",
-        "verifiedDomain": {
-          "host": "agent.example.com",
-          "registrableDomain": "example.com",
-          "sharedHosting": false
-        },
-        "declaredName": "My Agent",
-        "newClient": false
-      }
-    }
-  ],
-  "nextCursor": null
-}
-```
-
-Errors: `400`, `401`, `403`.
-
-### `DELETE /developer/v1-rc.0/consents/{consentId}`
-
-Revoke one of the caller's consents, with the refresh tokens and the unredeemed authorization codes
-the caller holds for that client. **`204 No Content`**. Errors: `400`, `401`, `403`, `404` (a consent of
-another user is the same `404` as one that does not exist).
-
-### `POST /developer/v1-rc.0/cimd/validate`
+### `POST /developer/v1-rc.1/cimd/validate`
 
 Validate the Client ID Metadata Document (CIMD) at a URL against the caller's realm before a client
 presents the URL as its `client_id` (#604). It runs every rule authorization applies: the URL's
@@ -1127,7 +1079,7 @@ The developer portal's search box and token inspector (#607). Both read only the
 clients: any other client, and any token issued to one, is answered as if it did not exist
 (ADR-012). Reads: `qauth:developer:read`.
 
-### `GET /developer/v1-rc.0/search`
+### `GET /developer/v1-rc.1/search`
 
 Search the caller's clients by name or `client_id` (`q`, 1 to 256 characters; `limit`, 1 to 20, 5 by
 default). A `q` that is a UUID also finds a live session of the realm that signed in to one of the
@@ -1155,7 +1107,7 @@ token is `{ "jti", "client_id", "revoked": true }`, since only a revoked access 
 `jti`, on the denylist until it would have expired. More groups may be added; a client ignores one
 it does not know. Errors: `400`, `401`, `403`.
 
-### `POST /developer/v1-rc.0/tokens/inspect`
+### `POST /developer/v1-rc.1/tokens/inspect`
 
 Read a pasted JWT the realm issued to one of the caller's clients. **Body**: `{ "token": "eyJ…" }`, at
 most 16 KiB. **`200 OK`**, with `Cache-Control: no-store`: its type (`access_token`, `id_token`,
@@ -1175,7 +1127,7 @@ nothing of any of them. The token is never logged, stored or answered. Each call
 `TOKEN_INSPECT_RATE_LIMIT` tokens (30) per `TOKEN_INSPECT_RATE_WINDOW` seconds (60). Errors: `400`,
 `401`, `403`, `404`, `429`.
 
-### `GET /developer/v1-rc.0/realm`
+### `GET /developer/v1-rc.1/realm`
 
 The realm the caller works in, which the developer portal's flow test console reads (#715). Reads:
 `qauth:developer:read`. **`200 OK`**, with `Cache-Control: no-store`:
@@ -1234,12 +1186,12 @@ The representation:
 }
 ```
 
-### `GET /developer/v1-rc.0/resource-servers`
+### `GET /developer/v1-rc.1/resource-servers`
 
 The caller's resource servers, newest first, one page at a time (`limit`, `cursor`). **`200 OK`**:
 `{ "items": [...], "nextCursor": "..." | null }`. Errors: `400`, `401`, `403`.
 
-### `POST /developer/v1-rc.0/resource-servers`
+### `POST /developer/v1-rc.1/resource-servers`
 
 Register a resource server. **Body**: `resource`, `name` and `scopes`. `resource` is an `https` URL
 with no fragment and no trailing slash (write `https://mcp.example.com`, as
@@ -1257,11 +1209,11 @@ client's audience or `client_id`), `422` (an indicator that is not `https`, has 
 trailing slash, a scope already in use, each named by the pointer of its scope, or a resource server
 an approver could not be shown in full).
 
-### `GET /developer/v1-rc.0/resource-servers/{resourceServerId}`
+### `GET /developer/v1-rc.1/resource-servers/{resourceServerId}`
 
 One of the caller's resource servers, with its `ETag`. Errors: `400`, `401`, `403`, `404`.
 
-### `PATCH /developer/v1-rc.0/resource-servers/{resourceServerId}`
+### `PATCH /developer/v1-rc.1/resource-servers/{resourceServerId}`
 
 Change its `name` or its `scopes` (which replace the stored ones whole) with a JSON Merge Patch
 (`application/merge-patch+json`); `If-Match` names its current `ETag` (`428` without it, `412` when
@@ -1273,7 +1225,7 @@ representation. Errors: `400`, `401`, `403` (an administrator disabled it), `404
 `422` (a scope it adds that the realm already holds for someone else, as for a registration, or a
 resource server an approver could not be shown in full), `428`.
 
-### `DELETE /developer/v1-rc.0/resource-servers/{resourceServerId}`
+### `DELETE /developer/v1-rc.1/resource-servers/{resourceServerId}`
 
 Delete it: no token names it any longer. Tokens already issued keep what they carry until they
 expire. **`204 No Content`**. Errors: `400`, `401`, `403` (an administrator disabled it), `404`.
@@ -1291,16 +1243,51 @@ serves. The whole contract, with the operations still to come, is on
 
 ### `GET /account/v1-rc.1/consents`
 
-The user's connected apps: their active consents, in the order and representation of
-[`GET /developer/v1-rc.0/consents`](#get-developerv1-rc0consents). Name each app by `client`, whose
-`verifiedDomain` comes first, and show an app without one as unverified. Errors: `400`, `401`, `403`.
+The user's connected apps: their active consents, by when each was first given, newest first (a new
+grant to the same client keeps its place, so a page never skips one).
+
+`client` says who the client is by the same display rules as the consent screen (ADR-019 Decision 6,
+#915): `kind`, then for a `cimd` or `admin_registered` client the `verifiedDomain` the server checked,
+then `declaredName`, the name the client gave itself with control and bidirectional characters
+removed and capped at 64 characters, and `newClient` for a recently self-registered client. Name a
+client by `client`, and show `declaredName` only labelled as declared, never in place of the
+verified domain. `client_name` is the raw declared name, kept for existing callers.
+
+**`200 OK`**
+
+```json
+{
+  "items": [
+    {
+      "id": "0b9f7d4e-5c1a-4f7e-9d2b-3a6c8e1f0a42",
+      "client_id": "https://agent.example.com/client.json",
+      "client_name": "My Agent",
+      "scopes": ["openid"],
+      "grantedAt": "2026-10-31T09:30:00.000Z",
+      "client": {
+        "kind": "cimd",
+        "verifiedDomain": {
+          "host": "agent.example.com",
+          "registrableDomain": "example.com",
+          "sharedHosting": false
+        },
+        "declaredName": "My Agent",
+        "newClient": false
+      }
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+An app without a `verifiedDomain` is shown as unverified. Errors: `400`, `401`, `403`.
 
 ### `DELETE /account/v1-rc.1/consents/{consentId}`
 
-Revoke one of the user's consents, as `DELETE /developer/v1-rc.0/consents/{consentId}` does: the
-refresh tokens and the unredeemed authorization codes the user holds for that app are revoked with
-it, and access tokens already issued stay valid until they expire. A consent of another user is the
-same `404` as one that does not exist. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`.
+Revoke one of the user's consents: the refresh tokens and the unredeemed authorization codes the
+user holds for that app are revoked with it, and access tokens already issued stay valid until they
+expire. A consent of another user is the same `404` as one that does not exist. **`204 No
+Content`**. Errors: `400`, `401`, `403`, `404`.
 
 ### `GET /account/v1-rc.1/linked-accounts`
 
@@ -1615,10 +1602,10 @@ refreshed one, which names none, gets the step-up challenge with `max_age="0"`.
 
 :::caution[Deprecated]
 Deprecated since #524, with the same `Deprecation` header: use the
-[Developer API](#developer-api-developer-family-v1-rc0), which serves the same clients and API keys
+[Developer API](#developer-api-developer-family-v1-rc1), which serves the same clients and API keys
 in the API conventions' representation. These routes accept only the developer portal's token and
 that of a client the operator listed for scripts ([Tokens for scripts and CI](#tokens-for-scripts-and-ci),
-#656), whose audience is `urn:qauth:aud:developer:v1-rc.0` since #524. The shapes below stay as they are until
+#656), whose audience is `urn:qauth:aud:developer:v1-rc.1` since #524. The shapes below stay as they are until
 the paths are removed. Each route needs the developer scope of the operation it aliases (#933):
 `qauth:developer:read` for a `GET`, `qauth:developer:write` for any other method, or `403`
 `forbidden` with the `insufficient_scope` challenge. The portal's token carries both.

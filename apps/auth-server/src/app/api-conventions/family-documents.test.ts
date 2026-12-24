@@ -78,7 +78,7 @@ function sourceDocument(): OpenApiDocument {
       '/account/v1-rc.1x/elsewhere': {
         get: { responses: { 200: { description: 'not a family path' } } },
       },
-      '/developer/v1-rc.0/clients': {
+      '/developer/v1-rc.1/clients': {
         get: { operationId: 'developer.clients.list', tags: ['Developer API'], responses: {} },
       },
     },
@@ -99,8 +99,9 @@ describe('familyContractVersion and familyDocumentPath', () => {
     "%s: the version its path carries, a release candidate, and its document's path",
     (family) => {
       // The account API raised its release candidate for the security log's
-      // `setup_link_issued` kind (#1323); the other families are on rc.0.
-      const version = family === 'account' ? 'v1-rc.1' : 'v1-rc.0';
+      // `setup_link_issued` kind (#1323), and the developer API when the
+      // consents left it (#1512); the admin API is on rc.0.
+      const version = family === 'admin' ? 'v1-rc.0' : 'v1-rc.1';
       expect(familyContractVersion(family)).toBe(version);
       expect(API_FAMILY_PREFIXES[family].endsWith(`/${familyContractVersion(family)}`)).toBe(true);
       expect(familyDocumentPath(family)).toBe(`/${family}/${version}/openapi.json`);
@@ -113,7 +114,7 @@ describe('familyDocument', () => {
     const account = familyDocument(sourceDocument(), 'account');
     expect(Object.keys(account.paths ?? {})).toEqual(['/account/v1-rc.1/consents']);
     const developer = familyDocument(sourceDocument(), 'developer');
-    expect(Object.keys(developer.paths ?? {})).toEqual(['/developer/v1-rc.0/clients']);
+    expect(Object.keys(developer.paths ?? {})).toEqual(['/developer/v1-rc.1/clients']);
   });
 
   it('gives each family its own info, contract version, server entry and security schemes', () => {
@@ -204,10 +205,10 @@ describe('an experimental operation whose switch is off', () => {
 
   it('is absent from its family document, and present and tagged once the switch is on', async () => {
     const off = familyDocument(await listenerDocument(false), 'developer');
-    expect(Object.keys(off.paths ?? {})).toEqual(['/developer/v1-rc.0/clients']);
+    expect(Object.keys(off.paths ?? {})).toEqual(['/developer/v1-rc.1/clients']);
 
     const on = familyDocument(await listenerDocument(true), 'developer');
-    expect(on.paths?.['/developer/v1-rc.0/widgets']?.['get']).toMatchObject({
+    expect(on.paths?.['/developer/v1-rc.1/widgets']?.['get']).toMatchObject({
       operationId: 'developer.widgets.list',
       'x-qauth-stability': 'experimental',
     });
