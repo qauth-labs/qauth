@@ -708,7 +708,10 @@ catalog:
   # Oxlint runs the lint rules (.oxlintrc.json), through @nx/oxlint's `lint`
   # target. EXACT pin: the JS-plugin API that runs Nx's boundaries rule,
   # simple-import-sort and tools/oxlint/qauth-plugin.mjs is outside its semver.
-  oxlint: '1.96.0'
+  # At least 1.98.0: before it, Oxlint reserved some 6 GiB of writable memory
+  # per thread, so on a 16 GB machine Linux refused the compiler process that
+  # Nx's boundaries rule starts on TypeScript 7 (`spawn ENOMEM`, #1557).
+  oxlint: '1.98.0'
   supertest: '^7.3.2'
   # Docker-backed integration harness (@qauth-labs/shared-testing and the
   # auth-server E2E suite); never in the auth-server image. 12.2.0 is the first
