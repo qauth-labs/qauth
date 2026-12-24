@@ -18,9 +18,9 @@ each SDK package just before it packs it, and into the `qauth` command before it
 builds it. So the tag is the only place a
 version is decided, and the SDK release notes are QAuth's CHANGELOG section.
 
-Both workflows live in the repository's workflows directory. Neither uses a
-stored token: images are pushed with the run's own token and signed through its
-OIDC identity, npm accepts the packages through trusted publishing, and the
+Both workflows live in the repository's workflows directory. Neither publishes
+with a stored token: images are pushed with the run's own token and signed
+through its OIDC identity, npm accepts the packages through trusted publishing, and the
 `qauth` command's provenance is signed through the run's OIDC identity too.
 
 The `qauth` command is a file on the release, not an npm package. It is one
@@ -46,6 +46,10 @@ to protect and another trusted publisher to keep.
    - `release`: add yourself as required reviewer, and limit deployment
      branches and tags to the tag pattern `v*`.
    - `npm`: the same, yourself as required reviewer and tags `v*`.
+   - `image-scan`: no reviewer, and deployment limited to the branch `main` and
+     the tag pattern `v*`. It holds the one stored token of a release (step 5).
+     Set the limit before you store the token: a run that names an environment
+     which does not exist creates it with no limit at all.
 2. **Images.** After the first release of an image, open its package in the
    organization's packages, set its visibility to public, and link it to this
    repository if it is not linked already: a new organization package starts
@@ -92,6 +96,20 @@ to protect and another trusted publisher to keep.
    its URL as the Actions secret `SITE_BUILD_HOOK` of this repository. Without
    it, `site-rebuild` fails on each published release and the site keeps
    showing the previous one.
+5. **The image scan.** Until this is done the `scan` job fails, so a release
+   sets no image tag. In ENOCSI:
+   - a project `qauth` with one repository per image, named as the image is:
+     `auth-server`, `migration-runner`, `ceremony-app`, `account-console`,
+     `admin-console` and `developer-portal`. A new image needs its repository
+     before the first tag that publishes it.
+   - a policy for them that blocks on a critical finding with a fixed version.
+     It alone decides what stops a release; nothing in this repository checks
+     it. A finding that no version fixes should not block, since nobody can act
+     on it here.
+   - an API token, stored as the secret `ENOCSI_CUSTOM_TOKEN` of the
+     `image-scan` environment, not of the repository.
+
+   Then start `image-scan` by hand on `main`: it scans the latest release.
 
 ## Release
 
@@ -127,8 +145,8 @@ to protect and another trusted publisher to keep.
      [Published images](https://docs.qauth.dev/operate/images/) page, starts
      each browser app's image for two realm hosts, signs people in on the
      reference distributed deployment made of the published images alone, and
-     scans every digest for known vulnerabilities. Only when all of that is
-     green does it set the tags. If a job fails, use "Re-run failed jobs":
+     has ENOCSI scan every digest for known vulnerabilities. Only when all of
+     that is green does it set the tags. If a job fails, use "Re-run failed jobs":
      running every job again builds other digests, and a version that is already
      tagged is refused. For a failed `scan` job, see
      [below](#when-the-image-scan-stops-a-release).
@@ -177,10 +195,13 @@ file and status feed, and publishes nothing.
 
 ## When the image scan stops a release
 
-The `scan` job of `release-images` fails when an image has a critical finding
-that a newer version fixes, and then no image of the release gets its tag. The
-job's summary names the package, the version that fixes it, and whether the
-base image or QAuth's own layers brought it.
+The `scan` job of `release-images` passes only when ENOCSI answers `Pass` for
+every image. Otherwise no image of the release gets its tag. The job's log says
+which of these two it was.
+
+**ENOCSI blocked the image** (`Process blocked`). The finding, its package and
+the version that fixes it are in ENOCSI, in the project `qauth`, under the
+repository with the image's name.
 
 - **It reaches QAuth:** fix it on `main` and release the next version. Running
   the release again does not help, since every image is built on the base image
@@ -191,8 +212,6 @@ base image or QAuth's own layers brought it.
     or by hand while the new digest is younger than the 7 days Dependabot waits;
   - an npm package under `/app`: a floor in `overrides` in
     `pnpm-workspace.yaml`;
-  - `tsx` or a package it installs, in the auth server's image: `TSX_VERSION`
-    in `apps/auth-server/Dockerfile`, with the lockfile's version;
   - a Debian package that no newer base image has the fix of yet: in the auth
     server's image, `apt-get update && apt-get install -y --only-upgrade
     <package>` in the final stage of its Dockerfile. The other images have no
@@ -202,22 +221,16 @@ base image or QAuth's own layers brought it.
   with the base image. Reject the stopped version's staged npm packages and
   delete its draft release, as under Rollback.
 
-- **It does not reach QAuth:** accept it on `main` in `.grype.yaml` at the
-  repository's root, with why and until when, and release the next version: the
-  scan reads the file at the release's tag.
+- **It does not reach QAuth:** record it in ENOCSI, in that repository's
+  Choices, as an accepted risk with why and until when. Then use "Re-run failed
+  jobs": it scans the same digests again, and the release goes on.
 
-  ```yaml
-  ignore:
-    # Why it does not reach QAuth. Until 2027-01-31.
-    - vulnerability: GHSA-xxxx-xxxx-xxxx
-      package:
-        name: example
-  ```
+**There was no verdict** (any other failure). Look for a missing or wrong token,
+an image that has no repository in ENOCSI, an ENOCSI that did not answer, or no
+result in 15 minutes. Put that right, then use "Re-run failed jobs".
 
-The same scan runs every Monday on the images of the latest release, by the
-rules of `main`. When it fails, the fix is a patch release. A scan that fails
-with no finding could not read an image or the vulnerability database: its log
-says which, and "Re-run failed jobs" is enough once that is over.
+The same scan runs every Monday on the images of the latest release. When
+ENOCSI blocks one then, the fix is a patch release.
 
 ## Rollback
 

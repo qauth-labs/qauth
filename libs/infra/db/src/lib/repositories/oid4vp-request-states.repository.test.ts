@@ -416,13 +416,19 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
   });
 });
 
+/** The purge's DELETE, among the statements of its transaction (#1548). */
+function deleteOf(queries: readonly { readonly text: string }[]): string {
+  const sql = queries.map((query) => query.text.toLowerCase());
+  return sql.find((text) => text.startsWith('delete from')) ?? '';
+}
+
 describe('createOid4vpRequestStatesRepository.deleteExpired', () => {
   it('deletes only rows whose expiry has passed', async () => {
     const { db, queries } = createRecordingDb();
 
     await createOid4vpRequestStatesRepository(db).deleteExpired();
 
-    const sql = queries[0].text.toLowerCase();
+    const sql = deleteOf(queries);
 
     expect(sql).toContain('delete from "oid4vp_request_states"');
     expect(sql).toContain('"expires_at" <');
@@ -436,7 +442,7 @@ describe('createOid4vpRequestStatesRepository.deleteExpired', () => {
 
     await createOid4vpRequestStatesRepository(db).deleteExpired();
 
-    const sql = queries[0].text.toLowerCase();
+    const sql = deleteOf(queries);
     const whereClause = sql.slice(sql.indexOf(' where '));
 
     expect(whereClause).toContain('"expires_at" <');

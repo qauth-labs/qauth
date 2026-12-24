@@ -262,7 +262,7 @@ function ClientList({
                 {client.client_id}
               </code>
             </div>
-            <p className="text-muted-foreground text-sm sm:text-right">
+            <p className="text-muted-foreground text-sm sm:text-end">
               {t('admin.clients.row', {
                 kind: kindName(clientKindOf(client)),
                 status: statusName(status),

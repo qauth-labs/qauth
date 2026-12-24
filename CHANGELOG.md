@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Time limits on the database's work** ([#1548]). Postgres now ends a
+  statement of the auth server after 30 seconds, a wait for a lock after 10 and
+  a transaction left idle after 60, so a stuck query no longer holds a pool
+  connection for good: `DB_STATEMENT_TIMEOUT`, `DB_LOCK_TIMEOUT` and
+  `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`, in milliseconds, `0` for none. Work
+  on a whole table, realm or client, such as the purge of expired rows, a
+  realm's deletion or sign-out and a client's suspension, gets an hour, and so
+  does the end of a person's sessions. A
+  connection lost inside a transaction is now logged; before, it ended the
+  process. The migration runner has longer limits of its own: an hour for a
+  statement, two minutes for a lock and ten for an idle transaction
+  (`DB_MIGRATION_STATEMENT_TIMEOUT`, `DB_MIGRATION_LOCK_TIMEOUT`,
+  `DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`). `DB_APPLICATION_NAME`
+  names the server's connections in `pg_stat_activity`, `qauth-auth-server`
+  unless set. **Upgrading:** a connection pooler such as PgBouncer may refuse
+  the new settings, and limits set on the database or its user no longer apply
+  to the server; see
+  [Database time limits](https://docs.qauth.dev/operate/database-limits/).
 - **A display name a person gives, as the `name` claim** ([#1094], ADR-020 §2 E).
   The claim came from the first and last name alone, which only an admin or an
   import writes, so an account made with an address and a password had none. A new
@@ -54,11 +72,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Published images](https://docs.qauth.dev/operate/images/) and
   [Install it](https://docs.qauth.dev/operate/realm-file/#install-it).
 - **The published images are scanned for known vulnerabilities** ([#1546]). A
-  release scans every digest with Grype before it sets a tag, and a critical
-  finding that a newer version fixes stops it. The images of the latest release
-  are scanned again every week. The scan reports what an image adds to its base
-  image and what a newer version fixes, and only counts the base image's
-  findings that nobody has fixed. See
+  release sends the package list of every digest to ENOCSI before it sets a
+  tag, and stops unless ENOCSI passes them all: its policy for QAuth blocks a
+  critical finding that a newer version fixes. The images of the latest release
+  are scanned again every week. See
   [Published images](https://docs.qauth.dev/operate/images/#known-vulnerabilities).
 - **A realm's keys, and a realm-wide sign-out, in the admin API and the admin
   console** ([#1510], ADR-019 Decisions 7 and 9, ADR-020 Appendix). The **Keys**
@@ -1186,6 +1203,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The auth-server image runs a bundle** ([#1549]). **Breaking** for a
+  deployment that runs operator commands in the image or adds a KEK adapter to
+  it. The image held the TypeScript sources of the server and its libraries and
+  compiled them with `tsx` at every start. It now holds Node and the server's
+  build output: no `tsx`, no TypeScript, no development tool, and the image
+  build fails when one reaches it. The server starts several times faster and
+  its files take about a quarter of the space. **Upgrading:** in the image, run
+  `node <command>.js` where you ran `tsx src/<command>.ts`, such as
+  `node keys-create.js`, and install a KEK adapter from its build output, not
+  from source. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-a-bundle).
 - **The images are built on Debian 13, not Alpine** ([#1550]). The auth server
   runs on `node:26-trixie-slim`. The migration runner, the ceremony app, the
   consoles and the developer portal run on distroless Node, with no shell and no
@@ -1280,6 +1308,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GET /interaction/v1-rc.0/account/status`, or on the realm's ceremony error
   page with the new code `account_finished`. An identity no account holds
   always asks first whether it starts a new account or joins an existing one.
+
+- **ESLint is gone** ([#1560]). The two rules that still needed it have
+  replacements in the repository. `pnpm dependency-checks`
+  (`scripts/dependency-checks`) checks that every package.json declares what its
+  project's shipped source imports, with ranges from the catalog or the
+  workspace, and CI's lint job runs it; it replaces the `dependency-checks`
+  target. The module boundaries are now
+  `qauth/enforce-module-boundaries`, a rule of the local Oxlint plugin that
+  makes the checks Nx's rule made, with the same messages, inside `lint` as
+  before.
+
+  **Action for contributors**: run `pnpm install`, and use
+  `pnpm nx affected -t lint` and `pnpm dependency-checks` where you ran
+  `pnpm nx affected -t lint dependency-checks`.
 
 ### Removed
 
@@ -1531,6 +1573,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A page in a right-to-left language mirrors** ([#1559], ADR-020 fork F). The
+  components of `libs/ui` and the pages of the admin console put margins,
+  borders and text on the left or the right by name, so a language added as
+  [the guide](https://docs.qauth.dev/extend/add-a-language/) says, such as
+  Arabic, kept lists, tables and the switch on the wrong side. They now name the
+  start and the end, and a lint rule and a browser check keep it so. The
+  developer portal does the same, for when it is translated. Pages in English
+  look the same.
 - **An account that signs in only through an upstream provider can meet a
   required MFA policy** ([#1466], ADR-017 Decision 4). Where `signIn.mfa`, the
   realm's or the client's, required a second factor of such an account, its
@@ -9928,7 +9978,10 @@ It adds migrations 0068 and 0069.
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1546]: https://github.com/qauth-labs/qauth/issues/1546
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
+[#1559]: https://github.com/qauth-labs/qauth/issues/1559
+[#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -10768,6 +10821,7 @@ token carries; see Changed.
 [#1466]: https://github.com/qauth-labs/qauth/issues/1466
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
+[#1548]: https://github.com/qauth-labs/qauth/issues/1548
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

@@ -45,6 +45,7 @@ on:
       - 'apps/auth-server/src/app/helpers/hybrid-token.ts'
       - 'apps/auth-server/src/app/helpers/pqc-signature-store.ts'
       - 'apps/auth-server/Dockerfile'
+      - 'apps/auth-server/esbuild.config.cjs'
       - 'pnpm-lock.yaml'
       - 'tools/pqc-interop/**'
       - 'test-vectors/pqc/**'
@@ -68,6 +69,7 @@ on:
       - 'apps/auth-server/src/app/helpers/hybrid-token.ts'
       - 'apps/auth-server/src/app/helpers/pqc-signature-store.ts'
       - 'apps/auth-server/Dockerfile'
+      - 'apps/auth-server/esbuild.config.cjs'
       - 'pnpm-lock.yaml'
       - 'tools/pqc-interop/**'
       - 'test-vectors/pqc/**'
@@ -194,7 +196,7 @@ jobs:
             -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING"
           seed_output="$(docker run --rm --network host -e DATABASE_URL \
             -v "$PWD/tools/pqc-interop/clients.json:/tmp/clients.json:ro" \
-            --entrypoint tsx "$SERVER_IMAGE" src/seed-oauth-clients.ts --manifest=/tmp/clients.json)"
+            --entrypoint node "$SERVER_IMAGE" seed-oauth-clients.js --manifest=/tmp/clients.json)"
           secret="$(printf '%s\n' "$seed_output" \
             | awk '/^  pqc-interop$/ { found = 1; next } found && $1 == "secret:" { print $2; exit }')"
           if [ -z "$secret" ]; then

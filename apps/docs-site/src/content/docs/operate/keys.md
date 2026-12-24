@@ -438,7 +438,7 @@ pnpm nx run auth-server:keys:retire --kid=<kid> --yes
 pnpm nx run auth-server:keys:retire --kid=<kid> --realm=<name> --yes
 
 # In the auth-server image, from /app:
-tsx src/keys-retire.ts --kid <kid> --yes
+node keys-retire.js --kid <kid> --yes
 ```
 
 The break-glass CLI's `retire-key` runs the same retirement, recorded and
@@ -669,10 +669,10 @@ OpenID Foundation's certification refuses.
 pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256
 
 # In the auth-server image, from /app:
-tsx src/keys-create.ts --purpose token_signing --algorithm RS256
+node keys-create.js --purpose token_signing --algorithm RS256
 
 # With Docker Compose:
-docker compose exec auth-server tsx src/keys-create.ts --purpose token_signing --algorithm RS256
+docker compose exec auth-server node keys-create.js --purpose token_signing --algorithm RS256
 ```
 
 | Flag          | Default               | Meaning                                                                                                                                                                                                                                                                                                                                                                            |
@@ -816,7 +816,7 @@ Decision 9).
    pnpm nx run auth-server:keys:rewrap --from=<the old kek_ref>
 
    # In the auth-server image, from /app:
-   tsx src/keys-rewrap.ts --from <the old kek_ref>
+   node keys-rewrap.js --from <the old kek_ref>
    ```
 
    It moves every key, of every realm and status, from `--from` to the KEK

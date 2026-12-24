@@ -104,13 +104,13 @@ function ServerInfoBody({ info }: { readonly info: ServerInfoView }) {
         </Heading>
         <Text>{t('admin.server-info.switches.body')}</Text>
         {/* The names break anywhere, so the table fits a 360 px phone without scrolling. */}
-        <table className="w-full border-collapse text-left text-sm">
+        <table className="w-full border-collapse text-start text-sm">
           <thead>
             <tr className="border-border border-b">
-              <th scope="col" className="py-2 pr-4 font-semibold">
+              <th scope="col" className="py-2 pe-4 font-semibold">
                 {t('admin.server-info.switches.name')}
               </th>
-              <th scope="col" className="py-2 pr-4 font-semibold">
+              <th scope="col" className="py-2 pe-4 font-semibold">
                 {t('admin.server-info.switches.state')}
               </th>
               <th scope="col" className="py-2 font-semibold">
@@ -121,11 +121,11 @@ function ServerInfoBody({ info }: { readonly info: ServerInfoView }) {
           <tbody>
             {switches.map((entry) => (
               <tr key={entry.name} className="border-border border-b align-top">
-                <th scope="row" className="py-2 pr-4 font-normal">
+                <th scope="row" className="py-2 pe-4 font-normal">
                   <code className="font-mono break-all">{entry.name}</code>
                   <Text className="text-body text-xs">{entry.description}</Text>
                 </th>
-                <td className="py-2 pr-4">
+                <td className="py-2 pe-4">
                   {t('admin.server-info.switches.value', { enabled: String(entry.enabled) })}
                 </td>
                 <td className="py-2">

@@ -8,6 +8,7 @@ import type {
 import { DbClient } from '../db';
 import { userCredentials } from '../schema/identity';
 import { emailVerificationTokens } from '../schema/tokens';
+import { withLongStatement } from './long-statement';
 
 /**
  * Factory function that creates an email verification tokens repository
@@ -141,13 +142,14 @@ export function createEmailVerificationTokensRepository(
      * @returns Array of deleted tokens
      */
     async deleteExpired(tx?: DbClient): Promise<EmailVerificationToken[]> {
-      const invoker = tx ?? defaultDb;
       const now = Date.now();
 
-      const deleted = await invoker
-        .delete(emailVerificationTokens)
-        .where(lt(emailVerificationTokens.expiresAt, now))
-        .returning();
+      const deleted = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .delete(emailVerificationTokens)
+          .where(lt(emailVerificationTokens.expiresAt, now))
+          .returning()
+      );
 
       return deleted;
     },

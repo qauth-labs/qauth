@@ -7,10 +7,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   type MigrationEntry,
   MigrationJournalError,
+  QAUTH_MIGRATIONS,
   QAUTH_MIGRATIONS_FOLDER,
   readMigrationJournal,
 } from './journal';
-import { describeDatabaseError } from './runner';
+import { DEFAULT_MIGRATION_LIMITS, migrationLimitsFromEnv } from './limits';
+import { acquireMigrationLock, describeDatabaseError } from './runner';
 import {
   describePending,
   type MigrationQueryable,
@@ -73,6 +75,10 @@ describe('readMigrationJournal', () => {
     expect(entries[0]?.tag).toMatch(/^0000_/);
     const times = entries.map((entry) => entry.when);
     expect([...times].sort((a, b) => a - b)).toEqual(times);
+  });
+
+  it('compiles the same journal in, for a bundle with no folder beside it', () => {
+    expect(QAUTH_MIGRATIONS).toEqual(readMigrationJournal(QAUTH_MIGRATIONS_FOLDER));
   });
 
   it('keeps each entry to its tag and time', () => {
@@ -268,5 +274,76 @@ describe('describeDatabaseError', () => {
       ''
     );
     expect(describeDatabaseError(refused)).toBe('connect ECONNREFUSED ::1:5432');
+  });
+});
+
+describe('migrationLimitsFromEnv (#1548)', () => {
+  it('keeps the defaults for what is unset or blank', () => {
+    expect(migrationLimitsFromEnv({ DB_MIGRATION_LOCK_TIMEOUT: ' ' })).toEqual({
+      valid: true,
+      limits: DEFAULT_MIGRATION_LIMITS,
+    });
+  });
+
+  it('reads each limit, 0 included', () => {
+    expect(
+      migrationLimitsFromEnv({
+        DB_MIGRATION_STATEMENT_TIMEOUT: '0',
+        DB_MIGRATION_LOCK_TIMEOUT: '5000',
+        DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT: '2147483647',
+      })
+    ).toEqual({
+      valid: true,
+      limits: {
+        statementTimeoutMs: 0,
+        lockTimeoutMs: 5000,
+        idleInTransactionSessionTimeoutMs: 2_147_483_647,
+      },
+    });
+  });
+
+  it('names every variable that is not a number of milliseconds Postgres takes', () => {
+    const read = migrationLimitsFromEnv({
+      DB_MIGRATION_STATEMENT_TIMEOUT: '1h',
+      DB_MIGRATION_LOCK_TIMEOUT: '-1',
+      DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT: '2147483648',
+    });
+    expect(read.valid ? [] : read.problems).toEqual([
+      expect.stringContaining('DB_MIGRATION_STATEMENT_TIMEOUT'),
+      expect.stringContaining('DB_MIGRATION_LOCK_TIMEOUT'),
+      expect.stringContaining('DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT'),
+    ]);
+  });
+});
+
+describe('acquireMigrationLock (#1548)', () => {
+  /** A session that records its statements; the lock is free or held. */
+  function session(free: boolean): MigrationQueryable & { statements: string[] } {
+    const statements: string[] = [];
+    return {
+      statements,
+      async query(text: string) {
+        statements.push(text);
+        return { rows: text.includes('pg_try_advisory_lock') ? [{ locked: free }] : [] };
+      },
+    };
+  }
+
+  it('waits for another run without a limit, and puts the limits back', async () => {
+    const db = session(false);
+    await acquireMigrationLock(db);
+    expect(db.statements.slice(1)).toEqual([
+      'SET statement_timeout = 0',
+      'SET lock_timeout = 0',
+      expect.stringContaining('pg_advisory_lock('),
+      'RESET statement_timeout',
+      'RESET lock_timeout',
+    ]);
+  });
+
+  it('leaves the limits alone when the lock is free', async () => {
+    const db = session(true);
+    await acquireMigrationLock(db);
+    expect(db.statements).toHaveLength(1);
   });
 });

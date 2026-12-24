@@ -1,7 +1,7 @@
 /**
  * THE ML-DSA-65 BACKEND OF THE REAL ENTRY POINT (issue #1197, ADR-005).
  *
- * Each case starts `src/main.ts` under tsx, as the image runs it, as a child
+ * Each case starts `src/main.ts` from source, under tsx, as a child
  * process: `main.ts` picks the ML-DSA-65 backend before it touches the
  * database, so a hybrid deployment's signer without the native binding stops
  * there, and the property is the exit.

@@ -13,6 +13,8 @@
  * local JS plugin, and that must not be the root project.
  */
 
+import { enforceModuleBoundaries } from './module-boundaries.mjs';
+
 /**
  * `no-restricted-syntax`, ported from ESLint 10 (`lib/rules/no-restricted-syntax.js`)
  * with the same options: each one is an esquery selector, or `{ selector,
@@ -790,13 +792,123 @@ const jsxNoLiterals = {
   },
 };
 
+/**
+ * A Tailwind value as a class name spells it: a number or a fraction (`2`, `0.5`, `1/2`), `px`,
+ * `auto`, `full`, or an arbitrary value (`[3px]`, `(--gap)`). The spacing utilities are matched
+ * with one of these only, so a word that begins like one (`ml-dsa-87`, `pl-PL`, `left-out`) is
+ * not taken for a class.
+ */
+const TAILWIND_VALUE = String.raw`-(?:\d+(?:\.\d+)?(?:\/\d+)?|px|auto|full|\[.*\]|\(.*\))`;
+
+/**
+ * Tailwind's utilities that name the left or the right side, each with the logical one that means
+ * the same in a left-to-right page and mirrors in a right-to-left one. A utility is matched after
+ * its variants, its `!` and its minus sign are taken off.
+ */
+const PHYSICAL_UTILITIES = [
+  [new RegExp(`^(scroll-)?([mp])l(?=${TAILWIND_VALUE}$)`), '$1$2s'],
+  [new RegExp(`^(scroll-)?([mp])r(?=${TAILWIND_VALUE}$)`), '$1$2e'],
+  [new RegExp(`^left(?=${TAILWIND_VALUE}$)`), 'inset-s'],
+  [new RegExp(`^right(?=${TAILWIND_VALUE}$)`), 'inset-e'],
+  [/^(text|float|clear)-left$/, '$1-start'],
+  [/^(text|float|clear)-right$/, '$1-end'],
+  [/^border-l(?=-|$)/, 'border-s'],
+  [/^border-r(?=-|$)/, 'border-e'],
+  [/^rounded-l(?=-|$)/, 'rounded-s'],
+  [/^rounded-r(?=-|$)/, 'rounded-e'],
+  [/^rounded-tl(?=-|$)/, 'rounded-ss'],
+  [/^rounded-tr(?=-|$)/, 'rounded-se'],
+  [/^rounded-bl(?=-|$)/, 'rounded-es'],
+  [/^rounded-br(?=-|$)/, 'rounded-ee'],
+];
+
+/** Where a class name's variants end: after its last `:` outside brackets and parentheses. */
+function utilityStart(className) {
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < className.length; i += 1) {
+    const character = className[i];
+    if (character === '[' || character === '(') depth += 1;
+    else if (character === ']' || character === ')') depth -= 1;
+    else if (character === ':' && depth === 0) start = i + 1;
+  }
+  return start;
+}
+
+/**
+ * The logical spelling of a physical class name, its variants, `!` and minus sign kept
+ * (`sm:-ml-2` → `sm:-ms-2`); undefined for any other word.
+ */
+function logicalClass(className) {
+  const start = utilityStart(className);
+  const [, before, utility, after] = /^(!?-?)(.*?)(!?)$/s.exec(className.slice(start));
+  for (const [physical, logical] of PHYSICAL_UTILITIES) {
+    if (physical.test(utility)) {
+      return `${className.slice(0, start)}${before}${utility.replace(physical, logical)}${after}`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * `no-physical-direction` (#1559): a class name says `start` and `end`, never left and right, so
+ * a page in a right-to-left language mirrors (`<html dir>` follows the page's language, #574).
+ * Reported, in any string or template literal of the file, wherever it stands (a `className`, a
+ * `cn()` or `cva()` argument, a constant):
+ *
+ * - margins and paddings, scroll ones included (`ml-2`, `-mr-1`, `sm:pl-4`, `scroll-pr-2`);
+ * - positions (`left-0`, `right-1/2`);
+ * - `text-left`, `float-right`, `clear-left` and their opposites;
+ * - one side's border and one side's or corner's radius (`border-l-2`, `rounded-tr-md`).
+ *
+ * A physical class behind `rtl:` or `ltr:` is reported too: a logical one says the same. What
+ * passes: a utility with no logical spelling (`translate-x-4`, `bg-linear-to-r`, `origin-left`),
+ * which needs an `rtl:` counterpart where the side matters; an arbitrary property
+ * (`[margin-left:1px]`); a class name put together at run time, which Tailwind does not see
+ * either; and a stylesheet, which Oxlint does not read. Takes no options.
+ *
+ * `.oxlintrc.json` turns it on for libs/ui and the apps built with it;
+ * `libs/ui/src/logical-direction-lint.test.ts` lints samples with it.
+ */
+const noPhysicalDirection = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Disallow Tailwind classes that name the left or the right side' },
+    schema: [],
+    messages: {
+      physical:
+        "'{{physical}}' stays on its side in a right-to-left language. Write '{{logical}}', which mirrors.",
+    },
+  },
+  create(context) {
+    const check = (node, text) => {
+      for (const word of new Set(text.split(/\s+/))) {
+        const logical = logicalClass(word);
+        if (logical !== undefined) {
+          context.report({ node, messageId: 'physical', data: { physical: word, logical } });
+        }
+      }
+    };
+    return {
+      Literal(node) {
+        if (typeof node.value === 'string') check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value.cooked ?? node.value.raw);
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'qauth' },
   rules: {
+    'enforce-module-boundaries': enforceModuleBoundaries,
     'no-restricted-syntax': noRestrictedSyntax,
     'no-direct-network': noDirectNetwork,
     'no-request-authority': noRequestAuthority,
     'ui-static-entry': uiStaticEntry,
     'jsx-no-literals': jsxNoLiterals,
+    'no-physical-direction': noPhysicalDirection,
   },
 };

@@ -18,7 +18,7 @@ import { dockerfileImages } from './image-refs/lib.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 
-/** What the images are built with, and what the auth server, which has a shell script, runs on. */
+/** What the images are built with, and what the auth server, which keeps a shell, runs on. */
 const NODE = 'node:26-trixie-slim';
 /** Node of the same major on the same Debian release (13, trixie), with no shell. */
 const DISTROLESS = 'gcr.io/distroless/nodejs26-debian13:nonroot';

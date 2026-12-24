@@ -235,7 +235,7 @@ export function StepUpOutcome({
           {t('admin.step-up.refused', { errorCode: result.code })}
           {result.issues === undefined || result.issues.length === 0 ? null : (
             // What the admin API named at fault: its messages name a member, never a value.
-            <ul data-refusal-issues="" className="flex list-disc flex-col gap-1 pt-2 pl-5">
+            <ul data-refusal-issues="" className="flex list-disc flex-col gap-1 ps-5 pt-2">
               {result.issues.map((issue) => {
                 const label = labelOf?.(issue.pointer);
                 return (

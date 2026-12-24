@@ -63,8 +63,8 @@ realm hosts.
 | `migration-runner`, `ceremony-app`, `account-console`, `admin-console` and `developer-portal` | `gcr.io/distroless/nodejs26-debian13:nonroot` | No    |
 
 Both are Debian 13 with glibc, and every image runs as uid 1001 and gid 1001,
-named `nodejs`. The auth server keeps a shell because its entrypoint is a shell
-script and operators run its commands in the container.
+named `nodejs`. The auth server keeps a shell because operators run its commands
+in the container, and an image of your own on top of it can `RUN` what it needs.
 
 The others hold Node, the program and the C library, with no shell and no
 package manager. In one of them:
@@ -152,31 +152,29 @@ add `--format json` to read it. Run the same commands for the digest of every im
 release runs them too, on each digest it published.
 
 The SBOM lists what a scan of the image finds: the base image's packages, and
-the npm packages installed in it. The migration runner, the ceremony app, the
-consoles and the portal are each bundled into a program with no
-`node_modules`, so their SBOM does not list the libraries inside the bundle.
-`pnpm-lock.yaml` at the release's tag names those.
+the npm packages it holds a `package.json` of. The auth server is a bundle, and
+the image keeps the `package.json` and the licence of each library in it under
+`/app/bundled-packages`, so its SBOM lists them. The migration runner, the
+ceremony app, the consoles and the portal are bundles too, and their SBOM does
+not list the libraries inside. `pnpm-lock.yaml` at the release's tag names
+those.
 
 ## Known vulnerabilities
 
-From 0.4.0 on, a release scans each digest for known vulnerabilities with
-[Grype](https://github.com/anchore/grype) before it sets a tag. A critical
-finding that a newer version fixes stops the release. The images of the latest
-release are scanned again every week, because an advisory can be published
-after the image.
+From 0.4.0 on, a release has [ENOCSI](https://www.enocsi.com/) scan each digest
+for known vulnerabilities before it sets a tag. The release sets its tags only
+when ENOCSI passes every image, and QAuth's policy there blocks a critical
+finding that a newer version fixes. The images of the latest release are scanned
+again every week, because an advisory can be published after the image.
 
-The scan reports a finding when a newer version fixes it, or when it is in
-what the image adds to its [base image](#what-the-images-are-built-on). A
-finding of the base image that no version fixes is left out of the list, and
-only counted. To see all of them, scan the digest yourself:
+A tag therefore says that the scan passed on the day of the release, and not
+that the image has no finding: one that nobody has fixed, or that is not
+critical, stops nothing. The results are not published. To see today's findings,
+run a scanner of your own on the digest.
 
-```bash
-grype registry:ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest>
-```
-
-The scan sees what the SBOM lists, so not the libraries inside a bundled
-program. The repository's daily dependency audit checks those, against
-`pnpm-lock.yaml` on `main`.
+The scan reads the packages installed in the image, as the SBOM does, so not the
+libraries inside a bundled program. The repository's daily dependency audit
+checks those, against `pnpm-lock.yaml` on `main`.
 
 ## The native ML-DSA-65 binding
 
@@ -214,7 +212,7 @@ read the digest from the image, then download and verify the attested build:
 
 ```bash
 docker run --rm --entrypoint sh ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> \
-  -c 'find /app/node_modules -name "qauth-crypto-native.*.node.sha256" -exec cat {} +'
+  -c 'find /app -name "qauth-crypto-native.*.node.sha256" -exec cat {} +'
 
 gh run download <run id> --repo qauth-labs/qauth --name crypto-native-linux-x64-gnu
 gh attestation verify qauth-crypto-native.linux-x64-gnu.node \
@@ -238,8 +236,8 @@ the admin API reads its manifest, `qauth-plugin.json`, and runs none of its code
 package, so run the same image for every role. The server never fetches code, so a deployment that uses
 a plugin runs its own image: the published one, with the package added on top.
 
-The published `auth-server` image runs QAuth's sources from `/app`, a `pnpm deploy` tree, and
-imports a listed plugin from `/app/node_modules/<package name>`. Install the plugin in a build
+The published `auth-server` image runs one bundled program, `/app/main.js`, and imports a listed
+plugin from `/app/node_modules/<package name>`. Install the plugin in a build
 stage with npm and copy its directory there:
 
 - **nested** (`--install-strategy=nested`), so the plugin's own dependencies, such as the plugin
@@ -348,8 +346,8 @@ client secret is signed with the key Apple issues, which the operator imports
 5. The run starts the [reference distributed deployment](https://github.com/qauth-labs/qauth/tree/main/deploy/reference/distributed)
    from the published digests alone, and signs people in through its proxy
    with the whole authorization code flow.
-6. The run scans each digest for known vulnerabilities, and stops at a critical
-   one that a newer version fixes.
+6. The run has ENOCSI scan each digest for known vulnerabilities, and stops
+   unless it passes every image.
 7. Only then does the run tag the images. A run that fails before this leaves
    digests that no tag names.
 

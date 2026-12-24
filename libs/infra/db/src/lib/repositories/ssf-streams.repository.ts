@@ -17,6 +17,7 @@ import { oauthClients, realms, users } from '../schema/core';
 import { eventDeliveries } from '../schema/event-deliveries';
 import { ssfStreams, ssfStreamSubjects } from '../schema/ssf';
 import { refreshTokens } from '../schema/tokens';
+import { withLongStatement } from './long-statement';
 
 /**
  * The delivery route kind of the Shared Signals Framework transmitter: the
@@ -360,7 +361,7 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
         },
         now
       );
-      const result = await db.execute(sql`
+      const sweep = sql`
         delete from ${ssfStreamSubjects}
         using ${ssfStreams}
         where ${ssfStreamSubjects.streamId} = ${ssfStreams.id}
@@ -374,7 +375,8 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           -- as its owner, so the role that sweeps holds no SELECT on it
           -- (#498).
           and not ssf_subject_events_pending(${ssfStreams.id}, ${ssfStreamSubjects.eventSubjectId})
-      `);
+      `;
+      const result = await withLongStatement(db, undefined, (tx) => tx.execute(sweep));
       return result.rowCount ?? 0;
     },
 

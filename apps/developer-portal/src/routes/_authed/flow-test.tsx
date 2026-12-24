@@ -381,7 +381,7 @@ function Step({
   const label = { done: 'Done', current: 'Now', stopped: 'Stopped', waiting: 'To come' }[state];
   return (
     <li
-      className="border-border space-y-3 border-l-2 pl-4"
+      className="border-border space-y-3 border-s-2 ps-4"
       aria-current={state === 'current' ? 'step' : undefined}
     >
       <h3 className="text-foreground text-base font-medium">
@@ -500,11 +500,11 @@ function RunPanel({ run, callbackUrl }: { run: FlowTestRunView; callbackUrl: str
             The portal made a random <code>state</code> and a PKCE code verifier, and keeps both on
             its server. The request carries the state and the verifier’s S256 challenge.
           </p>
-          <table className="text-body w-full text-left text-sm">
+          <table className="text-body w-full text-start text-sm">
             <caption className="sr-only">Parameters of the authorization request</caption>
             <thead>
               <tr>
-                <th scope="col" className="py-1 pr-4 font-medium">
+                <th scope="col" className="py-1 pe-4 font-medium">
                   Parameter
                 </th>
                 <th scope="col" className="py-1 font-medium">
@@ -515,7 +515,7 @@ function RunPanel({ run, callbackUrl }: { run: FlowTestRunView; callbackUrl: str
             <tbody>
               {run.parameters.map((parameter) => (
                 <tr key={parameter.name} className="border-border border-t">
-                  <td className="py-1 pr-4 font-mono">{parameter.name}</td>
+                  <td className="py-1 pe-4 font-mono">{parameter.name}</td>
                   <td className="py-1 font-mono wrap-anywhere">{parameter.value}</td>
                 </tr>
               ))}
@@ -540,7 +540,7 @@ function RunPanel({ run, callbackUrl }: { run: FlowTestRunView; callbackUrl: str
         </Step>
         <Step number={3} title="Check the answer" state={states[3]}>
           {run.checks === null ? null : (
-            <ul className="text-body list-disc pl-5 text-sm">
+            <ul className="text-body list-disc ps-5 text-sm">
               <li>
                 <code>state</code> matched the run’s.
               </li>
