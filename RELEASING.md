@@ -128,8 +128,10 @@ to protect and another trusted publisher to keep.
      the repository host refuses one over 125,000 characters: it names the
      version and the kind of release, links the section in `CHANGELOG.md` at
      the tag and the upgrade guide, and says how the packages are staged.
-4. Approve each staged package on npmjs.com (the package's Staged Packages tab,
-   or `npm stage approve <id>` with 2FA). Only now is it installable.
+4. Once the `tag` job of `release-images` is green, approve each staged package
+   on npmjs.com (the package's Staged Packages tab, or `npm stage approve <id>`
+   with 2FA). Only now is it installable, and a published version cannot be
+   taken back.
 5. Verify, then publish the draft release:
    - the `tag` job of `release-images` is green, and each image can be pulled
      without signing in to the registry (the visibility of a new package,
@@ -162,17 +164,24 @@ file and status feed, and publishes nothing.
 The `scan` job of `release-images` fails when an image has a critical finding
 that a newer version fixes, and then no image of the release gets its tag. The
 job's summary names the package, the version that fixes it, and whether the
-base image or QAuth's own layers brought it. Approve none of the release's
-staged npm packages while it is red.
+base image or QAuth's own layers brought it.
 
 - **The base image brought it, and `node:26-alpine` now has the fix:** use
   "Re-run all jobs". It builds every image again on the new base, which is
   allowed because no image has the version's tag yet.
-- **Anything else that has to be fixed:** fix it on `main` and release the next
-  version. A package the image adds takes a floor in `overrides` in
-  `pnpm-workspace.yaml`; one the base image is slow to update is upgraded in
-  the Dockerfile (`apk upgrade <package>`). Reject the stopped version's staged
-  npm packages and delete its draft release, as under Rollback.
+- **It has to be fixed here:** fix it on `main` and release the next version.
+  Where depends on what brought the package:
+  - an npm package under `/app`: a floor in `overrides` in
+    `pnpm-workspace.yaml`;
+  - `tsx` or a package it installs, in the auth server's image: `TSX_VERSION`
+    in `apps/auth-server/Dockerfile`, with the lockfile's version;
+  - an Alpine package that the base image is slow to update:
+    `apk upgrade <package>` in the final stage of each image's Dockerfile.
+
+  Node.js itself, and the packages inside the base image's own npm, move only
+  with the base image. Reject the stopped version's staged npm packages and
+  delete its draft release, as under Rollback.
+
 - **It does not reach QAuth:** accept it on `main` in `.grype.yaml` at the
   repository's root, with why and until when, and release the next version: the
   scan reads the file at the release's tag.
