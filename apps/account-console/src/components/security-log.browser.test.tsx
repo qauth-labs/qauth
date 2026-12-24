@@ -1,15 +1,12 @@
-// @vitest-environment jsdom
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { holdNavigations } from '@qauth-labs/ui/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import type { ActionResult } from '../server/account-actions';
 import { type ReportOutcome, SecurityLogPage } from './security-log';
 import type { SecurityLogView } from './security-log-data';
-
-// Opt into React's act() environment so effects flush synchronously.
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const en = translatorFor('en');
 
@@ -56,21 +53,7 @@ const VIEW: SecurityLogView = {
   older: false,
 };
 
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-  container = document.createElement('div');
-  document.body.append(container);
-  root = createRoot(container);
-});
-
-afterEach(() => {
-  act(() => root.unmount());
-  container.remove();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+beforeEach(() => window.history.replaceState(null, '', '/'));
 
 /** The action route answering each post with the next of `results`, and what it was sent. */
 function answering(...results: ActionResult[]) {
@@ -89,43 +72,21 @@ function answering(...results: ActionResult[]) {
   return bodies;
 }
 
-async function renderPage(view: SecurityLogView = VIEW, preview?: ReportOutcome) {
-  await act(async () => {
-    root.render(
-      <I18nProvider locale="en">
-        <SecurityLogPage view={view} csrf="check" {...(preview === undefined ? {} : { preview })} />
-      </I18nProvider>
-    );
-  });
-}
+const logPage = (view: SecurityLogView, preview?: ReportOutcome) => (
+  <I18nProvider locale="en">
+    <SecurityLogPage view={view} csrf="check" {...(preview === undefined ? {} : { preview })} />
+  </I18nProvider>
+);
 
-/** The button whose text is `text`, in `scope`. */
-function button(text: string, scope: ParentNode = document): HTMLButtonElement {
-  const found = [...scope.querySelectorAll('button')].find(
-    (candidate) => candidate.textContent?.trim() === text
-  );
-  if (found === undefined) throw new Error(`no button "${text}"`);
-  return found;
-}
+const renderPage = (view: SecurityLogView = VIEW, preview?: ReportOutcome) =>
+  render(logPage(view, preview));
 
-/** Let the page's effects and the dialog's frames run; focus moves are awaited where they are checked. */
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  });
-}
-
-async function press(element: HTMLElement) {
-  await act(async () => {
-    element.focus();
-    element.click();
-  });
-  await settle();
-}
-
-const dialogOf = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
-const entryOf = (id: string) => container.querySelector(`[data-security-log-entry="${id}"]`);
-const reportButton = () => button(en.t('account.security-log.report.open'));
+const dialog = page.getByRole('alertdialog');
+const cancel = dialog.getByRole('button', { name: en.t('account.security-log.report.cancel') });
+const confirm = dialog.getByRole('button', { name: en.t('account.security-log.report.confirm') });
+const entryOf = (id: string) => document.querySelector(`[data-security-log-entry="${id}"]`);
+const reportButton = page.getByRole('button', { name: en.t('account.security-log.report.open') });
+const outcome = () => document.querySelector('[data-security-log-outcome]');
 
 describe('the security log', () => {
   it('shows each entry’s facts, who did it when not the person, and a report on a sign-in not yet reported', async () => {
@@ -155,7 +116,7 @@ describe('the security log', () => {
     expect(disabled?.textContent).not.toContain(en.t('account.security-log.device'));
     expect(disabled?.textContent).not.toContain(en.t('account.security-log.location'));
 
-    const older = [...container.querySelectorAll('a')].find(
+    const older = [...document.querySelectorAll('a')].find(
       (link) => link.textContent === en.t('account.security-log.older')
     );
     expect(older?.getAttribute('href')).toBe('/security-log?cursor=MjA');
@@ -163,18 +124,21 @@ describe('the security log', () => {
 
   it('keeps the kind chosen in the filter and in the link to older entries', async () => {
     await renderPage({ ...VIEW, kind: 'new_device' });
-    const select = container.querySelector<HTMLSelectElement>('select[name="kind"]');
+    const select = document.querySelector<HTMLSelectElement>('select[name="kind"]');
     expect(select?.value).toBe('new_device');
     expect(select?.closest('form')?.getAttribute('method')).toBe('get');
-    const hrefs = [...container.querySelectorAll('a')].map((link) => link.getAttribute('href'));
+    const hrefs = [...document.querySelectorAll('a')].map((link) => link.getAttribute('href'));
     expect(hrefs).toContain('/security-log?kind=new_device&cursor=MjA');
     expect(hrefs).toContain('/security-log');
   });
 
   it('says when the log is empty, and when it has nothing of the kind chosen', async () => {
-    await renderPage({ log: { items: [], nextCursor: null }, older: false });
+    const screen = await renderPage({ log: { items: [], nextCursor: null }, older: false });
+    const { container } = screen;
     expect(container.textContent).toContain(en.t('account.security-log.none'));
-    await renderPage({ log: { items: [], nextCursor: null }, kind: 'signed_in', older: false });
+    await screen.rerender(
+      logPage({ log: { items: [], nextCursor: null }, kind: 'signed_in', older: false })
+    );
     expect(container.textContent).toContain(
       en.t('account.security-log.none-of-kind', {
         kind: en.t('account.security-log.kind.signed-in'),
@@ -187,29 +151,23 @@ describe('this wasn’t me', () => {
   it('asks first, in a dialog that takes the focus and gives it back when cancelled', async () => {
     const bodies = answering({ kind: 'renewSignIn', url: '/auth/login' });
     await renderPage();
-    const opener = reportButton();
-    await press(opener);
-    const dialog = dialogOf();
-    expect(dialog?.textContent).toContain(en.t('account.security-log.report.title'));
-    expect(dialog?.textContent).toContain('Safari on iPhone');
-    await vi.waitFor(() => expect(dialog?.contains(document.activeElement)).toBe(true));
-    await press(button(en.t('account.security-log.report.cancel'), dialog ?? document));
-    expect(dialogOf()).toBeNull();
-    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+    await userEvent.click(reportButton);
+    await expect.element(dialog).toMatchTextContent(en.t('account.security-log.report.title'));
+    await expect.element(dialog).toMatchTextContent('Safari on iPhone');
+    await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+    await userEvent.click(cancel);
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(reportButton).toHaveFocus();
     expect(bodies).toEqual([]);
   });
 
   it('closes on Escape, reporting nothing', async () => {
     const bodies = answering({ kind: 'renewSignIn', url: '/auth/login' });
     await renderPage();
-    await press(reportButton());
-    await act(async () => {
-      document.activeElement?.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-      );
-    });
-    await settle();
-    expect(dialogOf()).toBeNull();
+    await userEvent.click(reportButton);
+    await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    await expect.element(dialog).not.toBeInTheDocument();
     expect(bodies).toEqual([]);
   });
 
@@ -220,8 +178,9 @@ describe('this wasn’t me', () => {
       data: { reported: PHONE },
     });
     await renderPage();
-    await press(reportButton());
-    await press(button(en.t('account.security-log.report.confirm'), dialogOf() ?? document));
+    await userEvent.click(reportButton);
+    await userEvent.click(confirm);
+    await expect.element(dialog).not.toBeInTheDocument();
     expect(bodies).toEqual([
       {
         csrf: 'check',
@@ -231,43 +190,35 @@ describe('this wasn’t me', () => {
         input: { entryId: PHONE },
       },
     ]);
-    expect(dialogOf()).toBeNull();
-    await vi.waitFor(() =>
-      expect(document.activeElement).toBe(container.querySelector('[data-security-log-outcome]'))
-    );
-    expect(container.querySelector('[data-security-log-outcome]')?.textContent).toContain(
-      en.t('account.security-log.reported')
-    );
+    await expect
+      .poll(() => outcome()?.textContent)
+      .toContain(en.t('account.security-log.reported'));
+    await expect.poll(() => document.activeElement).toBe(outcome());
     expect(entryOf(PHONE)?.textContent).toContain(en.t('account.security-log.reported-mark'));
     expect(entryOf(PHONE)?.querySelector('button')).toBeNull();
   });
 
   it('waits for a sign-in the account API asks for, with nothing more pressed', async () => {
     answering({ kind: 'signInAgain', url: '/auth/login?maxAge=0' });
+    const held = holdNavigations();
     await renderPage();
-    await press(reportButton());
-    await press(button(en.t('account.security-log.report.confirm'), dialogOf() ?? document));
-    expect(dialogOf()?.textContent).toContain(en.t('account.action.sign-in-again'));
-    expect(
-      button(en.t('account.security-log.report.cancel'), dialogOf() ?? document).disabled
-    ).toBe(true);
+    await userEvent.click(reportButton);
+    await userEvent.click(confirm);
+    await expect.element(dialog).toMatchTextContent(en.t('account.action.sign-in-again'));
+    await expect.element(cancel).toBeDisabled();
+    await expect.poll(() => held).toEqual([{ url: '/auth/login?maxAge=0', formData: null }]);
   });
 
   it('says a sign-in was reported already, marks it, and moves the focus there', async () => {
     answering({ kind: 'refused', status: 409, code: 'conflict', name: 'securityLog.report' });
     await renderPage();
-    await press(reportButton());
-    await press(button(en.t('account.security-log.report.confirm'), dialogOf() ?? document));
-    expect(dialogOf()).toBeNull();
-    const outcome = container.querySelector<HTMLElement>('[data-security-log-outcome]');
-    await vi.waitFor(() =>
-      expect(outcome?.textContent ?? container.textContent).toContain(
-        en.t('account.security-log.report.conflict')
-      )
-    );
-    await vi.waitFor(() =>
-      expect(document.activeElement).toBe(container.querySelector('[data-security-log-outcome]'))
-    );
+    await userEvent.click(reportButton);
+    await userEvent.click(confirm);
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .poll(() => outcome()?.textContent)
+      .toContain(en.t('account.security-log.report.conflict'));
+    await expect.poll(() => document.activeElement).toBe(outcome());
     expect(entryOf(PHONE)?.textContent).toContain(en.t('account.security-log.reported-mark'));
     expect(entryOf(PHONE)?.querySelector('button')).toBeNull();
   });
@@ -275,22 +226,22 @@ describe('this wasn’t me', () => {
   it('takes an entry gone from the log off the list, and says so', async () => {
     answering({ kind: 'refused', status: 404, code: 'not_found', name: 'securityLog.report' });
     await renderPage();
-    await press(reportButton());
-    await press(button(en.t('account.security-log.report.confirm'), dialogOf() ?? document));
-    await vi.waitFor(() => expect(entryOf(PHONE)).toBeNull());
-    expect(container.querySelector('[data-security-log-outcome]')?.textContent).toBe(
-      en.t('account.security-log.report.not-found')
-    );
+    await userEvent.click(reportButton);
+    await userEvent.click(confirm);
+    await expect.poll(() => entryOf(PHONE)).toBeNull();
+    expect(outcome()?.textContent).toBe(en.t('account.security-log.report.not-found'));
   });
 
   it('says any other refusal in the dialog, which stays open, and never calls an undecided report not made', async () => {
     answering({ kind: 'refused', status: 502, code: 'account_api_unavailable' });
     await renderPage();
-    await press(reportButton());
-    await press(button(en.t('account.security-log.report.confirm'), dialogOf() ?? document));
-    expect(dialogOf()?.textContent).toContain(
-      en.t('account.action.undecided', { errorCode: 'account_api_unavailable' })
-    );
+    await userEvent.click(reportButton);
+    await userEvent.click(confirm);
+    await expect
+      .element(dialog)
+      .toMatchTextContent(
+        en.t('account.action.undecided', { errorCode: 'account_api_unavailable' })
+      );
     expect(entryOf(PHONE)?.querySelector('button')).not.toBeNull();
   });
 
@@ -300,9 +251,8 @@ describe('this wasn’t me', () => {
       entryId: PHONE,
       result: { kind: 'done', name: 'securityLog.report', data: { reported: PHONE } },
     });
-    const outcome = container.querySelector('[data-security-log-outcome]');
-    expect(outcome?.textContent).toContain(en.t('account.security-log.reported'));
-    expect(outcome?.querySelector('a')?.getAttribute('href')).toBe('/sessions');
+    expect(outcome()?.textContent).toContain(en.t('account.security-log.reported'));
+    expect(outcome()?.querySelector('a')?.getAttribute('href')).toBe('/sessions');
     expect(entryOf(PHONE)?.textContent).toContain(en.t('account.security-log.reported-mark'));
     expect(bodies).toEqual([]);
   });

@@ -1,16 +1,13 @@
-// @vitest-environment jsdom
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { holdNavigations } from '@qauth-labs/ui/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import type { ActionResult } from '../server/account-actions';
 import { type ActionPost, ResumedAction } from './account-action';
 import { type PasskeyOutcome, PasskeysPage } from './passkeys';
 import type { ConsolePasskeys } from './passkeys-data';
-
-// Opt into React's act() environment so effects flush synchronously.
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const en = translatorFor('en');
 
@@ -43,22 +40,7 @@ const PASSKEYS: ConsolePasskeys = {
   passwordSet: true,
 };
 
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-  container = document.createElement('div');
-  document.body.append(container);
-  root = createRoot(container);
-  window.history.replaceState(null, '', '/security/passkeys');
-});
-
-afterEach(() => {
-  act(() => root.unmount());
-  container.remove();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+beforeEach(() => window.history.replaceState(null, '', '/security/passkeys'));
 
 /** The action route answering each post with the next of `results`, and what it was sent. */
 function answering(...results: ActionResult[]) {
@@ -78,89 +60,69 @@ function answering(...results: ActionResult[]) {
 }
 
 async function renderPage(passkeys: ConsolePasskeys = PASSKEYS, preview?: PasskeyOutcome) {
-  await act(async () => {
-    root.render(
-      <I18nProvider locale="en">
-        <PasskeysPage
-          passkeys={passkeys}
-          csrf="check"
-          {...(preview === undefined ? {} : { preview })}
-        />
-      </I18nProvider>
-    );
-  });
-  await settle();
+  await render(
+    <I18nProvider locale="en">
+      <PasskeysPage
+        passkeys={passkeys}
+        csrf="check"
+        {...(preview === undefined ? {} : { preview })}
+      />
+    </I18nProvider>
+  );
 }
 
 /** The page under the shell's resume, which reads `result` back for `?resume=` or `?renewed=`. */
 async function renderResumed(search: string, result: ActionResult, passkeys = PASSKEYS) {
   window.history.replaceState(null, '', `/security/passkeys?${search}`);
   const post = vi.fn<ActionPost>(async () => result);
-  await act(async () => {
-    root.render(
-      <I18nProvider locale="en">
-        <ResumedAction csrf="check" post={post} navigate={vi.fn()}>
-          <PasskeysPage passkeys={passkeys} csrf="check" />
-        </ResumedAction>
-      </I18nProvider>
-    );
-  });
-  await settle();
+  await render(
+    <I18nProvider locale="en">
+      <ResumedAction csrf="check" post={post} navigate={vi.fn()}>
+        <PasskeysPage passkeys={passkeys} csrf="check" />
+      </ResumedAction>
+    </I18nProvider>
+  );
   return post;
 }
 
-/** The button whose text is `text`, in `scope`. */
-function button(text: string, scope: ParentNode = document): HTMLButtonElement {
-  const found = [...scope.querySelectorAll('button')].find(
-    (candidate) => candidate.textContent?.trim() === text
-  );
-  if (found === undefined) throw new Error(`no button "${text}"`);
-  return found;
-}
+const entry = (passkeyId: string) => document.querySelector(`[data-passkey="${passkeyId}"]`);
+const headingOf = (passkeyId: string) => entry(passkeyId)?.querySelector('h3')?.textContent;
 
 /** The Rename or Remove button of one passkey. */
-function buttonOf(passkeyId: string, text: string): HTMLButtonElement {
-  const entry = container.querySelector(`[data-passkey="${passkeyId}"]`);
-  if (entry === null) throw new Error(`no passkey ${passkeyId}`);
-  return button(text, entry);
+function buttonOf(passkeyId: string, name: string) {
+  const found = entry(passkeyId);
+  if (found === null) throw new Error(`no passkey ${passkeyId}`);
+  return page.elementLocator(found).getByRole('button', { name });
 }
 
-async function press(element: HTMLElement) {
-  await act(async () => {
-    element.focus();
-    element.click();
-  });
-  await settle();
-}
-
-/** Let the page's effects and the dialog's frames run; focus moves are awaited where they are checked. */
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  });
-}
-
-const dialogOf = () => document.querySelector<HTMLElement>('[role="dialog"]');
-const alertDialogOf = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
-const outcomeText = () => container.querySelector('[data-passkey-outcome]')?.textContent;
+const add = page.getByRole('button', { name: en.t('account.passkeys.add.button') });
+const dialog = page.getByRole('dialog');
+const field = dialog.getByRole('textbox', { name: en.t('account.passkeys.rename.label') });
+const save = dialog.getByRole('button', { name: en.t('account.passkeys.rename.save') });
+const alertDialog = page.getByRole('alertdialog');
+const confirmRemove = alertDialog.getByRole('button', {
+  name: en.t('account.passkeys.remove.confirm'),
+});
+const outcome = () => document.querySelector('[data-passkey-outcome]');
+const outcomeText = () => outcome()?.textContent;
 
 describe('the passkey list', () => {
   it('names each entry by its heading, which describes its buttons', async () => {
     await renderPage();
-    const phone = container.querySelector(`[data-passkey="${PHONE}"]`);
+    const phone = entry(PHONE);
     const heading = phone?.querySelector('h3');
     expect(heading?.textContent).toBe('Phone');
     expect(phone?.getAttribute('aria-labelledby')).toBe(heading?.id);
     for (const text of [en.t('account.passkeys.rename'), en.t('account.passkeys.remove')]) {
-      expect(buttonOf(PHONE, text).getAttribute('aria-describedby')).toBe(heading?.id);
+      expect(buttonOf(PHONE, text).element().getAttribute('aria-describedby')).toBe(heading?.id);
     }
     // Once the page runs, Add a passkey is enabled.
-    expect(button(en.t('account.passkeys.add.button')).disabled).toBe(false);
+    await expect.element(add).toBeEnabled();
   });
 
   it('marks the only passkey of an account with no password as its only way in', async () => {
     await renderPage({ ...PASSKEYS, items: [PHONE_PASSKEY], passwordSet: false });
-    expect(container.querySelector('[data-only-way-in]')?.textContent).toBe(
+    expect(document.querySelector('[data-only-way-in]')?.textContent).toBe(
       en.t('account.passkeys.only-way')
     );
   });
@@ -168,12 +130,12 @@ describe('the passkey list', () => {
 
 describe('adding a passkey', () => {
   it('runs the add action and follows the realm’s set-up', async () => {
-    const assign = vi.fn();
-    vi.stubGlobal('location', { ...window.location, assign, href: window.location.href });
+    const held = holdNavigations();
     const url = '/auth/login?action=setup_passkey&returnTo=%2Fsecurity%2Fpasskeys%3Frenewed%3Dabc';
     const bodies = answering({ kind: 'setUpPasskey', url });
     await renderPage();
-    await press(button(en.t('account.passkeys.add.button')));
+    await userEvent.click(add);
+    await expect.poll(() => held).toEqual([{ url, formData: null }]);
     expect(bodies).toEqual([
       {
         csrf: 'check',
@@ -182,16 +144,15 @@ describe('adding a passkey', () => {
         name: 'passkeys.add',
       },
     ]);
-    expect(assign).toHaveBeenCalledWith(url);
   });
 
   it('says why it cannot add, when the realm refuses', async () => {
     answering({ kind: 'refused', status: 409, code: 'passkeys_unavailable', name: 'passkeys.add' });
     await renderPage();
-    await press(button(en.t('account.passkeys.add.button')));
-    expect(container.querySelector('[data-add-passkey]')?.textContent).toContain(
-      en.t('account.passkeys.unavailable')
-    );
+    await userEvent.click(add);
+    await expect
+      .poll(() => document.querySelector('[data-add-passkey]')?.textContent)
+      .toContain(en.t('account.passkeys.unavailable'));
   });
 
   it('names the new passkey back from the set-up, and the recovery codes of a first factor', async () => {
@@ -212,11 +173,13 @@ describe('adding a passkey', () => {
       { kind: 'done', name: 'passkeys.add', data: { known: [], firstFactor: true } },
       withNew
     );
-    expect(outcomeText()).toBe(
-      `${en.t('account.passkeys.added', { passkey: 'Firefox on Linux' })} ${en.t(
-        'account.passkeys.added.recovery-codes'
-      )}`
-    );
+    await expect
+      .poll(outcomeText)
+      .toBe(
+        `${en.t('account.passkeys.added', { passkey: 'Firefox on Linux' })} ${en.t(
+          'account.passkeys.added.recovery-codes'
+        )}`
+      );
   });
 
   it('says no passkey was added when the set-up came back with none new', async () => {
@@ -225,7 +188,7 @@ describe('adding a passkey', () => {
       name: 'passkeys.add',
       data: { known: [KEY, PHONE], firstFactor: false },
     });
-    expect(outcomeText()).toBe(en.t('account.passkeys.none-added'));
+    await expect.poll(outcomeText).toBe(en.t('account.passkeys.none-added'));
   });
 });
 
@@ -234,35 +197,32 @@ describe('renaming a passkey', () => {
     const bodies = answering();
     await renderPage();
     const opener = buttonOf(PHONE, en.t('account.passkeys.rename'));
-    await press(opener);
-    const dialog = dialogOf();
-    expect(dialog?.textContent).toContain(en.t('account.passkeys.rename.title'));
-    const field = dialog?.querySelector<HTMLInputElement>('input[name="nickname"]');
-    expect(field?.value).toBe('Phone');
-    expect(field?.maxLength).toBe(64);
-    await vi.waitFor(() => expect(dialog?.contains(document.activeElement)).toBe(true));
-    await press(button(en.t('account.passkeys.rename.cancel'), dialog ?? document));
-    expect(dialogOf()).toBeNull();
-    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+    await userEvent.click(opener);
+    await expect.element(dialog).toMatchTextContent(en.t('account.passkeys.rename.title'));
+    await expect.element(field).toHaveValue('Phone');
+    await expect.element(field).toHaveAttribute('name', 'nickname');
+    await expect.element(field).toHaveAttribute('maxlength', '64');
+    await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+    await userEvent.click(
+      dialog.getByRole('button', { name: en.t('account.passkeys.rename.cancel') })
+    );
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
     expect(bodies).toEqual([]);
   });
 
   it('says a name it cannot take under the field, and sends nothing', async () => {
     const bodies = answering();
     await renderPage();
-    await press(buttonOf(PHONE, en.t('account.passkeys.rename')));
-    const field = dialogOf()?.querySelector<HTMLInputElement>('input[name="nickname"]');
-    await act(async () => {
-      if (field) field.value = '<script>';
-      dialogOf()?.querySelector('form')?.requestSubmit();
-    });
-    await settle();
-    expect(field?.getAttribute('aria-invalid')).toBe('true');
-    expect(field?.getAttribute('aria-describedby')).toContain('passkey-nickname-error');
+    await userEvent.click(buttonOf(PHONE, en.t('account.passkeys.rename')));
+    await userEvent.fill(field, '<script>');
+    await userEvent.click(save);
+    await expect.element(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field.element().getAttribute('aria-describedby')).toContain('passkey-nickname-error');
     expect(document.getElementById('passkey-nickname-error')?.textContent).toBe(
       en.t('account.passkeys.rename.invalid')
     );
-    expect(document.activeElement).toBe(field);
+    await expect.element(field).toHaveFocus();
     expect(bodies).toEqual([]);
   });
 
@@ -274,20 +234,16 @@ describe('renaming a passkey', () => {
     });
     await renderPage();
     const opener = buttonOf(PHONE, en.t('account.passkeys.rename'));
-    await press(opener);
-    const field = dialogOf()?.querySelector<HTMLInputElement>('input[name="nickname"]');
-    await act(async () => {
-      if (field) field.value = ' Work phone ';
-      dialogOf()?.querySelector('form')?.requestSubmit();
-    });
-    await settle();
+    await userEvent.click(opener);
+    await userEvent.fill(field, ' Work phone ');
+    await userEvent.click(save);
+    await expect.element(dialog).not.toBeInTheDocument();
     expect(bodies.map((body) => body['input'])).toEqual([
       { passkeyId: PHONE, nickname: 'Work phone' },
     ]);
-    expect(dialogOf()).toBeNull();
-    expect(container.querySelector(`[data-passkey="${PHONE}"] h3`)?.textContent).toBe('Work phone');
+    await expect.poll(() => headingOf(PHONE)).toBe('Work phone');
     expect(outcomeText()).toBe(en.t('account.passkeys.renamed', { passkey: 'Work phone' }));
-    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+    await expect.element(opener).toHaveFocus();
   });
 
   it('finishes a rename that waited for a new sign-in, on the page it came back to', async () => {
@@ -296,10 +252,12 @@ describe('renaming a passkey', () => {
       name: 'passkeys.rename',
       data: { renamed: { id: PHONE, nickname: 'Work phone' } },
     });
-    expect(container.querySelector(`[data-passkey="${PHONE}"] h3`)?.textContent).toBe('Work phone');
-    expect(outcomeText()).toBe(en.t('account.passkeys.renamed', { passkey: 'Work phone' }));
+    await expect
+      .poll(outcomeText)
+      .toBe(en.t('account.passkeys.renamed', { passkey: 'Work phone' }));
+    expect(headingOf(PHONE)).toBe('Work phone');
     // The page says it; the shell says nothing more.
-    expect(container.querySelector('[data-resumed-action]')).toBeNull();
+    expect(document.querySelector('[data-resumed-action]')).toBeNull();
   });
 });
 
@@ -308,15 +266,16 @@ describe('removing a passkey', () => {
     const bodies = answering();
     await renderPage();
     const opener = buttonOf(KEY, en.t('account.passkeys.remove'));
-    await press(opener);
-    const dialog = alertDialogOf();
-    expect(dialog?.textContent).toContain(
-      en.t('account.passkeys.remove.title', { passkey: 'Blue security key' })
+    await userEvent.click(opener);
+    await expect
+      .element(alertDialog)
+      .toMatchTextContent(en.t('account.passkeys.remove.title', { passkey: 'Blue security key' }));
+    await expect.poll(() => alertDialog.element().contains(document.activeElement)).toBe(true);
+    await userEvent.click(
+      alertDialog.getByRole('button', { name: en.t('account.passkeys.remove.cancel') })
     );
-    await vi.waitFor(() => expect(dialog?.contains(document.activeElement)).toBe(true));
-    await press(button(en.t('account.passkeys.remove.cancel'), dialog ?? document));
-    expect(alertDialogOf()).toBeNull();
-    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+    await expect.element(alertDialog).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
     expect(bodies).toEqual([]);
   });
 
@@ -324,40 +283,37 @@ describe('removing a passkey', () => {
     const bodies = answering();
     await renderPage();
     const opener = buttonOf(KEY, en.t('account.passkeys.remove'));
-    await press(opener);
-    await act(async () => {
-      document.activeElement?.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-      );
-    });
-    await settle();
-    expect(alertDialogOf()).toBeNull();
-    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+    await userEvent.click(opener);
+    await expect.poll(() => alertDialog.element().contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    await expect.element(alertDialog).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
     expect(bodies).toEqual([]);
   });
 
   it('removes it, takes it off the list, says so and moves the focus there', async () => {
     const bodies = answering({ kind: 'done', name: 'passkeys.remove', data: { removed: KEY } });
     await renderPage();
-    await press(buttonOf(KEY, en.t('account.passkeys.remove')));
-    await press(button(en.t('account.passkeys.remove.confirm'), alertDialogOf() ?? document));
+    await userEvent.click(buttonOf(KEY, en.t('account.passkeys.remove')));
+    await userEvent.click(confirmRemove);
+    await expect.element(alertDialog).not.toBeInTheDocument();
     expect(bodies.map((body) => [body['name'], body['input']])).toEqual([
       ['passkeys.remove', { passkeyId: KEY }],
     ]);
-    expect(alertDialogOf()).toBeNull();
-    await vi.waitFor(() => expect(container.querySelector(`[data-passkey="${KEY}"]`)).toBeNull());
-    expect(outcomeText()).toBe(en.t('account.passkeys.removed', { passkey: 'Blue security key' }));
-    const outcome = container.querySelector<HTMLElement>('[data-passkey-outcome]');
-    await vi.waitFor(() => expect(document.activeElement).toBe(outcome));
+    await expect.poll(() => entry(KEY)).toBeNull();
+    await expect
+      .poll(outcomeText)
+      .toBe(en.t('account.passkeys.removed', { passkey: 'Blue security key' }));
+    await expect.poll(() => document.activeElement).toBe(outcome());
   });
 
   it('says a refusal in the dialog, which stays open', async () => {
     answering({ kind: 'refused', status: 409, code: 'last_credential', name: 'passkeys.remove' });
     await renderPage({ ...PASSKEYS, items: [PHONE_PASSKEY], passwordSet: false });
-    await press(buttonOf(PHONE, en.t('account.passkeys.remove')));
-    await press(button(en.t('account.passkeys.remove.confirm'), alertDialogOf() ?? document));
-    expect(alertDialogOf()?.textContent).toContain(en.t('account.passkeys.last-credential'));
-    expect(container.querySelector(`[data-passkey="${PHONE}"]`)).not.toBeNull();
+    await userEvent.click(buttonOf(PHONE, en.t('account.passkeys.remove')));
+    await userEvent.click(confirmRemove);
+    await expect.element(alertDialog).toMatchTextContent(en.t('account.passkeys.last-credential'));
+    expect(entry(PHONE)).not.toBeNull();
   });
 
   it('finishes a removal that waited for a new sign-in, on the page it came back to', async () => {
@@ -366,8 +322,10 @@ describe('removing a passkey', () => {
       name: 'passkeys.remove',
       data: { removed: KEY },
     });
-    expect(container.querySelector(`[data-passkey="${KEY}"]`)).toBeNull();
-    expect(outcomeText()).toBe(en.t('account.passkeys.removed', { passkey: 'Blue security key' }));
+    await expect
+      .poll(outcomeText)
+      .toBe(en.t('account.passkeys.removed', { passkey: 'Blue security key' }));
+    expect(entry(KEY)).toBeNull();
   });
 
   it('says a refusal that came back from a new sign-in on the page', async () => {
@@ -377,8 +335,8 @@ describe('removing a passkey', () => {
       code: 'second_factor_required',
       name: 'passkeys.remove',
     });
-    expect(outcomeText()).toBe(en.t('account.passkeys.second-factor-required'));
-    expect(container.querySelector(`[data-passkey="${KEY}"]`)).not.toBeNull();
+    await expect.poll(outcomeText).toBe(en.t('account.passkeys.second-factor-required'));
+    expect(entry(KEY)).not.toBeNull();
   });
 });
 

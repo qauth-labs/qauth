@@ -1,16 +1,12 @@
-// @vitest-environment jsdom
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import type { ActionResult } from '../server/account-actions';
 import { ResumedAction } from './account-action';
 import { SecurityPage } from './sign-in-methods';
 import type { SignInMethods } from './sign-in-methods-data';
-
-// Opt into React's act() environment so effects flush synchronously.
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const en = translatorFor('en');
 
@@ -23,21 +19,7 @@ const PASSWORD_ONLY: SignInMethods = {
   wallets: { count: 0, available: false },
 };
 
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-  container = document.createElement('div');
-  document.body.append(container);
-  root = createRoot(container);
-});
-
-afterEach(() => {
-  act(() => root.unmount());
-  container.remove();
-  window.history.replaceState(null, '', '/');
-  vi.unstubAllGlobals();
-});
+beforeEach(() => window.history.replaceState(null, '', '/'));
 
 /** The action route answering `result` to every post, and what it was sent. */
 function answering(result: ActionResult) {
@@ -55,32 +37,33 @@ function answering(result: ActionResult) {
   return bodies;
 }
 
+const passwordField = (id: string) => {
+  const found = document.querySelector<HTMLInputElement>(`#${id}`);
+  if (found === null) throw new Error('no password fields');
+  return found;
+};
+
 async function changeWith(current: string, next: string) {
-  await act(async () => {
-    root.render(
-      <I18nProvider locale="en">
-        <SecurityPage methods={PASSWORD_ONLY} csrf="check" />
-      </I18nProvider>
-    );
-  });
-  const field = (id: string) => container.querySelector<HTMLInputElement>(`#${id}`);
-  const currentField = field('current-password');
-  const nextField = field('new-password');
-  if (currentField === null || nextField === null) throw new Error('no password fields');
-  currentField.value = current;
-  nextField.value = next;
-  await act(async () => {
-    container
-      .querySelector('form')
-      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  });
-  return { currentField, nextField };
+  const screen = await render(
+    <I18nProvider locale="en">
+      <SecurityPage methods={PASSWORD_ONLY} csrf="check" />
+    </I18nProvider>
+  );
+  const currentField = passwordField('current-password');
+  const nextField = passwordField('new-password');
+  await userEvent.fill(currentField, current);
+  await userEvent.fill(nextField, next);
+  await userEvent.click(
+    page.getByRole('button', { name: en.t('account.security.password.submit') })
+  );
+  return { screen, currentField, nextField };
 }
 
 describe('the password change form', () => {
   it('posts the two passwords once as the password.change action', async () => {
     const bodies = answering({ kind: 'refused', status: 400, code: 'invalid_current_password' });
-    await changeWith('old one', 'a new and long one');
+    const { currentField } = await changeWith('old one', 'a new and long one');
+    await expect.element(currentField).toHaveAttribute('aria-invalid', 'true');
     expect(bodies).toEqual([
       {
         csrf: 'check',
@@ -95,13 +78,13 @@ describe('the password change form', () => {
   it('says a wrong current password under its field, and moves focus there', async () => {
     answering({ kind: 'refused', status: 400, code: 'invalid_current_password' });
     const { currentField, nextField } = await changeWith('old one', 'a new and long one');
-    expect(currentField.getAttribute('aria-invalid')).toBe('true');
+    await expect.element(currentField).toHaveAttribute('aria-invalid', 'true');
     expect(currentField.getAttribute('aria-describedby')).toBe('current-password-error');
-    expect(container.querySelector('#current-password-error')?.textContent).toBe(
+    expect(document.querySelector('#current-password-error')?.textContent).toBe(
       en.t('account.security.password.wrong-current')
     );
     expect(nextField.hasAttribute('aria-invalid')).toBe(false);
-    expect(document.activeElement).toBe(currentField);
+    await expect.element(currentField).toHaveFocus();
   });
 
   it('lists a refused new password’s reasons under it, the unknown left out, and moves focus there', async () => {
@@ -112,9 +95,9 @@ describe('the password change form', () => {
       reasons: ['too_short', 'breached', 'a_later_reason'],
     });
     const { nextField } = await changeWith('old one', 'short');
-    expect(nextField.getAttribute('aria-invalid')).toBe('true');
+    await expect.element(nextField).toHaveAttribute('aria-invalid', 'true');
     expect(nextField.getAttribute('aria-describedby')).toBe('new-password-rule new-password-error');
-    const reasons = [...container.querySelectorAll('[data-reason]')].map((item) => [
+    const reasons = [...document.querySelectorAll('[data-reason]')].map((item) => [
       item.getAttribute('data-reason'),
       item.textContent,
     ]);
@@ -122,21 +105,22 @@ describe('the password change form', () => {
       ['too_short', en.t('account.security.password.reason.too-short', { min: 12 })],
       ['breached', en.t('account.security.password.reason.breached')],
     ]);
-    expect(document.activeElement).toBe(nextField);
+    await expect.element(nextField).toHaveFocus();
   });
 
   it('says a held-back account waits, and any other refusal by its code', async () => {
     answering({ kind: 'refused', status: 429, code: 'too_many_requests' });
-    await changeWith('old one', 'a new and long one');
-    expect(container.textContent).toContain(en.t('account.security.password.throttled'));
+    const { screen } = await changeWith('old one', 'a new and long one');
+    await expect
+      .poll(() => document.body.textContent)
+      .toContain(en.t('account.security.password.throttled'));
 
-    act(() => root.unmount());
-    root = createRoot(container);
+    await screen.unmount();
     answering({ kind: 'refused', status: 404, code: 'not_found' });
     await changeWith('old one', 'a new and long one');
-    expect(container.textContent).toContain(
-      en.t('account.action.refused', { errorCode: 'not_found' })
-    );
+    await expect
+      .poll(() => document.body.textContent)
+      .toContain(en.t('account.action.refused', { errorCode: 'not_found' }));
   });
 
   it('says a refusal the shell read back after a new sign-in under its field, and moves focus there (#685)', async () => {
@@ -148,25 +132,24 @@ describe('the password change form', () => {
       reasons: ['blocklisted'],
       name: 'password.change',
     });
-    await act(async () => {
-      root.render(
-        <I18nProvider locale="en">
-          <ResumedAction csrf="check">
-            <SecurityPage methods={PASSWORD_ONLY} csrf="check" />
-          </ResumedAction>
-        </I18nProvider>
-      );
-    });
+    await render(
+      <I18nProvider locale="en">
+        <ResumedAction csrf="check">
+          <SecurityPage methods={PASSWORD_ONLY} csrf="check" />
+        </ResumedAction>
+      </I18nProvider>
+    );
+    await expect
+      .poll(() => passwordField('new-password').getAttribute('aria-invalid'))
+      .toBe('true');
     expect(bodies).toEqual([
       { csrf: 'check', returnTo: '/security', action: 'resume', id: 'AAAAAAAAAAAAAAAAAAAAAA' },
     ]);
-    const nextField = container.querySelector<HTMLInputElement>('#new-password');
-    expect(nextField?.getAttribute('aria-invalid')).toBe('true');
-    expect(container.querySelector('[data-reason="blocklisted"]')?.textContent).toBe(
+    expect(document.querySelector('[data-reason="blocklisted"]')?.textContent).toBe(
       en.t('account.security.password.reason.blocklisted')
     );
-    expect(document.activeElement).toBe(nextField);
+    await expect.element(passwordField('new-password')).toHaveFocus();
     // Said once, on the form: the shell's own alert stays out.
-    expect(container.querySelector('[data-resumed-action]')).toBeNull();
+    expect(document.querySelector('[data-resumed-action]')).toBeNull();
   });
 });

@@ -1,12 +1,13 @@
-// @vitest-environment jsdom
 import { I18nProvider, PSEUDO_LOCALE, translatorFor } from '@qauth-labs/ui/i18n';
-import { act } from 'react';
-import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import { holdNavigations } from '@qauth-labs/ui/testing';
+import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import type { ActionResult } from '../server/account-actions';
-import { FAKE_PROFILE } from '../testing/fake-account-realm';
+import { FAKE_PROFILE } from '../testing/fake-profile';
 import type { ConsoleAddresses } from './addresses-data';
 import { ProfilePage } from './profile';
 import { type ConsoleProfile, consoleProfileOf, PREVIEW_NO_DETAILS } from './profile-data';
@@ -16,9 +17,6 @@ import { type ConsoleProfile, consoleProfileOf, PREVIEW_NO_DETAILS } from './pro
  * the form built from the realm's schema, what it says of a refused value,
  * and its saved, unsaved, refused and conflicting states.
  */
-
-// Opt into React's act() environment so effects flush synchronously.
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const en = translatorFor('en');
 
@@ -43,22 +41,7 @@ const done = (profile: ConsoleProfile): ActionResult => ({
   data: profile,
 });
 
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-  container = document.createElement('div');
-  document.body.append(container);
-  root = createRoot(container);
-  window.history.replaceState(null, '', '/profile');
-});
-
-afterEach(() => {
-  act(() => root.unmount());
-  container.remove();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+beforeEach(() => window.history.replaceState(null, '', '/profile'));
 
 /** The action route answering each post with the next of `results`, and what it was sent. */
 function answering(...results: ActionResult[]) {
@@ -77,47 +60,32 @@ function answering(...results: ActionResult[]) {
   return bodies;
 }
 
-const page = (profile: ConsoleProfile = PROFILE, languages: readonly string[] = ['en']) => (
+const profilePage = (profile: ConsoleProfile = PROFILE, languages: readonly string[] = ['en']) => (
   <I18nProvider locale="en">
     <ProfilePage profile={profile} addresses={ADDRESSES} languages={languages} csrf="check" />
   </I18nProvider>
 );
 
-async function render(profile?: ConsoleProfile, languages?: readonly string[]) {
-  await act(async () => root.render(page(profile, languages)));
+async function renderProfile(profile?: ConsoleProfile, languages?: readonly string[]) {
+  await render(profilePage(profile, languages));
 }
 
-const block = (name: string) => container.querySelector<HTMLElement>(`[data-profile-${name}]`);
+const block = (name: string) => document.querySelector<HTMLElement>(`[data-profile-${name}]`);
 const control = (name: string) => {
-  const found = container.querySelector<HTMLInputElement | HTMLSelectElement>(`#profile-${name}`);
+  const found = document.querySelector<HTMLInputElement | HTMLSelectElement>(`#profile-${name}`);
   if (found === null) throw new Error(`the form has no control for ${name}`);
   return found;
 };
 const errorOf = (name: string) =>
-  container.querySelector(`#profile-${name}-error`)?.textContent ?? undefined;
-const unsaved = () => container.querySelector('[data-profile-unsaved]') !== null;
+  document.querySelector(`#profile-${name}-error`)?.textContent ?? undefined;
+const unsaved = () => document.querySelector('[data-profile-unsaved]') !== null;
+const text = () => document.body.textContent;
 
-/** Type `text` in the control of `name`, as a person does: React hears the native event. */
-async function type(name: string, text: string) {
-  const field = control(name);
-  const prototype =
-    field instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(field, text);
-    field.dispatchEvent(
-      new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })
-    );
-  });
-}
+/** Put `value` in the text or date field of `name`, in place of what it holds. */
+const type = (name: string, value: string) => userEvent.fill(control(name), value);
 
-async function save() {
-  await act(async () => {
-    block('details')?.querySelector('form')?.requestSubmit();
-  });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
+const save = () =>
+  userEvent.click(page.getByRole('button', { name: en.t('account.profile.details.save') }));
 
 /** Whether the browser would ask before the page goes. */
 function asksBeforeLeaving(): boolean {
@@ -128,7 +96,7 @@ function asksBeforeLeaving(): boolean {
 
 describe('the form of the details', () => {
   it('has the control of each field’s type, its mark, its help text and its rule', async () => {
-    await render();
+    await renderProfile();
     expect(
       [...(block('details')?.querySelectorAll('input, select') ?? [])].map((element) => [
         element.id,
@@ -154,13 +122,13 @@ describe('the form of the details', () => {
     expect(control('nickname').getAttribute('aria-describedby')).toBe(
       'profile-nickname-help profile-nickname-rule'
     );
-    expect(container.querySelector('#profile-nickname-help')?.textContent).toBe(
+    expect(document.querySelector('#profile-nickname-help')?.textContent).toBe(
       'What colleagues see beside your messages.'
     );
-    expect(container.querySelector('#profile-nickname-rule')?.textContent).toBe(
+    expect(document.querySelector('#profile-nickname-rule')?.textContent).toBe(
       en.t('account.profile.details.rule.up-to', { max: 40 })
     );
-    expect(container.querySelector('#profile-pronunciation-rule')?.textContent).toBe(
+    expect(document.querySelector('#profile-pronunciation-rule')?.textContent).toBe(
       en.t('account.profile.details.rule.between', { min: 2, max: 60 })
     );
     expect(control('birthdate').getAttribute('max')).toBe('2012-12-31');
@@ -173,7 +141,7 @@ describe('the form of the details', () => {
   });
 
   it('keeps a chosen entry the realm no longer offers until another is chosen', async () => {
-    await render({
+    await renderProfile({
       ...PROFILE,
       fields: PROFILE.fields.map((field) =>
         field.name === 'office' ? { ...field, value: 'paris' } : field
@@ -185,12 +153,12 @@ describe('the form of the details', () => {
 
   it('says what is wrong under each refused field, sends nothing, and moves to the first', async () => {
     const bodies = answering(done(PROFILE));
-    await render();
+    await renderProfile();
     await type('website', 'example');
     await type('birthdate', '2030-01-01');
     await save();
+    await expect.poll(() => errorOf('website')).toBe(en.t('account.profile.details.refused.url'));
     expect(bodies).toEqual([]);
-    expect(errorOf('website')).toBe(en.t('account.profile.details.refused.url'));
     expect(errorOf('birthdate')).toBe(
       en.t('account.profile.details.refused.day-between', {
         min: 'January 1, 1900',
@@ -198,25 +166,32 @@ describe('the form of the details', () => {
       })
     );
     expect(errorOf('nickname')).toBeUndefined();
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
       en.t('account.profile.details.refused.title')
     );
-    expect(document.activeElement).toBe(control('website'));
+    await expect.element(control('website')).toHaveFocus();
     expect(control('website').getAttribute('aria-invalid')).toBe('true');
     expect(control('website').getAttribute('aria-describedby')).toBe('profile-website-error');
     // Correcting it takes its message away.
     await type('website', 'https://example.com');
-    expect(errorOf('website')).toBeUndefined();
+    await expect.poll(() => errorOf('website')).toBeUndefined();
     expect(control('website').hasAttribute('aria-invalid')).toBe(false);
   });
 
   it('refuses a date typed in part, which reads as no date', async () => {
     const bodies = answering(done(PROFILE));
-    await render();
-    await type('birthdate', '');
-    Object.defineProperty(control('birthdate'), 'validity', { value: { badInput: true } });
+    await renderProfile();
+    // From the field before, Tab lands on the date's first part; clearing it leaves the date half
+    // typed.
+    await userEvent.click(control('website'));
+    await userEvent.tab();
+    await userEvent.keyboard('{Backspace}');
+    await expect.poll(() => control('birthdate').validity.badInput).toBe(true);
+    expect(control('birthdate').value).toBe('');
     await save();
-    expect(errorOf('birthdate')).toBe(en.t('account.profile.details.refused.date'));
+    await expect
+      .poll(() => errorOf('birthdate'))
+      .toBe(en.t('account.profile.details.refused.date'));
     expect(bodies).toEqual([]);
   });
 });
@@ -224,13 +199,14 @@ describe('the form of the details', () => {
 describe('saving the details', () => {
   it('says there are unsaved changes, asks before the page goes, and neither once saved', async () => {
     const bodies = answering(done(saved({ nickname: 'Countess' })), done(PROFILE));
-    await render();
+    await renderProfile();
     expect(unsaved()).toBe(false);
     expect(asksBeforeLeaving()).toBe(false);
     await type('nickname', ' Countess ');
-    expect(unsaved()).toBe(true);
+    await expect.poll(unsaved).toBe(true);
     expect(asksBeforeLeaving()).toBe(true);
     await save();
+    await expect.poll(text).toContain(en.t('account.profile.details.saved'));
     expect(bodies).toEqual([
       {
         csrf: 'check',
@@ -240,26 +216,27 @@ describe('saving the details', () => {
         input: { etag: '"first"', fields: { nickname: 'Countess' } },
       },
     ]);
-    expect(container.textContent).toContain(en.t('account.profile.details.saved'));
     expect(control('nickname').value).toBe('Countess');
     expect(unsaved()).toBe(false);
     expect(asksBeforeLeaving()).toBe(false);
     // The next change names the version the save answered.
     await type('website', '');
-    expect(container.textContent).not.toContain(en.t('account.profile.details.saved'));
+    await expect.poll(text).not.toContain(en.t('account.profile.details.saved'));
     await save();
-    expect(bodies[1]).toMatchObject({ input: { etag: '"second"', fields: { website: null } } });
+    await expect
+      .poll(() => bodies[1])
+      .toMatchObject({ input: { etag: '"second"', fields: { website: null } } });
   });
 
   it('takes a change back to what it was as no change', async () => {
     const bodies = answering(done(PROFILE));
-    await render();
+    await renderProfile();
     await type('nickname', 'Countess');
     await type('nickname', 'Ada');
-    expect(unsaved()).toBe(false);
+    await expect.poll(unsaved).toBe(false);
     await save();
+    await expect.poll(text).toContain(en.t('account.profile.details.unchanged'));
     expect(bodies).toEqual([]);
-    expect(container.textContent).toContain(en.t('account.profile.details.unchanged'));
   });
 
   it('says a refusal of the account API under its field, and keeps what was typed', async () => {
@@ -270,12 +247,14 @@ describe('saving the details', () => {
       name: 'profile.update',
       fieldErrors: [{ pointer: '/fields/nickname', reason: 'too_long' }],
     });
-    await render();
+    await renderProfile();
     await type('nickname', 'Countess');
     await save();
-    expect(errorOf('nickname')).toBe(en.t('account.profile.details.refused.too-long', { max: 40 }));
+    await expect
+      .poll(() => errorOf('nickname'))
+      .toBe(en.t('account.profile.details.refused.too-long', { max: 40 }));
     expect(control('nickname').value).toBe('Countess');
-    expect(document.activeElement).toBe(control('nickname'));
+    await expect.element(control('nickname')).toHaveFocus();
     expect(unsaved()).toBe(true);
   });
 
@@ -286,48 +265,51 @@ describe('saving the details', () => {
       code: 'precondition_failed',
       name: 'profile.update',
     });
-    await render();
+    const held = holdNavigations();
+    await renderProfile();
     await type('nickname', 'Countess');
     await save();
-    expect(container.textContent).toContain(en.t('account.profile.details.conflict.title'));
-    const reload = [...container.querySelectorAll('a')].find(
-      (link) => link.textContent === en.t('account.profile.details.conflict.reload')
-    );
-    expect(reload?.getAttribute('href')).toBe('/profile');
+    await expect.poll(text).toContain(en.t('account.profile.details.conflict.title'));
+    const reload = page.getByRole('link', {
+      name: en.t('account.profile.details.conflict.reload'),
+    });
+    await expect.element(reload).toHaveAttribute('href', '/profile');
     expect(asksBeforeLeaving()).toBe(true);
-    // jsdom follows no link: the press alone is the test's.
-    reload?.addEventListener('click', (event) => event.preventDefault());
-    await act(async () => reload?.click());
+    await userEvent.click(reload);
+    await expect.poll(() => held).toEqual([{ url: '/profile', formData: null }]);
     expect(asksBeforeLeaving()).toBe(false);
   });
 
   it('says any other failure, and keeps what was typed as unsaved', async () => {
     answering({ kind: 'refused', status: 503, code: 'service_unavailable' });
-    await render();
+    await renderProfile();
     await type('nickname', 'Countess');
     await save();
-    expect(container.querySelector('[data-profile-details] [role="alert"]')).not.toBeNull();
-    expect(container.textContent).not.toContain(en.t('account.profile.details.saved'));
+    await expect
+      .poll(() => document.querySelector('[data-profile-details] [role="alert"]'))
+      .not.toBeNull();
+    expect(document.body.textContent).not.toContain(en.t('account.profile.details.saved'));
     expect(unsaved()).toBe(true);
   });
 
   it('keeps what was typed before the page’s script ran', async () => {
-    act(() => root.unmount());
-    container.innerHTML = renderToString(page());
+    const container = document.createElement('div');
+    document.body.append(container);
+    onTestFinished(() => container.remove());
+    container.innerHTML = renderToString(profilePage());
     expect(block('details')?.querySelector('button')?.disabled).toBe(true);
-    control('nickname').value = 'Countess';
-    await act(async () => {
-      root = hydrateRoot(container, page());
-    });
+    await type('nickname', 'Countess');
+    const root = hydrateRoot(container, profilePage());
+    onTestFinished(() => root.unmount());
+    await expect.poll(unsaved).toBe(true);
     expect(control('nickname').value).toBe('Countess');
-    expect(unsaved()).toBe(true);
     expect(block('details')?.querySelector('button')?.disabled).toBe(false);
   });
 });
 
 describe('what the person does not change here', () => {
   it('lists an admin’s fields and the verified ones, with no control', async () => {
-    await render();
+    await renderProfile();
     const fixed = block('fixed');
     expect(fixed?.querySelectorAll('input, select, button, a')).toHaveLength(0);
     expect(fixed?.querySelector('[data-profile-value="department"]')?.textContent).toBe(
@@ -349,7 +331,7 @@ describe('what the person does not change here', () => {
     ['a birth year left out, as it is stored', '0000-12-10', '0000-12-10'],
     ['a date in another order, as it is stored', '10.12.1915', '10.12.1915'],
   ])('shows a date the person does not edit: %s', async (_case, value, shown) => {
-    await render({
+    await renderProfile({
       ...PROFILE,
       fields: PROFILE.fields.map((field) =>
         field.name === 'birthdate' ? { ...field, editable: false, verified: true, value } : field
@@ -361,7 +343,7 @@ describe('what the person does not change here', () => {
   });
 
   it('lists the groups by name, with no control', async () => {
-    await render();
+    await renderProfile();
     const groups = block('groups');
     expect([...(groups?.querySelectorAll('li') ?? [])].map((item) => item.textContent)).toEqual([
       'Engineering',
@@ -373,14 +355,14 @@ describe('what the person does not change here', () => {
 
   it('says it lists the first 200 when there may be more', async () => {
     const many = Array.from({ length: 200 }, (_, at) => ({ id: `g${at}`, name: `Group ${at}` }));
-    await render({ ...PROFILE, groups: many });
+    await renderProfile({ ...PROFILE, groups: many });
     expect(block('groups')?.textContent).toContain(
       en.t('account.profile.groups.first', { count: 200 })
     );
   });
 
   it('has no block for what there is nothing of', async () => {
-    await render(PREVIEW_NO_DETAILS);
+    await renderProfile(PREVIEW_NO_DETAILS);
     expect(block('details')).toBeNull();
     expect(block('fixed')).toBeNull();
     expect(block('groups')).toBeNull();
@@ -391,7 +373,7 @@ describe('what the person does not change here', () => {
 
 describe('the language picker', () => {
   it('shows once there is more than one language, and posts the choice with the check value', async () => {
-    await render(PROFILE, ['en', PSEUDO_LOCALE]);
+    await renderProfile(PROFILE, ['en', PSEUDO_LOCALE]);
     const form = block('language')?.querySelector('form');
     expect(form?.getAttribute('action')).toBe('/actions/language');
     expect(form?.querySelector<HTMLInputElement>('input[name="csrf"]')?.value).toBe('check');
