@@ -19,6 +19,7 @@ import { resolveRpId } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { ceremonyErrorPageOf, ceremonyErrorPageUrl } from './ceremony-error-page';
+import type { EngineMailer } from './engine-mail';
 import { html, render } from './html';
 import {
   type InteractionDecision,
@@ -35,6 +36,7 @@ import { storePasskeyEnrolment } from './passkey-enrolment';
 import { createRedisWebAuthnChallenges, relyingPartyNameOf } from './passkey-sign-in';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
+import { tellAccount } from './security-notice';
 import { passkeysAllowed } from './sign-in-policy';
 import { uiStylesheetLink } from './ui-assets';
 import { emitUserEvent } from './user-events';
@@ -300,6 +302,7 @@ export async function decideAdminEnrolment(
   state: Extract<InteractionState, { readonly purpose: 'admin_enrolment' }>,
   response: string,
   answered: (result: Exclude<AdminEnrolmentResult, 'cancelled'>) => void,
+  mailer: Pick<EngineMailer, 'sendUncounted'>,
   provider: WebAuthnProvider = adminEnrolmentProvider(fastify)
 ): Promise<InteractionDecision> {
   const held = state.request;
@@ -394,6 +397,10 @@ export async function decideAdminEnrolment(
     if (error instanceof BadRequestError) return again('rp-id-changed');
     throw error;
   }
+  await tellAccount(fastify, mailer, realm, held.userId, {
+    template: 'passkey_added',
+    by: 'link',
+  });
   answered('enrolled');
   return { kind: 'finished' };
 }

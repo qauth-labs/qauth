@@ -19,7 +19,9 @@ import { emitUserEvent } from './user-events';
  * record of is a new device: `user.new_device_seen`, with the session's
  * `sid`, the security log's "new device" entry, and the mail that tells the
  * account's owner, unless the realm switched it off (#693). The cookie is set
- * again either way, so a browser that keeps signing in stays known.
+ * again either way, so a browser that keeps signing in stays known. The
+ * browser an account was made in is no new device: its making records it
+ * ({@link rememberRegisteredBrowser}).
  */
 
 /** What a sign-in tells {@link recognizeSignInDevice}. */
@@ -66,6 +68,45 @@ export function deviceHashOf(userId: string, deviceId: string): string {
     .digest('hex');
 }
 
+/** The device a request already named: its cookie is on the reply, not yet in the request. */
+const namedDevices = new WeakMap<FastifyRequest, string>();
+
+/**
+ * Know the browser an account was made in (#693), and set its device cookie
+ * on `reply`: at a registration, which signs nobody in, and where a first
+ * sign-in through an upstream provider creates the account. Without it the
+ * person's first sign-in, from the same browser, would tell them of a new
+ * device. Nothing is recorded in the security log: the account's own
+ * `user.registered` is there. A failure is logged and changes nothing.
+ *
+ * Only for an account this request made: a password reset proves a mailbox,
+ * and never vouches for the browser it ran in.
+ */
+export async function rememberRegisteredBrowser(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  account: { readonly realmId: string; readonly userId: string }
+): Promise<void> {
+  const fastify = request.server;
+  const { realmId, userId } = account;
+  try {
+    const deviceId = (await readDeviceCookie(fastify, request, realmId)) ?? generateDeviceId();
+    await setDeviceCookie(fastify, reply, realmId, deviceId);
+    namedDevices.set(request, deviceId);
+    await fastify.repositories.userDevices.recordSignIn({
+      realmId,
+      userId,
+      deviceHash: deviceHashOf(userId, deviceId),
+      at: Date.now(),
+    });
+  } catch (err) {
+    request.log.warn(
+      { err, realmId },
+      'the browser of a registration was not recorded; its first sign-in is a new device'
+    );
+  }
+}
+
 /**
  * Recognise the browser of a sign-in that just finished, and set its device
  * cookie on `reply`.
@@ -85,7 +126,8 @@ export async function recognizeSignInDevice(
 ): Promise<void> {
   const fastify = request.server;
   try {
-    const presented = await readDeviceCookie(fastify, request, signIn.realmId);
+    const presented =
+      namedDevices.get(request) ?? (await readDeviceCookie(fastify, request, signIn.realmId));
     const deviceId = presented ?? generateDeviceId();
     // The cookie first: a record committed for a cookie the signer then
     // failed to sign would name a device no browser holds. A cookie whose

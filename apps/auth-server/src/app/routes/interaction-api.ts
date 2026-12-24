@@ -136,6 +136,7 @@ import { buildRealmUrl } from '../helpers/realm-url';
 import { requestRealm } from '../helpers/request-realm';
 import { roundEnvironment } from '../helpers/round-limits';
 import { serverPasswordPorts } from '../helpers/server-passwords';
+import { rememberRegisteredBrowser } from '../helpers/sign-in-device';
 import { recordSignIn, type SignInMethod } from '../helpers/sign-in-record';
 import { finishHeldUpstreamLink } from '../helpers/upstream-links';
 import {
@@ -860,7 +861,14 @@ async function decideAnswer(
     // step registers the account's first passkey, and nobody signs in.
     const read = readAnswer(state.step, answer);
     const { webauthn_response: response } = read.answer as { webauthn_response: string };
-    return decideAdminEnrolment(request.server, request, state, response, answered.adminEnrolment);
+    return decideAdminEnrolment(
+      request.server,
+      request,
+      state,
+      response,
+      answered.adminEnrolment,
+      mailer
+    );
   }
   if (state.purpose === 'account_setup') {
     // The set-up of an account an admin created (#1388) runs no engine
@@ -1085,6 +1093,7 @@ export default async function (fastify: FastifyInstance) {
   const setup: AccountSetupDependencies = {
     passwords: serverPasswordPorts(fastify),
     resets: engines.linkResets,
+    mailer: engines.mailer,
   };
 
   // The module's own body parsers: JSON and a plain form post, nothing else
@@ -1501,6 +1510,15 @@ export default async function (fastify: FastifyInstance) {
                   : { loginHint: accountSetup.loginHint }),
               }),
             });
+          }
+          if (result.purpose === 'authorization' || result.purpose === 'mailed_pass') {
+            // The browser an account was registered in is no new device at
+            // its first sign-in (#693). A reset, which finishes the same way
+            // at the epoch it advanced the account to, vouches for no browser.
+            const { userId, registered, sessionEpoch } = result.transaction;
+            if (userId !== undefined && registered === true && sessionEpoch === 0) {
+              await rememberRegisteredBrowser(request, reply, { realmId: realm.id, userId });
+            }
           }
           if (result.purpose === 'mailed_pass') {
             // The start a mailed pass carried finished (#637): the password

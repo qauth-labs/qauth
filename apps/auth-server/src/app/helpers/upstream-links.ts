@@ -65,8 +65,8 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  * last-credential check of one account never interleave, and its event
  * (`user.upstream_linked`, `user.upstream_unlinked`) commits with it; a
  * refused link is recorded as `user.upstream_link_failed`. The owner is
- * told by email, at the account's contact address, after the
- * commit; an account with no password has the security log alone.
+ * told by email, at the account's contact address, after the commit; an
+ * account with none has the security log alone.
  *
  * A link stores the credential alone, `verified: true`: the account was
  * proved by its own sign-in, so the identity neither adds nor removes its

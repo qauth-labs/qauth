@@ -140,8 +140,12 @@ export type EngineMail =
       /** Which address the person changed (#690): the one they sign in with, or the contact address. */
       readonly use: ChangedAddressUse;
     }
-  /** The last mail about an account its person deleted (#692). */
-  | { readonly template: 'account_deleted' }
+  | {
+      /** The last mail about a deleted account (#692). */
+      readonly template: 'account_deleted';
+      /** Set when an administrator deleted it (#681, #693), not the owner. */
+      readonly by?: 'admin';
+    }
   | { readonly template: 'password_changed' }
   | {
       readonly template: 'new_device';
@@ -172,7 +176,14 @@ export type EngineMail =
     }
   | { readonly template: 'recovery_codes_regenerated' }
   | { readonly template: 'recovery_codes_failed' }
-  | { readonly template: 'passkey_added' }
+  | {
+      readonly template: 'passkey_added';
+      /**
+       * Set when it was added through a one-time link an administrator made
+       * (#621, #1388), not at a sign-in or on the account page.
+       */
+      readonly by?: 'link';
+    }
   | { readonly template: 'totp_added' }
   | {
       readonly template: 'passkey_removed';
@@ -366,10 +377,18 @@ function checkDevice(device: unknown): string | undefined {
   return device;
 }
 
-/** Who removed a credential: nobody named (the owner), or an administrator (#1323). */
+/** Who removed a credential or the account: nobody named (the owner), or an administrator (#1323). */
 function checkBy(by: unknown): 'admin' | undefined {
   if (by !== undefined && by !== 'admin') {
     throw new EngineMailError('a removal is by the owner or by an administrator');
+  }
+  return by;
+}
+
+/** How a passkey was added: by its owner (nothing named), or through an administrator's link. */
+function checkAddedBy(by: unknown): 'link' | undefined {
+  if (by !== undefined && by !== 'link') {
+    throw new EngineMailError('a passkey is added by the owner or through a one-time link');
   }
   return by;
 }
@@ -454,8 +473,8 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => ACCOUNT_DELETED_SUBJECT,
-    element: (_mail: MailOf<'account_deleted'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(AccountDeletedEmail, { brand, baseUrl }),
+    element: (mail: MailOf<'account_deleted'>, { baseUrl, brand }: EngineMailContext) =>
+      createElement(AccountDeletedEmail, { brand, baseUrl, by: checkBy(mail.by) }),
   }),
   password_changed: Object.freeze({
     realmMaySwitchOff: false,
@@ -521,8 +540,8 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => PASSKEY_ADDED_SUBJECT,
-    element: (_mail: MailOf<'passkey_added'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(PasskeyAddedEmail, { brand, baseUrl }),
+    element: (mail: MailOf<'passkey_added'>, { baseUrl, brand }: EngineMailContext) =>
+      createElement(PasskeyAddedEmail, { brand, baseUrl, by: checkAddedBy(mail.by) }),
   }),
   totp_added: Object.freeze({
     realmMaySwitchOff: false,

@@ -71,6 +71,7 @@ import { realmRateLimitKey } from './realm-rate-limit';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { roundEnvironment } from './round-limits';
+import { rememberRegisteredBrowser } from './sign-in-device';
 import { signInMethodAllowed } from './sign-in-policy';
 import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
@@ -788,6 +789,12 @@ export async function decideUpstreamLinkChoice(
     );
     if (account.kind === 'refused') {
       throw new UpstreamSignInRefusal(account.reason, false, account.userId);
+    }
+    if (account.created) {
+      await rememberRegisteredBrowser(request, reply, {
+        realmId: realm.id,
+        userId: account.userId,
+      });
     }
     const address = await providerAddress(fastify, account.userId, link.provider);
     const round = await input.engine.completeUpstream(

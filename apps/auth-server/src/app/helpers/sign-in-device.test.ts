@@ -22,7 +22,12 @@ import {
   setDeviceCookie,
   signSessionCookie,
 } from './session-cookie';
-import { deviceHashOf, recognizeSignInDevice, signedInSessionData } from './sign-in-device';
+import {
+  deviceHashOf,
+  recognizeSignInDevice,
+  rememberRegisteredBrowser,
+  signedInSessionData,
+} from './sign-in-device';
 import { emitUserEvent } from './user-events';
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
@@ -266,6 +271,47 @@ describe('device recognition at a sign-in (#689)', () => {
     expect(h.cookies).toEqual([]);
     expect(h.recordSignIn).not.toHaveBeenCalled();
     expect(emitUserEvent).not.toHaveBeenCalled();
+    expect(h.warn).toHaveBeenCalledOnce();
+  });
+
+  it('knows the browser an account was registered in, with no event and no mail (#693)', async () => {
+    const h = harness('new');
+
+    await rememberRegisteredBrowser(h.request(), h.reply, { realmId: REALM, userId: USER });
+
+    expect(h.cookies).toHaveLength(1);
+    const deviceId = valueOf(h.cookies[0] ?? '').split('.')[1] ?? '';
+    expect(h.recordSignIn).toHaveBeenCalledExactlyOnceWith({
+      realmId: REALM,
+      userId: USER,
+      deviceHash: deviceHashOf(USER, deviceId),
+      at: expect.any(Number),
+    });
+    expect(emitUserEvent).not.toHaveBeenCalled();
+    expect(h.mailer.sendUncounted).not.toHaveBeenCalled();
+  });
+
+  it('takes a sign-in the registering request finished for the same browser', async () => {
+    const h = harness('known');
+    const request = h.request();
+
+    await rememberRegisteredBrowser(request, h.reply, { realmId: REALM, userId: USER });
+    await recognizeSignInDevice(request, h.reply, SIGN_IN, h.mailer);
+
+    const [registered, signedIn] = h.recordSignIn.mock.calls as unknown as [
+      [{ deviceHash: string }],
+      [{ deviceHash: string }],
+    ];
+    expect(signedIn[0].deviceHash).toBe(registered[0].deviceHash);
+  });
+
+  it('lets a registration stand when its browser cannot be recorded', async () => {
+    const h = harness('new');
+    h.recordSignIn.mockRejectedValueOnce(new Error('database down'));
+
+    await expect(
+      rememberRegisteredBrowser(h.request(), h.reply, { realmId: REALM, userId: USER })
+    ).resolves.toBeUndefined();
     expect(h.warn).toHaveBeenCalledOnce();
   });
 

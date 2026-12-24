@@ -62,6 +62,8 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'invitation', setupToken: PASS, expiresInSeconds: 86_400 },
   { template: 'passkey_removed', by: 'admin' },
   { template: 'totp_removed', by: 'admin' },
+  { template: 'account_deleted', by: 'admin' },
+  { template: 'passkey_added', by: 'link' },
   { template: 'upstream_unlinked', providerName: 'Example Corp', by: 'admin' },
   { template: 'account_link', kind: 'setup', setupToken: PASS, expiresInSeconds: 86_400 },
   { template: 'account_link', kind: 'reset', setupToken: PASS, expiresInSeconds: 3_600 },
@@ -289,6 +291,7 @@ describe('the engine mail registry (#637)', () => {
   it.each([
     [{ template: 'passkey_removed' }, { template: 'passkey_removed', by: 'admin' }],
     [{ template: 'totp_removed' }, { template: 'totp_removed', by: 'admin' }],
+    [{ template: 'account_deleted' }, { template: 'account_deleted', by: 'admin' }],
     [
       { template: 'upstream_unlinked', providerName: 'Example Corp' },
       { template: 'upstream_unlinked', providerName: 'Example Corp', by: 'admin' },
@@ -312,8 +315,8 @@ describe('the engine mail registry (#637)', () => {
     }
   );
 
-  it.each(['passkey_removed', 'totp_removed'] as const)(
-    'refuses %s removed by anyone but an administrator (#1323)',
+  it.each(['passkey_removed', 'totp_removed', 'account_deleted', 'passkey_added'] as const)(
+    'refuses %s by anyone it does not know (#1323, #693)',
     async (template) => {
       await expect(
         renderEngineMail({ template, by: 'owner' } as never, {
@@ -579,6 +582,16 @@ describe('the engine mail registry (#637)', () => {
     expect(text.replace(/\s+/g, ' ')).toContain('tell the administrator of this service at once');
     expect(engineMailCarriesCode({ template: 'passkey_added' })).toBe(false);
     expect(isSwitchedOffByRealm('passkey_added', new Set(ENGINE_MAIL_NAMES))).toBe(false);
+
+    // Through an administrator's link nobody typed a password (#693).
+    const linked = await renderEngineMail(
+      { template: 'passkey_added', by: 'link' },
+      { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+    );
+    const said = linked.text.replace(/\s+/g, ' ');
+    expect(linked.subject).toBe(subject);
+    expect(said).toContain('through a one-time link that an administrator of this service made');
+    expect(said).not.toContain('password');
   });
 
   it.each([
