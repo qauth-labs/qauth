@@ -182,16 +182,17 @@ that a newer version fixes, and then no image of the release gets its tag. The
 job's summary names the package, the version that fixes it, and whether the
 base image or QAuth's own layers brought it.
 
-- **The base image brought it, and `node:26-alpine` now has the fix:** use
-  "Re-run all jobs". It builds every image again on the new base, which is
-  allowed because no image has the version's tag yet.
-- **It has to be fixed here:** fix it on `main` and release the next version.
-  Where depends on what brought the package:
+- **It reaches QAuth:** fix it on `main` and release the next version. Running
+  the release again does not help, since every image is built on the base image
+  its Dockerfile pins. Where the fix goes depends on what brought the package:
+  - the base image, and a newer `node:26-alpine` has the fix: the digest in each
+    image's Dockerfile, by Dependabot's pull request, or by hand while the new
+    digest is younger than the 7 days Dependabot waits;
   - an npm package under `/app`: a floor in `overrides` in
     `pnpm-workspace.yaml`;
   - `tsx` or a package it installs, in the auth server's image: `TSX_VERSION`
     in `apps/auth-server/Dockerfile`, with the lockfile's version;
-  - an Alpine package that the base image is slow to update:
+  - an Alpine package that no `node:26-alpine` has the fix of yet:
     `apk upgrade <package>` in the final stage of each image's Dockerfile.
 
   Node.js itself, and the packages inside the base image's own npm, move only

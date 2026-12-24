@@ -9,7 +9,8 @@
  * version fixes it. What is left is a finding of the base image that no
  * version fixes: nobody can act on it here, and a list of those hides the
  * ones somebody can. A critical finding with a fix stops the release, wherever
- * the package comes from, since a rebuild takes the fix.
+ * the package comes from, since the base image is pinned by a digest that this
+ * repository moves.
  *
  * A report that does not have the shape below is refused rather than read in
  * part, so a change in Grype's output fails the scan and does not pass an
