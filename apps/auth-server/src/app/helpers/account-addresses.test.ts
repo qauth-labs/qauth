@@ -71,8 +71,9 @@ async function startWith(holder: { readonly userId: string } | undefined): Promi
   } as unknown as FastifyInstance;
 
   const sendCode = step('ask the send caps', () => ({ kind: 'accepted', passUsed: false }));
-  // Returns nothing to wait for: the notice goes out after the answer.
-  const sendUncounted = vi.fn();
+  // Never settles: a start that waited for the notice would not answer, and
+  // only a taken address has one.
+  const sendUncounted = vi.fn(() => new Promise<never>(() => undefined));
   const deps = {
     mailer: { sendCode, sendUncounted },
     digest: step('digest the code', () => 'hmac'),
