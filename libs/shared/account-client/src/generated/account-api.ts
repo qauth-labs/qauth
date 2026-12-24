@@ -165,8 +165,16 @@ export interface SignInMethods {
     remaining: number;
   };
   linkedAccounts: {
-    /** How many upstream accounts and wallets are linked. The upstream accounts are listed under Linked accounts. */
+    /** How many upstream accounts and wallets are linked. The upstream accounts are listed under Linked accounts, the wallets under Wallets. */
     count: number;
+    /** The upstream identity providers the realm offers at sign-in, in its order. A person links an account at one through the authorization endpoint’s `qauth_link=<provider>`; an account holds at most one of each provider. */
+    providers: LinkableProvider[];
+  };
+  wallets: {
+    /** How many of the linked accounts are wallets. */
+    count: number;
+    /** Whether the realm offers wallet sign-in: a person can link a wallet, through the authorization endpoint’s `qauth_action=link_wallet`. Without it a client shows nothing about wallets. */
+    available: boolean;
   };
   /** Whether the account has a contact address. Without one, security notices go only to the security log. */
   hasContactAddress: boolean;
@@ -261,6 +269,14 @@ export interface RecoveryCodeStatus {
   issuedAt: string | null;
 }
 
+/** An upstream identity provider the realm offers at sign-in. */
+export interface LinkableProvider {
+  /** The provider, by its type, such as `oidc_corp`: the value `qauth_link` takes. */
+  provider: string;
+  /** The provider’s name as the operator set it. */
+  providerName: string;
+}
+
 /** An upstream account linked to the account (#670): the person can sign in through its provider. */
 export interface LinkedAccount {
   /** The linked account’s id: QAuth’s own, never the identity’s subject at the provider. */
@@ -269,6 +285,8 @@ export interface LinkedAccount {
   provider: string;
   /** The provider’s name as the operator set it. Absent when the provider is no longer configured. */
   providerName?: string;
+  /** What the person knows their account at the provider by: the email address, the user name or the name the provider gave when it was linked. The provider said it and nothing verified it, so it is text to show, never an identifier. Absent when the provider gave none, and for an account linked before the server kept it. */
+  label?: string;
   /** When it was linked. */
   createdAt: string;
 }
@@ -277,6 +295,26 @@ export interface LinkedAccount {
 export interface LinkedAccountPage {
   /** This page’s items, at most `limit`. */
   items: LinkedAccount[];
+  /** The cursor of the next page; `null` on the last page. */
+  nextCursor: string | null;
+}
+
+/** A wallet linked to the account: the person can sign in by presenting its credential. */
+export interface Wallet {
+  /** The linked wallet’s id: QAuth’s own, never an identifier of the credential. */
+  id: string;
+  /** The type of the credential the wallet presented when it was linked, such as `urn:eudi:pid:1`. Absent when it cannot be shown as text. */
+  credentialType?: string;
+  /** The issuer of that credential, as the server validated it. Absent when it cannot be shown as text. */
+  issuer?: string;
+  /** When it was linked, or last linked again: linking the same credential again keeps its `id` and moves this time. */
+  linkedAt: string;
+}
+
+/** A page of the account’s linked wallets, newest first. */
+export interface WalletPage {
+  /** This page’s items, at most `limit`. */
+  items: Wallet[];
   /** The cursor of the next page; `null` on the last page. */
   nextCursor: string | null;
 }
@@ -766,6 +804,38 @@ export interface Operations {
       503: Problem;
     };
   };
+  'account.wallets.list': {
+    method: 'GET';
+    path: '/account/v1-rc.1/wallets';
+    request: { query?: { limit?: number; cursor?: string } };
+    responses: {
+      200: WalletPage;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.wallets.delete': {
+    method: 'DELETE';
+    path: '/account/v1-rc.1/wallets/{walletId}';
+    request: { path: { walletId: string } };
+    responses: {
+      204: undefined;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      409: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
   'account.sessions.list': {
     method: 'GET';
     path: '/account/v1-rc.1/sessions';
@@ -1163,6 +1233,30 @@ export const OPERATIONS = {
     statuses: [204, 400, 401, 403, 404, 409, 421, 429, 500, 503],
     emptyStatuses: [204],
   },
+  'account.wallets.list': {
+    method: 'GET',
+    path: '/account/v1-rc.1/wallets',
+    pathPatterns: {},
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'accepted',
+    statuses: [200, 400, 401, 403, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.wallets.delete': {
+    method: 'DELETE',
+    path: '/account/v1-rc.1/wallets/{walletId}',
+    pathPatterns: { walletId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'strongest-factor',
+    actChain: 'refused',
+    statuses: [204, 400, 401, 403, 404, 409, 421, 429, 500, 503],
+    emptyStatuses: [204],
+  },
   'account.sessions.list': {
     method: 'GET',
     path: '/account/v1-rc.1/sessions',
@@ -1469,6 +1563,22 @@ export function createAccountClient(options: AccountClientOptions) {
       callOperation<Operations['account.linkedAccounts.delete']>(
         options,
         OPERATIONS['account.linkedAccounts.delete'],
+        request,
+        init
+      ),
+    /** List the linked wallets: `account.wallets.list`. */
+    walletsList: (request: Operations['account.wallets.list']['request'] = {}, init?: CallInit) =>
+      callOperation<Operations['account.wallets.list']>(
+        options,
+        OPERATIONS['account.wallets.list'],
+        request,
+        init
+      ),
+    /** Unlink a wallet: `account.wallets.delete`. */
+    walletsDelete: (request: Operations['account.wallets.delete']['request'], init?: CallInit) =>
+      callOperation<Operations['account.wallets.delete']>(
+        options,
+        OPERATIONS['account.wallets.delete'],
         request,
         init
       ),

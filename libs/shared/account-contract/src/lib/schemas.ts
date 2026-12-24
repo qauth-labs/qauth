@@ -407,10 +407,25 @@ export const signInMethodsSchema = object(
       {
         count: count(
           100,
-          'How many upstream accounts and wallets are linked. The upstream accounts are listed under Linked accounts.'
+          'How many upstream accounts and wallets are linked. The upstream accounts are listed under Linked accounts, the wallets under Wallets.'
+        ),
+        providers: array(
+          ref('LinkableProvider'),
+          0,
+          16,
+          'The upstream identity providers the realm offers at sign-in, in its order. A person links an account at one through the authorization endpoint’s `qauth_link=<provider>`; an account holds at most one of each provider.'
         ),
       },
-      ['count']
+      ['count', 'providers']
+    ),
+    wallets: object(
+      {
+        count: count(100, 'How many of the linked accounts are wallets.'),
+        available: boolean(
+          'Whether the realm offers wallet sign-in: a person can link a wallet, through the authorization endpoint’s `qauth_action=link_wallet`. Without it a client shows nothing about wallets.'
+        ),
+      },
+      ['count', 'available']
     ),
     hasContactAddress: boolean(
       'Whether the account has a contact address. Without one, security notices go only to the security log.'
@@ -426,6 +441,7 @@ export const signInMethodsSchema = object(
     'totp',
     'recoveryCodes',
     'linkedAccounts',
+    'wallets',
     'hasContactAddress',
     'freshAuthenticationFactor',
   ],
@@ -458,25 +474,67 @@ export const passkeySchema = object(
   'A bound passkey.'
 );
 
+/** An upstream identity provider, by its type. */
+function providerType(description: string): JsonSchema {
+  return {
+    type: 'string',
+    minLength: 1,
+    maxLength: 63,
+    pattern: '^[a-z][a-z0-9_]{0,62}$',
+    description,
+  };
+}
+
+export const linkableProviderSchema = object(
+  {
+    provider: providerType(
+      'The provider, by its type, such as `oidc_corp`: the value `qauth_link` takes.'
+    ),
+    providerName: displayText('realm', 64, 'The provider’s name as the operator set it.'),
+  },
+  ['provider', 'providerName'],
+  'An upstream identity provider the realm offers at sign-in.'
+);
+
 export const linkedAccountSchema = object(
   {
     id: uuid('The linked account’s id: QAuth’s own, never the identity’s subject at the provider.'),
-    provider: {
-      type: 'string',
-      minLength: 1,
-      maxLength: 63,
-      pattern: '^[a-z][a-z0-9_]{0,62}$',
-      description: 'The upstream identity provider, by its type, such as `oidc_corp`.',
-    },
+    provider: providerType('The upstream identity provider, by its type, such as `oidc_corp`.'),
     providerName: displayText(
       'realm',
       64,
       'The provider’s name as the operator set it. Absent when the provider is no longer configured.'
     ),
+    label: displayText(
+      'account',
+      254,
+      'What the person knows their account at the provider by: the email address, the user name or the name the provider gave when it was linked. The provider said it and nothing verified it, so it is text to show, never an identifier. Absent when the provider gave none, and for an account linked before the server kept it.'
+    ),
     createdAt: dateTime('When it was linked.'),
   },
   ['id', 'provider', 'createdAt'],
   'An upstream account linked to the account (#670): the person can sign in through its provider.'
+);
+
+export const walletSchema = object(
+  {
+    id: uuid('The linked wallet’s id: QAuth’s own, never an identifier of the credential.'),
+    credentialType: displayText(
+      'server',
+      512,
+      'The type of the credential the wallet presented when it was linked, such as `urn:eudi:pid:1`. Absent when it cannot be shown as text.'
+    ),
+    issuer: displayText(
+      'server',
+      512,
+      'The issuer of that credential, as the server validated it. Absent when it cannot be shown as text.'
+    ),
+    linkedAt: dateTime(
+      'When it was linked, or last linked again: linking the same credential again keeps its `id` and moves this time.'
+    ),
+  },
+  ['id', 'linkedAt'],
+  'A wallet linked to the account: the person can sign in by presenting its credential.'
 );
 
 export const passkeyPatchSchema = closedObject(
@@ -873,6 +931,7 @@ export const PAGES = {
     'LinkedAccount',
     'A page of the account’s linked upstream accounts, newest first.'
   ),
+  WalletPage: page('Wallet', 'A page of the account’s linked wallets, newest first.'),
   SessionPage: page('Session', 'A page of the account’s sessions, most recently used first.'),
   SecurityLogPage: page('SecurityLogEntry', 'A page of the security log, newest first.'),
   ConsentPage: page(

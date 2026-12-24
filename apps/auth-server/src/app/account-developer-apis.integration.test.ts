@@ -840,7 +840,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       }
       // The 13 replacements (three outlived what they replaced, #691), and the account API's linked accounts (#670),
       // sign-in methods and password change (#1107), passkeys (#1108),
-      // authenticator app and recovery codes (#1109), sessions (#1110),
+      // authenticator app and recovery codes (#1109), wallets (#1507), sessions (#1110),
       // security log and its "this wasn't me" (#689), addresses and their
       // change (#690, three operations), the deletion and its preview (#692)
       // and the developer API's client secrets (#606) and a client's sessions and
@@ -850,7 +850,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       // replace nothing and are as undeprecated. The developer API's own
       // regenerate-secret is deprecated since #606: the client secrets
       // replace it.
-      expect(replacements).toHaveLength(53);
+      expect(replacements).toHaveLength(55);
       const regenerate = `${DEVELOPER}/clients/{clientId}/regenerate-secret`;
       for (const { path, method, operation } of replacements) {
         expect(operation.deprecated, `${method} ${path}`).toBe(

@@ -14,6 +14,7 @@ import { registerAccountSecurityLogRoutes } from './security-log';
 import { registerAccountSessionRoutes } from './sessions';
 import { registerAccountSignInMethodRoutes } from './sign-in-methods';
 import { registerAccountTotpRoutes } from './totp';
+import { registerAccountWalletRoutes } from './wallets';
 
 /**
  * THE ACCOUNT API, `/account/v1-rc.1` (ADR-019 Decision 7, #524).
@@ -27,7 +28,8 @@ import { registerAccountTotpRoutes } from './totp';
  * status and regeneration (#1109); then the sessions, ending one, and
  * signing out everywhere (#1110); then the security log and "this wasn't
  * me" (#689); then the addresses and their change (#690); then the account's
- * deletion by its person, and the preview of what goes with it (#692).
+ * deletion by its person, and the preview of what goes with it (#692); then
+ * the linked wallets and their removal (#1507).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -67,6 +69,7 @@ export default async function (fastify: FastifyInstance) {
   );
   registerAccountConsentRoutes(fastify);
   registerAccountLinkedAccountRoutes(fastify);
+  registerAccountWalletRoutes(fastify);
   registerAccountSignInMethodRoutes(fastify);
   registerAccountPasskeyRoutes(fastify);
   // The authenticator app and the recovery codes share the sign-in engine's

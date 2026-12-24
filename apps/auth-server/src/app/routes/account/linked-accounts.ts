@@ -33,6 +33,7 @@ const linkedAccountSchema = z.object({
   id: z.uuid(),
   provider: z.string(),
   providerName: z.string().optional(),
+  label: z.string().optional(),
   createdAt: z.iso.datetime(),
 });
 
@@ -63,7 +64,7 @@ export function registerAccountLinkedAccountRoutes(fastify: FastifyInstance): vo
     preValidation: list.guard,
     schema: {
       description:
-        "List the upstream accounts linked to the token's user, newest first: the provider and when it was linked, never the identity's subject at the provider.",
+        "List the upstream accounts linked to the token's user, newest first: the provider, what the person knows their account there by when the provider said, and when it was linked, never the identity's subject at the provider.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -91,6 +92,7 @@ export function registerAccountLinkedAccountRoutes(fastify: FastifyInstance): vo
           id: item.id,
           provider: item.provider,
           ...(item.providerName === undefined ? {} : { providerName: item.providerName }),
+          ...(item.label === undefined ? {} : { label: item.label }),
           createdAt: rfc3339(item.createdAt),
         })),
         nextCursor: page.nextCursor,
