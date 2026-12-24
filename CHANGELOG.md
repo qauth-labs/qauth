@@ -1431,12 +1431,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A page in a right-to-left language mirrors** ([#1559], ADR-020 fork F). The
-  components of `libs/ui` and the pages of the consoles and the developer portal
-  put margins, borders and text on the left or the right by name, so a language
-  added as [the guide](https://docs.qauth.dev/extend/add-a-language/) says, such
-  as Arabic, kept lists, tables and the switch on the wrong side. They now name
-  the start and the end, and a lint rule and a browser check keep it so. Pages
-  in English look the same.
+  components of `libs/ui` and the pages of the admin console put margins,
+  borders and text on the left or the right by name, so a language added as
+  [the guide](https://docs.qauth.dev/extend/add-a-language/) says, such as
+  Arabic, kept lists, tables and the switch on the wrong side. They now name the
+  start and the end, and a lint rule and a browser check keep it so. The
+  developer portal does the same, for when it is translated. Pages in English
+  look the same.
 - **An account that signs in only through an upstream provider can meet a
   required MFA policy** ([#1466], ADR-017 Decision 4). Where `signIn.mfa`, the
   realm's or the client's, required a second factor of such an account, its

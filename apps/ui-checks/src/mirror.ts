@@ -15,10 +15,11 @@ export interface CheckMirrorOptions {
  * page, in one go, so nothing the page's own scripts do comes between the two layouts.
  *
  * It compares each block, flex item, grid item, table cell and positioned element, and each line
- * of a text that is alone in its element. Not compared: an element in a run of text, whose place
- * follows from the words around it; the inside of an SVG, a picture that does not mirror; and an
- * element with a `dir` of its own, or inside one. One edge in its place is enough: the width of
- * a line may change by a pixel or two, as a full stop moves to the other end of it.
+ * of a text that is alone in its element. Not compared: an element in a line of text and what it
+ * holds, such as the icon of a button in a sentence, whose place follows from the words around it
+ * (English words keep their order right to left); the inside of an SVG, a picture that does not
+ * mirror; and an element with a `dir` of its own, or inside one. One edge in its place is enough:
+ * the width of a line may change by a pixel or two, as a full stop moves to the other end of it.
  */
 function wrongSides(tolerance: number): string[] {
   interface Span {
@@ -27,13 +28,33 @@ function wrongSides(tolerance: number): string[] {
   }
   const root = document.documentElement;
   const displayOf = (element: Element) => getComputedStyle(element).display;
+  /** Whether the element stands in a line of text: words beside it decide where it is. */
+  const besideText = (element: Element): boolean => {
+    const { display, position } = getComputedStyle(element);
+    // An absolutely positioned element too: without an offset it stays where its text put it.
+    if (!display.startsWith('inline') && position !== 'absolute') return false;
+    return Array.from(element.parentElement?.childNodes ?? []).some(
+      (node) =>
+        node !== element &&
+        node.textContent?.trim() !== '' &&
+        (node instanceof Text || (node instanceof Element && displayOf(node) === 'inline'))
+    );
+  };
+  const known = new Map<Element, boolean>();
+  /** Whether it, or an element around it, stands in a line of text. */
+  const inText = (element: Element | null): boolean => {
+    if (element === null || element === document.body) return false;
+    const found = known.get(element) ?? (besideText(element) || inText(element.parentElement));
+    known.set(element, found);
+    return found;
+  };
   const placed = Array.from(document.body.querySelectorAll('*')).filter((element) => {
     const display = displayOf(element);
     return (
       element.checkVisibility() &&
       !display.startsWith('inline') &&
       display !== 'contents' &&
-      displayOf(element.parentElement as Element) !== 'inline' &&
+      !inText(element) &&
       !element.parentElement?.closest('svg') &&
       (element.closest('[dir]') ?? root) === root
     );
