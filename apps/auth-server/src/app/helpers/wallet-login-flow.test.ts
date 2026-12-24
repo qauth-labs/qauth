@@ -1,18 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WALLET_LOGIN_DONE_MARKER_TTL_MS, WALLET_RETURN_CODE_TTL_MS } from '../constants';
+import { WALLET_RETURN_CODE_TTL_MS } from '../constants';
 import {
   createWalletLoginFlow,
   decideSignalGate,
-  deleteWalletFlowDoneMarker,
   deleteWalletLoginFlow,
   deleteWalletPresentationSignal,
   discardWalletPresentation,
   generateWalletFlowSecret,
   isWalletLoginHandle,
   publishWalletPresentationSignal,
-  readWalletFlowDoneMarker,
   readWalletLoginFlow,
   readWalletPresentationSignalRecord,
   readWalletPresentationStash,
@@ -21,7 +19,6 @@ import {
   stashWalletPresentation,
   type WalletLoginFlow,
   type WalletPresentationSignalRecord,
-  writeWalletFlowDoneMarker,
 } from './wallet-login-flow';
 
 /**
@@ -322,9 +319,8 @@ describe('decideSignalGate — the same-device gate both state machines share (#
 });
 
 /**
- * The same-device return leg's records (#405, ADR-013). The flow record's
- * `sameDevice`, the discard that turns a foreign landing into a rejection, and
- * the done-marker the original tab consumes.
+ * The same-device return leg's records (#405, ADR-013): the flow record's
+ * `sameDevice`, and the discard that turns a foreign landing into a rejection.
  */
 describe('the same-device flag on the flow record (#405)', () => {
   it('round-trips when set, and reads as absent for a record written without it', async () => {
@@ -365,75 +361,5 @@ describe('discarding a presentation on a foreign landing (#405)', () => {
 
     await expect(discardWalletPresentation(fastify, stateHash)).resolves.toBeUndefined();
     expect(raw.log.warn).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('the done-marker for the original tab (#405)', () => {
-  const handle = generateWalletFlowSecret();
-  const marker = {
-    binder: generateWalletFlowSecret(),
-    mode: 'link' as const,
-    outcome: 'linked',
-    linkUserId: 'u',
-  };
-
-  it('is written under its own namespace, keyed by the flow handle, for the flow TTL', async () => {
-    const { fastify, store, raw } = makeFastify();
-    await writeWalletFlowDoneMarker(fastify, handle, marker);
-
-    expect([...store.keys()]).toEqual([`wallet-login-done:${handle}`]);
-    expect(raw.sessionUtils.setSession).toHaveBeenCalledWith(
-      `wallet-login-done:${handle}`,
-      marker,
-      Math.floor(WALLET_LOGIN_DONE_MARKER_TTL_MS / 1000)
-    );
-    expect(await readWalletFlowDoneMarker(fastify, handle)).toEqual(marker);
-  });
-
-  it('reads nothing for a malformed handle, an unknown one, or a marker without a binder', async () => {
-    const { fastify, store, raw } = makeFastify();
-    expect(await readWalletFlowDoneMarker(fastify, '../admin')).toBeNull();
-    expect(raw.sessionUtils.getSession).not.toHaveBeenCalled();
-
-    expect(await readWalletFlowDoneMarker(fastify, handle)).toBeNull();
-
-    store.set(`wallet-login-done:${handle}`, { mode: 'link', outcome: 'linked' });
-    expect(await readWalletFlowDoneMarker(fastify, handle)).toBeNull();
-  });
-
-  it('carries a refusal as a word, and a completed link as its own word', async () => {
-    const { fastify } = makeFastify();
-    const refused = { binder: marker.binder, mode: 'link' as const, outcome: 'rejected' };
-    await writeWalletFlowDoneMarker(fastify, handle, refused);
-    expect(await readWalletFlowDoneMarker(fastify, handle)).toEqual(refused);
-
-    const linked = {
-      binder: marker.binder,
-      mode: 'link' as const,
-      outcome: 'rebound',
-      linkUserId: 'u',
-    };
-    await writeWalletFlowDoneMarker(fastify, handle, linked);
-    expect(await readWalletFlowDoneMarker(fastify, handle)).toEqual(linked);
-  });
-
-  it('is gone once deleted, so the original tab can consume it exactly once', async () => {
-    const { fastify } = makeFastify();
-    await writeWalletFlowDoneMarker(fastify, handle, marker);
-    await deleteWalletFlowDoneMarker(fastify, handle);
-    expect(await readWalletFlowDoneMarker(fastify, handle)).toBeNull();
-  });
-
-  it('never throws on a store failure: the link already happened', async () => {
-    const { fastify, raw } = makeFastify();
-    raw.sessionUtils.setSession.mockRejectedValueOnce(new Error('redis down'));
-    await expect(writeWalletFlowDoneMarker(fastify, handle, marker)).resolves.toBeUndefined();
-
-    raw.sessionUtils.getSession.mockRejectedValueOnce(new Error('redis down'));
-    await expect(readWalletFlowDoneMarker(fastify, handle)).resolves.toBeNull();
-
-    raw.sessionUtils.deleteSession.mockRejectedValueOnce(new Error('redis down'));
-    await expect(deleteWalletFlowDoneMarker(fastify, handle)).resolves.toBeUndefined();
-    expect(raw.log.warn).toHaveBeenCalledTimes(3);
   });
 });

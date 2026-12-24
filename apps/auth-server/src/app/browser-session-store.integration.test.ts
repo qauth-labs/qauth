@@ -19,6 +19,7 @@ import {
   interactionIdOf,
   type PemKeyPair,
   pkcePair,
+  probeBrowserSession,
   provisionRealmKeys,
   readInteractionStep,
   registerPasswordAccount,
@@ -303,26 +304,16 @@ describe('browser sessions on the session service (#488, real containers)', () =
     expect(sidOf(jar)).toBeTruthy();
     const lookups = vi.spyOn(app.sessionService, 'get');
 
-    const atB = await app.inject({
-      method: 'GET',
-      url: '/consents',
-      headers: { host: HOST_B, cookie: jar.header() as string },
-    });
-    expect(atB.statusCode).toBe(401);
-    expect(atB.json()).toMatchObject({ status: 401, code: 'unauthorized' });
+    const atB = await probeBrowserSession(app, jar, HOST_B);
+    expect(atB.signedIn).toBe(false);
     // The cookie names realm A's cookie key, which realm B does not hold, and
     // its MAC names realm A (#493): it does not verify at B, so no session is
     // even looked up there, and the cookie is cleared.
     expect(lookups).not.toHaveBeenCalled();
-    expect(String(atB.headers['set-cookie'])).toContain(`${SESSION_COOKIE_NAME}=;`);
+    expect(String(atB.response.headers['set-cookie'])).toContain(`${SESSION_COOKIE_NAME}=;`);
 
     // The same cookie at its own realm's host still names the session.
-    const atA = await app.inject({
-      method: 'GET',
-      url: '/consents',
-      headers: { cookie: jar.header() as string },
-    });
-    expect(atA.statusCode).toBe(200);
+    expect((await probeBrowserSession(app, jar)).signedIn).toBe(true);
   }, 60_000);
 
   it('sign out everywhere ends every session of the user in Postgres, with no per-user index in Redis (#912)', async () => {
@@ -332,14 +323,10 @@ describe('browser sessions on the session service (#488, real containers)', () =
     const second = await signIn(app);
     const bystander = await signIn(app, BYSTANDER_EMAIL);
     const ownSids = [sidOf(first), sidOf(second)];
-    /** The signed-in page each browser opens, through the session lookup. */
-    const consents = (jar: CookieJar) =>
-      app.inject({ method: 'GET', url: '/consents', headers: { cookie: jar.header() as string } });
-
     // Each browser is signed in. Each of the user's sessions is in the session
     // cache and has its side record, both written at sign-in.
     for (const jar of [first, second, bystander]) {
-      expect((await consents(jar)).statusCode).toBe(200);
+      expect((await probeBrowserSession(app, jar)).signedIn).toBe(true);
     }
     const sideRecords = ownSids.map((sid) => `browser-session-side:${realm.id}:${sid}`);
     expect(await app.redis.exists(...sideRecords)).toBe(2);
@@ -383,12 +370,12 @@ describe('browser sessions on the session service (#488, real containers)', () =
     expect(await app.redis.exists(...sideRecords)).toBe(0);
 
     // And refused at the next request of each browser, though each session
-    // was in the cache: the page answers 401 and clears the cookie, and
-    // /oauth/authorize starts at the sign-in again.
+    // was in the cache: the device page starts a sign-in and clears the
+    // cookie, and /oauth/authorize starts at the sign-in again.
     for (const jar of [first, second]) {
-      const page = await consents(jar);
-      expect(page.statusCode).toBe(401);
-      expect(String(page.headers['set-cookie'])).toContain(`${SESSION_COOKIE_NAME}=;`);
+      const page = await probeBrowserSession(app, jar);
+      expect(page.signedIn).toBe(false);
+      expect(String(page.response.headers['set-cookie'])).toContain(`${SESSION_COOKIE_NAME}=;`);
       const authorize = await app.inject({
         method: 'GET',
         url: authorizeUrl(pkcePair().challenge),
@@ -401,6 +388,6 @@ describe('browser sessions on the session service (#488, real containers)', () =
       );
       expect(step).toBe(stepUrn('identifier'));
     }
-    expect((await consents(bystander)).statusCode).toBe(200);
+    expect((await probeBrowserSession(app, bystander)).signedIn).toBe(true);
   }, 60_000);
 });

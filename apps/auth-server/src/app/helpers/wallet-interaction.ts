@@ -23,7 +23,6 @@ import {
 } from './interaction-record';
 import type { QrCode } from './qr-code';
 import { requestRealm } from './request-realm';
-import { csrfTokensEqual } from './session-cookie';
 import { signInClientOf } from './sign-in-policy';
 import type { SignInMethod } from './sign-in-record';
 import { startWalletFlow, type WalletFlowStart } from './wallet-flow-start';
@@ -326,7 +325,7 @@ async function advancePresentation(
       return { kind: 'ended', outcome: 'expired' };
     }
     return linkOutcome(
-      await advanceWalletLinkFlow(fastify, request, reply, handle, userId, {
+      await advanceWalletLinkFlow(fastify, request, handle, userId, {
         via,
         mailer: held.mailer,
       })
@@ -546,27 +545,4 @@ async function refuseReturn(
   await discardWalletPresentation(fastify, flow.stateHash);
   fastify.log.warn({ ip: request.ip, why }, 'same-device return could not finish its interaction');
   return { kind: 'refused' };
-}
-
-/**
- * Whether a link's return may go on in this browser (HAIP 1.0 §5.1): it holds
- * a live session, of the user the link was started by. A return without one,
- * or in another user's, "arrives in a different user session to the one the
- * request was initiated in", even though the browser holds the binder.
- */
-export async function linkReturnUser(
-  fastify: FastifyInstance,
-  request: FastifyRequest,
-  reply: FastifyReply,
-  flow: WalletLoginFlow
-): Promise<string | undefined> {
-  const session = await resolveBrowserSession(fastify, request, reply);
-  if (
-    session === null ||
-    typeof flow.linkUserId !== 'string' ||
-    !csrfTokensEqual(flow.linkUserId, session.userId)
-  ) {
-    return undefined;
-  }
-  return session.userId;
 }

@@ -32,8 +32,6 @@ export const consentClientSchema = z.object({
  * display rules (#915, #691), which the account console names it by.
  * `client_name` stays for the callers that read it, unstripped: it is the raw
  * declared name, never the client's identity.
- *
- * The deprecated `GET /consents` keeps its own shape.
  */
 export const familyConsentSchema = z.object({
   id: z.uuid(),

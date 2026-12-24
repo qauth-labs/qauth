@@ -3,11 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { PresentedCredential } from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance } from 'fastify';
 
-import {
-  WALLET_LOGIN_DONE_MARKER_TTL_MS,
-  WALLET_LOGIN_FLOW_TTL_MS,
-  WALLET_RETURN_CODE_TTL_MS,
-} from '../constants';
+import { WALLET_LOGIN_FLOW_TTL_MS, WALLET_RETURN_CODE_TTL_MS } from '../constants';
 
 /**
  * Wallet-login flow state (issue #239, ADR-004 / ADR-009).
@@ -39,19 +35,13 @@ import {
  *
  * ## The same-device return leg (#405, ADR-013)
  *
- * A third record joins the two above when a flow was started on the device the
- * wallet lives on: **the done-marker** (`wallet-login-done:<handle>`). On a
- * same-device flow the wallet does not merely post its response — it is handed
- * a `redirect_uri` carrying a fresh Response Code (OID4VP 1.0 §8.2, §14.2;
- * HAIP 1.0 §5.1) and brings the user's browser back to
- * `/interaction/v1-rc.0/wallet/return`, which is where the flow completes.
- * Wallets open that URL in a NEW tab, and the tab that started the flow is
- * still polling. A flow an interaction holds (#620) tells that tab through the
- * interaction itself, which then stands at its `wallet_result` step; for a
- * LINK, which `/auth/link/wallet` also starts with no interaction, the marker
- * says how it ended. It is browser-side state like the flow record (keyed by
- * handle, gated by the same binder), never something the wallet can write, and
- * it mints nothing — see {@link writeWalletFlowDoneMarker}.
+ * On a flow started on the device the wallet lives on, the wallet does not
+ * merely post its response: it is handed a `redirect_uri` carrying a fresh
+ * Response Code (OID4VP 1.0 §8.2, §14.2; HAIP 1.0 §5.1) and brings the user's
+ * browser back to `/interaction/v1-rc.0/wallet/return`, which is where the
+ * flow completes. Wallets open that URL in a NEW tab, and the tab that started
+ * the flow is still waiting; the interaction the flow is a step of (#620)
+ * tells it how the flow ended, from its `wallet_result` step.
  *
  * The signal grows a third value for the same leg, `'return_rejected'`, and the
  * flow record grows `sameDevice`; both are documented where they are declared.
@@ -110,21 +100,6 @@ const WALLET_SIGNAL_KEY_PREFIX = 'wallet-login-signal:';
  * become a way to read the flow.
  */
 const WALLET_REQUEST_OBJECT_KEY_PREFIX = 'wallet-request-object:';
-
-/**
- * Redis namespace for the DONE-MARKER a same-device return leg leaves for the
- * tab that started the flow (#405).
- *
- * A fifth namespace, keyed by the flow HANDLE like the flow record — it is
- * about the browser, not the wallet — but kept apart from the flow record
- * rather than folded into it as a field: the flow record is deleted on every
- * terminal outcome (`deleteWalletLoginFlow`, "so a completed or refused flow
- * cannot be polled again"), and the marker exists precisely to outlive that
- * deletion by one read. Writing "done" INTO the flow record would mean keeping
- * a finished flow addressable, which is the property the deletion exists to
- * deny.
- */
-const WALLET_DONE_MARKER_KEY_PREFIX = 'wallet-login-done:';
 
 /**
  * Redis key under which exactly ONE caller claims the parked presentation for
@@ -303,9 +278,8 @@ export interface WalletLoginFlow {
    * upstream providers' pending sign-ins keep it; the flow cookie still has to
    * bind the interaction, so the id alone opens nothing.
    *
-   * Absent for a link `/auth/link/wallet` started, which has no pages of
-   * QAuth's, and on a record written before #620. A sign-in without one cannot
-   * complete.
+   * Every flow has one; the type says otherwise for a record an earlier
+   * release wrote. A flow without one cannot complete.
    */
   interactionId?: string;
   /** Binder mirrored in the signed `__Host-` wallet-flow cookie. */
@@ -836,147 +810,6 @@ export async function deleteWalletRequestObject(
     await fastify.sessionUtils.deleteSession(`${WALLET_REQUEST_OBJECT_KEY_PREFIX}${handle}`);
   } catch (error) {
     fastify.log.warn({ err: error }, 'failed to delete a wallet request object');
-  }
-}
-
-/**
- * What the return leg of a LINK leaves for the page that started it (#405,
- * ADR-013).
- *
- * ## Why it exists
- *
- * Wallets open the `redirect_uri` in a NEW tab (`UIApplication.open` on iOS, an
- * `ACTION_VIEW` intent on Android), so the tab that completes the link is not
- * the one that waits for it. The return leg leaves THIS record for that tab's
- * poll to find where the flow record used to be, and the poll answers its word
- * once.
- *
- * A sign-in leaves none (#620): it always runs in an interaction, whose
- * `wallet_result` step tells the waiting tab, and which binds the new session
- * to the browser. A link the interaction holds leaves one too, for the case
- * that the link committed and the interaction's next state was not written: the
- * next answer in that interaction reads the word here.
- *
- * ## What it is, in trust terms
- *
- * Nothing that confers anything. It carries a COPY of the flow's binder — the
- * secret the browser proves with its `__Host-` cookie — so only the browser
- * that started the flow can read it (the state machine compares with
- * `csrfTokensEqual` before honouring it), and the WORD the flow ended on. It
- * is written by every terminal outcome of the return leg, completed or
- * refused, so the waiting tab is told the same thing the return tab was told.
- * A marker read with the wrong binder, or by a poll that arrives after the
- * TTL, is an `expired`, exactly what a missing flow answered before #405.
- *
- * ## Written before the flow is deleted
- *
- * The return leg writes the marker while the flow record still exists and
- * deletes the flow afterwards. The tab that started the flow is polling on a
- * three-second clock, and the state machine answers it from the flow record
- * while there is one and from the marker once there is not; the other order
- * leaves a window, a few store round trips wide, in which that poll finds
- * neither and answers `expired`. With the marker first, a poll that lands
- * mid-completion finds the live flow and answers `pending` (the same-device
- * gate never lets a poll complete it), and the first poll after the deletion
- * finds the marker.
- *
- * ## Single read
- *
- * Deleted the moment the rightful poll consumes it (the state machine's job,
- * not this module's — see {@link deleteWalletFlowDoneMarker}), for the reason
- * the flow record is deleted on every terminal outcome: a finished flow must
- * not stay addressable. The TTL, `WALLET_LOGIN_DONE_MARKER_TTL_MS`, equals the
- * flow TTL and not less: a backgrounded phone tab polls only when it is
- * brought back, and a marker gone by then would strand the very tab the leg
- * exists to tell.
- */
-export interface WalletFlowDoneMarker {
-  /** The flow's binder, copied so the marker is gated the way the flow was. */
-  binder: string;
-  /** What the flow was for: only the link machine writes and reads one (#620). */
-  mode: 'link';
-  /**
-   * The word the linking page shows: `'linked'` or `'rebound'` for a
-   * completion, `'conflict'` or `'rejected'` for a refusal.
-   */
-  outcome?: string;
-  [key: string]: unknown;
-}
-
-/**
- * Leave a done-marker for the tab that started `handle`'s flow (#405).
- *
- * Called by the return leg on every terminal outcome, AFTER the outcome
- * happened — the credential linked, the refusal audited — and BEFORE the flow
- * is terminated (see {@link WalletFlowDoneMarker} on why that order). Writing
- * it after the outcome is what makes it safe to write best-effort: by the time
- * this runs the credential IS linked (or IS refused), and the worst a failed
- * write can do is leave the original tab on "expired" while the return tab has
- * already shown the truth. Never throws, for that reason.
- */
-export async function writeWalletFlowDoneMarker(
-  fastify: FastifyInstance,
-  handle: string,
-  marker: WalletFlowDoneMarker
-): Promise<void> {
-  try {
-    await fastify.sessionUtils.setSession<WalletFlowDoneMarker>(
-      `${WALLET_DONE_MARKER_KEY_PREFIX}${handle}`,
-      marker,
-      Math.floor(WALLET_LOGIN_DONE_MARKER_TTL_MS / 1000)
-    );
-  } catch (error) {
-    fastify.log.warn(
-      { err: error },
-      'failed to write a wallet-login done-marker; the original tab will report expired'
-    );
-  }
-}
-
-/**
- * Read the done-marker for `handle`, or null (#405).
- *
- * A malformed handle, no marker, a marker without a binder and an unreachable
- * store are ONE null, for the reason {@link readWalletLoginFlow} gives: to the
- * poll, each of them is "this flow is gone", and the answer must not vary
- * with which. The caller — the state machine, which holds the browser's
- * cookie — compares `binder` timing-safely and only then calls
- * {@link deleteWalletFlowDoneMarker}. That ordering is deliberate: a poll that
- * arrives WITHOUT the binder (a handle harvested from a screen share) must
- * learn nothing and must not burn the marker the rightful tab is about to
- * consume, so the read and the delete are separate primitives rather than one
- * "consume".
- */
-export async function readWalletFlowDoneMarker(
-  fastify: FastifyInstance,
-  handle: unknown
-): Promise<WalletFlowDoneMarker | null> {
-  if (!isWalletLoginHandle(handle)) return null;
-  try {
-    const record = await fastify.sessionUtils.getSession<WalletFlowDoneMarker>(
-      `${WALLET_DONE_MARKER_KEY_PREFIX}${handle}`
-    );
-    if (typeof record?.binder !== 'string' || record.binder.length === 0) return null;
-    return record;
-  } catch (error) {
-    fastify.log.warn({ err: error }, 'wallet-login done-marker store unavailable');
-    return null;
-  }
-}
-
-/**
- * Delete the done-marker for `handle` once the rightful tab has consumed it
- * (#405). Best-effort: the TTL bounds it regardless, and a marker that
- * lingers is readable only by the browser that already acted on it.
- */
-export async function deleteWalletFlowDoneMarker(
-  fastify: FastifyInstance,
-  handle: string
-): Promise<void> {
-  try {
-    await fastify.sessionUtils.deleteSession(`${WALLET_DONE_MARKER_KEY_PREFIX}${handle}`);
-  } catch (error) {
-    fastify.log.warn({ err: error }, 'failed to delete a wallet-login done-marker');
   }
 }
 

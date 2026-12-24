@@ -3,7 +3,7 @@ title: Browser Security Model
 description: The cookies, CSRF protection, and response security headers behind QAuth's browser sign-in.
 sidebar:
   order: 4
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 A person signs in and consents on the ceremony app's pages under `/ui/*`, whose
@@ -66,16 +66,11 @@ nothing: it signs no one in and is no proof of a factor.
 ## CSRF protection
 
 These cookie-authenticated, state-changing browser endpoints ship today, and
-**every one of them is CSRF-protected**. They do not all use the same mechanism,
-so check the column before integrating:
+**every one of them is CSRF-protected**, linking a wallet included:
 
-| Endpoint                                                      | Token travels as                  | Mechanism                                                        |
-| ------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |
-| `POST /interaction/v1-rc.0/{id}/answer`, `/cancel`, `/locale` | `csrf` form field or JSON member  | The step's own value, with the origin check and the flow cookie. |
-| `POST /auth/link/wallet`                                      | `X-CSRF-Token` **request header** | Per-session `apiCsrfToken`, echoed from `GET /consents/`.        |
-
-`POST /auth/link/wallet` is a JSON API on the same session cookie; it is
-registered only when `WALLET_FEDERATION_ENABLED` is on.
+| Endpoint                                                      | Token travels as                 | Mechanism                                                        |
+| ------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------------------- |
+| `POST /interaction/v1-rc.0/{id}/answer`, `/cancel`, `/locale` | `csrf` form field or JSON member | The step's own value, with the origin check and the flow cookie. |
 
 ### Interaction API — one value per step
 

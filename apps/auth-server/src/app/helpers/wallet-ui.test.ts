@@ -10,7 +10,6 @@ import {
   WALLET_SIGNED_IN,
   WALLET_SIGNED_IN_TITLE,
   walletLinkedPage,
-  walletLinkTerminalPage,
   walletReturnRefusalPage,
   walletSignedInPage,
 } from './wallet-ui';
@@ -93,18 +92,5 @@ describe('the linking terminal pages (#238, #405)', () => {
       expect(page).toContain(`history.replaceState(null, '', "${returnPath}")`);
       expect(page).toContain('<script nonce="script-nonce">');
     }
-  });
-
-  it('the generic linking page says what happened and leads nowhere but back', () => {
-    const page = walletLinkTerminalPage({
-      cspNonce: 'style-nonce',
-      title: 'Linking was not completed',
-      message: 'nope',
-    });
-
-    expect(page).toContain('<p role="alert">nope</p>');
-    expect(page.match(/<a /g)).toHaveLength(1);
-    expect(page).toContain('href="/">Back</a>');
-    expect(page).not.toContain('history.replaceState');
   });
 });

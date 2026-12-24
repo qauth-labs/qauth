@@ -50,11 +50,6 @@
       "operation": "DELETE /api/clients/{clientId}/api-keys/{keyId}",
       "reason": "Deprecated alias of DELETE /developer/v1-rc.1/clients/{clientId}/api-keys/{keyId} since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
       "issue": "#933"
-    },
-    {
-      "operation": "GET /consents/",
-      "reason": "Deprecated since #524. Kept only for the CSRF token POST /auth/link/wallet takes from it; it goes once wallet linking has another source for the token (#1497). The error-format suite checks only its 401 without a browser session (errors/no-legacy-shape).",
-      "issue": "#1497"
     }
   ]
 }

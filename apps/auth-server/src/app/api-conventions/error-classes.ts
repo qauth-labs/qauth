@@ -85,7 +85,6 @@ import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { PluginKeyConflictError } from '../helpers/plugin-key-errors';
 import { RealmKeyConflictError } from '../helpers/realm-key-errors';
 import { RealmLifecycleConflictError } from '../helpers/realm-lifecycle-errors';
-import { SignInRequiredError } from '../helpers/sign-in-required';
 import { SsfNotFoundError, SsfStreamExistsError } from '../helpers/ssf-errors';
 import {
   WebhookDeliveryPendingError,
@@ -287,12 +286,9 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
  * publishes, for the status the class carries.
  *
  * A test fails when an error class of the app that declares a `statusCode` has
- * no entry here. The one exception answers the code of whichever status it is
- * thrown with: the wallet-link API's `WalletLinkRefusal` (`unauthorized`,
- * `not_found` or `internal_error`).
+ * no entry here.
  */
 export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
-  { errorClass: SignInRequiredError, code: 'unauthorized', oauthError: 'invalid_request' },
   // The device authorization grant's answers at the token endpoint (RFC 8628
   // §3.5, #659). An OAuth endpoint answers the class's own `error`, its
   // message; the entry's `oauthError` is never read for it.

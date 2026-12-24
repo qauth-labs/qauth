@@ -48,7 +48,7 @@ Which `code` and which OAuth `error` a domain error class answers is set once, i
 `apps/auth-server/src/app/api-conventions/error-classes.ts`; a new class in
 `@qauth-labs/shared-errors` needs an entry there (a test fails without one). A
 class a route or a server library defines with a `statusCode` (the SSF
-transmitter's, `SignInRequiredError`) goes in `APP_ERROR_CLASSES` there, with a
+transmitter's, `InteractionExpiredError`) goes in `APP_ERROR_CLASSES` there, with a
 published code for its status; a test fails without one. A route never sends an
 error body of its own: it throws, and the handler answers.
 An OAuth error class carries its token as its `message` and its prose in

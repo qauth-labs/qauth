@@ -74,21 +74,6 @@ describe('RFC 9457 §3 — every route but the protocol endpoints answers a prob
   });
 });
 
-// GET /consents is the cookie-authenticated consent list. Without a browser
-// session it answers the 401 problem every route answers a request without
-// valid credentials with; the credential is a cookie, so there is no challenge.
-describe('the consent list without a browser session', () => {
-  it('answers a 401 unauthorized problem with no WWW-Authenticate challenge (§3.1)', async () => {
-    const response = await get('/consents');
-    expect(response.headers.get('www-authenticate')).toBeNull();
-
-    const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
-
-    expect(problem).not.toHaveProperty('consents');
-    expect(problem).not.toHaveProperty('statusCode');
-  });
-});
-
 // SSF 1.0 §8.1 gives stream management statuses but no error body, so the
 // transmitter's routes answer problem documents, with the RFC 6750 §3
 // challenge of a bearer-protected resource. Only on a target whose realm runs

@@ -42,58 +42,16 @@ export interface ResponseCodeScrub {
   returnPath: string;
 }
 
-/**
- * The page a link ends on in the tab the wallet opened (#238, #405): linked,
- * or, for a link an application started through `/auth/link/wallet`, why not.
- * It offers no new try: a link starts where the person was, in the tab that is
- * still open.
- */
-export function walletLinkTerminalPage(opts: {
-  cspNonce: string;
-  title: string;
-  message: string;
-  scrub?: ResponseCodeScrub;
-}): string {
-  const { cspNonce, title, message, scrub } = opts;
-  return render(
-    html`<!doctype html>
-      <html lang="en">
-        <head>
-          <meta charset="utf-8" />
-          <meta name="viewport" content="width=device-width,initial-scale=1" />
-          <meta name="robots" content="noindex" />
-          <title>${title} — QAuth</title>
-          ${walletPageStyles(cspNonce)}
-        </head>
-        <body>
-          <div class="card">
-            <h1>${title}</h1>
-            <p role="alert">${message}</p>
-            <a class="footer-link" href="/">Back</a>
-          </div>
-          ${scrub === undefined ? '' : scrubResponseCodeScript(scrub.scriptNonce, scrub.returnPath)}
-        </body>
-      </html>`
-  );
-}
-
-/**
- * Copy of the linking outcomes (#238, #405). Exported so the route tests can
- * pin the bytes rather than a phrase. The refusal and conflict sentences stay
- * with the flow helper (`WALLET_LINK_REFUSAL`, `WALLET_LINK_CONFLICT`) because
- * the JSON API sends them too; only the titles the pages put over them live
- * here.
- */
+/** Copy of the page a completed link renders (#238, #405). */
 export const WALLET_LINKED_TITLE = 'Wallet credential linked';
 export const WALLET_LINKED =
   'Your wallet credential is now linked to this account. You can sign in with either.';
 export const WALLET_LINK_REBOUND =
   'Your wallet credential was updated. You can sign in with it or with your password.';
-export const WALLET_LINK_CONFLICT_TITLE = 'Already linked elsewhere';
-export const WALLET_LINK_REJECTED_TITLE = 'Linking was not completed';
 
 /**
- * The page a completed link renders on the return leg (#405).
+ * The page a completed link renders on the return leg (#238, #405), in the tab
+ * the wallet opened.
  *
  * `rebound` picks the sentence: a credential that was already linked to THIS
  * account and has been re-keyed reads differently from a first link. A
@@ -105,12 +63,27 @@ export function walletLinkedPage(opts: {
   rebound: boolean;
   scrub: ResponseCodeScrub;
 }): string {
-  return walletLinkTerminalPage({
-    cspNonce: opts.cspNonce,
-    title: WALLET_LINKED_TITLE,
-    message: opts.rebound ? WALLET_LINK_REBOUND : WALLET_LINKED,
-    scrub: opts.scrub,
-  });
+  const { cspNonce, rebound, scrub } = opts;
+  return render(
+    html`<!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <meta name="robots" content="noindex" />
+          <title>${WALLET_LINKED_TITLE} — QAuth</title>
+          ${walletPageStyles(cspNonce)}
+        </head>
+        <body>
+          <div class="card">
+            <h1>${WALLET_LINKED_TITLE}</h1>
+            <p role="alert">${rebound ? WALLET_LINK_REBOUND : WALLET_LINKED}</p>
+            <a class="footer-link" href="/">Back</a>
+          </div>
+          ${scrubResponseCodeScript(scrub.scriptNonce, scrub.returnPath)}
+        </body>
+      </html>`
+  );
 }
 
 /**

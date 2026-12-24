@@ -17,7 +17,7 @@ import { buildWalletLoginInvocation, type WalletLoginCapability } from './wallet
 /** What a presentation is started for: a sign-in, or a link to a signed-in user's account. */
 export type WalletFlowStart = {
   /** The interaction the flow is a step of (#620); see {@link WalletLoginFlow.interactionId}. */
-  readonly interactionId?: string;
+  readonly interactionId: string;
 } & (
   | {
       readonly mode: 'login';
@@ -125,7 +125,7 @@ export async function startWalletFlow(
     clientId: invocation.request.client_id,
     dcqlQuery: { ...invocation.request.dcql_query },
     ...(sameDevice ? { sameDevice } : {}),
-    ...(start.interactionId === undefined ? {} : { interactionId: start.interactionId }),
+    interactionId: start.interactionId,
     binder,
     realmId: realm.id,
     verifierProfile: capability.profile.id,

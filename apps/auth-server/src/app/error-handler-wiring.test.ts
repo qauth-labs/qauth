@@ -493,7 +493,6 @@ describe('assembled app — global error handler reachability (#365)', () => {
       ['GET /oauth/authorize', 'oauth', { method: 'GET', url: '/oauth/authorize' }],
       ['GET /oauth/userinfo', 'oauth', { method: 'GET', url: '/oauth/userinfo' }],
       ['GET /api/clients', 'problem', { method: 'GET', url: '/api/clients' }],
-      ['GET /consents', 'problem', { method: 'GET', url: '/consents' }],
       ['GET /no-such-route', 'problem', { method: 'GET', url: '/no-such-route' }],
     ];
 

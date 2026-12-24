@@ -8,8 +8,7 @@
  * decision about where it may answer.
  *
  * - `browser` — reads or sets a cookie of the browser's: `/oauth/authorize`,
- *   the Interaction API and its browser legs, `/consents`,
- *   `/auth/link/wallet` and the page a mailed pass opens
+ *   the Interaction API and its browser legs, and the page a mailed pass opens
  *   (`GET /auth/pass`). So is the icon of a provider's button (#714), which
  *   reads no cookie and only the sign-in page shows, and the logo of a client
  *   (#1511), which reads none either. Answers on the
