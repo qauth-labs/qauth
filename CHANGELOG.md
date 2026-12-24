@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A display name a person gives, as the `name` claim** ([#1094], ADR-020 §2 E).
+  The claim came from the first and last name alone, which only an admin or an
+  import writes, so an account made with an address and a password had none. A new
+  realm's user profile schema now starts with the field `name`: optional, the
+  person's to edit, at most 100 characters, one line of plain text, stored in NFC.
+  Sign-up asks for it and takes it empty, a realm that sets it `required` asks an
+  account with no name once at its next sign-in, and the account console's profile
+  changes it. The ID token and userinfo release it under `profile` from their next
+  issue on, before the first and last name, which stay the claim until the person
+  gives a name. `user.profile_changed` is recorded at the hosted pages too, so the
+  realm's webhooks hear of every change a person makes. The realm policy schema steps to
+  `1-rc.6`: **a realm that exists keeps the profile schema it has**, with no field
+  where it had none, and a realm file that leaves `policies.userProfile` out takes
+  the new default. A profile field already named `name` becomes the claim. See the
+  upgrade guide.
+- **Experimental: `@qauth-labs/node/first-party`, sign-in on a native app's own
+  screens** ([#717], ADR-017 Decision 13, ADR-018 §4). `createFirstPartyClient`
+  runs a sign-in at the authorization challenge endpoint from the app's backend:
+  a password sign-in, a registration, a password reset, the steps in between, a
+  leg in the system browser, refresh and sign-out. It refuses to start on a
+  server that does not advertise the endpoint, takes the user's address from the
+  backend's own connection, allows one round at a time per app session, compares
+  `iss` before it redeems a code, and never retries. With it come a JSON Schema
+  of every step view, an English message for every step and error, a JSON Schema
+  of the wire, three vector files under `test-vectors/first-party/` and a guide
+  for backends in other languages. It is outside the stability promise until FiPA
+  is an RFC, and the rest of the package never imports it. See
+  [First-party sign-in](https://docs.qauth.dev/sdks/first-party/).
 - **Every image a deployment runs, and the `qauth` command, with each release**
   ([#1513], ADR-018 §2, ADR-019 Decision 5). A release publishes the images
   `ceremony-app`, `account-console`, `admin-console` and `developer-portal`
@@ -25,6 +53,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release it is. See
   [Published images](https://docs.qauth.dev/operate/images/) and
   [Install it](https://docs.qauth.dev/operate/realm-file/#install-it).
+- **The published images are scanned for known vulnerabilities** ([#1546]). A
+  release scans every digest with Grype before it sets a tag, and a critical
+  finding that a newer version fixes stops it. The images of the latest release
+  are scanned again every week. The scan reports what an image adds to its base
+  image and what a newer version fixes, and only counts the base image's
+  findings that nobody has fixed. See
+  [Published images](https://docs.qauth.dev/operate/images/#known-vulnerabilities).
 - **A realm's keys, and a realm-wide sign-out, in the admin API and the admin
   console** ([#1510], ADR-019 Decisions 7 and 9, ADR-020 Appendix). The **Keys**
   page, `keys.list` and `keys.get` show a realm's keys by purpose, each with its
@@ -329,6 +364,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   job that requires an action of every member of a group now also reads the
   accounts that join while it runs with an id that comes before the ones it
   has read.
+- **Identity providers in `qauth migrate keycloak`** ([#1339], ADR-020 §3). The
+  converter fills the realm file's `identityProviders`: each provider of the type
+  `oidc` or `keycloak-oidc`, with its issuer, client id, scopes, name, place and
+  verified switch, and the mappers that copy a claim to an attribute, with the
+  profile fields they write. The client secret stays in the export, and the report
+  gives the redirect URI to register at each provider. A provider that Keycloak may
+  keep people out of by a rule QAuth does not have, such as `linkOnly`,
+  `filteredByClaim` or a first sign-in flow of your own, is written turned off. One
+  without an issuer, with several or at a private address stays out with the reason.
+  Google, Microsoft, Apple and GitHub are left to their plugins, and SAML and other
+  types are reported. So are the mappers that give a role, a group or a fixed value,
+  which no mapper of a provider writes. The links of people whose id at the provider
+  a mapper replaced (`BROKER_ID`) no longer carry over, since it is not their `sub`.
 - **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
   ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
   and each client's `scopes`. The client scopes of the export become entries of
@@ -1138,6 +1186,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The images are built on Debian 13, not Alpine** ([#1550]). The auth server
+  runs on `node:26-trixie-slim`. The migration runner, the ceremony app, the
+  consoles and the developer portal run on distroless Node, with no shell and no
+  package manager. Native addons are built and tested mostly for glibc, which
+  every image now has. The user stays uid 1001; its group is 1001 (`nodejs`),
+  and was 65533. The native ML-DSA binding of the auth server's image is
+  `linux-x64-gnu` or `linux-arm64-gnu`, and the `crypto-native` workflow builds
+  and attests those two through the image, and none for musl any more.
+  **Upgrading:** a healthcheck or script of your own that calls `wget` in any of
+  the images, or a shell in one of the five, calls `node` instead, and an image
+  of your own on `auth-server` uses `apt-get` and builds its native addons
+  again. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-images-are-built-on-debian-not-alpine).
+- **One check says whether a pull request may merge** ([#1543]). CI's new `ci-ok`
+  job passes when every CI job did, and every other workflow that ran on the pull
+  request's head commit; the ruleset of `main` requires it. The new
+  `other-workflows` job waits for those workflows, and `scripts/ci-gate` holds
+  the rules. Two integration tests that failed at random no longer do.
+- **Closed approvals are deleted after 90 days** ([#903], ADR-019 Decision 7). An
+  approval for a security operation that was used, denied, withdrawn or left to
+  expire stayed in the database for good. The new `approval-purge` job, hourly on
+  the `admin` role, deletes it 90 days after it expired, a constant; it leaves the
+  approvals list then, and its id answers `404`. An open approval is never deleted.
+  The admin audit log keeps what was filed, decided and run, but not what the
+  approver was shown, nor what a request that never ran asked for in its body.
+  Migration 0128 adds the index the job reads, and one for the approvals a realm's
+  accounts filed, which deleting that realm read the whole table to find.
+  **Upgrading:** the first run deletes every closed approval already past the 90
+  days, so copy the table first if you must keep them. With database users granted
+  by hand, the `admin` role needs `DELETE` on `admin_approvals`
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#closed-approvals-are-deleted-after-90-days-migration-0128)).
+- **A malformed authorization request goes back to the client** ([#1402],
+  ADR-019 Decision 7, OAuth 2.1 §4.1.2.1). `/oauth/authorize` checks the client,
+  then its redirect URI, then the rest of the request. Once the first two check
+  out, a parameter that is missing, repeated, malformed or over its bound, such
+  as no `code_challenge`, a `code_challenge_method` other than `S256` or an
+  unknown `response_type`, sends the browser to the client with
+  `error=invalid_request`, a description that names the parameter, `state` and
+  `iss`; it left the person on a `400` in JSON. For a client the operator did
+  not provision, the error is shown on the "Sign-in not completed" page, as its
+  other errors are. In every realm, with an error page or without. A request
+  whose `client_id` or `redirect_uri` is missing, unknown or not registered is
+  answered as before and never redirected, and so is one over the rate limit,
+  which is counted before any client is looked up. The error is recorded as
+  `authorization.failed` with the reason `request_malformed`
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#a-malformed-authorization-request-goes-back-to-the-client)).
 - **The developer API moves to `v1-rc.1`** ([#1512], ADR-018 §5). **Breaking.**
   `GET` and `DELETE /developer/v1-rc.0/consents` are gone (under Removed), and
   before 1.0.0 removing an operation raises the release candidate: the
@@ -1301,6 +1395,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Every container image is pinned by digest** ([#1547]). The Dockerfiles, the
+  Compose files and the workflows named their images by tag alone, so the same
+  checkout could build on, or run, other content the next day. Each now carries
+  `tag@sha256:…`, and Dependabot proposes the newer digest of the same tag once
+  it is 7 days old. **Upgrading:** `docker compose pull` brings no newer PostgreSQL, Redis or
+  nginx build any more; a newer checkout does, or an override file that names one
+  ([Docker guide](https://docs.qauth.dev/operate/docker/#overview)).
 - **The consent screen shows a CIMD client's whole `client_id` URL when its host
   is not on the realm's allowlist** ([#917], ADR-019 Decision 6). With the
   default `accept-any-https` trust policy, anyone who can publish a file on a
@@ -9824,6 +9925,10 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1543]: https://github.com/qauth-labs/qauth/issues/1543
+[#1546]: https://github.com/qauth-labs/qauth/issues/1546
+[#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1550]: https://github.com/qauth-labs/qauth/issues/1550
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -9840,6 +9945,7 @@ It adds migrations 0068 and 0069.
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#715]: https://github.com/qauth-labs/qauth/issues/715
 [#716]: https://github.com/qauth-labs/qauth/issues/716
+[#717]: https://github.com/qauth-labs/qauth/issues/717
 [#723]: https://github.com/qauth-labs/qauth/issues/723
 [#740]: https://github.com/qauth-labs/qauth/issues/740
 [#741]: https://github.com/qauth-labs/qauth/issues/741
@@ -9859,6 +9965,7 @@ It adds migrations 0068 and 0069.
 [#896]: https://github.com/qauth-labs/qauth/issues/896
 [#901]: https://github.com/qauth-labs/qauth/issues/901
 [#902]: https://github.com/qauth-labs/qauth/issues/902
+[#903]: https://github.com/qauth-labs/qauth/issues/903
 [#908]: https://github.com/qauth-labs/qauth/issues/908
 [#913]: https://github.com/qauth-labs/qauth/issues/913
 [#914]: https://github.com/qauth-labs/qauth/issues/914
@@ -9905,6 +10012,7 @@ It adds migrations 0068 and 0069.
 [#1088]: https://github.com/qauth-labs/qauth/issues/1088
 [#1090]: https://github.com/qauth-labs/qauth/issues/1090
 [#1093]: https://github.com/qauth-labs/qauth/issues/1093
+[#1094]: https://github.com/qauth-labs/qauth/issues/1094
 [#1106]: https://github.com/qauth-labs/qauth/issues/1106
 [#1107]: https://github.com/qauth-labs/qauth/issues/1107
 [#1108]: https://github.com/qauth-labs/qauth/issues/1108
@@ -9961,6 +10069,7 @@ It adds migrations 0068 and 0069.
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
 [#1337]: https://github.com/qauth-labs/qauth/issues/1337
+[#1339]: https://github.com/qauth-labs/qauth/issues/1339
 [#1340]: https://github.com/qauth-labs/qauth/issues/1340
 [#1341]: https://github.com/qauth-labs/qauth/issues/1341
 [#1342]: https://github.com/qauth-labs/qauth/issues/1342
@@ -9968,6 +10077,7 @@ It adds migrations 0068 and 0069.
 [#1345]: https://github.com/qauth-labs/qauth/issues/1345
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
+[#1402]: https://github.com/qauth-labs/qauth/issues/1402
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated

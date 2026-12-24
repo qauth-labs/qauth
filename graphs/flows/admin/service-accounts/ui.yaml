@@ -22,6 +22,7 @@ status: captured
 title: The admin console's service accounts page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ServiceAccounts.task }
 changes: { key: ServiceAccounts.changes }
 samples:

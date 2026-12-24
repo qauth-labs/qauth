@@ -341,7 +341,7 @@ describe('key versions', () => {
         if (key === undefined) throw new Error('no key 01');
         return wrapDataKey(context, key, 'aes-gcm', dataKey, encodeKeyAad(AAD));
       });
-      session.close();
+      await session.close();
 
       expect(Buffer.from(await kek.unwrap(wrapped, AAD, `pkcs11:${KEY}#01`))).toEqual(dataKey);
       expect(warnings.map((warning) => warning.message)).toEqual([

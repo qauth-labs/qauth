@@ -3809,6 +3809,134 @@ is `urn:qauth:aud:developer:v1-rc.1`, and nothing is served at
 
 There is no migration.
 
+### The images are built on Debian, not Alpine
+
+QAuth's images move from Alpine, whose C library is musl, to Debian 13 with
+glibc ([#1550](https://github.com/qauth-labs/qauth/issues/1550),
+[What the images are built on](/operate/images/#what-the-images-are-built-on)).
+A deployment on the repository's own Compose files needs nothing. For any
+other, check these before you upgrade:
+
+- **The user stays uid 1001, and its group changes.** The process ran with the
+  group 65533 (`nogroup`), and runs with 1001 (`nodejs`) now. A file or a
+  mounted directory that belongs to uid 1001 is read as before. One that only
+  the group 65533 may read is not. Give a key file to uid 1001, readable by its
+  owner alone (`chown 1001`, `chmod 600`).
+- **`wget` and the rest of BusyBox are gone from every image**, and none has
+  `curl`. A healthcheck, an exec probe or a script of your own that calls
+  `wget`, `nc`, `nslookup` or `ps` in a container stops working, on the auth
+  server too. Call `node` instead, as the repository's Compose files do:
+  `["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]`.
+- **Five images have no shell**: the migration runner, the ceremony app, the
+  account console, the admin console and the developer portal. There, a
+  `CMD-SHELL` healthcheck and an `sh -c` command stop working as well. The
+  auth server's image keeps `sh`.
+- **The four web apps start with `node` as their entrypoint.** A Compose
+  `command:` of your own drops it, `["server/index.mjs"]`. One that replaces the
+  entrypoint too, as `command` does on Kubernetes, keeps it. The migration
+  runner's `command:` is its arguments, as before.
+- **Three paths move.**
+  - In the five images without a shell, node is `/nodejs/bin/node`, and was
+    `/usr/local/bin/node`. `node` alone finds it.
+  - The system's CA certificates are at `/etc/ssl/certs/ca-certificates.crt`, as
+    before, and no longer at `/etc/ssl/cert.pem` too. Check a `sslrootcert` in
+    `DATABASE_URL`, and `SSL_CERT_FILE`.
+  - In the auth server's image, the native ML-DSA binding is
+    `qauth-crypto-native.linux-x64-gnu.node` (`linux-arm64-gnu` on arm64), and
+    was `…-musl.node`. So is the attested artifact of the `crypto-native`
+    workflow you compare it with
+    ([The native ML-DSA-65 binding](/operate/images/#the-native-ml-dsa-65-binding)).
+- **An image of your own on top of `auth-server`** uses `apt-get` where it used
+  `apk`. Build every native addon in it again on `node:26-trixie-slim`: one
+  compiled or installed on Alpine does not load. That holds for the
+  [PKCS#11 adapter](https://github.com/qauth-labs/qauth/blob/main/libs/keys/pkcs11/README.md#installing)'s
+  binding, and for a
+  [plugin](/operate/images/#add-a-plugin-to-the-image) with a native
+  dependency. A signer that was built on Debian by hand to load an HSM vendor's
+  glibc library no longer needs that change.
+
+The images of Postgres, Redis and nginx that the Compose files run stay on
+Alpine. Do not move an existing Postgres volume to a Debian image: the two C
+libraries sort text differently, and the indexes on text columns would be wrong
+until you rebuild them.
+
+There is no migration.
+
+### Closed approvals are deleted after 90 days: migration 0128
+
+An approval for a security operation used to stay in `admin_approvals` for good. Now the hourly
+`approval-purge` job of the `admin` role deletes a closed one 90 days after it expired
+([#903](https://github.com/qauth-labs/qauth/issues/903)). It leaves the admin console's
+**Approvals** page and `approvals.list` then, and its id answers `404`.
+
+:::caution[Copy what you must keep before the upgrade]
+The job's first run deletes every closed approval already past the 90 days, within an hour of the
+upgrade and for good. The admin audit log keeps what was filed, decided and run. It does not hold
+what the approver was shown (`display`), which for a request that was denied, withdrawn or left to
+expire is the only record of the values its body asked for
+([Approval retention](/operate/observability/#approval-retention)). If you need those, copy the
+table first.
+:::
+
+Migration 0128 adds two indexes on `admin_approvals`, one for the job and one for the deletion of a
+realm. It rewrites no row. While it builds them it locks the table against writes, so filing,
+approving and using an approval wait until the runner commits. A deployment whose migration runner
+grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT DELETE ON "admin_approvals" TO <admin_role>;
+```
+
+Without it the job fails every hour, logs `permission denied for table admin_approvals` and deletes
+nothing; no route needs the grant.
+
+### A malformed authorization request goes back to the client
+
+A request to `/oauth/authorize` with a parameter missing, repeated, malformed or
+over its bound used to leave the browser on a JSON page, `400` with
+`invalid_request`. When its `client_id` and `redirect_uri` check out, the
+browser now follows a redirect to the client with `error=invalid_request`,
+`error_description`, `state` and `iss`, as OAuth 2.1 asks
+([#1402](https://github.com/qauth-labs/qauth/issues/1402)). For a client the
+operator did not provision, the browser gets QAuth's "Sign-in not completed"
+page instead, with a link that carries the same error. This holds in every
+realm, with or without a ceremony error page.
+
+A client that handles the errors of the authorization endpoint at its redirect
+URI needs nothing. A test or a monitor that sends such a request and expects
+`400` expects a `302` now. A request whose `client_id` or `redirect_uri` is
+missing, unknown or not registered is answered as before and never redirected,
+as is one over the rate limit. Each error that goes back is recorded as
+`authorization.failed` with the reason `request_malformed`. There is no
+migration.
+
+### A new realm asks people for their name: realm policy schema 1-rc.6
+
+The user profile schema of a **new** realm starts with a field, `name`: the person's display name,
+optional, which apps receive as the [`name` claim](/integrate/oauth-flow/#the-name-claim)
+([#1094](https://github.com/qauth-labs/qauth/issues/1094),
+[The display name](/integrate/hosted-ui/#the-display-name)). There is no migration.
+
+- **A realm you have keeps the schema it has.** The first boot writes down that a realm which stored
+  none has no field, under the policy schema `1-rc.6`. Its sign-ups ask nothing new, and its
+  people's `name` stays the first and last name you gave them. To ask for names there, add the field.
+  A realm that has no stored policies at all, last booted by a release before 0.2, counts as new.
+- **A field you had already named `name` is the claim now**, before the first and last name, for the
+  clients that were granted `profile`. Rename it, or remove it, if that is not what it holds.
+- **A realm file that leaves out `policies.userProfile` gets the field**, as every member a file
+  leaves out takes its default. The plan of an import shows it. To keep a realm without it, write
+  `"userProfile": { "fields": [] }`.
+- **A sign-up in a new realm has one more step**, `urn:qauth:ia:profile:v1-rc.0`, after the
+  password. A script that signs people up through the Interaction API answers it, with no `values`
+  for no name.
+- `user.profile_changed` is now also recorded when a person gives profile details at a sign-up or a
+  sign-in.
+- During a rolling upgrade, a node of the previous release releases `name` as it did, from the first
+  and last name alone.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

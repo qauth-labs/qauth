@@ -301,12 +301,13 @@ describe('what each role loads (the boot-time list)', () => {
 });
 
 describe('the jobs of each role', () => {
-  it('places purge-expired and the SSF subject sweep on api, event retention on delivery, the approval expiry and the realm sign-out on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
+  it('places purge-expired and the SSF subject sweep on api, event retention on delivery, the approval expiry, the approval purge and the realm sign-out on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
     expect(Object.fromEntries(SERVER_JOBS.map((job) => [job.name, job.role]))).toEqual({
       'purge-expired': 'api',
       'event-retention': 'delivery',
       'ssf-subject-sweep': 'api',
       'approval-expiry': 'admin',
+      'approval-purge': 'admin',
       'realm-sign-out': 'admin',
       'interaction-expiry': 'web',
       'session-expiry': 'web',
@@ -335,9 +336,10 @@ describe('the jobs of each role', () => {
       metrics: {},
     } as unknown as FastifyInstance;
     expect(serverJobs(fastify, {}, [])).toEqual([]);
-    // The approval expiry reads its repository only when it runs.
+    // The approval jobs read their repository only when they run.
     expect(serverJobs(fastify, {}, ['admin']).map((job) => job.name)).toEqual([
       'approval-expiry',
+      'approval-purge',
       'realm-sign-out',
     ]);
     // The key rotation writes its audit events, and runs through the signer

@@ -29,6 +29,7 @@ status: captured
 title: The realm file screens of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: RealmFile.task }
 changes: { key: RealmFile.changes }
 samples:

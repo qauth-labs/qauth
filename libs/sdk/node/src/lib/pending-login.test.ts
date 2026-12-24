@@ -26,36 +26,36 @@ const LOGIN: PendingLogin = {
 };
 
 describe('the memory store', () => {
-  it('hands a pending login out once', () => {
+  it('hands a pending login out once', async () => {
     const store = createMemoryPendingLoginStore();
-    store.set('k', LOGIN, 60);
+    await store.set('k', LOGIN, 60);
     expect(store.take('k')).toEqual(LOGIN);
     expect(store.take('k')).toBeUndefined();
   });
 
-  it('drops a pending login past its life', () => {
+  it('drops a pending login past its life', async () => {
     const store = createMemoryPendingLoginStore();
-    store.set('k', LOGIN, 60);
+    await store.set('k', LOGIN, 60);
     vi.setSystemTime(Date.now() + 60_000);
     expect(store.take('k')).toBeUndefined();
   });
 
-  it('keeps at most maxEntries, dropping the oldest', () => {
+  it('keeps at most maxEntries, dropping the oldest', async () => {
     const store = createMemoryPendingLoginStore({ maxEntries: 2 });
-    store.set('a', LOGIN, 60);
-    store.set('b', LOGIN, 60);
-    store.set('c', LOGIN, 60);
+    await store.set('a', LOGIN, 60);
+    await store.set('b', LOGIN, 60);
+    await store.set('c', LOGIN, 60);
     expect(store.take('a')).toBeUndefined();
     expect(store.take('b')).toEqual(LOGIN);
     expect(store.take('c')).toEqual(LOGIN);
   });
 
-  it('drops expired pending logins before it pushes a live one out', () => {
+  it('drops expired pending logins before it pushes a live one out', async () => {
     const store = createMemoryPendingLoginStore({ maxEntries: 2 });
-    store.set('a', LOGIN, 60);
-    store.set('b', LOGIN, 600);
+    await store.set('a', LOGIN, 60);
+    await store.set('b', LOGIN, 600);
     vi.setSystemTime(Date.now() + 61_000);
-    store.set('c', LOGIN, 600);
+    await store.set('c', LOGIN, 600);
     expect(store.take('b')).toEqual(LOGIN);
     expect(store.take('c')).toEqual(LOGIN);
   });

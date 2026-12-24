@@ -131,6 +131,8 @@ const newStore = () => createFakeRealmPolicies({ realmIds: [REALM_ID], securityO
 describe('the user profile screen', () => {
   it('adds a required field through its form, previews the change, and saves it as a write', async () => {
     const store = newStore();
+    // A realm from before the default display name (#1094) has no field.
+    store.seed(REALM_ID, 'userProfile.fields', []);
     const posted = stepUpOver(store);
     const container = await mount(<UserProfileScreen data={shown(store)} view={VIEW} />);
     expect(container.textContent).toContain(en.t('admin.user-profile.none'));
@@ -177,6 +179,14 @@ describe('the user profile screen', () => {
     expect(store.valueOf(REALM_ID, 'userProfile.fields')).toEqual([
       expect.objectContaining({ name: 'costCenter', required: true }),
     ]);
+  });
+
+  it('shows a new realm’s own field, the person’s display name, optional (#1094)', async () => {
+    const container = await mount(<UserProfileScreen data={shown(newStore())} view={VIEW} />);
+    expect(container.textContent).not.toContain(en.t('admin.user-profile.none'));
+    const fields = [...container.querySelectorAll('[data-profile-field]')];
+    expect(fields.map((field) => field.getAttribute('data-profile-field'))).toEqual(['name']);
+    expect(fields[0]?.textContent).toContain(en.t('admin.user-profile.optional'));
   });
 
   it('refuses a name the server sets a claim of, or one another field holds, before anything is sent', async () => {

@@ -30,17 +30,16 @@ minimumReleaseAgeExclude:
   - '@delurio/cli-linux-x64-gnu@0.28.0'
   - '@delurio/cli-linux-x64-musl@0.28.0'
   - '@delurio/cli-win32-x64-msvc@0.28.0'
-# Advisories accepted rather than fixed (#795). CI's dependency audit runs
-# `pnpm audit --audit-level high` on every pull request, on main and once a day,
-# and fails on any high or critical advisory on any path, development tooling
-# included; moderate and low ones go to the job summary. An advisory listed
-# here leaves both the gate and the summary, so it belongs here only when no
-# release fixes it on a line the tree can take: fix what can be fixed, usually
-# with a floor in `overrides` below. Each entry says why it is safe to keep and
-# until when; on that date fix it, or renew it with a fresh reason. Remove an
-# entry as soon as a fix can land. `pnpm audit --ignore <id>` writes an entry
-# into this file as well, with no reason beside it: give it one, or edit the
-# list by hand.
+# Advisories accepted rather than fixed (#795). CI fails a pull request on the
+# high and critical advisories it brings, on any path, development tooling
+# included, and a daily run keeps an issue of every advisory open on main, of
+# any severity (#1552). An advisory listed here leaves both, so it belongs here
+# only when no release fixes it on a line the tree can take: fix what can be
+# fixed, usually with a floor in `overrides` below. Each entry says why it is
+# safe to keep and until when; on that date fix it, or renew it with a fresh
+# reason. Remove an entry as soon as a fix can land. `pnpm audit --ignore <id>`
+# writes an entry into this file as well, with no reason beside it: give it
+# one, or edit the list by hand.
 auditConfig:
   ignoreGhsas:
     # glob >=9 <13.0.7, moderate: aborting a walk through its AbortSignal
@@ -708,6 +707,12 @@ catalog:
   # target. EXACT pin: the JS-plugin API that runs Nx's boundaries rule,
   # simple-import-sort and tools/oxlint/qauth-plugin.mjs is outside its semver.
   oxlint: '1.96.0'
+  # Oxlint's type-aware rules (`typeAware` in .oxlintrc.json): a Go program on
+  # TypeScript 7 that Oxlint starts by itself, for the rules that read types.
+  # Its major and minor are the TypeScript line it is built on. EXACT pin: a
+  # release can change what a rule reports, and oxlint 1.96 asks for 7.0.2008
+  # or later, so a bump is a reviewed change, together with oxlint's.
+  oxlint-tsgolint: '7.0.2009'
   supertest: '^7.3.2'
   # Docker-backed integration harness (@qauth-labs/shared-testing and the
   # auth-server E2E suite); never in the auth-server image. 12.2.0 is the first
@@ -866,6 +871,17 @@ catalog:
   # copy.
   vite: '8.4.1'
   '@vitejs/plugin-react': '6.3.1'
+  # React Compiler (#1558), on in the consoles, the developer portal and
+  # libs/ui's gallery (libs/ui/README.md, "React Compiler", says why not in the
+  # ceremony app): @vitejs/plugin-react's `reactCompilerPreset`, run by
+  # Rolldown's Babel plugin. Build only: an image carries the code they write,
+  # not the packages. plugin-react's other route, the Rust port in
+  # `oxc-transform-react`, is marked experimental in 6.3. Babel stays on 7, the
+  # line the compiler is written on: its 1.0.0 depends on @babel/types
+  # '^7.26.0'. Nx already brings 7.29.7 in, so it is one copy.
+  '@rolldown/plugin-babel': '^0.3.2'
+  '@babel/core': '^7.29.7'
+  babel-plugin-react-compiler: '^1.0.0'
   '@nx/vite': '24.1.1'
   '@nx/web': '24.1.1'
   jiti: '^2.7.0'

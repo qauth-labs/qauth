@@ -15,6 +15,7 @@ status: proposed
 title: The pages an account ceremony ends on
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
 task: { key: AccountEnd.task }

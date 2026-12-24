@@ -59,7 +59,8 @@ export interface InteractionAccount {
 /**
  * Answer the interaction `page` names, step by step: the identifier, the
  * password, and the consent, allowed for good. A sign-up asks for the mailed
- * code and a new password instead of the password.
+ * code and a new password instead of the password and, in a realm whose new
+ * accounts are asked for profile details, for those, which stay empty.
  *
  * @throws when a request is refused, a step comes a second time (a refused
  *   password: submitting it again would only count towards the account's
@@ -95,7 +96,8 @@ export async function answerInteraction(
       fields = { otp: await account.mailedCode() };
     } else if (kind === 'new_password' && account.mailedCode !== undefined) {
       fields = { new_password: account.password };
-    } else throw new Error(`the test has no answer for the step ${view.step}`);
+    } else if (kind === 'profile' && account.mailedCode !== undefined) fields = {};
+    else throw new Error(`the test has no answer for the step ${view.step}`);
 
     const label = `POST ${API_PREFIX}${id}/answer (${kind})`;
     const cookie = jar.header();

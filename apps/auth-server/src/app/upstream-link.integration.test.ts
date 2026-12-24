@@ -38,6 +38,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
@@ -339,6 +340,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
     }
     const app = booted.app;
     await resetE2eState(app);
+    await withoutProfileFields(app);
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     realmId = realm.id;

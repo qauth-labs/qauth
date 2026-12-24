@@ -27,7 +27,7 @@
     "policies": {
       "title": "QAuth realm policies",
       "description": "The realm's policies, in the shape of the policies of the admin API's realm representation, without the <name>Set flag of a secret field: groups of camelCase fields, each matched by its path. A field left out takes its default.",
-      "x-qauth-schema-version": "1-rc.5",
+      "x-qauth-schema-version": "1-rc.6",
       "type": "object",
       "properties": {
         "tokens": {
@@ -1510,7 +1510,23 @@
           "type": "object",
           "properties": {
             "fields": {
-              "default": [],
+              "default": [
+                {
+                  "name": "name",
+                  "label": "Name",
+                  "help": "The apps you sign in to may show it to other people.",
+                  "type": "text",
+                  "required": false,
+                  "editor": "user",
+                  "validators": [
+                    {
+                      "kind": "length",
+                      "min": 1,
+                      "max": 100
+                    }
+                  ]
+                }
+              ],
               "maxItems": 64,
               "type": "array",
               "items": {

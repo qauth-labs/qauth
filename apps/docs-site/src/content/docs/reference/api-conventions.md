@@ -412,7 +412,11 @@ that is no longer open). An approver may decline it instead (`denied`). A consum
 cancelled or denied approval approves nothing. One that expires unused is shown `expired` from
 then on; the `approval-expiry` job, every minute on the `admin` role, stores `expired` on it and
 overwrites its nonce, which changes its version (so a withdrawal naming the old one answers 412).
-No job removes approvals.
+A closed approval is kept for 90 days after it expired, a constant, and then the `approval-purge`
+job, hourly on the `admin` role, deletes it; deleting the account that filed it, or its realm,
+deletes it sooner. From then on it is in no list, and its id answers 404 `not_found`. The audit
+rows below stay; what the approver was shown does not
+([Approval retention](/operate/observability/#approval-retention)).
 
 **What the approver is shown.** The operation, rendered from the request when the approval is
 filed, never from text the requester wrote: every security operation registers a renderer, which

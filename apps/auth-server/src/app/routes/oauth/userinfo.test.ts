@@ -9,6 +9,7 @@ import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { testPolicyStore } from '../../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
 import errorHandler, { type ErrorFormat } from '../../plugins/error-handler';
@@ -112,6 +113,7 @@ function createFastifyStub() {
       };
       userAttributes: {
         findVerifiedByUserIdAndKey: Mock;
+        listForAccount: Mock;
       };
     };
   } = {
@@ -140,6 +142,8 @@ function createFastifyStub() {
     },
     requireJwt: vi.fn(),
     jwtUtils: {},
+    // The realm's policies, with the default profile schema (#1094).
+    policyStore: testPolicyStore(),
     repositories: {
       users: {
         findById: vi.fn() as unknown as Mock,
@@ -159,8 +163,10 @@ function createFastifyStub() {
         listForToken: vi.fn().mockResolvedValue([]) as unknown as Mock,
       },
       // #229: email claims resolve from verified attributes under the email
-      // scope; the default fixture mirrors the pre-#229 user values.
+      // scope; the default fixture mirrors the pre-#229 user values. The
+      // display name (#1094) is read of every row: none, unless a case says so.
       userAttributes: {
+        listForAccount: vi.fn().mockResolvedValue([]) as unknown as Mock,
         findVerifiedByUserIdAndKey: vi.fn().mockResolvedValue([
           {
             id: 'attr-1',
@@ -185,6 +191,7 @@ function createFastifyStub() {
       };
       userAttributes: {
         findVerifiedByUserIdAndKey: Mock;
+        listForAccount: Mock;
       };
     };
   };
@@ -524,6 +531,33 @@ describe('GET /userinfo route', () => {
     const result = await handler(request, reply);
 
     expect(result).toEqual({ sub: 'user-6', name: 'Dorothy Vaughan' });
+  });
+
+  it('returns the name the person gave before the one an admin gave, and none without `profile` (#1094)', async () => {
+    const { fastify, ctx } = createFastifyStub();
+    await userinfoRoute(fastify);
+    (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue({
+      id: 'user-6',
+      enabled: true,
+      firstName: 'Dorothy',
+      lastName: 'Vaughan',
+    });
+    (fastify.repositories.userAttributes.listForAccount as unknown as Mock).mockResolvedValue([
+      { key: 'name', source: 'self_reported', value: 'Dot', verified: false, expiresAt: null },
+    ]);
+    const call = (scope: string) =>
+      ctx.handler?.(
+        {
+          jwtPayload: { sub: 'user-6', scope, iss: ISSUER, ...OWN_AUDIENCE },
+          ip: '127.0.0.1',
+          realm: REALM,
+          headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
+        } as unknown as FastifyRequest,
+        { send: (body: unknown) => body } as unknown as FastifyReply
+      );
+
+    expect(await call('openid profile')).toEqual({ sub: 'user-6', name: 'Dot' });
+    expect(await call('openid')).toEqual({ sub: 'user-6' });
   });
 
   it('refuses a token whose subject names no user (401 invalid_token, RFC 6750 §3.1)', async () => {
