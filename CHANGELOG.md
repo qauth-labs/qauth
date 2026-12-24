@@ -1304,8 +1304,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Every container image is pinned by digest** ([#1547]). The Dockerfiles, the
   Compose files and the workflows named their images by tag alone, so the same
   checkout could build on, or run, other content the next day. Each now carries
-  `tag@sha256:…`, and Dependabot proposes the newer digest of the same tag every
-  week. **Upgrading:** `docker compose pull` brings no newer PostgreSQL, Redis or
+  `tag@sha256:…`, and Dependabot proposes the newer digest of the same tag once
+  it is 7 days old. **Upgrading:** `docker compose pull` brings no newer PostgreSQL, Redis or
   nginx build any more; a newer checkout does, or an override file that names one
   ([Docker guide](https://docs.qauth.dev/operate/docker/#overview)).
 - **The consent screen shows a CIMD client's whole `client_id` URL when its host

@@ -123,7 +123,8 @@ branch first, or run the same command afterwards.
 - A container image in a Dockerfile, a Compose file or a workflow is written with its tag and its
   digest, `node:26-alpine@sha256:…` (`docker buildx imagetools inspect node:26-alpine` prints the
   digest). Dependabot opens a pull request when a tag's digest moves; `.github/dependabot.yml` lists
-  what it does not read. `scripts/image-refs` fails on an image without a digest.
+  what it does not read. The test in `scripts/image-refs` fails on a `FROM` or an `image:` without a
+  digest.
 - All code, comments, docs, commits, and PRs are in **English**; only user-facing
   content may be localized.
 - The pull request template lists three checks. Tick each one that applies: a stable route

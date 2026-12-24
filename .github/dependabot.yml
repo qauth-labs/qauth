@@ -11,12 +11,21 @@
 # A directory with a new Dockerfile or Compose image has to be listed here:
 # scripts/image-refs/lib.test.ts fails until it is.
 #
-# Dependabot reads none of these, so whoever moves an image by hand, or wants
-# its newer digest, edits them too (`git grep` finds the old digest):
-# - the service images in .github/workflows/ci.yml and pqc-interop.yml;
-# - scripts/upgrade-test/upgrade-test.sh;
-# - the images the tests in deploy/reference/proxy and libs/keys/vault start;
-# - the Compose example in apps/wire-suite/README.md.
+# A digest is proposed once it is 7 days old, long enough for a hijacked image
+# to be reported and pulled: the wait an npm release gets (minimumReleaseAge in
+# pnpm-workspace.yaml). CI runs the image on the pull request itself.
+# The check is daily: an image is often built again within two weeks, and a
+# weekly one could find each new digest too young.
+#
+# Dependabot reads a Dockerfile's `FROM` lines and a Compose file's services,
+# and none of these. They move by hand, and RELEASING.md has the command that
+# lists the ones left behind:
+# - the images in .github/workflows (services, the Playwright container,
+#   actionlint), and the Playwright image in apps/ui-checks/scripts;
+# - the `# syntax=` lines of the Dockerfiles, which BuildKit does not obey
+#   where they stand, below other comments;
+# - scripts/upgrade-test/upgrade-test.sh, the Vault image of libs/keys/vault,
+#   the Keycloak image of apps/cli and the example in apps/wire-suite/README.md.
 #
 # npm packages are not here: Dependabot alerts and the `audit` job watch them.
 version: 2
@@ -31,7 +40,9 @@ updates:
       - /apps/migration-runner
       - /tools/security-review
     schedule:
-      interval: weekly
+      interval: daily
+    cooldown:
+      default-days: 7
     # One pull request for all of them, so every image is built on one base.
     groups:
       base-images:
@@ -53,7 +64,9 @@ updates:
       - /deploy/reference/distributed
       - /examples
     schedule:
-      interval: weekly
+      interval: daily
+    cooldown:
+      default-days: 7
     groups:
       compose-images:
         patterns: ['*']

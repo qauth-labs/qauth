@@ -99,6 +99,23 @@ to protect and another trusted publisher to keep.
    `## [X.Y.Z] - <date>` and merge it through a pull request. A release
    candidate has no section of its own: its notes are the `Unreleased` section
    at the tagged commit.
+
+   A release ships the base images the Dockerfiles pin, so take the newest ones
+   first: merge Dependabot's open image pull requests, then list the images
+   whose tag has a newer digest, with Docker running:
+
+   ```sh
+   git grep -hoE '[a-z0-9./-]+:[A-Za-z0-9.-]+@sha256:[0-9a-f]{64}' -- \
+     '*Dockerfile*' '*compose*.yml' .github/workflows | sort -u |
+     while read -r image; do
+       newest="$(docker buildx imagetools inspect "${image%@*}" --format '{{.Manifest.Digest}}')"
+       [ "$newest" = "${image#*@}" ] || echo "$image is now $newest"
+     done
+   ```
+
+   Dependabot waits 7 days before it proposes a digest. Move an older one that
+   has no pull request by hand, and look at Dependabot's log for the reason.
+
 2. Tag the merge commit and push the tag:
    ```sh
    git tag -s vX.Y.Z <merge commit>
