@@ -22,6 +22,7 @@ import { join, relative } from 'node:path';
 import tls, { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import { stripVTControlCharacters } from 'node:util';
 
+import { build } from 'esbuild';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { explicitCurveCertificate, serverFirstFlight } from '../testing/hostile-handshake';
@@ -29,6 +30,8 @@ import { createTestCertificate } from '../testing/test-certificate';
 import {
   createFrameReader,
   dialPinned,
+  encodeExchange,
+  encodeInit,
   encodeOutcome,
   encodeSecured,
   exchange,
@@ -39,6 +42,7 @@ import {
   FRAME,
   FRAME_HEADER_BYTES,
   MAX_FAILURE_PAYLOAD_BYTES,
+  MAX_FRAME_PAYLOAD_BYTES,
   MAX_RESPONSE_FIELDS_BYTES,
 } from './exchange';
 import {
@@ -794,6 +798,63 @@ describe('fetchProcessProgram', () => {
       file: '/app/egress-exchange.js',
       inputType: 'commonjs',
     });
+  });
+
+  // The program as the auth server's build compiles it
+  // (apps/auth-server/esbuild.config.cjs), started as the pool starts it.
+  it('runs exchanges over the channel once it is compiled', PROCESS_TEST, async () => {
+    const compiled = await build({
+      entryPoints: [join(__dirname, 'exchange.ts')],
+      bundle: true,
+      platform: 'node',
+      target: 'esnext',
+      format: 'cjs',
+      write: false,
+    });
+    const child = spawn(
+      process.execPath,
+      ['--input-type=commonjs', '--eval', compiled.outputFiles[0].text, FETCH_PROCESS_TAG],
+      { env: {}, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }
+    );
+    try {
+      const channel = child.stdio[3] as Socket;
+      const frames: number[] = [];
+      const send = (parts: readonly Uint8Array[]) => parts.forEach((part) => channel.write(part));
+      const answered = new Promise<void>((done, fail) => {
+        const read = createFrameReader({
+          limit: () => MAX_FRAME_PAYLOAD_BYTES,
+          frame: (type) => {
+            frames.push(type);
+            if (type === FRAME.ready) send(encodeExchange(1, okJob()));
+            else if (type !== FRAME.secured) done();
+            return true;
+          },
+          refuse: () => fail(new Error('the program sent a frame that cannot be read')),
+        });
+        channel.on('data', read);
+        child.on('exit', (code) => fail(new Error(`the program ended with ${code}`)));
+      });
+      send(
+        encodeInit({
+          ca: getCACertificates('default'),
+          tls: {
+            ciphers: tls.DEFAULT_CIPHERS,
+            minVersion: tls.DEFAULT_MIN_VERSION,
+            maxVersion: tls.DEFAULT_MAX_VERSION,
+          },
+          opensslStore: {},
+        })
+      );
+      await answered;
+      expect(frames).toEqual([FRAME.ready, FRAME.secured, FRAME.response]);
+    } finally {
+      child.removeAllListeners('exit');
+      const exited = new Promise((done) => child.once('exit', done));
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGKILL');
+        await exited;
+      }
+    }
   });
 });
 

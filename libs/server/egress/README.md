@@ -254,8 +254,7 @@ A process can be killed.
   process loads no file. From source that is `exchange.ts`, whose types Node strips
   (`--input-type=module-typescript`), so that file imports `node:` builtins only and uses erasable
   syntax only. A bundle of this library needs the program compiled beside it as
-  `egress-exchange.js`: the auth server's build has an entry point for it
-  (`apps/auth-server/src/egress-exchange.ts`).
+  `egress-exchange.js`, as the auth server's build does (`apps/auth-server/esbuild.config.cjs`).
 - **Memory.** An idle fetch process takes about 70 MB, so a full pool adds about 600 MB to the
   server's memory; allow for it in a container limit. Processes start for concurrent calls and for
   each origin called, and exit after a minute without one.

@@ -171,7 +171,7 @@ interface FetchProcessProgram {
  * Where the program of a fetch process is, given the file this module runs
  * from. From source it is `exchange.ts` next to this module, whose types Node
  * strips. In the auth server's bundle it is `egress-exchange.js` beside the
- * bundle, compiled from the same file (`apps/auth-server/src/egress-exchange.ts`).
+ * bundle, compiled from the same file (`apps/auth-server/esbuild.config.cjs`).
  */
 export function fetchProcessProgram(moduleFile: string): FetchProcessProgram {
   return moduleFile.endsWith('.ts')
