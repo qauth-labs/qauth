@@ -5,7 +5,7 @@ import {
   testPrimaryCredential,
 } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -873,6 +873,94 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(notices.rows).toEqual([
       { client_id: 'roles-rp', data: expect.objectContaining({ sid: session[0].id }) },
     ]);
+
+    // The realm's keys (#1510): the admin user reads what they are, from
+    // realm_key_metadata, and holds no right on the table that keeps their
+    // private halves. Its process runs no signer, so a rotation or a
+    // retirement answers 503, and its approval stays unused.
+    const { rows: rights } = await fixture.app.dbPool.query<{ held: boolean }>(
+      `SELECT has_table_privilege($1, 'realm_keys', right_name) AS held
+         FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS right_name`,
+      [USERS.admin]
+    );
+    expect(rights.map(({ held }) => held)).toEqual([false, false, false, false]);
+    expect(role('admin').keyRotation).toBeNull();
+    const keys = await send('GET', `/admin/v1-rc.0/realms/${realm.id}/keys`);
+    expect(keys.statusCode, keys.body).toBe(200);
+    const signing = json<{
+      purposes: { purpose: string; keys: { kid: string; status: string }[] }[];
+    }>(keys)
+      .purposes.find(({ purpose }) => purpose === 'token_signing')
+      ?.keys.find(({ status }) => status === 'active');
+    if (signing === undefined) throw new Error('the realm has no active token key');
+    const keyUrl = `/admin/v1-rc.0/realms/${realm.id}/keys/${signing.kid}`;
+    /** File `operation` as the admin, approved by them alone on the web process. */
+    const approved = async (operation: string, params?: Record<string, string>) => {
+      const request = await send('POST', approvals, { operation, params, body: {} });
+      expect(request.statusCode, request.body).toBe(201);
+      const { id } = json<{ id: string }>(request);
+      const asked = { ...decision, approvalId: id };
+      const started = await engine.startApproval(role('web'), test.factor, asked);
+      await engine.completeApproval(role('web'), test.factor, {
+        ...asked,
+        response: test.answer(started.challenge, approver),
+      });
+      return id;
+    };
+    for (const verb of ['rotate', 'retire']) {
+      const shown = await send('GET', keyUrl);
+      expect(shown.statusCode, shown.body).toBe(200);
+      const id = await approved(`keys.${verb}`, { kid: signing.kid });
+      const refused = await send(
+        'POST',
+        `${keyUrl}/${verb}`,
+        {},
+        { 'if-match': String(shown.headers['etag']), 'qauth-approval': id }
+      );
+      expect(refused.statusCode, refused.body).toBe(503);
+      const unused = await send('GET', `${approvals}/${id}`);
+      expect(unused.json()).toMatchObject({ status: 'approved' });
+    }
+
+    // The realm-wide sign-out (#1510), run to its end as the admin user: the
+    // tokens and codes in the call, the sessions after it.
+    const signedIn = (
+      await fixture.app.repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+    ).id;
+    await fixture.app.dbPool.query(
+      `INSERT INTO sessions (realm_id, user_id, auth_time, expires_at) VALUES ($1, $2, $3, $4)`,
+      [realm.id, signedIn, Date.now(), Date.now() + 3_600_000]
+    );
+    const sessions = `/admin/v1-rc.0/realms/${realm.id}/sessions`;
+    const signOut = await send(
+      'POST',
+      `${sessions}/revoke-all`,
+      {},
+      { 'qauth-approval': await approved('realms.sessions.revokeAll') }
+    );
+    expect(signOut.statusCode, signOut.body).toBe(202);
+    await vi.waitFor(
+      async () => {
+        const progress = await send('GET', String(signOut.headers['location']));
+        expect(progress.json()).toMatchObject({ state: 'completed' });
+      },
+      { timeout: 20_000, interval: 200 }
+    );
+    for (const [state, count] of [
+      ['live', 0],
+      ['ended', 1],
+    ] as const) {
+      const listedSessions = await adminApi.inject({
+        method: 'GET',
+        url: `${sessions}?state=${state}`,
+        headers: await adminCallHeaders(token, 'GET', sessions),
+      });
+      expect(listedSessions.statusCode, listedSessions.body).toBe(200);
+      const own = json<{ items: { user: { id: string } }[] }>(listedSessions).items.filter(
+        ({ user }) => user.id === signedIn
+      );
+      expect(own, state).toHaveLength(count);
+    }
 
     // The pipeline audited every call, in the admin user's transactions.
     const { rows } = await fixture.app.dbPool.query<{ count: number }>(
