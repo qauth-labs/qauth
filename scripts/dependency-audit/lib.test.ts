@@ -118,8 +118,8 @@ describe('parseReport', () => {
     ]);
   });
 
-  // A change in pnpm's output must fail the summary step, not render a
-  // summary that quietly lists nothing.
+  // A change in pnpm's output must fail the run, not pass as an audit
+  // that quietly finds nothing.
   it.each([
     ['text that is not JSON', 'npm ERR! audit endpoint returned an error', /is not JSON/],
     ['a JSON array', '[]', /is not a JSON object/],
@@ -438,10 +438,19 @@ describe('issueWrites', () => {
   it('names an advisory the open issue does not list in a comment', () => {
     expect(issueWrites(read(OLD, NEW), bodyListing(OLD))).toEqual({
       comment: {
-        body: `The audit found 1 advisory more:\n\n- critical: [${GHSA.new}](https://example.test/${GHSA.new}) in \`follow-redirects\`\n`,
+        body: `New since the last audit, or now at another severity:\n\n- critical: [${GHSA.new}](https://example.test/${GHSA.new}) in \`follow-redirects\`\n`,
       },
       update: { body: bodyListing(OLD, NEW) },
     });
+  });
+
+  it.each([
+    ['reaches another package', { module_name: 'http-proxy' }],
+    ['is at another severity', { severity: 'critical' }],
+  ])('comments when a listed advisory %s', (_label, change) => {
+    const { comment } = issueWrites(read({ ...OLD, ...change }), bodyListing(OLD));
+
+    expect((comment as { body: string }).body).toContain(GHSA.old);
   });
 
   it('closes the open issue when main is clean', () => {

@@ -215,55 +215,14 @@ jobs:
         if: always()
         run: node scripts/release-images/check.mjs .github/workflows/release-images.yml apps/docs-site/src/content/docs/operate/images.md
 
-  # Dependency audit (#795, #1552): a change fails on the high and critical
-  # advisories it brings, on every path, development tooling included, and on
-  # no other. An advisory published for a version already on main is main's to
-  # fix, not the open pull requests': dependency-audit.yml audits main once a
-  # day and keeps an issue of what it finds.
-  #
-  # The checkout is the pull request merged into its base branch, so its first
-  # parent, HEAD^1, is that branch as it stands; on a push to main it is main
-  # before the merge. A change that touches neither file `pnpm audit` reads
-  # brings nothing, so its base is not audited, and a registry that does not
-  # answer does not fail it. The change is audited before its base: an advisory
-  # published between the two is then in the base's report as well.
-  #
-  # Every advisory of the change's tree goes to the job summary. No install:
-  # `pnpm audit` reads the lockfile and the workspace file, and the script uses
-  # Node's standard library only.
+  # Dependency audit (#795): `pnpm audit --audit-level high` fails on a high or
+  # critical advisory against the lockfile, and every advisory goes to the job
+  # summary. The job lives in dependency-audit.yml, which also runs it daily
+  # against main, so this call and the scheduled run are the same steps. Not
+  # affected-scoped: an advisory can be published against a lockfile no pull
+  # request changed, and the audit takes seconds.
   audit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - uses: pnpm/action-setup@v6
-        name: Install pnpm
-        with:
-          version: 12.14.0
-          run_install: false
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-
-      # `pnpm audit` exits 1 for an advisory and for an error alike. The gate
-      # tells them apart by the report, and refuses one it cannot read.
-      - name: No high or critical advisory the change brings
-        run: |
-          pnpm audit --json > "$RUNNER_TEMP/change.json" || true
-          reports=("$RUNNER_TEMP/change.json")
-          if ! git diff --quiet HEAD^1 HEAD -- pnpm-lock.yaml pnpm-workspace.yaml; then
-            git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
-            (cd "$RUNNER_TEMP/base" && pnpm audit --json) > "$RUNNER_TEMP/base.json" || true
-            reports+=("$RUNNER_TEMP/base.json")
-          fi
-          node scripts/dependency-audit/gate.mjs "${reports[@]}" >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/dependency-audit.yml
 
   # UI checks (#557, ADR-020 §5 criteria 6, 7 and 8): on every page a UI
   # project registers in apps/ui-checks/pages.json, axe-core's WCAG 2.2 A and

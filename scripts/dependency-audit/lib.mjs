@@ -125,11 +125,12 @@ function compareAdvisories(a, b) {
 /**
  * The high and critical advisories a change brings: those its report holds and
  * its base's does not. An advisory is the same one when its id and its package
- * are, whatever the installed version: a change that moves a package from one
- * vulnerable version to another does not bring the advisory.
+ * are, whatever the installed version and the paths: a change that moves a
+ * package from one vulnerable version to another, or that uses it in one more
+ * place, does not bring the advisory. It is main's to fix, for every copy.
  *
  * @param {Advisory[]} change the advisories of the tree with the change
- * @param {Advisory[]} base the advisories of the tree without it
+ * @param {Advisory[]} base the advisories of the trees it is compared with
  * @returns {Advisory[]} what fails the change, in the order of its report
  */
 export function broughtAdvisories(change, base) {
@@ -259,8 +260,8 @@ export const ISSUE_MARKER = '<!-- dependency-audit: open advisories on main -->'
 /**
  * What to write to the issue that lists the advisories open on main. There is
  * one, rewritten by every audit and closed by the first that finds nothing. A
- * rewritten text notifies nobody, so an advisory it did not list yet is also
- * named in a comment.
+ * rewritten text notifies nobody, so an advisory it did not list yet for that
+ * package, or listed at another severity, is also named in a comment.
  *
  * @param {Advisory[]} advisories main's, as `parseReport` returns them
  * @param {string | null} body the open issue's text, or `null` when there is none
@@ -277,7 +278,15 @@ export function issueWrites(advisories, body) {
       create: { title: 'fix(deps): open advisories on main', body: issueBody(advisories) },
     };
   }
-  const unlisted = advisories.filter((advisory) => !body.includes(advisoryLink(advisory)));
+  const rows = body.split('\n');
+  const unlisted = advisories.filter(
+    (advisory) =>
+      !rows.some(
+        (row) =>
+          row.startsWith(`| ${advisory.severity} | ${code(advisory.packageName)} |`) &&
+          row.includes(advisoryLink(advisory))
+      )
+  );
   const update = { body: issueBody(advisories) };
   if (unlisted.length === 0) return { update };
   const items = unlisted.map(
@@ -285,7 +294,9 @@ export function issueWrites(advisories, body) {
       `- ${advisory.severity}: ${advisoryLink(advisory)} in ${code(advisory.packageName)}`
   );
   return {
-    comment: { body: markdown([`The audit found ${count(unlisted)} more:`, '', items]) },
+    comment: {
+      body: markdown(['New since the last audit, or now at another severity:', '', items]),
+    },
     update,
   };
 }
