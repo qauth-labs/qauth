@@ -3,10 +3,10 @@ import type { WalletStatus } from '@qauth-labs/shared-interaction-contract';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { isFreshSignIn } from './account-operation-guard';
 import { asksForWalletLink } from './authorization-actions';
 import { resolveBrowserSession } from './browser-session';
 import type { EngineMailer } from './engine-mail';
+import { isFreshSignIn } from './fresh-sign-in';
 import {
   answerInteraction,
   type InteractionDecision,

@@ -5,9 +5,9 @@ import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../../constants';
-import { isFreshSignIn } from '../../helpers/account-operation-guard';
 import { resolveBrowserSession } from '../../helpers/browser-session';
 import { createEngineMailer } from '../../helpers/engine-mail';
+import { isFreshSignIn } from '../../helpers/fresh-sign-in';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { csrfTokensEqual } from '../../helpers/session-cookie';
 import { readSessionSideRecord } from '../../helpers/session-side-record';

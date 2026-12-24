@@ -469,7 +469,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     module: 'auth/link-wallet',
     prefix: '/auth',
     roles: ['web'],
-    plugins: ['sessions'],
+    // The owner is told by email of a wallet that was linked (#1507).
+    plugins: ['email', 'sessions'],
     repositories: WALLET_FLOW_REPOSITORIES,
     load: () => import('./routes/auth/link-wallet'),
   },

@@ -13,17 +13,19 @@ import {
   accountOperation,
   type AccountOperationRules,
   ACT_CHAIN_RULES,
-  AUTH_TIME_CLOCK_SKEW_LEEWAY_SECONDS,
   bindsNewFactor,
   checkAccountOperation,
-  FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
   FRESH_AUTHENTICATION_RULES,
   holdsNewFactor,
-  isFreshSignIn,
   provedOnlyThroughNew,
   requiredFactorOf,
   requireFreshAuthentication,
 } from './account-operation-guard';
+import {
+  AUTH_TIME_CLOCK_SKEW_LEEWAY_SECONDS,
+  FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
+  isFreshSignIn,
+} from './fresh-sign-in';
 
 const REALM_ID = '00000000-0000-4000-8000-0000000000aa';
 const OTHER_REALM_ID = '00000000-0000-4000-8000-0000000000bb';
