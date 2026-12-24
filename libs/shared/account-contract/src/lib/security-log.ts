@@ -202,7 +202,7 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'An operator’s switch, recorded in the admin events; a disabled account cannot read its log.',
   'user.enabled': 'An operator’s switch, recorded in the admin events.',
   'user.session_revoked':
-    'A session an operator’s disablement or an admin’s deletion of the account ended, recorded in the admin events beside the disablement or the deletion, which the log leaves out too.',
+    'A session an operator’s or an admin’s action ended, such as a disablement or a deletion of the account or a sign-out of the whole realm, recorded in the admin events beside the action, which the log leaves out too.',
   'user.verified':
     'An operator’s attestation of the account, recorded in the admin events; it changes no credential.',
   'user.imported':

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/key.emergency_retired.v1-rc.0.json",
   "title": "urn:qauth:event:key.emergency_retired:v1-rc.0",
-  "description": "The key.emergency_retired event, v1-rc.0. An operator retired a published key of the realm that may be compromised (ADR-019 Decision 9): it left the JWKS at once, no verifier in the auth server accepts it, and a new key took its place. A key QAuth does not publish, such as the data-at-rest key, is not recorded as this type.",
+  "description": "The key.emergency_retired event, v1-rc.0. An operator or an admin retired a published key of the realm that may be compromised (ADR-019 Decision 9): it left the JWKS at once, no verifier in the auth server accepts it, and a new key took its place. A key QAuth does not publish, such as the data-at-rest key, is not recorded as this type.",
   "type": "object",
   "properties": {
     "id": {

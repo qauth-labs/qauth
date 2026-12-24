@@ -396,13 +396,14 @@ export const userEnabled = defineEventType({
   ssf: { event: RISC_ACCOUNT_ENABLED },
 });
 
-/** Why an operator's or an admin's action ended a session (#893, #681, #699). The set may grow. */
+/** Why an operator's or an admin's action ended a session (#893, #681, #699, #1510). The set may grow. */
 export const SESSION_REVOCATION_REASONS = [
   'account_disabled',
   'account_deleted',
   'credentials_removed',
   'admin_revoked',
   'admin_signed_out',
+  'realm_signed_out',
 ] as const;
 
 /**
@@ -411,7 +412,8 @@ export const SESSION_REVOCATION_REASONS = [
  * that acts per session learns of each: the disablement of the account by
  * the operator tool, beside its `user.disabled`, and an admin's deletion of
  * the account (#681), beside its `user.deleted`, and an admin's end of one
- * session of the account or of every one (#699).
+ * session of the account or of every one (#699), and an admin's sign-out of
+ * the whole realm (#1510).
  */
 export const userSessionRevoked = defineEventType({
   name: 'user.session_revoked',
@@ -419,7 +421,7 @@ export const userSessionRevoked = defineEventType({
   rc: 0,
   title: 'Session ended by an administrator',
   description:
-    "An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included; or an admin ended one session of the account, or signed it out everywhere. One event per session ended, in the transaction that ended it.",
+    "An operator's or an admin's action ended one of the account's sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included; or an admin ended one session of the account, signed it out everywhere, or signed the whole realm out. One event per session ended, in the transaction that ended it.",
   category: 'admin',
   severity: 'info',
   since: 'v0.2.4',
@@ -427,7 +429,7 @@ export const userSessionRevoked = defineEventType({
   data: z.strictObject({
     sid: recordId('The session that ended: the `sid` its ID tokens carry (#549).'),
     reason: extensibleEnum(SESSION_REVOCATION_REASONS).describe(
-      '`account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). `admin_revoked`: an admin ended this one session (#699). `admin_signed_out`: an admin signed the account out everywhere, ending every session it held (#699). The set may grow in a minor release.'
+      '`account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). `admin_revoked`: an admin ended this one session (#699). `admin_signed_out`: an admin signed the account out everywhere, ending every session it held (#699). `realm_signed_out`: an admin signed the whole realm out, or everyone who used it since a time (#1510). The set may grow in a minor release.'
     ),
   }),
   security: true,
@@ -452,6 +454,9 @@ export const userSessionRevoked = defineEventType({
           },
           admin_signed_out: {
             en: 'An admin signed the account out everywhere; every session it held was revoked.',
+          },
+          realm_signed_out: {
+            en: 'An admin signed the whole realm out; this session was revoked with it.',
           },
         },
       },
