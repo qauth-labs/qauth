@@ -54,6 +54,7 @@ import {
 } from './authorization-challenge-request';
 import { mintAuthorizationCode } from './authorization-code';
 import { isAgentClient } from './client-kind';
+import { unmetClientSignInPolicy } from './client-sign-in-session';
 import { resolveIssuerIdentifier } from './discovery';
 import type { Environment } from './environment-policy';
 import { firstPartyFlowAllowed, firstPartyGateRefusal } from './first-party-gate';
@@ -524,6 +525,19 @@ export function createChallengeRounds(
           // (ADR-017 Decision 2).
           if (signedInOf(result.signIn) !== null && !firstPartyFlowAllowed(client, 'login')) {
             return refuseClient('flow_not_allowed', 'login');
+          }
+          // A registration or a reset proves no authenticator, so the engine
+          // completes it whatever the MFA policy says. A client that asks for
+          // MFA of its own (#1511) gets no code on one, as on the hosted
+          // pages: the person signs in there, and sets a second factor up.
+          if (
+            signedInOf(result.signIn) === null &&
+            (await unmetClientSignInPolicy(fastify, client, {
+              realmId: realm.id,
+              userId: result.signIn.subject,
+            })) !== null
+          ) {
+            return redirect('step_not_available', roundFlow(roundState.transaction));
           }
           if (taken !== null) {
             let completed: boolean;
