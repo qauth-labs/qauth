@@ -112,39 +112,42 @@ describe('the mapping table of the Keycloak guide (#1345)', () => {
     expect(missing).toEqual([]);
   });
 
-  it.each(['keycloak-24.json', 'keycloak-25', 'keycloak-26.json', 'keycloak-26-partial.json'])(
-    'has each outcome that the export %s has',
-    async (fixture) => {
-      const { report } = await convertKeycloakRealm(
-        await readKeycloakExport(join(FIXTURES, fixture), 'acme')
-      );
-      const missing = (what: 'realm' | 'client', lines: readonly ReportLine[]): string[] =>
-        lines
-          .filter(
-            ({ element, detail }) =>
-              !DESCRIBED_ELSEWHERE.has(element.split(/[.[]/)[0]) &&
-              ![OFF.detail, UNKNOWN_MEMBER.detail].includes(detail) &&
-              !LEFT_OUT.has(detail) &&
-              // Its line in the realm's `attributes` points at the one that says what became of it.
-              !detail.startsWith('Keycloak writes this setting twice')
-          )
-          .filter(
-            ({ element, status, detail }) =>
-              !outcomesOf(what).some(
-                ({ setting, finding }) =>
-                  finding.status === status &&
-                  // The guide needs a full export: a partial one has its secrets masked.
-                  finding.detail ===
-                    detail.replace('The export masks it.', 'It stays in the export.') &&
-                  isFor(setting, settingOf(element))
-              )
-          )
-          .map(({ element, status, detail }) => `${element}: ${status}: ${detail}`);
-      expect(missing('realm', report.realm)).toEqual([]);
-      const converted = report.clients.filter((client) => client.converted);
-      expect(converted.flatMap(({ lines }) => missing('client', lines))).toEqual([]);
-    }
-  );
+  it.each([
+    'keycloak-24.json',
+    'keycloak-25',
+    'keycloak-26.json',
+    'keycloak-26-partial.json',
+    'sample-realm/export.json',
+  ])('has each outcome that the export %s has', async (fixture) => {
+    const { report } = await convertKeycloakRealm(
+      await readKeycloakExport(join(FIXTURES, fixture), 'acme')
+    );
+    const missing = (what: 'realm' | 'client', lines: readonly ReportLine[]): string[] =>
+      lines
+        .filter(
+          ({ element, detail }) =>
+            !DESCRIBED_ELSEWHERE.has(element.split(/[.[]/)[0]) &&
+            ![OFF.detail, UNKNOWN_MEMBER.detail].includes(detail) &&
+            !LEFT_OUT.has(detail) &&
+            // Its line in the realm's `attributes` points at the one that says what became of it.
+            !detail.startsWith('Keycloak writes this setting twice')
+        )
+        .filter(
+          ({ element, status, detail }) =>
+            !outcomesOf(what).some(
+              ({ setting, finding }) =>
+                finding.status === status &&
+                // The guide needs a full export: a partial one has its secrets masked.
+                finding.detail ===
+                  detail.replace('The export masks it.', 'It stays in the export.') &&
+                isFor(setting, settingOf(element))
+            )
+        )
+        .map(({ element, status, detail }) => `${element}: ${status}: ${detail}`);
+    expect(missing('realm', report.realm)).toEqual([]);
+    const converted = report.clients.filter((client) => client.converted);
+    expect(converted.flatMap(({ lines }) => missing('client', lines))).toEqual([]);
+  });
 });
 
 describe('the rows of a rule table', () => {

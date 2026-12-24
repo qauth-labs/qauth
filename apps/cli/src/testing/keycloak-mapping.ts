@@ -450,6 +450,17 @@ const CLIENT_CASES: readonly Case[] = [
     defaultClientScopes: ['profile', 'roles'],
   }),
   ofClient(
+    'defaultClientScopes',
+    `none carries over, but one of ${is('optionalClientScopes')} does, and ${NO_PEOPLE}`,
+    {
+      ...MACHINE,
+      defaultClientScopes: ['profile', 'roles'],
+      optionalClientScopes: ['orders:read'],
+    },
+    'defaultClientScopes',
+    CLIENT_SCOPES
+  ),
+  ofClient(
     'optionalClientScopes',
     'those that carry over',
     { optionalClientScopes: ['orders:read'] },
