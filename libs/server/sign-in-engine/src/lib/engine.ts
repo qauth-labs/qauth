@@ -129,7 +129,7 @@ import type {
   StepVerdict,
 } from './steps/handler';
 import { createIdentifierStep } from './steps/identifier';
-import { createPasskeyStep, holdsUsablePasskey } from './steps/passkey';
+import { createPasskeyStep, holdsPasskey, holdsUsablePasskey } from './steps/passkey';
 import { createPasswordStep } from './steps/password';
 import { createTotpStep, holdsTotp, holdsUsableTotp } from './steps/totp';
 import { fromStore, SignInStoreUnavailableError } from './store';
@@ -201,7 +201,9 @@ import {
  *    for, and only where a code can arrive (#1051); where none can, the
  *    first factor already refused the account, and with the gate off it
  *    signs in unverified. An account that lacks the second factor the policy requires
- *    gets the set-up step first, never a code. Then the forced password
+ *    gets the set-up step first, never a code: an authenticator app after a
+ *    password, a passkey after an upstream sign-in, whose assertion then
+ *    makes `mfa` (#1466). Then the forced password
  *    update (#635): a password on the realm's breach list, or an
  *    `update_password` required action, asks for a new password before the
  *    sign-in completes, after a factor beyond the password (the account's
@@ -399,7 +401,10 @@ export interface SignInEngineDependencies {
    * serves it and can show the first set of recovery codes it owes: a
    * password-only account proves its mailbox with an emailed code first,
    * unless this transaction did, and the binding needs a factor at most
-   * {@link PASSKEY_BINDING_MAX_AUTH_AGE_MS} old. Without them neither step is
+   * {@link PASSKEY_BINDING_MAX_AUTH_AGE_MS} old. Where the MFA policy needs a
+   * second factor an account lacks after an upstream sign-in, the same step
+   * asks for the passkey with no way past it, and `webauthn_get` then proves
+   * it (#1466). Without them neither step is
    * offered, and a passkey-bound account's sign-in is answered with a
    * redirect.
    */
@@ -2084,9 +2089,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     const provedPassword = (): boolean =>
       state.transaction.verified.some((step) => factorOf(step.step) === 'password');
     /**
-     * Whether this transaction bound a passkey (#651): to an account whose
-     * only factor was the password it proved, so the downgrade rule asks no
-     * more of it, and its first set of recovery codes is owed.
+     * Whether this transaction bound a passkey (#651): after the factors the
+     * downgrade rule asked for, so that rule asks no more of it, and its first
+     * set of recovery codes is owed. One the MFA policy's set-up bound after
+     * an upstream sign-in (#1466) still owes its assertion to that policy.
      */
     const enrolledPasskey = (): boolean => state.transaction.passkeyEnrolment === 'bound';
     /** What the account holds of recovery codes, checked: anything else is a store fault. */
@@ -4421,8 +4427,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // account): the port makes a name for it, as at a rebind.
       const identifier = state.transaction.identifier ?? (asked ? current.identifier : undefined);
       if (enrolment === 'bound') return null;
-      // A required passkey (#700) has no skip: an earlier decline releases
-      // nothing, and a step that cannot be met here is a redirect.
+      // A required passkey (#700, or the MFA policy's set-up after an upstream
+      // sign-in, #1466) has no skip: an earlier decline releases nothing, and a step that cannot be met here is a redirect.
       if (!required && (enrolment === 'declined' || (identifier === undefined && !requested))) {
         return null;
       }
@@ -4891,8 +4897,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         !verifiedSteps.has(handler.step) &&
         (handler.usableBy?.(current) ?? false);
       let needed: Offerable[] | null = null;
-      // The MFA policy's set-up step (#653), in place of an offer.
-      let setUp = false;
+      // The MFA policy's set-up step (#653, #1466), in place of an offer.
+      let setUp: 'totp' | 'passkey' | null = null;
       // A new factor (#1064) is not the account's strongest: a password
       // sign-in of an account whose passkey is new completes without it.
       const guarded = settled(current);
@@ -4948,7 +4954,15 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // code never makes it: it stands in for a lost second factor, and a
         // new one is bound before the sign-in completes (ADR-017 Decision 8).
         const factors = [...handlers.secondFactors, ...handlers.firstFactors].filter(candidate);
-        if (!tookRecoveryCode() && factors.length > 0) {
+        if (enrolledPasskey() && !provedPassword()) {
+          // The passkey the set-up below bound after an upstream sign-in
+          // (#1466): a registration proves no possession, so its assertion
+          // makes the mfa, and nothing stands in for it, a recovery code this
+          // transaction took included.
+          needed = handlers.firstFactors.filter(
+            (handler) => handler.factor === 'passkey' && candidate(handler)
+          );
+        } else if (!tookRecoveryCode() && factors.length > 0) {
           needed = [...factors, ...(await recoveryAlternative(subject))];
           // One that has a factor verifies its address first: rule 8 asks for
           // the verification before the second factor (ADR-017 Decision 4).
@@ -4960,10 +4974,15 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           // An account that lacks a second factor, or one whose lost factor a
           // recovery code stood in for, gets the set-up step, never a code
           // (#653). After a first factor that adds no amr (an upstream
-          // sign-in) a TOTP cannot make mfa: a redirect, before any secret is
-          // drawn or bound.
+          // sign-in) a TOTP cannot make mfa, so the set-up there is a passkey
+          // (#1466), whose own assertion makes it. A disabled factor counts as
+          // bound: only a recovery code stands in for one.
           needed = [];
-          setUp = provedPassword() && (tookRecoveryCode() || !holdsTotp(current));
+          if (provedPassword()) {
+            if (tookRecoveryCode() || !holdsTotp(current)) setUp = 'totp';
+          } else if (provedUpstream(state.transaction.verified) !== undefined) {
+            if (tookRecoveryCode() || !holdsPasskey(current)) setUp = 'passkey';
+          }
         }
       } else if (
         tookRecoveryCode() &&
@@ -4978,7 +4997,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // counts as bound, so without the rebind every later sign-in would
         // spend another code until none is left.
         needed = [];
-        setUp = true;
+        setUp = 'totp';
       } else if (
         updateDue(current) &&
         boundBeyondPassword(guarded) &&
@@ -5009,9 +5028,27 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         }
       }
       if (needed === null) break;
-      if (setUp) {
+      if (setUp === 'totp') {
         if (deps.totp === undefined) return redirect('step_not_available');
         const result = await enrolTotp(deps.totp, current, subject);
+        if (result !== null) return result;
+      } else if (setUp === 'passkey') {
+        // Where the realm allows no passkey, or the transport cannot ask for
+        // the new one's assertion, nothing is bound.
+        if (
+          deps.passkeys === undefined ||
+          !offerable('webauthn_create') ||
+          !offerable('webauthn_get')
+        ) {
+          return redirect('step_not_available');
+        }
+        // An unclaimed account is claimed first, as at the TOTP set-up: never
+        // a code in the factor's place.
+        if (emailCodes !== undefined && addressPending(current)) {
+          const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
+          if (result !== null) return result;
+        }
+        const result = await enrolPasskey(deps.passkeys, current, subject, false, true);
         if (result !== null) return result;
       } else {
         // No step can meet the rule yet, or the transport cannot serve one.
