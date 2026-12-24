@@ -1,0 +1,934 @@
+{
+  "schema": "qauth-vectors/1-rc.0",
+  "id": "first-party/challenge-response",
+  "description": "What an answer of the authorization challenge endpoint means to a first-party backend (ADR-017 Decisions 3 and 13). input.issuer is the pinned issuer; input.auth_session the handle the request presented, null for the request that starts a sign-in; input.status, input.headers (lower-case names) and input.body the answer, whose body is a JSON object, or a string for an answer that is no JSON. The app of every case can show all nine steps. The order: a body that is no JSON object, or names neither error nor authorization_code, is an outage; then iss is compared with input.issuer as a string, before anything else of the answer is used; then the answer is told apart by error, never by status, with one exception: temporarily_unavailable is a throttle at 429 and an outage otherwise. expected.outcome is \"code\", with the authorization_code to redeem; \"step\", with step, what the app shows next (the StepView of https://docs.qauth.dev/first-party/v1-rc.0/step-view.json: the required step with only what its screen needs, alternatives, and error for the qauth_interaction_error); \"redirect_to_web\"; \"session_expired\"; \"throttled\", with retry_after in seconds; or \"unavailable\", with retry_after when the header is there. expected.auth_session is the one handle the next request may present, and is absent when the sign-in is over or has not begun: the new one of a step or a throttle; the presented one after a throttle or an outage the endpoint itself answered without a new one; none after an answer that is not the endpoint's. expected is {\"error\": code} when the answer must not be acted on: \"iss_mismatch\"; \"invalid_response\" for a step that is not one of the nine, or whose handle, params or error are missing or not that step's; \"request_refused\", with the server's oauth_error, for any other error. In both the sign-in is over.",
+  "source": "ADR-017 Decisions 3 and 13; the step-* cases read the cases of interaction/steps. Written by hand.",
+  "cases": [
+    {
+      "id": "step-identifier",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "step": {
+          "type": "identifier",
+          "alternatives": [
+            {
+              "type": "webauthn_get",
+              "options": {
+                "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+                "rpId": "auth.example.com",
+                "timeout": 300000,
+                "userVerification": "required"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "step-password",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:password:v1-rc.0",
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0",
+            "urn:qauth:ia:password_reset:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password:v1-rc.0": {},
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            },
+            "urn:qauth:ia:password_reset:v1-rc.0": {}
+          },
+          "qauth_interaction_error": "invalid_credentials"
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "step": {
+          "type": "password",
+          "alternatives": [
+            {
+              "type": "identifier"
+            },
+            {
+              "type": "webauthn_get",
+              "options": {
+                "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+                "rpId": "auth.example.com",
+                "timeout": 300000,
+                "userVerification": "required"
+              }
+            },
+            {
+              "type": "password_reset"
+            }
+          ],
+          "error": "invalid_credentials"
+        }
+      }
+    },
+    {
+      "id": "step-email-code",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:email_code:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:email_code:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:email_code:v1-rc.0": {
+              "purpose": "verify_account",
+              "length": 6,
+              "expires_in": 600,
+              "resend_after": 60
+            }
+          }
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "step": {
+          "type": "email_code",
+          "purpose": "verify_account",
+          "length": 6,
+          "expiresIn": 600,
+          "resendAfter": 60,
+          "alternatives": []
+        }
+      }
+    },
+    {
+      "id": "step-new-password",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:new_password:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:new_password:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:new_password:v1-rc.0": {
+              "purpose": "reset",
+              "min_length": 15,
+              "max_length": 256,
+              "reasons": ["too_short"]
+            }
+          },
+          "qauth_interaction_error": "password_rejected"
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "step": {
+          "type": "new_password",
+          "purpose": "reset",
+          "minLength": 15,
+          "maxLength": 256,
+          "reasons": ["too_short"],
+          "alternatives": [],
+          "error": "password_rejected"
+        }
+      }
+    },
+    {
+      "id": "step-password-reset",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:password_reset:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:password_reset:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password_reset:v1-rc.0": {}
+          }
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "step": {
+          "type": "password_reset",
+          "alternatives": []
+        }
+      }
+    },
+    {
+      "id": "step-captcha",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:captcha:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:captcha:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:captcha:v1-rc.0": {
+              "provider": "pow",
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "difficulty": 18
+            }
+          }
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "step": {
+          "type": "captcha",
+          "provider": "pow",
+          "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+          "difficulty": 18,
+          "alternatives": []
+        }
+      }
+    },
+    {
+      "id": "step-webauthn-get",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:webauthn_get:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:webauthn_get:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "step": {
+          "type": "webauthn_get",
+          "options": {
+            "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+            "rpId": "auth.example.com",
+            "timeout": 300000,
+            "userVerification": "required"
+          },
+          "alternatives": []
+        }
+      }
+    },
+    {
+      "id": "step-webauthn-create",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:webauthn_create:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:webauthn_create:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:webauthn_create:v1-rc.0": {
+              "optional": true,
+              "options": {
+                "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+                "rp": {
+                  "id": "auth.example.com",
+                  "name": "Example"
+                },
+                "pubKeyCredParams": [
+                  {
+                    "type": "public-key",
+                    "alg": -8
+                  },
+                  {
+                    "type": "public-key",
+                    "alg": -7
+                  },
+                  {
+                    "type": "public-key",
+                    "alg": -257
+                  }
+                ],
+                "timeout": 300000,
+                "authenticatorSelection": {
+                  "residentKey": "required",
+                  "userVerification": "required"
+                },
+                "attestation": "none"
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "step": {
+          "type": "webauthn_create",
+          "optional": true,
+          "options": {
+            "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+            "rp": {
+              "id": "auth.example.com",
+              "name": "Example"
+            },
+            "pubKeyCredParams": [
+              {
+                "type": "public-key",
+                "alg": -8
+              },
+              {
+                "type": "public-key",
+                "alg": -7
+              },
+              {
+                "type": "public-key",
+                "alg": -257
+              }
+            ],
+            "timeout": 300000,
+            "authenticatorSelection": {
+              "residentKey": "required",
+              "userVerification": "required"
+            },
+            "attestation": "none"
+          },
+          "alternatives": []
+        }
+      }
+    },
+    {
+      "id": "step-totp",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:totp:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:totp:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:totp:v1-rc.0": {
+              "digits": 6
+            }
+          }
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "step": {
+          "type": "totp",
+          "length": 6,
+          "alternatives": []
+        }
+      }
+    },
+    {
+      "id": "wrong-password",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:password:v1-rc.0",
+            "urn:qauth:ia:password_reset:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password:v1-rc.0": {},
+            "urn:qauth:ia:password_reset:v1-rc.0": {}
+          },
+          "qauth_interaction_error": "invalid_credentials"
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+        "step": {
+          "type": "password",
+          "alternatives": [
+            {
+              "type": "password_reset"
+            }
+          ],
+          "error": "invalid_credentials"
+        }
+      },
+      "notes": "A wrong password is a step, not a failure."
+    },
+    {
+      "id": "expired-email-code",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+          "interaction_type_required": "urn:qauth:ia:email_code:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:email_code:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:email_code:v1-rc.0": {
+              "purpose": "recovery",
+              "length": 8,
+              "expires_in": 600,
+              "resend_after": 0
+            }
+          },
+          "qauth_interaction_error": "code_expired"
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+        "step": {
+          "type": "email_code",
+          "purpose": "recovery",
+          "length": 8,
+          "expiresIn": 600,
+          "resendAfter": 0,
+          "alternatives": [],
+          "error": "code_expired"
+        }
+      }
+    },
+    {
+      "id": "hosted-captcha",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+          "interaction_type_required": "urn:qauth:ia:captcha:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:captcha:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:captcha:v1-rc.0": {
+              "provider": "hosted",
+              "name": "turnstile",
+              "site_key": "1x00000000000000000000AA"
+            }
+          },
+          "qauth_interaction_error": "captcha_failed"
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+        "step": {
+          "type": "captcha",
+          "provider": "hosted",
+          "name": "turnstile",
+          "siteKey": "1x00000000000000000000AA",
+          "alternatives": [],
+          "error": "captcha_failed"
+        }
+      }
+    },
+    {
+      "id": "new-password-due",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+          "interaction_type_required": "urn:qauth:ia:new_password:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:new_password:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:new_password:v1-rc.0": {
+              "purpose": "update_required",
+              "min_length": 15,
+              "max_length": 256,
+              "cause": "breached"
+            }
+          }
+        }
+      },
+      "expected": {
+        "outcome": "step",
+        "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+        "step": {
+          "type": "new_password",
+          "purpose": "update_required",
+          "minLength": 15,
+          "maxLength": 256,
+          "cause": "breached",
+          "alternatives": []
+        }
+      }
+    },
+    {
+      "id": "code",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 200,
+        "headers": {},
+        "body": {
+          "authorization_code": "uY29tL2F1dGhvcml6YXRpb24tY29kZQ",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "code",
+        "authorization_code": "uY29tL2F1dGhvcml6YXRpb24tY29kZQ"
+      }
+    },
+    {
+      "id": "redirect-to-web",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "redirect_to_web",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "redirect_to_web"
+      }
+    },
+    {
+      "id": "invalid-session",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 400,
+        "headers": {},
+        "body": {
+          "error": "invalid_session",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "session_expired"
+      }
+    },
+    {
+      "id": "errors-are-told-apart-by-error",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "invalid_session",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "session_expired"
+      },
+      "notes": "The status is not the one the endpoint sends: only error counts."
+    },
+    {
+      "id": "throttled-with-a-new-handle",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 429,
+        "headers": {
+          "retry-after": "7"
+        },
+        "body": {
+          "error": "temporarily_unavailable",
+          "iss": "https://auth.example.com",
+          "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl"
+        }
+      },
+      "expected": {
+        "outcome": "throttled",
+        "retry_after": 7,
+        "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl"
+      }
+    },
+    {
+      "id": "throttled-before-the-handle-was-taken",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 429,
+        "headers": {
+          "retry-after": "7"
+        },
+        "body": {
+          "error": "temporarily_unavailable",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "throttled",
+        "retry_after": 7,
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE"
+      }
+    },
+    {
+      "id": "throttled-at-the-start",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 429,
+        "headers": {
+          "retry-after": "7"
+        },
+        "body": {
+          "error": "temporarily_unavailable",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "throttled",
+        "retry_after": 7
+      }
+    },
+    {
+      "id": "unavailable",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 503,
+        "headers": {
+          "retry-after": "7"
+        },
+        "body": {
+          "error": "temporarily_unavailable",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "unavailable",
+        "retry_after": 7,
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE"
+      }
+    },
+    {
+      "id": "unavailable-at-the-start",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 503,
+        "headers": {
+          "retry-after": "7"
+        },
+        "body": {
+          "error": "temporarily_unavailable",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "outcome": "unavailable",
+        "retry_after": 7
+      }
+    },
+    {
+      "id": "gateway-error-page",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 502,
+        "headers": {},
+        "body": "<html>Bad gateway</html>"
+      },
+      "expected": {
+        "outcome": "unavailable"
+      },
+      "notes": "The endpoint may have taken the handle, so it is not presented again."
+    },
+    {
+      "id": "unauthorized-client",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 400,
+        "headers": {},
+        "body": {
+          "error": "unauthorized_client",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "error": "request_refused",
+        "oauth_error": "unauthorized_client"
+      }
+    },
+    {
+      "id": "invalid-client",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 401,
+        "headers": {},
+        "body": {
+          "error": "invalid_client",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "error": "request_refused",
+        "oauth_error": "invalid_client"
+      }
+    },
+    {
+      "id": "invalid-request",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 400,
+        "headers": {},
+        "body": {
+          "error": "invalid_request",
+          "iss": "https://auth.example.com"
+        }
+      },
+      "expected": {
+        "error": "request_refused",
+        "oauth_error": "invalid_request"
+      }
+    },
+    {
+      "id": "code-of-another-issuer",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 200,
+        "headers": {},
+        "body": {
+          "authorization_code": "uY29tL2F1dGhvcml6YXRpb24tY29kZQ",
+          "iss": "https://evil.example.com"
+        }
+      },
+      "expected": {
+        "error": "iss_mismatch"
+      },
+      "notes": "The code is not redeemed."
+    },
+    {
+      "id": "code-without-iss",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 200,
+        "headers": {},
+        "body": {
+          "authorization_code": "uY29tL2F1dGhvcml6YXRpb24tY29kZQ"
+        }
+      },
+      "expected": {
+        "error": "iss_mismatch"
+      }
+    },
+    {
+      "id": "issuer-with-a-trailing-slash",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 200,
+        "headers": {},
+        "body": {
+          "authorization_code": "uY29tL2F1dGhvcml6YXRpb24tY29kZQ",
+          "iss": "https://auth.example.com/"
+        }
+      },
+      "expected": {
+        "error": "iss_mismatch"
+      },
+      "notes": "Compared as strings, character by character."
+    },
+    {
+      "id": "step-of-another-issuer",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://evil.example.com",
+          "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:password:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password:v1-rc.0": {}
+          }
+        }
+      },
+      "expected": {
+        "error": "iss_mismatch"
+      }
+    },
+    {
+      "id": "step-that-was-not-listed",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+          "interaction_type_required": "urn:qauth:ia:consent:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:consent:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:consent:v1-rc.0": {}
+          }
+        }
+      },
+      "expected": {
+        "error": "invalid_response"
+      }
+    },
+    {
+      "id": "step-without-a-handle",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:password:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password:v1-rc.0": {}
+          }
+        }
+      },
+      "expected": {
+        "error": "invalid_response"
+      }
+    },
+    {
+      "id": "step-with-another-steps-error",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:password:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password:v1-rc.0": {}
+          },
+          "qauth_interaction_error": "code_expired"
+        }
+      },
+      "expected": {
+        "error": "invalid_response"
+      }
+    },
+    {
+      "id": "step-without-params",
+      "input": {
+        "issuer": "https://auth.example.com",
+        "auth_session": null,
+        "status": 403,
+        "headers": {},
+        "body": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "c2Vjb25kLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:password:v1-rc.0"],
+          "qauth_interaction_params": {}
+        }
+      },
+      "expected": {
+        "error": "invalid_response"
+      }
+    }
+  ]
+}
