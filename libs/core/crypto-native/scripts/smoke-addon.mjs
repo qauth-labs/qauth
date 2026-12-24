@@ -4,7 +4,8 @@
  * against OpenSSL rather than against itself.
  *
  * The crypto-native workflow runs this after every build of its matrix, on the
- * platform the binding is for (the musl bindings inside `node:26-alpine`):
+ * platform the binding is for (the Linux bindings inside `node:26-trixie-slim`,
+ * the auth-server image's base):
  *
  * 1. the binding must match its `.sha256` sidecar, as the loader requires;
  * 2. it must load into this Node.js (its C library, its architecture);
