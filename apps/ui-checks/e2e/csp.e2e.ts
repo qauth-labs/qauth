@@ -3158,6 +3158,165 @@ test.describe('the admin console’s identity provider screens', () => {
   });
 });
 
+// #1509: the webhook screens, end to end with JavaScript on, under the console's own policy, on
+// Acme, which holds no webhook and whose webhooks no registered page shows. An operator-realm admin
+// adds a webhook with one event type picked from the catalog, whose signing secret shows once, in a
+// dialog; sends it a test event and reads the destination's answer; finds the delivery in the
+// history, narrowed by its result, and sends it again; rotates the secret, which shows the new one
+// once and says how long the old one stays valid; and deletes the webhook. Each change is a diff
+// and a passkey approval, and no page holds a secret. Each run adds a webhook of its own address.
+const CONSOLE_WEBHOOKS = TARGETS.find((target) => target.id === 'admin-console/webhooks');
+
+test.describe('the admin console’s webhook screens', () => {
+  test.skip(CONSOLE_WEBHOOKS === undefined, 'the admin console is not among the apps checked');
+  const webhooks = CONSOLE_WEBHOOKS as NonNullable<typeof CONSOLE_WEBHOOKS>;
+
+  test('adds a webhook, tests it, sends a delivery again, rotates its secret and deletes it', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    const origin = new URL(webhooks.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const host = `hooks-${Date.now().toString(36)}.example`;
+    const destination = `https://${host}/qauth`;
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    /** Save the change under review and approve it with the passkey. */
+    const approve = async () => {
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+      await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+      const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+      await expect(approvalLink).toBeVisible();
+      const [approvalPage] = await Promise.all([
+        context.waitForEvent('page'),
+        approvalLink.click(),
+      ]);
+      await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+      await expect(approvalPage.getByRole('status')).toContainText('approved');
+      await approvalPage.close();
+    };
+    const loaded = async (query: RegExp) => {
+      await page.waitForURL(query, { timeout: 30_000 });
+      await page.waitForLoadState('networkidle');
+    };
+    /** Read the secret its dialog shows, then close the dialog. */
+    const takeSecret = async (title: string) => {
+      const dialog = page.getByRole('dialog', { name: title });
+      await expect(dialog).toBeVisible({ timeout: 30_000 });
+      const secret = await dialog.getByText(/^whsec_/).innerText();
+      expect(secret).toMatch(/^whsec_[A-Za-z0-9+/]{43}=$/);
+      // Escape does not close it: the secret is gone once it does.
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeVisible();
+      return { dialog, secret: secret.trim() };
+    };
+
+    // The empty list says what a webhook is for, and leads to the form.
+    await page.goto(`${origin}/webhooks?realm=${ACME_REALM_ID}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Webhooks' })).toBeVisible();
+    await page.getByRole('link', { name: 'Add a webhook', exact: true }).click();
+    await page.waitForLoadState('networkidle');
+
+    // A destination the egress check refuses says why on its field, and the form keeps its values.
+    const form = page.getByRole('form', { name: 'The new webhook' });
+    const url = form.getByLabel('Destination', { exact: true });
+    await url.fill('https://metadata.internal/hook');
+    await form.getByLabel('Description', { exact: true }).fill('End to end');
+    await form.getByLabel('Find an event type', { exact: true }).fill('signed in');
+    await form.getByRole('checkbox', { name: 'Signed in', exact: true }).check();
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    await approve();
+    const refusal = page.getByRole('dialog', { name: 'Approve this change' });
+    await expect(refusal).toContainText('The change was not made.', { timeout: 30_000 });
+    await refusal.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Back to editing' }).click();
+    await expect(url).toHaveAccessibleDescription(/only to public addresses/);
+    await expect(form.getByText('1 event type picked.')).toBeVisible();
+    await url.fill(destination);
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    await expect(diff.locator('tr[data-path="url"]')).toContainText(destination);
+    await expect(diff.locator('tr[data-path="url"]')).toHaveAttribute('data-class', 'security');
+    await approve();
+    const first = await takeSecret('Your webhook is added');
+    await first.dialog.getByRole('button', { name: "I've stored the secret" }).click();
+    await loaded(/[?&]done=created/);
+    await expect(page.getByRole('heading', { level: 1, name: destination })).toBeVisible();
+    await expect(page.locator('[data-outcome]')).toContainText('The webhook was added.');
+    expect(await page.content()).not.toContain(first.secret);
+
+    // The test event: the page waits for the destination's answer and shows it.
+    await page.getByRole('button', { name: 'Send a test event' }).click();
+    await expect(diff.locator('tr[data-path="test"]')).toContainText(destination);
+    await approve();
+    await loaded(/[?&]test=/);
+    await expect(page.locator('[data-test-answer="delivered"]')).toContainText(
+      'The destination took the test event.'
+    );
+
+    // The history holds it, under its result alone too, with its attempt.
+    const filters = page.getByRole('search', { name: 'Filter the deliveries' });
+    await filters.getByLabel('Result', { exact: true }).selectOption({ label: 'Delivered' });
+    await filters.getByRole('button', { name: 'Show deliveries' }).click();
+    await loaded(/[?&]result=delivered/);
+    const delivery = page.locator('[data-delivery]');
+    await expect(delivery).toHaveCount(1);
+    await expect(delivery).toContainText('Webhook test event');
+    const event = await delivery.getAttribute('data-event');
+    await delivery.getByText('1 attempt').click();
+    await expect(delivery.locator('[data-attempt="delivered"]')).toContainText('200');
+
+    // Send again: the same event, tried once more.
+    await delivery.getByRole('button', { name: /^Send again/ }).click();
+    await expect(diff.locator('tr[data-path="delivery"]')).toContainText('Sent again');
+    await approve();
+    await loaded(/[?&]done=redelivered/);
+    await page.goto(`${page.url().split('?')[0]}?tab=deliveries&realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(delivery).toHaveAttribute('data-event', event ?? '');
+    await expect(delivery).toHaveAttribute('data-status', 'delivered');
+    await expect(delivery).toContainText('2 attempts');
+
+    // The rotation: the new secret once, and how long the old one stays valid.
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.waitForLoadState('networkidle');
+    await page.getByLabel('Keep the old secret valid for', { exact: true }).selectOption('1 hour');
+    await page.getByRole('button', { name: 'Make a new secret' }).click();
+    await expect(diff.locator('tr[data-path="overlapSeconds"]')).toContainText('1 hour');
+    await expect(diff).not.toContainText('whsec_');
+    await approve();
+    const second = await takeSecret('The new signing secret');
+    expect(second.secret).not.toBe(first.secret);
+    await expect(second.dialog.locator('[data-old-secret]')).toContainText(
+      'The old secret stays valid until'
+    );
+    await second.dialog.getByRole('button', { name: "I've stored the secret" }).click();
+    await loaded(/[?&]done=rotated/);
+    await expect(page.getByText(/^Valid until /)).toBeVisible();
+    expect(await page.content()).not.toContain('whsec_');
+
+    // The deletion, behind a typed confirmation.
+    await page.getByRole('button', { name: 'Delete the webhook', exact: true }).click();
+    const confirmation = page.getByRole('alertdialog', { name: 'Delete this webhook?' });
+    await confirmation.getByRole('textbox').fill(host);
+    await confirmation.getByRole('button', { name: 'Review the deletion' }).click();
+    await expect(diff.locator('tr[data-path="url"]')).toHaveAttribute(
+      'data-direction',
+      'tightening'
+    );
+    await approve();
+    await loaded(/\/webhooks\?(?:.*&)?done=deleted/);
+    await expect(page.locator('[data-outcome]')).toContainText('The webhook was deleted.');
+    await expect(page.getByText(destination)).toHaveCount(0);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
 // #701: the client screens, end to end with JavaScript on, under the console's own policy, on
 // Acme, whose clients no registered page shows. An operator-realm admin creates a web app with the
 // type-first wizard (a security change: its diff, the step-up dialog and the approval page), adds

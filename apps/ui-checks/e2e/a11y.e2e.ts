@@ -1241,6 +1241,95 @@ test('admin-console, the identity provider screens’ forms, confirmations and r
   }
 });
 
+// #1509: the webhook screens, each form, confirmation and review a press opens: the new webhook's
+// form with every field refused, and filled, under review; a webhook's change to picked event
+// types; its test, its rotation and its deletion's confirmation; and a delivery sent again, beside
+// its attempts. Nothing is saved: the step-up dialog is scanned before Continue, so the fake realm
+// is left as it was. The dialog that shows a secret needs an approval: csp.e2e.ts opens it.
+const CONSOLE_NEW_WEBHOOK = TARGETS.find((target) => target.id === 'admin-console/new-webhook');
+const CONSOLE_WEBHOOK = TARGETS.find((target) => target.id === 'admin-console/webhook');
+const CONSOLE_DELIVERIES = TARGETS.find(
+  (target) => target.id === 'admin-console/webhook/deliveries'
+);
+
+test('admin-console, the webhook screens’ forms, confirmations and reviews', async ({ page }) => {
+  test.skip(CONSOLE_WEBHOOK === undefined, 'the admin console is not among the apps checked');
+  const stepUp = async (loaded: Page) => {
+    await expect(loaded.getByRole('table', { name: 'The changes this save makes' })).toBeVisible();
+    await loaded.getByRole('button', { name: 'Save changes' }).click();
+    await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+  };
+  const checks: ReadonlyArray<{
+    readonly target: (typeof TARGETS)[number] | undefined;
+    readonly steps: ReadonlyArray<(loaded: Page) => Promise<void>>;
+  }> = [
+    {
+      target: CONSOLE_NEW_WEBHOOK,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'The new webhook' });
+          await form.getByLabel('Destination', { exact: true }).fill('http://hooks.example');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await expect(form.getByText('Pick at least one event type.')).toBeVisible();
+        },
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'The new webhook' });
+          await form.getByLabel('Destination', { exact: true }).fill('https://hooks.example/qauth');
+          await form.getByRole('radio', { name: 'Every event, new types too' }).check();
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_WEBHOOK,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Change the webhook' });
+          await form.getByRole('radio', { name: 'Only the event types I pick' }).check();
+          await form.getByText('What people and apps do').click();
+          await form.getByRole('checkbox', { name: 'Signed in', exact: true }).check();
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Send a test event' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Make a new secret' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Delete the webhook', exact: true }).click();
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Delete this webhook?' })
+          ).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_DELIVERIES,
+      steps: [
+        async (loaded) => {
+          await loaded.getByText('2 attempts', { exact: true }).last().click();
+          await loaded
+            .getByRole('button', { name: /^Send again/ })
+            .first()
+            .click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+  ];
+  for (const { target, steps } of checks) {
+    const shown = target as NonNullable<typeof target>;
+    for (const prepare of steps) {
+      await checkPage(page, shown.url, { id: shown.id, prepare });
+    }
+  }
+});
+
 // #701: the client screens, each form, confirmation and review a press opens: a token lifetime
 // longer than the realm's, refused in the form; a change of the environment, previewed, with the
 // step-up dialog over its diff; a new secret's and all access revoked's reviews with the step-up
