@@ -1079,6 +1079,142 @@ test('admin-console, the token mappers’ editor, reviews, confirmation and prev
   }
 });
 
+// #714: the identity provider screens, each form, confirmation, review and answer a press opens:
+// the list with a provider moved and the new order under review; the new provider's form with
+// every field refused, and filled, with endpoints set by hand, under review; a provider's change
+// of issuer, which ends the links of its accounts, asked first; its test's answer; turning it off
+// and its deletion's confirmation; and a mapper's editor and confirmation. Nothing is saved: the
+// step-up dialog is scanned before Continue, a sealed secret is stored nowhere and a test writes
+// nothing, so the fake realm is left as it was.
+const CONSOLE_PROVIDERS = TARGETS.find(
+  (target) => target.id === 'admin-console/identity-providers'
+);
+const CONSOLE_NEW_PROVIDER = TARGETS.find(
+  (target) => target.id === 'admin-console/new-identity-provider'
+);
+const CONSOLE_PROVIDER = TARGETS.find((target) => target.id === 'admin-console/identity-provider');
+const CONSOLE_PROVIDER_MAPPERS = TARGETS.find(
+  (target) => target.id === 'admin-console/identity-provider/acme-mappers'
+);
+
+test('admin-console, the identity provider screens’ forms, confirmations and reviews', async ({
+  page,
+}) => {
+  test.skip(CONSOLE_PROVIDERS === undefined, 'the admin console is not among the apps checked');
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const stepUp = async (loaded: Page) => {
+    await expect(diff(loaded)).toBeVisible();
+    await loaded.getByRole('button', { name: 'Save changes' }).click();
+    await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+  };
+  const checks: ReadonlyArray<{
+    readonly target: (typeof TARGETS)[number] | undefined;
+    readonly steps: ReadonlyArray<(loaded: Page) => Promise<void>>;
+  }> = [
+    {
+      target: CONSOLE_PROVIDERS,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Move Partner network up' }).click();
+          await loaded.getByRole('button', { name: 'Review the new order' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_NEW_PROVIDER,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'The new provider' });
+          await form.getByRole('radio', { name: 'Set by hand' }).check();
+          await form.getByLabel('Icon', { exact: true }).selectOption({ label: 'Upload a PNG' });
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await expect(form.getByText('Choose a PNG file, or another icon.')).toBeVisible();
+        },
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'The new provider' });
+          await form.getByLabel('Name', { exact: true }).fill('Northwind');
+          await form.getByLabel('Alias', { exact: true }).fill('northwind');
+          await form.getByLabel('Issuer', { exact: true }).fill('https://login.northwind.example');
+          await form.getByLabel('Client ID', { exact: true }).fill('qauth');
+          await form.getByLabel('Client secret', { exact: true }).fill('a client secret');
+          await form.getByRole('radio', { name: 'Set by hand' }).check();
+          for (const [label, path] of [
+            ['Authorization endpoint', 'authorize'],
+            ['Token endpoint', 'token'],
+            ['Key set (JWKS)', 'keys'],
+          ] as const) {
+            await form
+              .getByLabel(label, { exact: true })
+              .fill(`https://login.northwind.example/${path}`);
+          }
+          await form.getByText('More OpenID Connect settings').click();
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_PROVIDER,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Change this provider' });
+          await form.getByLabel('Issuer', { exact: true }).fill('https://other.example');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await expect(form.locator('[data-unlink]')).toBeVisible();
+          await expect(form.getByText('Tick the box to go on')).toBeVisible();
+        },
+        async (loaded) => {
+          const check = loaded.locator('[data-provider-test]');
+          await check.getByRole('button', { name: 'Test the provider' }).click();
+          await expect(check.locator('[data-test-ok="true"]')).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Turn off', exact: true }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Delete the provider', exact: true }).click();
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Delete Example Workforce?' })
+          ).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_PROVIDER_MAPPERS,
+      steps: [
+        async (loaded) => {
+          await loaded.getByText('The default mappers').click();
+          await loaded.getByRole('button', { name: 'Add a mapper', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New mapper' });
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await expect(form.getByText('Give the mapper a name')).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Edit Department', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'Change the mapper Department' });
+          await form.getByLabel('Transform', { exact: true }).selectOption('uppercase');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Delete Department', exact: true }).click();
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Delete the mapper Department?' })
+          ).toBeVisible();
+        },
+      ],
+    },
+  ];
+  for (const { target, steps } of checks) {
+    const shown = target as NonNullable<typeof target>;
+    for (const prepare of steps) {
+      await checkPage(page, shown.url, { id: shown.id, prepare });
+    }
+  }
+});
+
 // #701: the client screens, each form, confirmation and review a press opens: a token lifetime
 // longer than the realm's, refused in the form; a change of the environment, previewed, with the
 // step-up dialog over its diff; a new secret's and all access revoked's reviews with the step-up
