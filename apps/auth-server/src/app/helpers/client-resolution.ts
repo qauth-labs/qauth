@@ -161,6 +161,14 @@ export interface ResolvedClient {
    * always holds null.
    */
   hostedFlows?: unknown;
+  /**
+   * `oauth_clients.sign_in_policy` (#1511): the client's own sign-in policy,
+   * admin-set, never self-asserted; a CIMD row always holds null. Read only
+   * through `signInPolicyOfClient`, which refuses a value it cannot read. A
+   * session is held to it before a code is minted, so a row read without the
+   * column must not type-check.
+   */
+  signInPolicy: unknown;
   metadata: Record<string, unknown> | null;
 }
 

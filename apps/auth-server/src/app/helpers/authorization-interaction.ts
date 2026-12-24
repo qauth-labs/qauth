@@ -69,7 +69,7 @@ import {
 } from './scope-catalog';
 import { highestAgentModeInScopes } from './scope-modes';
 import { readSessionSideRecord } from './session-side-record';
-import { stepUpWindowMs } from './sign-in-policy';
+import { stepUpWindowMs, unmetClientSignInPolicy } from './sign-in-policy';
 import { evaluateStepUp, isDangerousScope, parsePromptMode } from './step-up';
 import { offeredUpstreamProviders } from './upstream-providers';
 import { emitUserEvent, type UserEventOptions } from './user-events';
@@ -464,7 +464,10 @@ export async function authorizationInteractionStart(
       ? {}
       : { carriedSession: { userId: session.userId, sid: session.sid } };
   if (outcome.kind === 'sign_in') {
-    const providers = await offeredUpstreamProviders(fastify, target.realm.id);
+    const providers = await offeredUpstreamProviders(fastify, {
+      realmId: target.realm.id,
+      clientId: target.client.clientId,
+    });
     // A sign-in the request asks for again over a signed-in browser, with no
     // `login_hint` (#619): the carried session's account is pre-selected.
     const preselect =
@@ -979,19 +982,28 @@ export async function finishConsent(
     maxAgeSeconds: query.max_age ?? null,
     authTimeMs: subjectAuthTimeMs(session),
     nowMs: Date.now(),
-    freshAuthWindowMs: await stepUpWindowMs(fastify, target.realm.id),
+    freshAuthWindowMs: await stepUpWindowMs(fastify, {
+      realmId: target.realm.id,
+      clientId: client.clientId,
+    }),
     // ADR-008 §5 (#197): a development client is spared the dangerous-scope
     // rule only; `prompt` and `max_age` hold everywhere. A registration
     // (#640) never is: no sign-in authenticated it.
     enforceDangerousStepUp: subjectEnforcesDangerousStepUp(session, policy),
     forceFreshLogin: forcedLogin,
   });
-  if (stepUp.requiresFreshLogin) {
+  // The client's own sign-in policy (#1511), as it is now: an admin may have
+  // tightened it since the request was decided. A sign-in that does not meet
+  // it gets no code either.
+  const unmet = await unmetClientSignInPolicy(fastify, client, session);
+  if (stepUp.requiresFreshLogin || unmet !== null) {
     await emitUserEvent(
       request,
       'urn:qauth:event:step_up.required:v1-rc.0',
       {
-        reason: forcedLogin ? 'native_profile_login_required' : 'fresh_authentication_required',
+        reason: forcedLogin
+          ? 'native_profile_login_required'
+          : (unmet ?? 'fresh_authentication_required'),
         ...(stepUp.dangerous.length > 0 ? { dangerousScopes: stepUp.dangerous } : {}),
         ...(prompt === null ? {} : { prompt }),
         ...(query.max_age === undefined ? {} : { maxAge: query.max_age }),

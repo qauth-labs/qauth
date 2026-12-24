@@ -253,6 +253,8 @@ function makeFastify() {
       // transaction unless a test says otherwise.
       sessions: {
         recordClient: vi.fn().mockResolvedValue(true),
+        // Read only for a client with its own sign-in methods (#1511).
+        findById: vi.fn().mockResolvedValue({ recoveryCodeUsed: false }),
       },
       // The session path accepts only a user who is still enabled, looked up
       // in the request's realm (#489).
@@ -2120,6 +2122,8 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
     authTime: number;
     prompt?: string;
     maxAge?: string;
+    /** What the sign-in proved; a password by default. */
+    amr?: string[];
     sid: string;
   }) {
     const client = opts.client ?? DANGEROUS_CLIENT;
@@ -2137,6 +2141,7 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       realmId: REALM.id,
       userId: 'user-1',
       authTime: opts.authTime,
+      ...(opts.amr === undefined ? {} : { amr: opts.amr }),
     });
     const clientId = (client as { clientId: string }).clientId;
     const query: Record<string, unknown> = {
@@ -2185,6 +2190,73 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       },
       expect.objectContaining({ actor: 'user' })
     );
+  });
+
+  describe('a client with its own sign-in policy (#1511)', () => {
+    const STRICT = {
+      ...CLIENT,
+      signInPolicy: {
+        methods: null,
+        mfa: 'required',
+        passkeyFirst: null,
+        stepUp: { freshSignInSeconds: null },
+      },
+    } as unknown as typeof CLIENT;
+    const live = { scope: 'email', priorConsent: ['email'], authTime: Date.now() - 1000 };
+
+    it('sends a session without MFA to a sign-in, though it is live and the consent is given', async () => {
+      const { fastify, state } = await run({ ...live, client: STRICT, sid: 'sid-mfa-1' });
+      expectSignIn(state);
+      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:step_up.required:v1-rc.0',
+        expect.objectContaining({ reason: 'client_mfa_required' }),
+        expect.objectContaining({ actor: 'user' })
+      );
+    });
+
+    it('answers prompt=none with login_required for it, and issues no code', async () => {
+      const { fastify, state } = await run({
+        ...live,
+        client: STRICT,
+        prompt: 'none',
+        sid: 'sid-mfa-2',
+      });
+      expect(state.redirected).toContain('error=login_required');
+      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    });
+
+    it('issues the code to a session that proved MFA', async () => {
+      const { fastify, state } = await run({
+        ...live,
+        client: STRICT,
+        amr: ['pwd', 'otp', 'mfa'],
+        sid: 'sid-mfa-3',
+      });
+      expect(state.redirected).toContain('code=');
+      expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+    });
+
+    it('sends a session of a method the client does not take to a sign-in', async () => {
+      const passkeyOnly = {
+        ...CLIENT,
+        signInPolicy: {
+          methods: ['passkey'],
+          mfa: null,
+          passkeyFirst: null,
+          stepUp: { freshSignInSeconds: null },
+        },
+      } as unknown as typeof CLIENT;
+      expectSignIn((await run({ ...live, client: passkeyOnly, sid: 'sid-pk-1' })).state);
+      const { state } = await run({
+        ...live,
+        client: passkeyOnly,
+        amr: ['pop', 'mfa'],
+        sid: 'sid-pk-2',
+      });
+      expect(state.redirected).toContain('code=');
+    });
   });
 
   it('sends a non-dangerous elevation to the consent screen (incremental consent), not silently widened', async () => {

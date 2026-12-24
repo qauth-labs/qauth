@@ -1314,9 +1314,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // engines when they are built.
   fastify.decorate('passkeySignIn', env.WEBAUTHN_ENABLED);
 
-  // The sign-in policy (#696, #1504): the realm's `signIn` group, read from
-  // the realm row on every round by the sign-in engines, with a suite's MFA
-  // modes in place of the realm's when it sets them.
+  // The sign-in policy (#696, #1504): the realm's `signIn` group and the
+  // client's own (#1511), read from their rows on every round by the sign-in
+  // engines, with a suite's MFA modes in place of theirs when it sets them.
   if (mfaPolicyTestSupport !== undefined && env.NODE_ENV !== 'test') {
     throw new Error('the mfaPolicy option is test support: refused unless NODE_ENV is test');
   }
@@ -1324,6 +1324,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     'signInPolicy',
     realmSignInPolicyReader({
       policyStore: fastify.policyStore,
+      clients: fastify.repositories.oauthClients,
       ...(mfaPolicyTestSupport === undefined ? {} : { mfa: mfaPolicyTestSupport }),
     })
   );

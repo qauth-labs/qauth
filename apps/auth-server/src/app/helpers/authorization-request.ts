@@ -60,7 +60,7 @@ import {
 import { realmIssuer } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
-import { stepUpWindowMs } from './sign-in-policy';
+import { stepUpWindowMs, unmetClientSignInPolicy } from './sign-in-policy';
 import { evaluateStepUp, parsePromptMode, stepUpErrorForPromptNone } from './step-up';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
@@ -411,7 +411,8 @@ export type AuthorizationOutcome =
  *
  * The checks run in the endpoint's order and each event is the endpoint's: the
  * agent scope cap, the scope allowlist, the QAuth API audiences, the stored or
- * administrative consent, the step-up gate, `prompt=none`, then the code,
+ * administrative consent, the step-up gate, the client's own sign-in policy
+ * (#1511), `prompt=none`, then the code,
  * minted under the consent and the session, both re-read in its transaction.
  * A request with `prompt=none` never comes to `sign_in` or `consent`: it gets
  * the matching OpenID Connect error instead.
@@ -606,13 +607,23 @@ export async function decideAuthorization(
     maxAgeSeconds: query.max_age ?? null,
     authTimeMs: subjectAuthTimeMs(session),
     nowMs: Date.now(),
-    freshAuthWindowMs: await stepUpWindowMs(fastify, realm.id),
+    freshAuthWindowMs: await stepUpWindowMs(fastify, {
+      realmId: realm.id,
+      clientId: client.clientId,
+    }),
     // ADR-008 §5 (#197): relax the automatic dangerous-scope fresh-login
     // for a development client; explicit prompt/max_age still enforced.
     // Never for a registration (#640), which no sign-in authenticated.
     enforceDangerousStepUp: subjectEnforcesDangerousStepUp(session, policy),
     forceFreshLogin: forcedLogin,
   });
+
+  // The client's own sign-in policy (#1511). The session may have been made
+  // for another client, under a looser one, so it is held to this client's
+  // before anything is granted on it: one that proved no method the client
+  // allows, or no second factor where the client asks for one, signs in again,
+  // and the engine then runs that sign-in under the client's policy.
+  const unmet = await unmetClientSignInPolicy(fastify, client, session);
 
   // OIDC Core §3.1.2.1: `prompt=none` forbids ANY user-facing UI. If
   // step-up would otherwise show the login or consent screen, return the
@@ -634,12 +645,13 @@ export async function decideAuthorization(
   // answers `login_required` however fresh the session is (ADR-017
   // Decision 9; OpenID Connect Core 1.0 §3.1.2.6).
   if (prompt === 'none') {
-    const oidcError = forcedLogin
-      ? 'login_required'
-      : (stepUpErrorForPromptNone(stepUp) ??
-        (canSkipConsent(existingConsent, client, scopes, resources, userConsentOnly)
-          ? null
-          : 'consent_required'));
+    const oidcError =
+      forcedLogin || unmet !== null
+        ? 'login_required'
+        : (stepUpErrorForPromptNone(stepUp) ??
+          (canSkipConsent(existingConsent, client, scopes, resources, userConsentOnly)
+            ? null
+            : 'consent_required'));
     if (oidcError) {
       await emitUserEvent(
         request,
@@ -647,7 +659,7 @@ export async function decideAuthorization(
         {
           reason: forcedLogin
             ? 'native_profile_login_required'
-            : 'prompt_none_interaction_required',
+            : (unmet ?? 'prompt_none_interaction_required'),
           error: oidcError,
           elevatedScopes: stepUp.elevated,
           dangerousScopes: stepUp.dangerous,
@@ -667,19 +679,21 @@ export async function decideAuthorization(
     // No interaction required → fall through to ordinary issuance.
   }
 
-  if (prompt !== 'none' && stepUp.requiresFreshLogin) {
+  if (prompt !== 'none' && (stepUp.requiresFreshLogin || unmet !== null)) {
     // Force a fresh end-user authentication: the sign-in always mints a
     // brand-new session (session-fixation defense), resetting auth_time so
     // the elevation is granted only right after the user proves presence.
     //
-    // The reason says when the client's `native_backend` profile asked for
-    // the login; the event still lists the request's dangerous scopes and
+    // The reason says when the client's `native_backend` profile, or its own
+    // sign-in policy, asked for the login; the event still lists the request's dangerous scopes and
     // its own `prompt` and `max_age`.
     await emitUserEvent(
       request,
       'urn:qauth:event:step_up.required:v1-rc.0',
       {
-        reason: forcedLogin ? 'native_profile_login_required' : 'fresh_authentication_required',
+        reason: forcedLogin
+          ? 'native_profile_login_required'
+          : (unmet ?? 'fresh_authentication_required'),
         elevatedScopes: stepUp.elevated,
         dangerousScopes: stepUp.dangerous,
         ...(prompt === null ? {} : { prompt }),
