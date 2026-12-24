@@ -160,7 +160,9 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
       ...baseEnvironment(infra, await generateJwtPem()),
       FIRST_PARTY_LOGIN_ENABLED: 'true',
       DPOP_ENABLED: 'true',
+      // Set together: the backend's address, and the requests it may make a minute.
       FIRST_PARTY_BACKEND_PEERS: BACKEND_PEER,
+      FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '5000',
     });
     sdk = await loadSdk<FirstPartyModule>('first-party.ts');
     contract = await loadSdk<ContractModule>('testing/first-party-store-contract.ts');
@@ -171,6 +173,7 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
     await infra?.teardown();
     delete process.env['FIRST_PARTY_LOGIN_ENABLED'];
     delete process.env['FIRST_PARTY_BACKEND_PEERS'];
+    delete process.env['FIRST_PARTY_BACKEND_PEER_RATE_LIMIT'];
     delete process.env['DPOP_ENABLED'];
   });
 
