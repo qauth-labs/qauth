@@ -32,7 +32,7 @@ export function loadBinding(): Pkcs11Binding {
     loaded = createRequire(__filename)('pkcs11js') as Pkcs11Binding;
   } catch (error) {
     throw new InvalidConfigurationError(
-      'KEK_PROVIDER=pkcs11 needs the pkcs11js binding compiled for this Node: run `node scripts/build-binding.mjs` in the @qauth-labs/keys-pkcs11 package (`pnpm exec nx run keys-pkcs11:binding` in the repository), with python3, make and a C++ compiler installed. See the package README, "Installing".',
+      'KEK_PROVIDER=pkcs11 needs the pkcs11js binding compiled for this Node: run `pnpm exec nx run keys-pkcs11:binding` in the repository, then build the package again (`keys-pkcs11:bundle`), with python3, make and a C++ compiler installed. See the package README, "Installing".',
       { package: 'pkcs11js', reason: firstLine(error) }
     );
   }

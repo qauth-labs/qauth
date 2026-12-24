@@ -24,7 +24,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * option: `vi.resetModules()` would need `@qauth-labs/fastify-plugin-federation`
  * re-imported from the same fresh graph to keep the `ValidatedIssuer` brand
  * comparable, and a dynamic import of a workspace library marks that library
- * lazy-loaded for the whole workspace (`@nx/enforce-module-boundaries`).
+ * lazy-loaded for the whole workspace (`qauth/enforce-module-boundaries`).
  *
  * One record with THREE issuers covers the cases a per-test record would have,
  * and covers them better: "not recorded" and "recorded too weakly" are then

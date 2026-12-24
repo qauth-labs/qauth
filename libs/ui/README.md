@@ -633,7 +633,7 @@ pnpm nx run ui:gallery --port 4410 --host <address>     # another port and inter
 entry points, and nothing else: a new export needs a gallery page. `apps/ui-checks/pages.json`
 registers every gallery page and state, and `pnpm nx run ui:ui-checks` runs the browser checks of
 #557 on them: axe-core's WCAG 2.2 A and AA rules in light and dark, a keyboard pass, the phone
-layout at 360 and 320 px, and a screenshot comparison. A change that moves pixels on purpose needs
+layout at 360 and 320 px, the page mirrored right to left, and a screenshot comparison. A change that moves pixels on purpose needs
 new baselines (`pnpm nx run ui-checks:update-snapshots`, see `apps/ui-checks/README.md`); a new
 page or state goes in `pages.json` too. delurio's state gallery (#567) will run in the same
 Playwright project.
@@ -641,6 +641,13 @@ Playwright project.
 The JSX of `libs/ui` and of every app is linted for accessibility (Oxlint's `jsx-a11y` rules,
 `.oxlintrc.json`): `pnpm nx lint ui` fails on an `<img>` without `alt`, a label with no control or
 a click handler with no keyboard.
+
+Class names say start and end, never left and right (`ms-2`, `pe-4`, `text-start`, `border-s`,
+`inset-e-0`), so a page in Arabic or Hebrew mirrors: the lint rule `qauth/no-physical-direction`
+fails the physical ones in `libs/ui` and the apps built with it, and names the logical one. A
+utility with no logical form, such as `translate-x-4`, needs an `rtl:` counterpart where the side
+matters (the switch's thumb has one). The `mirror` suite of `apps/ui-checks` lays every registered
+page out right to left and fails what keeps its side.
 
 ## API
 

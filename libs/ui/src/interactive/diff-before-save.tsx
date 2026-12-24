@@ -175,20 +175,20 @@ export function DiffBeforeSave({
           </Alert>
           <table
             aria-labelledby={captionId}
-            className="w-full table-fixed border-collapse text-left text-sm"
+            className="w-full table-fixed border-collapse text-start text-sm"
           >
-            <caption id={captionId} className="text-foreground pb-2 text-left font-semibold">
+            <caption id={captionId} className="text-foreground pb-2 text-start font-semibold">
               {t('ui.diff-before-save.caption')}
             </caption>
             <thead>
               <tr className="border-border text-muted-foreground border-b">
-                <th scope="col" className="py-2 pr-3 font-medium">
+                <th scope="col" className="py-2 pe-3 font-medium">
                   {t('ui.diff-before-save.setting')}
                 </th>
-                <th scope="col" className="py-2 pr-3 font-medium">
+                <th scope="col" className="py-2 pe-3 font-medium">
                   {t('ui.diff-before-save.before')}
                 </th>
-                <th scope="col" className="py-2 pr-3 font-medium">
+                <th scope="col" className="py-2 pe-3 font-medium">
                   {t('ui.diff-before-save.after')}
                 </th>
                 <th scope="col" className="py-2 font-medium">
@@ -213,14 +213,14 @@ export function DiffBeforeSave({
                   >
                     <th
                       scope="row"
-                      className="text-foreground py-2 pr-3 align-top font-medium wrap-anywhere"
+                      className="text-foreground py-2 pe-3 align-top font-medium wrap-anywhere"
                     >
                       {label ?? <code className="font-mono">{change.path}</code>}
                     </th>
-                    <td className="text-body py-2 pr-3 align-top wrap-anywhere">
+                    <td className="text-body py-2 pe-3 align-top wrap-anywhere">
                       {formatSettingValue(t, change.before, change.secret)}
                     </td>
-                    <td className="text-foreground py-2 pr-3 align-top font-medium wrap-anywhere">
+                    <td className="text-foreground py-2 pe-3 align-top font-medium wrap-anywhere">
                       {formatSettingValue(t, change.after, change.secret)}
                     </td>
                     <td className="py-2 align-top">

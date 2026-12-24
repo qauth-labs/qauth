@@ -1,16 +1,10 @@
 # Auth Server Dockerfile — production image.
 #
-# Strategy: `pnpm deploy` for a self-contained tree, then run TypeScript
-# sources under tsx at startup.
-#
-# An earlier iteration of this Dockerfile tried to ship the Nx esbuild
-# prod bundle. That path hit a chain of mismatches — pnpm's no-hoist
-# layout scattered deps, Nx emitted `package.js` where Node expected
-# `package.json`, the custom main.js resolver's manifest was empty, and
-# transitive workspace deps couldn't be resolved via file-system lookups.
-# pnpm-deploy-plus-tsx is substantially simpler and idiomatic for pnpm
-# workspaces. If we later want a bundled image, the right fix is in
-# qauth's Nx config (populating the main.js manifest), not here.
+# It holds Node and the output of `auth-server:build`, nothing else (#1549):
+# `main.js`, one program for each operator command (`node keys-create.js`),
+# and beside them what a bundle cannot hold, such as the native bindings. No
+# pnpm, nx or tsx, no TypeScript and no workspace. See
+# apps/auth-server/esbuild.config.cjs for what the build puts there.
 #
 # Requires BuildKit (default on Docker 23+) for the `--mount=type=cache`
 # pnpm-store mount.
@@ -58,10 +52,9 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 # recipe the crypto-native workflow runs and attests,
 # libs/core/crypto-native/scripts/build-addon.mjs: the locked crates, the
 # pinned compiler, an offline build. The binding and its .sha256 sidecar land
-# in the package directory, so the deploy below carries both, and the server
-# checks one against the other before it loads the binding
-# (QAUTH_NATIVE_ADDON_INTEGRITY, `enforce` unless set). The target directory
-# stays outside the package, or the deploy would copy it as well.
+# in the package directory, from which the server's build below copies both,
+# and the server checks one against the other before it loads the binding
+# (QAUTH_NATIVE_ADDON_INTEGRITY, `enforce` unless set).
 #
 # NATIVE_SOURCE_DATE_EPOCH: the commit's time, which release-images.yml and
 # the crypto-native workflow pass so that both build the same bytes (unset:
@@ -77,39 +70,12 @@ RUN cd libs/core/crypto-native && \
     mkdir -p /native && \
     cp qauth-crypto-native.*.node qauth-crypto-native.*.node.sha256 /native/
 
-# Produce a self-contained deploy bundle at /deploy containing:
-#   - apps/auth-server's full source
-#   - all workspace deps (real copies, not symlinks) under node_modules/@qauth-labs/
-#   - all external prod deps under node_modules/
-# We keep devDeps out via --prod.
-#
-# NOT `--legacy`: that mode links workspace deps as symlinks back into
-# /app/libs, which does not exist in the runner stage, so the image booted
-# straight into `Cannot find module '@qauth-labs/fastify-plugin-cache'`. The
-# real copies this produces depend on `injectWorkspacePackages: true` in
-# pnpm-workspace.yaml — the two must change together. Each copy holds every
-# file of its package, `files` field or not (`deployAllFiles: true` there):
-# `@qauth-labs/plugin-sdk` lists only its npm build, and runs here from source.
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm --filter @qauth-labs/auth-server deploy --prod \
-    --store-dir /pnpm/store /deploy
-
-# Test support never reaches the image (#623): `src/testing` holds the
-# test-only approval factor, the software passkey and the test harness. No
-# module the server loads imports it (`src/production-reach.test.ts`), and a
-# production image does not carry it either.
-RUN rm -rf /deploy/src/testing && test ! -e /deploy/src/testing
-
-# The deploy must hold the binding with its sidecar, and the two must match:
-# the server would otherwise start on the TypeScript backend (no binding) or
-# refuse to start (a mismatch), and the image build is the place to learn it.
-RUN set -eu; \
-    found=0; \
-    for binding in $(find /deploy/node_modules -path '*/@qauth-labs/crypto-native/qauth-crypto-native.*.node'); do \
-      (cd "$(dirname "$binding")" && sha256sum -c "$(basename "$binding").sha256"); \
-      found=$((found + 1)); \
-    done; \
-    test "$found" -gt 0
+# dist/apps/auth-server: everything the runner needs. The type check is CI's
+# (`auth-server:typecheck`): it covers the tests too, some of which read apps
+# that .dockerignore keeps out of this build. No library is built first, since
+# the bundle is made of their sources.
+RUN NX_DAEMON=false NX_NO_CLOUD=true \
+    pnpm nx run auth-server:build --skipTypeCheck --skip-nx-cache --exclude-task-dependencies
 
 # The binding alone, for the crypto-native workflow, which builds the Linux
 # targets through this stage and attests what it exports:
@@ -118,22 +84,13 @@ FROM scratch AS native-binding
 COPY --from=builder /native/ /
 
 # Stage 2: Runner. The slim Debian image rather than a distroless one (#1550):
-# the entrypoint is a shell script, and operators run the server's commands in
-# the container (`docker compose exec auth-server tsx src/keys-create.ts`).
+# operators work in the container (`docker compose exec auth-server node
+# keys-create.js`), and an image of their own on top of it, such as one with a
+# KEK adapter, can `RUN` what it needs.
 FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runner
 WORKDIR /app
 
-# tsx is a lightweight TypeScript runner (zero config) that we use as
-# the production entrypoint. Kept global so the deployed bundle's
-# node_modules stays tight to the app's own runtime deps. Pinned to the
-# version pnpm-lock.yaml resolves, so a published image never picks up a
-# tsx release the workspace has not taken; bump it with the lockfile.
-ARG TSX_VERSION=4.23.15
-RUN npm install --global tsx@${TSX_VERSION}
-
-# Create the non-root user up-front so the subsequent COPY --chown can
-# reference it. Chowning at COPY time avoids a trailing `chown -R /app`
-# pass, which would otherwise rewrite the entire ~450MB deploy layer.
+# Non-root user, created before COPY --chown so the layer lands owned correctly.
 RUN groupadd --gid 1001 nodejs && \
     useradd --uid 1001 --gid nodejs --create-home --shell /usr/sbin/nologin nodejs
 
@@ -148,16 +105,27 @@ RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} + && \
 # itself trusts the roots it is built with.
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
-# Copy the self-contained deploy.
-COPY --from=builder --chown=nodejs:nodejs /deploy ./
+COPY --from=builder --chown=nodejs:nodejs /app/dist/apps/auth-server/ ./
 
-# Entrypoint: tsx on auth-server's TS entry. Since this is a deploy bundle,
-# workspace packages live as real copies under ./node_modules/@qauth-labs/
-# and external deps under ./node_modules/ — Node's normal resolution finds
-# both without any custom resolver or generated manifest.
-COPY --chown=nodejs:nodejs apps/auth-server/docker-entrypoint.sh ./docker-entrypoint.sh
-RUN sed -i 's/\r$//' ./docker-entrypoint.sh && \
-    chmod +x ./docker-entrypoint.sh
+# The image must hold no development tool and no TypeScript (#1549), and it
+# must hold the native binding with its sidecar, and the two must match: the
+# server would otherwise refuse to start, or sign on the TypeScript backend
+# where ML_DSA_BACKEND allows it. The image build is the place to learn both.
+RUN set -eu; \
+    for tool in pnpm nx tsx tsc esbuild; do \
+      if command -v "$tool" >/dev/null 2>&1; then \
+        echo "The auth-server image must not contain $tool" >&2; exit 1; \
+      fi; \
+    done; \
+    tools="$(find / -xdev -type d \( -name pnpm -o -name nx -o -name tsx -o -name typescript -o -name esbuild \) \
+      -path '*/node_modules/*' 2>/dev/null)"; \
+    sources="$(find /app -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.mts' -o -name '*.cts' \))"; \
+    if [ -n "$tools$sources" ]; then \
+      echo "The auth-server image must not contain these:" >&2; \
+      printf '%s\n' "$tools" "$sources" >&2; exit 1; \
+    fi; \
+    ls qauth-crypto-native.*.node >/dev/null; \
+    for binding in qauth-crypto-native.*.node; do sha256sum -c "$binding.sha256"; done
 
 USER nodejs
 
@@ -177,4 +145,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD node -e "require('http').get('http://localhost:3000/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
 
-ENTRYPOINT ["/bin/sh", "/app/docker-entrypoint.sh"]
+ENTRYPOINT ["node", "/app/main.js"]

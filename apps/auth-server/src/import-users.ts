@@ -15,10 +15,10 @@
  * pnpm nx run infra-db:db:import-users -- --realm=<name> --file=/abs/users.jsonl --report=/abs/report.jsonl [--dry-run]
  * # From apps/auth-server in a checkout:
  * pnpm exec tsx src/import-users.ts --realm=<name> --file=/abs/users.jsonl --report=/abs/report.jsonl
- * # From /app in the auth-server image, whose tsx is global:
- * tsx src/import-users.ts --realm=<name> --file=/abs/users.jsonl --report=/abs/report.jsonl
+ * # From /app in the auth-server image:
+ * node import-users.js --realm=<name> --file=/abs/users.jsonl --report=/abs/report.jsonl
  * # Any of them, once enough people have signed in:
- * tsx src/import-users.ts --realm=<name> --retire-imported-hashes [--dry-run]
+ * node import-users.js --realm=<name> --retire-imported-hashes [--dry-run]
  * ```
  *
  * The command is `app/helpers/import-users-command.ts`.

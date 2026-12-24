@@ -21,6 +21,7 @@ import type {
 } from '../../types/repository';
 import { DbClient } from '../db';
 import { oauthClients, realms } from '../schema/core';
+import { withLongStatement } from './long-statement';
 import { scanUnshowableRedirectUris } from './unshowable-redirect-uris';
 
 /** The client row `id` names in `realmId`: a client of another realm matches nothing (#489). */
@@ -768,11 +769,10 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      * @returns True if deleted, false if the realm has no such OAuth client
      */
     async delete(realmId: string, id: string, tx?: DbClient): Promise<boolean> {
-      const invoker = tx ?? defaultDb;
-      const [client] = await invoker
-        .delete(oauthClients)
-        .where(clientOfRealm(realmId, id))
-        .returning();
+      // The delete cascades to every token, code and consent of the client.
+      const [client] = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker.delete(oauthClients).where(clientOfRealm(realmId, id)).returning()
+      );
       return !!client;
     },
 

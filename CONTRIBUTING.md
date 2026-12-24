@@ -37,7 +37,7 @@ the underlying tooling:
 ```bash
 pnpm nx serve auth-server        # run an app
 pnpm nx test <project>           # test one project
-pnpm nx affected -t lint dependency-checks test typecheck   # validate only what you changed
+pnpm nx affected -t lint test typecheck   # validate only what you changed
 pnpm format                      # oxfmt: format the repository in place
 pnpm format:check                # oxfmt --check, as CI's format job runs it
 ```
@@ -62,13 +62,14 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch
 Before opening a PR, make sure the affected projects pass and the files are formatted:
 
 ```bash
-pnpm nx affected -t lint dependency-checks test typecheck build
+pnpm nx affected -t lint test typecheck build
+pnpm dependency-checks
 pnpm format:check
 ```
 
-`lint` runs Oxlint (`.oxlintrc.json`); `dependency-checks` runs the one rule still on ESLint,
-`@nx/dependency-checks`, on package.json files (`eslint.config.mjs`); Oxfmt formats with
-`.oxfmtrc.json`. `typecheck` runs TypeScript 7's `tsgo` (`"compiler": "tsgo"` in `nx.json`),
+`lint` runs Oxlint (`.oxlintrc.json`); `dependency-checks` checks that every package.json declares
+what its project's shipped source imports, and nothing more (`scripts/dependency-checks`); Oxfmt
+formats with `.oxfmtrc.json`. `typecheck` runs TypeScript 7's `tsgo` (`"compiler": "tsgo"` in `nx.json`),
 except on the docs site, where it runs `astro check`.
 
 Oxlint also runs rules that read types, through `oxlint-tsgolint`. One of them,
@@ -122,7 +123,7 @@ branch first, or run the same command afterwards.
 
 - Keep PRs small and focused; write a clear English description.
 - Link issues with `Fixes #N` / `Closes #N`.
-- Ensure `pnpm nx affected -t lint dependency-checks test typecheck build` and
+- Ensure `pnpm nx affected -t lint test typecheck build`, `pnpm dependency-checks` and
   `pnpm format:check` pass before requesting review.
 - `main` takes a pull request only when CI's `ci-ok` check is green, and only with a merge commit.
   `ci-ok` passes when every job of `.github/workflows/ci.yml` did, and every other workflow that

@@ -48,7 +48,7 @@ to the key service when a KEK adapter holds the KEK there.
 Run it once every node runs the release that ships it. A node of an earlier
 release does not know the `admin.break_glass_used` event.
 
-Run it with `tsx` directly, in an interactive shell. `enrol-admin` prints a
+Run it directly, in an interactive shell. `enrol-admin` prints a
 live token, so keep its output out of everything that stores it:
 
 - **Not as an Nx task.** Nx keeps every task's terminal output on disk, so
@@ -64,7 +64,7 @@ live token, so keep its output out of everything that stores it:
 pnpm exec tsx src/break-glass.ts enrol-admin --realm operator --role security-admin
 
 # In the auth-server image, from /app:
-tsx src/break-glass.ts enrol-admin --realm operator --role security-admin
+node break-glass.js enrol-admin --realm operator --role security-admin
 ```
 
 ## The first admin
@@ -75,7 +75,7 @@ Enrol the first in the operator realm
 administers:
 
 ```console
-tsx src/break-glass.ts enrol-admin --realm operator --role security-admin
+node break-glass.js enrol-admin --realm operator --role security-admin
 ```
 
 | Flag            | What it sets                                                                                                                            |
@@ -92,7 +92,7 @@ no admin left, or after the operator realm was split from the realm it
 administered:
 
 ```console
-tsx src/break-glass.ts enrol-admin --realm operator --role security-admin --every-realm
+node break-glass.js enrol-admin --realm operator --role security-admin --every-realm
 ```
 
 The command refuses `--every-realm` in any other realm and writes nothing:
@@ -180,7 +180,7 @@ credentials, identifier or contact address approves once 7 days have passed;
 or the host's holder enrols a new admin with this command.
 
 ```console
-tsx src/break-glass.ts enrol-admin --realm acme --role security-admin
+node break-glass.js enrol-admin --realm acme --role security-admin
 ```
 
 The new admin approves only after [the 7-day wait](#the-7-day-wait). Until
@@ -194,7 +194,7 @@ from this command.
 ## Retire a key in an emergency
 
 ```console
-tsx src/break-glass.ts retire-key --realm acme --kid <kid> --confirm
+node break-glass.js retire-key --realm acme --kid <kid> --confirm
 ```
 
 It runs the emergency retirement of

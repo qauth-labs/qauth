@@ -50,6 +50,7 @@
     "@qauth-labs/ui": "workspace:*",
     "fastify-plugin": "catalog:",
     "jose": "catalog:",
+    "pino-pretty": "catalog:",
     "pngjs": "catalog:",
     "tldts": "catalog:",
     "zod": "catalog:"
@@ -60,7 +61,6 @@
     "@types/pngjs": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "@vitest/ui": "catalog:",
-    "pino-pretty": "catalog:",
     "standardwebhooks": "catalog:",
     "testcontainers": "catalog:",
     "tsx": "catalog:",

@@ -970,7 +970,8 @@ What happens when a run goes wrong:
 - A run that fails or reaches its time limit is logged and counted, and runs
   again at the next interval. There is no retry queue: every job is safe to
   repeat. A run is told to stop at its limit; a database statement it has
-  already sent still runs to its end in Postgres.
+  already sent runs until it ends or meets the
+  [database's own limit](/operate/database-limits/).
 - When a node dies or loses its database connection during a run, Postgres
   drops the lock, and another node takes the job at its next interval. Postgres
   notices at once when the node's process exits. A host that vanishes without

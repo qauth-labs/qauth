@@ -416,9 +416,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec nx run distributed-e2e:test-integration
 
-  # Known vulnerabilities in each published digest: a critical one with a fix
-  # fails this job, and the tag job waits for it, so the release stops with no
-  # tag set (#1546).
+  # Known vulnerabilities in each published digest: ENOCSI blocks a critical one
+  # with a fix, which fails this job, and the tag job waits for it, so the
+  # release stops with no tag set (#1546).
   scan:
     needs: [plan, publish]
     if: needs.plan.outputs.publish == 'true'
@@ -428,6 +428,10 @@ jobs:
     uses: $/.github/workflows/image-scan.yml
     with:
       digests: ${{ toJSON(needs.publish.outputs) }}
+    # Empty here: the scan job reads the value from the environment it names,
+    # and only when its caller passes the secret by name.
+    secrets:
+      ENOCSI_CUSTOM_TOKEN: ${{ secrets.ENOCSI_CUSTOM_TOKEN }}
 
   # The tags, on the digests that passed every check above. X.Y.Z never moves:
   # where one exists with other content (every job of a finished release was

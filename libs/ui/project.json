@@ -12,19 +12,22 @@
         "^default",
         { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
         "{workspaceRoot}/libs/sdk/resource-guard/src/**/*",
+        "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/tools/oxlint/**/*",
         {
           "externalDependencies": [
             "vitest",
             "@vitest/browser-playwright",
             "playwright",
-            "vitest-browser-react"
+            "vitest-browser-react",
+            "oxlint"
           ]
         },
         { "env": "CI" },
         { "dependentTasksOutputFiles": "**/*.js", "transitive": true }
       ],
       "metadata": {
-        "description": "The inferred Vitest run, with the resource-guard SDK's sources among its inputs: the resource server metadata test (src/sdk-snippets/protected-resource-metadata.test.ts, #605) loads the SDK from libs/sdk/resource-guard/src by path, since a library of the consoles may not depend on an SDK. CI selects this target by its inputs, so a change of the SDK runs it."
+        "description": "The inferred Vitest run, with the resource-guard SDK's sources among its inputs: the resource server metadata test (src/sdk-snippets/protected-resource-metadata.test.ts, #605) loads the SDK from libs/sdk/resource-guard/src by path, since a library of the consoles may not depend on an SDK. CI selects this target by its inputs, so a change of the SDK runs it. So are the workspace Oxlint configuration, QAuth's Oxlint plugin and Oxlint itself: the lint tests (src/a11y-lint.test.ts, src/logical-direction-lint.test.ts) lint samples with them."
       }
     },
     "typecheck": {

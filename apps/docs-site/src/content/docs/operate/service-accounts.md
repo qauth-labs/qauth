@@ -40,7 +40,7 @@ pnpm nx run auth-server:service-accounts -- create \
   --jwks-uri https://ci.example.com/.well-known/jwks.json \
   --grant security-admin@*
 # In the auth-server image, from /app:
-tsx src/service-accounts.ts create --name ci-realm-import --client-id ci-realm-import \
+node service-accounts.js create --name ci-realm-import --client-id ci-realm-import \
   --jwks /etc/qauth/ci-realm-import.jwks.json --grant viewer@master
 ```
 
