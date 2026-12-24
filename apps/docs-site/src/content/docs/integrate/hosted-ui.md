@@ -539,6 +539,15 @@ realm's MFA policy applies; and where the realm requires verified accounts, an
 account the provider left unverified has its address verified with a mailed
 code.
 
+The provider's sign-in is no second factor, and an authenticator app after it
+does not complete one (#1466). So where the MFA policy requires a second factor
+of an account that signs in only through a provider, the sign-in asks the person
+to set up a passkey, with no way to skip it, and then to use it. From then on
+the account gives that passkey after the provider. This needs passkeys: where
+the realm or the client does not allow them, or the server has them off
+(`WEBAUTHN_ENABLED`), such an account cannot finish signing in while the policy
+stands. The admin console says so beside the MFA policy.
+
 ### Linking an upstream account to an existing one
 
 An identity no account holds does not create an account at once (#670). The

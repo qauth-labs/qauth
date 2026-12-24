@@ -195,5 +195,7 @@
   "SignIn.userVerification": "User verification",
   "SignInFacts.body": "QAuth fixes these values for every realm; they are shown so you know what the server does.",
   "SignInFacts.fixed": "Fixed",
-  "SignInFacts.seconds": "{seconds} seconds"
+  "SignInFacts.seconds": "{seconds} seconds",
+  "SignIn.mfaUpstreamPasskey": "An account that signs in only with an external provider must set up a passkey at its next sign-in: the provider's sign-in is no second factor, and an authenticator app does not complete it. On a server with passkeys off (WEBAUTHN_ENABLED), it cannot finish signing in.",
+  "SignIn.mfaUpstreamLockedOut": "An account that signs in only with an external provider cannot finish signing in while this policy requires a second factor of it: it would need a passkey, and passkeys are not allowed here. Allow passkeys as well, or leave the policy lower."
 }

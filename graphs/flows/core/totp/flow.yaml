@@ -295,8 +295,8 @@ states:
       password, an account the MFA policy needs a second factor of, with none
       bound (or with a lost one a recovery code stood in for), owes a new one, and, whatever the policy, so does an
       account whose disabled TOTP a recovery code stood in for: else every later sign-in would spend another code.
-      After a first factor that adds no amr (an upstream sign-in) a TOTP cannot make mfa, so no set-up is offered
-      there. The inline verification of an address not proved yet comes first, drawn by
+      After a first factor that adds no amr (an upstream sign-in) a TOTP cannot make mfa, so no set-up of
+      one is offered there: the set-up is a passkey (#1466, flows/federation/upstream-sign-in). The inline verification of an address not proved yet comes first, drawn by
       flows/core/account-verification.
     always:
       - guard: owed and usable

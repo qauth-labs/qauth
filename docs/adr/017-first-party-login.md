@@ -445,6 +445,26 @@
 >
 > Decision 12, F1d and question 5 are edited in place.
 
+> **Amended 2026-12-24** with #1466: an account whose only way in is an upstream provider can meet an
+> MFA policy that requires a second factor. Its sign-in adds no `amr` value, so an authenticator app
+> after it does not make `mfa`, and until now the engine had no set-up step to offer: the account
+> stayed locked out until the policy was lowered. Now the hosted set-up step after an upstream
+> sign-in is a passkey:
+>
+> - `webauthn_create` with `optional` false, under Decision 8's rules for every binding: a verified
+>   account, a factor at most 5 minutes old, the notice and the first set of recovery codes. A
+>   registration adds no `amr` value, so the new passkey then answers `webauthn_get`, and `amr` is
+>   `["pop","mfa"]`. The sign-in never completes on the provider and the registration alone.
+> - A bound factor is asked for first, a disabled one still counting as bound. The set-up never
+>   stands in for one; a recovery code may, as everywhere.
+> - Whoever holds the upstream account at that sign-in binds the passkey, as whoever knows the
+>   password binds the first authenticator app of a password account.
+> - Where the policy allows no passkey (#1504), or the server has passkeys off, nothing can be set up
+>   and the round stays a redirect. The admin console says so beside the MFA policy.
+>
+> An upstream sign-in still ranks with the password (ADR-018 §10). Decision 4's MFA policy rule is
+> edited in place.
+
 > **Amended 2026-12-23** with #1342, which reopens question 5: the import takes PBKDF2 hashes beside
 > Argon2id ones, and an account's first sign-in replaces its own with Argon2id. The decision of
 > 2026-10-09 kept Argon2id only and sent everyone else to upstream OIDC login. Some providers made
@@ -1031,7 +1051,9 @@ Any other rule that needs a step the client did not list answers `redirect_to_we
   factor, a transaction completes only if its `amr` would carry `mfa` (Decision 10); the downgrade
   rule alone never satisfies it. An account with no usable second factor gets the hosted set-up
   step, never a code: the Interaction API offers it, and this endpoint, which has no TOTP enrolment
-  step, answers `redirect_to_web`. A policy the engine cannot read refuses the round, as a store
+  step, answers `redirect_to_web`. After a password the set-up is an authenticator app. After an
+  upstream sign-in, which adds no `amr` value, it is a passkey, whose own assertion then makes `mfa`
+  (amended 2026-12-24, #1466). A policy the engine cannot read refuses the round, as a store
   outage does (Decision 7).
 - Try another way (ADR-020). Before a factor succeeds, the list offers only what the uniform first
   response offers every account (on the hosted pages that includes a recovery code, for every
