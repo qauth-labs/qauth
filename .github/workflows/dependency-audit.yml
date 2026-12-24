@@ -16,6 +16,10 @@ name: Dependency audit
 # concurrency group a run on main shares, so a scheduled run would cancel a
 # push's.
 #
+# The daily run also audits the actions the workflows use (#1553). Each is
+# pinned to a commit, so no fix arrives on its own, and an advisory against one
+# would otherwise go unseen.
+#
 # No install: `pnpm audit` reads the lockfile and the workspace file, and the
 # summary script uses Node's standard library only.
 on:
@@ -64,3 +68,25 @@ jobs:
         run: |
           pnpm audit --json > "$RUNNER_TEMP/audit.json" || true
           node scripts/dependency-audit/summary.mjs "$RUNNER_TEMP/audit.json" >> "$GITHUB_STEP_SUMMARY"
+
+  # The zizmor step of ci.yml's `actionlint` job, the same image, with the
+  # audits that ask GitHub always on. Called from the CI workflow the event is
+  # the caller's, and the job is skipped: that step has run there.
+  actions:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - name: zizmor
+        uses: docker://ghcr.io/zizmorcore/zizmor@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 # 1.33.1
+        with:
+          args: --strict-collection --no-progress --color=always .github
+        env:
+          GH_TOKEN: ${{ github.token }}

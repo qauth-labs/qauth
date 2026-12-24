@@ -181,7 +181,8 @@ jobs:
           node-version: 26
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
-      # One exact version of npm itself, which no lockfile here could install.
+      # One exact version of npm, and no lockfile to take it from: this job, which
+      # may publish, checks out nothing.
       - name: npm with staged publishing through OIDC
         run: npm install --global npm@11.21.0 # zizmor: ignore[adhoc-packages]
       - name: The tarball is the one the pack job checked

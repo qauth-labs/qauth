@@ -201,9 +201,11 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Two commits: the merge commit and its first parent, the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
+          fetch-depth: 2
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -216,15 +218,30 @@ jobs:
         with:
           args: -color
 
-      # Any finding fails the job, whatever its severity. One that is no
-      # problem here is ignored on its line, or in .github/zizmor.yml, with
-      # the reason. Offline: the audits that ask GitHub's API need a token, and
-      # would fail a pull request for what it did not change.
+      # A git error counts as a change, so it never skips an audit.
+      - name: Does the change touch .github
+        id: change
+        if: always()
+        run: |
+          offline=false
+          if git diff --quiet HEAD^1 HEAD -- .github; then offline=true; fi
+          echo "offline=$offline" >> "$GITHUB_OUTPUT"
+
+      # Anything zizmor reports fails the job, a low severity too. What is no
+      # problem here is ignored on its line, or in .github/zizmor.yml, with the
+      # reason. Some audits ask GitHub: whether a pinned commit is the release
+      # its comment names and not one from a fork, and whether an advisory
+      # names it. They run when the change touches .github. The daily run of
+      # dependency-audit.yml has them all, so a new advisory fails no pull
+      # request that has nothing to do with it.
       - name: zizmor
         if: always()
         uses: docker://ghcr.io/zizmorcore/zizmor@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 # 1.33.1
         with:
-          args: --offline --strict-collection --no-progress --color=always .github
+          args: --strict-collection --no-progress --color=always .github
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIZMOR_OFFLINE: ${{ steps.change.outputs.offline }}
 
       # No install: the check uses Node's standard library only. `always()`
       # so one run reports every check.
@@ -318,14 +335,15 @@ jobs:
   # `ui-checks-<project>`. `fail-fast: false`, so a red project does not
   # cancel the others and one run reports every failure.
   #
-  # The longest project, admin-console, takes about 14 minutes; the job gets
-  # 25, so a project that only grew a little is not cut off before it ends.
+  # The longest project, admin-console, takes 17 to 22 minutes; the job gets
+  # 45, so neither a project that grew nor the second run after a failure,
+  # which writes the baselines, is cut off before it ends.
   ui-checks-project:
     name: ui-checks (${{ matrix.project }})
     needs: ui-checks-plan
     if: needs.ui-checks-plan.outputs.projects != '[]'
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     permissions:
       contents: read
     container:
