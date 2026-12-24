@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # Audit a change against its base and run the gate on the reports (#1552).
 #
-# HEAD is the change merged into its base branch, as GitHub checks a pull
-# request out, so its first parent, HEAD^1, is that branch without the change.
+# HEAD is the change merged into its base, as CI checks a pull request out,
+# so its first parent, HEAD^1, is that base without the change.
 # A change that touches neither file `pnpm audit` reads brings no advisory, so
 # its base is not audited, and a registry that does not answer does not fail it.
 #
 # Each <tree> is a further checkout whose advisories the change does not answer
-# for; one that does not exist is passed over. CI gives main's when the base is
-# another branch: a stacked pull request may have taken in main when its base
-# has not.
+# for; one that does not exist is passed over. CI gives main's for every pull
+# request: a stacked one may have taken in more of main than its base has.
 #
 # The change is audited first: an advisory published while this runs is then in
 # the later reports as well. `--audit-level info` asks for every severity, so an
