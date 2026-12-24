@@ -1,18 +1,21 @@
 /**
- * Dependency audit (#795, #1552): the reports `pnpm audit --json` prints, read,
- * compared and rendered as Markdown. This module holds the rules, so the tests
- * drive them on objects. Two CLIs use it: `gate.mjs` fails a change that brings
- * a high or critical advisory, and `issue.mjs` keeps the issue that lists what
- * is open on main.
+ * Dependency audit summary (#795): the report `pnpm audit --json` prints,
+ * turned into the Markdown that CI writes to the job summary. `summary.mjs`
+ * is the CLI that reads the report file and prints; this module holds the
+ * parsing and the rendering, so the tests drive them on objects.
  *
- * An advisory accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) is
- * not in a report, so it is neither compared nor listed. Every advisory is
- * listed by the paths it is reached through, never by a development or
- * production label: the paths say which code pulls it in.
+ * The gate itself is not here. CI runs `pnpm audit --audit-level high`, whose
+ * exit code fails the job on a high or critical advisory; this summary lists
+ * every advisory the report holds, whatever its severity, and never decides
+ * the job. An advisory accepted in `pnpm-workspace.yaml`
+ * (`auditConfig.ignoreGhsas`) is not in the report, so it is not listed.
  *
- * A report that does not have the shape below is refused rather than read in
- * part, so a change in pnpm's output shows up as a failed run and not as an
- * audit that quietly finds nothing.
+ * Every advisory is listed by the paths it is reached through, never by a
+ * development or production label: the paths say which code pulls it in.
+ *
+ * A report that does not have the shape below is refused rather than rendered
+ * in part, so a change in pnpm's output shows up as a failed summary step and
+ * not as a summary that quietly lists nothing.
  *
  * Zero runtime dependencies — no imports at all.
  */
@@ -20,7 +23,7 @@
 /** Every severity pnpm reports, most severe first. */
 export const SEVERITIES = Object.freeze(['critical', 'high', 'moderate', 'low', 'info']);
 
-/** The severities a change may not bring. */
+/** The severities CI's gate fails on (`--audit-level high`). */
 export const GATED_SEVERITIES = Object.freeze(['critical', 'high']);
 
 /** A report that cannot be read; its message says why. */
@@ -122,24 +125,6 @@ function compareAdvisories(a, b) {
   return 0;
 }
 
-/**
- * The high and critical advisories a change brings: those its report holds and
- * its base's does not. An advisory is the same one when its id and its package
- * are, whatever the installed version: a change that moves a package from one
- * vulnerable version to another does not bring the advisory.
- *
- * @param {Advisory[]} change the advisories of the tree with the change
- * @param {Advisory[]} base the advisories of the tree without it
- * @returns {Advisory[]} what fails the change, in the order of its report
- */
-export function broughtAdvisories(change, base) {
-  const key = (advisory) => JSON.stringify([advisory.id, advisory.packageName]);
-  const known = new Set(base.map(key));
-  return change.filter(
-    (advisory) => GATED_SEVERITIES.includes(advisory.severity) && !known.has(key(advisory))
-  );
-}
-
 /** Collapse whitespace, so a value from the registry cannot end a table row. */
 const oneLine = (value) => value.replace(/\s+/g, ' ').trim();
 
@@ -177,132 +162,55 @@ function pathsCell(paths) {
   return `${paths.length}${shown}`;
 }
 
-const count = (advisories) =>
-  `${advisories.length} ${advisories.length === 1 ? 'advisory' : 'advisories'}`;
-
-/** What `pnpm audit` reports: how many of each severity, then one row each. */
-function reportLines(advisories) {
-  if (advisories.length === 0) return ['`pnpm audit` reports no advisory.'];
-
-  const severities = SEVERITIES.map((severity) => [
-    advisories.filter((advisory) => advisory.severity === severity).length,
+function countsLine(advisories) {
+  const counts = SEVERITIES.map((severity) => [
     severity,
-  ]).filter(([number]) => number > 0);
-  return [
-    `\`pnpm audit\` reports ${count(advisories)}: ${severities.map((pair) => pair.join(' ')).join(', ')}.`,
-    '',
-    '| Severity | Package | Installed | Fixed in | Advisory | Paths |',
-    '| --- | --- | --- | --- | --- | --- |',
-    ...advisories.map((advisory) => {
+    advisories.filter((advisory) => advisory.severity === severity).length,
+  ]).filter(([, count]) => count > 0);
+  const total = advisories.length;
+  const noun = total === 1 ? 'advisory' : 'advisories';
+  return `\`pnpm audit\` reports ${total} ${noun}: ${counts.map(([s, n]) => `${n} ${s}`).join(', ')}.`;
+}
+
+/**
+ * The job summary for a report's advisories.
+ *
+ * @param {Advisory[]} advisories as `parseReport` returns them
+ * @returns {string} Markdown, ending in a newline
+ */
+export function renderSummary(advisories) {
+  const lines = ['## Dependency audit', ''];
+
+  if (advisories.length === 0) {
+    lines.push('`pnpm audit` reports no advisory.');
+  } else {
+    const gated = advisories.filter((advisory) => GATED_SEVERITIES.includes(advisory.severity));
+    lines.push(countsLine(advisories));
+    lines.push('');
+    lines.push(
+      gated.length === 0
+        ? 'None is high or critical, so none fails this job: they are listed here until they are fixed.'
+        : `${gated.length} high or critical: this job fails until each is fixed, or accepted with a reason in \`pnpm-workspace.yaml\` under \`auditConfig.ignoreGhsas\`. Moderate and low ones are listed and do not fail it.`
+    );
+    lines.push('');
+    lines.push('| Severity | Package | Installed | Fixed in | Advisory | Paths |');
+    lines.push('| --- | --- | --- | --- | --- | --- |');
+    for (const advisory of advisories) {
       const cells = [
         advisory.severity,
         code(advisory.packageName),
         advisory.installedVersions.map(code).join(', '),
         advisory.patchedVersions === null ? 'no release' : code(advisory.patchedVersions),
-        // A code span, so an `@name` or a `#123` in the title notifies and links nobody in an issue.
-        `${advisoryLink(advisory)} ${code(advisory.title)}`,
+        `${advisoryLink(advisory)} ${text(advisory.title)}`,
         pathsCell(advisory.paths),
       ];
-      return `| ${cells.join(' | ')} |`;
-    }),
-  ];
-}
-
-const HEADING = '## Dependency audit';
-const ACCEPTED =
-  'Advisories accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) are left out; each entry there says why and until when.';
-const FIX =
-  'Fix each one, or accept it with a reason in `pnpm-workspace.yaml` under `auditConfig.ignoreGhsas` when no release fixes it.';
-
-const markdown = (blocks) => `${blocks.flat().join('\n')}\n`;
-
-/**
- * The job summary of a change's audit.
- *
- * @param {Advisory[]} advisories the change's, as `parseReport` returns them
- * @param {Advisory[] | null} brought those that fail it, as `broughtAdvisories`
- *   returns them, or `null` when it touches no file the audit reads and so was
- *   compared with nothing
- * @returns {string} Markdown, ending in a newline
- */
-export function renderChange(advisories, brought) {
-  let verdict;
-  if (brought === null) {
-    verdict =
-      'This change touches neither `pnpm-lock.yaml` nor `pnpm-workspace.yaml`, so it brings no advisory.';
-  } else if (brought.length === 0) {
-    verdict = 'This change brings no high or critical advisory that its base does not have.';
-  } else {
-    const links = brought.map(advisoryLink).join(', ');
-    verdict = `This change brings ${count(brought)} that its base does not have, high or critical: ${links}. ${FIX}`;
+      lines.push(`| ${cells.join(' | ')} |`);
+    }
   }
-  return markdown([HEADING, '', verdict, '', reportLines(advisories), '', ACCEPTED]);
-}
 
-/** The job summary of main's audit. */
-export function renderMain(advisories) {
-  return markdown([HEADING, '', reportLines(advisories), '', ACCEPTED]);
-}
-
-/** The job summary when a report could not be read. */
-export function renderUnread(reason) {
-  return markdown([
-    HEADING,
-    '',
-    `The audit did not run: the report of \`pnpm audit --json\` ${reason}. The step's log says why.`,
-  ]);
-}
-
-/** Finds the issue again: the first line of its text, which GitHub does not show. */
-export const ISSUE_MARKER = '<!-- dependency-audit: open advisories on main -->';
-
-/**
- * What to write to the issue that lists the advisories open on main. There is
- * one, rewritten by every audit and closed by the first that finds nothing. A
- * rewritten text notifies nobody, so an advisory it did not list yet is also
- * named in a comment.
- *
- * @param {Advisory[]} advisories main's, as `parseReport` returns them
- * @param {string | null} body the open issue's text, or `null` when there is none
- * @returns {{ create?: object, comment?: object, update?: object }} the request
- *   bodies of GitHub's REST API to send, in that order
- */
-export function issueWrites(advisories, body) {
-  if (advisories.length === 0) {
-    if (body === null) return {};
-    return { update: { body: issueBody([]), state: 'closed', state_reason: 'completed' } };
-  }
-  if (body === null) {
-    return {
-      create: { title: 'fix(deps): open advisories on main', body: issueBody(advisories) },
-    };
-  }
-  const unlisted = advisories.filter((advisory) => !body.includes(advisoryLink(advisory)));
-  const update = { body: issueBody(advisories) };
-  if (unlisted.length === 0) return { update };
-  const items = unlisted.map(
-    (advisory) =>
-      `- ${advisory.severity}: ${advisoryLink(advisory)} in ${code(advisory.packageName)}`
+  lines.push('');
+  lines.push(
+    'Advisories accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) are left out; each entry there says why and until when.'
   );
-  return {
-    comment: { body: markdown([`The audit found ${count(unlisted)} more:`, '', items]) },
-    update,
-  };
-}
-
-function issueBody(advisories) {
-  return markdown([
-    ISSUE_MARKER,
-    '## Summary',
-    '',
-    'The dependency audit of `main` runs once a day. It rewrites this text and closes the issue when it finds nothing, so write notes in a comment.',
-    '',
-    reportLines(advisories),
-    '',
-    ACCEPTED,
-    '',
-    '## Tasks',
-    '',
-    `- [${advisories.length === 0 ? 'x' : ' '}] ${FIX}`,
-  ]);
+  return `${lines.join('\n')}\n`;
 }

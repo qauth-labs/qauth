@@ -30,16 +30,17 @@ minimumReleaseAgeExclude:
   - '@delurio/cli-linux-x64-gnu@0.28.0'
   - '@delurio/cli-linux-x64-musl@0.28.0'
   - '@delurio/cli-win32-x64-msvc@0.28.0'
-# Advisories accepted rather than fixed (#795). CI fails a pull request on the
-# high and critical advisories it brings, on any path, development tooling
-# included, and a daily run keeps an issue of every advisory open on main, of
-# any severity (#1552). An advisory listed here leaves both, so it belongs here
-# only when no release fixes it on a line the tree can take: fix what can be
-# fixed, usually with a floor in `overrides` below. Each entry says why it is
-# safe to keep and until when; on that date fix it, or renew it with a fresh
-# reason. Remove an entry as soon as a fix can land. `pnpm audit --ignore <id>`
-# writes an entry into this file as well, with no reason beside it: give it
-# one, or edit the list by hand.
+# Advisories accepted rather than fixed (#795). CI's dependency audit runs
+# `pnpm audit --audit-level high` on every pull request, on main and once a day,
+# and fails on any high or critical advisory on any path, development tooling
+# included; moderate and low ones go to the job summary. An advisory listed
+# here leaves both the gate and the summary, so it belongs here only when no
+# release fixes it on a line the tree can take: fix what can be fixed, usually
+# with a floor in `overrides` below. Each entry says why it is safe to keep and
+# until when; on that date fix it, or renew it with a fresh reason. Remove an
+# entry as soon as a fix can land. `pnpm audit --ignore <id>` writes an entry
+# into this file as well, with no reason beside it: give it one, or edit the
+# list by hand.
 auditConfig:
   ignoreGhsas:
     # glob >=9 <13.0.7, moderate: aborting a walk through its AbortSignal

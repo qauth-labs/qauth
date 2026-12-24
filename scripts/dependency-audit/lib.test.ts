@@ -1,19 +1,11 @@
 /**
- * Guard for the dependency audit (#795, #1552): the reports `pnpm audit
- * --json` prints, read, compared and rendered. Driven on objects here;
- * `gate.test.ts` and `issue.test.ts` run the CLIs the way CI does.
+ * Guard for the dependency audit summary (#795): the report `pnpm audit
+ * --json` prints, read and rendered as the job summary. Driven on objects
+ * here; `summary.test.ts` runs the CLI the way CI does.
  */
 import { describe, expect, it } from 'vitest';
 
-import {
-  broughtAdvisories,
-  ISSUE_MARKER,
-  issueWrites,
-  parseReport,
-  renderChange,
-  renderMain,
-  ReportError,
-} from './lib.mjs';
+import { parseReport, renderSummary, ReportError } from './lib.mjs';
 
 /**
  * The pipes that separate cells in a table row, as Markdown tables read them: a
@@ -168,134 +160,50 @@ describe('parseReport', () => {
   });
 });
 
-const read = (...advisories: Record<string, unknown>[]) => parseReport(report(...advisories));
-
-const GHSA = {
-  old: 'GHSA-aaaa-aaaa-aaaa',
-  new: 'GHSA-bbbb-bbbb-bbbb',
-} as const;
-
-const ACCEPTED =
-  'Advisories accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) are left out; each entry there says why and until when.';
-
-describe('broughtAdvisories', () => {
-  // The acceptance criterion of #1552: an advisory published against what main
-  // already holds is in both reports, and fails no pull request.
-  it('is empty when the base has every advisory of the change', () => {
-    const both = read(advisory(), advisory({ severity: 'critical', github_advisory_id: GHSA.old }));
-
-    expect(broughtAdvisories(both, both)).toEqual([]);
-  });
-
-  it('holds the high and critical advisories the base does not have', () => {
-    const base = read(advisory({ github_advisory_id: GHSA.old }));
-    const change = read(
-      advisory({ github_advisory_id: GHSA.old }),
-      advisory({ github_advisory_id: GHSA.new }),
-      advisory({ github_advisory_id: 'GHSA-cccc-cccc-cccc', severity: 'critical' })
-    );
-
-    expect(broughtAdvisories(change, base).map((a) => a.id)).toEqual([
-      'GHSA-cccc-cccc-cccc',
-      GHSA.new,
-    ]);
-  });
-
-  it.each(['moderate', 'low', 'info'])('leaves out a %s advisory the change brings', (severity) => {
-    expect(broughtAdvisories(read(advisory({ severity })), [])).toEqual([]);
-  });
-
-  it('is empty when the change fixes what the base has', () => {
-    expect(broughtAdvisories([], read(advisory()))).toEqual([]);
-  });
-
-  it('knows an advisory again at another vulnerable version of the package', () => {
-    const base = read(advisory({ findings: [{ version: '1.16.0', paths: ['a>b'] }] }));
-    const change = read(advisory({ findings: [{ version: '1.16.1', paths: ['c>b'] }] }));
-
-    expect(broughtAdvisories(change, base)).toEqual([]);
-  });
-
-  // One advisory can name several packages; one the base does not have is new.
-  it('holds an advisory the base has for another package only', () => {
-    const base = read(advisory({ module_name: 'react-server-dom-webpack' }));
-    const change = read(
-      advisory({ module_name: 'react-server-dom-webpack' }),
-      advisory({ module_name: 'react-server-dom-turbopack' })
-    );
-
-    expect(broughtAdvisories(change, base).map((a) => a.packageName)).toEqual([
-      'react-server-dom-turbopack',
-    ]);
-  });
-});
-
-describe('renderChange', () => {
-  it('says that a change to neither audited file brings nothing, and lists what is open', () => {
-    const summary = renderChange(read(advisory()), null);
-
-    expect(summary).toContain(
-      'This change touches neither `pnpm-lock.yaml` nor `pnpm-workspace.yaml`, so it brings no advisory.'
-    );
-    expect(summary).toContain('| high | `follow-redirects` | `1.16.1` | `>=1.16.2` |');
-  });
-
-  it('says when a compared change brings nothing, and lists what is open', () => {
-    const summary = renderChange(read(advisory()), []);
-
-    expect(summary).toContain(
-      'This change brings no high or critical advisory that its base does not have.'
-    );
-    expect(summary).toContain('| high | `follow-redirects` | `1.16.1` | `>=1.16.2` |');
-  });
-
-  it('names what fails the change, and where an advisory is accepted', () => {
-    const change = read(
-      advisory(),
-      advisory({ github_advisory_id: GHSA.new, url: `https://example.test/${GHSA.new}` })
-    );
-    const summary = renderChange(
-      change,
-      change.filter((a) => a.id === GHSA.new)
-    );
-
-    expect(summary.split('\n')[2]).toBe(
-      `This change brings 1 advisory that its base does not have, high or critical: [${GHSA.new}](https://example.test/${GHSA.new}). Fix each one, or accept it with a reason in \`pnpm-workspace.yaml\` under \`auditConfig.ignoreGhsas\` when no release fixes it.`
-    );
-  });
-});
-
-describe('renderMain', () => {
+describe('renderSummary', () => {
   it('says so when the report holds no advisory', () => {
-    expect(renderMain([])).toBe(
-      ['## Dependency audit', '', '`pnpm audit` reports no advisory.', '', ACCEPTED, ''].join('\n')
+    const summary = renderSummary(parseReport(report()));
+
+    expect(summary).toBe(
+      [
+        '## Dependency audit',
+        '',
+        '`pnpm audit` reports no advisory.',
+        '',
+        'Advisories accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) are left out; each entry there says why and until when.',
+        '',
+      ].join('\n')
     );
   });
 
-  it('lists every advisory, whatever its severity', () => {
-    const summary = renderMain(
-      read(
-        advisory({
-          severity: 'moderate',
-          module_name: 'glob',
-          github_advisory_id: 'GHSA-3g3m-2fjr-6pw4',
-          url: 'https://example.test/advisories/GHSA-3g3m-2fjr-6pw4',
-          title: 'Glob: AbortSignal cancellation bypass',
-          patched_versions: '>=14.0.2',
-          findings: [
-            { version: '13.0.6', paths: ['apps__auth-server>@fastify/static>glob'] },
-            { version: '10.5.0', paths: ['.>archiver>archiver-utils>glob'] },
-          ],
-        }),
-        advisory({
-          severity: 'low',
-          module_name: 'deepmerge',
-          github_advisory_id: 'GHSA-gcqx-w48m-w2h4',
-          url: 'https://example.test/advisories/GHSA-gcqx-w48m-w2h4',
-          title: 'deepmerge prototype poisoning',
-          patched_versions: null,
-          findings: [{ version: '4.3.1', paths: ['.>html-to-text>deepmerge'] }],
-        })
+  // The fourth task of #795: moderate and low findings reach the summary, and
+  // the summary says they do not fail the job.
+  it('lists moderate and low advisories and says they do not fail the job', () => {
+    const summary = renderSummary(
+      parseReport(
+        report(
+          advisory({
+            severity: 'moderate',
+            module_name: 'glob',
+            github_advisory_id: 'GHSA-3g3m-2fjr-6pw4',
+            url: 'https://example.test/advisories/GHSA-3g3m-2fjr-6pw4',
+            title: 'Glob: AbortSignal cancellation bypass',
+            patched_versions: '>=14.0.2',
+            findings: [
+              { version: '13.0.6', paths: ['apps__auth-server>@fastify/static>glob'] },
+              { version: '10.5.0', paths: ['.>archiver>archiver-utils>glob'] },
+            ],
+          }),
+          advisory({
+            severity: 'low',
+            module_name: 'deepmerge',
+            github_advisory_id: 'GHSA-gcqx-w48m-w2h4',
+            url: 'https://example.test/advisories/GHSA-gcqx-w48m-w2h4',
+            title: 'deepmerge prototype poisoning',
+            patched_versions: null,
+            findings: [{ version: '4.3.1', paths: ['.>html-to-text>deepmerge'] }],
+          })
+        )
       )
     );
 
@@ -304,24 +212,54 @@ describe('renderMain', () => {
       '',
       '`pnpm audit` reports 2 advisories: 1 moderate, 1 low.',
       '',
+      'None is high or critical, so none fails this job: they are listed here until they are fixed.',
+      '',
       '| Severity | Package | Installed | Fixed in | Advisory | Paths |',
       '| --- | --- | --- | --- | --- | --- |',
-      '| moderate | `glob` | `10.5.0`, `13.0.6` | `>=14.0.2` | [GHSA-3g3m-2fjr-6pw4](https://example.test/advisories/GHSA-3g3m-2fjr-6pw4) `Glob: AbortSignal cancellation bypass` | 2, e.g. `apps__auth-server>@fastify/static>glob` |',
-      '| low | `deepmerge` | `4.3.1` | no release | [GHSA-gcqx-w48m-w2h4](https://example.test/advisories/GHSA-gcqx-w48m-w2h4) `deepmerge prototype poisoning` | 1, e.g. `.>html-to-text>deepmerge` |',
+      '| moderate | `glob` | `10.5.0`, `13.0.6` | `>=14.0.2` | [GHSA-3g3m-2fjr-6pw4](https://example.test/advisories/GHSA-3g3m-2fjr-6pw4) Glob: AbortSignal cancellation bypass | 2, e.g. `apps__auth-server>@fastify/static>glob` |',
+      '| low | `deepmerge` | `4.3.1` | no release | [GHSA-gcqx-w48m-w2h4](https://example.test/advisories/GHSA-gcqx-w48m-w2h4) deepmerge prototype poisoning | 1, e.g. `.>html-to-text>deepmerge` |',
       '',
-      ACCEPTED,
+      'Advisories accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) are left out; each entry there says why and until when.',
       '',
     ]);
   });
 
+  it('says how many advisories fail the job, and where one is accepted', () => {
+    const summary = renderSummary(
+      parseReport(
+        report(
+          advisory(),
+          advisory({
+            severity: 'critical',
+            module_name: 'x',
+            github_advisory_id: 'GHSA-xxxx-xxxx-xxxx',
+          }),
+          advisory({
+            severity: 'moderate',
+            module_name: 'y',
+            github_advisory_id: 'GHSA-yyyy-yyyy-yyyy',
+          })
+        )
+      )
+    );
+
+    expect(summary).toContain('`pnpm audit` reports 3 advisories: 1 critical, 1 high, 1 moderate.');
+    expect(summary).toContain(
+      '2 high or critical: this job fails until each is fixed, or accepted with a reason in `pnpm-workspace.yaml` under `auditConfig.ignoreGhsas`. Moderate and low ones are listed and do not fail it.'
+    );
+    expect(summary).toContain('| high | `follow-redirects` | `1.16.1` | `>=1.16.2` |');
+  });
+
   it('uses the singular for one advisory', () => {
-    expect(renderMain(read(advisory()))).toContain('`pnpm audit` reports 1 advisory: 1 high.');
+    expect(renderSummary(parseReport(report(advisory())))).toContain(
+      '`pnpm audit` reports 1 advisory: 1 high.'
+    );
   });
 
   // The registry's text lands in Markdown the job summary renders as HTML: none of
   // it may end a row, end a cell, open a link or inject markup.
   it('keeps text from the report inside its cell', () => {
-    const summary = renderMain(
+    const summary = renderSummary(
       parseReport(
         report(
           advisory({
@@ -338,7 +276,7 @@ describe('renderMain', () => {
 
     expect(summary.split('\n').filter((line) => line.startsWith('| high ')).length).toBe(1);
     expect(row).toBe(
-      "| high | `pkg\\|name'` | `1.0.0` | `>=1 \\| <2` | [GHSA-mrwp-f3q8-3g9p](https://example.test/advisories/GHSA-mrwp-f3q8-3g9p) `a \\| b \\| x \\| <img src=x onerror=alert(1)> [link](https://evil.test) *bold* 'tick'` | 1, e.g. `.>a\\|b>'c'` |"
+      "| high | `pkg\\|name'` | `1.0.0` | `>=1 \\| <2` | [GHSA-mrwp-f3q8-3g9p](https://example.test/advisories/GHSA-mrwp-f3q8-3g9p) a \\| b \\| x \\| \\<img src=x onerror=alert\\(1\\)\\> \\[link\\]\\(https://evil.test\\) \\*bold\\* \\`tick\\` | 1, e.g. `.>a\\|b>'c'` |"
     );
     expect(cellBoundaries(row)).toBe(7);
   });
@@ -346,7 +284,7 @@ describe('renderMain', () => {
   // `\\|` is an escaped backslash and then a pipe that ends the cell: the backslash
   // must be escaped before the pipe is.
   it('keeps a backslash before a pipe from ending the cell', () => {
-    const summary = renderMain(
+    const summary = renderSummary(
       parseReport(
         report(
           advisory({
@@ -368,14 +306,14 @@ describe('renderMain', () => {
     ['a javascript: URL', 'javascript:alert(1)'],
     ['text that is not a URL', 'see the advisory database'],
   ])('does not link %s', (_label, url) => {
-    const summary = renderMain(parseReport(report(advisory({ url }))));
+    const summary = renderSummary(parseReport(report(advisory({ url }))));
 
-    expect(summary).toContain('| GHSA-mrwp-f3q8-3g9p `follow-redirects');
+    expect(summary).toContain('| GHSA-mrwp-f3q8-3g9p follow-redirects');
     expect(summary).not.toContain('](');
   });
 
   it('keeps a pipe in a URL from ending the cell', () => {
-    const summary = renderMain(
+    const summary = renderSummary(
       parseReport(report(advisory({ url: 'https://example.test/a|b?q=c|d' })))
     );
     const row = summary.split('\n').find((line) => line.startsWith('| high '));
@@ -385,7 +323,7 @@ describe('renderMain', () => {
   });
 
   it('keeps a parenthesis in a URL from closing the link', () => {
-    const summary = renderMain(
+    const summary = renderSummary(
       parseReport(report(advisory({ url: 'https://example.test/a(b)c' })))
     );
 
@@ -393,67 +331,10 @@ describe('renderMain', () => {
   });
 
   it('escapes an advisory id that is not a GHSA id', () => {
-    const summary = renderMain(
+    const summary = renderSummary(
       parseReport(report(advisory({ github_advisory_id: '[x](https://evil.test)', url: 'nope' })))
     );
 
-    expect(summary).toContain('| \\[x\\]\\(https://evil.test\\) `follow-redirects');
-  });
-});
-
-describe('issueWrites', () => {
-  const OLD = advisory({ github_advisory_id: GHSA.old, url: `https://example.test/${GHSA.old}` });
-  const NEW = advisory({
-    github_advisory_id: GHSA.new,
-    url: `https://example.test/${GHSA.new}`,
-    title: '@scope/name: see #12',
-    severity: 'critical',
-  });
-  const bodyListing = (...advisories: Record<string, unknown>[]) =>
-    (issueWrites(read(...advisories), null).create as { body: string }).body;
-
-  it('writes nothing when main is clean and no issue is open', () => {
-    expect(issueWrites([], null)).toEqual({});
-  });
-
-  it('opens the issue with every advisory, marked so the next run finds it', () => {
-    const writes = issueWrites(read(OLD, advisory({ severity: 'low' })), null);
-
-    expect(Object.keys(writes)).toEqual(['create']);
-    const { title, body } = writes.create as { title: string; body: string };
-    expect(title).toBe('fix(deps): open advisories on main');
-    expect(body.startsWith(`${ISSUE_MARKER}\n`)).toBe(true);
-    expect(body).toContain('`pnpm audit` reports 2 advisories: 1 high, 1 low.');
-    expect(body).toContain(`[${GHSA.old}](https://example.test/${GHSA.old})`);
-    expect(body).toContain('- [ ] Fix each one');
-  });
-
-  it('rewrites the open issue without a comment when it lists every advisory already', () => {
-    const body = bodyListing(OLD, NEW);
-
-    expect(issueWrites(read(NEW), body)).toEqual({ update: { body: bodyListing(NEW) } });
-  });
-
-  // A rewritten text notifies nobody; a comment does.
-  it('names an advisory the open issue does not list in a comment', () => {
-    expect(issueWrites(read(OLD, NEW), bodyListing(OLD))).toEqual({
-      comment: {
-        body: `The audit found 1 advisory more:\n\n- critical: [${GHSA.new}](https://example.test/${GHSA.new}) in \`follow-redirects\`\n`,
-      },
-      update: { body: bodyListing(OLD, NEW) },
-    });
-  });
-
-  it('closes the open issue when main is clean', () => {
-    const { update, ...others } = issueWrites([], bodyListing(OLD));
-
-    expect(others).toEqual({});
-    expect(update).toMatchObject({ state: 'closed', state_reason: 'completed' });
-    expect((update as { body: string }).body).toContain('`pnpm audit` reports no advisory.');
-  });
-
-  // GitHub notifies an `@name` and links a `#12` anywhere but in code.
-  it('keeps the names in a title inside a code span', () => {
-    expect(bodyListing(NEW)).toContain('`@scope/name: see #12`');
+    expect(summary).toContain('| \\[x\\]\\(https://evil.test\\) follow-redirects');
   });
 });
