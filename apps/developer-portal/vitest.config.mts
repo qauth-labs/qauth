@@ -30,6 +30,9 @@ export default mergeConfig(
           root: projectRoot,
           plugins: [tailwindcss()],
           stylesheet: 'src/routes/root.css',
+          // The scan follows a test's imports into the server actions it mocks, and TanStack
+          // Start cannot be bundled outside its own Vite plugin. No test loads it.
+          optimizeDeps: { exclude: ['@tanstack/react-start'] },
         }),
       ],
     },

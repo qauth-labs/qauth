@@ -1,7 +1,6 @@
-// @vitest-environment jsdom
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import type { ClientRefreshFamily, ClientSession, OAuthClient } from '../server/auth-server-client';
 
@@ -29,10 +28,6 @@ vi.mock('../server/actions/client-sessions', () => ({
 
 import { ClientSessionsSection } from './client-sessions-section';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let container: HTMLDivElement;
-let root: Root;
 let onUnauthenticated: Mock<() => void>;
 
 const ADA = { id: '0190a000-0000-7000-8000-000000000001', displayName: 'Ada Lovelace' };
@@ -83,16 +78,8 @@ const CLIENT: OAuthClient = {
 };
 
 beforeEach(() => {
-  container = document.createElement('div');
-  document.body.appendChild(container);
-  root = createRoot(container);
   vi.clearAllMocks();
   onUnauthenticated = vi.fn<() => void>();
-});
-
-afterEach(() => {
-  act(() => root.unmount());
-  container.remove();
 });
 
 function held(
@@ -110,52 +97,33 @@ function held(
   });
 }
 
-async function settle() {
-  await act(async () => {
-    await Promise.resolve();
-  });
+/** One macrotask: nothing on the page marks the end of an answer that is dropped. */
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+async function renderSection() {
+  await render(<ClientSessionsSection client={CLIENT} onUnauthenticated={onUnauthenticated} />);
 }
 
-async function render() {
-  await act(async () => {
-    root.render(<ClientSessionsSection client={CLIENT} onUnauthenticated={onUnauthenticated} />);
-  });
-  await settle();
-}
+/** The page's whole text: dialogs render in a portal on `document.body`. */
+const text = () => document.body.textContent ?? '';
 
-function text(): string {
-  return document.body.textContent ?? '';
-}
-
-function button(label: string): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll('button')].find(
-    (candidate) =>
-      candidate.textContent?.trim() === label || candidate.getAttribute('aria-label') === label
-  );
-}
-
-async function click(found: HTMLButtonElement | undefined) {
-  if (found === undefined) throw new Error(`no such button in ${text()}`);
-  await act(async () => {
-    found.click();
-  });
-  await settle();
-}
-
-function typeConfirmation(value: string) {
-  const input = document.querySelector('#client-sessions-confirm') as HTMLInputElement;
-  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-  act(() => {
-    setValue?.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-}
+const button = (name: string) => page.getByRole('button', { name });
+const dialog = page.getByRole('alertdialog');
+const inDialog = (name: string) => dialog.getByRole('button', { name });
+const revokeAda = button('Revoke the refresh token of Ada Lovelace');
+const endAda = button('End the session of Ada Lovelace');
+const openRevokeAll = button('Revoke all access…');
+const confirmRevokeAll = inDialog('Revoke all access');
+const confirmation = dialog.getByRole('textbox');
+const showMore = button('Show more refresh tokens');
 
 describe('ClientSessionsSection (#625)', () => {
   it('lists sessions and refresh tokens by display name and opaque id, and never an address', async () => {
     held([ADA_FAMILY, NAMELESS_FAMILY], [ADA_SESSION]);
-    await render();
+    await renderSection();
 
+    await expect.element(endAda).toBeInTheDocument();
+    await expect.element(revokeAda).toBeInTheDocument();
     expect(listClientSessionsFn).toHaveBeenCalledWith({ data: { clientId: 'client-uuid' } });
     expect(listClientRefreshFamiliesFn).toHaveBeenCalledWith({ data: { clientId: 'client-uuid' } });
     expect(text()).toContain('Ada Lovelace');
@@ -169,38 +137,40 @@ describe('ClientSessionsSection (#625)', () => {
 
   it('says so when no one is signed in and no refresh token is held', async () => {
     held([], []);
-    await render();
+    await renderSection();
 
-    expect(text()).toContain('No one is signed in to this client.');
-    expect(text()).toContain('This client holds no active refresh token.');
+    await expect.poll(text).toContain('No one is signed in to this client.');
+    await expect.poll(text).toContain('This client holds no active refresh token.');
   });
 
   it('revokes one refresh token only after its confirmation, then reloads', async () => {
     held([ADA_FAMILY, NAMELESS_FAMILY], []);
     revokeClientRefreshFamilyFn.mockResolvedValue({ ok: true, data: null });
-    await render();
+    await renderSection();
 
-    await click(button('Revoke the refresh token of Ada Lovelace'));
+    await userEvent.click(revokeAda);
+    await expect.poll(text).toContain('Revoke this refresh token?');
     expect(revokeClientRefreshFamilyFn).not.toHaveBeenCalled();
-    expect(text()).toContain('Revoke this refresh token?');
 
     held([NAMELESS_FAMILY], []);
-    await click(button('Revoke token'));
+    await userEvent.click(inDialog('Revoke token'));
 
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.poll(text).not.toContain('Ada Lovelace');
     expect(revokeClientRefreshFamilyFn).toHaveBeenCalledWith({
       data: { clientId: 'client-uuid', familyId: 'family-1' },
     });
     expect(text()).not.toContain('Revoke this refresh token?');
-    expect(text()).not.toContain('Ada Lovelace');
   });
 
   it('cancels a revocation with nothing revoked', async () => {
     held([ADA_FAMILY], []);
-    await render();
+    await renderSection();
 
-    await click(button('Revoke the refresh token of Ada Lovelace'));
-    await click(button('Cancel'));
+    await userEvent.click(revokeAda);
+    await userEvent.click(inDialog('Cancel'));
 
+    await expect.element(dialog).not.toBeInTheDocument();
     expect(revokeClientRefreshFamilyFn).not.toHaveBeenCalled();
     expect(text()).not.toContain('Revoke this refresh token?');
   });
@@ -208,18 +178,18 @@ describe('ClientSessionsSection (#625)', () => {
   it('ends one session after its confirmation, which says the user stays signed in elsewhere', async () => {
     held([], [ADA_SESSION]);
     endClientSessionFn.mockResolvedValue({ ok: true, data: null });
-    await render();
+    await renderSection();
 
-    await click(button('End the session of Ada Lovelace'));
-    expect(text()).toContain('End this session?');
+    await userEvent.click(endAda);
+    await expect.poll(text).toContain('End this session?');
     expect(text()).toContain('They stay signed in to other apps');
     held([], []);
-    await click(button('End session'));
+    await userEvent.click(inDialog('End session'));
 
+    await expect.poll(text).toContain('No one is signed in to this client.');
     expect(endClientSessionFn).toHaveBeenCalledWith({
       data: { clientId: 'client-uuid', sessionId: 'session-1' },
     });
-    expect(text()).toContain('No one is signed in to this client.');
   });
 
   it('says a session already gone ended meanwhile', async () => {
@@ -228,16 +198,16 @@ describe('ClientSessionsSection (#625)', () => {
       ok: false,
       error: { code: 'NOT_FOUND', message: 'gone', status: 404 },
     });
-    await render();
+    await renderSection();
 
-    await click(button('End the session of Ada Lovelace'));
+    await userEvent.click(endAda);
     held([], []);
-    await click(button('End session'));
+    await userEvent.click(inDialog('End session'));
 
-    expect(text()).toContain('This is no longer active');
+    await expect.poll(text).toContain('This is no longer active');
     // What ended meanwhile leaves the list too.
-    expect(listClientSessionsFn).toHaveBeenCalledTimes(2);
-    expect(text()).toContain('No one is signed in to this client.');
+    await vi.waitFor(() => expect(listClientSessionsFn).toHaveBeenCalledTimes(2));
+    await expect.poll(text).toContain('No one is signed in to this client.');
   });
 
   it('revokes all access only once the client ID is typed, then says what ended', async () => {
@@ -246,25 +216,26 @@ describe('ClientSessionsSection (#625)', () => {
       ok: true,
       data: { revokedRefreshTokens: 2, endedSessions: 1 },
     });
-    await render();
+    await renderSection();
 
-    await click(button('Revoke all access…'));
-    expect(text()).toContain('Revoke all access to this client?');
-    const confirm = button('Revoke all access');
-    expect(confirm?.disabled).toBe(true);
-    typeConfirmation('My App');
-    expect(button('Revoke all access')?.disabled).toBe(true);
-    typeConfirmation('app-123');
-    expect(button('Revoke all access')?.disabled).toBe(false);
+    await userEvent.click(openRevokeAll);
+    await expect.poll(text).toContain('Revoke all access to this client?');
+    await expect.element(confirmRevokeAll).toBeDisabled();
+    await userEvent.fill(confirmation, 'My App');
+    await expect.element(confirmation).toHaveValue('My App');
+    await expect.element(confirmRevokeAll).toBeDisabled();
+    await userEvent.fill(confirmation, 'app-123');
+    await expect.element(confirmRevokeAll).toBeEnabled();
 
     held([], []);
-    await click(button('Revoke all access'));
+    await userEvent.click(confirmRevokeAll);
 
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.poll(text).toContain('No one is signed in to this client.');
     expect(revokeAllClientAccessFn).toHaveBeenCalledWith({
       data: { clientId: 'client-uuid', confirm: 'app-123' },
     });
     expect(text()).toContain('Revoked 2 refresh tokens and ended 1 session.');
-    expect(text()).toContain('No one is signed in to this client.');
     expect(text()).not.toContain('Revoke all access to this client?');
   });
 
@@ -274,53 +245,58 @@ describe('ClientSessionsSection (#625)', () => {
       ok: false,
       error: { code: 'VALIDATION_ERROR', message: 'mismatch', status: 400 },
     });
-    await render();
+    await renderSection();
 
-    await click(button('Revoke all access…'));
-    typeConfirmation('app-123');
-    await click(button('Revoke all access'));
+    await userEvent.click(openRevokeAll);
+    await userEvent.fill(confirmation, 'app-123');
+    await userEvent.click(confirmRevokeAll);
 
-    expect(text()).toContain('The confirmation did not match the client ID. Nothing was revoked.');
+    await expect
+      .poll(text)
+      .toContain('The confirmation did not match the client ID. Nothing was revoked.');
     expect(text()).toContain('Revoke all access to this client?');
   });
 
   it('reads the next page on request and adds it to the list', async () => {
     held([ADA_FAMILY], [], { families: 'cursor-2' });
-    await render();
+    await renderSection();
+    await expect.element(showMore).toBeInTheDocument();
 
     listClientRefreshFamiliesFn.mockResolvedValue({
       ok: true,
       data: { items: [NAMELESS_FAMILY], nextCursor: null },
     });
-    await click(button('Show more refresh tokens'));
+    await userEvent.click(showMore);
 
+    await expect.poll(text).toContain('Unnamed user');
     expect(listClientRefreshFamiliesFn).toHaveBeenLastCalledWith({
       data: { clientId: 'client-uuid', cursor: 'cursor-2' },
     });
     expect(text()).toContain('Ada Lovelace');
-    expect(text()).toContain('Unnamed user');
-    expect(button('Show more refresh tokens')).toBeUndefined();
+    expect(showMore.query()).toBeNull();
   });
 
   it('keeps the rows it shows when a next page fails, and says why', async () => {
     held([ADA_FAMILY], [], { families: 'cursor-2' });
-    await render();
+    await renderSection();
+    await expect.element(showMore).toBeInTheDocument();
 
     listClientRefreshFamiliesFn.mockResolvedValue({
       ok: false,
       error: { code: 'SERVER_ERROR', message: 'down', status: 502 },
     });
-    await click(button('Show more refresh tokens'));
+    await userEvent.click(showMore);
 
+    await expect.element(page.getByRole('alert')).toBeInTheDocument();
     expect(text()).toContain('Ada Lovelace');
-    expect(document.querySelector('[role="alert"]')).not.toBeNull();
-    expect(button('Show more refresh tokens')?.disabled).toBe(false);
+    await expect.element(showMore).toBeEnabled();
   });
 
   it('drops a next page that answers after the list was read again', async () => {
     held([ADA_FAMILY], [], { families: 'cursor-2' });
     revokeClientRefreshFamilyFn.mockResolvedValue({ ok: true, data: null });
-    await render();
+    await renderSection();
+    await expect.element(showMore).toBeInTheDocument();
 
     let answer: (value: unknown) => void = () => undefined;
     listClientRefreshFamiliesFn.mockImplementationOnce(
@@ -329,15 +305,15 @@ describe('ClientSessionsSection (#625)', () => {
           answer = resolve;
         })
     );
-    await click(button('Show more refresh tokens'));
+    await userEvent.click(showMore);
     held([], []);
-    await click(button('Revoke the refresh token of Ada Lovelace'));
-    await click(button('Revoke token'));
-    expect(text()).toContain('This client holds no active refresh token.');
+    await userEvent.click(revokeAda);
+    await userEvent.click(inDialog('Revoke token'));
+    await expect.poll(text).toContain('This client holds no active refresh token.');
 
-    await act(async () => {
-      answer({ ok: true, data: { items: [NAMELESS_FAMILY], nextCursor: null } });
-    });
+    answer({ ok: true, data: { items: [NAMELESS_FAMILY], nextCursor: null } });
+    // The first lets the answer be read, the second lets React render what it set.
+    await settle();
     await settle();
 
     expect(text()).not.toContain('Unnamed user');
@@ -353,8 +329,8 @@ describe('ClientSessionsSection (#625)', () => {
       ok: true,
       data: { items: [], nextCursor: null },
     });
-    await render();
+    await renderSection();
 
-    expect(onUnauthenticated).toHaveBeenCalled();
+    await vi.waitFor(() => expect(onUnauthenticated).toHaveBeenCalled());
   });
 });

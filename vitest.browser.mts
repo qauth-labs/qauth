@@ -12,11 +12,11 @@ interface BrowserProjectOptions {
   /** The app's stylesheet, from `root`: the tests' page loads it, as the app's pages do. */
   readonly stylesheet?: string;
   /**
-   * Packages the tests load that Vite's scan of the test files does not find (one a mocked module
-   * hides). Vite would bundle such a package in the middle of the run and reload the page under a
-   * test.
+   * What Vite bundles for the page before the run, beyond the packages its scan of the test files
+   * finds, and what it must leave alone. A package found only in the middle of the run would reload
+   * the page under a test.
    */
-  readonly optimizeDeps?: readonly string[];
+  readonly optimizeDeps?: { readonly include?: string[]; readonly exclude?: string[] };
 }
 
 /**
@@ -33,14 +33,20 @@ export function browserProject({
   root,
   plugins = [],
   stylesheet,
-  optimizeDeps = [],
+  optimizeDeps = {},
 }: BrowserProjectOptions): TestProjectInlineConfiguration {
   return {
     extends: false,
     root,
     plugins,
+    // Vite would transform, ahead of the page, what a mocked module imports: a server module that
+    // resolves only in the app's own build. The page never asks for it.
+    server: { preTransformRequests: false },
     // The JSX transform adds this import after the scan has read the files.
-    optimizeDeps: { include: ['react/jsx-dev-runtime', ...optimizeDeps] },
+    optimizeDeps: {
+      ...optimizeDeps,
+      include: ['react/jsx-dev-runtime', ...(optimizeDeps.include ?? [])],
+    },
     test: {
       name: 'browser',
       include: [`src/${BROWSER_TESTS}`, `gallery/src/${BROWSER_TESTS}`],

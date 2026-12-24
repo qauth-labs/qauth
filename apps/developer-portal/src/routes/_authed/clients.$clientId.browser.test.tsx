@@ -1,7 +1,6 @@
-// @vitest-environment jsdom
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import type { OAuthClient } from '../../server/auth-server-client';
 
@@ -46,9 +45,6 @@ import { addClientSecretFn, listClientSecretsFn } from '../../server/actions/cli
 import { getClientFn } from '../../server/actions/clients';
 import { Route } from './clients.$clientId';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-vi.spyOn(Route, 'useParams').mockReturnValue({ clientId: 'row-1' } as never);
 const PageComponent = Route.options.component as NonNullable<typeof Route.options.component>;
 
 const CLIENT: OAuthClient = {
@@ -85,51 +81,23 @@ const NEW_SECRET = {
   lastUsedAt: null,
 };
 
-let container: HTMLDivElement;
-let root: Root;
-
 beforeEach(() => {
+  vi.spyOn(Route, 'useParams').mockReturnValue({ clientId: 'row-1' } as never);
   vi.mocked(getClientFn).mockReset();
   vi.mocked(listClientSecretsFn).mockReset();
   vi.mocked(addClientSecretFn).mockReset();
-  container = document.createElement('div');
-  document.body.appendChild(container);
-  root = createRoot(container);
 });
 
-afterEach(() => {
-  act(() => root.unmount());
-  container.remove();
-});
-
-function button(label: string): HTMLButtonElement {
-  const found = [...document.querySelectorAll('button')].find(
-    (candidate) => candidate.textContent?.trim() === label
-  );
-  if (found === undefined) throw new Error(`no button "${label}" in ${document.body.textContent}`);
-  return found;
-}
-
-async function click(label: string) {
-  await act(async () => {
-    button(label).click();
-  });
-}
+/** The page's whole text: dialogs render in a portal on `document.body`. */
+const text = () => document.body.textContent ?? '';
 
 async function nextFrame() {
-  await act(async () => {
-    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-  });
+  await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
 async function renderPage(client: OAuthClient) {
   vi.mocked(getClientFn).mockResolvedValue({ ok: true, data: client } as never);
-  await act(async () => {
-    root.render(<PageComponent />);
-  });
-  await act(async () => {
-    await Promise.resolve();
-  });
+  await render(<PageComponent />);
 }
 
 describe('ClientDetailsPage — credentials (#606)', () => {
@@ -140,17 +108,17 @@ describe('ClientDetailsPage — credentials (#606)', () => {
     } as never);
     await renderPage(CLIENT);
 
-    expect(document.body.textContent).toContain('Credentials');
-    expect(document.body.textContent).toContain('Secret 2026-10-01');
+    await expect.poll(text).toContain('Secret 2026-10-01');
+    expect(text()).toContain('Credentials');
     expect(listClientSecretsFn).toHaveBeenCalledWith({ data: { clientId: 'row-1' } });
-    expect(() => button('Regenerate')).toThrow();
+    expect(page.getByRole('button', { name: /Regenerate/ }).query()).toBeNull();
   });
 
   it('shows no Credentials section for a public client', async () => {
     await renderPage({ ...CLIENT, tokenEndpointAuthMethod: 'none' });
 
-    expect(document.body.textContent).toContain('Public client — no secret.');
-    expect(document.body.textContent).not.toContain('Credentials');
+    await expect.poll(text).toContain('Public client — no secret.');
+    expect(text()).not.toContain('Credentials');
     expect(listClientSecretsFn).not.toHaveBeenCalled();
   });
 
@@ -164,20 +132,19 @@ describe('ClientDetailsPage — credentials (#606)', () => {
     } as never);
     await renderPage(CLIENT);
 
-    button('Add a secret').focus();
-    await click('Add a secret');
+    await userEvent.click(page.getByRole('button', { name: 'Add a secret' }));
+    await expect.poll(text).toContain('the-new-secret');
     expect(addClientSecretFn).toHaveBeenCalledWith({ data: { clientId: 'row-1' } });
-    expect(document.body.textContent).toContain('the-new-secret');
-    await nextFrame();
-    button("I've stored the secret").focus();
-    await click("I've stored the secret");
-    await nextFrame();
-    await nextFrame();
+    await userEvent.click(page.getByRole('button', { name: "I've stored the secret" }));
 
-    expect(document.body.textContent).not.toContain('the-new-secret');
-    expect(document.body.textContent).toContain('December');
-    expect(document.activeElement).toBe(document.querySelector('ul[aria-label="Client secrets"]'));
     // Two are held: the add form gives way to the note.
-    expect(document.body.textContent).toContain('Retire one before you add another.');
+    await expect.poll(text).toContain('Retire one before you add another.');
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    expect(text()).not.toContain('the-new-secret');
+    expect(text()).toContain('December');
+    // A closing dialog gives the focus back a frame later: it must not take it from the list.
+    await nextFrame();
+    await nextFrame();
+    await expect.element(page.getByRole('list', { name: 'Client secrets' })).toHaveFocus();
   });
 });
