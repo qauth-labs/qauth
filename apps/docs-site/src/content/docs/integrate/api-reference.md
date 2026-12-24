@@ -1498,7 +1498,8 @@ form checks before it sends: `minLength`, `maxLength`, `format` (`email` or `url
 for a date, `options` for a choice; a rule the realm does not set is left out. `value` is `null`
 while the field is empty. `editable` says whether the user may change it: a field an admin edits is
 not, and neither is one whose value the server verified (`verified`, such as a wallet credential's
-claim under the field's name), which shows the verified value. Never an identifier, the contact
+claim under the field's name), which shows the verified value. The field `name` shows what apps are
+told as the `name` claim, never a credential's. Never an identifier, the contact
 address or a claim the server sets itself. The `ETag` covers the fields, not the groups. Takes an
 act-chain token. Errors: `401`, `403`.
 

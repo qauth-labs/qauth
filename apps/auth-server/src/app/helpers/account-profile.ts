@@ -35,7 +35,8 @@ import {
  * - A verified attribute (a wallet credential's claim under a field's name)
  *   is shown as the field's value, read only, while it stands
  *   (`trusted-attributes.ts`). A change of it is refused (`read_only`), and no
- *   write here touches its row.
+ *   write here touches its row. The display name is the exception (#1094): it
+ *   shows what apps are told, which is never a credential's.
  *
  * A changed value is the person's own word: a `self_reported` row, unverified
  * (`writeProfileValues`). It matches no account and is no identifier; it
