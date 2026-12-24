@@ -44,7 +44,7 @@ const run = promisify(execFile);
 
 /** The images the stack runs, as the #482 suite runs them. */
 const NGINX_IMAGE = 'nginx:1.30-alpine';
-const NODE_IMAGE = 'node:26-alpine';
+const NODE_IMAGE = 'node:26-trixie-slim';
 /** The image built from the checkout when `QAUTH_CEREMONY_APP_IMAGE` names none. */
 const LOCAL_IMAGE = 'qauth/ceremony-app:proxy-headers-local';
 
