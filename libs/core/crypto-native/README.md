@@ -40,21 +40,21 @@ allows it (see At boot below).
 
 ## Platforms (#1196)
 
-| target             | built on                        | determinism probe   |
-| ------------------ | ------------------------------- | ------------------- |
-| `linux-x64-gnu`    | Ubuntu x64 runner               | required            |
-| `linux-arm64-gnu`  | Ubuntu arm64 runner             | required            |
-| `linux-x64-musl`   | the auth-server image, amd64    | required            |
-| `linux-arm64-musl` | the auth-server image, arm64    | required            |
-| `darwin-arm64`     | macOS 15 (Apple silicon) runner | reported, not gated |
-| `win32-x64-msvc`   | Windows runner                  | reported, not gated |
+| target            | built on                        | determinism probe   |
+| ----------------- | ------------------------------- | ------------------- |
+| `linux-x64-gnu`   | the auth-server image, amd64    | required            |
+| `linux-arm64-gnu` | the auth-server image, arm64    | required            |
+| `darwin-arm64`    | macOS 15 (Apple silicon) runner | reported, not gated |
+| `win32-x64-msvc`  | Windows runner                  | reported, not gated |
 
 QAuth does not support Intel macOS (`darwin-x64`), and no binding is built for
-it. A host with no binding for its platform finds none: there, a process that
-only verifies keeps the TypeScript backend, and one that signs ML-DSA-65 starts
-only with `ML_DSA_BACKEND=typescript`.
+it. None is built for musl (Alpine) either, since the auth-server image left
+Alpine for Debian 13 (#1550); the build script still works on a musl host, and
+the loader finds what it builds there. A host with no binding for its platform
+finds none: there, a process that only verifies keeps the TypeScript backend,
+and one that signs ML-DSA-65 starts only with `ML_DSA_BACKEND=typescript`.
 
-The musl bindings are built through the auth-server image's builder stage
+The Linux bindings are built through the auth-server image's builder stage
 (`docker build --target native-binding`), so the attested bytes come from the
 same base image, toolchain and recipe as the image's own binding. The image
 builds its own binding in that stage for its platform, ships it beside its
@@ -66,8 +66,9 @@ shown reproducible yet (the MSVC linker, for one, stamps the link time and the
 PDB path into a binary unless it is passed `/Brepro`), and no QAuth deployment
 runs on those platforms. Each run's summary records whether their rebuild
 matched; the Linux targets, which the image and servers run, must match. On
-the first run of this matrix (2026-12-05) the four Linux targets reproduced
-byte for byte, and the `darwin-arm64` and `win32-x64-msvc` rebuilds did not.
+the first run of this matrix (2026-12-05), which built four Linux targets, two
+of them for musl, all four reproduced byte for byte, and the `darwin-arm64` and
+`win32-x64-msvc` rebuilds did not.
 
 ## At boot (#1196, #1197)
 
@@ -143,8 +144,8 @@ are part of the trust base. The auth server registers it at boot when it loads
    for a release, to its tag:
 
    ```bash
-   gh run download <run id> --repo qauth-labs/qauth --name crypto-native-linux-x64-musl
-   gh attestation verify qauth-crypto-native.linux-x64-musl.node \
+   gh run download <run id> --repo qauth-labs/qauth --name crypto-native-linux-x64-gnu
+   gh attestation verify qauth-crypto-native.linux-x64-gnu.node \
      --repo qauth-labs/qauth \
      --signer-workflow qauth-labs/qauth/.github/workflows/crypto-native.yml \
      --source-ref refs/tags/v<version> \
