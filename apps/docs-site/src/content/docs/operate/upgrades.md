@@ -3355,15 +3355,15 @@ time:
 
 `/ui/account` and every page under it are gone. What replaces each part:
 
-| It did                                                                     | Use instead                                                                                                                                                                  |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Change the password; passkeys, authenticator app, recovery codes; sessions | The account console, or the [account API](/integrate/api-reference/#account-api-account-family-v1-rc1) behind it                                                             |
-| Add a passkey                                                              | The account console, which sends the person through [`qauth_action=setup_passkey`](/integrate/oauth-flow/#adding-a-passkey-qauth_actionsetup_passkey)                        |
-| Link an upstream account                                                   | An authorization request with [`qauth_link=<type>`](/integrate/oauth-flow/#linking-an-upstream-account), from a first-party client. The account console has no screen for it |
-| List and unlink upstream accounts                                          | `GET` and `DELETE` on [`/account/v1-rc.1/linked-accounts`](/integrate/api-reference/#get-accountv1-rc1linked-accounts). The account console has no screen for it             |
+| It did                                                                     | Use instead                                                                                                                                           |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Change the password; passkeys, authenticator app, recovery codes; sessions | The account console, or the [account API](/integrate/api-reference/#account-api-account-family-v1-rc1) behind it                                      |
+| Add a passkey                                                              | The account console, which sends the person through [`qauth_action=setup_passkey`](/integrate/oauth-flow/#adding-a-passkey-qauth_actionsetup_passkey) |
+| Link an upstream account                                                   | The account console, which sends the person through [`qauth_link=<type>`](/integrate/oauth-flow/#linking-an-upstream-account)                         |
+| List and unlink upstream accounts                                          | The account console, or `GET` and `DELETE` on [`/account/v1-rc.1/linked-accounts`](/integrate/api-reference/#get-accountv1-rc1linked-accounts)        |
 
-A wallet is linked as before, at `/interaction/v1-rc.0/wallet/link`; the account console has no screen
-for that either. The environment policy's `t3SecurityEnforced` is gone with the consent page it
+A wallet is linked in the account console, or as before at `/interaction/v1-rc.0/wallet/link`. The
+environment policy's `t3SecurityEnforced` is gone with the consent page it
 relaxed: no client changes a page's security headers. There is no migration.
 
 ### The password routes under `/auth/` are gone
@@ -3526,6 +3526,43 @@ server's own ([#1342](https://github.com/qauth-labs/qauth/issues/1342),
   `EXECUTE` on it is revoked from `PUBLIC`. In a deployment with one
   [user per role](/operate/topology/#one-user-per-role), the migration runner
   grants it to `admin` after its migrations. The migration changes no table.
+
+### The account console manages linked sign-ins: upgrade the auth server first
+
+The account console lists, links and removes upstream accounts and wallets
+([#1507](https://github.com/qauth-labs/qauth/issues/1507)).
+
+- **Upgrade every auth server node that serves the account API before the
+  console.** The console reads two new members of `GET /sign-in-methods`,
+  `linkedAccounts.providers` and `wallets`. With an older node its **Sign-in and
+  security** pages show an error.
+- **With service roles and wallet sign-in on**, give the process that serves the
+  account API the wallet settings `web` has, or the console shows nothing about
+  wallets ([Wallet sign-in](/integrate/wallet-login/#account-linking-238)).
+- **A wallet link needs a sign-in at most five minutes old.** An app that calls
+  `POST /auth/link/wallet` gets `401` for an older one and signs the person in
+  again first; `/interaction/v1-rc.0/wallet/link` does that by itself. The
+  account's owner is told by email when a wallet is linked or removed.
+- **With a database user per role**, the `api` role's user now reads which
+  upstream providers a realm has, never their configs. A deployment whose
+  migration runner grants the users
+  ([above](#each-role-can-connect-as-a-database-user-of-its-own)) runs it
+  before the new version starts, and needs nothing else. One that applies the
+  grants by hand adds the one below: without it, `GET /sign-in-methods` answers
+  `500`, with `permission denied for table realm_upstream_providers` in the log.
+- **With service roles**, a process with the `api` role alone names and offers
+  the realm's OpenID Connect providers only. Those an AuthMethod plugin brings
+  are missing from the console's list to link, because plugins load on `web`
+  and `admin`.
+- An upstream account linked before this release, or brought by an import of
+  users, shows the provider and the date alone: the server does not hold what
+  identifies it there. Removing and linking it again adds that.
+- There is no migration.
+
+```sql
+GRANT SELECT ("realm_id", "type", "display_name", "display_order", "hidden", "enabled", "marks_verified")
+  ON TABLE "realm_upstream_providers" TO <api_role>;
+```
 
 ### An import brings more than a password: migration 0123
 

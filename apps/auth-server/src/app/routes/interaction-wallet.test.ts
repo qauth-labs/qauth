@@ -288,7 +288,7 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
       findByRealmProviderSub: findCredential,
       findByUserIdAndType: vi.fn(async () => undefined),
     },
-    realmUpstreamProviders: { listByRealm: vi.fn(async () => []) },
+    realmUpstreamProviders: { listSummaries: vi.fn(async () => []) },
     oid4vpRequestStates: {
       create: createRow,
       // ONE guarded consume keyed by the code's digest, as the statement is:
@@ -1409,6 +1409,35 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
       const refused = await browser.answer(id, { type: WALLET_LINK, ...fields });
       expect(refused.statusCode, JSON.stringify(fields)).toBe(400);
       expect(refused.json()).toMatchObject({ code: 'invalid_answer' });
+    }
+    expect(createRow).not.toHaveBeenCalled();
+  });
+
+  it('(#1507) sends a browser whose sign-in is over five minutes old to sign in again first', async () => {
+    const browser = new Browser();
+    await browser.signIn();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5 * 60_000 + 1 });
+    try {
+      const opened = await browser.get(WALLET_LINK_START_PATH);
+      expect(opened.statusCode).toBe(303);
+      const id = String(opened.headers['location']).split('/').at(-1) as string;
+      expect((await browser.read(id)).step).toBe(IDENTIFIER);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('(#1507) starts nothing from a page left open until the sign-in is no longer recent', async () => {
+    const browser = new Browser();
+    await browser.signIn();
+    const opened = await browser.get(WALLET_LINK_START_PATH);
+    const id = String(opened.headers['location']).split('/').at(-1) as string;
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5 * 60_000 + 1 });
+    try {
+      await browser.answer(id, { type: WALLET_LINK, device: 'this' });
+      expect(outcomeOf(await browser.read(id))).toBe('expired');
+    } finally {
+      vi.useRealTimers();
     }
     expect(createRow).not.toHaveBeenCalled();
   });

@@ -8,6 +8,7 @@ import {
   finishHeldUpstreamLink,
   linkUpstreamIdentity,
   unlinkUpstreamIdentity,
+  upstreamAccountLabel,
   type UpstreamLinkServer,
 } from './upstream-links';
 import { emitUserEvent } from './user-events';
@@ -16,7 +17,7 @@ vi.mock('./user-events', () => ({ emitUserEvent: vi.fn(async () => undefined) })
 vi.mock('./upstream-providers', () => ({
   upstreamProviderCatalog: () => ({
     offered: async () => [],
-    find: async (_realmId: string, type: string) =>
+    describe: async (_realmId: string, type: string) =>
       type === 'oidc_corp' ? { entry: { provider: type, name: 'Corp' } } : undefined,
   }),
 }));
@@ -321,6 +322,38 @@ describe('linkUpstreamIdentity (#670)', () => {
     expect(calls.some((call) => call.name === 'userCredentials.create')).toBe(false);
     expect(sendUncounted).not.toHaveBeenCalled();
     expect(vi.mocked(emitUserEvent)).not.toHaveBeenCalled();
+  });
+});
+
+describe('upstreamAccountLabel (#1507)', () => {
+  /** The attributes a provider gave, as the sign-in holds them. */
+  const given = (values: Record<string, string>) =>
+    Object.entries(values).map(([attrKey, attrValue]) => ({ attrKey, attrValue }));
+  it('is the address at the provider, else the username, else the name', () => {
+    const all = given({
+      name: 'Ada Lovelace',
+      preferred_username: 'ada',
+      email: 'ada@corp.example',
+    });
+    expect(upstreamAccountLabel(all)).toEqual({ label: 'ada@corp.example' });
+    expect(
+      upstreamAccountLabel(given({ preferred_username: 'ada', name: 'Ada Lovelace' }))
+    ).toEqual({
+      label: 'ada',
+    });
+    expect(upstreamAccountLabel(given({ name: 'Ada Lovelace' }))).toEqual({
+      label: 'Ada Lovelace',
+    });
+  });
+
+  it('is absent when the provider said nothing a page can show: never the subject', () => {
+    expect(upstreamAccountLabel(given({}))).toEqual({});
+    expect(upstreamAccountLabel(given({ email: '', name: 'a'.repeat(255) }))).toEqual({});
+    // A control character or a direction override is no display text.
+    expect(upstreamAccountLabel(given({ name: 'Ada\u202egnp.exe' }))).toEqual({});
+    expect(upstreamAccountLabel(given({ email: 'a\u0000b@corp.example', name: 'Ada' }))).toEqual({
+      label: 'Ada',
+    });
   });
 });
 

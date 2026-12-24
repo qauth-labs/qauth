@@ -76,6 +76,9 @@ const EXPECTED: Record<string, readonly [string, string]> = {
   'account.linkedAccounts.list': ['none', 'accepted'],
   // ADR-019 Decision 7: a linked account is a way into the account.
   'account.linkedAccounts.delete': ['strongest-factor', 'refused'],
+  'account.wallets.list': ['none', 'accepted'],
+  // As a linked account is: a wallet is a way into the account (#1507).
+  'account.wallets.delete': ['strongest-factor', 'refused'],
   'account.sessions.list': ['none', 'accepted'],
   'account.sessions.delete': ['none', 'accepted'],
   'account.sessions.endAll': ['none', 'accepted'],
@@ -108,6 +111,7 @@ describe('the operations', () => {
         'Security log',
         'Sessions',
         'Sign-in methods',
+        'Wallets',
       ].sort()
     );
   });

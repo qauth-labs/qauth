@@ -123,40 +123,41 @@ initial: idle
 states:
   idle:
     title: Wait for an authorization request that asks for a passkey set-up
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:137
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:138
     on:
       AUTHORIZE:
         target: checkingAction
         say: 'GET or POST /oauth/authorize with qauth_action=setup_passkey, past the checks that need no user'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:141
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:142
 
   checkingAction:
     title: Refuse a set-up the request cannot ask for
     description: >-
-      Before the person sees any page, and before prompt=create, qauth_link or the browser session is read. A value of
-      qauth_action other than setup_passkey never gets here: the route's schema answers 400 and never redirects.
-    source: apps/auth-server/src/app/helpers/authorization-actions.ts:72
+      Before the person sees any page, and before prompt=create, qauth_link or the browser session is read. The one other
+      value of qauth_action, link_wallet, is account.wallet-set-up; for any other the route's schema answers 400 and
+      never redirects.
+    source: apps/auth-server/src/app/helpers/authorization-actions.ts:82
     always:
       - guard: promptCreate
         target: invalid_request.action_with_prompt_create
         say: 'the request also asks for prompt=create: a registration binds no factor the person asked for'
-        source: apps/auth-server/src/app/helpers/authorization-actions.ts:78
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:88
       - guard: withLink
         target: invalid_request.action_with_link
         say: 'the request also carries qauth_link, a flow of its own'
-        source: apps/auth-server/src/app/helpers/authorization-actions.ts:85
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:95
       - guard: otherAudience
         target: unauthorized_client.action_not_allowed_for_client
         say: "the client's audience does not list the account API"
-        source: apps/auth-server/src/app/helpers/authorization-actions.ts:92
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:102
       - guard: notOffered
         target: invalid_request.action_not_offered
         say: 'passkey sign-in is off: nothing would bind a passkey'
-        source: apps/auth-server/src/app/helpers/authorization-actions.ts:99
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:109
       - guard: promptNone
         target: login_required.set_up
         say: 'prompt=none: the request is decided as one with no session, and a set-up always signs in'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:207
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:208
       - target: startingInteraction
         say: 'the set-up may run'
 
@@ -166,13 +167,13 @@ states:
       The request is decided as one with no browser session, so it signs in. The interaction holds the request with its
       qauth_action, which every round of its sign-in reads: a fresh sign-in, the passkey enrolment asked for, and no
       switch to a registration. The browser is sent to the ceremony page with the interaction id.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:409
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:427
     invoke: { external: interactionStore }
     on:
       DONE:
         target: signingIn
         say: 'the interaction starts: 302 to the ceremony page'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:414
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:432
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -301,7 +302,7 @@ states:
     title: Tell the client prompt=none cannot set up a passkey
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:399
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:448
     response:
       status: 302
       headers:
@@ -327,7 +328,7 @@ states:
       the code.
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:500
+    source: apps/auth-server/src/app/routes/interaction-api.ts:503
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -340,7 +341,7 @@ states:
     title: Send the code with no passkey, which the person declined
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:500
+    source: apps/auth-server/src/app/routes/interaction-api.ts:503
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -353,7 +354,7 @@ states:
     title: Send the code with no passkey, which an unclaimed account cannot bind
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:500
+    source: apps/auth-server/src/app/routes/interaction-api.ts:503
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -390,11 +391,11 @@ assertions:
   - id: no-passkey-without-a-fresh-sign-in
     never: 'bound and not signedInFresh'
     say: 'A set-up binds a passkey only after a sign-in in its own interaction'
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:207
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:208
   - id: only-a-client-of-the-account-api
     never: 'bound and otherAudience'
     say: 'Only a client whose audience lists the account API sets up a passkey'
-    source: apps/auth-server/src/app/helpers/authorization-actions.ts:92
+    source: apps/auth-server/src/app/helpers/authorization-actions.ts:102
   - id: no-passkey-for-an-unclaimed-account
     never: 'bound and unclaimed'
     say: 'An unclaimed account binds no passkey'

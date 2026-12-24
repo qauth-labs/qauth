@@ -529,7 +529,7 @@ nodes:
     tone: warning
     text: { key: SecurityLog.signedOut }
     in: [reportSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:231
+    source: apps/account-console/src/components/account-action.tsx:239
   dialogRefusedAlert:
     type: alert
     component: Alert
@@ -537,7 +537,7 @@ nodes:
     tone: danger
     text: { key: SecurityLog.refused, params: { errorCode: errorCode } }
     in: [reportRefused]
-    source: apps/account-console/src/components/account-action.tsx:236
+    source: apps/account-console/src/components/account-action.tsx:244
   dialogUndecidedAlert:
     type: alert
     component: Alert
@@ -545,7 +545,7 @@ nodes:
     tone: warning
     text: { key: SecurityLog.undecided, params: { errorCode: errorCode } }
     in: [reportUndecided]
-    source: apps/account-console/src/components/account-action.tsx:234
+    source: apps/account-console/src/components/account-action.tsx:242
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }

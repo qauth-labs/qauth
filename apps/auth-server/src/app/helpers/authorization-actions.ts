@@ -1,8 +1,9 @@
 import type { RoundContext } from '@qauth-labs/fastify-plugin-sign-in-engine';
 
 /**
- * THE SET-UPS AN AUTHORIZATION REQUEST MAY ASK FOR (#1108; ADR-020 §1 and §3,
- * ADR-017 Decision 8, ADR-019 Decision 7): QAuth's `qauth_action` parameter.
+ * THE SET-UPS AN AUTHORIZATION REQUEST MAY ASK FOR (#1108, #1507; ADR-020 §1
+ * and §3, ADR-017 Decision 8, ADR-019 Decision 7): QAuth's `qauth_action`
+ * parameter.
  *
  * A passkey's relying-party ID is the realm host, so a console on another
  * host cannot create one itself (ADR-020 §1): it sends the person to the
@@ -19,6 +20,14 @@ import type { RoundContext } from '@qauth-labs/fastify-plugin-sign-in-engine';
  * - then the request goes on as any other: the consent if one is owed, and
  *   the code at the client's redirect URI.
  *
+ * `qauth_action=link_wallet` (#1507) links a wallet the same way: a console
+ * holds no browser session of the realm, which a wallet's link is bound to.
+ * The fresh sign-in comes first, then the ceremony app's wallet link page as
+ * the request's next interaction, for the session that sign-in just made
+ * (`finishAuthorization`); linked or refused, the request then goes on without
+ * the action ({@link withoutAction}) to its code, and the account API's wallets
+ * say what was linked. A person who cancels there sends `access_denied`.
+ *
  * Nobody registers in such an interaction: it offers no switch to a
  * registration and no new account from an upstream identity.
  *
@@ -27,7 +36,7 @@ import type { RoundContext } from '@qauth-labs/fastify-plugin-sign-in-engine';
  */
 
 /** The values of `qauth_action`: the set-ups a request may ask for. */
-export const AUTHORIZATION_ACTIONS = ['setup_passkey'] as const;
+export const AUTHORIZATION_ACTIONS = ['setup_passkey', 'link_wallet'] as const;
 
 export type AuthorizationAction = (typeof AUTHORIZATION_ACTIONS)[number];
 
@@ -61,10 +70,11 @@ export interface ActionRefusal {
  *    (`listsAccountAudience`): `unauthorized_client`. Only a client an
  *    operator set up to manage accounts, as the account console is, sends a
  *    person to change their sign-in methods.
- * 4. Passkey sign-in off, for the server or for the realm (`signIn.methods`,
- *    #1504; `offered`): `invalid_request`, the answer to a set-up that is
- *    not supported here. Nothing would bind
- *    a passkey, and a code without one would read as a set-up done.
+ * 4. The method off, for the server or for the realm (`signIn.methods`,
+ *    #1504; `offered`): passkey sign-in for `setup_passkey`, wallet sign-in
+ *    for `link_wallet`. `invalid_request`, the answer to a set-up that is not
+ *    supported here. Nothing would bind the method, and a code without it
+ *    would read as a set-up done.
  *
  * `prompt=none` needs no rule here: a set-up always signs the person in, so
  * the request is decided as one without a session, `login_required`.
@@ -100,7 +110,7 @@ export function actionRefusal(
     return {
       error: 'invalid_request',
       reason: 'action_not_offered',
-      description: 'qauth_action=setup_passkey is not supported',
+      description: `qauth_action=${query.qauth_action} is not supported`,
     };
   }
   return null;
@@ -113,13 +123,37 @@ export function asksForSetUp(
   return request?.qauth_action !== undefined;
 }
 
+/** Whether `request` asks to link a wallet (#1507): the link follows its sign-in, in an interaction of its own. */
+export function asksForWalletLink(
+  request: Pick<ActionRequest, 'qauth_action'> | undefined
+): boolean {
+  return request?.qauth_action === 'link_wallet';
+}
+
+/** The request once its set-up is over: an ordinary one, decided as one that asked for none. */
+export function withoutAction<Request extends { qauth_action?: AuthorizationAction }>(
+  request: Request
+): Request {
+  const held = { ...request };
+  delete held.qauth_action;
+  return held;
+}
+
 /**
  * What every sign-in round of a request that asks for a set-up adds to the
  * context, as an account interaction's round adds it (`accountRoundOf`): a
- * fresh sign-in, and the factor it binds. Nothing for any other request.
+ * fresh sign-in, and the factor it binds. A wallet is linked after the
+ * sign-in, so its rounds bind nothing. Nothing for any other request.
  */
 export function actionRoundOf(
   request: Pick<ActionRequest, 'qauth_action'> | undefined
 ): Pick<RoundContext, 'freshSignIn' | 'enrol'> {
-  return request?.qauth_action === 'setup_passkey' ? { freshSignIn: true, enrol: 'passkey' } : {};
+  switch (request?.qauth_action) {
+    case 'setup_passkey':
+      return { freshSignIn: true, enrol: 'passkey' };
+    case 'link_wallet':
+      return { freshSignIn: true };
+    case undefined:
+      return {};
+  }
 }

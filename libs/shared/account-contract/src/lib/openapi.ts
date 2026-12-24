@@ -41,6 +41,7 @@ import {
   endAllSessionsRequestSchema,
   fieldErrorSchema,
   groupSchema,
+  linkableProviderSchema,
   linkedAccountSchema,
   locationSchema,
   noticePreferenceSchema,
@@ -64,6 +65,7 @@ import {
   totpConfirmResultSchema,
   totpEnrollmentSchema,
   uuid,
+  walletSchema,
 } from './schemas';
 import { SECURITY_LOG_KINDS } from './security-log';
 
@@ -402,8 +404,11 @@ export function buildAccountOpenApi(): OpenApiDocument {
         TotpConfirmResult: totpConfirmResultSchema,
         RecoveryCodeSet: recoveryCodeSetSchema,
         RecoveryCodeStatus: recoveryCodeStatusSchema,
+        LinkableProvider: linkableProviderSchema,
         LinkedAccount: linkedAccountSchema,
         LinkedAccountPage: PAGES.LinkedAccountPage,
+        Wallet: walletSchema,
+        WalletPage: PAGES.WalletPage,
         Session: sessionSchema,
         SessionPage: PAGES.SessionPage,
         Device: deviceSchema,

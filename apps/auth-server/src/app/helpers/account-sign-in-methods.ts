@@ -62,6 +62,8 @@ export interface AccountSignInMethods {
   readonly recoveryCodes: { readonly issued: boolean; readonly unused: number };
   /** How many upstream accounts and wallets are linked to the account. */
   readonly linkedCount: number;
+  /** How many of them are wallets (#1507). */
+  readonly walletCount: number;
   /** The `amr` value a fresh authentication must hold (ADR-017 Decision 8). */
   readonly requiredFactor: AccountFactor;
 }
@@ -162,6 +164,7 @@ export async function signInMethodsOf(
       (row) =>
         row.providerType === WALLET_PROVIDER_TYPE || isUpstreamCredentialData(row.credentialData)
     ).length,
+    walletCount: credentials.filter((row) => row.providerType === WALLET_PROVIDER_TYPE).length,
     requiredFactor: requiredFactorOf(credentials, realmId, now),
   };
 }

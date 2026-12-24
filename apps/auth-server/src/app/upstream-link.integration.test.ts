@@ -756,6 +756,8 @@ describe('linking an upstream account to an existing one (#670, real containers)
         kind: 'upstream',
         iss: provider.issuer,
         verified: true,
+        // What the person knows the identity by (#1507).
+        label: EMAIL,
       });
       expect(await users()).toBe(usersBefore);
       // The link stores no claim of the provider as an attribute: the realm's profile has no
@@ -783,6 +785,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
           id: credential?.id,
           provider: TYPE,
           providerName: PROVIDER_NAME,
+          label: EMAIL,
           createdAt: expect.any(String),
         },
       ]);
@@ -833,6 +836,44 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect((await upstreamCredentialOf())?.userId).toBe(ownerId);
       expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([ownerId]);
       await expectMail(EMAIL, 'upstream_linked');
+
+      // The console's list says which account it is at the provider: the
+      // address the provider gave at the link, never its subject (#1507).
+      const listed = await linkedAccounts(
+        'GET',
+        await accountToken(ownerId, { authTime: signedInAgo(5), amr: ['pwd'] })
+      );
+      expect(listed.statusCode, listed.body).toBe(200);
+      expect(listed.json()).toMatchObject({
+        items: [{ provider: TYPE, providerName: PROVIDER_NAME, label: EMAIL }],
+      });
+      expect(listed.body).not.toContain(PERSON.sub);
+      // The security log's kind for it, as for a removal below.
+      expect(
+        accountContract.SECURITY_LOG_KINDS.account_linked.sources.map((source) => source.event)
+      ).toContain('user.upstream_linked');
+    });
+
+    it('names the providers the realm offers to link an account at (#1507)', async () => {
+      const ownerId = await registerPasswordAccount(app(), EMAIL);
+      const read = await app().inject({
+        method: 'GET',
+        url: `${accountContract.ACCOUNT_API_PREFIX}/sign-in-methods`,
+        headers: {
+          authorization: `Bearer ${await accountToken(ownerId, {
+            authTime: signedInAgo(5),
+            amr: ['pwd'],
+          })}`,
+        },
+      });
+      expect(read.statusCode, read.body).toBe(200);
+      expect(read.json()).toMatchObject({
+        linkedAccounts: {
+          count: 0,
+          providers: [{ provider: TYPE, providerName: PROVIDER_NAME }],
+        },
+        wallets: { count: 0, available: false },
+      });
     });
 
     it("writes what the provider's claim mappers give to the account the identity joins, once it does (#713)", async () => {
@@ -1215,6 +1256,8 @@ describe('linking an upstream account to an existing one (#670, real containers)
         kind: 'upstream',
         iss: provider.issuer,
         verified: true,
+        // What the person knows the identity by (#1507).
+        label: EMAIL,
       });
       expect(await users()).toBe(usersBefore);
       const linked = await events(LINKED);

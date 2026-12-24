@@ -12,7 +12,7 @@ vi.mock('../../config/env', () => ({
 
 /** A realm with no generic OpenID Connect provider (#639). */
 const NO_PROVIDERS = {
-  realmUpstreamProviders: { listByRealm: async () => [], find: async () => undefined },
+  realmUpstreamProviders: { listSummaries: async () => [], find: async () => undefined },
 };
 
 /**
@@ -101,7 +101,9 @@ describe("the realm's OpenID Connect providers' callbacks (#639)", () => {
     const find = vi.fn(async (_realmId: string, type: string) =>
       type === 'oidc_off' ? { type, enabled: false } : undefined
     );
-    const app = await familyApp({ realmUpstreamProviders: { listByRealm: async () => [], find } });
+    const app = await familyApp({
+      realmUpstreamProviders: { listSummaries: async () => [], find },
+    });
     try {
       for (const type of ['oidc_none', 'oidc_off', 'corp_sso', 'OIDC_X']) {
         const response = await app.inject({

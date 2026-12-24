@@ -11,7 +11,7 @@ import { MINT_TRANSACTION } from '../constants';
 import type { AuthorizeQuery } from '../schemas/oauth';
 import { accountPoliciesOf } from './account-policies';
 import { accountCredentialRefusal } from './account-validity';
-import { asksForSetUp } from './authorization-actions';
+import { asksForSetUp, asksForWalletLink } from './authorization-actions';
 import { mintAuthorizationCode } from './authorization-code';
 import type { AuthorizationErrorParams } from './authorization-error';
 import {
@@ -73,6 +73,8 @@ import { stepUpWindowMs } from './sign-in-policy';
 import { evaluateStepUp, isDangerousScope, parsePromptMode } from './step-up';
 import { offeredUpstreamProviders } from './upstream-providers';
 import { emitUserEvent, type UserEventOptions } from './user-events';
+import { resolveWalletLoginCapabilityIn } from './wallet-login-request';
+import { walletLinkStep, walletResultStep } from './wallet-steps';
 
 /**
  * THE AUTHORIZATION REQUEST'S INTERACTIONS (#628, ADR-019 Decision 6): where
@@ -642,8 +644,9 @@ async function transactionSubject(
  *   has interacted with QAuth, so it is a redirect, as a cancel's
  *   `access_denied` is;
  * - the ceremony page of the request's next interaction, when the person must
- *   act again: a consent after the sign-in, or a sign-in again when the session
- *   ended meanwhile.
+ *   act again: a consent after the sign-in, a sign-in again when the session
+ *   ended meanwhile, or the wallet link the request asks for
+ *   ({@link continueAtWalletLink}).
  *
  * @throws InvalidRequestError or UnauthorizedClientError, as the endpoint,
  *   when the client or its redirect URI no longer qualify: no redirect goes
@@ -666,8 +669,44 @@ export async function finishAuthorization(
   if (checked.kind === 'refused') return buildRedirectUrl(query.redirect_uri, checked.params);
   const { target } = checked;
   const session = await transactionSubject(fastify, target.realm.id, finished.transaction);
+  if (asksForWalletLink(query) && session !== null && !isRegisteredSubject(session)) {
+    return continueAtWalletLink(request, reply, finished, target, session);
+  }
   const outcome = await decideAuthorization(fastify, request, target, query, session);
   return continueAuthorization(fastify, request, reply, finished, target, session, outcome);
+}
+
+/**
+ * Go on from the fresh sign-in of a request with `qauth_action=link_wallet`
+ * (#1507) to its wallet link: the ceremony app's link page, in the request's
+ * next interaction, for the browser session that sign-in just made. The link
+ * is bound to that session, as one started at `/interaction/v1-rc.0/wallet/link`
+ * is to the browser's (`linkingUserOf`), and it comes before the request is
+ * decided: no code is minted, and no consent asked for, until it is over.
+ * A realm that stopped taking wallets during the sign-in says so on the same
+ * page, and the request goes on from there.
+ */
+async function continueAtWalletLink(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  finished: FinishedAuthorization,
+  target: AuthorizationTarget,
+  session: BrowserSession
+): Promise<string> {
+  const offered =
+    (await resolveWalletLoginCapabilityIn(request.server, target.realm)) !== undefined;
+  const next = await continueInteraction(request, reply, finished.continuation, {
+    request: finished.request,
+    step: offered ? walletLinkStep() : walletResultStep('link', 'unavailable'),
+    transaction: {
+      userId: session.userId,
+      sid: session.sid,
+      authTime: session.authTime,
+      amr: [],
+    },
+    carriedSession: { userId: session.userId, sid: session.sid },
+  });
+  return buildRealmUrl(target.realm, ceremonyPagePath(next.id));
 }
 
 /**

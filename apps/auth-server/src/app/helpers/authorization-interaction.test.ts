@@ -20,7 +20,9 @@ const {
   emitUserEvent,
   mintAuthorizationCode,
   readSessionSideRecord,
+  resolveWalletLoginCapabilityIn,
 } = vi.hoisted(() => ({
+  resolveWalletLoginCapabilityIn: vi.fn(),
   checkAuthorizationRequest: vi.fn(),
   decideAuthorization: vi.fn(),
   liveBrowserSession: vi.fn(),
@@ -39,6 +41,7 @@ vi.mock('./browser-session', () => ({ liveBrowserSession }));
 vi.mock('./interaction', () => ({ continueInteraction }));
 vi.mock('./session-side-record', () => ({ readSessionSideRecord }));
 vi.mock('./user-events', () => ({ emitUserEvent }));
+vi.mock('./wallet-login-request', () => ({ resolveWalletLoginCapabilityIn }));
 
 import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
@@ -170,7 +173,7 @@ const fastify = {
     users: { findById: findUser },
     userSessionEpochs: { find: findEpoch },
     // The realm's upstream providers (#639): none.
-    realmUpstreamProviders: { listByRealm: async () => [], find: async () => undefined },
+    realmUpstreamProviders: { listSummaries: async () => [], find: async () => undefined },
   },
   log: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() },
 } as unknown as FastifyInstance;
@@ -1107,6 +1110,83 @@ describe('finishAuthorization', () => {
       { error: 'invalid_scope', reason: 'consent_step_unshowable' },
       { realmId: REALM.id, userId: 'user-1', clientId: 'notes-app', actor: 'user' }
     );
+  });
+});
+
+/** A wallet link an app asked for (#1507): the interaction after its fresh sign-in. */
+describe('finishAuthorization, qauth_action=link_wallet (#1507)', () => {
+  const LINK_REQUEST = { ...REQUEST, qauth_action: 'link_wallet' } as InteractionRequest;
+  const SIGNED_IN = {
+    userId: 'user-1',
+    sid: 'sid-1',
+    authTime: SESSION.authTime,
+    amr: ['pwd'],
+  } as const;
+
+  const finish = (transaction: FinishedAuthorization['transaction'] = SIGNED_IN) =>
+    finishAuthorization(fastify, request, reply, {
+      ...finished(transaction),
+      request: LINK_REQUEST,
+    });
+
+  it('goes on at the wallet link page for the session the sign-in made, before the request is decided', async () => {
+    resolveWalletLoginCapabilityIn.mockResolvedValue({ credentials: [] });
+
+    const location = await finish();
+
+    expect(location).toBe(`${ISS}${ceremonyPagePath(NEXT_ID)}`);
+    expect(decideAuthorization).not.toHaveBeenCalled();
+    expect(continueInteraction).toHaveBeenCalledWith(
+      request,
+      reply,
+      finished(SIGNED_IN).continuation,
+      expect.objectContaining({
+        // The request still asks for the link: its interaction is the link's.
+        request: LINK_REQUEST,
+        step: expect.objectContaining({ name: stepUrn('wallet_link') }),
+        transaction: { userId: 'user-1', sid: 'sid-1', authTime: SESSION.authTime, amr: [] },
+        carriedSession: { userId: 'user-1', sid: 'sid-1' },
+      })
+    );
+  });
+
+  it('says so on the result page when wallet sign-in went off since the request started', async () => {
+    resolveWalletLoginCapabilityIn.mockResolvedValue(undefined);
+
+    await finish();
+
+    expect(continueInteraction.mock.calls[0]?.[3]).toMatchObject({
+      step: {
+        name: stepUrn('wallet_result'),
+        params: { outcome: 'unavailable', purpose: 'link' },
+      },
+    });
+  });
+
+  it('links nothing without the live session of the sign-in: the request is decided', async () => {
+    resolveWalletLoginCapabilityIn.mockResolvedValue({ credentials: [] });
+    decideAuthorization.mockResolvedValue({ kind: 'sign_in' });
+    liveBrowserSession.mockResolvedValue(null);
+
+    await finish();
+
+    expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, LINK_REQUEST, null);
+    expect(continueInteraction.mock.calls[0]?.[3]).toMatchObject({
+      step: { name: stepUrn('identifier') },
+    });
+  });
+
+  it('decides the request as any other once the link is over', async () => {
+    decideAuthorization.mockResolvedValue({
+      kind: 'code',
+      location: 'https://notes.example.com/cb',
+    });
+
+    // What the Interaction API passes on once the wallet's result is answered.
+    await finishAuthorization(fastify, request, reply, finished({ ...SIGNED_IN, amr: [] }));
+
+    expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, REQUEST, SESSION);
+    expect(continueInteraction).not.toHaveBeenCalled();
   });
 });
 

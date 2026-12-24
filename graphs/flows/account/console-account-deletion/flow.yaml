@@ -207,7 +207,7 @@ states:
     description: >-
       The browser holds no session of the console any more: every signed-in page sends it to the signed-out page, and so
       does Back.
-    source: apps/account-console/src/server/console-auth.ts:66
+    source: apps/account-console/src/server/console-auth.ts:90
     response:
       body:
         outcome: 'accountDeleted: the browser goes to /signed-out?deleted=true, which says the account is deleted'

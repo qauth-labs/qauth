@@ -93,6 +93,8 @@ const CLIENT_SECRET = 'roles-app-secret-of-sufficient-length-42';
 const REDIRECT_URI = 'https://app.example.com/callback';
 const SCOPES = ['openid', 'email'];
 const MACHINE_CLIENT_ID = 'roles-machine';
+/** A generic upstream provider of the realm, for the account API's linked accounts. */
+const UPSTREAM_TYPE = 'oidc_work';
 const DEVELOPER = '/developer/v1-rc.0';
 const ACCOUNT = '/account/v1-rc.1';
 
@@ -529,9 +531,23 @@ describe('each service role on a database user of its own (#498)', () => {
     // The sign-in methods, and the password change (#1107): its current
     // password counts on the failure ladder, whose keys need the signer
     // (#497), so the change runs on api + signer.
+    // The providers a person can link (#1507) are read without their configs,
+    // which the api role's user may not read.
+    await fixture.app.repositories.realmUpstreamProviders.create({
+      realmId: realm.id,
+      type: UPSTREAM_TYPE,
+      displayName: 'Example Work',
+      config: {},
+    });
     const methods = await call('GET', `${ACCOUNT}/sign-in-methods`, account);
     expect(methods.statusCode, methods.body).toBe(200);
-    expect(json<{ password: { set: boolean } }>(methods).password).toMatchObject({ set: true });
+    expect(json(methods)).toMatchObject({
+      password: { set: true },
+      linkedAccounts: {
+        count: 0,
+        providers: [{ provider: UPSTREAM_TYPE, providerName: 'Example Work' }],
+      },
+    });
     const freshlySignedIn = await fixture.app.jwtUtils.signAccessToken(
       { id: realm.id },
       {
@@ -600,6 +616,52 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(renamed.statusCode, renamed.body).toBe(200);
     const removed = await call('DELETE', `${ACCOUNT}/passkeys/${passkey.id}`, freshlySignedIn);
     expect(removed.statusCode, removed.body).toBe(204);
+
+    // The linked accounts (#670): the list, which names the provider, and the
+    // removal of one, on api alone.
+    const upstream = await fixture.app.repositories.userCredentials.create({
+      userId,
+      realmId: realm.id,
+      providerType: UPSTREAM_TYPE,
+      externalSub: 'roles-upstream-subject',
+      credentialData: { kind: 'upstream', iss: 'https://work.example', verified: true },
+    });
+    const accounts = await call('GET', `${ACCOUNT}/linked-accounts`, account);
+    expect(accounts.statusCode, accounts.body).toBe(200);
+    expect(json(accounts)).toMatchObject({
+      items: [{ id: upstream.id, provider: UPSTREAM_TYPE, providerName: 'Example Work' }],
+    });
+    const removedAccount = await call(
+      'DELETE',
+      `${ACCOUNT}/linked-accounts/${upstream.id}`,
+      freshlySignedIn
+    );
+    expect(removedAccount.statusCode, removedAccount.body).toBe(204);
+    await fixture.app.repositories.realmUpstreamProviders.delete(realm.id, UPSTREAM_TYPE);
+
+    // The wallets (#1507): the list, and the removal of one, on api alone.
+    const wallet = await fixture.app.repositories.userCredentials.create({
+      userId,
+      realmId: realm.id,
+      providerType: 'wallet',
+      externalSub: 'roles-wallet@example.com',
+      credentialData: {
+        credential_format: 'dc+sd-jwt',
+        credential_type: 'urn:eudi:pid:1',
+        issuer: 'https://issuer.example.com',
+        wallet_binding: null,
+        subject_resolution: 'asserted-lookup',
+        enrolled_at: Date.now(),
+        credential_expires_at: null,
+      },
+    });
+    const wallets = await call('GET', `${ACCOUNT}/wallets`, account);
+    expect(wallets.statusCode, wallets.body).toBe(200);
+    expect(json<{ items: { id: string }[] }>(wallets).items.map((item) => item.id)).toEqual([
+      wallet.id,
+    ]);
+    const unlinked = await call('DELETE', `${ACCOUNT}/wallets/${wallet.id}`, freshlySignedIn);
+    expect(unlinked.statusCode, unlinked.body).toBe(204);
 
     // The deletion and its preview (#692), last: the api role's user may
     // delete an account only through the functions of migration 0120, which

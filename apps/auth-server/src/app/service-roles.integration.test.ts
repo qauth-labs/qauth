@@ -168,6 +168,9 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'DELETE /account/v1-rc.1/totp',
   'GET /account/v1-rc.1/recovery-codes',
   'POST /account/v1-rc.1/recovery-codes/regenerate',
+  // The account API's wallets (#1507).
+  'GET /account/v1-rc.1/wallets',
+  'DELETE /account/v1-rc.1/wallets/:walletId',
   // The account API's sessions and sign-out everywhere (#1110).
   'GET /account/v1-rc.1/sessions',
   'DELETE /account/v1-rc.1/sessions/:sessionId',

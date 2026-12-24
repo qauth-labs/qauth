@@ -141,6 +141,9 @@ operations:
   DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}:
     { flow: [upstream-mappers] }
   DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}: { flow: [unlink-upstream] }
+  # account.wallets.list, as the account console calls it, and account.wallets.delete (#1507).
+  GET /account/v1-rc.1/wallets: { flow: [console-linked-sign-ins] }
+  DELETE /account/v1-rc.1/wallets/{walletId}: { flow: [unlink-wallet] }
   # account.addresses.get, account.addressChange.create and account.addressChange.confirm, as the account console
   # calls them (#690).
   GET /account/v1-rc.1/addresses: { flow: [console-address] }
@@ -301,6 +304,7 @@ routes:
     GET /security/passkeys: { flow: [console-sign-in, console-passkeys] }
     GET /security/authenticator-app: { flow: [console-sign-in, console-authenticator-app] }
     GET /security/recovery-codes: { flow: [console-sign-in, console-recovery-codes] }
+    GET /security/linked-sign-ins: { flow: [console-sign-in, console-linked-sign-ins] }
     GET /security/delete-account: { flow: [console-sign-in, console-account-deletion] }
     GET /sessions: { flow: [console-sign-in, console-sessions] }
     GET /security-log: { flow: [console-sign-in, console-security-log] }
@@ -315,6 +319,7 @@ routes:
             console-passkeys,
             console-authenticator-app,
             console-recovery-codes,
+            console-linked-sign-ins,
             console-address,
             console-connected-apps,
             console-account-deletion,

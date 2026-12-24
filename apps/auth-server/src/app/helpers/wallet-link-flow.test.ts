@@ -54,6 +54,7 @@ import { createFakeCookieSigner } from '../../testing/cookie-keys';
 import { testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import { WALLET_RETURN_CODE_TTL_MS } from '../constants';
+import type { EngineMailer } from './engine-mail';
 import type { RealmRow } from './request-realm';
 import { readWalletFlowBindings } from './session-cookie';
 import { emitUserEvent } from './user-events';
@@ -108,6 +109,10 @@ function makeFastify() {
   const fastify: any = {
     repositories: {
       oid4vpRequestStates: { create: vi.fn(async (row: unknown) => row) },
+      // The address of the account's password, where its owner is told of a link.
+      userCredentials: {
+        findByUserIdAndType: vi.fn(async () => ({ realmId: REALM.id, externalSub: ADDRESS })),
+      },
     },
     sessionUtils,
     redis: createRedis(),
@@ -198,6 +203,11 @@ function publishSignal(
   sessionUtils.store.set(`wallet-login-signal:${stateHash}`, { signal, at });
 }
 
+const sendUncounted = vi.fn();
+/** The address of the account's password. */
+const ADDRESS = 'alice@example.com';
+const MAILER = { sendUncounted } as unknown as EngineMailer;
+
 /** Advance as one of the two surfaces would, with the given cookie jar. */
 async function advance(
   fastify: FastifyInstance,
@@ -212,7 +222,7 @@ async function advance(
     reply,
     handle,
     userId,
-    opts.via === undefined ? {} : { via: opts.via }
+    { mailer: MAILER, ...(opts.via === undefined ? {} : { via: opts.via }) }
   );
   return { outcome, setCookies };
 }
@@ -572,6 +582,9 @@ describe('advanceWalletLinkFlow — the return leg and the done-marker (#405)', 
       expect.objectContaining({ rebound: true }),
       expect.objectContaining({ tx: LINK_TX, userId, actor: 'user' })
     );
+    expect(sendUncounted).toHaveBeenCalledExactlyOnceWith(REALM, ADDRESS, {
+      template: 'wallet_linked',
+    });
 
     // The binding was NOT dropped — the original tab must still be able to
     // prove it holds the flow — and the marker records the word to show.
@@ -612,7 +625,8 @@ describe('advanceWalletLinkFlow — the return leg and the done-marker (#405)', 
     );
 
     // The original tab: linked, once, and its binding dropped now that the
-    // marker is consumed. No second write, no second event.
+    // marker is consumed. No second write, no second event, no second notice.
+    expect(sendUncounted).toHaveBeenCalledTimes(1);
     const first = await advance(fastify, handle, userId, { cookie });
     expect(first.outcome).toEqual({ status: 'linked', rebound: false });
     expect(first.setCookies.some((c) => c.startsWith('__Host-qauth_wallet_flow='))).toBe(true);

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { actionRefusal, actionRoundOf, asksForSetUp } from './authorization-actions';
+import {
+  actionRefusal,
+  actionRoundOf,
+  asksForSetUp,
+  asksForWalletLink,
+  withoutAction,
+} from './authorization-actions';
 
 /**
  * The set-ups an authorization request may ask for (#1108; ADR-020 §1):
@@ -58,5 +64,26 @@ describe('qauth_action (#1108)', () => {
     expect(actionRoundOf(SET_UP)).toEqual({ freshSignIn: true, enrol: 'passkey' });
     expect(actionRoundOf({})).toEqual({});
     expect(actionRoundOf(undefined)).toEqual({});
+  });
+
+  it('asks a wallet link for a fresh sign-in that binds nothing: the link follows it (#1507)', () => {
+    const LINK = { qauth_action: 'link_wallet' } as const;
+    expect(asksForSetUp(LINK)).toBe(true);
+    expect(asksForWalletLink(LINK)).toBe(true);
+    expect(actionRoundOf(LINK)).toEqual({ freshSignIn: true });
+    for (const other of [SET_UP, {}, undefined]) expect(asksForWalletLink(other)).toBe(false);
+    // Refused as a passkey set-up is, and named by its own value.
+    expect(actionRefusal(LINK, OTHER_CLIENT, true)).toMatchObject({ error: 'unauthorized_client' });
+    expect(actionRefusal(LINK, ACCOUNT_CLIENT, false)).toMatchObject({
+      error: 'invalid_request',
+      reason: 'action_not_offered',
+      description: 'qauth_action=link_wallet is not supported',
+    });
+  });
+
+  it('drops the action of a request whose set-up is over, and nothing else (#1507)', () => {
+    const request = { qauth_action: 'link_wallet' as const, scope: 'openid', state: 'abc' };
+    expect(withoutAction(request)).toEqual({ scope: 'openid', state: 'abc' });
+    expect(request.qauth_action).toBe('link_wallet');
   });
 });

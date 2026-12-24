@@ -157,7 +157,7 @@ export function freshSignInOwed(
 /**
  * Add a passkey: note the ids of the passkeys the account has, and whether a
  * new one would be its first factor beyond its password, then send the
- * person to the realm's passkey set-up (`setsUpPasskey`). A realm that offers
+ * person to the realm's passkey set-up (`setUp`). A realm that offers
  * no passkeys is refused (`passkeys_unavailable`) before the person leaves:
  * its authorization endpoint would refuse the set-up.
  */
@@ -178,7 +178,7 @@ export const PASSKEY_ADD: AccountAction = {
       firstFactor: methods.passkeyCount === 0 && !methods.totp,
     };
   },
-  setsUpPasskey: true,
+  setUp: () => ({ kind: 'passkey' }),
 };
 
 /**

@@ -59,6 +59,7 @@ import {
   type ApprovalResult,
   decideApproval,
 } from '../helpers/approval-page';
+import { withoutAction } from '../helpers/authorization-actions';
 import {
   cancelAuthorization,
   CONSENT_STEP,
@@ -83,6 +84,7 @@ import {
   LOGOUT_CONFIRM_STEP,
   type LogoutDecision,
 } from '../helpers/end-session';
+import type { EngineMailer } from '../helpers/engine-mail';
 import {
   answerInteraction,
   type AnswerRefusal,
@@ -151,6 +153,7 @@ import {
   decideWalletAnswer,
   readWalletQrCode,
   readWalletStatus,
+  type WalletAnswered,
   walletStateFor,
 } from '../helpers/wallet-interaction';
 
@@ -802,6 +805,7 @@ async function decideAnswer(
   reply: FastifyReply,
   engine: SignInEngine,
   sendCode: EmailCodeSender,
+  mailer: EngineMailer,
   answer: {
     readonly fields: unknown;
     readonly encoding: AnswerEncoding;
@@ -822,7 +826,7 @@ async function decideAnswer(
      * The interaction finishes with no sign-in left to record (#620): a
      * wallet's return leg recorded it, or a wallet link is over.
      */
-    readonly concluded: () => void;
+    readonly concluded: WalletAnswered['concluded'];
     /**
      * The next step's notice, for the result of a JSON answer to show: the
      * engine ended the transaction and the sign-in went back to its first
@@ -978,6 +982,7 @@ async function decideAnswer(
       restart: async () =>
         decisionOf(reply, await engine.advance(null, null, context(Date.now())), answer.receivedAt),
       answered,
+      mailer,
     });
   }
   if (state.purpose !== 'mailed_pass' && state.step.name === UPSTREAM_LINK_STEP) {
@@ -1357,6 +1362,9 @@ export default async function (fastify: FastifyInstance) {
       // How the person signed in, for the finish to record; `null` once the
       // interaction finishes with nothing left to record (#620).
       let signedIn: SignInMethod | null = { method: 'password' };
+      // The wallet link the request asked for (`qauth_action=link_wallet`,
+      // #1507) is over, however it ended.
+      let walletLinkEnded = false;
       let target: InteractionAnswerTarget = {
         id: interactionIdOf(request),
         csrf: memberOf(fields, 'csrf'),
@@ -1399,6 +1407,7 @@ export default async function (fastify: FastifyInstance) {
                   }
                 : {}
             ),
+            engines.mailer,
             { fields, encoding: parsed.encoding, receivedAt },
             state,
             {
@@ -1414,8 +1423,9 @@ export default async function (fastify: FastifyInstance) {
               signedIn: (how) => {
                 signedIn = how;
               },
-              concluded: () => {
+              concluded: (what) => {
                 signedIn = null;
+                walletLinkEnded = what === 'link';
               },
               noticed: (notice) => {
                 noticed = notice;
@@ -1613,9 +1623,15 @@ export default async function (fastify: FastifyInstance) {
           }
           // The authorization request goes on (#628): the code, minted only
           // now that the interaction has ended, or the request's next
-          // interaction (a consent after the sign-in).
+          // interaction (a consent after the sign-in, or the wallet link it
+          // asked for, #1507). After that link it asks for none.
           return respond(request, reply, parsed.encoding, {
-            location: await finishAuthorization(fastify, request, reply, result),
+            location: await finishAuthorization(
+              fastify,
+              request,
+              reply,
+              walletLinkEnded ? { ...result, request: withoutAction(result.request) } : result
+            ),
           });
         }
       }

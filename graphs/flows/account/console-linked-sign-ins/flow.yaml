@@ -1,0 +1,572 @@
+# The account console's linked sign-ins page (#1507; ADR-020 §1, §3 and its Appendix): /security/linked-sign-ins, which
+# lists the accounts at other providers and the wallets that sign in to the person's account, links another through the
+# realm, and removes one.
+#
+# - Written with the console's code, so every state cites it (`source:`): the route and its loader
+#   (apps/account-console/src/routes/_signed-in/security_.linked-sign-ins.tsx, loadLinkedSignIns in
+#   apps/account-console/src/server/linked-sign-ins.ts), the page, its list and its dialog
+#   (apps/account-console/src/components/linked-sign-ins.tsx), and the four actions the page runs (LINKED_ACCOUNT_ADD,
+#   LINKED_ACCOUNT_REMOVE, WALLET_ADD and WALLET_REMOVE in the same server file).
+# - The account API is an `external` effect: account.linkedAccounts.list, account.wallets.list and
+#   account.signInMethods.get for the page, account.linkedAccounts.delete and account.wallets.delete for a removal, each
+#   with the session's token. What a removal does and its refusals (a sign-in too old or too weak; another person's link,
+#   which is 404 as one that does not exist; the account's last way to sign in, last_credential) are the API's
+#   (flows/account/unlink-upstream and flows/account/unlink-wallet), and so is its record in the security log.
+# - Linking is no account API operation: the realm's own sign-in proves the person at both ends. The console's sign-in
+#   asks the realm for it, with qauth_link=<provider> (flows/federation/upstream-link) or qauth_action=link_wallet
+#   (flows/account/wallet-set-up), and the realm signs the person in afresh and writes the link to the security log. A
+#   code from it does not mean anything was linked, and a person who cancels there comes back to the page too
+#   (flows/account/console-sign-in). So the action notes the links the account had, and back on the page a link it did
+#   not note is the new one. An account keeps one wallet by default (ADR-009): a credential linked later takes its place,
+#   keeps its id and moves its time, so both are noted, and the page says before and after that one replaced the other.
+# - A realm with wallet sign-in off (sign-in methods, wallets.available) is asked for no wallet, and the page shows
+#   nothing about wallets, not even one linked before.
+# - An account whose only ways in are linked sign-ins cannot give the sign-in with a passkey, an authenticator app's code
+#   or a password that a removal asks for: the page has no Remove for it, and says to add a passkey first.
+# - The actions run through the console's action route (flows/account/console-fresh-authentication), drawn here as
+#   one `external` effect: the route's own checks, its keeping of an action across a new sign-in and its sending of
+#   the person to the realm are drawn there. A change that waits for a new sign-in leaves the page; back on it, the
+#   shell resumes it and this page says its outcome.
+# - Exits: the page's loader answers are HTTP answers, named `linked_page.<what it shows>` and
+#   `sign_in_required.<cause>`; a change's outcome is what the page says, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: account.console-linked-sign-ins
+status: captured
+title: See your linked sign-ins, link another or remove one, from the account console
+summary: >-
+  The linked sign-ins page says what a link allows, then lists the accounts at other providers and, while the realm
+  offers wallet sign-in, the wallets that sign in to the person's account: each account with its provider, what the
+  person is known by there and when it was linked, each wallet with the kind of credential it presented, who issued it
+  and when it was linked. A Link button for each provider the realm offers that the account holds no account of, and
+  Add a wallet, need JavaScript: each sends the person to the realm, which signs them in again and links there; back on
+  the page, it says what was linked, or that nothing was. Remove asks first in an alert dialog; the account API asks for
+  a recent sign-in with the account's strongest factor and refuses the account's last way to sign in, which the dialog
+  says with what to add first. The dialog keeps the focus while it is open and gives it back to its button when it
+  closes.
+
+scope:
+  shows: 'one opening of the linked sign-ins page, or one sign-in linked or removed on it'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate before the page's own loader runs (flows/account/console-sign-in)"
+    - "the action route's checks, its keeping of an action across a new sign-in and its sending of the person to the
+      realm (flows/account/console-fresh-authentication)"
+    - "the realm's own link: the fresh sign-in, the provider's or the wallet's proof, an identity another account holds,
+      the security log's record and the owner's notice (flows/federation/upstream-link, flows/account/wallet-set-up)"
+    - "the account API's own checks and what a removal does (flows/account/unlink-upstream,
+      flows/account/unlink-wallet)"
+    - "the checks' build's previews of each state (?state=), which no production build has"
+
+context:
+  providers:
+    values: [left, allLinked, none]
+    initial: any
+    say:
+      left: 'the realm offers a provider the account holds no account of'
+      allLinked: 'the account holds an account of every provider the realm offers'
+      none: 'the realm offers no provider: the page speaks of linking no account'
+  wallets:
+    values: [linkable, needsPassword, 'off']
+    initial: any
+    say:
+      linkable: 'the realm offers wallet sign-in, and the account has a password'
+      needsPassword: 'the realm offers wallet sign-in, and the account has no password: the realm links a wallet to none such'
+      'off': 'the realm offers no wallet sign-in: the page shows nothing about wallets'
+  linked:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the page lists a linked account or a wallet'
+      none: 'it lists none'
+  ownFactor:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the account has a password, a passkey or an authenticator app, one of which a removal asks to sign in with'
+      'false': 'it has none of them: the page has no Remove'
+  target:
+    values: [account, wallet]
+    initial: any
+    say:
+      account: 'the change is about an account at another provider'
+      wallet: 'it is about a wallet'
+  result:
+    values: [linked, none]
+    initial: any
+    say:
+      linked: 'the realm linked it'
+      none: >-
+        it linked nothing: the person cancelled or stopped, or the provider's account or the wallet is another QAuth
+        account's
+  confirmed: { values: [false, true], initial: false }
+
+guards:
+  noProviderLeft: "providers != 'left'"
+  noWalletToAdd: "wallets != 'linkable'"
+  nothingToRemove: "linked == 'none' or not ownFactor or (target == 'wallet' and wallets == 'off')"
+  made: "result == 'linked'"
+
+effects:
+  aboutAccount: { set: { target: account } }
+  aboutWallet: { set: { target: wallet } }
+  confirm: { set: { confirmed: true } }
+  unconfirm: { set: { confirmed: false } }
+
+failures:
+  readingLinks:
+    from: accountApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+  startingLink:
+    from: actionRoute
+    unavailable: [provider_unavailable, wallets_unavailable]
+    linkedAlready: [provider_linked]
+    noPassword: [password_required]
+    signedOut: [session_ended, unauthorized]
+    refused: [bad_request, forbidden, service_unavailable]
+  readingLinkBack:
+    from: actionRoute
+    gone: [closed]
+  removingLink:
+    from: actionRoute
+    freshSignIn: [insufficient_user_authentication]
+    gone: [not_found]
+    lastCredential: [last_credential]
+    signedOut: [session_ended, unauthorized]
+    refused: [bad_request, forbidden, service_unavailable]
+    unanswered: [network, timeout, account_api_unavailable]
+
+# The main story: a person links the account they have at a provider, and the page says it is linked.
+main:
+  given:
+    providers: left
+    linked: some
+    ownFactor: true
+    result: linked
+  events: [LINK_ACCOUNT, DONE, BACK, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the linked sign-ins page to open, or for a change on it
+    source: apps/account-console/src/routes/_signed-in/security_.linked-sign-ins.tsx:89
+    on:
+      OPEN_PAGE:
+        target: readingLinks
+        say: "a signed-in person opens the console's /security/linked-sign-ins"
+        source: apps/account-console/src/routes/_signed-in/security_.linked-sign-ins.tsx:98
+      LINK_ACCOUNT:
+        - guard: noProviderLeft
+          target: noAccountToLink
+          say: 'the page has no Link button: the realm offers no provider, or the account holds an account of each'
+          source: apps/account-console/src/components/linked-sign-ins.tsx:511
+        - target: startingLink
+          effect: [aboutAccount]
+          say: >-
+            the person presses Link <provider>, which the page enables once its script runs: the page posts the
+            linkedAccounts.add action with the provider's type
+          source: apps/account-console/src/components/linked-sign-ins.tsx:523
+      ADD_WALLET:
+        - guard: noWalletToAdd
+          target: noWalletToAdd
+          say: >-
+            the page has no Add a wallet: the realm offers no wallet sign-in, or the account has no password, which the
+            page then says to set first
+          source: apps/account-console/src/components/linked-sign-ins.tsx:549
+        - target: startingLink
+          effect: [aboutWallet]
+          say: 'the person presses Add a wallet: the page posts the wallets.add action'
+          source: apps/account-console/src/components/linked-sign-ins.tsx:558
+      OPEN_REMOVE:
+        - guard: nothingToRemove
+          target: noRemove
+          say: >-
+            the page has no Remove: nothing is linked, or the account has no password, passkey or authenticator app to
+            sign in with for it, which the page then says with a link to add a passkey
+          source: apps/account-console/src/components/linked-sign-ins.tsx:358
+        - target: confirmingRemoval
+          effect: [unconfirm]
+          say: 'the person presses Remove under a linked sign-in: an alert dialog opens and asks first'
+          source: apps/account-console/src/components/linked-sign-ins.tsx:365
+
+  readingLinks:
+    title: Read the person's linked sign-ins through the account API
+    description: >-
+      account.signInMethods.get with the session's token, for the providers the realm offers, whether it offers wallet
+      sign-in and passkeys, and the account's own factors; then account.linkedAccounts.list and, only while wallet
+      sign-in is offered, account.wallets.list, up to 100 of each, the newest first. An answer the console cannot read
+      fails the page.
+    source: apps/account-console/src/server/linked-sign-ins.ts:85
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        target: linked_page.shown
+        say: 'the account API answers the sign-in methods and the links'
+        source: apps/account-console/src/server/linked-sign-ins.ts:100
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the account API refused its token with 401'
+        source: apps/account-console/src/server/linked-sign-ins.ts:102
+      FAIL.failed:
+        target: linked_page.failed
+        say: 'any other refusal or failure, or an answer the console cannot read'
+        source: apps/account-console/src/server/linked-sign-ins.ts:106
+
+  startingLink:
+    title: Note the account's links, and send the person to the realm
+    description: >-
+      Through the action route: the action reads the sign-in methods and refuses what the realm would not link (a
+      provider it does not offer, one the account holds an account of already, a wallet while wallet sign-in is off or
+      for an account with no password), then notes the links the account has. Nothing changes here.
+    source: apps/account-console/src/server/linked-sign-ins.ts:117
+    invoke: { external: actionRoute }
+    on:
+      DONE:
+        target: atRealm
+        say: "the route keeps what the action noted and answers the console's sign-in that asks the realm for the link"
+        source: apps/account-console/src/server/account-actions.ts:545
+      FAIL.unavailable:
+        target: linkUnavailable
+        say: 'the realm stopped offering the provider, or wallet sign-in, since the page loaded'
+        source: apps/account-console/src/server/linked-sign-ins.ts:123
+      FAIL.linkedAlready:
+        target: alreadyLinked
+        say: 'the account holds an account at that provider already'
+        source: apps/account-console/src/server/linked-sign-ins.ts:126
+      FAIL.noPassword:
+        target: passwordNeeded
+        say: 'the account has no password: the realm links no wallet to it'
+        source: apps/account-console/src/server/linked-sign-ins.ts:152
+      FAIL.signedOut:
+        target: linkSignedOut
+        say: 'the session ended, or the account API refused its token'
+        source: apps/account-console/src/components/linked-sign-ins.tsx:167
+      FAIL.refused:
+        target: linkRefused
+        say: 'any other refusal the account API or the route gave, with its code'
+        source: apps/account-console/src/components/linked-sign-ins.tsx:167
+
+  atRealm:
+    title: Link the account or the wallet on the realm's own pages
+    description: >-
+      The page goes to the console's sign-in with ?link=<provider> or ?action=link_wallet, which asks the realm for
+      qauth_link=<provider> or qauth_action=link_wallet: the realm signs the person in afresh and links there, then
+      sends the browser back through the console's callback to the page with ?renewed=<id>. A person who cancels comes
+      back to the same address, still signed in to the console.
+    source: apps/account-console/src/server/console-auth.ts:303
+    on:
+      BACK:
+        target: readingLinkBack
+        say: 'the realm sends the browser back to the page, which loads the links afresh; the shell posts the resume'
+        source: apps/account-console/src/components/account-action.tsx:363
+
+  readingLinkBack:
+    title: Read back what the action noted, and compare it with the list
+    description: >-
+      The resume answers the kept result once, to the person who started it; the page claims it from the shell. A link
+      of that provider, or a wallet, that the action did not note is the new one.
+    source: apps/account-console/src/components/linked-sign-ins.tsx:237
+    invoke: { external: actionRoute }
+    on:
+      DONE:
+        - guard: made
+          target: linkAdded
+          say: 'a link the action did not note is listed, or a wallet it noted was linked since'
+          source: apps/account-console/src/components/linked-sign-ins.tsx:241
+        - target: nothingLinked
+          say: 'every link listed was noted: none was made'
+          source: apps/account-console/src/components/linked-sign-ins.tsx:241
+      FAIL.gone:
+        target: linkResultGone
+        say: >-
+          nothing is kept for the person under the id: past its 10 minutes, read already, or kept for another account
+          the realm signed in
+        source: apps/account-console/src/components/account-action.tsx:375
+
+  confirmingRemoval:
+    title: Ask the person to confirm the removal
+    description: >-
+      An alert dialog, Remove <name>?, which says which account or whose wallet it is, that it will no longer sign in
+      and that a new sign-in may be asked first; Keep it and Remove. It keeps the focus inside while it is open, and
+      gives it back to Remove when it closes.
+    source: apps/account-console/src/components/linked-sign-ins.tsx:412
+    on:
+      CONFIRM:
+        target: removingLink
+        effect: [confirm]
+        say: >-
+          the person presses Remove in the dialog: the page posts the linkedAccounts.remove or wallets.remove action
+          with the link's id
+        source: apps/account-console/src/components/linked-sign-ins.tsx:422
+      CANCEL:
+        target: removalClosed
+        say: 'Keep it or Escape close the dialog: nothing is sent'
+        source: apps/account-console/src/components/linked-sign-ins.tsx:419
+
+  removingLink:
+    title: Remove the link through the console's action route
+    description: >-
+      account.linkedAccounts.delete or account.wallets.delete with the session's token: the account API asks for the
+      recent sign-in with the account's strongest factor itself.
+    source: apps/account-console/src/server/linked-sign-ins.ts:165
+    invoke: { external: actionRoute }
+    on:
+      DONE:
+        target: linkRemoved
+        say: 'the account API removed the link and wrote it to the security log'
+        source: apps/account-console/src/components/linked-sign-ins.tsx:406
+      FAIL.freshSignIn:
+        target: removalSignsInAgain
+        say: >-
+          the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
+          removal for the new sign-in
+        source: apps/account-console/src/server/account-actions.ts:503
+      FAIL.gone:
+        target: alreadyRemoved
+        say: 'the account holds no such link: removed already, or another person’s'
+        source: apps/account-console/src/components/linked-sign-ins.tsx:407
+      FAIL.lastCredential:
+        target: lastCredentialRefused
+        say: 'the link is the account’s last way to sign in'
+        source: apps/account-console/src/components/linked-sign-ins.tsx:144
+      FAIL.signedOut:
+        target: removalSignedOut
+        say: 'the session ended, or the account API refused its token'
+        source: apps/account-console/src/components/linked-sign-ins.tsx:167
+      FAIL.refused:
+        target: removalRefused
+        say: 'any other refusal the account API or the route gave, with its code'
+        source: apps/account-console/src/components/linked-sign-ins.tsx:167
+      FAIL.unanswered:
+        target: removalUndecided
+        say: 'nothing answered after the removal may have reached the account'
+        source: apps/account-console/src/components/linked-sign-ins.tsx:167
+
+  # What the page does not offer.
+
+  noAccountToLink:
+    type: final
+    title: Offer no account to link
+    source: apps/account-console/src/components/linked-sign-ins.tsx:511
+    response:
+      body:
+        outcome: >-
+          noAccountToLink: the page says the account is linked at every provider the realm offers, or, with none
+          offered, says nothing of linking one
+
+  noWalletToAdd:
+    type: final
+    title: Offer no wallet to add
+    source: apps/account-console/src/components/linked-sign-ins.tsx:542
+    response:
+      body:
+        outcome: >-
+          noWalletToAdd: with wallet sign-in off, nothing about wallets shows; for an account with no password, the page
+          says a wallet needs one
+
+  noRemove:
+    type: final
+    title: Offer no Remove
+    source: apps/account-console/src/components/linked-sign-ins.tsx:623
+    response:
+      body:
+        outcome: >-
+          noRemove: nothing is linked, or the page says a removal needs a password, a passkey or an authenticator app,
+          with a link to add a passkey where the realm offers them
+
+  # The outcome of a link.
+
+  linkAdded:
+    type: final
+    title: Say what was linked
+    source: apps/account-console/src/components/linked-sign-ins.tsx:180
+    response:
+      body:
+        outcome: >-
+          linked: above the list, that the account at the provider, or the wallet, now signs the person in; of a wallet
+          linked in place of the one before, that it took its place
+
+  nothingLinked:
+    type: final
+    title: Say nothing was linked
+    source: apps/account-console/src/components/linked-sign-ins.tsx:190
+    response:
+      body:
+        outcome: >-
+          noneLinked: above the list, that nothing was linked: stopped before it, or the account or the wallet is linked
+          to another account
+
+  linkResultGone:
+    type: final
+    title: Say the change's result is gone, and to check the page
+    source: apps/account-console/src/components/account-action.tsx:379
+    response:
+      body:
+        outcome: 'closedAfterLink: in the shell, that the change may have been made but its result is gone: the list shows what the account holds'
+
+  linkUnavailable:
+    type: final
+    title: Say it cannot be linked now
+    source: apps/account-console/src/components/linked-sign-ins.tsx:155
+    response:
+      body:
+        outcome: 'linkUnavailable: under the button, that the provider, or a wallet, cannot be linked at the moment'
+
+  alreadyLinked:
+    type: final
+    title: Say the provider is linked already
+    source: apps/account-console/src/components/linked-sign-ins.tsx:157
+    response:
+      body:
+        outcome: 'alreadyLinked: under the button, that an account there is linked already, and is removed before another is linked'
+
+  passwordNeeded:
+    type: final
+    title: Say a wallet needs an account with a password
+    source: apps/account-console/src/components/linked-sign-ins.tsx:161
+    response:
+      body:
+        outcome: 'passwordNeeded: under Add a wallet, that a wallet can be linked only to an account with a password'
+
+  linkSignedOut:
+    type: final
+    title: Say the person was signed out
+    source: apps/account-console/src/components/linked-sign-ins.tsx:167
+    response:
+      body:
+        outcome: 'linkSignedOut: under the button, that the person was signed out and signs in again to go on'
+
+  linkRefused:
+    type: final
+    title: Say the link was not started, with the refusal's code
+    source: apps/account-console/src/components/linked-sign-ins.tsx:167
+    response:
+      body:
+        outcome: 'linkRefused: under the button, that the change was not made, with its code'
+
+  # The outcome of a removal.
+
+  removalClosed:
+    type: final
+    title: Close the dialog with nothing removed, the focus back on Remove
+    source: apps/account-console/src/components/linked-sign-ins.tsx:419
+    response:
+      body:
+        outcome: 'closed: nothing removed, and the focus is back on Remove'
+
+  linkRemoved:
+    type: final
+    title: Take the link off the list, and say so
+    description: >-
+      The dialog closes first, so the focus returns to Remove before the link and its button leave the list; then the
+      focus moves to what the page says. The provider of a removed account can be linked again at once, and a sign-in
+      that is now the only way in says so.
+    source: apps/account-console/src/components/linked-sign-ins.tsx:657
+    response:
+      body:
+        outcome: 'removed: the link is off the list, and the page says it no longer signs in to the account'
+
+  removalSignsInAgain:
+    type: final
+    title: Go to a new sign-in, and remove on the way back
+    description: >-
+      The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
+      the page, the shell resumes the removal, and the page takes the link off the list and says so.
+    source: apps/account-console/src/server/account-actions.ts:512
+    response:
+      body:
+        outcome: 'removalSignsInAgain: the browser leaves for the sign-in; back on the page, removed'
+
+  alreadyRemoved:
+    type: final
+    title: Say the link was already removed
+    source: apps/account-console/src/components/linked-sign-ins.tsx:154
+    response:
+      body:
+        outcome: 'alreadyRemoved: that the linked sign-in was already removed: it is off the list'
+
+  lastCredentialRefused:
+    type: final
+    title: Say, in the dialog, that the account's only way to sign in is kept
+    source: apps/account-console/src/components/linked-sign-ins.tsx:144
+    response:
+      body:
+        outcome: >-
+          lastCredential: in the dialog, that this is the only way to sign in, so it was not removed, and what to add
+          first: a passkey, with a link to it, where the realm offers them, or another linked sign-in
+
+  removalSignedOut:
+    type: final
+    title: Say, in the dialog, that the person was signed out
+    source: apps/account-console/src/components/linked-sign-ins.tsx:167
+    response:
+      body:
+        outcome: 'removalSignedOut: in the dialog, that the person was signed out and signs in again to go on'
+
+  removalRefused:
+    type: final
+    title: Say, in the dialog, that the link was not removed, with the refusal's code
+    source: apps/account-console/src/components/linked-sign-ins.tsx:167
+    response:
+      body:
+        outcome: 'removalRefused: in the dialog, that the change was not made, with its code'
+
+  removalUndecided:
+    type: final
+    title: Say, in the dialog, that the removal may have been made, and to check the page
+    source: apps/account-console/src/components/linked-sign-ins.tsx:167
+    response:
+      body:
+        outcome: 'removalUndecided: in the dialog, that the change may have been made, with its code, and to reload and check'
+
+  # The loader's answers.
+
+  linked_page.shown:
+    type: final
+    title: List the person's linked sign-ins, with the ways to link another
+    source: apps/account-console/src/components/linked-sign-ins.tsx:710
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: >-
+        the linked sign-ins page: what a link allows, each linked account and, while wallet sign-in is offered, each
+        wallet, with Remove where the account can sign in for it; a Link button for each provider left and Add a wallet,
+        disabled until the page's script runs
+
+  linked_page.failed:
+    type: final
+    title: Say the linked sign-ins could not be read
+    source: apps/account-console/src/routes/_signed-in/security_.linked-sign-ins.tsx:102
+    response:
+      status: 500
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the page's error state in the shell, and the request's trace id to quote"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/account-console/src/server/linked-sign-ins.ts:102
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: removal-only-when-confirmed
+    never: "state == 'removingLink' and not confirmed"
+    say: 'A link is removed only after the person confirmed it in the alert dialog'
+    source: apps/account-console/src/components/linked-sign-ins.tsx:422
+  - id: no-wallet-while-wallet-sign-in-is-off
+    never: "state in ['startingLink', 'confirmingRemoval'] and target == 'wallet' and wallets == 'off'"
+    say: 'While the realm offers no wallet sign-in, the page neither adds nor removes a wallet'
+    source: apps/account-console/src/components/linked-sign-ins.tsx:542
+  - id: no-removal-an-account-cannot-sign-in-for
+    never: "state == 'confirmingRemoval' and not ownFactor"
+    say: 'An account with no password, passkey or authenticator app is offered no Remove'
+    source: apps/account-console/src/components/linked-sign-ins.tsx:358

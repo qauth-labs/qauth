@@ -26,10 +26,6 @@ import type {
 import { DPOP_SECURITY_SCHEME } from '../api-conventions/family-documents';
 import { InsufficientUserAuthenticationError } from '../helpers/account-operation-errors';
 import {
-  FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
-  isFreshSignIn,
-} from '../helpers/account-operation-guard';
-import {
   type AdminAuthority,
   adminAuthorityError,
   deploymentRealmIssuerDirectory,
@@ -47,6 +43,7 @@ import { ADMIN_SCOPES, tokenScopeSet } from '../helpers/admin-scopes';
 import { ApprovalRequiredError, ApprovalUnavailableError } from '../helpers/approval-required';
 import { verifyResourceRequestProof } from '../helpers/dpop';
 import { requireFamilyToken } from '../helpers/family-token';
+import { FRESH_AUTHENTICATION_MAX_AGE_SECONDS, isFreshSignIn } from '../helpers/fresh-sign-in';
 import {
   adminOperationsPlugin,
   DEFAULT_ADMIN_RATE_LIMIT,

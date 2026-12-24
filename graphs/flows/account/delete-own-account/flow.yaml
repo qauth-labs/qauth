@@ -143,22 +143,22 @@ states:
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
     description: 'The guard runs before the body is read, so a caller that may not delete learns nothing of its form.'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:399
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:374
     always:
       - guard: delegated
         target: delegated_token_refused.act_chain
         say: 'a token with an act chain'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:400
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:375
       - guard: stale
         target: insufficient_user_authentication.too_old
         say: 'a sign-in older than five minutes'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:414
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:389
       - target: readingFactors
         say: 'a fresh sign-in'
 
   readingFactors:
     title: Read the account's bound factors
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:427
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:402
     invoke: { action: UserCredential.findAllByUserId }
     on:
       DONE:
@@ -167,16 +167,16 @@ states:
       FAIL.unavailable:
         target: service_unavailable.factors
         say: 'the database cannot answer'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:434
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
 
   checkingFactor:
     title: Ask for the account's strongest factor, then for the confirmation
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:450
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:425
     always:
       - guard: weakerFactor
         target: insufficient_user_authentication.strongest_factor
         say: "the sign-in did not use the account's strongest factor"
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:483
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:458
       - guard: notConfirmed
         target: validation_error.confirmation
         say: 'the body is not the confirmation alone'
@@ -259,7 +259,7 @@ states:
     type: final
     title: Refuse an act-chain token
     description: request.account_operation_refused is recorded with the reason delegated_token.
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:403
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:378
     response:
       status: 403
       body:
@@ -272,7 +272,7 @@ states:
     type: final
     title: Ask for a fresh sign-in
     description: request.account_operation_refused is recorded with the reason authentication_too_old.
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:415
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:390
     response:
       status: 401
       headers:
@@ -288,7 +288,7 @@ states:
     type: final
     title: Ask for a sign-in with the account's strongest factor
     description: request.account_operation_refused is recorded with the reason strongest_factor_missing.
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:483
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:458
     response:
       status: 401
       headers:
@@ -374,7 +374,7 @@ states:
   service_unavailable.factors:
     type: final
     title: Answer a guard that cannot read the account's factors
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:434
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
     response:
       status: 503
       headers:
@@ -396,11 +396,11 @@ assertions:
   - id: no-deletion-on-a-stale-sign-in
     never: 'deleted and stale'
     say: 'A sign-in older than five minutes never deletes the account'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:414
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:389
   - id: no-deletion-without-the-strongest-factor
     never: 'deleted and weakerFactor'
     say: "Only a sign-in with the account's strongest factor deletes it"
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:483
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:458
   - id: no-deletion-from-an-ended-session
     never: 'deleted and sessionEnded'
     say: 'A token whose browser session has ended never deletes the account'
@@ -408,7 +408,7 @@ assertions:
   - id: no-deletion-by-an-agent
     never: 'deleted and delegated'
     say: 'An act-chain token never deletes an account'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:400
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:375
   - id: no-deletion-unconfirmed
     never: 'deleted and notConfirmed'
     say: 'A call without the confirmation never deletes the account'
