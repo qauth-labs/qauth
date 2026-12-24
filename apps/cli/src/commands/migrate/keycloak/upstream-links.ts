@@ -27,6 +27,20 @@ export function upstreamAliasOf(alias: string): string | undefined {
 }
 
 /**
+ * The alias in QAuth of each provider of `realm`, by its alias in Keycloak. One
+ * that can have none, or that would share it with another, is left out: with
+ * one alias for two, a person of one could be let in as a person of the other.
+ */
+export function upstreamAliasesOf(realm: KeycloakRealm): ReadonlyMap<string, string> {
+  const aliases = (realm.identityProviders ?? []).flatMap(({ alias }) => {
+    const name = upstreamAliasOf(alias);
+    return name === undefined ? [] : [[alias, name] as const];
+  });
+  const names = aliases.map(([, name]) => name);
+  return new Map(aliases.filter(([, name]) => names.indexOf(name) === names.lastIndexOf(name)));
+}
+
+/**
  * The providers whose `userId` of a linked person is the `sub` of the
  * provider's ID token, by their `providerId`. For the rest Keycloak keeps
  * another id of the person: the one of the provider's own API, or the name of a
@@ -48,7 +62,7 @@ const KNOWN_ISSUERS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** The issuers a provider's setting names: Keycloak reads it as a list with commas. */
-const issuersOf = (setting: string | undefined): string[] => [
+export const issuersOf = (setting: string | null | undefined): string[] => [
   ...new Set((setting ?? '').split(',').flatMap((issuer) => filled(issuer)?.trim() ?? [])),
 ];
 
@@ -115,22 +129,19 @@ export function convertLinksOf(realm: KeycloakRealm): (user: KeycloakUser) => Co
   const providers = new Map(
     (realm.identityProviders ?? []).map((provider) => [provider.alias, provider])
   );
-  const names = [...providers.keys()].map(upstreamAliasOf);
+  const aliases = upstreamAliasesOf(realm);
 
   const convert = (provider: string, userId: string | undefined) => {
     const found = providers.get(provider);
     if (found === undefined) return { kind: 'not in the export' } as const;
     const providerId = filled(found.providerId) ?? '';
     if (!SUBJECT_PROVIDERS.has(providerId)) return { kind: 'no subject' } as const;
-    const alias = upstreamAliasOf(provider);
-    // With one alias for two, a person of one could be let in as a person of the other.
-    if (alias === undefined || names.filter((name) => name === alias).length > 1) {
-      return { kind: 'no alias' } as const;
-    }
+    const alias = aliases.get(provider);
+    if (alias === undefined) return { kind: 'no alias' } as const;
     if (userId === undefined || userId.length > SUBJECT_MAX_LENGTH) {
       return { kind: 'unreadable' } as const;
     }
-    const [named, ...others] = issuersOf(found.config?.['issuer'] ?? undefined);
+    const [named, ...others] = issuersOf(found.config?.['issuer']);
     if (others.length > 0) return { kind: 'several issuers' } as const;
     const issuer = named ?? KNOWN_ISSUERS.get(providerId);
     if (issuer === undefined)
