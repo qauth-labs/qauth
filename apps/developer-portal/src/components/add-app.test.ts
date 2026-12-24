@@ -1,8 +1,5 @@
 import { APP_TYPES, detailsFor, planOf } from '@qauth-labs/ui/client-wizard';
-import { describe, expect, it, vi } from 'vitest';
-
-// The server's validation reads no setting, but its module loads the config.
-vi.mock('../server/config', () => ({ env: { AUTH_SERVER_URL: 'http://auth.test' } }));
+import { describe, expect, it } from 'vitest';
 
 import { normalizeCreateInput } from '../server/actions/clients';
 import { createdClientOf, createInputOf, PORTAL_HOST, PORTAL_WIZARD_LINKS } from './add-app';

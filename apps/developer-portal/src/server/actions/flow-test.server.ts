@@ -2,7 +2,7 @@ import { getRequest, setResponseHeader } from '@tanstack/react-start/server';
 
 import type { FlowTestFailure } from '../../components/flow-test-errors';
 import { authServerClient, forwardedFor, type OAuthClient } from '../auth-server-client';
-import { env } from '../config';
+import { portalConfig } from '../config';
 import {
   admitClient,
   createFlowTestConsole,
@@ -93,7 +93,7 @@ function developerApi(accessToken: string): FlowTestDeveloperApi {
   const xff = forwardedFor();
   return developerApiOver(
     (input, init) => fetch(input, init),
-    env.AUTH_SERVER_URL ?? '',
+    portalConfig().AUTH_SERVER_URL,
     accessToken,
     xff === undefined ? {} : { 'x-forwarded-for': xff }
   );

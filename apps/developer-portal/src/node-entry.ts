@@ -26,6 +26,7 @@ import { serve } from 'srvx';
 import { staticMiddleware } from 'srvx/static';
 import serverEntry from 'virtual:tanstack-start-server-entry';
 
+import { portalConfig } from './server/config';
 import { type PortalAuth, portalAuth, portalLogger } from './server/portal-auth';
 import { refuseRemovedPortalSettings } from './server/settings';
 import { awaitClientRow } from './server/startup-check';
@@ -57,6 +58,8 @@ const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 let trustProxy: false | string[];
 let auth: PortalAuth | undefined;
 try {
+  // Read here so that a missing address stops the server, not its first page.
+  portalConfig();
   refuseRemovedPortalSettings(process.env);
   trustProxy = parsePortalTrustProxy(process.env['PORTAL_TRUST_PROXY']);
   auth = portalAuth();
