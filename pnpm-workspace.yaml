@@ -124,11 +124,10 @@ injectWorkspacePackages: true
 # A deploy copies every file of an injected workspace package, not only those
 # its `files` field lists. The SDKs in libs/sdk/ list only their npm build
 # (`dist`, README.md, LICENSE), so a deploy that honoured `files` would copy
-# none of their sources; the auth server runs `@qauth-labs/plugin-sdk` (#1009),
-# where the AuthMethod contract is declared, from its TypeScript sources under
-# tsx, as it runs every other workspace package. It also copies the files
-# npm never packs, such as a package's `.npmrc`; .dockerignore keeps secrets
-# of that kind out of the image's build context.
+# none of their sources. It also copies the files npm never packs, such as a
+# package's `.npmrc`. No image is made with `pnpm deploy` since the auth
+# server ships a bundle (#1549); both settings stay for whoever deploys a
+# package of this workspace that way.
 deployAllFiles: true
 onlyBuiltDependencies:
   - '@swc/core'
@@ -285,9 +284,9 @@ overrides:
   esbuild: '>=0.28.2'
   # GHSA-jggr-w7fw-pc2j: stack exhaustion copying deeply nested values, patched
   # in 4.1.0 (adds a maxDepth, default 1000). Reaches the tree only via
-  # pino-pretty, a devDependency of auth-server that buildLoggerOptions loads
-  # only when LOG_PRETTY is set outside production and that `pnpm deploy --prod`
-  # leaves out of the image, so this is board hygiene rather than a shipped fix.
+  # pino-pretty, a dependency of auth-server that buildLoggerOptions loads
+  # only when LOG_PRETTY is set outside production and that the image does not
+  # hold, so this is board hygiene rather than a shipped fix.
   # Floored rather than bumped: pino-pretty's latest (13.2.0) still asks for
   # '^4.0.0', which the locked 4.0.3 satisfied. Bounded to that 4.x line.
   fast-copy: '>=4.1.0 <5'
@@ -458,7 +457,7 @@ overrides:
   # a process-killing unrequested WebSocket subprotocol (GHSA-rfgv-xxqx-mfg5)
   # are the high ones; the rest are cache, retry-interceptor, decompression and
   # WebSocket DoS bugs. Nothing shipped is affected — the auth server uses
-  # Node's own fetch and `pnpm deploy --prod` carries no undici — so these
+  # Node's own fetch and its bundle carries no undici — so these
   # floors are board hygiene:
   #   7.x  nx, which since 23.3.0 pins undici exactly in place of axios (24.1.1
   #        pins 7.30.1, the floor itself).
@@ -843,7 +842,7 @@ catalog:
   # then resolved that newer zod while auth-server kept the catalog one, and
   # auth-server's typecheck failed on schemas from two zod copies (TS2883 /
   # TS2345 in src/config/env.ts); the same split would have shipped in the
-  # `pnpm deploy --prod` bundle. 4.5 and 4.6 declare no breaking change, but
+  # image. 4.5 and 4.6 declare no breaking change, but
   # 4.5 changed two behaviours QAuth's request schemas relied on. z.url()
   # returns its input with every ASCII tab, LF and CR removed, so redirect
   # URIs and `resource` use exactUrl() (apps/auth-server/src/app/schemas/

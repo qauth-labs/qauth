@@ -285,7 +285,7 @@ DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
 ```
 
 Then run it without `--dry-run` and with another `--report` file. In the
-auth-server image, the command is `tsx src/import-users.ts` with the same
+auth-server image, the command is `node import-users.js` with the same
 options, from `/app`.
 
 The tool writes the accounts in batches of 100, each in one transaction. Each

@@ -1186,6 +1186,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The auth-server image runs a bundle** ([#1549]). **Breaking** for a
+  deployment that runs operator commands in the image or adds a KEK adapter to
+  it. The image held the TypeScript sources of the server and its libraries and
+  compiled them with `tsx` at every start. It now holds Node and the server's
+  build output: no `tsx`, no TypeScript, no development tool, and the image
+  build fails when one reaches it. The server starts several times faster and
+  its files take about a quarter of the space. **Upgrading:** in the image, run
+  `node <command>.js` where you ran `tsx src/<command>.ts`, such as
+  `node keys-create.js`, and install a KEK adapter from its build output, not
+  from source. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-a-bundle).
 - **The images are built on Debian 13, not Alpine** ([#1550]). The auth server
   runs on `node:26-trixie-slim`. The migration runner, the ceremony app, the
   consoles and the developer portal run on distroless Node, with no shell and no
@@ -9928,6 +9939,7 @@ It adds migrations 0068 and 0069.
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1546]: https://github.com/qauth-labs/qauth/issues/1546
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701

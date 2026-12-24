@@ -118,13 +118,13 @@ export function addonFileNames(host: AddonHost): readonly string[] {
 
 /** Candidate module specifiers for these file names, most specific first. */
 function addonCandidates(names: readonly string[]): readonly string[] {
-  // `napi build` writes the .node to the package root, which is one level up
-  // from `src/`. The package is consumed directly as TypeScript today
-  // (`main: src/index.ts`), so `../` is correct — but a future compiled or
-  // bundled layout can sit at a different depth, and a MODULE_NOT_FOUND there
-  // would silently degrade to the pure-TS backend instead of failing loudly.
-  // Searching both depths costs one extra resolve attempt on the miss path.
-  return ['..', '../..'].flatMap((dir) => names.map((name) => `${dir}/${name}`));
+  // In the auth server's bundle this module runs from the bundle's file, and
+  // the build puts the .node beside it: `.`. From source, `napi build` writes
+  // the .node to the package root, one level up from `src/`: `..`. A compiled
+  // layout may sit one level deeper: `../..`. A binding that is not found
+  // degrades to the pure-TS backend, so every layout is searched; each costs
+  // one resolve attempt on the miss path.
+  return ['.', '..', '../..'].flatMap((dir) => names.map((name) => `${dir}/${name}`));
 }
 
 /** How {@link loadNativeAddon} finds and loads a candidate; tests give their own. */

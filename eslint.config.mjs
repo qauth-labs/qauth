@@ -230,12 +230,11 @@ export default [
   // Phantom-dependency guard (#370).
   //
   // Every project's package.json must declare, in a *production* section, every
-  // package its shipped source actually imports. The auth-server image is built
-  // with `pnpm --filter @qauth-labs/auth-server deploy --prod` and then runs the
-  // TypeScript sources under tsx, so every import has to resolve at runtime from
-  // a tree that has had devDependencies stripped. In the dev workspace the root
-  // hoists everything and an undeclared import resolves anyway; in the image
-  // pnpm's isolated layout does not, and the container crash-loops on boot.
-  // This rule turns that runtime failure into a lint failure.
+  // package its shipped source actually imports. Every bundle an
+  // image ships is made of what those imports resolve to, so the manifest must
+  // say what reaches production. In the dev workspace the root hoists some
+  // packages and an undeclared import resolves anyway, to whatever version is
+  // there; that is how a container once crash-looped on boot. This rule turns
+  // it into a lint failure.
   ...dependencyChecksConfigs(),
 ];

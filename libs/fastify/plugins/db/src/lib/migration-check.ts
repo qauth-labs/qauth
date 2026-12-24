@@ -1,7 +1,7 @@
 import {
   createDatabase,
   describePending,
-  QAUTH_MIGRATIONS_FOLDER,
+  QAUTH_MIGRATIONS,
   readMigrationJournal,
   waitForMigrations,
 } from '@qauth-labs/infra-db';
@@ -43,7 +43,10 @@ export interface DatabaseMigrationCheckOptions {
 export async function awaitDatabaseMigrations(
   options: DatabaseMigrationCheckOptions
 ): Promise<void> {
-  const entries = readMigrationJournal(options.migrationsFolder ?? QAUTH_MIGRATIONS_FOLDER);
+  const entries =
+    options.migrationsFolder === undefined
+      ? QAUTH_MIGRATIONS
+      : readMigrationJournal(options.migrationsFolder);
   // One connection, re-opened on the next look if the database drops it
   // while the check waits.
   const database = createDatabase({

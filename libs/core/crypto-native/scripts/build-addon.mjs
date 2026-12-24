@@ -24,8 +24,7 @@
  *
  * Only the binding and its sidecar land in the package directory: the napi
  * CLI's JavaScript and type glue is written to a temporary directory and left
- * there, so the auth-server image's `pnpm deploy`, which copies every file of
- * the package, carries the binding and nothing else of the build.
+ * there. The auth server's build copies those two files beside its bundle.
  *
  * Usage: node scripts/build-addon.mjs [--reproducible=require|report] [--summary <file>]
  *

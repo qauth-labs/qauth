@@ -191,8 +191,6 @@ base image or QAuth's own layers brought it.
     or by hand while the new digest is younger than the 7 days Dependabot waits;
   - an npm package under `/app`: a floor in `overrides` in
     `pnpm-workspace.yaml`;
-  - `tsx` or a package it installs, in the auth server's image: `TSX_VERSION`
-    in `apps/auth-server/Dockerfile`, with the lockfile's version;
   - a Debian package that no newer base image has the fix of yet: in the auth
     server's image, `apt-get update && apt-get install -y --only-upgrade
     <package>` in the final stage of its Dockerfile. The other images have no

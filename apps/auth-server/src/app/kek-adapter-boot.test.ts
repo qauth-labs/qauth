@@ -1,9 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { signerPlugin, type SignerPluginOptions } from '@qauth-labs/fastify-plugin-signer';
+import { build, type BuildOptions } from 'esbuild';
 import Fastify from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 /**
  * KEK adapters are optional packages (ADR-019 Decision 9, #577, #578, #579). The auth
@@ -111,5 +114,70 @@ describe('the auth server and the KEK adapter packages', () => {
       });
       expect((error as Error).message).toContain('whose package is not installed');
     }
+  );
+});
+
+/**
+ * An operator installs an adapter from its build output (#1549): Node strips
+ * no types under `node_modules`. Each is built with its target's own options
+ * and loaded by Node alone, from where the image has it.
+ */
+describe('an adapter package as the image installs it', () => {
+  let app: string | undefined;
+
+  afterEach(() => {
+    if (app !== undefined) rmSync(app, { recursive: true, force: true });
+    app = undefined;
+  });
+
+  it.each(ADAPTERS)(
+    'keys-%s loads from its build output',
+    async (name, adapter) => {
+      const { options } = (
+        JSON.parse(
+          readFileSync(join(WORKSPACE_ROOT, 'libs/keys', name, 'project.json'), 'utf8')
+        ) as {
+          targets: {
+            bundle: {
+              options: {
+                main: string;
+                tsConfig: string;
+                esbuildConfig: string;
+                external?: string[];
+              };
+            };
+          };
+        }
+      ).targets.bundle;
+      app = mkdtempSync(join(tmpdir(), 'qauth-kek-adapter-'));
+      const installed = join(app, 'node_modules', adapter);
+      await build({
+        ...(require(join(WORKSPACE_ROOT, options.esbuildConfig)) as BuildOptions),
+        absWorkingDir: WORKSPACE_ROOT,
+        entryPoints: [options.main],
+        outfile: join(installed, 'index.js'),
+        bundle: true,
+        platform: 'node',
+        target: 'esnext',
+        format: 'cjs',
+        external: options.external ?? [],
+        tsconfig: options.tsConfig,
+        logLevel: 'silent',
+      });
+
+      const script = `
+        import(${JSON.stringify(adapter)})
+          .then((adapter) => adapter.createKekProvider({ env: {}, warn() {} }))
+          .catch((error) => process.stdout.write(error.name + ': ' + error.message));
+      `;
+      const output = execFileSync(process.execPath, ['--eval', script], {
+        cwd: app,
+        env: {},
+        encoding: 'utf8',
+      });
+      // The adapter's own refusal: its first missing setting.
+      expect(output).toMatch(new RegExp(`^InvalidConfigurationError: KEK_PROVIDER=${name} needs `));
+    },
+    30_000
   );
 });

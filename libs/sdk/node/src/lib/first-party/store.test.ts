@@ -56,12 +56,12 @@ describe('the memory store', () => {
     });
   }
 
-  it('keeps at most maxEntries records, dropping the one written longest ago', () => {
+  it('keeps at most maxEntries records, dropping the one written longest ago', async () => {
     const store = createMemoryFirstPartyStore({ maxEntries: 2 });
-    store.set('a', RECORD, 60);
-    store.set('b', RECORD, 60);
-    store.set('a', RECORD, 60);
-    store.set('c', RECORD, 60);
+    await store.set('a', RECORD, 60);
+    await store.set('b', RECORD, 60);
+    await store.set('a', RECORD, 60);
+    await store.set('c', RECORD, 60);
     expect(store.get('a')).toBeDefined();
     expect(store.get('b')).toBeUndefined();
     expect(store.get('c')).toBeDefined();
