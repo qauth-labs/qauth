@@ -22,6 +22,8 @@
 #   with 412 a state that moved before the change ran.
 # - Only a client with the client_credentials grant is given a role, never one registered from its metadata document. A
 #   client that lost the grant keeps its roles, in no token, and the tab still takes them away.
+# - A client holds at most 100 roles, what a realm file carries: the admin API refuses one more with 422, which the
+#   page shows as it shows any refusal of the change.
 # - Exits are what the page says once the change ran, named in camelCase: the client's page, loaded again on the Roles
 #   tab with ?done=role-created, ?done=service-role-assigned or ?done=service-role-removed.
 schema: delurio-graph/0

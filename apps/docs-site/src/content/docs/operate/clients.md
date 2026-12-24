@@ -177,7 +177,9 @@ them all back to the realm.
 - **A browser that is signed in already is held to it too.** A session made for
   another client goes on to this one only when it proved a method this client
   allows, and MFA where this client requires it; else the person signs in
-  again. The same holds for a device code's approval. Refresh tokens the
+  again. The same holds for a device code's approval, and for a registration or
+  a password reset, which proves no second factor: a client that requires MFA
+  gets no code on one, and the person signs in after it. Refresh tokens the
   client holds already keep working: revoke them
   ([below](#sessions-and-refresh-families)) to have everyone sign in under the
   new policy.
@@ -283,8 +285,9 @@ it expires.
 An assignment answers `409` for a client that could not use the role: one
 without the `client_credentials` grant, a CIMD client, and the client of a
 [service account](/operate/service-accounts/) of the admin API, whose rights
-are its admin role's. A client that loses the grant keeps its roles in no
-token, until it has the grant again or an admin takes them away.
+are its admin role's. A client holds at most 100 roles: one more answers `422`.
+A client that loses the grant keeps its roles in no token, until it has the
+grant again or an admin takes them away.
 
 ## Sessions and refresh families
 

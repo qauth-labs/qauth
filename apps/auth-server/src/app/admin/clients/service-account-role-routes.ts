@@ -1,10 +1,12 @@
 import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import { GROUP_ROLES_MAX } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { ServiceAccountRolesConflictError } from '../../helpers/admin-client-errors';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
 import {
   ADMIN_SECURITY_SCHEME,
@@ -44,6 +46,13 @@ import {
 
 const CLIENT_ROLES_PATH = '/admin/v1-rc.0/realms/:realmId/clients/:clientId/service-account-roles';
 const CLIENT_ROLE_PATH = `${CLIENT_ROLES_PATH}/:roleId`;
+
+/**
+ * What an assignment past the bound of a realm file's `service_account_roles`
+ * is refused with: a client that held more could not be exported, and neither
+ * could its realm.
+ */
+const TOO_MANY_ROLES_MESSAGE = `A client's service account holds at most ${GROUP_ROLES_MAX} roles.`;
 
 const clientParams = z.object({ realmId: z.uuid(), clientId: z.uuid() });
 const clientRoleParams = clientParams.extend({ roleId: z.uuid() });
@@ -177,6 +186,16 @@ export const clientRoleRoutes: FastifyPluginAsync = async (fastify) => {
       throw new PreconditionFailedError({ operation: operation.id });
     }
     if (assign && refused !== undefined) throw new ServiceAccountRolesConflictError(refused);
+    // Counted under the client's lock, so two assignments never pass it together.
+    if (assign && !before.held) {
+      const held = await request.server.repositories.roles.listOfClient(realmId, clientId, tx);
+      if (held.length >= GROUP_ROLES_MAX) {
+        throw new UnprocessableContentError(
+          [{ pointer: '', message: TOO_MANY_ROLES_MESSAGE }],
+          TOO_MANY_ROLES_MESSAGE
+        );
+      }
+    }
     const changed = assign
       ? await request.server.repositories.roles.assignToClient(realmId, clientId, roleId, tx)
       : await request.server.repositories.roles.removeFromClient(realmId, clientId, roleId, tx);
@@ -195,9 +214,8 @@ export const clientRoleRoutes: FastifyPluginAsync = async (fastify) => {
         ...operationSchemaExtensions(operations.assign),
         ...common,
         summary: 'Assign a role to a client’s service account',
-        description:
-          'Gives the client the role as itself: a realm role or a client role of its realm; a role or a client of another realm is 404. Its client_credentials tokens carry the role through a role mapper from the next one on. A client that may not use the client_credentials grant, a CIMD client and the client of a service account of the admin API are 409: no token of theirs would carry it. A security operation: it needs roles.security and an approval, filed against the client and the role as they stand; If-Match names that state’s version or * (428 without it, 412 when it moved). A client that already holds it is answered changed: false.',
-        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
+        description: `Gives the client the role as itself: a realm role or a client role of its realm; a role or a client of another realm is 404. Its client_credentials tokens carry the role through a role mapper from the next one on. A client that may not use the client_credentials grant, a CIMD client and the client of a service account of the admin API are 409: no token of theirs would carry it. A client holds at most ${GROUP_ROLES_MAX} roles (422). A security operation: it needs roles.security and an approval, filed against the client and the role as they stand; If-Match names that state’s version or * (428 without it, 412 when it moved). A client that already holds it is answered changed: false.`,
+        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 422, 428],
         params: clientRoleParams,
         headers: stateIfMatchHeaders,
         body: noBody('AdminClientServiceAccountRoleAssignRequest'),

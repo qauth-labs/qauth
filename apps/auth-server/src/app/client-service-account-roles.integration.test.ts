@@ -342,6 +342,27 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
     ]);
   });
 
+  it('refuses the role past the hundred a realm file carries', async () => {
+    const securityAdmin = await adminWith('security-admin');
+    await app().dbPool.query(
+      `WITH made AS (
+         INSERT INTO roles (realm_id, name)
+         SELECT $1::uuid, 'held-' || n FROM generate_series(1, 100) AS n
+         RETURNING id
+       )
+       INSERT INTO oauth_client_roles (realm_id, oauth_client_id, role_id)
+       SELECT $1::uuid, $2::uuid, id FROM made`,
+      [realm.id, clientId]
+    );
+
+    const refused = await change(securityAdmin, 'PUT');
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(refused.json()).toMatchObject({ code: 'unprocessable_content' });
+    const held = await heldRoles(securityAdmin);
+    expect(held).toHaveLength(100);
+    expect(held).not.toContain('auditor');
+  });
+
   it('refuses a client that acts as nobody, a metadata document’s, and a role of another realm', async () => {
     const securityAdmin = await adminWith('security-admin');
     const signInOnly = await storedClient({
