@@ -51,7 +51,7 @@ describe('where a security notice goes (#693)', () => {
     });
   });
 
-  it('never rejects: an address that cannot be read is logged, without it', async () => {
+  it('never rejects: an address that cannot be read is logged, and the notice counted as failed', async () => {
     const h = harness(ADDRESS);
     h.ownContactAddress.mockRejectedValueOnce(new Error('database down'));
 
@@ -64,6 +64,10 @@ describe('where a security notice goes (#693)', () => {
       { err: expect.any(Error), realmId: REALM.id, template: 'password_changed' },
       'an account changed, but its security notice failed'
     );
+    expect(h.inc).toHaveBeenCalledExactlyOnceWith({
+      notice: 'password_changed',
+      result: 'failed',
+    });
   });
 
   it('counts no mail that is no notice', () => {

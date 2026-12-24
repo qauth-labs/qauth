@@ -280,17 +280,11 @@ describe('the server TOTPs (#653)', () => {
     expect(emit).not.toHaveBeenCalled();
   });
 
-  it('claims the wrong-code notice per account, with its contact address', async () => {
+  it('claims the wrong-code notice per account, whose address the mailer reads', async () => {
     await build().failedAfterPassword({ realmId: REALM_ID, userId: USER_ID, clientId: CLIENT_ID });
-    expect(mailer.secondFactorFailed).toHaveBeenCalledWith({
+    expect(mailer.secondFactorFailed).toHaveBeenCalledExactlyOnceWith({
       realm: REALM,
       userId: USER_ID,
-      address: ADDRESS,
     });
-
-    // No contact address: the claim still goes, with nothing to mail.
-    ownContactAddress.mockResolvedValueOnce(null);
-    await build().failedAfterPassword({ realmId: REALM_ID, userId: USER_ID, clientId: CLIENT_ID });
-    expect(mailer.secondFactorFailed).toHaveBeenLastCalledWith({ realm: REALM, userId: USER_ID });
   });
 });

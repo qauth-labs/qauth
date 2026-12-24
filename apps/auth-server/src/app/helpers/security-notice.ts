@@ -51,7 +51,8 @@ export function countUnsentNotice(
  * Tell the owner of `userId` what `mail` says, after the change it tells of
  * committed: at the account's contact address, or not at all when it has
  * none. The mail is queued, never awaited. Never rejects: the change stands
- * and the security log has it, so an address that cannot be read is logged.
+ * and the security log has it, so an address that cannot be read is logged
+ * and counted as a notice that failed.
  */
 export async function tellAccount(
   fastify: NoticeServer,
@@ -72,5 +73,6 @@ export async function tellAccount(
       { err: error, realmId: realm.id, template: mail.template },
       'an account changed, but its security notice failed'
     );
+    countUnsentNotice(fastify, noticeOf(mail), 'failed');
   }
 }

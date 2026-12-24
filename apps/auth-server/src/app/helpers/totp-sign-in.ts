@@ -18,7 +18,7 @@ import { recordedDisable } from './disabled-credential';
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { newFactorWindowIn } from './new-factor-window';
 import { realmIssuer, type RealmUrlSource } from './realm-url';
-import { noticeAddressOf, tellAccount } from './security-notice';
+import { tellAccount } from './security-notice';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
@@ -243,12 +243,7 @@ export function createServerTotp(
         mail(realmId, userId, { template: 'second_factor_disabled' }),
       async failedAfterPassword({ realmId, userId }) {
         const realm = await deps.realmOf(realmId);
-        const address = await noticeAddressOf(fastify, realmId, userId);
-        await deps.mailer.secondFactorFailed({
-          realm,
-          userId,
-          ...(address === undefined ? {} : { address }),
-        });
+        await deps.mailer.secondFactorFailed({ realm, userId });
       },
       report,
     }

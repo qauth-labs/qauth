@@ -11,7 +11,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { eventClientIdOfEngineClient } from './interaction-record';
-import { noticeAddressOf, tellAccount } from './security-notice';
+import { tellAccount } from './security-notice';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
@@ -136,12 +136,7 @@ export function createServerRecoveryCodes(
         mail(realmId, userId, { template: 'recovery_codes_regenerated' }),
       ceilingReached: async ({ realmId, userId }) => {
         const realm = await realmOf(realmId);
-        const address = await noticeAddressOf(fastify, realmId, userId);
-        const claimed = await mailer.recoveryCodesFailed({
-          realm,
-          userId,
-          ...(address === undefined ? {} : { address }),
-        });
+        const claimed = await mailer.recoveryCodesFailed({ realm, userId });
         // Told once a day per account: the run's later failures add nothing.
         if (!claimed) return;
         // The operator's alert: this log line is the alerting hook.

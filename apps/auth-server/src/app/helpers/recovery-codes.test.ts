@@ -186,11 +186,7 @@ describe('the server recovery codes (#649)', () => {
   it('at the ceiling tells the user, the operator and the security log, once a day', async () => {
     await build().ceilingReached({ realmId: REALM_ID, userId: USER_ID });
 
-    expect(mailer.recoveryCodesFailed).toHaveBeenCalledWith({
-      realm: REALM,
-      userId: USER_ID,
-      address: ADDRESS,
-    });
+    expect(mailer.recoveryCodesFailed).toHaveBeenCalledWith({ realm: REALM, userId: USER_ID });
     expect(logError).toHaveBeenCalledWith(
       { realmId: REALM_ID, userId: USER_ID },
       RECOVERY_CODES_FAILED_ALERT
@@ -211,12 +207,12 @@ describe('the server recovery codes (#649)', () => {
     expect(emitUserEvent).not.toHaveBeenCalled();
   });
 
-  it('alerts the operator for an account with no address too', async () => {
-    ownContactAddress.mockResolvedValueOnce(null);
+  it('alerts the operator whatever becomes of the address, which only the mail reads', async () => {
+    ownContactAddress.mockRejectedValue(new Error('database down'));
 
     await build().ceilingReached({ realmId: REALM_ID, userId: USER_ID });
 
-    expect(mailer.recoveryCodesFailed).toHaveBeenCalledWith({ realm: REALM, userId: USER_ID });
+    expect(ownContactAddress).not.toHaveBeenCalled();
     expect(logError).toHaveBeenCalledWith(
       { realmId: REALM_ID, userId: USER_ID },
       RECOVERY_CODES_FAILED_ALERT

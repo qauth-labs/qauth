@@ -101,7 +101,8 @@ function harness(
       canSend: vi.fn(async () => true),
     },
     recordCeiling: vi.fn(async () => 'event-id'),
-    unaddressed: vi.fn(),
+    noticeAddressOf: vi.fn(async (): Promise<string | undefined> => ADDRESS),
+    unsent: vi.fn(),
     tasks: { run: (task, label) => void tasks.push({ task, label }) },
     log: { error: (details, message) => void errors.push({ details, message }) },
     mockSends: true,
@@ -496,9 +497,7 @@ describe('the engine mail and its send caps (#637)', () => {
     const mailer = createCappedMailer(h.deps);
     const USER = '0199fa20-5e1a-7000-8000-000000000001';
 
-    expect(await mailer.recoveryCodesFailed({ realm: REALM, userId: USER, address: ADDRESS })).toBe(
-      true
-    );
+    expect(await mailer.recoveryCodesFailed({ realm: REALM, userId: USER })).toBe(true);
     await h.settle();
     // Keyed on the account's own HMAC, not its address's.
     expect(h.claims).toEqual([`claim:recovery_codes_failed:id-${`user:${USER}`.length}`]);
@@ -509,25 +508,46 @@ describe('the engine mail and its send caps (#637)', () => {
     // The day's notice went: no mail, and the caller raises no second alert.
     const claimed = harness({ claim: false });
     expect(
-      await createCappedMailer(claimed.deps).recoveryCodesFailed({
-        realm: REALM,
-        userId: USER,
-        address: ADDRESS,
-      })
+      await createCappedMailer(claimed.deps).recoveryCodesFailed({ realm: REALM, userId: USER })
     ).toBe(false);
     await claimed.settle();
     expect(claimed.sent).toEqual([]);
 
     // An account without an address: the claim still counts, nothing is mailed.
     const silent = harness();
+    vi.mocked(silent.deps.noticeAddressOf).mockResolvedValueOnce(undefined);
     expect(
       await createCappedMailer(silent.deps).recoveryCodesFailed({ realm: REALM, userId: USER })
     ).toBe(true);
     await silent.settle();
     expect(silent.sent).toEqual([]);
-    expect(silent.deps.unaddressed).toHaveBeenCalledExactlyOnceWith('recovery_codes_failed');
-    expect(h.deps.unaddressed).not.toHaveBeenCalled();
-    expect(claimed.deps.unaddressed).not.toHaveBeenCalled();
+    expect(silent.deps.unsent).toHaveBeenCalledExactlyOnceWith(
+      'recovery_codes_failed',
+      'no_address'
+    );
+    expect(h.deps.unsent).not.toHaveBeenCalled();
+    expect(claimed.deps.unsent).not.toHaveBeenCalled();
+    expect(claimed.deps.noticeAddressOf).not.toHaveBeenCalled();
+  });
+
+  it('claims a once-a-day notice whose address cannot be read, and counts it as failed', async () => {
+    const h = harness();
+    vi.mocked(h.deps.noticeAddressOf).mockRejectedValueOnce(new Error('database down'));
+
+    // The caller still learns of the claim: it alerts the operator on it.
+    expect(
+      await createCappedMailer(h.deps).recoveryCodesFailed({
+        realm: REALM,
+        userId: '0199fa20-5e1a-7000-8000-000000000003',
+      })
+    ).toBe(true);
+    await h.settle();
+
+    expect(h.sent).toEqual([]);
+    expect(h.deps.unsent).toHaveBeenCalledExactlyOnceWith('recovery_codes_failed', 'failed');
+    expect(h.failed).toEqual([
+      { label: 'the recovery-codes-failed notice was not sent', message: 'database down' },
+    ]);
   });
 
   it('sends the wrong-second-factor notice once a day per account, apart from the recovery codes’ (#653)', async () => {
@@ -535,9 +555,7 @@ describe('the engine mail and its send caps (#637)', () => {
     const mailer = createCappedMailer(h.deps);
     const USER = '0199fa20-5e1a-7000-8000-000000000002';
 
-    expect(await mailer.secondFactorFailed({ realm: REALM, userId: USER, address: ADDRESS })).toBe(
-      true
-    );
+    expect(await mailer.secondFactorFailed({ realm: REALM, userId: USER })).toBe(true);
     await h.settle();
     // Its own kind on the account's HMAC: the recovery codes' notice keeps its own day.
     expect(h.claims).toEqual([`claim:second_factor_failed:id-${`user:${USER}`.length}`]);
@@ -547,11 +565,7 @@ describe('the engine mail and its send caps (#637)', () => {
 
     const claimed = harness({ claim: false });
     expect(
-      await createCappedMailer(claimed.deps).secondFactorFailed({
-        realm: REALM,
-        userId: USER,
-        address: ADDRESS,
-      })
+      await createCappedMailer(claimed.deps).secondFactorFailed({ realm: REALM, userId: USER })
     ).toBe(false);
     await claimed.settle();
     expect(claimed.sent).toEqual([]);

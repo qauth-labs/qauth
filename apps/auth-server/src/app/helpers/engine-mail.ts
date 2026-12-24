@@ -25,7 +25,7 @@ import { type BackgroundTasks, createBackgroundTasks } from './background-tasks'
 import { createServerDigests, ladderEndUserIp, type ServerDigests } from './password-attempts';
 import { realmMailLink } from './realm-url';
 import type { RealmRow } from './request-realm';
-import { countUnsentNotice } from './security-notice';
+import { countUnsentNotice, noticeAddressOf } from './security-notice';
 
 /**
  * THE ENGINE'S MAIL AND ITS SEND CAPS (PRO-14, #637; ADR-017 Decisions 5
@@ -152,8 +152,6 @@ export interface EngineMailer {
   recoveryCodesFailed(input: {
     readonly realm: MailRealm;
     readonly userId: string;
-    /** The account's address; none for an account without one. */
-    readonly address?: string;
   }): Promise<boolean>;
   /**
    * The notice of a wrong second factor after a correct password (#653;
@@ -164,8 +162,6 @@ export interface EngineMailer {
   secondFactorFailed(input: {
     readonly realm: MailRealm;
     readonly userId: string;
-    /** The account's address; none for an account without one. */
-    readonly address?: string;
   }): Promise<boolean>;
 }
 
@@ -197,8 +193,16 @@ export interface CappedMailerDependencies {
     readonly realmId: string;
     readonly userId: string;
   }) => Promise<unknown>;
-  /** Count a notice the account had no address for. */
-  readonly unaddressed: (notice: 'recovery_codes_failed' | 'second_factor_failed') => void;
+  /** The address an account's notices go to, if it has one. */
+  readonly noticeAddressOf: (account: {
+    readonly realmId: string;
+    readonly userId: string;
+  }) => Promise<string | undefined>;
+  /** Count a notice that never reached the realm's mail service, and why. */
+  readonly unsent: (
+    notice: 'recovery_codes_failed' | 'second_factor_failed',
+    result: 'no_address' | 'failed'
+  ) => void;
   readonly tasks: BackgroundTasks;
   readonly log: { error(details: Record<string, unknown>, message: string): void };
   /**
@@ -312,10 +316,11 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
    * A notice of the account claimed once a day, keyed on the account rather
    * than an address: the HMAC of `user:<id>`, which no address is. Mailed
    * after the answer when this call claimed it and the account has an
-   * address.
+   * address. The address is read there too, so one that cannot be read costs
+   * the mail alone, never what the caller does with the claim.
    */
   const onceADayForAccount = async (
-    { realm, userId, address }: { realm: MailRealm; userId: string; address?: string },
+    { realm, userId }: { realm: MailRealm; userId: string },
     kind: 'recovery_codes_failed' | 'second_factor_failed',
     what: string
   ): Promise<boolean> => {
@@ -329,8 +334,17 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
       kind,
     });
     if (!claimed) return false;
-    if (address === undefined) deps.unaddressed(kind);
-    else deps.tasks.run(() => send(realm, address, { template: kind }), `${what} was not sent`);
+    deps.tasks.run(async () => {
+      let address: string | undefined;
+      try {
+        address = await deps.noticeAddressOf({ realmId: realm.id, userId });
+      } catch (error) {
+        deps.unsent(kind, 'failed');
+        throw error;
+      }
+      if (address === undefined) deps.unsent(kind, 'no_address');
+      else await send(realm, address, { template: kind });
+    }, `${what} was not sent`);
     return true;
   };
 
@@ -479,7 +493,8 @@ export function createEngineMailer(
         subject: { type: 'user', id: userId },
         data: {},
       }),
-    unaddressed: (notice) => countUnsentNotice(fastify, notice, 'no_address'),
+    noticeAddressOf: ({ realmId, userId }) => noticeAddressOf(fastify, realmId, userId),
+    unsent: (notice, result) => countUnsentNotice(fastify, notice, result),
     tasks,
     log: fastify.log,
     mockSends: env.NODE_ENV !== 'production',
