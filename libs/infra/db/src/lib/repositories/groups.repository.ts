@@ -50,6 +50,12 @@ export interface GroupMember {
   readonly addedAt: number;
 }
 
+/** A group an account belongs to, as its person sees it (#698). */
+export interface AccountGroup {
+  readonly id: string;
+  readonly name: string;
+}
+
 /** A role a group carries, by the ids of both. */
 export interface GroupRoleLink {
   readonly groupId: string;
@@ -121,6 +127,16 @@ export interface GroupsRepository {
     page: KeysetPage,
     tx?: DbClient
   ): Promise<GroupMember[]>;
+  /**
+   * The groups the account `userId` of the realm belongs to, by name, `limit`
+   * of them at most: the account API's profile (#698).
+   */
+  listOfAccount(
+    realmId: string,
+    userId: string,
+    limit: number,
+    tx?: DbClient
+  ): Promise<AccountGroup[]>;
   /** Whether the account `userId` belongs to the group `groupId`. */
   isMember(realmId: string, groupId: string, userId: string, tx?: DbClient): Promise<boolean>;
   /** Add the account to the group, both of the realm. Answers whether it was not a member. */
@@ -377,6 +393,20 @@ export function createGroupsRepository(defaultDb: DbClient): GroupsRepository {
         )
         .orderBy(desc(groupMembers.addedAt), desc(groupMembers.userId))
         .limit(page.limit);
+    },
+
+    async listOfAccount(realmId, userId, limit, tx) {
+      if (!ids(realmId, userId)) return [];
+      return (tx ?? defaultDb)
+        .select({ id: groups.id, name: groups.name })
+        .from(groupMembers)
+        .innerJoin(
+          groups,
+          and(eq(groups.id, groupMembers.groupId), eq(groups.realmId, groupMembers.realmId))
+        )
+        .where(and(eq(groupMembers.realmId, realmId), eq(groupMembers.userId, userId)))
+        .orderBy(asc(groups.name))
+        .limit(limit);
     },
 
     async isMember(realmId, groupId, userId, tx) {

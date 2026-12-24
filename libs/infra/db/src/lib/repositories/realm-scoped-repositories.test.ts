@@ -149,6 +149,8 @@ export function requiredRealmArgument(db: DbClient): void {
   void groups.findById(ID);
   // @ts-expect-error an account joins a group in a realm (#1324)
   void groups.addMember(ID, OTHER_ID);
+  // @ts-expect-error an account's groups are those of its realm (#698)
+  void groups.listOfAccount(ID, 200);
 
   // @ts-expect-error a user id is looked up in a realm (#489)
   void users.findById(ID);
@@ -319,6 +321,7 @@ const CALLS: readonly RealmScopedCall[] = [
     'groups.pageMembers',
     (db) => createGroupsRepository(db).pageMembers(REALM_ID, ID, { limit: 1 }),
   ],
+  ['groups.listOfAccount', (db) => createGroupsRepository(db).listOfAccount(REALM_ID, ID, 200)],
   ['groups.isMember', (db) => createGroupsRepository(db).isMember(REALM_ID, ID, OTHER_ID)],
   ['groups.removeMember', (db) => createGroupsRepository(db).removeMember(REALM_ID, ID, OTHER_ID)],
   ['adminGrants.findById', (db) => createAdminGrantsRepository(db).findById(REALM_ID, ID)],

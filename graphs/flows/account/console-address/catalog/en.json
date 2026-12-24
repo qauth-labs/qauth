@@ -2,7 +2,7 @@
   "Address.task": "See your email address, and change it",
   "Address.changes": "Changing your email address may ask you to sign in again first. Nothing changes until you enter the code we send to the new address; a new sign-in address signs you out on your other browsers and devices.",
   "Profile.heading": "Profile",
-  "Profile.intro": "Your name and the addresses your account uses.",
+  "Profile.intro": "Your details and the email address your account uses.",
   "Profile.email.heading": "Email address",
   "Profile.email.signIn": "You sign in with {currentAddress}. Security notices go there too.",
   "Profile.email.contact": "Your contact address is {currentAddress}. You sign in with passkeys, not with this address.",

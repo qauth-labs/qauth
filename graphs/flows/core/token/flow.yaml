@@ -664,15 +664,15 @@ states:
       - guard: mediaUnsupported
         target: invalid_request.unsupported_media_type
         say: 'the server has no parser for the media type of the body'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:415
+        source: apps/auth-server/src/app/plugins/error-handler.ts:419
       - guard: bodyTooLarge
         target: invalid_request.body_too_large
         say: 'the body is over 1 MiB'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:415
+        source: apps/auth-server/src/app/plugins/error-handler.ts:419
       - guard: bodyMalformed
         target: invalid_request.malformed_body
         say: 'the body says it is JSON, and is not'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:415
+        source: apps/auth-server/src/app/plugins/error-handler.ts:419
       - target: readingGrantType
         say: 'the body is read'
         source: apps/auth-server/src/app/routes/oauth/token.ts:319
@@ -1710,7 +1710,7 @@ states:
     type: final
     title: Refuse a body of a media type the server does not read
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:415
+    source: apps/auth-server/src/app/plugins/error-handler.ts:419
     response:
       status: 415
       headers:
@@ -1723,7 +1723,7 @@ states:
     type: final
     title: Refuse a body over 1 MiB
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:415
+    source: apps/auth-server/src/app/plugins/error-handler.ts:419
     response:
       status: 413
       headers:
@@ -1736,7 +1736,7 @@ states:
     type: final
     title: Refuse a JSON body that does not parse
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:415
+    source: apps/auth-server/src/app/plugins/error-handler.ts:419
     response:
       status: 400
       headers:
@@ -1763,7 +1763,7 @@ states:
     type: final
     title: Refuse parameters the schema does not accept
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:412
+    source: apps/auth-server/src/app/plugins/error-handler.ts:416
     response:
       status: 400
       headers:
@@ -3147,7 +3147,7 @@ states:
     type: final
     title: Fail when the tokens cannot be signed
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:660
+    source: apps/auth-server/src/app/plugins/error-handler.ts:664
     response:
       status: 500
       headers:
@@ -3161,7 +3161,7 @@ states:
     type: final
     title: Fail when the database fails
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:660
+    source: apps/auth-server/src/app/plugins/error-handler.ts:664
     response:
       status: 500
       headers:

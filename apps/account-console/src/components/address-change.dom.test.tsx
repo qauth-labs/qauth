@@ -9,6 +9,7 @@ import { type ActionPost, ResumedAction } from './account-action';
 import { AddressChangePage, type AddressChangeView } from './address-change';
 import { ADDRESSES_PREVIEWS, type ConsoleAddresses } from './addresses-data';
 import { ProfilePage } from './profile';
+import { PREVIEW_NO_DETAILS } from './profile-data';
 
 // Opt into React's act() environment so effects flush synchronously.
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -374,7 +375,12 @@ describe('the profile’s email address', () => {
     await act(async () => {
       root.render(
         <I18nProvider locale="en">
-          <ProfilePage addresses={addresses} />
+          <ProfilePage
+            profile={PREVIEW_NO_DETAILS}
+            addresses={addresses}
+            languages={['en']}
+            csrf="check"
+          />
         </I18nProvider>
       );
     });

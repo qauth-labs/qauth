@@ -51,47 +51,47 @@ nodes:
     component: Page
     frame: never
     in: [profile_page.shown, profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:81
+    source: apps/account-console/src/components/profile.tsx:142
   profileHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Profile.heading }
     in: [profile_page.shown, profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:83
+    source: apps/account-console/src/components/profile.tsx:144
   profileIntro:
     type: text
     component: Text
     text: { key: Profile.intro }
     in: [profile_page.shown, profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:84
+    source: apps/account-console/src/components/profile.tsx:145
   emailHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Profile.email.heading }
     in: [profile_page.shown, profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:40
+    source: apps/account-console/src/components/profile.tsx:53
   signInText:
     type: text
     component: Text
     text: { key: Profile.email.signIn, params: { currentAddress: currentAddress } }
     when: "use == 'sign_in'"
     in: [profile_page.shown, profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:46
+    source: apps/account-console/src/components/profile.tsx:59
   contactText:
     type: text
     component: Text
     text: { key: Profile.email.contact, params: { currentAddress: currentAddress } }
     when: "use == 'contact'"
     in: [profile_page.shown]
-    source: apps/account-console/src/components/profile.tsx:67
+    source: apps/account-console/src/components/profile.tsx:80
   blockedText:
     type: text
     component: Text
     text: { key: Profile.email.blocked }
     in: [profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:49
+    source: apps/account-console/src/components/profile.tsx:62
   changeLink:
     type: action
     component: LinkButton
@@ -101,7 +101,7 @@ nodes:
     emits: NAVIGATE
     when: "use == 'sign_in'"
     in: [profile_page.shown]
-    source: apps/account-console/src/components/profile.tsx:53
+    source: apps/account-console/src/components/profile.tsx:66
   changeContactLink:
     type: action
     component: LinkButton
@@ -111,7 +111,7 @@ nodes:
     emits: NAVIGATE
     when: "use == 'contact'"
     in: [profile_page.shown]
-    source: apps/account-console/src/components/profile.tsx:68
+    source: apps/account-console/src/components/profile.tsx:81
   addressPage:
     type: page
     component: Page

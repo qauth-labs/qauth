@@ -44,6 +44,12 @@
  *   that is not the person's (`not_found`), or not a sign-in not yet
  *   reported, or the sign-in of the session the token names (`conflict`),
  *   which the log never offers to report.
+ *   It reads each person's profile and changes it as QAuth does (#698), with
+ *   no fresh sign-in asked: the fields of the realm's profile schema with
+ *   their values, and the person's groups, under an `ETag` of the fields
+ *   alone; a change is a JSON Merge Patch under `If-Match`, whole or
+ *   nothing, refused `precondition_failed` when the profile changed since,
+ *   and `unprocessable_content` naming each refused field and why.
  *   It reads each person's addresses and changes them as QAuth does (#690),
  *   each change with a fresh sign-in asked: an account with a password
  *   changes the address it signs in with (`use: sign_in`), one without adds
@@ -99,7 +105,7 @@
  * under `src/testing/` is part of the console's build.
  */
 import { Buffer } from 'node:buffer';
-import { createHmac, randomBytes, randomInt } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
 
 import {
   base64url,
@@ -534,6 +540,136 @@ export interface FakePasskey {
 /** The address a person with a password signs in with, until a change: notices go there too. */
 export const FAKE_ADDRESS = 'person@example.com';
 
+/** One field of a person's profile, as the account API answers it (`ProfileField`). */
+export interface FakeProfileField {
+  readonly name: string;
+  readonly label: string;
+  readonly help?: string;
+  readonly type: string;
+  readonly required: boolean;
+  readonly editable: boolean;
+  readonly verified: boolean;
+  readonly minLength?: number;
+  readonly maxLength: number;
+  readonly format?: 'email' | 'url';
+  readonly min?: string;
+  readonly max?: string;
+  readonly options?: readonly { readonly value: string; readonly label: string }[];
+  readonly value: string | null;
+}
+
+/** A person's profile, as the account API answers it (`Profile`). */
+export interface FakeProfile {
+  readonly fields: readonly FakeProfileField[];
+  readonly groups: readonly { readonly id: string; readonly name: string }[];
+}
+
+/**
+ * The profile a person has until a test or a change sets another: a field of
+ * each type the person edits, two an admin edits, one the server verified,
+ * and two groups.
+ */
+export const FAKE_PROFILE: FakeProfile = {
+  fields: [
+    {
+      name: 'nickname',
+      label: 'Nickname',
+      help: 'What colleagues see beside your messages.',
+      type: 'text',
+      required: true,
+      editable: true,
+      verified: false,
+      maxLength: 40,
+      value: 'Ada',
+    },
+    {
+      name: 'pronunciation',
+      label: 'How to say your name',
+      type: 'text',
+      required: false,
+      editable: true,
+      verified: false,
+      minLength: 2,
+      maxLength: 60,
+      value: null,
+    },
+    {
+      name: 'website',
+      label: 'Website',
+      type: 'text',
+      required: false,
+      editable: true,
+      verified: false,
+      maxLength: 255,
+      format: 'url',
+      value: 'https://ada.example.com/',
+    },
+    {
+      name: 'birthdate',
+      label: 'Date of birth',
+      help: 'Only your administrators see it.',
+      type: 'date',
+      required: false,
+      editable: true,
+      verified: false,
+      maxLength: 255,
+      min: '1900-01-01',
+      max: '2012-12-31',
+      value: '1985-12-10',
+    },
+    {
+      name: 'office',
+      label: 'Office',
+      type: 'choice',
+      required: true,
+      editable: true,
+      verified: false,
+      maxLength: 255,
+      options: [
+        { value: 'london', label: 'London' },
+        { value: 'turin', label: 'Turin' },
+        { value: 'remote', label: 'Remote' },
+      ],
+      value: 'london',
+    },
+    {
+      name: 'department',
+      label: 'Department',
+      type: 'text',
+      required: false,
+      editable: false,
+      verified: false,
+      maxLength: 255,
+      value: 'Analytical engines',
+    },
+    {
+      name: 'costCenter',
+      label: 'Cost center',
+      help: 'Where your travel is booked to.',
+      type: 'text',
+      required: false,
+      editable: false,
+      verified: false,
+      maxLength: 255,
+      value: null,
+    },
+    {
+      name: 'nationality',
+      label: 'Nationality',
+      type: 'text',
+      required: false,
+      editable: false,
+      verified: true,
+      maxLength: 255,
+      value: 'British',
+    },
+  ],
+  groups: [
+    { id: '5b0c7f0e-1f7a-4a55-9d53-0c7f3d1b2a10', name: 'Engineering' },
+    { id: '5b0c7f0e-1f7a-4a55-9d53-0c7f3d1b2a11', name: 'Reading group' },
+  ],
+};
+
 /** The contact address of a person who signs in without a password, while their methods say they have one. */
 export const FAKE_CONTACT_ADDRESS = 'notices@example.com';
 
@@ -874,6 +1010,10 @@ export interface FakeAccountRealm {
    * account API then refuses to remove the last one (`second_factor_required`).
    */
   requireSecondFactor(subject: string, required: boolean): void;
+  /** `subject`'s profile now, as `/profile` answers it. */
+  profileOf(subject: string): FakeProfile;
+  /** Give `subject` this profile, from now on. */
+  setProfile(subject: string, profile: FakeProfile): void;
   /** `subject`'s addresses now, as `/addresses` answers them. */
   addressesOf(subject: string): {
     readonly signInAddress: string | null;
@@ -937,6 +1077,28 @@ const problem = (
       headers: { 'content-type': 'application/problem+json', ...headers },
     }
   );
+
+/** Why the account API refuses `value` for `field` (`FIELD_ERROR_REASONS` of its contract), if it does. */
+function profileRefusal(
+  field: FakeProfileField | undefined,
+  value: string | null
+): string | undefined {
+  if (field === undefined) return 'unknown';
+  if (!field.editable) return 'read_only';
+  if (value === null) return field.required ? 'required' : undefined;
+  if (value.length < (field.minLength ?? 1)) return 'too_short';
+  if (value.length > field.maxLength) return 'too_long';
+  if (/[<>]/.test(value)) return 'invalid_format';
+  if (field.format === 'url' && !/^https?:\/\/[^\s/]+/.test(value)) return 'invalid_format';
+  if (field.type === 'date') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'invalid_format';
+    if (value < (field.min ?? value) || value > (field.max ?? value)) return 'not_allowed';
+  }
+  if (field.options !== undefined && !field.options.some((option) => option.value === value)) {
+    return 'not_allowed';
+  }
+  return undefined;
+}
 
 /** Create the realm and its signing key. */
 export async function createFakeAccountRealm(
@@ -1007,6 +1169,9 @@ export async function createFakeAccountRealm(
     { readonly codes: readonly string[]; readonly issuedAt: string; used: number }
   >();
   const secondFactorRequired = new Set<string>();
+  /** Each person's profile, once a test or a change set it. */
+  const profiles = new Map<string, FakeProfile>();
+  const profileHeld = (subject: string) => profiles.get(subject) ?? FAKE_PROFILE;
   /** Each person's addresses, once a test or a change set them. */
   const addresses = new Map<
     string,
@@ -1642,6 +1807,51 @@ document.getElementById('create').addEventListener('click', async () => {
     return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
   }
 
+  /** The profile's strong `ETag`: a digest of its fields. The groups are not the person's to change. */
+  const profileTag = ({ fields }: FakeProfile) =>
+    `"${createHash('sha256').update(JSON.stringify(fields)).digest('base64url')}"`;
+
+  /** `GET` and `PATCH /profile`, as QAuth answers them. */
+  function profile(held: IssuedToken, request: Request, text: string): Response {
+    const current = profileHeld(held.subject);
+    const answer = (shown: FakeProfile) =>
+      json(200, shown, { etag: profileTag(shown), 'cache-control': 'no-store' });
+    if (request.method === 'GET') return answer(current);
+    if (request.headers.get('content-type') !== 'application/merge-patch+json') {
+      return problem(415, 'unsupported_media_type', 'Unsupported Media Type');
+    }
+    const match = request.headers.get('if-match');
+    if (match === null) return problem(428, 'precondition_required', 'Precondition Required');
+    if (match !== profileTag(current)) {
+      return problem(412, 'precondition_failed', 'Precondition Failed');
+    }
+    const body = JSON.parse(text) as { readonly fields?: Record<string, string | null> };
+    const change = body.fields;
+    if (change === undefined) return problem(400, 'validation_error', 'Bad Request');
+    const errors = Object.entries(change).flatMap(([name, value]) => {
+      const reason = profileRefusal(
+        current.fields.find((field) => field.name === name),
+        value
+      );
+      return reason === undefined
+        ? []
+        : [{ pointer: `/fields/${name}`, message: 'The value was refused.', reason }];
+    });
+    if (errors.length > 0) {
+      return problem(422, 'unprocessable_content', 'Unprocessable Content', { errors });
+    }
+    const changed = {
+      ...current,
+      fields: current.fields.map((field) => ({
+        ...field,
+        value: Object.hasOwn(change, field.name) ? (change[field.name] ?? null) : field.value,
+      })),
+    };
+    profiles.set(held.subject, changed);
+    changes.push({ subject: held.subject, method: 'PATCH', path: '/profile', body });
+    return answer(changed);
+  }
+
   /** The fresh-authentication challenge, while the token's sign-in is older than the rule. */
   function freshChallenge(held: IssuedToken): Response | undefined {
     if (Math.floor(Date.now() / 1000) - held.authTime <= freshSeconds) return undefined;
@@ -2021,8 +2231,8 @@ document.getElementById('create').addEventListener('click', async () => {
         text === '' ? undefined : (JSON.parse(text) as unknown)
       );
     }
-    if (request.method === 'GET' && path === '/profile') {
-      return json(200, { sub: held.subject, name: PERSON_NAME });
+    if (path === '/profile' && (request.method === 'GET' || request.method === 'PATCH')) {
+      return profile(held, request, text);
     }
     if (request.method === 'GET' && path === '/sign-in-methods') {
       return json(200, methodsAnswered(held.subject), { 'cache-control': 'no-store' });
@@ -2448,6 +2658,10 @@ document.getElementById('create').addEventListener('click', async () => {
     requireSecondFactor(subject, required) {
       if (required) secondFactorRequired.add(subject);
       else secondFactorRequired.delete(subject);
+    },
+    profileOf: profileHeld,
+    setProfile(subject, set) {
+      profiles.set(subject, set);
     },
     addressesOf: addressesHeld,
     setAddresses(subject, set) {

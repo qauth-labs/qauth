@@ -9,6 +9,12 @@ import type { Session } from '@qauth-labs/node';
  * challenge's `max_age` read (ACC-02, RFC 9470 §3).
  */
 
+/** One field a change was refused for: where it is in the body (RFC 6901), and why. */
+export interface FieldError {
+  readonly pointer: string;
+  readonly reason: string;
+}
+
 /** An answer of the account API that is not a success. */
 export class AccountApiError extends Error {
   readonly status: number;
@@ -27,6 +33,11 @@ export class AccountApiError extends Error {
    * refused, as the contract's codes (`too_short`, `breached`, …).
    */
   readonly reasons: readonly string[] | undefined;
+  /**
+   * The fields a refused change names, each with its reason: the entries of
+   * the problem's `errors` that carry one, as a profile value's do (#698).
+   */
+  readonly fieldErrors: readonly FieldError[] | undefined;
 
   constructor(
     status: number,
@@ -35,6 +46,7 @@ export class AccountApiError extends Error {
       traceId?: string;
       maxAge?: number;
       reasons?: readonly string[];
+      fieldErrors?: readonly FieldError[];
     } = {}
   ) {
     super(
@@ -46,6 +58,7 @@ export class AccountApiError extends Error {
     this.traceId = details.traceId;
     this.maxAge = details.maxAge;
     this.reasons = details.reasons;
+    this.fieldErrors = details.fieldErrors;
   }
 
   /** Whether this is the fresh-authentication challenge of ACC-02. */
@@ -131,7 +144,27 @@ function reasonsOf(value: unknown): readonly string[] | undefined {
     : undefined;
 }
 
-/** The error a refused answer stands for: the problem document's code, trace id, `max_age` and `reasons`. */
+/** The most fields a refusal names: the account contract's `ProfilePatch.fields` holds 64. */
+const MAX_FIELD_ERRORS = 64;
+
+/**
+ * The entries of the problem's `errors` that say why by a reason code, else
+ * `undefined`: their `message` is the API's own English and stays here.
+ */
+function fieldErrorsOf(value: unknown): readonly FieldError[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const errors = value.slice(0, MAX_FIELD_ERRORS).flatMap((entry: unknown): FieldError[] => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { pointer, reason } = entry as Record<string, unknown>;
+    const at = member(pointer);
+    return at !== undefined && typeof reason === 'string' && REASON.test(reason)
+      ? [{ pointer: at, reason }]
+      : [];
+  });
+  return errors.length === 0 ? undefined : errors;
+}
+
+/** The error a refused answer stands for: the problem document's code, trace id, `max_age`, `reasons` and `errors`. */
 async function errorOf(response: Response): Promise<AccountApiError> {
   let problem: Record<string, unknown> = {};
   try {
@@ -147,11 +180,13 @@ async function errorOf(response: Response): Promise<AccountApiError> {
   const maxAge =
     seconds(problem['max_age']) ?? maxAgeOfChallenge(response.headers.get('www-authenticate'));
   const reasons = reasonsOf(problem['reasons']);
+  const fieldErrors = fieldErrorsOf(problem['errors']);
   return new AccountApiError(response.status, {
     ...(code === undefined ? {} : { code }),
     ...(traceId === undefined ? {} : { traceId }),
     ...(maxAge === undefined ? {} : { maxAge }),
     ...(reasons === undefined ? {} : { reasons }),
+    ...(fieldErrors === undefined ? {} : { fieldErrors }),
   });
 }
 

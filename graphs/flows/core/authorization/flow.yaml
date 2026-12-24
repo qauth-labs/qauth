@@ -528,7 +528,7 @@ states:
       - guard: 'inputInvalid or targetInvalid or inputInvalidClientRefused or inputInvalidRedirectRefused'
         target: invalid_request.schema
         say: 'the parameters do not match the schema'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:412
+        source: apps/auth-server/src/app/plugins/error-handler.ts:416
       - target: resolvingClient
         say: 'the parameters match the schema'
         source: apps/auth-server/src/app/routes/oauth/authorize.ts:142
@@ -784,7 +784,7 @@ states:
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:660
+        source: apps/auth-server/src/app/plugins/error-handler.ts:664
 
   atRegistrationCeremony:
     title: The person registers at the ceremony page
@@ -1039,10 +1039,10 @@ states:
         - guard: finishing
           target: server_error.store_after_sign_in
           say: 'the database fails, when the interaction finished'
-          source: apps/auth-server/src/app/plugins/error-handler.ts:676
+          source: apps/auth-server/src/app/plugins/error-handler.ts:680
         - target: server_error.store
           say: 'the database fails'
-          source: apps/auth-server/src/app/plugins/error-handler.ts:660
+          source: apps/auth-server/src/app/plugins/error-handler.ts:664
 
   refusingHintedAccount:
     title: Answer for a hinted account as for one the browser does not hold
@@ -1143,7 +1143,7 @@ states:
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:660
+        source: apps/auth-server/src/app/plugins/error-handler.ts:664
 
   startingConsent:
     title: Start a consent interaction
@@ -1165,7 +1165,7 @@ states:
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:660
+        source: apps/auth-server/src/app/plugins/error-handler.ts:664
 
   atSignInCeremony:
     title: The person signs in at the ceremony page
@@ -1277,7 +1277,7 @@ states:
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails; the turn is given back'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:676
+        source: apps/auth-server/src/app/plugins/error-handler.ts:680
 
   recheckingRequest:
     title: Check the request again, as the endpoint checks it
@@ -1354,7 +1354,7 @@ states:
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:676
+        source: apps/auth-server/src/app/plugins/error-handler.ts:680
 
   continuingToConsent:
     title: Continue the request in a consent interaction
@@ -1374,7 +1374,7 @@ states:
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:676
+        source: apps/auth-server/src/app/plugins/error-handler.ts:680
 
   # Exits: success
 
@@ -1563,7 +1563,7 @@ states:
     type: final
     title: Fail the answer when the interaction store fails
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:676
+    source: apps/auth-server/src/app/plugins/error-handler.ts:680
     response:
       status: 500
       headers:
@@ -1579,7 +1579,7 @@ states:
     type: final
     title: Fail the answer when the database fails at the mint
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:676
+    source: apps/auth-server/src/app/plugins/error-handler.ts:680
     response:
       status: 500
       headers:
@@ -2292,7 +2292,7 @@ states:
     title: Refuse a body of a media type the server does not read
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:415
+    source: apps/auth-server/src/app/plugins/error-handler.ts:419
     response:
       status: 415
       headers:
@@ -2320,7 +2320,7 @@ states:
     title: Refuse a JSON body that does not parse
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:415
+    source: apps/auth-server/src/app/plugins/error-handler.ts:419
     response:
       status: 400
       headers:
@@ -2337,7 +2337,7 @@ states:
       whose client and redirect URI the route's checks let through, or could not check now (#1374).
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:412
+    source: apps/auth-server/src/app/plugins/error-handler.ts:416
     response:
       status: 400
       headers:
@@ -2592,7 +2592,7 @@ states:
     title: Fail the request when the database fails at the mint
     redirect: never
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:660
+    source: apps/auth-server/src/app/plugins/error-handler.ts:664
     response:
       status: 500
       headers:
@@ -2605,7 +2605,7 @@ states:
     title: Fail the request when the interaction store fails
     redirect: never
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:660
+    source: apps/auth-server/src/app/plugins/error-handler.ts:664
     response:
       status: 500
       headers:

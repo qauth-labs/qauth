@@ -30409,7 +30409,7 @@
               },
               {
                 "minItems": 1,
-                "maxItems": 95,
+                "maxItems": 96,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -30482,7 +30482,7 @@
                   },
                   {
                     "minItems": 1,
-                    "maxItems": 95,
+                    "maxItems": 96,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -32406,6 +32406,19 @@
                   "type": "string"
                 },
                 "message": {
+                  "type": "string"
+                },
+                "reason": {
+                  "x-extensible-enum": [
+                    "required",
+                    "unknown",
+                    "read_only",
+                    "too_short",
+                    "too_long",
+                    "invalid_format",
+                    "not_allowed"
+                  ],
+                  "description": "Why the field was refused, for a program: sent for a value the realm’s user profile schema refuses. A later release may add reasons, and send one for other fields.",
                   "type": "string"
                 }
               },

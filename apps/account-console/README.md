@@ -22,7 +22,7 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/signed-out`              | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed; `?deleted=true`: after the person deleted their account). With sign-in not set up (below) it says so and offers nothing. |
 | `/`                        | The overview: each section, with a line on what it holds.                                                                                                                                                                   |
-| `/profile`                 | Profile (#690): the account's email address, with the link to change it. Its own fields come with #698. See below.                                                                                                          |
+| `/profile`                 | Profile (#698, #690): the person's own details as a form, the ones they cannot change, the account's email address with the link to change it, their groups, and the language choice once there is one. See below.          |
 | `/profile/address`         | The email address page (#690): the change of the address, with a code mailed to the new one. See below.                                                                                                                     |
 | `/security`                | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                                                                         |
 | `/security/…`              | The pages of the passkeys (#686), the authenticator app and the recovery codes (#687; `authenticator-app`, `recovery-codes`) and the linked sign-ins (#1507; `linked-sign-ins`). See below.                                 |
@@ -60,12 +60,37 @@ The messages are `libs/ui/locales/en.json`'s `account.*`, English only.
 
 ## Profile and email address
 
-`/profile` (`src/components/profile.tsx`) reads `account.addresses.get` on the server
-(`src/server/addresses.ts`) and shows the account's email address: the address it signs in with,
-with "Change your email address"; for a passkey-only account, its contact address, with "Change
-your contact address", or that it has none, so its notices reach it only in its
-security log, with "Add a contact address". A realm that lets only an admin change a sign-in address
-(`signInAddressChange: blocked`) says so, with no link; a contact address is the person's alone.
+`/profile` (`src/components/profile.tsx`) reads `account.profile.get` and `account.addresses.get` on
+the server (`src/server/profile.ts`, `src/server/addresses.ts`) and shows a block for each thing
+there is something of:
+
+- **Your details** (#698; `src/components/profile-details.tsx`): the fields of the realm's profile
+  schema that the person edits, in the realm's order, each with the control of its type (one line of
+  text, a date, a list), its mark when it is required, the realm's help text and its length rule.
+  **Save details** checks what was changed with the check the servers run (`profileValueProblem` of
+  `@qauth-labs/shared-user-profile`), says what is wrong under each field and moves to the first;
+  otherwise the `profile.update` action sends the changed values alone (`account.profile.update`),
+  with the version the page read (`If-Match`). It asks for no recent sign-in. The account API checks
+  every value again: a refusal (`422`) names the fields and why, which the page words under each.
+  A profile that changed meanwhile (`412`) is not overwritten: the page says so and offers to open
+  the current one. The form needs the page's script; Save is disabled until it runs, and no detail
+  is ever put in a URL or the console's log.
+- The page says **"You have unsaved changes."** beside the button while there are, and the browser
+  asks before the page goes (`beforeunload`: the console's links load whole pages, so it covers every
+  way out). Safari on iOS never fires that event: there the line on the page is the warning.
+- **Set by your organization** (#698): the fields an administrator edits and the values the server
+  verified, such as one from a wallet, as text.
+- **Email address** (#690): the address the account signs in with, with "Change your email address";
+  for a passkey-only account, its contact address, with "Change your contact address", or that it has
+  none, so its notices reach it only in its security log, with "Add a contact address". A realm that
+  lets only an admin change a sign-in address (`signInAddressChange: blocked`) says so, with no link;
+  a contact address is the person's alone.
+- **Your groups** (#698): the names of the person's groups, up to the 200 the account API lists, as
+  text: an administrator manages them.
+- **Language** (#698, ADR-020 fork F): `libs/ui`'s `LanguagePicker`, once the console has more than
+  one language installed, so not in 1.0. It posts to `POST /actions/language` (from the console's own
+  pages, with the session's check value), and the server keeps the choice for the person in memory, as
+  it keeps their session (`src/server/language.ts`): no cookie and no address chooses a language.
 
 `/profile/address` (`src/components/address-change.tsx`) shows the current address, which stays as
 it is until the change is done, and a form for a new one. It needs the page's script; Send code is
@@ -187,8 +212,8 @@ keeps the realm's retention window (90 days by default).
   (`404`) leaves the list, and one reported already (`409`) is marked so.
 
 The console keeps its own copy of the log's kinds and credentials (`security-log-data.ts`), as
-it reaches no workspace library but the design system; a test holds them to the OpenAPI document
-the contract publishes.
+it reaches no contract library, only the design system and the plain profile checks; a test holds
+them to the OpenAPI document the contract publishes.
 
 ## Connected apps
 
@@ -498,8 +523,8 @@ never says the change was not made: it says it may have been, and to reload the 
 `src/server/handler.ts`, in this order:
 
 1. A body declared larger than 1 MiB (`Content-Length`) gets `413`, and the connection closes.
-2. A `POST` is taken at `/auth/logout` and `/actions/account` alone; any other method but `GET`
-   and `HEAD` gets `405`.
+2. A `POST` is taken at `/auth/logout`, `/actions/account` and `/actions/language` alone; any other
+   method but `GET` and `HEAD` gets `405`.
 3. `GET /health` answers `200`, for the container's health check.
 4. `/assets/*` is the client build, each file named by a hash of its content and served
    `max-age=31536000, immutable`; a missing one is a `404` page with `no-store`.

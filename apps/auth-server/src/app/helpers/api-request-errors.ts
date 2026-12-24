@@ -43,6 +43,8 @@ export interface UnprocessableField {
   /** An RFC 6901 JSON Pointer into the merged representation, such as `/client_name`. */
   readonly pointer: string;
   readonly message: string;
+  /** Why, for a program, where the refusal has a closed list of reasons (a profile value's). */
+  readonly reason?: string;
 }
 
 /**

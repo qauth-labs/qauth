@@ -48,7 +48,7 @@ import {
   DelegatedTokenRefusedError,
   InsufficientUserAuthenticationError,
 } from '../helpers/account-operation-errors';
-import { SandboxCeilingError } from '../helpers/api-request-errors';
+import { SandboxCeilingError, UnprocessableContentError } from '../helpers/api-request-errors';
 import { SignInRequiredError } from '../helpers/sign-in-required';
 import errorHandler from './error-handler';
 
@@ -135,6 +135,12 @@ async function buildApp(): Promise<FastifyInstance> {
   });
   app.patch('/admin/v1-rc.0/realms/:realmId/policies', async () => {
     throw new SandboxCeilingError();
+  });
+  app.patch('/account/v1-rc.1/profile', async () => {
+    throw new UnprocessableContentError([
+      { pointer: '/fields/nickname', message: 'fields.nickname is required', reason: 'required' },
+      { pointer: '/name', message: 'name is too long' },
+    ]);
   });
   app.get('/auth/oauth-class', async () => {
     throw new InvalidRequestError('the cursor has expired');
@@ -542,6 +548,20 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
           { pointer: '/password', message: 'Password is too easy to guess' },
         ],
       });
+
+      await app.close();
+    });
+
+    it('names why a field was refused in its reason, where the refusal gives one (#698)', async () => {
+      const app = await buildApp();
+
+      const response = await app.inject({ method: 'PATCH', url: '/account/v1-rc.1/profile' });
+
+      expect(response.statusCode).toBe(422);
+      expect(bodyOf(response)['errors']).toEqual([
+        { pointer: '/fields/nickname', message: 'fields.nickname is required', reason: 'required' },
+        { pointer: '/name', message: 'name is too long' },
+      ]);
 
       await app.close();
     });

@@ -1,5 +1,6 @@
 import { STATUS_CODES } from 'node:http';
 
+import { FIELD_ERROR_REASONS } from '@qauth-labs/shared-account-contract';
 import { PASSWORD_REJECTION_REASONS } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
@@ -558,11 +559,21 @@ const WEAK_PASSWORD_REASONS = [...PASSWORD_REJECTION_REASONS, 'breached'] as con
 /**
  * One field the request got wrong. `pointer` is an RFC 6901 JSON Pointer into
  * the part of the request that failed: the body, or the object of query or
- * path parameters (`/limit`).
+ * path parameters (`/limit`). `reason` is one of the account API contract's
+ * (`FIELD_ERROR_REASONS`): a console words its own message from it, in the
+ * person's language, and never shows `message`.
  */
 export const problemFieldErrorSchema = z.object({
   pointer: z.string(),
   message: z.string(),
+  reason: z
+    .string()
+    .optional()
+    .meta({
+      'x-extensible-enum': [...FIELD_ERROR_REASONS],
+      description:
+        'Why the field was refused, for a program: sent for a value the realm’s user profile schema refuses. A later release may add reasons, and send one for other fields.',
+    }),
 });
 
 /**

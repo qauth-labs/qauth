@@ -485,7 +485,7 @@ states:
       FAIL.server:
         target: server_error.logo_read
         say: 'the database fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:521
+        source: apps/auth-server/src/app/plugins/error-handler.ts:525
 
   served_logo.found:
     type: final
@@ -523,7 +523,7 @@ states:
   server_error.logo_read:
     type: final
     title: Fail the read of a logo on a store error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:521
+    source: apps/auth-server/src/app/plugins/error-handler.ts:525
     response:
       status: 500
       headers:

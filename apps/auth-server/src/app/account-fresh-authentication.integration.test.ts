@@ -27,24 +27,17 @@ import {
  *   operations;
  * - a recovery-code sign-in passes only on the rebind operations.
  *
- * Most account operations that ask for fresh authentication are not served
- * yet (ACC-01 to ACC-05 build them on this guard), so the suite mounts one
- * probe per operation at the contract's own method and path, guarded with the
- * contract's own rules, the way those routes will be. Each probe answers
- * `{ ran }` once the guard lets the call through. The password change is
- * served (#1107): a refusal is checked on its route, whose guard runs before
- * it reads the body, and a call the guard lets through on the recovery-code
- * regeneration, of the same rules. The passkey removal and rename are served
- * (#1108) and called on their routes, at a passkey id no account holds: once
- * the guard lets the call through, the handler answers 404. The
- * authenticator app's enrolment and removal and the recovery-code
- * regeneration are served (#1109) and called on their routes too. So is the
- * start of an address change (#690), and the deletion (#692): once the guard
- * lets a call through, each refuses the empty body (400).
- * Tokens are minted as the
- * code exchange mints the account API's (`auth_time`, `amr`, `sid`); the
- * recovery-code suite (`recovery-codes.integration.test.ts`) walks the same
- * rebind through a real sign-in and code exchange.
+ * Every operation is called on its served route: a refusal comes from the
+ * guard, which runs before the route reads the body, and a call the guard
+ * lets through is told by what the route answers. The passkey removal and
+ * rename (#1108) name a passkey id no account holds, so they answer 404; the
+ * start of an address change (#690) and the deletion (#692) refuse the empty
+ * body (400); the recovery-code regeneration (#1109) answers a set, and the
+ * profile read (#698), which asks for nothing, the profile.
+ * Tokens are minted as the code exchange mints the account API's
+ * (`auth_time`, `amr`, `sid`); the recovery-code suite
+ * (`recovery-codes.integration.test.ts`) walks the same rebind through a real
+ * sign-in and code exchange.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -55,19 +48,8 @@ const REFUSED = 'urn:qauth:event:request.account_operation_refused:v1-rc.0';
 /** A passkey id no account holds: the served removal answers 404 once its guard lets a call through. */
 const PASSKEY_ID = '00000000-0000-4000-8000-0000000000e1';
 
-/** The probed operations: every rule set and every kind of change the guard refuses an act chain on. */
-const PROBED = [
-  // The credentials' operations are served and called where they are: the
-  // password change (#1107), the passkey removal and rename (#1108), the
-  // authenticator app and the recovery codes (#1109), the wallet removal
-  // (#1507), the address change (#690), and the deletion (#692).
-  // An operation that asks for nothing.
-  'account.profile.get',
-] as const;
-
-type ProbedOperation = (typeof PROBED)[number];
-/** The operations called on their served routes. */
-type ServedOperation =
+/** The operations called: every rule set and every kind of change the guard refuses an act chain on. */
+type CalledOperation =
   | 'account.password.change'
   | 'account.passkeys.delete'
   | 'account.passkeys.update'
@@ -76,8 +58,9 @@ type ServedOperation =
   | 'account.recoveryCodes.regenerate'
   | 'account.wallets.delete'
   | 'account.addressChange.create'
-  | 'account.deletion.create';
-type CalledOperation = ProbedOperation | ServedOperation;
+  | 'account.deletion.create'
+  // An operation that asks for nothing.
+  | 'account.profile.get';
 
 /** The operation's path with its parameters filled, under the account prefix. */
 function urlOf(id: CalledOperation): string {
@@ -96,36 +79,9 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(
-      {
-        ...baseEnvironment(infra, await generateJwtPem()),
-      },
-      {
-        // Imported from the module registry the booted app loaded (the
-        // harness resets it per boot), so the errors the guard throws are
-        // the classes the app's error handler knows.
-        routes: async (scope) => {
-          const { accountOperation } = await import('./helpers/account-operation-guard');
-          for (const id of PROBED) {
-            const operation = contract.operationNamed(id);
-            const guarded = accountOperation({
-              operationId: operation.id,
-              operationClass: operation.class,
-              permission: operation.permission,
-              freshAuthentication: operation.freshAuthentication,
-              actChain: operation.actChain,
-            });
-            scope.route({
-              method: operation.method.toUpperCase() as 'GET' | 'POST' | 'PATCH' | 'DELETE',
-              url: `${contract.ACCOUNT_API_PREFIX}${operation.path.replace(/\{([^}]+)\}/g, ':$1')}`,
-              preValidation: guarded.guard,
-              config: { surface: 'api' },
-              handler: async () => ({ ran: id }),
-            });
-          }
-        },
-      }
-    );
+    booted = await bootAuthServer({
+      ...baseEnvironment(infra, await generateJwtPem()),
+    });
   }, 240_000);
 
   afterAll(async () => {
@@ -202,7 +158,7 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
         sub: userId,
         clientId: 'account-console',
         aud: ACCOUNT_AUDIENCE,
-        // Both account scopes (#933), so every probed operation's scope passes.
+        // Both account scopes (#933), so every operation's scope passes.
         scope: 'qauth:account:read qauth:account:write',
         ...claims,
       }
@@ -348,6 +304,7 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     // An operation that takes an act chain still does.
     const read = await call('account.profile.get', delegated);
     expect(read.statusCode, read.body).toBe(200);
+    expect(read.json()).toEqual({ fields: [], groups: [] });
   });
 
   it('lets a recovery-code sign-in through on the rebind operations only', async () => {

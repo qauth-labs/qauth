@@ -3628,6 +3628,25 @@ Without it the delivery history answers `500` and logs `permission denied`; no o
 Upgrade the auth server before the admin console: the console's webhook pages read the members the
 new release adds.
 
+### The account console edits the person's profile: upgrade the auth server first
+
+The account API reads and changes a person's own profile, and the account console shows it
+([#698](https://github.com/qauth-labs/qauth/issues/698),
+[Account API](/integrate/api-reference/#get-accountv1-rc1profile)).
+
+- **Upgrade every auth server node that serves the account API before the console.** The console's
+  **Profile** page reads the new operation: with an older node it shows an error.
+- **With a database user per role**, the `api` role's user now writes a person's own profile values,
+  through the function the `web` role's user calls already. A deployment whose migration runner
+  grants the users ([above](#each-role-can-connect-as-a-database-user-of-its-own)) runs it before
+  the new version starts, and needs nothing else. One that applies the grants by hand adds the one
+  below: without it a change of the profile answers `500` and logs `permission denied`.
+- There is no migration.
+
+```sql
+GRANT EXECUTE ON FUNCTION "user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint) TO <api_role>;
+```
+
 ### A client has a logo, roles and a sign-in policy of its own: migration 0126
 
 The admin API and the admin console now set a client's

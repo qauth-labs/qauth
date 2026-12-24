@@ -4935,6 +4935,86 @@ test.describe('the account console’s address page', () => {
   });
 });
 
+// #698: the account console's profile section, with JavaScript on, under the console's own policy,
+// by a person of the check's own, a new one each run (as #690's): a value the realm's schema
+// refuses gets its field's message and is not sent, a change not saved is said and asked about
+// before the page goes, a save is said and is there after a reload, and the groups and an
+// administrator's fields have no control. No value is ever in the page's URL. The shared person's
+// profile stays as it is.
+test.describe('the account console’s profile section', () => {
+  const profileTarget = TARGETS.find((target) => target.id === 'account-console/profile');
+  test.skip(profileTarget === undefined, 'the account console is not among the apps checked');
+
+  test('says a refused value under its field, saves a change, and shows the groups read only', async ({
+    browser,
+  }) => {
+    const front = new URL((profileTarget as NonNullable<typeof profileTarget>).url).origin;
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([
+        { name: 'qauth-checks-own-browser', value: '1', url: front },
+        { name: 'fake-realm-person', value: randomUUID(), url: front },
+      ]);
+      const page = await context.newPage();
+      const policy = await watchPolicy(page);
+      await page.goto(`${front}/auth/login?returnTo=${encodeURIComponent('/profile')}`, {
+        waitUntil: 'networkidle',
+      });
+
+      const groups = page.getByRole('region', { name: 'Your groups' });
+      await expect(groups.getByRole('listitem')).toHaveText(['Engineering', 'Reading group']);
+      const fixed = page.getByRole('region', { name: 'Set by your organization' });
+      await expect(fixed.getByText('Analytical engines')).toBeVisible();
+      for (const block of [groups, fixed]) {
+        await expect(block.locator('input, select, textarea, button, a')).toHaveCount(0);
+      }
+
+      const save = page.getByRole('button', { name: 'Save details', exact: true });
+      await expect(save).toBeEnabled();
+      const website = page.getByLabel('Website');
+      await website.click();
+      await website.fill('example');
+      await expect(page.getByText('You have unsaved changes.')).toBeVisible();
+      await save.click();
+      await expect(website).toHaveAccessibleDescription(
+        'Enter a web address that starts with http:// or https://.'
+      );
+      await expect(website).toBeFocused();
+      await expect(page.getByRole('alert')).toContainText('Nothing was saved.');
+
+      // Leaving is asked about, and staying keeps what was typed.
+      const asked = page.waitForEvent('dialog');
+      const leaving = page
+        .getByRole('navigation')
+        .getByRole('link', { name: 'Sessions', exact: true })
+        .click({ noWaitAfter: true });
+      const question = await asked;
+      expect(question.type()).toBe('beforeunload');
+      await question.dismiss();
+      await leaving;
+      await expect(website).toHaveValue('example');
+
+      await website.fill('https://countess.example.org/');
+      await expect(website).toHaveAccessibleDescription('');
+      await page.getByLabel('Office (required)').selectOption('Turin');
+      await save.click();
+      await expect(page.getByText('Your details are saved.')).toBeVisible();
+      await expect(page.getByText('You have unsaved changes.')).toBeHidden();
+      expect(new URL(page.url()).search).toBe('');
+
+      // Nothing is unsaved now, so the page goes without a question.
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(website).toHaveValue('https://countess.example.org/');
+      await expect(page.getByLabel('Office (required)')).toHaveValue('turin');
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
 // #688: the account console's sessions page, with JavaScript on, under the console's own policy.
 // The person the checks server signed in to the fake realm has three sessions: this browser's
 // (Firefox on Linux, in Berlin), a phone's (in Tokyo) and a laptop's, whose location the realm does

@@ -145,6 +145,47 @@ describe('the action runner', () => {
     expect(state.calls).toBe(0);
   });
 
+  it('takes a larger input of an action that says so, up to its own bound', async () => {
+    const run = vi.fn(async () => 'done');
+    const runner = createActionRunner({
+      actions: { 'test.large': { run, maxInputBytes: 2 * MAX_ACTION_INPUT_BYTES } },
+    });
+    const { api } = challengingApi();
+    const sent = (length: number) =>
+      runner.run(
+        api,
+        PERSON,
+        { action: 'run', name: 'test.large', input: { note: 'x'.repeat(length) } },
+        '/'
+      );
+    expect(await sent(MAX_ACTION_INPUT_BYTES)).toMatchObject({ kind: 'done' });
+    expect(await sent(2 * MAX_ACTION_INPUT_BYTES)).toMatchObject({ kind: 'refused', status: 413 });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes on the fields the account API refused, with their reasons', async () => {
+    const fieldErrors = [{ pointer: '/fields/nickname', reason: 'too_long' }];
+    const runner = createActionRunner({
+      actions: {
+        'test.change': {
+          run: async () => {
+            throw new AccountApiError(422, { code: 'unprocessable_content', fieldErrors });
+          },
+        },
+      },
+    });
+    const { api } = challengingApi();
+    expect(
+      await runner.run(api, PERSON, { action: 'run', name: 'test.change', input: undefined }, '/')
+    ).toEqual({
+      kind: 'refused',
+      status: 422,
+      code: 'unprocessable_content',
+      name: 'test.change',
+      fieldErrors,
+    });
+  });
+
   it('reads a token the account API no longer takes as signed out', async () => {
     const runner = createActionRunner({
       actions: {

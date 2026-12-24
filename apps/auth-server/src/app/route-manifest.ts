@@ -440,6 +440,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'apiKeys',
       'authorizationCodes',
       'events',
+      // The profile (#698) shows the groups the account belongs to.
+      'groups',
       'oauthClients',
       'oauthConsents',
       // The linked accounts (#670): the realm's upstream provider catalog,
@@ -451,8 +453,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // The operation guard (#663): the account's bound factors, and the
       // browser session behind a token for a recovery-code sign-in.
       'sessions',
-      // Reached, never called here: the unlink shares its module with the end
-      // of a link, which writes the provider's mapped attributes (#713).
+      // The profile's values (#698), and the contact address (#690).
       'userAttributes',
       'userCredentials',
       // The sign-in methods' read counts the unused recovery codes, and the

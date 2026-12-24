@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
+import { installedLocales, LANGUAGE_PICKER_FIELD, resolveLocale } from '@qauth-labs/ui/i18n';
 
 import {
   type AccountActions,
@@ -23,6 +23,7 @@ import {
 import { isCsrfValue } from './csrf';
 import { errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
+import { createLanguageChoices, LANGUAGE_PATH, type LanguageChoices } from './language';
 import { consoleLogger, type Logger } from './log';
 import { runInRequest } from './request-context';
 import { createSignInLimit, type SignInLimit } from './sign-in-limit';
@@ -93,9 +94,9 @@ export function reachesServerFunctions(pathname: string): boolean {
 }
 
 /**
- * The largest request body the console accepts: 1 MiB. It reads two: the
- * sign-out form and the action route's JSON, which takes 64 KiB at most. A
- * body declared larger gets `413` and the connection closes; a `POST`
+ * The largest request body the console accepts: 1 MiB. It reads three: the
+ * sign-out form, the language picker's form and the action route's JSON,
+ * which takes 64 KiB at most. A body declared larger gets `413` and the connection closes; a `POST`
  * anywhere else gets `405`, and a `GET`'s body is discarded unread.
  */
 export const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
@@ -130,6 +131,8 @@ export interface ConsoleHandlerOptions {
   readonly actions?: AccountActions;
   /** The limit on the sign-ins a browser starts (`sign-in-limit.ts`); one of its own by default. */
   readonly signInLimit?: SignInLimit;
+  /** The languages people chose (`language.ts`); kept in this handler's memory by default. */
+  readonly languages?: LanguageChoices;
 }
 
 /** The client's address as srvx reports it: the TCP peer, or a trusted proxy's `X-Forwarded-For`. */
@@ -165,6 +168,10 @@ function fromOwnPages(request: Request, origin: string): boolean {
   return request.headers.get('origin') === origin;
 }
 
+/** A `303` to a page of the console, after a form post. */
+const seeOther = (location: string) =>
+  new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
+
 const plain = (status: number, body: string, headers: Record<string, string> = {}) =>
   new Response(body, {
     status,
@@ -181,8 +188,8 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *
  * 1. A body declared larger than 1 MiB gets `413`, before anything reads it
  *    (srvx also stops a body that streams past the limit).
- * 2. A `POST` is taken at the sign-out route and the action route only; any
- *    other method but `GET` and `HEAD` gets `405`.
+ * 2. A `POST` is taken at the sign-out route, the action route and the
+ *    language route only; any other method but `GET` and `HEAD` gets `405`.
  * 3. `GET /health` answers `200` for the container's health check.
  * 4. A path under `/assets/` is a file of the client build, served
  *    `immutable` by `assets`; a missing one gets a `404` page with
@@ -197,7 +204,11 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    JSON of 64 KiB at most, from the console's own pages, with the
  *    session's check value; it answers JSON. One that ended the person's
  *    account ends the console's session with its answer.
- * 8. Everything else is a page: `render` answers it, `no-store`. A signed-in
+ * 8. `POST /actions/language`, the profile page's language picker
+ *    (`language.ts`), checked as the sign-out is: it keeps an installed
+ *    language for the person and answers with the profile page again. It
+ *    answers `404` while one language is installed.
+ * 9. Everything else is a page: `render` answers it, `no-store`. A signed-in
  *    page redirects to the signed-out page while the request has no session.
  *    A page that fails gets a `500` error page and a log line.
  *
@@ -206,8 +217,8 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  * `500` error page and a log line. Each request runs in its own
  * request context (`request-context.ts`) with that nonce, a fresh trace
  * id, which an error page shows and the log lines carry, the locale its
- * pages are shown in (the first language of its `Accept-Language` the console
- * has installed, else English), and the person its session cookie names,
+ * pages are shown in (the language the signed-in person chose, else the first
+ * language of its `Accept-Language` the console has installed, else English), and the person its session cookie names,
  * found when a page first asks.
  */
 export function createConsoleHandler(
@@ -222,30 +233,51 @@ export function createConsoleHandler(
     actions: options.actions ?? ACCOUNT_ACTIONS,
   });
   const signInLimit = options.signInLimit ?? createSignInLimit();
+  const languages = options.languages ?? createLanguageChoices();
   // The realm's origin, where the sign-in and sign-out forms are redirected
   // to (`headers.ts`); none when the realm is the console's own origin.
   const realmOrigin = auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
   const formTargets =
     realmOrigin === undefined || realmOrigin === auth?.settings.publicOrigin ? [] : [realmOrigin];
 
-  return (request) => {
+  /**
+   * The language `person` chose, read only where there is a choice. A session
+   * that cannot be read chooses none here: the page asks for it again, and
+   * its failure is the page's.
+   */
+  async function chosenLanguage(
+    signedIn: () => Promise<SignedInPerson | undefined>
+  ): Promise<string | undefined> {
+    if (locales.length < 2) return undefined;
+    try {
+      const person = await signedIn();
+      return person === undefined ? undefined : languages.of(person);
+    } catch {
+      return undefined;
+    }
+  }
+
+  return async (request) => {
     const traceId = makeTraceId();
     const nonce = makeNonce();
+    let signedIn: Promise<SignedInPerson | undefined> | undefined;
+    const signedInPerson = () => {
+      signedIn ??= auth === undefined ? Promise.resolve(undefined) : auth.signedIn(request);
+      return signedIn;
+    };
     const locale = resolveLocale({
+      chosen: await chosenLanguage(signedInPerson),
       acceptLanguage: request.headers.get('accept-language'),
       installed: locales,
     });
-    let signedIn: Promise<SignedInPerson | undefined> | undefined;
     const context = {
       traceId,
       locale,
+      locales,
       nonce,
       log,
       url: new URL(request.url),
-      signedIn: () => {
-        signedIn ??= auth === undefined ? Promise.resolve(undefined) : auth.signedIn(request);
-        return signedIn;
-      },
+      signedIn: signedInPerson,
       ...(auth === undefined ? {} : { settings: auth.settings }),
     };
     return runInRequest(context, async () => {
@@ -280,11 +312,12 @@ export function createConsoleHandler(
       return plain(413, 'Request body too large.', { connection: 'close' });
     }
 
-    const posts = pathname === LOGOUT_PATH || pathname === ACTIONS_PATH;
+    const posts =
+      pathname === LOGOUT_PATH || pathname === ACTIONS_PATH || pathname === LANGUAGE_PATH;
     if (request.method === 'POST' && posts) {
-      return pathname === LOGOUT_PATH
-        ? signOut(request, traceId, locale, signedIn)
-        : runAction(request, traceId, signedIn);
+      if (pathname === LOGOUT_PATH) return signOut(request, traceId, locale, signedIn);
+      if (pathname === LANGUAGE_PATH) return chooseLanguage(request, traceId, locale, signedIn);
+      return runAction(request, traceId, signedIn);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return plain(405, 'Method not allowed.', {
@@ -344,7 +377,28 @@ export function createConsoleHandler(
     return withHeaders(response, { 'cache-control': 'no-store' });
   }
 
-  /** `POST /auth/logout`: from the console's own pages, with the session's check value. */
+  /**
+   * A form post of the console's own pages (`Origin`), with the check value of
+   * the person's session: the person and the form, or the answer that refuses it.
+   */
+  async function ownForm(
+    { settings }: ConsoleAuth,
+    request: Request,
+    signedIn: () => Promise<SignedInPerson | undefined>
+  ): Promise<Response | { readonly person: SignedInPerson; readonly form: URLSearchParams }> {
+    if (!fromOwnPages(request, settings.publicOrigin)) {
+      return plain(403, 'Forbidden.', { connection: 'close' });
+    }
+    const person = await signedIn();
+    if (person === undefined) return seeOther(SIGNED_OUT_PATH);
+    const form = new URLSearchParams(await request.text());
+    if (!isCsrfValue(settings.sessionSecret, person.session.id, form.get('csrf'))) {
+      return plain(403, 'Forbidden.');
+    }
+    return { person, form };
+  }
+
+  /** `POST /auth/logout`: end the console's session and the realm's. */
   async function signOut(
     request: Request,
     traceId: string,
@@ -352,21 +406,26 @@ export function createConsoleHandler(
     signedIn: () => Promise<SignedInPerson | undefined>
   ): Promise<Response> {
     if (auth === undefined) return errorResponse('not-found', 404, traceId, locale);
-    if (!fromOwnPages(request, auth.settings.publicOrigin)) {
-      return plain(403, 'Forbidden.', { connection: 'close' });
+    const sent = await ownForm(auth, request, signedIn);
+    return sent instanceof Response ? sent : auth.logout(sent.person);
+  }
+
+  /** `POST /actions/language`: keep an installed language for the person, and show the profile in it. */
+  async function chooseLanguage(
+    request: Request,
+    traceId: string,
+    locale: string,
+    signedIn: () => Promise<SignedInPerson | undefined>
+  ): Promise<Response> {
+    if (auth === undefined || locales.length < 2) {
+      return errorResponse('not-found', 404, traceId, locale);
     }
-    const person = await signedIn();
-    if (person === undefined) {
-      return new Response(null, {
-        status: 303,
-        headers: { location: SIGNED_OUT_PATH, 'cache-control': 'no-store' },
-      });
-    }
-    const form = new URLSearchParams(await request.text());
-    if (!isCsrfValue(auth.settings.sessionSecret, person.session.id, form.get('csrf'))) {
-      return plain(403, 'Forbidden.');
-    }
-    return auth.logout(person);
+    const sent = await ownForm(auth, request, signedIn);
+    if (sent instanceof Response) return sent;
+    const chosen = sent.form.get(LANGUAGE_PICKER_FIELD);
+    if (chosen === null || !locales.includes(chosen)) return plain(400, 'Unknown language.');
+    languages.choose(sent.person, chosen);
+    return seeOther('/profile');
   }
 
   /** `POST /actions/account`: the sections' actions, for the console's own pages. */
@@ -439,6 +498,7 @@ export function createConsoleHandler(
     }
     // The account is gone (#692): the console's session goes with this answer.
     if (result.kind === 'ended') {
+      languages.forget(person);
       return json(200, result, { 'set-cookie': await auth.forget(person) });
     }
     return json(200, result);

@@ -18,12 +18,15 @@ export interface RequestContext {
   /** The id this request is logged under, and the one an error page shows. */
   readonly traceId: string;
   /**
-   * The locale the page is shown in: the first language of the request's
+   * The locale the page is shown in: the language the signed-in person chose
+   * (`language.ts`), else the first language of the request's
    * `Accept-Language` the console has installed, else English
    * (`resolveLocale` of `@qauth-labs/ui/i18n`). No cookie and no query
    * parameter chooses it.
    */
   readonly locale: string;
+  /** The locales the pages can be shown in: with more than one, the profile offers the choice. */
+  readonly locales: readonly string[];
   /**
    * The nonce of this answer's `script-src` (`headers.ts`): Start writes it on
    * every inline script of the page, and no other answer gets the same one.

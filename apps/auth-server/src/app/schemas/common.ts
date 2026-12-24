@@ -119,6 +119,25 @@ export function boundedArray<T extends z.ZodArray>(array: T, max: number) {
 }
 
 /**
+ * Bound a request object of free member names to `max` members, counting them
+ * BEFORE any is parsed, as {@link boundedArray} does for an array and for the
+ * same reason: Zod parses every member of a `z.record` first and raises an
+ * issue for each one that fails, so a 1 MB body would raise ~120 000.
+ *
+ * JSON Schema's `maxProperties` is the caller's to publish, with `.meta()`:
+ * Zod's record has no bound of its own to derive it from.
+ */
+export function boundedRecord<T extends z.ZodRecord>(record: T, max: number) {
+  return z.preprocess((value, ctx) => {
+    if (typeof value === 'object' && value !== null && Object.keys(value).length > max) {
+      ctx.addIssue({ code: 'custom', message: `At most ${max} members` });
+      return z.NEVER;
+    }
+    return value;
+  }, record);
+}
+
+/**
  * The member that carries a hybrid access token's detached signature beside
  * `access_token` (ADR-022 §3, #1233), for the response schema of the route
  * that hands an access token out in a body: the token endpoint, for every

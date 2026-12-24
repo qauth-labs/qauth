@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { createClientRequestSchema, updateClientRequestSchema } from './clients';
-import { boundedArray, exactUrl, hasInteriorTabOrNewline } from './common';
+import { boundedArray, boundedRecord, exactUrl, hasInteriorTabOrNewline } from './common';
 import {
   authorizeQuerySchema,
   dynamicClientRegistrationRequestSchema,
@@ -171,6 +171,36 @@ describe('boundedArray', () => {
   it('publishes the same JSON Schema as the plain array', () => {
     const plain = z.array(z.string()).max(3);
     expect(z.toJSONSchema(boundedArray(z.array(z.string()), 3), { io: 'input' })).toEqual(
+      z.toJSONSchema(plain, { io: 'input' })
+    );
+  });
+});
+
+describe('boundedRecord', () => {
+  const member = vi.fn((value: string) => value.length > 0);
+  const record = z.record(z.string().regex(/^[a-z]+$/), z.string().refine(member));
+  const schema = boundedRecord(record, 3);
+
+  it('accepts an object up to the bound and still validates its members', () => {
+    expect(schema.parse({ a: '1', b: '2', c: '3' })).toEqual({ a: '1', b: '2', c: '3' });
+    expect(schema.safeParse({ a: '1', b: '' }).error?.issues).toMatchObject([{ path: ['b'] }]);
+    for (const other of ['a', null, ['a']]) {
+      expect(schema.safeParse(other).error?.issues).toMatchObject([{ code: 'invalid_type' }]);
+    }
+  });
+
+  it('refuses an oversized object with ONE issue, before looking at any member', () => {
+    member.mockClear();
+    const oversized = Object.fromEntries(Array.from({ length: 10_000 }, (_, i) => [`${i}`, '']));
+    expect(schema.safeParse(oversized).error?.issues).toEqual([
+      expect.objectContaining({ message: 'At most 3 members', path: [] }),
+    ]);
+    expect(member).not.toHaveBeenCalled();
+  });
+
+  it('publishes the same JSON Schema as the plain record', () => {
+    const plain = z.record(z.string(), z.string());
+    expect(z.toJSONSchema(boundedRecord(plain, 3), { io: 'input' })).toEqual(
       z.toJSONSchema(plain, { io: 'input' })
     );
   });

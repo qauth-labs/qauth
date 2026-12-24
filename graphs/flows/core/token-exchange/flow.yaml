@@ -827,7 +827,7 @@ states:
     type: final
     title: Refuse parameters the schema does not accept
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:412
+    source: apps/auth-server/src/app/plugins/error-handler.ts:416
     response:
       status: 400
       headers:
@@ -1521,7 +1521,7 @@ states:
     type: final
     title: Fail when the denylist cannot be read
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:660
+    source: apps/auth-server/src/app/plugins/error-handler.ts:664
     response:
       status: 500
       headers:
@@ -1535,7 +1535,7 @@ states:
     type: final
     title: Fail when the token cannot be signed
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:660
+    source: apps/auth-server/src/app/plugins/error-handler.ts:664
     response:
       status: 500
       headers:
@@ -1549,7 +1549,7 @@ states:
     type: final
     title: Fail when the database fails
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:660
+    source: apps/auth-server/src/app/plugins/error-handler.ts:664
     response:
       status: 500
       headers:

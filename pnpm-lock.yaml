@@ -494,6 +494,9 @@ importers:
       '@qauth-labs/node':
         specifier: workspace:*
         version: link:../../libs/sdk/node
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../libs/shared/user-profile
       '@qauth-labs/ui':
         specifier: workspace:*
         version: link:../../libs/ui

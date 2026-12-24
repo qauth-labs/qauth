@@ -1550,6 +1550,36 @@ or for a refreshed token its `auth_time`) and one reported already are `409` `co
 that is not the user's, or past the log's window, is `404`. Needs no fresh sign-in and refuses an
 act-chain token. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
 
+### `GET /account/v1-rc.1/profile`
+
+The user's profile (#698): `fields`, one entry for each field of the realm's
+[user profile schema](/reference/realm-policies/#userprofile), in its order, and `groups`, the groups the user
+belongs to by name, each its `id` and `name` (the first 200), which only an admin changes. A field
+has its `name`, `label`, `help`, `type` (`text`, `date` or `choice`), `required`, and the rules a
+form checks before it sends: `minLength`, `maxLength`, `format` (`email` or `url`), `min` and `max`
+for a date, `options` for a choice; a rule the realm does not set is left out. `value` is `null`
+while the field is empty. `editable` says whether the user may change it: a field an admin edits is
+not, and neither is one whose value the server verified (`verified`, such as a wallet credential's
+claim under the field's name), which shows the verified value. Never an identifier, the contact
+address or a claim the server sets itself. The `ETag` covers the fields, not the groups. Takes an
+act-chain token. Errors: `401`, `403`.
+
+### `PATCH /account/v1-rc.1/profile`
+
+Change the user's own fields: a JSON Merge Patch
+(`application/merge-patch+json`) of `fields`, by field name, where `null` empties a field and one
+left out keeps its value. `If-Match` must name the profile's `ETag`: `428` without it, `412` when
+the fields, or their schema, changed since. The realm's schema checks every value before any is
+written; a refusal is `422` `unprocessable_content`, whose `errors` name each refused field, in a
+`pointer` under `fields`, with its `reason`: `unknown` for a name the schema does not hold, such as `email`
+or `sub`, `read_only` for a field an admin edits or the server verified, `required` for a required
+field emptied, and `too_short`, `too_long`, `invalid_format` or `not_allowed` for a value the field
+does not take. A name that cannot be a field's, such as `email_verified`, is `400`. A value is
+stored as `self_reported`, never verified: it signs nobody in, matches no account, and reaches a
+token only through a mapper the realm attaches. No event is recorded. Answers the profile after the
+change. Needs no fresh sign-in and takes an act-chain token. Errors: `400`, `401`, `403`, `412`,
+`415`, `422`, `428`.
+
 ### `GET /account/v1-rc.1/addresses`
 
 The user's addresses (#690): `signInAddress`, the address the account's password signs in with

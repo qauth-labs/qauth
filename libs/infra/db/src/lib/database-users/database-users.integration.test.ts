@@ -25,6 +25,7 @@ import type { Database, NewRealmKey } from '../../types';
 import { createAdminActSessionsRepository } from '../repositories/admin-act-sessions.repository';
 import { createAdminApprovalsRepository } from '../repositories/admin-approvals.repository';
 import { createAdminAuditLogRepository } from '../repositories/admin-audit-log.repository';
+import { createGroupsRepository } from '../repositories/groups.repository';
 import { type IntegrationDb, setupIntegrationDb } from '../repositories/integration-setup';
 import { createRealmKeysRepository } from '../repositories/realm-keys.repository';
 import { createRealmsRepository } from '../repositories/realms.repository';
@@ -911,8 +912,38 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       )
     ).toBe(true);
     expect(await rows()).toContain('department self_reported ports false');
+    // And through the account API (#698), on `api`, which reads the
+    // account's groups beside it.
+    const apiDb = drizzle(roleUser('api')) as unknown as Database;
+    expect(
+      await apiDb.transaction((tx) =>
+        createUserAttributesRepository(apiDb).setProfileValue(
+          realmId,
+          person.id,
+          'department',
+          'self_reported',
+          'docks',
+          tx
+        )
+      )
+    ).toBe(true);
+    expect(await rows()).toContain('department self_reported docks false');
+    const group = await createGroupsRepository(ownerDb).create(realmId, {
+      name: 'Engineering',
+      description: null,
+      attributes: {},
+      isDefault: false,
+    });
+    if (!group) throw new Error('no group');
+    await createGroupsRepository(ownerDb).addMember(realmId, group.id, person.id);
+    const readsGroups = createGroupsRepository(apiDb);
+    expect(await readsGroups.listOfAccount(realmId, person.id, 200)).toEqual([
+      { id: group.id, name: 'Engineering' },
+    ]);
+    expect(await readsGroups.listOfAccount(randomUUID(), person.id, 200)).toEqual([]);
     // No other role runs the function.
-    for (const role of DATABASE_ROLES.filter((role) => role !== 'admin' && role !== 'web')) {
+    const writers: readonly string[] = ['admin', 'web', 'api'];
+    for (const role of DATABASE_ROLES.filter((role) => !writers.includes(role))) {
       expect(
         await sqlState(
           roleUser(role).query(

@@ -60,9 +60,9 @@ export function lookupLocale(tag: string, installed: readonly string[]): string 
 
 export interface LocaleRequest {
   /**
-   * The language the person chose for what they are doing, such as the `chosenLocale` an
-   * interaction's step read returns (#1365): one language tag, which the server keeps for that one
-   * interaction. Never a cookie or a query parameter: a crafted address chooses nothing.
+   * The language the person chose, as the server keeps it: the `chosenLocale` an interaction's step
+   * read returns (#1365), for that one interaction, or the choice the account console keeps for the
+   * person signed in to it (#698). One language tag, never a cookie or a query parameter: a crafted address chooses nothing.
    */
   readonly chosen?: string | null;
   /** The request's `Accept-Language` header, as it came. */

@@ -1,0 +1,186 @@
+# The language a signed-in person chooses for the account console (#698; ADR-020 fork F): POST /actions/language, which
+# the profile section's language picker posts to (flows/account/console-profile draws the picker).
+#
+# - Written with the console's code, so every state cites it (`source:`): the route
+#   (chooseLanguage in apps/account-console/src/server/handler.ts) and the choices the server keeps
+#   (apps/account-console/src/server/language.ts).
+# - The console's server keeps the choice in memory for the person, as it keeps their session: no cookie and no address
+#   carries it, and it ends with the server's process. Every later page of theirs is shown in it, before the browser's
+#   Accept-Language.
+# - A console with one language installed, as in 1.0, has no picker and answers 404 here.
+# - It has no ui.yaml: it answers a form post.
+schema: delurio-graph/0
+kind: flow
+id: account.console-language
+status: captured
+title: Choose the language of the account console
+summary: >-
+  A person who presses a language on the profile section gets the section again in that language, and every later page
+  of the console too. The post must come from the console's own pages with the session's check value, and name a
+  language the console has installed.
+
+scope:
+  shows: 'one post of a language to the console'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the language of the realm's own sign-in pages, which each interaction keeps (interactions.locale.set)"
+    - 'how a page picks its language from Accept-Language with no choice kept (resolveLocale of libs/ui)'
+    - 'the oldest choice going once the server keeps 10,000'
+
+context:
+  languages:
+    values: [one, several]
+    initial: any
+    say:
+      one: 'the console has one language installed, or no sign-in set up'
+      several: 'it has more than one'
+  origin:
+    values: [own, foreign]
+    initial: any
+    say:
+      own: "the post comes from the console's own pages: Sec-Fetch-Site says same-origin, or, without it, Origin is the console's"
+      foreign: 'it comes from elsewhere, or does not say'
+  session:
+    values: [live, none]
+    initial: any
+    say:
+      live: "the browser's session cookie names a live session of the console"
+      none: 'it names none'
+  csrf:
+    values: [valid, wrong]
+    initial: any
+    say:
+      valid: "the form's csrf field is the session's check value"
+      wrong: 'it is missing or another value'
+  locale:
+    values: [installed, unknown]
+    initial: any
+    say:
+      installed: 'the form names a language the console has installed'
+      unknown: 'it names another one, or none'
+
+guards:
+  oneLanguage: "languages == 'one'"
+  foreignOrigin: "origin == 'foreign'"
+  noSession: "session == 'none'"
+  wrongCsrf: "csrf == 'wrong'"
+  unknownLanguage: "locale == 'unknown'"
+
+main:
+  given:
+    languages: several
+    origin: own
+    session: live
+    csrf: valid
+    locale: installed
+  events: [CHOOSE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a post of a language
+    source: apps/account-console/src/server/handler.ts:319
+    on:
+      CHOOSE:
+        target: checkingChoice
+        say: 'the person presses a language of the picker: the form posts it with the check value'
+        source: apps/account-console/src/server/handler.ts:319
+
+  checkingChoice:
+    title: Check the post and the language it names
+    source: apps/account-console/src/server/handler.ts:414
+    always:
+      - guard: oneLanguage
+        target: not_found
+        say: 'there is nothing to choose'
+        source: apps/account-console/src/server/handler.ts:420
+      - guard: foreignOrigin
+        target: forbidden.foreign_origin
+        say: "the post is not from the console's own pages"
+        source: apps/account-console/src/server/handler.ts:389
+      - guard: noSession
+        target: signed_out
+        say: 'nobody is signed in to keep a choice for'
+        source: apps/account-console/src/server/handler.ts:393
+      - guard: wrongCsrf
+        target: forbidden.csrf
+        say: "the form's check value is not the session's"
+        source: apps/account-console/src/server/handler.ts:395
+      - guard: unknownLanguage
+        target: unknown_language
+        say: 'the console has no such language installed'
+        source: apps/account-console/src/server/handler.ts:426
+      - target: language_kept
+        say: 'the server keeps the language for the person, in place of an earlier choice'
+        source: apps/account-console/src/server/handler.ts:427
+
+  language_kept:
+    type: final
+    title: Show the profile section again, in the chosen language
+    source: apps/account-console/src/server/handler.ts:428
+    response:
+      status: 303
+      headers:
+        Location: /profile
+        Cache-Control: no-store
+
+  not_found:
+    type: final
+    title: Answer the not-found page
+    source: apps/account-console/src/server/handler.ts:420
+    response:
+      status: 404
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the console's not-found page, with the request's trace id"
+
+  forbidden.foreign_origin:
+    type: final
+    title: Refuse a post that is not from the console's own pages
+    source: apps/account-console/src/server/handler.ts:389
+    response:
+      status: 403
+      headers:
+        Content-Type: text/plain
+        Cache-Control: no-store
+        Connection: close
+      body: Forbidden.
+
+  forbidden.csrf:
+    type: final
+    title: Refuse a post without the session's check value
+    source: apps/account-console/src/server/handler.ts:395
+    response:
+      status: 403
+      headers:
+        Content-Type: text/plain
+        Cache-Control: no-store
+      body: Forbidden.
+
+  unknown_language:
+    type: final
+    title: Refuse a language the console does not have
+    source: apps/account-console/src/server/handler.ts:426
+    response:
+      status: 400
+      headers:
+        Content-Type: text/plain
+        Cache-Control: no-store
+      body: Unknown language.
+
+  signed_out:
+    type: final
+    title: Send a browser with no session to the signed-out page
+    source: apps/account-console/src/server/handler.ts:393
+    response:
+      status: 303
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: language-kept-only-from-the-console
+    never: "state == 'language_kept' and (origin == 'foreign' or csrf == 'wrong' or session == 'none')"
+    say: "A language is kept only by a post from the console's own pages, with the check value of a live session"
+    source: apps/account-console/src/server/handler.ts:384

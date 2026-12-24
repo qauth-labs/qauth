@@ -34,8 +34,10 @@ import { profileFieldsOf } from './user-profile';
  * What the mappers read:
  *
  * - an attribute mapper: the account's value of a field of the realm's user
- *   profile schema (#697), as the account and admin consoles show it; a name
- *   the schema does not hold reads nothing, whatever rows the account has;
+ *   profile schema (#697), as its editor last wrote it. A value the server
+ *   verified under the field's name, such as a wallet's, is never read, though
+ *   the account API's profile shows that one in its place (#698); a name the
+ *   schema does not hold reads nothing, whatever rows the account has;
  * - a role mapper: the names of the account's roles, held directly or
  *   through a group (`effectiveAccessOf`), realm roles or one client's;
  * - a group mapper: the names of its groups.

@@ -305,9 +305,8 @@ describe('the user profile schema and its values (#697, real containers)', () =>
     expect(read.body.profile[0]).toMatchObject({ value: 'eng', source: 'admin_reported' });
 
     // The person's path: an admin field is refused, by the check every
-    // path runs before it writes. Its own field is written here on the
-    // test's connection, which owns the write function: the role of the
-    // person's route (#698) holds no grant on it yet.
+    // path runs before it writes, and its own field is written. The person's
+    // route (#698) has its own suite, account-profile.integration.test.ts.
     const { changeProfile } = await import('./helpers/user-profile');
     const asPerson = (change: Record<string, string | null>) =>
       app().db.transaction((tx) =>

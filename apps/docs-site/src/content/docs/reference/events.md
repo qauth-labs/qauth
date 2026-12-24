@@ -239,6 +239,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.credential_added:v1-rc.0`](#usercredential_added-v1-rc0)                                     | user     | info     | v0.2.0  |
 | [`urn:qauth:event:user.credential_removed:v1-rc.0`](#usercredential_removed-v1-rc0)                                 | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.passkey_renamed:v1-rc.0`](#userpasskey_renamed-v1-rc0)                                       | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.profile_changed:v1-rc.0`](#userprofile_changed-v1-rc0)                                       | user     | info     | v0.3.2  |
 | [`urn:qauth:event:user.recovery_codes_regenerated:v1-rc.0`](#userrecovery_codes_regenerated-v1-rc0)                 | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.recovery_codes_removed:v1-rc.0`](#userrecovery_codes_removed-v1-rc0)                         | user     | warning  | v0.2.12 |
 | [`urn:qauth:event:user.identifier_changed:v1-rc.0`](#useridentifier_changed-v1-rc0)                                 | user     | warning  | v0.2.12 |
@@ -676,6 +677,19 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | Member         | Type | Required | Meaning                                     |
 | -------------- | ---- | -------- | ------------------------------------------- |
 | `credentialId` | UUID | yes      | The id of the passkey’s account credential. |
+
+### user.profile_changed v1-rc.0
+
+**Profile details changed.** A person, or an app or agent acting for them, changed values of their own profile through the account API (`account.profile.update`): fields of the realm’s user profile schema that the person edits. The event names the fields and holds no value. No sign-in address, contact address or verified attribute changes this way.
+
+- Identifier: `urn:qauth:event:user.profile_changed:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.3.2
+- Subject: `user`, when known
+- Schema: [user.profile_changed.v1-rc.0.json](/schemas/events/user.profile_changed.v1-rc.0.json)
+
+| Member   | Type            | Required | Meaning                                                                                             |
+| -------- | --------------- | -------- | --------------------------------------------------------------------------------------------------- |
+| `fields` | array of string | yes      | The names of the changed fields, as the realm’s user profile schema names them. Never their values. |
 
 ### user.recovery_codes_regenerated v1-rc.0
 
