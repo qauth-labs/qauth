@@ -1,0 +1,851 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.qauth.dev/first-party/v1-rc.0/step-view.json",
+  "title": "StepView",
+  "description": "Experimental. What a first-party app shows next: one step, with only what its screen needs, the steps the person may choose in its place, and why the last answer was not accepted (ADR-017 Decision 13).",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "identifier"
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The steps the person may choose in place of this one, preferred first."
+        },
+        "error": {
+          "enum": [
+            "invalid_format"
+          ],
+          "description": "Why the last answer was not accepted."
+        }
+      },
+      "required": [
+        "type",
+        "alternatives"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "password"
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The steps the person may choose in place of this one, preferred first."
+        },
+        "error": {
+          "enum": [
+            "invalid_credentials",
+            "invalid_format"
+          ],
+          "description": "Why the last answer was not accepted."
+        }
+      },
+      "required": [
+        "type",
+        "alternatives"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "email_code"
+        },
+        "purpose": {
+          "enum": [
+            "verify_account",
+            "recovery",
+            "confirm_sign_in"
+          ]
+        },
+        "length": {
+          "enum": [
+            6,
+            8
+          ],
+          "description": "How many digits the code has."
+        },
+        "expiresIn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "Seconds the code stays valid."
+        },
+        "resendAfter": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600,
+          "description": "Seconds until another code may be asked for."
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The steps the person may choose in place of this one, preferred first."
+        },
+        "error": {
+          "enum": [
+            "invalid_credentials",
+            "code_expired",
+            "invalid_format"
+          ],
+          "description": "Why the last answer was not accepted."
+        }
+      },
+      "required": [
+        "type",
+        "purpose",
+        "length",
+        "expiresIn",
+        "resendAfter",
+        "alternatives"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "new_password"
+        },
+        "purpose": {
+          "enum": [
+            "register",
+            "reset",
+            "update_required"
+          ]
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "cause": {
+          "enum": [
+            "breached",
+            "admin",
+            "user_report"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "too_short",
+              "too_long",
+              "blocklisted",
+              "too_weak"
+            ]
+          },
+          "maxItems": 4
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The steps the person may choose in place of this one, preferred first."
+        },
+        "error": {
+          "enum": [
+            "password_rejected",
+            "invalid_format"
+          ],
+          "description": "Why the last answer was not accepted."
+        }
+      },
+      "required": [
+        "type",
+        "purpose",
+        "minLength",
+        "maxLength",
+        "alternatives"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "password_reset"
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The steps the person may choose in place of this one, preferred first."
+        },
+        "error": {
+          "enum": [
+            "invalid_format"
+          ],
+          "description": "Why the last answer was not accepted."
+        }
+      },
+      "required": [
+        "type",
+        "alternatives"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "captcha"
+        },
+        "provider": {
+          "const": "pow"
+        },
+        "challenge": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22,128}$"
+        },
+        "difficulty": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The steps the person may choose in place of this one, preferred first."
+        },
+        "error": {
+          "enum": [
+            "captcha_failed",
+            "invalid_format"
+          ],
+          "description": "Why the last answer was not accepted."
+        }
+      },
+      "required": [
+        "type",
+        "provider",
+        "challenge",
+        "difficulty",
+        "alternatives"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "captcha"
+        },
+        "provider": {
+          "const": "hosted"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "siteKey": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,256}$"
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The steps the person may choose in place of this one, preferred first."
+        },
+        "error": {
+          "enum": [
+            "captcha_failed",
+            "invalid_format"
+          ],
+          "description": "Why the last answer was not accepted."
+        }
+      },
+      "required": [
+        "type",
+        "provider",
+        "name",
+        "siteKey",
+        "alternatives"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "webauthn_get"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "challenge": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22,128}$"
+            },
+            "rpId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            },
+            "timeout": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 600000,
+              "description": "Milliseconds."
+            },
+            "userVerification": {
+              "const": "required"
+            }
+          },
+          "required": [
+            "challenge",
+            "rpId",
+            "userVerification"
+          ],
+          "additionalProperties": false
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The steps the person may choose in place of this one, preferred first."
+        },
+        "error": {
+          "enum": [
+            "invalid_credentials",
+            "invalid_format"
+          ],
+          "description": "Why the last answer was not accepted."
+        }
+      },
+      "required": [
+        "type",
+        "options",
+        "alternatives"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "webauthn_create"
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "Whether the person may decline."
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "challenge": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22,128}$"
+            },
+            "rp": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "pubKeyCredParams": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "public-key"
+                  },
+                  "alg": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "type",
+                  "alg"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 8
+            },
+            "timeout": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 600000,
+              "description": "Milliseconds."
+            },
+            "authenticatorSelection": {
+              "type": "object",
+              "properties": {
+                "residentKey": {
+                  "const": "required"
+                },
+                "userVerification": {
+                  "const": "required"
+                }
+              },
+              "required": [
+                "residentKey",
+                "userVerification"
+              ],
+              "additionalProperties": false
+            },
+            "attestation": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "challenge",
+            "rp",
+            "pubKeyCredParams",
+            "authenticatorSelection",
+            "attestation"
+          ],
+          "additionalProperties": false
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The steps the person may choose in place of this one, preferred first."
+        },
+        "error": {
+          "enum": [
+            "invalid_credentials",
+            "invalid_format"
+          ],
+          "description": "Why the last answer was not accepted."
+        }
+      },
+      "required": [
+        "type",
+        "optional",
+        "options",
+        "alternatives"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "totp"
+        },
+        "length": {
+          "enum": [
+            6
+          ],
+          "description": "How many digits the code has."
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The steps the person may choose in place of this one, preferred first."
+        },
+        "error": {
+          "enum": [
+            "invalid_credentials",
+            "invalid_format"
+          ],
+          "description": "Why the last answer was not accepted."
+        }
+      },
+      "required": [
+        "type",
+        "length",
+        "alternatives"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "step": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "identifier"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "password"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "email_code"
+            },
+            "purpose": {
+              "enum": [
+                "verify_account",
+                "recovery",
+                "confirm_sign_in"
+              ]
+            },
+            "length": {
+              "enum": [
+                6,
+                8
+              ],
+              "description": "How many digits the code has."
+            },
+            "expiresIn": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 86400,
+              "description": "Seconds the code stays valid."
+            },
+            "resendAfter": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3600,
+              "description": "Seconds until another code may be asked for."
+            }
+          },
+          "required": [
+            "type",
+            "purpose",
+            "length",
+            "expiresIn",
+            "resendAfter"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "new_password"
+            },
+            "purpose": {
+              "enum": [
+                "register",
+                "reset",
+                "update_required"
+              ]
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "cause": {
+              "enum": [
+                "breached",
+                "admin",
+                "user_report"
+              ]
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "too_short",
+                  "too_long",
+                  "blocklisted",
+                  "too_weak"
+                ]
+              },
+              "maxItems": 4
+            }
+          },
+          "required": [
+            "type",
+            "purpose",
+            "minLength",
+            "maxLength"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "password_reset"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "captcha"
+            },
+            "provider": {
+              "const": "pow"
+            },
+            "challenge": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22,128}$"
+            },
+            "difficulty": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32
+            }
+          },
+          "required": [
+            "type",
+            "provider",
+            "challenge",
+            "difficulty"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "captcha"
+            },
+            "provider": {
+              "const": "hosted"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+            },
+            "siteKey": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]{1,256}$"
+            }
+          },
+          "required": [
+            "type",
+            "provider",
+            "name",
+            "siteKey"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "webauthn_get"
+            },
+            "options": {
+              "type": "object",
+              "properties": {
+                "challenge": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{22,128}$"
+                },
+                "rpId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253
+                },
+                "timeout": {
+                  "type": "integer",
+                  "minimum": 1000,
+                  "maximum": 600000,
+                  "description": "Milliseconds."
+                },
+                "userVerification": {
+                  "const": "required"
+                }
+              },
+              "required": [
+                "challenge",
+                "rpId",
+                "userVerification"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "options"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "webauthn_create"
+            },
+            "optional": {
+              "type": "boolean",
+              "description": "Whether the person may decline."
+            },
+            "options": {
+              "type": "object",
+              "properties": {
+                "challenge": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{22,128}$"
+                },
+                "rp": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 253
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "pubKeyCredParams": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "public-key"
+                      },
+                      "alg": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "alg"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 8
+                },
+                "timeout": {
+                  "type": "integer",
+                  "minimum": 1000,
+                  "maximum": 600000,
+                  "description": "Milliseconds."
+                },
+                "authenticatorSelection": {
+                  "type": "object",
+                  "properties": {
+                    "residentKey": {
+                      "const": "required"
+                    },
+                    "userVerification": {
+                      "const": "required"
+                    }
+                  },
+                  "required": [
+                    "residentKey",
+                    "userVerification"
+                  ],
+                  "additionalProperties": false
+                },
+                "attestation": {
+                  "const": "none"
+                }
+              },
+              "required": [
+                "challenge",
+                "rp",
+                "pubKeyCredParams",
+                "authenticatorSelection",
+                "attestation"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "optional",
+            "options"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "totp"
+            },
+            "length": {
+              "enum": [
+                6
+              ],
+              "description": "How many digits the code has."
+            }
+          },
+          "required": [
+            "type",
+            "length"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

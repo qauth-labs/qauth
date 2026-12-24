@@ -28,6 +28,8 @@ provider that follows the same rules.
   refused, so the login route is never an open redirect.
 - **Web-standard `Request` and `Response`**, plus short adapters for Fastify
   and Express.
+- **Experimental: first-party sign-in** for a native app's own screens, through
+  its backend, in a [subpath of its own](#first-party-sign-in-experimental).
 
 It depends on [`jose`](https://github.com/panva/jose) alone, and runs on
 Node 22 and later and on other runtimes with WebCrypto and `fetch`.
@@ -346,10 +348,58 @@ from `<issuer>/.well-known/openid-configuration`, and its `issuer` must equal
 the configured one. Every call to the server is bounded in time and size and
 follows no redirect.
 
+## First-party sign-in (experimental)
+
+> **Experimental.** `@qauth-labs/node/first-party`, item
+> [`node-first-party`](https://docs.qauth.dev/reference/experimental-features/#node-first-party),
+> is outside QAuth's 1.0 stability promise, as the endpoint it calls is: it may
+> change in a minor release, without a deprecation window. The rest of this
+> package never imports it.
+
+For the backend of a native app (iOS, Android, desktop) that shows its own
+sign-in screens. The app sends each answer to its backend, and the backend runs
+the sign-in at QAuth's authorization challenge endpoint
+([ADR-017](https://docs.qauth.dev/reference/records/adr/017-first-party-login/)).
+It is not for web front-ends, third-party apps, MCP clients or agents.
+
+```ts
+import { createFirstPartyClient } from '@qauth-labs/node/first-party';
+
+const qauth = await createFirstPartyClient({
+  issuer: 'https://auth.example.com',
+  clientId: 'my-native-app',
+  signingKey: JSON.parse(process.env.QAUTH_CLIENT_JWK!), // private_key_jwt
+  steps: ['password', 'password_reset', 'email_code', 'new_password', 'totp'],
+  redirectUri: 'https://app.example.com/auth/callback', // claimed by the app
+  store, // createRedisFirstPartyStore(redis) for several instances
+});
+
+const result = await qauth.signInWithPassword({
+  sessionKey: appSession.id,
+  identifier,
+  password,
+  endUser: {
+    peerAddress: req.socket.remoteAddress,
+    forwardedFor: req.headers['x-forwarded-for'],
+    trustedProxies: ['10.0.0.0/8'],
+  },
+});
+// result.kind: 'tokens' | 'step' | 'redirect_to_web' | 'failed'
+```
+
+It refuses to start on a server that does not advertise the endpoint. PKCE, the
+client assertion with the user's address, the `iss` check, one round at a time
+per `sessionKey` and DPoP are built in; tokens and handles stay in the store.
+[First-party sign-in](https://docs.qauth.dev/sdks/first-party/) is the guide: every
+function, the steps, what a call returns, and the same over raw HTTP for other
+languages.
+
 ## Test vectors
 
 The SDK runs the shared, language-neutral vectors of
 [`test-vectors/`](../../../test-vectors/SDKS.md): `pkce/s256`,
 `client/redirect-response`, `client/private-key-jwt`, `client/id-token`,
-`client/token-exchange-request` and `client/logout-token`
+`client/token-exchange-request` and `client/logout-token`, and for the
+experimental subpath `first-party/challenge-request`,
+`first-party/challenge-response` and `first-party/end-user-ip`
 (`vectors/claims.json`, `vectors/adapter.ts`).

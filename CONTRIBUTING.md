@@ -96,7 +96,8 @@ commitlint via a [lefthook](https://lefthook.dev) `commit-msg` hook (`lefthook.y
 The `pre-commit` hook scans the staged changes for secrets with
 [gitleaks](https://github.com/gitleaks/gitleaks#installing), then runs `oxlint --fix` and Oxfmt
 on the staged files and stages what they rewrote. Without gitleaks on your `PATH` it prints a
-warning and skips the scan, so install it.
+warning and skips the scan, so install it: CI scans every commit of your pull request again, and
+a secret found there is already public.
 
 The hooks are installed once per clone with `pnpm exec lefthook install`, from the main
 checkout, and every worktree shares them; a new worktree needs only its own `pnpm install`. In a
@@ -111,6 +112,12 @@ branch first, or run the same command afterwards.
 - Link issues with `Fixes #N` / `Closes #N`.
 - Ensure `pnpm nx affected -t lint dependency-checks test typecheck build` and
   `pnpm format:check` pass before requesting review.
+- `main` takes a pull request only when CI's `ci-ok` check is green, and only with a merge commit.
+  `ci-ok` passes when every job of `.github/workflows/ci.yml` did, and every other workflow that
+  ran on the pull request's head commit. A job you add to `ci.yml` goes into its `needs`. When you
+  run a failed job of another workflow again, use "Re-run failed jobs" on the CI run afterwards.
+  A pull request into another branch reports `ci-ok (not into main)` instead: once you point it at
+  `main`, push to it, or close and reopen it, to run CI against `main`.
 - A PR that adds, renames or removes an environment key registers it in the
   configuration key registry in the same PR, with its tier, role, default and
   one sentence (see [`libs/server/config`](./libs/server/config/README.md#configuration-key-registry)).
@@ -120,6 +127,12 @@ branch first, or run the same command afterwards.
   `overrides` in `pnpm-workspace.yaml`: a direct update can leave a second, vulnerable copy
   that a transitive dependent pins. Accept one under `auditConfig.ignoreGhsas` only when no
   release fixes it, with a comment that says why and until when.
+- CI's `gitleaks` job (`scripts/secret-scan.sh`) fails on a secret in any commit the PR adds, a
+  test key included, so generate test keys at run time. Removing the secret in a later commit does
+  not turn the job green: revoke it if it is real, rewrite the commit that added it and
+  force-push. For a false positive, or a published test vector, put a `gitleaks:allow` comment on
+  the line in the commit that adds it, or list it in `.gitleaksignore` as `<file>:<rule>:<line>`
+  (without the commit, whose hash changes with every push), and say why in the PR.
 - All code, comments, docs, commits, and PRs are in **English**; only user-facing
   content may be localized.
 - The pull request template lists three checks. Tick each one that applies: a stable route

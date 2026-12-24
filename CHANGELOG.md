@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Experimental: `@qauth-labs/node/first-party`, sign-in on a native app's own
+  screens** ([#717], ADR-017 Decision 13, ADR-018 §4). `createFirstPartyClient`
+  runs a sign-in at the authorization challenge endpoint from the app's backend:
+  a password sign-in, a registration, a password reset, the steps in between, a
+  leg in the system browser, refresh and sign-out. It refuses to start on a
+  server that does not advertise the endpoint, takes the user's address from the
+  backend's own connection, allows one round at a time per app session, compares
+  `iss` before it redeems a code, and never retries. With it come a JSON Schema
+  of every step view, an English message for every step and error, a JSON Schema
+  of the wire, three vector files under `test-vectors/first-party/` and a guide
+  for backends in other languages. It is outside the stability promise until FiPA
+  is an RFC, and the rest of the package never imports it. See
+  [First-party sign-in](https://docs.qauth.dev/sdks/first-party/).
 - **Every image a deployment runs, and the `qauth` command, with each release**
   ([#1513], ADR-018 §2, ADR-019 Decision 5). A release publishes the images
   `ceremony-app`, `account-console`, `admin-console` and `developer-portal`
@@ -1151,6 +1164,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **One check says whether a pull request may merge** ([#1543]). CI's new `ci-ok`
+  job passes when every CI job did, and every other workflow that ran on the pull
+  request's head commit; the ruleset of `main` requires it. The new
+  `other-workflows` job waits for those workflows, and `scripts/ci-gate` holds
+  the rules. Two integration tests that failed at random no longer do.
 - **Closed approvals are deleted after 90 days** ([#903], ADR-019 Decision 7). An
   approval for a security operation that was used, denied, withdrawn or left to
   expire stayed in the database for good. The new `approval-purge` job, hourly on
@@ -9865,6 +9883,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -9881,6 +9900,7 @@ It adds migrations 0068 and 0069.
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#715]: https://github.com/qauth-labs/qauth/issues/715
 [#716]: https://github.com/qauth-labs/qauth/issues/716
+[#717]: https://github.com/qauth-labs/qauth/issues/717
 [#723]: https://github.com/qauth-labs/qauth/issues/723
 [#740]: https://github.com/qauth-labs/qauth/issues/740
 [#741]: https://github.com/qauth-labs/qauth/issues/741
