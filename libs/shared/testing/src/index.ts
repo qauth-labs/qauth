@@ -8,6 +8,8 @@ export * from './lib/fixtures';
 export * from './lib/manual-clock';
 // Generated-migration runner shared by every container-backed suite (#167/#240)
 export * from './lib/drizzle-migrations';
+// The images docker-compose.yml runs, which the two harnesses below start
+export * from './lib/compose-image';
 // Postgres testcontainer harness (repository integration tests)
 export * from './lib/pg-testcontainer';
 // Redis testcontainer harness (wallet-flow / session integration tests, #240)

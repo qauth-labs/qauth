@@ -1,5 +1,5 @@
 /**
- * The vector adapter of `@qauth-labs/node` (#598, #676): one function per vector
+ * The vector adapter of `@qauth-labs/node` (#598, #676, #717): one function per vector
  * family this SDK claims in `claims.json`, each taking a case's `input` and
  * returning the outcome the SDK computes, in the shape the family's file
  * describes. The shared runner (`libs/shared/test-vectors`) imports this
@@ -13,14 +13,27 @@
  * its metadata, its JWKS and its token endpoint. The clock is the case's
  * (`vi.setSystemTime`), and a `jti` the case fixes replaces the platform's
  * random UUID for the call. The token exchange and logout token families
- * call `exchangeToken` and `verifyLogoutToken` on such a client. Test code:
- * nothing here ships.
+ * call `exchangeToken` and `verifyLogoutToken` on such a client. The
+ * first-party families (#717) drive a client made with
+ * `createFirstPartyClient` the same way, against a fake challenge endpoint.
+ * Test code: nothing here ships.
  */
 import { createPublicKey, verify, type webcrypto } from 'node:crypto';
 
 import { exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
 import { vi } from 'vitest';
 
+import {
+  createFirstPartyClient,
+  createMemoryFirstPartyStore,
+  type EndUser,
+  FirstPartyError,
+  type FirstPartyRecord,
+  type FirstPartyResult,
+  type FirstPartyStore,
+  type StepAnswer,
+  type StepName,
+} from '../src/first-party.js';
 import {
   type ClientAuthentication,
   codeChallengeS256,
@@ -473,6 +486,325 @@ async function logoutToken(input: JsonObject): Promise<JsonObject> {
   });
 }
 
+/** The app's redirect URI in the first-party families; no case redirects to it. */
+const APP_REDIRECT_URI = 'com.example.vectors:/callback';
+/** A handle for a sign-in a case only needs to be under way. */
+const EXAMPLE_HANDLE = 'dmVjdG9yLWF1dGgtc2Vzc2lvbi1oYW5kbGUtMzItYnl';
+
+let clientKey: Promise<JWK> | undefined;
+
+/** A signing key for the client of the first-party families; `client/private-key-jwt` holds the signature. */
+function firstPartyKey(): Promise<JWK> {
+  clientKey ??= (async () => {
+    const { privateKey } = await generateKeyPair('ES256', { extractable: true });
+    return { ...(await exportJWK(privateKey)), alg: 'ES256', kid: 'vector-client-key' };
+  })();
+  return clientKey;
+}
+
+/** `end_user` of a case as the SDK takes it. */
+function endUserOf(input: JsonObject): EndUser {
+  const forwardedFor = input['forwarded_for'] as string[] | undefined;
+  const trustedProxies = input['trusted_proxies'] as string[] | undefined;
+  return {
+    peerAddress: (input['peer_address'] as string | null) ?? undefined,
+    ...(forwardedFor === undefined ? {} : { forwardedFor }),
+    ...(trustedProxies === undefined ? {} : { trustedProxies }),
+  };
+}
+
+/** One answer of the fake challenge endpoint. */
+interface ChallengeReply {
+  readonly status: number;
+  readonly headers?: Record<string, string>;
+  readonly body: unknown;
+}
+
+/** A first-party client of a fake server whose challenge endpoint gives `replies`, in order. */
+async function firstPartyClient(options: {
+  readonly issuer: string;
+  readonly clientId?: string;
+  readonly steps?: readonly StepName[];
+  readonly replies: ChallengeReply[];
+}) {
+  const { issuer, replies } = options;
+  const base = issuer.replace(/\/+$/, '');
+  const requests: { headers: Headers; method: string | undefined; body: URLSearchParams }[] = [];
+  let redeemed: string | null = null;
+  const memory = createMemoryFirstPartyStore();
+  let stored: string | undefined;
+  const store: FirstPartyStore = {
+    ...memory,
+    set(key, record, ttl) {
+      stored = key;
+      return memory.set(key, record, ttl);
+    },
+  };
+  const client = await createFirstPartyClient({
+    issuer,
+    clientId: options.clientId ?? EXAMPLE_CLIENT_ID,
+    signingKey: await firstPartyKey(),
+    steps: options.steps ?? [
+      'identifier',
+      'password',
+      'email_code',
+      'new_password',
+      'password_reset',
+      'captcha',
+      'webauthn_get',
+      'webauthn_create',
+      'totp',
+    ],
+    redirectUri: APP_REDIRECT_URI,
+    scopes: ['profile'],
+    store,
+    fetch: async (url, init) => {
+      if (url === `${base}/.well-known/openid-configuration`) {
+        return Response.json({
+          issuer,
+          authorization_endpoint: `${base}/oauth/authorize`,
+          token_endpoint: `${base}/oauth/token`,
+          jwks_uri: `${base}/jwks`,
+          authorization_challenge_endpoint: `${base}/oauth/authorize-challenge`,
+        });
+      }
+      const body = new URLSearchParams(String(init?.body));
+      if (url === `${base}/oauth/token`) {
+        redeemed = body.get('code');
+        return Response.json({ access_token: 'vector-access-token', token_type: 'Bearer' });
+      }
+      if (url !== `${base}/oauth/authorize-challenge`) {
+        throw new Error(`the vector server has no ${url}`);
+      }
+      requests.push({ headers: new Headers(init?.headers), method: init?.method, body });
+      const reply = replies.shift();
+      if (reply === undefined) throw new Error('the vector server has no answer left');
+      return typeof reply.body === 'string'
+        ? new Response(reply.body, {
+            status: reply.status,
+            headers: { 'content-type': 'text/html', ...reply.headers },
+          })
+        : Response.json(reply.body, { status: reply.status, headers: reply.headers ?? {} });
+    },
+  });
+  return {
+    client,
+    requests,
+    redeemed: () => redeemed,
+    /** The handle the next round would present. */
+    handle: async () =>
+      (
+        (stored === undefined ? undefined : await memory.get(stored)) as
+          | FirstPartyRecord
+          | undefined
+      )?.signIn?.authSession,
+  };
+}
+
+/** first-party/end-user-ip: the address in the assertion of a sign-in's first request. */
+async function endUserIpOf(input: JsonObject): Promise<JsonObject> {
+  const issuer = 'https://auth.example.com';
+  const { client, requests } = await firstPartyClient({
+    issuer,
+    replies: [{ status: 403, body: { error: 'redirect_to_web', iss: issuer } }],
+  });
+  try {
+    await client.signIn.start({ sessionKey: 'vector-session', endUser: endUserOf(input) });
+  } catch (error) {
+    if (error instanceof FirstPartyError && error.code === 'invalid_end_user') {
+      return { error: error.code };
+    }
+    throw error;
+  }
+  const assertion = requests[0]?.body.get('client_assertion') ?? '';
+  return { ip: decodeSegment(assertion.split('.')[1] ?? '')['qauth_end_user_ip'] };
+}
+
+/** The `answer` action of a case as the SDK takes it. */
+function answerOf(action: JsonObject): StepAnswer {
+  const { step, new_password: newPassword, ...members } = action;
+  return {
+    ...members,
+    ...(newPassword === undefined ? {} : { newPassword }),
+    type: step,
+  } as unknown as StepAnswer;
+}
+
+/** Make the first two 32-byte random values of `body` the ones the base64url `values` encode. */
+async function withRandom<T>(values: readonly string[], body: () => Promise<T>): Promise<T> {
+  const queue = [...values];
+  const real = crypto.getRandomValues.bind(crypto);
+  const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
+    const next = array instanceof Uint8Array && array.length === 32 ? queue.shift() : undefined;
+    if (next === undefined) return real(array as Uint8Array<ArrayBuffer>) as typeof array;
+    (array as unknown as Uint8Array).set(Buffer.from(next, 'base64url'));
+    return array;
+  });
+  try {
+    return await body();
+  } finally {
+    random.mockRestore();
+  }
+}
+
+/** first-party/challenge-request: the request one action sends, read back from the wire. */
+async function challengeRequest(input: JsonObject): Promise<JsonObject> {
+  const issuer = input['issuer'] as string;
+  const action = input['action'] as JsonObject;
+  const received = input['received'];
+  const { client, requests } = await firstPartyClient({
+    issuer,
+    clientId: input['client_id'] as string,
+    steps: input['steps'] as StepName[],
+    replies: [
+      ...(received === undefined ? [] : [{ status: 403, body: received }]),
+      { status: 403, body: { error: 'redirect_to_web', iss: issuer } },
+    ],
+  });
+  const common = {
+    sessionKey: 'vector-session',
+    endUser: endUserOf(input['end_user'] as JsonObject),
+  };
+  const starting = {
+    ...common,
+    ...(action['scope'] === undefined ? {} : { scope: action['scope'] as string[] }),
+    ...(action['resource'] === undefined ? {} : { resource: action['resource'] as string }),
+  };
+  const identifier = action['identifier'] as string;
+  const run = async (): Promise<FirstPartyResult> => {
+    switch (action['type']) {
+      case 'sign_in':
+        return client.signIn.start({
+          ...starting,
+          ...(identifier === undefined ? {} : { identifier }),
+        });
+      case 'sign_in_with_password':
+        return client.signInWithPassword({
+          ...starting,
+          identifier,
+          password: action['password'] as string,
+        });
+      case 'register':
+        return client.register.start({ ...starting, identifier });
+      case 'reset':
+        return client.reset.start({ ...starting, identifier });
+      case 'answer':
+        await client.signIn.start(common);
+        return client.signIn.continue({ ...common, answer: answerOf(action) });
+      default:
+        throw new Error(`no action ${String(action['type'])}`);
+    }
+  };
+  const jti = vi
+    .spyOn(crypto, 'randomUUID')
+    .mockReturnValue(input['jti'] as ReturnType<Crypto['randomUUID']>);
+  try {
+    const fixed = [input['code_verifier'], input['nonce']].filter(
+      (value): value is string => value !== undefined
+    );
+    const result = await at(input['now'] as number, () => withRandom(fixed, run));
+    if (
+      (result.kind === 'step' && result.step.error === 'invalid_format') ||
+      (result.kind === 'failed' && result.reason === 'invalid_input')
+    ) {
+      return { error: 'invalid_format' };
+    }
+  } catch (error) {
+    if (!(error instanceof FirstPartyError)) throw error;
+    return { error: error.code };
+  } finally {
+    jti.mockRestore();
+  }
+  const sent = requests.at(-1);
+  if (sent === undefined || requests.length !== (received === undefined ? 1 : 2)) {
+    throw new Error(`${requests.length} requests were sent`);
+  }
+  const [header, claims] = (sent.body.get('client_assertion') ?? '').split('.');
+  const authentication = ['client_id', 'client_assertion', 'client_assertion_type'];
+  return {
+    method: sent.method,
+    content_type: sent.headers.get('content-type'),
+    params: Object.fromEntries([...sent.body].filter(([name]) => !authentication.includes(name))),
+    assertion: {
+      typ: decodeSegment(header ?? '')['typ'],
+      claims: decodeSegment(claims ?? ''),
+    },
+  };
+}
+
+/** first-party/challenge-response: what the SDK makes of one answer, and the handle it keeps. */
+async function challengeResponse(input: JsonObject): Promise<JsonObject> {
+  const issuer = input['issuer'] as string;
+  const presented = input['auth_session'] as string | null;
+  const totp = 'urn:qauth:ia:totp:v1-rc.0';
+  const underWay: ChallengeReply = {
+    status: 403,
+    body: {
+      error: 'insufficient_authorization',
+      iss: issuer,
+      auth_session: presented ?? EXAMPLE_HANDLE,
+      interaction_type_required: totp,
+      qauth_interaction_types_offered: [totp],
+      qauth_interaction_params: { [totp]: { digits: 6 } },
+    },
+  };
+  const { client, handle, redeemed, requests } = await firstPartyClient({
+    issuer,
+    replies: [
+      ...(presented === null ? [] : [underWay]),
+      {
+        status: input['status'] as number,
+        headers: input['headers'] as Record<string, string>,
+        body: input['body'],
+      },
+    ],
+  });
+  const common = { sessionKey: 'vector-session', endUser: { peerAddress: '203.0.113.7' } };
+  let result: FirstPartyResult;
+  try {
+    result = await client.signIn.start(common);
+    if (presented !== null) {
+      result = await client.signIn.continue({
+        ...common,
+        answer: { type: 'totp', code: '123456' },
+      });
+      if (requests.at(-1)?.body.get('auth_session') !== presented) {
+        throw new Error('the round did not present the handle of the case');
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof FirstPartyError)) throw error;
+    if (redeemed() !== null || (await handle()) !== undefined) {
+      throw new Error('a refused answer left something to act on', { cause: error });
+    }
+    return {
+      error: error.code,
+      ...(error.oauthError === undefined ? {} : { oauth_error: error.oauthError }),
+    };
+  }
+  const next = await handle();
+  const session = next === undefined ? {} : { auth_session: next };
+  switch (result.kind) {
+    case 'tokens':
+      return { outcome: 'code', authorization_code: redeemed(), ...session };
+    case 'step':
+      return { outcome: 'step', step: result.step as unknown as JsonObject, ...session };
+    case 'redirect_to_web':
+      return { outcome: 'redirect_to_web', ...session };
+    case 'failed': {
+      const retryAfter = 'retryAfter' in result ? result.retryAfter : undefined;
+      if ('resumable' in result && result.resumable !== (next !== undefined)) {
+        throw new Error('resumable does not say whether the sign-in goes on');
+      }
+      return {
+        outcome: result.reason,
+        ...(retryAfter === undefined ? {} : { retry_after: retryAfter }),
+        ...session,
+      };
+    }
+  }
+}
+
 /** One function per claimed family, keyed by its id. */
 export const adapters = {
   'client/id-token': idToken,
@@ -480,5 +812,8 @@ export const adapters = {
   'client/private-key-jwt': privateKeyJwt,
   'client/redirect-response': redirectResponse,
   'client/token-exchange-request': tokenExchangeRequest,
+  'first-party/challenge-request': challengeRequest,
+  'first-party/challenge-response': challengeResponse,
+  'first-party/end-user-ip': endUserIpOf,
   'pkce/s256': pkceS256,
 };

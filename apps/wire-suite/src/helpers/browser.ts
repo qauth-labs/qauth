@@ -18,8 +18,8 @@ export interface BrowserCredentials {
 
 /**
  * What the person was asked on the way to the redirect URI: to sign in
- * (identifier, then password), to sign up (the mailed code, then a new
- * password), or to consent.
+ * (identifier, then password), to sign up (the mailed code, a new password,
+ * then the profile details a realm asks a new account for), or to consent.
  */
 export type Page = 'sign-in' | 'sign-up' | 'consent';
 
@@ -53,9 +53,9 @@ export interface AuthorizeOptions {
 
 /**
  * The most steps one authorization may show: identifier, mailed code, new
- * password and consent for a sign-up; one fewer for a sign-in.
+ * password, profile details and consent for a sign-up; fewer for a sign-in.
  */
-const MAX_STEPS = 4;
+const MAX_STEPS = 5;
 
 /** Whether `url` is the redirect URI, whatever query the server added. */
 function isRedirectTarget(url: URL, redirectUri: URL): boolean {
@@ -73,7 +73,7 @@ export class Browser {
    *
    * @throws when the server answers with anything but a redirect, shows a step
    *   of another kind, asks for something again after it was given, or shows more
-   *   than four steps
+   *   than five steps
    */
   async authorize(
     authorizationUrl: URL,
@@ -158,16 +158,17 @@ export class Browser {
           };
           break;
         case STEPS.emailCode:
-        case STEPS.newPassword: {
+        case STEPS.newPassword:
+        case STEPS.profile: {
           const { mailedCode } = options;
           if (mailedCode === undefined) {
             throw new Error(`the server asked a sign-in to sign up — ${context}`);
           }
           if (!pages.includes('sign-up')) pages.push('sign-up');
-          fields =
-            view.step === STEPS.emailCode
-              ? { otp: await mailedCode() }
-              : { new_password: options.credentials.password };
+          // A new realm asks for a display name, which may stay empty.
+          if (view.step === STEPS.profile) fields = {};
+          else if (view.step === STEPS.emailCode) fields = { otp: await mailedCode() };
+          else fields = { new_password: options.credentials.password };
           break;
         }
         default:

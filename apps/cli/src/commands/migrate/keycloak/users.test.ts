@@ -476,6 +476,8 @@ describe('roles, groups and attributes (#1343)', () => {
       ],
     });
     expect(result.file.policies?.userProfile?.fields?.map(({ name }) => name)).toEqual([
+      // Every new realm's own (#1094).
+      'name',
       'costCenter',
     ]);
     expect(result.users[0]?.attributes).toEqual({ costCenter: '4711', department: 'logistics' });

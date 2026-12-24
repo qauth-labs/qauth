@@ -54,8 +54,17 @@ export const CLIENT_ASSERTION_LIFETIME_SECONDS = 60;
 
 /** Adds the client's authentication to a token request. */
 export interface ClientAuthenticator {
-  /** Add the credentials of `clientId` to `body` and `headers`, for the server whose issuer is `issuer`. */
-  apply(body: URLSearchParams, headers: Headers, issuer: string): Promise<void>;
+  /**
+   * Add the credentials of `clientId` to `body` and `headers`, for the server
+   * whose issuer is `issuer`. A `private_key_jwt` assertion also carries
+   * `claims`; none of them may replace a claim the assertion sets itself.
+   */
+  apply(
+    body: URLSearchParams,
+    headers: Headers,
+    issuer: string,
+    claims?: Readonly<Record<string, string>>
+  ): Promise<void>;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -98,11 +107,11 @@ function assertionAuthenticator(
   };
 
   return {
-    async apply(body, _headers, issuer) {
+    async apply(body, _headers, issuer, claims = {}) {
       const now = Math.floor(Date.now() / 1000);
       // A fresh, unpredictable jti for each assertion: the server burns it,
       // so an assertion cannot be replayed within its minute.
-      const assertion = await new SignJWT({ jti: crypto.randomUUID() })
+      const assertion = await new SignJWT({ ...claims, jti: crypto.randomUUID() })
         .setProtectedHeader({
           alg: algorithm,
           typ: CLIENT_ASSERTION_TYP,

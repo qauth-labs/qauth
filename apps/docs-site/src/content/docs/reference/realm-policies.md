@@ -45,7 +45,7 @@ is refused, and so is one that selects `smtp` or changes its host, port or TLS m
 the password again, or that names `localhost`, a non-public IP address or a cloud metadata address as
 its SMTP host when the operator's `SMTP_ALLOWED_HOSTS` does not list it (a metadata address never).
 
-Schema version: `1-rc.5`.
+Schema version: `1-rc.6`.
 
 ## How a change is classified
 
@@ -79,7 +79,8 @@ needs what its strictest change needs.
   issuer, audience and subject of a workload token and its service account, which a URL does not.
   1-rc.4 raises a stored brute-force value past the floor to the floor: at most 100 attempts, a
   window and a lockout of at least 60 seconds. 1-rc.5 raises a stored
-  `signIn.stepUp.freshSignInSeconds` under 60 to 60.
+  `signIn.stepUp.freshSignInSeconds` under 60 to 60. 1-rc.6 gives a new realm the profile field
+  `name`; a realm that stored no `userProfile.fields` is written down as having none.
 - A field added within a schema version always has a default, so a stored document that predates
   it still parses.
 - **Secret** fields, such as the SMTP password, are write-only. Their value is never stored in the
@@ -242,7 +243,7 @@ needs what its strictest change needs.
 
 | Field                | Default | Seeded from | Stricter when | Class   | Description                                                                                                                                                          |
 | -------------------- | ------- | ----------- | ------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `userProfile.fields` | empty   | none        | not ordered   | `write` | The fields a realm’s accounts have beyond their identifiers, each with its type, its validators, whether it is required and whether the person or an admin edits it. |
+| `userProfile.fields` | `name`  | none        | not ordered   | `write` | The fields a realm’s accounts have beyond their identifiers, each with its type, its validators, whether it is required and whether the person or an admin edits it. |
 
 ### `admin`
 

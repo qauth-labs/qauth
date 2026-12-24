@@ -1916,6 +1916,9 @@ importers:
       '@vitest/ui':
         specifier: 'catalog:'
         version: 5.1.2(vitest@5.1.2)
+      ajv:
+        specifier: 'catalog:'
+        version: 8.20.0
       fastify:
         specifier: 'catalog:'
         version: 5.12.8
