@@ -208,6 +208,13 @@ jobs:
         if: always()
         run: node scripts/action-refs/check.mjs .github/workflows
 
+      # The images a release publishes are listed in each matrix of its
+      # workflow and on the docs page that says how to verify them, with the
+      # commands the release itself runs (#1513).
+      - name: The release's images and their docs page agree
+        if: always()
+        run: node scripts/release-images/check.mjs .github/workflows/release-images.yml apps/docs-site/src/content/docs/operate/images.md
+
   # Dependency audit (#795): `pnpm audit --audit-level high` fails on a high or
   # critical advisory against the lockfile, and every advisory goes to the job
   # summary. The job lives in dependency-audit.yml, which also runs it daily
@@ -1085,8 +1092,9 @@ jobs:
   # image's HEALTHCHECK only proves that the port accepts connections. So this
   # job builds the real image and checks real responses: the sign-in page renders,
   # a hashed asset is served as immutable, and a missing asset is a plain 404
-  # that nothing may cache for a year. Not affected-scoped, for the same reason
-  # as docker-smoke.
+  # that nothing may cache for a year. The same image also signs people in to
+  # two realms at once, by configuration alone. Not affected-scoped, for the
+  # same reason as docker-smoke.
   portal-smoke:
     runs-on: ubuntu-latest
     env:
@@ -1103,6 +1111,15 @@ jobs:
         env:
           DOCKER_BUILDKIT: '1'
         run: docker build -f apps/developer-portal/Dockerfile -t "$IMAGE" .
+
+      # One image serves two realm hosts by configuration alone (#1513): two
+      # containers of it at once, each with a stub realm of its own.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Check one image serves two realm hosts
+        timeout-minutes: 3
+        run: node scripts/release-images/two-hosts.mjs developer-portal --image "$IMAGE"
 
       # No auth-server runs here: the login page renders without calling it.
       # AUTH_SERVER_URL points at a closed port, so a page that did call it
@@ -1234,7 +1251,8 @@ jobs:
   # own two files (the theme switch and the sign-in screens'); a
   # hashed asset is immutable and a missing one is a 404 nothing may cache; a
   # 2 MiB body is refused with 413; a QAuth cookie gets the 400 page and a log
-  # line; and the stylesheet loads nothing from another origin. Not
+  # line; and the stylesheet loads nothing from another origin. The same image
+  # also serves two realms at once, by configuration alone. Not
   # affected-scoped, for the same reason as docker-smoke.
   ceremony-smoke:
     runs-on: ubuntu-latest
@@ -1255,6 +1273,15 @@ jobs:
         env:
           DOCKER_BUILDKIT: '1'
         run: docker build -f apps/ceremony-app/Dockerfile -t "$IMAGE" .
+
+      # One image serves two realm hosts by configuration alone (#1513): two
+      # containers of it at once, each with a stub realm of its own.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Check one image serves two realm hosts
+        timeout-minutes: 3
+        run: node scripts/release-images/two-hosts.mjs ceremony-app --image "$IMAGE"
 
       # The stub Interaction API (apps/ceremony-app/checks/interaction-stub.mts)
       # holds the contract's example interaction; the app reads it over a
@@ -1484,8 +1511,9 @@ jobs:
   # console's own policy (a CSP with a new nonce each time, frame-ancestors
   # 'none', Referrer-Policy and X-Content-Type-Options) and every inline script
   # carries the nonce; a hashed asset is immutable and a missing one is a 404
-  # nothing may cache; a 2 MiB body is refused with 413. Not affected-scoped,
-  # for the same reason as docker-smoke.
+  # nothing may cache; a 2 MiB body is refused with 413. The same image also
+  # signs people in to two realms at once, by configuration alone. Not
+  # affected-scoped, for the same reason as docker-smoke.
   console-smoke:
     runs-on: ubuntu-latest
     strategy:
@@ -1512,6 +1540,15 @@ jobs:
         env:
           DOCKER_BUILDKIT: '1'
         run: docker build -f "apps/$APP/Dockerfile" -t "$IMAGE" .
+
+      # One image serves two realm hosts by configuration alone (#1513): two
+      # containers of it at once, each with a stub realm of its own.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Check one image serves two realm hosts
+        timeout-minutes: 3
+        run: node scripts/release-images/two-hosts.mjs "$APP" --image "$IMAGE"
 
       # The console's only secret is its own session secret: without one it
       # must not serve at all.
