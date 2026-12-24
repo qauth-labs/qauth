@@ -1,15 +1,17 @@
 /**
- * Guard for `qauth/enforce-module-boundaries` (`module-boundaries.mjs`): one
- * case per check, on a small project graph written here, and the options it
- * refuses. The tests of the KEK adapters (`libs/keys/*`) and of the delivery
+ * Guard for `qauth/enforce-module-boundaries` (`module-boundaries.mjs`, and
+ * its checks in `module-boundaries-check.mjs`): one case per check, on a small
+ * project graph written here, the options it refuses, and when Nx is loaded.
+ * The tests of the KEK adapters (`libs/keys/*`) and of the delivery
  * role (`libs/server/event-delivery`) run the rule through Oxlint on the
  * workspace's own graph with the options of `.oxlintrc.json`.
  */
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 import { describe, expect, it } from 'vitest';
 
-import { importProblem } from './module-boundaries.mjs';
+import { importProblem } from './module-boundaries-check.mjs';
 
 type Edge = { target: string; type?: 'static' | 'dynamic' };
 type Project = { type?: 'lib' | 'app' | 'e2e'; root?: string; tags?: string[]; build?: string };
@@ -324,3 +326,34 @@ describe('options', () => {
     expect(() => runWith(options)).toThrow();
   });
 });
+
+// Oxlint loads the plugin on every run, and Nx is most of what a run would
+// then load: a lint guard's test that starts Oxlint once per sample ran out of
+// time when the plugin loaded it at once.
+it('loads Nx only when the rule runs', () => {
+  const plugin = new URL('./qauth-plugin.mjs', import.meta.url).href;
+  const check = new URL('./module-boundaries-check.mjs', import.meta.url).href;
+  const script = `
+    import { registerHooks } from 'node:module';
+    let fromNx = 0;
+    registerHooks({
+      load(url, context, nextLoad) {
+        if (/\\/node_modules\\/(?:nx|@nx\\/js)\\//.test(url)) fromNx += 1;
+        return nextLoad(url, context);
+      },
+    });
+    const count = async (module) => {
+      await import(module);
+      return fromNx;
+    };
+    console.log(JSON.stringify([await count('${plugin}'), await count('${check}')]));
+  `;
+  const run = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+    encoding: 'utf8',
+  });
+  expect(run.stderr).toBe('');
+  const [withPlugin, withChecks] = JSON.parse(run.stdout) as [number, number];
+
+  expect(withPlugin).toBe(0);
+  expect(withChecks).toBeGreaterThan(0);
+}, 60_000);
