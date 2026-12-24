@@ -124,7 +124,7 @@ states:
       CLAIMS:
         target: listingMappers
         say: 'a grant decided its own claims, or userinfo verified its token'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1690
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1691
 
   listingMappers:
     title: Read the mappers of the client and of the granted scopes
@@ -218,7 +218,7 @@ states:
       - guard: "grant in ['exchange', 'jwtBearer', 'userinfo']"
         target: nothing_added
         say: 'this grant adds no audience'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3600
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3620
       - guard: "resourceFit == 'resourceNamed'"
         target: nothing_added
         say: 'the token is for the resources its request named, which the consent named too'
@@ -240,7 +240,7 @@ states:
   claims_added:
     type: final
     title: Issue the token with the mapped claim
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1725
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1726
 
   server_error.store:
     type: final
@@ -253,7 +253,7 @@ states:
   audience_added:
     type: final
     title: Issue the access token with the resource in its audience
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1697
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1698
 
 assertions:
   - id: a-failing-mapper-adds-nothing

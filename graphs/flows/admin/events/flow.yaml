@@ -232,24 +232,24 @@ states:
       Before any realm of the path is read: the token comes under the DPoP scheme only, from an enabled realm's
       issuer, for the admin audience, names an active account of that realm, and comes with a proof of its key for
       this very call.
-    source: apps/auth-server/src/app/admin/pipeline.ts:674
+    source: apps/auth-server/src/app/admin/pipeline.ts:679
     always:
       - guard: noToken
         target: invalid_token.no_token
         say: 'no token'
-        source: apps/auth-server/src/app/admin/pipeline.ts:681
+        source: apps/auth-server/src/app/admin/pipeline.ts:686
       - guard: tokenRefused
         target: invalid_token.refused
         say: 'the token is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:694
+        source: apps/auth-server/src/app/admin/pipeline.ts:699
       - guard: tokenExpired
         target: invalid_token.expired
         say: 'the token has expired'
-        source: apps/auth-server/src/app/admin/pipeline.ts:694
+        source: apps/auth-server/src/app/admin/pipeline.ts:699
       - guard: proofRefused
         target: invalid_dpop_proof.refused
         say: 'the proof is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:644
+        source: apps/auth-server/src/app/admin/pipeline.ts:649
       - target: resolvingAuthority
         say: 'the token and its proof are valid'
 
@@ -258,7 +258,7 @@ states:
     description: >-
       The caller's grants and the token's scopes. A realm-local admin acts on their own realm alone; another realm
       needs a grant of the operator realm's. Before the query is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:742
+    source: apps/auth-server/src/app/admin/pipeline.ts:747
     always:
       - guard: outsideGrants
         target: not_found.realm_outside_grants
@@ -287,16 +287,16 @@ states:
     description: >-
       Each of the three operations is a read with the permission events.read, which a token uses only with
       qauth:admin:read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:785
+    source: apps/auth-server/src/app/admin/pipeline.ts:790
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no scope would lift it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:805
+        source: apps/auth-server/src/app/admin/pipeline.ts:810
       - guard: scopeLacksRead
         target: insufficient_scope.no_read_scope
         say: 'only the token withholds it: the challenge names qauth:admin:read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:805
+        source: apps/auth-server/src/app/admin/pipeline.ts:810
       - guard: listsEvents
         target: readingStream
         say: 'events.list'
@@ -593,7 +593,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse an admin whose role lacks events.read
-    source: apps/auth-server/src/app/admin/pipeline.ts:805
+    source: apps/auth-server/src/app/admin/pipeline.ts:810
     response:
       status: 403
       body:
@@ -605,7 +605,7 @@ states:
   insufficient_scope.no_read_scope:
     type: final
     title: Refuse a token without qauth:admin:read, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:805
+    source: apps/auth-server/src/app/admin/pipeline.ts:810
     response:
       status: 403
       headers:
@@ -816,7 +816,7 @@ assertions:
   - id: no-read-without-a-valid-token
     never: "state in ['events_listed', 'event_types_listed', 'event_retention_read'] and token != 'valid'"
     say: 'Nothing is answered before the token and its proof are checked'
-    source: apps/auth-server/src/app/admin/pipeline.ts:674
+    source: apps/auth-server/src/app/admin/pipeline.ts:679
   - id: no-event-read-with-a-refused-filter
     never: "state == 'readingEvents' and filters == 'refused'"
     say: 'The console reads no event while a filter is one the admin API would refuse'

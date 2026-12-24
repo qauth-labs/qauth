@@ -170,12 +170,12 @@ states:
       Both operations are security operations with the effect realm-lifecycle and the permission realms.security,
       which a token uses only with qauth:admin:security. realms.security is an operator-realm permission: the
       authority stage drops it from a realm-local admin's permissions on its own realm, whatever its role lists.
-    source: apps/auth-server/src/app/admin/pipeline.ts:810
+    source: apps/auth-server/src/app/admin/pipeline.ts:815
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:794
+        source: apps/auth-server/src/app/admin/pipeline.ts:799
       - guard: operatorOnlyWithheld
         target: forbidden.no_permission
         say: 'a realm-local admin: the operator-realm permission is withheld from its role'
@@ -183,7 +183,7 @@ states:
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:794
+        source: apps/auth-server/src/app/admin/pipeline.ts:799
       - target: checkingApproval
         say: 'the caller holds the permission, and its token the scope'
 
@@ -194,12 +194,12 @@ states:
       name, its issuer and the issuer host it gives, what the realm gets (its own keys and the deployment's policy
       seeds, or for a sandbox the staging ceiling and the test mail transport), the live realm a sandbox pairs with,
       and that the host never changes and that the operator sets up its DNS and TLS.
-    source: apps/auth-server/src/app/admin/pipeline.ts:887
+    source: apps/auth-server/src/app/admin/pipeline.ts:892
     always:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:933
+        source: apps/auth-server/src/app/admin/pipeline.ts:938
       - target: checkingPath
         say: 'the approval holds, and the handler transaction consumes it'
 
@@ -331,7 +331,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller that does not hold realms.security
-    source: apps/auth-server/src/app/admin/pipeline.ts:794
+    source: apps/auth-server/src/app/admin/pipeline.ts:799
     response:
       status: 403
       body:
@@ -345,7 +345,7 @@ states:
     description: >-
       The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
       scope="qauth:admin:security".
-    source: apps/auth-server/src/app/admin/pipeline.ts:794
+    source: apps/auth-server/src/app/admin/pipeline.ts:799
     response:
       status: 403
       body:
@@ -356,7 +356,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:933
+    source: apps/auth-server/src/app/admin/pipeline.ts:938
     response:
       status: 403
       body:
@@ -474,7 +474,7 @@ assertions:
   - id: no-realm-without-approval
     never: 'realmCreated and noApproval'
     say: 'A realm, or a sandbox, is created only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:933
+    source: apps/auth-server/src/app/admin/pipeline.ts:938
   - id: realm-local-admins-create-nothing
     never: 'realmCreated and operatorOnlyWithheld'
     say: 'A realm-local admin never creates a realm or a sandbox, whatever its role lists'
@@ -482,7 +482,7 @@ assertions:
   - id: write-scope-never-creates
     never: 'realmCreated and scopeLacksSecurity'
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never creates a realm'
-    source: apps/auth-server/src/app/admin/pipeline.ts:794
+    source: apps/auth-server/src/app/admin/pipeline.ts:799
   - id: a-host-belongs-to-one-realm
     never: 'realmCreated and (hostTaken or nameOrIssuerTaken or hostRefused)'
     say: "A realm is created only on a host no realm has and that can be a realm's, with a name and issuer of its own"

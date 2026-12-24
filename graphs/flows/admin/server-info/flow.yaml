@@ -136,24 +136,24 @@ states:
       Before any realm of the path is read: the token comes under the DPoP scheme only, from an enabled realm's
       issuer, for the admin audience, names an active account of that realm, and comes with a proof of its key for
       this very call.
-    source: apps/auth-server/src/app/admin/pipeline.ts:674
+    source: apps/auth-server/src/app/admin/pipeline.ts:679
     always:
       - guard: noToken
         target: invalid_token.no_token
         say: 'no token'
-        source: apps/auth-server/src/app/admin/pipeline.ts:681
+        source: apps/auth-server/src/app/admin/pipeline.ts:686
       - guard: tokenRefused
         target: invalid_token.refused
         say: 'the token is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:694
+        source: apps/auth-server/src/app/admin/pipeline.ts:699
       - guard: tokenExpired
         target: invalid_token.expired
         say: 'the token has expired'
-        source: apps/auth-server/src/app/admin/pipeline.ts:694
+        source: apps/auth-server/src/app/admin/pipeline.ts:699
       - guard: proofRefused
         target: invalid_dpop_proof.refused
         say: 'the proof is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:644
+        source: apps/auth-server/src/app/admin/pipeline.ts:649
       - target: resolvingAuthority
         say: 'the token and its proof are valid'
 
@@ -163,7 +163,7 @@ states:
       The caller's grants and the token's scopes. A realm-local admin acts on their own realm alone, and the authority
       stage takes the operator-realm-only permissions, serverInfo.read among them, out of their permissions and their
       role's.
-    source: apps/auth-server/src/app/admin/pipeline.ts:742
+    source: apps/auth-server/src/app/admin/pipeline.ts:747
     always:
       - guard: localOnAnotherRealm
         target: not_found.realm_outside_grants
@@ -177,7 +177,7 @@ states:
     description: >-
       serverInfo.get is a read with the permission serverInfo.read, which a token uses only with qauth:admin:read.
       Checked before anything is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:821
+    source: apps/auth-server/src/app/admin/pipeline.ts:826
     always:
       - guard: localOnOwnRealm
         target: forbidden.operator_realm_only
@@ -186,11 +186,11 @@ states:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no scope would lift it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:839
+        source: apps/auth-server/src/app/admin/pipeline.ts:844
       - guard: scopeLacksRead
         target: insufficient_scope.no_read_scope
         say: 'only the token withholds it: the challenge names qauth:admin:read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:839
+        source: apps/auth-server/src/app/admin/pipeline.ts:844
       - target: server_info
         say: 'the caller holds it: the handler builds the answer from what this node runs'
         source: apps/auth-server/src/app/admin/server-info/routes.ts:112
@@ -330,7 +330,7 @@ states:
   forbidden.operator_realm_only:
     type: final
     title: Refuse a realm-local admin the deployment's server info
-    source: apps/auth-server/src/app/admin/pipeline.ts:839
+    source: apps/auth-server/src/app/admin/pipeline.ts:844
     response:
       status: 403
       body:
@@ -342,7 +342,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse an operator-realm admin whose role lacks serverInfo.read
-    source: apps/auth-server/src/app/admin/pipeline.ts:839
+    source: apps/auth-server/src/app/admin/pipeline.ts:844
     response:
       status: 403
       body:
@@ -354,7 +354,7 @@ states:
   insufficient_scope.no_read_scope:
     type: final
     title: Refuse a token without qauth:admin:read, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:839
+    source: apps/auth-server/src/app/admin/pipeline.ts:844
     response:
       status: 403
       headers:
@@ -430,11 +430,11 @@ assertions:
   - id: only-operator-realm-admins-read-it
     never: "state == 'server_info' and caller in ['realmLocalAdmin', 'noPermission', 'readScopeMissing']"
     say: 'Only an operator-realm admin with serverInfo.read and qauth:admin:read reads the server info'
-    source: apps/auth-server/src/app/helpers/admin-permissions.ts:553
+    source: apps/auth-server/src/app/helpers/admin-permissions.ts:581
   - id: no-read-without-a-valid-token
     never: "state == 'server_info' and token != 'valid'"
     say: 'Nothing is answered before the token and its proof are checked'
-    source: apps/auth-server/src/app/admin/pipeline.ts:674
+    source: apps/auth-server/src/app/admin/pipeline.ts:679
   - id: the-console-asks-only-for-operator-admins
     never: "state == 'callingServerInfo' and consoleRealm == 'tenant'"
     say: 'The console never asks the admin API for the server info for a realm-local admin'

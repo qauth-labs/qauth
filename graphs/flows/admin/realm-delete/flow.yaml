@@ -144,12 +144,12 @@ states:
       a token uses only with qauth:admin:security. realms.security is an operator-realm permission: the authority
       stage drops it from a realm-local admin's permissions, whatever its role lists. A caller that holds none of it
       is refused before the realm is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:810
+    source: apps/auth-server/src/app/admin/pipeline.ts:815
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:794
+        source: apps/auth-server/src/app/admin/pipeline.ts:799
       - guard: operatorOnlyWithheld
         target: forbidden.no_permission
         say: 'a realm-local admin: the operator-realm permission is withheld from its role'
@@ -157,7 +157,7 @@ states:
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:794
+        source: apps/auth-server/src/app/admin/pipeline.ts:799
       - target: readingRealm
         say: 'the caller holds the permission, and its token the scope'
 
@@ -196,12 +196,12 @@ states:
       A security operation runs only with the approval its request names. The approver was shown the realm's name,
       id, issuer, hosts, whether it is enabled and the live realm it is the sandbox of, and that the deletion takes
       everything in the realm and cannot be undone. The approval binds the realm's state at that version.
-    source: apps/auth-server/src/app/admin/pipeline.ts:887
+    source: apps/auth-server/src/app/admin/pipeline.ts:892
     always:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:933
+        source: apps/auth-server/src/app/admin/pipeline.ts:938
       - target: lockingRealm
         say: 'the approval holds, and the handler transaction consumes it'
 
@@ -270,7 +270,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller that does not hold realms.security
-    source: apps/auth-server/src/app/admin/pipeline.ts:794
+    source: apps/auth-server/src/app/admin/pipeline.ts:799
     response:
       status: 403
       body:
@@ -284,7 +284,7 @@ states:
     description: >-
       The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
       scope="qauth:admin:security".
-    source: apps/auth-server/src/app/admin/pipeline.ts:794
+    source: apps/auth-server/src/app/admin/pipeline.ts:799
     response:
       status: 403
       body:
@@ -343,7 +343,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:933
+    source: apps/auth-server/src/app/admin/pipeline.ts:938
     response:
       status: 403
       body:
@@ -366,11 +366,11 @@ assertions:
   - id: no-deletion-without-approval
     never: 'deleted and noApproval'
     say: 'A realm is deleted only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:933
+    source: apps/auth-server/src/app/admin/pipeline.ts:938
   - id: write-scope-never-deletes
     never: 'deleted and scopeLacksSecurity'
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never deletes a realm'
-    source: apps/auth-server/src/app/admin/pipeline.ts:794
+    source: apps/auth-server/src/app/admin/pipeline.ts:799
   - id: realm-local-admins-delete-nothing
     never: 'deleted and operatorOnlyWithheld'
     say: 'A realm-local admin never deletes a realm, its own included, whatever its role lists'
