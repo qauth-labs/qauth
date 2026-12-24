@@ -135,6 +135,13 @@ the owner included, the imported account ends, and that person gets a new
 account with another `sub`: the report's line for the old one then no longer
 applies, and an `id` the record kept is lost.
 
+This holds for an account that also has an identity at an upstream provider. A
+sign-in through the provider proves that identity only, never the password beside
+it, so the account stays unclaimed however often its owner signs in that way. A
+password reset then ends it, with its identities, roles and groups. The owner
+claims it by signing in once with the old password and entering the mailed code,
+and an admin does by [verifying the account](/operate/accounts/).
+
 Whoever has no password is not unclaimed. When the realm trusts the provider's
 word on its people (the provider marks its accounts verified), the person signs
 in through it and is asked for nothing more, as with an account that signed up

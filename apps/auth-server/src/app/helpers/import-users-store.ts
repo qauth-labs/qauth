@@ -177,21 +177,18 @@ export function createImportStore(
               verified: identityProved,
               expiresAt: null,
             },
-            // A sign-in through a provider whose identity is not verified asks
-            // for a code, mailed to the address of that provider's source.
-            ...links.flatMap(({ type, verified }) =>
-              verified
-                ? []
-                : [
-                    {
-                      source: type,
-                      attrKey: EMAIL_ATTR_KEY,
-                      attrValue: email,
-                      verified: false,
-                      expiresAt: null,
-                    },
-                  ]
-            ),
+            // A sign-in through a provider reads the address of the provider's
+            // source: a code goes to it while the identity is not verified, and
+            // an authenticator app is named by it. Without one, an account with
+            // no password could not meet `setup_mfa`, and never sign in. The
+            // provider said nothing here, so it is unverified and no claim.
+            ...links.map(({ type }) => ({
+              source: type,
+              attrKey: EMAIL_ATTR_KEY,
+              attrValue: email,
+              verified: false,
+              expiresAt: null,
+            })),
             ...(extras?.attributes ?? []).map(({ name, value }) => ({
               source: IMPORTED_PROFILE_SOURCE,
               attrKey: name,

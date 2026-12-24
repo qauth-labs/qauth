@@ -822,7 +822,7 @@ describe('db:import-users (#648)', () => {
                 type: 'text',
                 required: false,
                 editor: 'admin',
-                validators: [{ kind: 'length', min: null, max: 20 }],
+                validators: [{ kind: 'length', min: 0, max: 20 }],
               },
             ],
           },

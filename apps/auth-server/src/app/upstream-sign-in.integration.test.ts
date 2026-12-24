@@ -121,6 +121,7 @@ const ERROR_TITLE = 'We could not sign you in';
 const IDENTIFIER = stepUrn('identifier');
 const UPSTREAM = stepUrn('upstream');
 const EMAIL_CODE = stepUrn('email_code');
+const TOTP_SETUP = stepUrn('totp_setup');
 const UPSTREAM_LINK = stepUrn('upstream_link');
 const SIGN_IN_FAILED = 'urn:qauth:event:user.sign_in_failed:v1-rc.0';
 const REGISTERED = 'urn:qauth:event:user.registered:v1-rc.0';
@@ -1614,6 +1615,30 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
           expect(await credentialsOf(app, TYPE)).toBe(1);
         }
       );
+
+      it('asks an account db:import-users made without a password for the authenticator app its record requires', async () => {
+        const app = server.app();
+        const { report, output } = await runUserImport(
+          [
+            {
+              email: EMAIL,
+              identity_proved: true,
+              upstream_links: [{ alias: 'corp', subject: PERSON.sub, issuer: provider.issuer }],
+              required_actions: ['setup_mfa'],
+            },
+          ],
+          { DATABASE_URL: infra?.postgres.connectionString }
+        );
+        expect(report, output).toEqual([{ line: 1, status: 'imported', sub: expect.any(String) }]);
+        const jar = new CookieJar();
+
+        const callback = await signInAtProvider(app, jar);
+
+        expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
+        const step = await stepOf(app, ceremonyIdOf(callback.headers['location']));
+        expect(step.step).toBe(TOTP_SETUP);
+        expect(step.error).toBeUndefined();
+      });
     });
   });
 });
