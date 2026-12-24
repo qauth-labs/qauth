@@ -342,6 +342,24 @@ describe('what the person does not change here', () => {
     ).toBe(`British${en.t('account.profile.fixed.verified')}`);
   });
 
+  // A wallet's credential may give a bare year, or a date in another order.
+  it.each([
+    ['a day, written out', '1915-12-10', 'December 10, 1915'],
+    ['a bare year, as it is stored', '1915', '1915'],
+    ['a birth year left out, as it is stored', '0000-12-10', '0000-12-10'],
+    ['a date in another order, as it is stored', '10.12.1915', '10.12.1915'],
+  ])('shows a date the person does not edit: %s', async (_case, value, shown) => {
+    await render({
+      ...PROFILE,
+      fields: PROFILE.fields.map((field) =>
+        field.name === 'birthdate' ? { ...field, editable: false, verified: true, value } : field
+      ),
+    });
+    expect(block('fixed')?.querySelector('[data-profile-value="birthdate"]')?.textContent).toBe(
+      shown
+    );
+  });
+
   it('lists the groups by name, with no control', async () => {
     await render();
     const groups = block('groups');

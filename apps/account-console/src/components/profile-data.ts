@@ -290,7 +290,7 @@ type Typed = Readonly<Record<string, string>>;
 /** What the page's details show at first, with nothing sent, in the checks' build alone. */
 export interface ProfileDetailsPreview {
   readonly typed?: Typed;
-  readonly said?: 'saved' | 'conflict';
+  readonly said?: 'saved' | 'unchanged' | 'conflict' | 'failed';
   /** Check the typed text at once, as a press of Save does. */
   readonly checked?: boolean;
 }
@@ -303,7 +303,8 @@ export const PREVIEW_NO_DETAILS: ConsoleProfile = { etag: '"none"', fields: [], 
  * `?state=` on `/profile` (`components/section-route.tsx`), over the fake
  * realm's profile: a change not saved, one refused by the page's own check
  * (a field emptied, a value too short, no web address, a day too late), one
- * just saved, and one the profile changed under.
+ * just saved, a save with nothing changed, one the profile changed under, and
+ * one the account API could not make.
  */
 export const DETAILS_PREVIEWS = {
   unsaved: { typed: { nickname: 'Countess' } },
@@ -312,7 +313,9 @@ export const DETAILS_PREVIEWS = {
     checked: true,
   },
   saved: { said: 'saved' },
+  unchanged: { said: 'unchanged' },
   conflict: { typed: { nickname: 'Countess' }, said: 'conflict' },
+  failed: { typed: { nickname: 'Countess' }, said: 'failed' },
 } as const satisfies Record<string, ProfileDetailsPreview>;
 
 export type DetailsPreview = keyof typeof DETAILS_PREVIEWS;

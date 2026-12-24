@@ -1,3 +1,4 @@
+import { isFullDate } from '@qauth-labs/shared-user-profile';
 import { Alert, Button, FormField, Heading, Input, KeyValueList, Link, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
@@ -323,7 +324,12 @@ function DetailsForm({ profile, csrf, preview, onSaved }: ProfileDetailsFormProp
       ? { kind: 'refused' }
       : preview?.said === undefined
         ? undefined
-        : { kind: preview.said }
+        : preview.said === 'failed'
+          ? {
+              kind: 'result',
+              result: { kind: 'refused', status: 503, code: 'service_unavailable' },
+            }
+          : { kind: preview.said }
   );
   const pending = state.kind === 'running';
   const unsaved = fields.some((field) => isChanged(field, texts.get(field.name) ?? ''));
@@ -469,13 +475,17 @@ function DetailsForm({ profile, csrf, preview, onSaved }: ProfileDetailsFormProp
   );
 }
 
-/** A value as text: a choice by its label, a day written out. */
+/**
+ * A value as text: a choice by its label, a day written out. What a date field
+ * holds that is no full date, such as a wallet's bare year, is shown as it is
+ * stored: read as a day, it would name one nobody gave.
+ */
 function valueText(translator: Translator, field: ConsoleProfileField): string {
   if (field.value === null) return translator.t('account.profile.fixed.none');
   if (field.type === 'choice') {
     return field.options?.find(({ value }) => value === field.value)?.label ?? field.value;
   }
-  if (field.type === 'date' && !Number.isNaN(Date.parse(field.value))) {
+  if (field.type === 'date' && isFullDate(field.value)) {
     return dayText(translator, field.value);
   }
   return field.value;
