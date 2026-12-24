@@ -1,0 +1,169 @@
+# The webhook list of the admin console (#1509; ADR-020 §4), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/webhooks.tsx).
+#
+# - The page is rendered on the server and needs no script: each step of it is a link.
+# - A row of the table is drawn once, by its link and its cells.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), and what the page says when the webhooks could not be read.
+schema: delurio-graph/0
+kind: ui
+id: admin.webhooks
+flow: admin.webhooks
+status: captured
+title: The webhook list of the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: Webhooks.task }
+samples:
+  realm: Acme
+  destination: https://siem.example.com/hooks/qauth
+  count: '2'
+  time: December 5, 2026 at 9:15 AM
+  reason: The destination did not answer in time.
+
+nodes:
+  listPage:
+    type: page
+    component: Page
+    in: [listShown, emptyShown]
+    script: optional
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:51
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Webhooks.heading }
+    in: [listShown, emptyShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:54
+  listBody:
+    type: text
+    component: Text
+    text: { key: Webhooks.body, params: { realm: realm } }
+    in: [listShown, emptyShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:55
+  # The deletion before this page load: a success alert that takes the focus.
+  deletedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Webhooks.deleted }
+    when: deleted
+    in: [listShown, emptyShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:116
+  addLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Webhooks.add }
+    text: { key: Webhooks.add }
+    emits: ADD
+    in: [listShown, emptyShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:122
+  docsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Webhooks.docs }
+    text: { key: Webhooks.docs }
+    emits: NAVIGATE
+    in: [listShown, emptyShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:124
+  webhookTable:
+    type: list
+    component: List
+    role: table
+    name: { key: Webhooks.table }
+    in: [listShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:140
+  # A row's name: a link to the webhook's page.
+  webhookLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Webhooks.destinationValue, params: { destination: destination } }
+    text: { key: Webhooks.destinationValue, params: { destination: destination } }
+    emits: OPEN_WEBHOOK
+    when: hasRows
+    in: [listShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:87
+  eventsCell:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            Webhooks.eventCount,
+            Webhooks.everyEvent,
+            Webhooks.everyUserEvent,
+            Webhooks.everyAdminEvent,
+          ],
+        params: { count: count },
+      }
+    when: hasRows
+    in: [listShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:101
+  stateCell:
+    type: text
+    component: Text
+    text: { oneOf: [Webhooks.stateOn, Webhooks.stateOff, Webhooks.stateFailing] }
+    when: hasRows
+    in: [listShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:106
+  lastCell:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            Webhooks.lastDelivered,
+            Webhooks.lastFailed,
+            Webhooks.lastQueued,
+            Webhooks.lastRetrying,
+            Webhooks.lastNone,
+          ],
+        params: { time: time, reason: reason },
+      }
+    when: hasRows
+    in: [listShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:111
+  nextLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Webhooks.next }
+    text: { key: Webhooks.next }
+    emits: NEXT
+    when: hasMore
+    in: [listShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:148
+  # A realm with no webhook: what one is for, and the next step.
+  emptyHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Webhooks.emptyHeading }
+    in: [emptyShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:133
+  emptyBody:
+    type: text
+    component: Text
+    text: { key: Webhooks.emptyBody }
+    in: [emptyShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:135
+  emptyNext:
+    type: text
+    component: Text
+    text: { key: Webhooks.emptyNext }
+    in: [emptyShown]
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:136
+
+rules:
+  - id: a-failure-says-why
+    rule: >-
+      The last result of a webhook is in words, and a failure says why, so an admin sees from the list which destination
+      needs work, and what.
+  - id: the-list-holds-no-secret
+    rule: No signing secret, nor a part of one, is on the page.

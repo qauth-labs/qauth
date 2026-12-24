@@ -26,6 +26,7 @@ import type {
   EventDeliveryDestination,
   EventsRepository,
 } from '../../types';
+import { FUNCTION_GRANTS, TABLE_GRANTS } from '../database-users/grants-map';
 import { eventDeliveryGrantStatements } from '../events/delivery-grants';
 import { decodeEventPosition } from '../events/position';
 import {
@@ -35,6 +36,11 @@ import {
 import { createEventsRepository } from './events.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 import { createWebhookDestinationsRepository } from './webhook-destinations.repository';
+import {
+  createWebhookSubscriptionsRepository,
+  WEBHOOK_DELIVERY_WINDOW,
+  type WebhookSubscriptionsRepository,
+} from './webhook-subscriptions.repository';
 
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
 const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
@@ -723,6 +729,165 @@ describe('event deliveries integration (real Postgres)', () => {
       await queue.fanOut({ kinds: KINDS, destinations, now: NOW });
       expect(await queue.pendingByKind()).toEqual({ test: 1, other: 1 });
       expect(await queue.deliveryLagSeconds(Number(time) + 2500)).toBe(2.5);
+    });
+  });
+
+  describe('the delivery history, as the admin role (#1509)', () => {
+    const ROLE = 'qauth_webhook_history_1509';
+    const READ_HISTORY =
+      '"event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[])';
+    let reader: Pool | undefined;
+    let history: WebhookSubscriptionsRepository;
+
+    beforeAll(async () => {
+      if (!dockerUp || !ctx) return;
+      await pool().query(`CREATE ROLE ${ROLE} LOGIN PASSWORD '${ROLE}'`);
+      await pool().query(`GRANT USAGE ON SCHEMA public TO ${ROLE}`);
+      // What the grants map gives `admin` on the deliveries.
+      expect(FUNCTION_GRANTS[READ_HISTORY]).toEqual(['admin']);
+      await pool().query(`GRANT EXECUTE ON FUNCTION ${READ_HISTORY} TO ${ROLE}`);
+      for (const table of ['event_deliveries', 'event_delivery_attempts']) {
+        expect(TABLE_GRANTS[table]?.admin).toContain('SELECT');
+        await pool().query(`GRANT SELECT ON TABLE ${table} TO ${ROLE}`);
+      }
+      const url = new URL(ctx.connectionString);
+      url.username = ROLE;
+      url.password = ROLE;
+      reader = new Pool({ connectionString: url.toString(), max: 2 });
+      history = createWebhookSubscriptionsRepository(drizzle(reader) as unknown as Database);
+    });
+
+    afterAll(async () => {
+      await reader?.end();
+    });
+
+    /** Queue an event of `type` for the subscription `subscriptionId`, `at` and standing as `status`. */
+    async function queued(
+      realm: string,
+      subscriptionId: string,
+      type: typeof SIGNED_IN | typeof SIGNED_OUT,
+      at: number,
+      status: 'pending' | 'delivered' | 'failed' = 'delivered'
+    ): Promise<{ id: string; eventId: string }> {
+      const eventId = await (type === SIGNED_OUT
+        ? store.emitInOwnTransaction(signedOut(realm))
+        : store.emitInOwnTransaction(signedIn(realm)));
+      const { rows: written } = await pool().query<{ id: string }>(
+        `INSERT INTO event_deliveries (destination_kind, destination_id, event_id, realm_id,
+             event_xid, event_seq, event_time, status, attempt_count, next_attempt_at,
+             last_status_code, last_error_class, created_at, updated_at, finished_at)
+           SELECT 'webhook', $1, e.id, e.realm_id, e.xid, e.seq, e.time, $3::varchar, 1, $4,
+             CASE $3::text WHEN 'delivered' THEN 204 WHEN 'failed' THEN 500 END,
+             CASE $3::text WHEN 'failed' THEN 'http_status' END,
+             $4, $4, CASE WHEN $3::text <> 'pending' THEN $4::bigint END
+             FROM events e WHERE e.id = $2
+         RETURNING id::text`,
+        [subscriptionId, eventId, status, at]
+      );
+      return { id: written[0].id, eventId };
+    }
+
+    it('answers each event’s type, newest first, and narrows by result and by type', async () => {
+      const realm = randomUUID();
+      const subscriptionId = randomUUID();
+      const first = await queued(realm, subscriptionId, SIGNED_IN, NOW, 'failed');
+      const second = await queued(realm, subscriptionId, SIGNED_OUT, NOW + 1);
+      const third = await queued(realm, subscriptionId, SIGNED_IN, NOW + 2);
+      const waiting = await queued(realm, subscriptionId, SIGNED_IN, NOW + 3, 'pending');
+      // Another subscription's delivery, and one of another realm, are never in it.
+      await queued(realm, randomUUID(), SIGNED_IN, NOW + 4);
+      const elsewhere = randomUUID();
+      await queued(elsewhere, subscriptionId, SIGNED_IN, NOW + 5);
+
+      const ids = async (filters: Parameters<typeof history.pageDeliveries>[3]) => {
+        const page = await history.pageDeliveries(realm, subscriptionId, { limit: 10 }, filters);
+        expect(page.scannedTo).toBeNull();
+        return page.deliveries.map((delivery) => delivery.id);
+      };
+      const whole = await history.pageDeliveries(realm, subscriptionId, { limit: 10 });
+      expect(
+        whole.deliveries.map(({ id, eventId, eventType }) => [id, eventId, eventType])
+      ).toEqual([
+        [waiting.id, waiting.eventId, SIGNED_IN],
+        [third.id, third.eventId, SIGNED_IN],
+        [second.id, second.eventId, SIGNED_OUT],
+        [first.id, first.eventId, SIGNED_IN],
+      ]);
+      expect(whole.deliveries.at(-1)).toMatchObject({
+        status: 'failed',
+        attemptCount: 1,
+        lastStatusCode: 500,
+        lastErrorClass: 'http_status',
+        createdAt: NOW,
+        finishedAt: NOW,
+        attempts: [],
+      });
+      expect(await ids({ status: 'failed' })).toEqual([first.id]);
+      expect(await ids({ status: 'pending' })).toEqual([waiting.id]);
+      expect(await ids({ eventTypes: [SIGNED_OUT] })).toEqual([second.id]);
+      expect(await ids({ eventTypes: [SIGNED_IN], status: 'delivered' })).toEqual([third.id]);
+      expect(await ids({ eventTypes: [SIGNED_OUT], status: 'failed' })).toEqual([]);
+
+      // The same position reads on, whatever the filters.
+      const next = await history.pageDeliveries(
+        realm,
+        subscriptionId,
+        { limit: 10, after: { at: NOW + 2, id: third.id } },
+        { eventTypes: [SIGNED_IN] }
+      );
+      expect(next.deliveries.map((delivery) => delivery.id)).toEqual([first.id]);
+
+      // The newest delivery of each subscription; one with none is left out.
+      expect(
+        await history.latestDeliveries(realm, [subscriptionId, randomUUID(), 'not-a-uuid'])
+      ).toEqual(
+        new Map([
+          [
+            subscriptionId,
+            { status: 'pending', statusCode: null, errorClass: null, updatedAt: NOW + 3 },
+          ],
+        ])
+      );
+      // The function is the role's only way to an event.
+      expect(await sqlState(reader?.query('SELECT type FROM events') ?? Promise.resolve())).toBe(
+        '42501'
+      );
+    });
+
+    it('looks at one window of deliveries, and says where to read on', async () => {
+      const realm = randomUUID();
+      const subscriptionId = randomUUID();
+      const oldest = await queued(realm, subscriptionId, SIGNED_OUT, NOW);
+      const last = await queued(realm, subscriptionId, SIGNED_IN, NOW + 1);
+      await pool().query(
+        `WITH written AS (
+             INSERT INTO events (id, realm_id, category, type, time, data, schema_version)
+             SELECT uuidv7(), $1, 'user', $2, $4, '{}', 1 FROM generate_series(1, $5::int)
+             RETURNING id, realm_id, xid, seq, time)
+           INSERT INTO event_deliveries (destination_kind, destination_id, event_id, realm_id,
+             event_xid, event_seq, event_time, status, next_attempt_at, created_at, updated_at,
+             finished_at)
+           SELECT 'webhook', $3, id, realm_id, xid, seq, time, 'delivered', $4, $4, $4, $4
+             FROM written`,
+        [realm, SIGNED_IN, subscriptionId, NOW + 2, WEBHOOK_DELIVERY_WINDOW - 1]
+      );
+
+      // Nothing in the window matches: the page is empty and names the window's last row.
+      const filters = { eventTypes: [SIGNED_OUT] };
+      const empty = await history.pageDeliveries(realm, subscriptionId, { limit: 5 }, filters);
+      expect(empty).toEqual({ deliveries: [], scannedTo: { at: NOW + 1, id: last.id } });
+      const rest = await history.pageDeliveries(
+        realm,
+        subscriptionId,
+        { limit: 5, after: { at: NOW + 1, id: last.id } },
+        filters
+      );
+      expect(rest.deliveries.map((delivery) => delivery.id)).toEqual([oldest.id]);
+      expect(rest.scannedTo).toBeNull();
+      // A page its limit ends names no such row.
+      const full = await history.pageDeliveries(realm, subscriptionId, { limit: 5 });
+      expect(full.deliveries).toHaveLength(5);
+      expect(full.scannedTo).toBeNull();
     });
   });
 
