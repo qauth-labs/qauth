@@ -1,8 +1,8 @@
-// @vitest-environment jsdom
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { act, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render, renderHook } from 'vitest-browser-react';
 
 import type { RefusedResult } from './administration';
 import {
@@ -21,65 +21,33 @@ import {
  * admin API anything, and where the admin API's refusal shows: on the field.
  */
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-afterEach(() => {
-  document.body.innerHTML = '';
-});
-
 const en = translatorFor('en');
 
-function render(node: ReactNode) {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const root = createRoot(container);
-  act(() => {
-    root.render(<I18nProvider locale="en">{node}</I18nProvider>);
-  });
-  return container;
+function Providers({ children }: { readonly children: ReactNode }) {
+  return <I18nProvider locale="en">{children}</I18nProvider>;
+}
+
+const mount = (node: ReactNode) => render(node, { wrapper: Providers });
+
+/** What a hook answers, read in a component. */
+async function read<T>(hook: () => T): Promise<T> {
+  const { result } = await renderHook(hook, { wrapper: Providers });
+  return result.current;
 }
 
 /** The field labelled `label`. */
-function fieldOf(container: HTMLElement, label: string): HTMLInputElement {
-  const found = [...container.querySelectorAll('label')].find((l) => l.textContent === label);
-  const input = found && container.querySelector(`#${CSS.escape(found.htmlFor)}`);
-  if (!(input instanceof HTMLInputElement)) throw new Error(`no field ${label}`);
-  return input;
-}
+const field = (label: string) => page.getByRole('textbox', { name: label });
 
 /** What describes the field: its error and its help. */
-const describedBy = (input: HTMLInputElement) =>
+const describedBy = (input: Element) =>
   (input.getAttribute('aria-describedby') ?? '')
     .split(' ')
     .map((id) => document.getElementById(id)?.textContent ?? '');
 
-/** Type `value` into the input React renders: its native setter, then an input event. */
-function type(input: HTMLInputElement, value: string) {
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-}
+/** The field's first description: its error, when it has one. */
+const firstDescription = (label: string) => () => describedBy(field(label).element())[0];
 
-function submit(container: HTMLElement) {
-  act(() => {
-    container
-      .querySelector('form')
-      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  });
-}
-
-/** What a hook answers, read in a component. */
-function read<T>(hook: () => T): T {
-  let value: { readonly read: T } | undefined;
-  function Probe() {
-    value = { read: hook() };
-    return null;
-  }
-  render(<Probe />);
-  if (value === undefined) throw new Error('the hook did not run');
-  return value.read;
-}
+const review = page.getByRole('button', { name: en.t('admin.administration.review') });
 
 const refused = (
   status: number,
@@ -142,7 +110,7 @@ describe('the form of a new realm', () => {
     refusal: RealmRefusal = { problems: {} },
     initial: RealmDraft = { name: '', issuer: '' }
   ) =>
-    render(
+    mount(
       <RealmForm
         heading="New realm"
         body="Body"
@@ -154,68 +122,71 @@ describe('the form of a new realm', () => {
       />
     );
 
-  it('says what is permanent and what is the operator’s before anything is saved', () => {
-    const container = form(vi.fn());
+  it('says what is permanent and what is the operator’s before anything is saved', async () => {
+    const { container } = await form(vi.fn());
     expect(container.textContent).toContain(en.t('admin.realms.before.permanent'));
     expect(container.textContent).toContain(en.t('admin.realms.before.dns-tls'));
   });
 
-  it('names what is missing or wrong on its field, and asks for no review', () => {
+  it('names what is missing or wrong on its field, and asks for no review', async () => {
     const onReview = vi.fn();
-    const container = form(onReview);
-    submit(container);
-    expect(fieldOf(container, NAME).getAttribute('aria-invalid')).toBe('true');
-    expect(describedBy(fieldOf(container, NAME))[0]).toBe(en.t('admin.realms.name.required'));
-    expect(describedBy(fieldOf(container, ISSUER))[0]).toBe(en.t('admin.realms.issuer.required'));
-    expect(document.activeElement).toBe(fieldOf(container, NAME));
+    await form(onReview);
+    // Enter submits from a field and leaves the focus there: where it goes next is the form's doing.
+    const submit = () => userEvent.keyboard('{Enter}');
+    await userEvent.click(review);
+    await expect.element(field(NAME)).toHaveAttribute('aria-invalid', 'true');
+    await expect.poll(firstDescription(NAME)).toBe(en.t('admin.realms.name.required'));
+    await expect.poll(firstDescription(ISSUER)).toBe(en.t('admin.realms.issuer.required'));
+    await expect.element(field(NAME)).toHaveFocus();
 
-    type(fieldOf(container, NAME), 'Initech');
+    await userEvent.fill(field(NAME), 'Initech');
     // The error goes with the value it was found in, and the focus stays where the admin types,
     // though the issuer is still in error.
-    expect(fieldOf(container, NAME).getAttribute('aria-invalid')).not.toBe('true');
-    expect(fieldOf(container, ISSUER).getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(fieldOf(container, NAME));
+    await expect.element(field(NAME)).not.toHaveAttribute('aria-invalid', 'true');
+    await expect.element(field(ISSUER)).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(field(NAME)).toHaveFocus();
     // The same error again takes the focus back to its field.
-    submit(container);
-    expect(describedBy(fieldOf(container, ISSUER))[0]).toBe(en.t('admin.realms.issuer.required'));
-    expect(document.activeElement).toBe(fieldOf(container, ISSUER));
-    act(() => fieldOf(container, NAME).focus());
-    submit(container);
-    expect(document.activeElement).toBe(fieldOf(container, ISSUER));
+    await submit();
+    await expect.element(field(ISSUER)).toHaveFocus();
+    expect(firstDescription(ISSUER)()).toBe(en.t('admin.realms.issuer.required'));
+    await userEvent.click(field(NAME));
+    await expect.element(field(NAME)).toHaveFocus();
+    await submit();
+    await expect.element(field(ISSUER)).toHaveFocus();
 
-    type(fieldOf(container, ISSUER), 'https://*.initech.example');
-    submit(container);
-    expect(describedBy(fieldOf(container, ISSUER))[0]).toBe(en.t('admin.realms.issuer.wildcard'));
-    expect(document.activeElement).toBe(fieldOf(container, ISSUER));
+    await userEvent.fill(field(ISSUER), 'https://*.initech.example');
+    await submit();
+    await expect.poll(firstDescription(ISSUER)).toBe(en.t('admin.realms.issuer.wildcard'));
+    await expect.element(field(ISSUER)).toHaveFocus();
     expect(onReview).not.toHaveBeenCalled();
   });
 
-  it('hands the name and the issuer to the review, without spaces around them', () => {
+  it('hands the name and the issuer to the review, without spaces around them', async () => {
     const onReview = vi.fn();
-    const container = form(onReview);
-    type(fieldOf(container, NAME), ' Initech ');
-    type(fieldOf(container, ISSUER), ' https://initech.example ');
-    submit(container);
+    await form(onReview);
+    await userEvent.fill(field(NAME), ' Initech ');
+    await userEvent.fill(field(ISSUER), ' https://initech.example ');
+    await userEvent.click(review);
     expect(onReview).toHaveBeenCalledExactlyOnceWith({
       name: 'Initech',
       issuer: 'https://initech.example',
     });
   });
 
-  it('comes back from a refusal with what was typed, and the reason on the field', () => {
+  it('comes back from a refusal with what was typed, and the reason on the field', async () => {
     const draft = { name: 'Initech', issuer: 'https://initech.example' };
-    const refusalOf = read(() => useRealmRefusal({ realms: [] }, 'a conflict'));
+    const refusalOf = await read(() => useRealmRefusal({ realms: [] }, 'a conflict'));
     const reason = 'Realm host is not a bare host';
     const refusal = refusalOf(
       refused(422, 'unprocessable_content', [{ pointer: '/issuer', message: reason }]),
       draft
     );
-    const container = form(vi.fn(), refusal, draft);
-    const issuer = fieldOf(container, ISSUER);
-    expect(issuer.value).toBe(draft.issuer);
-    expect(issuer.getAttribute('aria-invalid')).toBe('true');
-    expect(describedBy(issuer)[0]).toBe(reason);
-    expect(document.activeElement).toBe(issuer);
+    await form(vi.fn(), refusal, draft);
+    const issuer = field(ISSUER);
+    await expect.element(issuer).toHaveValue(draft.issuer);
+    await expect.element(issuer).toHaveAttribute('aria-invalid', 'true');
+    expect(firstDescription(ISSUER)()).toBe(reason);
+    await expect.element(issuer).toHaveFocus();
   });
 });
 
@@ -229,18 +200,20 @@ describe('the admin API’s refusal of a new realm', () => {
     sandboxOf: null,
   };
 
-  it('is told on the name when a realm the admin sees has it, else on the issuer', () => {
+  it('is told on the name when a realm the admin sees has it, else on the issuer', async () => {
     const taken = refused(409, 'already_exists');
-    expect(read(() => useRealmRefusal({ realms: [acme] }, 'x'))(taken, draft)).toEqual({
+    const withAcme = await read(() => useRealmRefusal({ realms: [acme] }, 'x'));
+    expect(withAcme(taken, draft)).toEqual({
       problems: { name: en.t('admin.realms.name.taken') },
     });
-    expect(read(() => useRealmRefusal({ realms: [] }, 'x'))(taken, draft)).toEqual({
+    const withNone = await read(() => useRealmRefusal({ realms: [] }, 'x'));
+    expect(withNone(taken, draft)).toEqual({
       problems: { issuer: en.t('admin.realms.issuer.taken') },
     });
   });
 
-  it('is a notice when the realm’s state refuses it, and stays in the review otherwise', () => {
-    const refusalOf = read(() => useRealmRefusal({ realms: [acme] }, 'split first'));
+  it('is a notice when the realm’s state refuses it, and stays in the review otherwise', async () => {
+    const refusalOf = await read(() => useRealmRefusal({ realms: [acme] }, 'split first'));
     expect(refusalOf(refused(409, 'conflict'), draft)).toEqual({
       problems: {},
       notice: 'split first',
@@ -252,20 +225,18 @@ describe('the admin API’s refusal of a new realm', () => {
 });
 
 describe('the form of an endpoint host', () => {
-  it('asks for a host, then hands it over without spaces around it', () => {
+  it('asks for a host, then hands it over without spaces around it', async () => {
     const onReview = vi.fn();
-    const container = render(
-      <HostForm initial="" problem={undefined} locked={false} onReview={onReview} />
-    );
-    submit(container);
-    expect(describedBy(fieldOf(container, HOST))[0]).toBe(en.t('admin.realms.host.required'));
-    type(fieldOf(container, HOST), ' auth.internal ');
-    submit(container);
+    await mount(<HostForm initial="" problem={undefined} locked={false} onReview={onReview} />);
+    await userEvent.click(review);
+    await expect.poll(firstDescription(HOST)).toBe(en.t('admin.realms.host.required'));
+    await userEvent.fill(field(HOST), ' auth.internal ');
+    await userEvent.click(review);
     expect(onReview).toHaveBeenCalledExactlyOnceWith('auth.internal');
   });
 
-  it('shows the admin API’s reason on the field: a wildcard, or a host a realm has', () => {
-    const reasonOf = read(() => useHostRefusal());
+  it('shows the admin API’s reason on the field: a wildcard, or a host a realm has', async () => {
+    const reasonOf = await read(() => useHostRefusal());
     const wildcard = 'Realm host is a wildcard; a realm owns exact hosts only';
     expect(
       reasonOf(refused(422, 'unprocessable_content', [{ pointer: '/host', message: wildcard }]))
@@ -278,13 +249,13 @@ describe('the form of an endpoint host', () => {
 
     const taken = reasonOf(refused(409, 'already_exists'));
     expect(taken).toBe(en.t('admin.realms.host.taken'));
-    const container = render(
+    await mount(
       <HostForm initial="acme.example" problem={taken} locked={false} onReview={vi.fn()} />
     );
-    const host = fieldOf(container, HOST);
-    expect(host.value).toBe('acme.example');
-    expect(host.getAttribute('aria-invalid')).toBe('true');
-    expect(describedBy(host)[0]).toBe(taken);
-    expect(document.activeElement).toBe(host);
+    const host = field(HOST);
+    await expect.element(host).toHaveValue('acme.example');
+    await expect.element(host).toHaveAttribute('aria-invalid', 'true');
+    expect(firstDescription(HOST)()).toBe(taken);
+    await expect.element(host).toHaveFocus();
   });
 });

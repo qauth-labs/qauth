@@ -1,9 +1,9 @@
-// @vitest-environment jsdom
 import type { AdminSchemas } from '@qauth-labs/admin';
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { act, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import type { ConsoleView } from '../server/console-data';
 import type { TestDelivery } from '../server/webhooks';
@@ -15,24 +15,9 @@ import { SecretNotice, useAnsweredSecret, useLastResult, WebhookSecretDialog } f
  * the answer to a test event, and a signing secret that leaves with its page.
  */
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let unmount: (() => void) | undefined;
-afterEach(() => {
-  unmount?.();
-  unmount = undefined;
-  document.body.innerHTML = '';
-});
-
 const en = translatorFor('en');
 
-async function render(element: ReactNode): Promise<void> {
-  const root = createRoot(document.body.appendChild(document.createElement('div')));
-  unmount = () => act(() => root.unmount());
-  await act(async () => {
-    root.render(<I18nProvider locale="en">{element}</I18nProvider>);
-  });
-}
+const mount = (element: ReactNode) => render(<I18nProvider locale="en">{element}</I18nProvider>);
 
 describe('the last result of a webhook', () => {
   type Last = AdminSchemas.AdminWebhookLastDelivery;
@@ -41,7 +26,7 @@ describe('the last result of a webhook', () => {
     return <p>{useLastResult()(last)}</p>;
   }
   const textOf = async (last: Partial<Last> | null) => {
-    await render(
+    const screen = await mount(
       <LastResult
         last={
           last === null
@@ -50,13 +35,14 @@ describe('the last result of a webhook', () => {
         }
       />
     );
-    return document.body.textContent;
+    const text = screen.container.textContent;
+    await screen.unmount();
+    return text;
   };
 
   it('says that a delivery waits, also when it arrived once and is sent again', async () => {
     const waits = /^Waiting to be sent since December 5, 2026/;
     expect(await textOf({})).toMatch(waits);
-    unmount?.();
     // The admin API keeps the status of the attempt that arrived.
     expect(await textOf({ statusCode: 204 })).toMatch(waits);
   });
@@ -83,15 +69,15 @@ describe('the answer to a test event', () => {
       eventId: 'f8200000-0000-4000-8000-000000000001',
       delivery: { status: 'pending', attempts: [attempt] },
     } as unknown as TestDelivery;
-    await render(
+    const { container } = await mount(
       <TestAnswer
         test={test}
         webhook={{} as AdminSchemas.AdminWebhookSubscription}
         view={{} as ConsoleView}
       />
     );
-    expect(document.body.textContent).toContain(en.t('admin.webhooks.test.delivered'));
-    expect(document.body.textContent).not.toContain(en.t('admin.webhooks.failure.unknown'));
+    expect(container.textContent).toContain(en.t('admin.webhooks.test.delivered'));
+    expect(container.textContent).not.toContain(en.t('admin.webhooks.failure.unknown'));
   });
 });
 
@@ -112,14 +98,15 @@ describe('a signing secret on the page', () => {
     );
   }
   const approved = async (answer: unknown) => {
-    await render(<Page answer={answer} />);
-    await act(async () => document.querySelector('button')?.click());
+    await mount(<Page answer={answer} />);
+    await userEvent.click(page.getByRole('button', { name: 'Approve' }));
   };
 
   it('is off the page before the browser keeps the page for Back', async () => {
     await approved({ id: 'f8000000-0000-4000-8000-000000000001', secret: SECRET });
+    await expect.element(page.getByRole('dialog')).toBeVisible();
     expect(document.documentElement.outerHTML).toContain(SECRET);
-    // Outside `act`, as in a browser: nothing runs after the event.
+    // Read at once: nothing of the page runs after the event.
     window.dispatchEvent(new Event('pagehide'));
     expect(document.documentElement.outerHTML).not.toContain('whsec_');
     expect(document.body.textContent).toContain(en.t('admin.webhooks.secret.gone'));
@@ -127,6 +114,8 @@ describe('a signing secret on the page', () => {
 
   it('is asked for again when the answer holds none', async () => {
     await approved({ id: 'f8000000-0000-4000-8000-000000000001' });
-    expect(document.body.textContent).toContain(en.t('admin.webhooks.secret.unread'));
+    await expect
+      .poll(() => document.body.textContent)
+      .toContain(en.t('admin.webhooks.secret.unread'));
   });
 });
