@@ -26,7 +26,7 @@
 # docs/security/threat-model.md tells a reviewer what to look at and how
 # findings are rated. SECURITY.md says how to report one.
 
-FROM node:26-bookworm
+FROM node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
 
 ENV DEBIAN_FRONTEND=noninteractive \
     CI=true \

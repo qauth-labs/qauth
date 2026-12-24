@@ -25,7 +25,6 @@ import {
   startPostgresContainer,
   startRedisContainer,
   requireDockerOrSkip,
-  POSTGRES_IMAGE,
 } from '@qauth-labs/shared-testing';
 ```
 
@@ -194,9 +193,9 @@ const realms = createRealmFixtures(5);
 
 For repository and end-to-end suites that need a real Postgres or Redis, the
 library hands each suite databases of its own on throwaway
-[testcontainers](https://testcontainers.com/) servers: `postgres:18-alpine` and
-`redis:7-alpine`, the images docker-compose runs (PostgreSQL 18 is required for
-native `uuidv7()`).
+[testcontainers](https://testcontainers.com/) servers: PostgreSQL 18 (required for
+native `uuidv7()`) and Redis 7, from the images `docker-compose.yml` runs, digests
+included.
 
 #### How the servers are shared
 
@@ -283,10 +282,10 @@ CI, so a daemon-less runner cannot turn the suite into a green no-op.
 
 The raw probe behind `requireDockerOrSkip()`. Prefer the gate in suites.
 
-#### `POSTGRES_IMAGE`
+#### `composeImage(service): string`
 
-The pinned image string (`'postgres:18-alpine'`), exported so callers can assert
-on or reuse it.
+The image `docker-compose.yml` runs for `postgres` or `redis`, digest included. The harness starts its
+servers from it, so a digest moved in the Compose file moves the suites with it.
 
 **Example:**
 
@@ -436,9 +435,9 @@ suite); throws on CI.
 
 Resolves `true` when a Docker daemon is reachable, `false` otherwise.
 
-#### `POSTGRES_IMAGE: string`
+#### `composeImage(service: 'postgres' | 'redis'): string`
 
-The pinned Postgres image (`'postgres:18-alpine'`).
+The image that service of `docker-compose.yml` runs, digest included.
 
 ## Development
 

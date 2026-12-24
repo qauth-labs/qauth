@@ -11,10 +11,10 @@
 # pnpm-store mount. A sibling `Dockerfile.dockerignore` lifts the root
 # `.dockerignore`'s exclusion of `apps/developer-portal` for this build only.
 #
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 
 # Stage 1: Workspace install + Nx build.
-FROM node:26-alpine AS builder
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder
 WORKDIR /app
 # pnpm comes from npm at the exact version CI uses. Node 26 no longer ships
 # corepack, and a pinned global install means nothing fetches pnpm later.
@@ -37,7 +37,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 RUN pnpm nx build developer-portal
 
 # Stage 2: Runner.
-FROM node:26-alpine AS runner
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 

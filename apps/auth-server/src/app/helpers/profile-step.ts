@@ -4,6 +4,7 @@ import type {
   ProfileSaveOutcome,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
+  DISPLAY_NAME_FIELD,
   isDisplayText,
   isProfileSource,
   maxLengthOf,
@@ -12,11 +13,10 @@ import {
   PROFILE_MAX_FIELDS,
   PROFILE_VALUE_MAX_LENGTH,
   type ProfileField,
-  profileValueOf,
   profileValueProblem,
   validateProfileForm,
 } from '@qauth-labs/shared-user-profile';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import {
   type InteractionPersonalData,
@@ -24,7 +24,8 @@ import {
   PROFILE_STEP,
 } from './interaction-record';
 import { signInNotBefore } from './password-reset';
-import { profileFieldsOf, writeProfileValues } from './user-profile';
+import { emitUserEvent } from './user-events';
+import { personalValuesOf, profileFieldsOf, writeProfileValues } from './user-profile';
 
 /**
  * THE `profile` STEP (#1506; ADR-020 fork E, §3 and its appendix's "Profile
@@ -82,19 +83,6 @@ export function profileFormField(field: ProfileField): FormField {
   return { ...common, ...bounds };
 }
 
-/** The account's own value of each field, by name; a field with none is absent. */
-function ownValues(
-  fields: readonly ProfileField[],
-  rows: readonly AttributeRow[]
-): Record<string, string> {
-  const values: [string, string][] = [];
-  for (const field of fields) {
-    const { value } = profileValueOf(field, rows);
-    if (value !== null) values.push([field.name, value]);
-  }
-  return Object.fromEntries(values);
-}
-
 /**
  * What the form starts with: the account's own values and, for a field with
  * none, what a sign-in method said of the person under the field's name (an
@@ -104,10 +92,10 @@ function ownValues(
  */
 function knownValues(
   fields: readonly ProfileField[],
+  own: Readonly<Record<string, string>>,
   rows: readonly AttributeRow[],
   now: number
 ): Record<string, string> {
-  const own = ownValues(fields, rows);
   const values: [string, string][] = [];
   for (const field of fields) {
     const value = Object.hasOwn(own, field.name)
@@ -133,10 +121,11 @@ export async function readProfileForm(
   const fields = personalFields(await profileFieldsOf(server, realmId));
   if (fields.length === 0) return { fields: [], values: {}, incomplete: false };
   const rows = await server.repositories.userAttributes.listForAccount(realmId, userId);
+  const own = await personalValuesOf(server, { realmId, userId }, fields, rows);
   return {
     fields: fields.map(profileFormField),
-    values: knownValues(fields, rows, Date.now()),
-    incomplete: missingRequiredFields(fields, ownValues(fields, rows), 'user').length > 0,
+    values: knownValues(fields, own, rows, Date.now()),
+    incomplete: missingRequiredFields(fields, own, 'user').length > 0,
   };
 }
 
@@ -153,9 +142,17 @@ export async function asksProfileOfPeople(
   return personalFields(await profileFieldsOf(server, realmId, tx)).length > 0;
 }
 
-/** The sign-in engine's port of the profile details, over the realm's schema and the account's rows. */
+/**
+ * The sign-in engine's port of the profile details, over the realm's schema
+ * and the account's rows. An answer that changes a value records
+ * `user.profile_changed` with it (#1094), in its transaction, as a change
+ * through the account API does: which fields, never a value.
+ *
+ * @param requestOf - the request the round answers, which the event names
+ */
 export function createServerAccountProfiles(
-  server: ProfileStepServer & Pick<FastifyInstance, 'db'>
+  server: ProfileStepServer & Pick<FastifyInstance, 'db'>,
+  { requestOf }: { readonly requestOf: () => FastifyRequest | undefined }
 ): AccountProfiles {
   return Object.freeze({
     read: ({ realmId, userId }: { readonly realmId: string; readonly userId: string }) =>
@@ -168,12 +165,14 @@ export function createServerAccountProfiles(
       server.db.transaction(async (tx): Promise<ProfileSaveOutcome> => {
         const fields = await profileFieldsOf(server, realmId, tx);
         const rows = await server.repositories.userAttributes.listForAccount(realmId, userId, tx);
-        const { values, errors } = validateProfileForm(
-          fields,
-          ownValues(personalFields(fields), rows),
-          form,
-          'user'
+        const own = await personalValuesOf(
+          server,
+          { realmId, userId },
+          personalFields(fields),
+          rows,
+          tx
         );
+        const { values, errors } = validateProfileForm(fields, own, form, 'user');
         if (errors.length > 0) {
           return {
             kind: 'rejected',
@@ -189,11 +188,30 @@ export function createServerAccountProfiles(
           userId,
           editor: 'user',
           fields,
-          values,
+          // The form starts with the name an admin gave (`readProfileForm`):
+          // sent back as it was, it stays the admin's, and nothing changed.
+          values: Object.fromEntries(
+            Object.entries(values).filter(
+              ([name, value]) => name !== DISPLAY_NAME_FIELD || value !== own[name]
+            )
+          ),
           rows,
           tx,
         });
-        return written === null ? { kind: 'gone' } : { kind: 'saved' };
+        if (written === null) return { kind: 'gone' };
+        if (written.length > 0) {
+          const request = requestOf();
+          if (request === undefined) {
+            throw new Error('profile details answered outside the request that carries them');
+          }
+          await emitUserEvent(
+            request,
+            'urn:qauth:event:user.profile_changed:v1-rc.0',
+            { fields: [...written] },
+            { tx, realmId, userId, actor: 'user' }
+          );
+        }
+        return { kind: 'saved' };
       }),
   });
 }

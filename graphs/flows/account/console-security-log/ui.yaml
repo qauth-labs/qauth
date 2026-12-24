@@ -28,6 +28,7 @@ status: captured
 title: The account console's security log page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: SecurityLog.task }
 changes: { key: SecurityLog.changes }
 samples:

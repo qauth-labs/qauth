@@ -6,6 +6,7 @@ import { defaultsFromEnv } from './realm-policies';
 import {
   BRUTE_FORCE_FLOOR_UPGRADE,
   CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE,
+  DISPLAY_NAME_FIELD_UPGRADE,
   type PolicySchemaUpgrade,
   REALM_POLICY_UPGRADES,
   STEP_UP_WINDOW_FLOOR_UPGRADE,
@@ -266,9 +267,11 @@ describe('the least step-up window (1-rc.4 to 1-rc.5, #1504)', () => {
     signIn: { methods: ['password'], stepUp },
   });
 
-  it('goes from 1-rc.4 to 1-rc.5, the last step of the list', () => {
+  it('goes from 1-rc.4 to 1-rc.5, the step of the list from 1-rc.4', () => {
     expect(STEP_UP_WINDOW_FLOOR_UPGRADE).toMatchObject({ from: '1-rc.4', to: '1-rc.5' });
-    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(STEP_UP_WINDOW_FLOOR_UPGRADE);
+    expect(REALM_POLICY_UPGRADES.find(({ from }) => from === '1-rc.4')).toBe(
+      STEP_UP_WINDOW_FLOOR_UPGRADE
+    );
   });
 
   it.each([0, 30, 59])('reads a stored %i as 60', (freshSignInSeconds) => {
@@ -289,5 +292,47 @@ describe('the least step-up window (1-rc.4 to 1-rc.5, #1504)', () => {
     for (const stepUp of [undefined, 'x', {}, { freshSignInSeconds: '30' }]) {
       expect(upgrade(documentWith(stepUp))).toEqual(documentWith(stepUp));
     }
+  });
+});
+
+describe('the display name of a new realm (1-rc.5 to 1-rc.6, #1094)', () => {
+  const { upgrade } = DISPLAY_NAME_FIELD_UPGRADE;
+  const tokens = { accessTokenLifespanSeconds: 900 };
+
+  it('goes from 1-rc.5 to 1-rc.6, the last step of the list', () => {
+    expect(DISPLAY_NAME_FIELD_UPGRADE).toMatchObject({ from: '1-rc.5', to: '1-rc.6' });
+    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(DISPLAY_NAME_FIELD_UPGRADE);
+  });
+
+  it('writes down that a realm which stored no profile schema has none', () => {
+    expect(upgrade({ tokens })).toEqual({ tokens, userProfile: { fields: [] } });
+    expect(upgrade({ tokens, userProfile: {} })).toEqual({ tokens, userProfile: { fields: [] } });
+  });
+
+  it('keeps a stored schema, empty or not, and a value the schema refuses', () => {
+    const nickname = { name: 'nickname', type: 'text' };
+    for (const userProfile of [{ fields: [] }, { fields: [nickname] }, { fields: null }, 'x']) {
+      expect(upgrade({ tokens, userProfile })).toEqual({ tokens, userProfile });
+    }
+  });
+
+  it('gives the field to a new realm alone, never to one from before it', async () => {
+    const seeds = defaultsFromEnv({});
+    expect(seeds.userProfile.fields.map(({ name, required, editor }) => [name, required, editor]))
+      // Optional, and the person's own.
+      .toEqual([['name', false, 'user']]);
+    const record = {
+      realmId: 'realm-a',
+      realmName: 'master',
+      version: 3,
+      // What 0.3.1 stored: no `userProfile` group.
+      schemaVersion: '1-rc.4',
+      document: { tokens },
+    };
+    const store = createPolicyStore({
+      storage: { read: async () => record } as unknown as RealmPolicyStorage<never, never>,
+      seeds,
+    });
+    expect((await store.get('realm-a'))?.policies.userProfile.fields).toEqual([]);
   });
 });

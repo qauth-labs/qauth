@@ -15,6 +15,7 @@ status: captured
 title: The admin console's security headers page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: SecurityHeaders.task }
 samples:
   securityHeaders.headers:

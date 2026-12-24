@@ -24,6 +24,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
 import type { RealmRow } from './helpers/request-realm';
@@ -83,6 +84,7 @@ describe('handlers take the realm of the request host (#487)', () => {
     booted.push(server);
     const { app } = server;
     await resetE2eState(app);
+    await withoutProfileFields(app);
 
     const realmA = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realmA) throw new Error('the default realm boot step left no realm');
@@ -92,6 +94,7 @@ describe('handlers take the realm of the request host (#487)', () => {
     );
     // Its own keys: the realm's tokens are signed with them (#491).
     await provisionRealmKeys(app, 'beta');
+    await withoutProfileFields(app, 'beta');
     return { app, realmA, realmB };
   }
 
