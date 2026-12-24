@@ -8,8 +8,9 @@ lastVerified: '2026-10-25'
 
 QAuth is an Nx monorepo with two trees: `apps/` for deployable entry points and `libs/` for
 everything they compose. Which layer a new file belongs in is not a matter of taste here — it is
-enforced by `@nx/enforce-module-boundaries` in `.oxlintrc.json`, which Oxlint runs through
-@nx/oxlint's bridge, and getting it wrong surfaces as a lint error naming the tag you violated.
+enforced by `qauth/enforce-module-boundaries` in `.oxlintrc.json`, a rule of the local Oxlint plugin
+(`tools/oxlint/module-boundaries.mjs`), and getting it wrong surfaces as a lint error naming the tag
+you violated.
 
 ## `apps/`
 

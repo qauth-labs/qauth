@@ -2,13 +2,13 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   // The rule set the ESLint configuration enforced, rule for rule: Nx's
   // flat/base, flat/typescript and flat/javascript configs (@eslint/js and
-  // typescript-eslint `recommended`, with Nx's changes), the Nx module
+  // typescript-eslint `recommended`, with Nx's changes), the module
   // boundaries, the key custody guard, simple-import-sort and the
   // stability library's type-only imports. Oxlint's own default category is
   // turned off below so nothing runs that ESLint did not. Formatting, which
   // ESLint checked through eslint-plugin-prettier, is Oxfmt's job
-  // (.oxfmtrc.json). `@nx/dependency-checks` reads package.json files, which
-  // Oxlint does not lint, so it stays on ESLint (eslint.config.mjs).
+  // (.oxfmtrc.json). What a package.json must declare is a script's, since
+  // Oxlint does not lint JSON (scripts/dependency-checks).
   //
   // `nx lint` runs this through @nx/oxlint's inferred `lint` target. Comments
   // such as `eslint-disable-next-line` keep working: Oxlint reads them, and
@@ -19,16 +19,12 @@
   // ESLint plugins and rules Oxlint does not implement natively, run through
   // its JS-plugin API. That API is outside Oxlint's semver, so `oxlint` is
   // pinned exactly in the catalog.
-  // - @nx/oxlint/boundaries-plugin: Nx's own `@nx/enforce-module-boundaries`
-  //   rule, unmodified (experimental in @nx/oxlint 24).
-  // - eslint-plugin-simple-import-sort: the ESLint plugin itself.
-  // - tools/oxlint/qauth-plugin.mjs: a port of ESLint's `no-restricted-syntax`
-  //   for the key custody guard, as `qauth/no-restricted-syntax`.
-  "jsPlugins": [
-    "@nx/oxlint/boundaries-plugin",
-    "eslint-plugin-simple-import-sort",
-    "./tools/oxlint/qauth-plugin.mjs"
-  ],
+  // - eslint-plugin-simple-import-sort: the plugin itself, which needs no
+  //   ESLint to run here.
+  // - tools/oxlint/qauth-plugin.mjs: QAuth's own rules, among them the module
+  //   boundaries (`qauth/enforce-module-boundaries`) and a port of ESLint's
+  //   `no-restricted-syntax` for the key custody guard.
+  "jsPlugins": ["eslint-plugin-simple-import-sort", "./tools/oxlint/qauth-plugin.mjs"],
   "categories": {
     "correctness": "off"
   },
@@ -191,11 +187,10 @@
       // Only these four extensions, as in the ESLint configuration.
       "files": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx"],
       "rules": {
-        "@nx/enforce-module-boundaries": [
+        "qauth/enforce-module-boundaries": [
           "error",
           {
             "enforceBuildableLibDependency": true,
-            "allow": [],
             "depConstraints": [
               // Shared layer (bottom layer - no internal dependencies)
               // Shared libraries contain pure utilities, errors, and common types
@@ -467,7 +462,7 @@
     // signer. Only the signer's wiring may import `/custody`; every other project
     // signs, encrypts and reads keys through `Signer` (`fastify.signer`).
     //
-    // `@nx/enforce-module-boundaries` works per project and cannot tell one entry
+    // `qauth/enforce-module-boundaries` works per project and cannot tell one entry
     // point of a package from another, so this is a path rule. It also refuses a
     // deep import such as `@qauth-labs/server-keys/src/lib/envelope`, which would
     // otherwise reach the same code past the entry point, and any string that
@@ -747,7 +742,7 @@
     {
       "files": ["libs/sdk/plugin-sdk/examples/**", "libs/sdk/admin/examples/**"],
       "rules": {
-        "@nx/enforce-module-boundaries": "off"
+        "qauth/enforce-module-boundaries": "off"
       }
     }
   ],

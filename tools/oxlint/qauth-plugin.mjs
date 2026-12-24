@@ -13,6 +13,8 @@
  * local JS plugin, and that must not be the root project.
  */
 
+import { enforceModuleBoundaries } from './module-boundaries.mjs';
+
 /**
  * `no-restricted-syntax`, ported from ESLint 10 (`lib/rules/no-restricted-syntax.js`)
  * with the same options: each one is an esquery selector, or `{ selector,
@@ -793,6 +795,7 @@ const jsxNoLiterals = {
 export default {
   meta: { name: 'qauth' },
   rules: {
+    'enforce-module-boundaries': enforceModuleBoundaries,
     'no-restricted-syntax': noRestrictedSyntax,
     'no-direct-network': noDirectNetwork,
     'no-request-authority': noRequestAuthority,

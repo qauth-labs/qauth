@@ -10,7 +10,7 @@ import { isDangerousScope, isReservedAdminScope } from './step-up';
 
 /**
  * Minimal view of an oauth_clients row consumed by the consent-screen
- * helpers. Kept local to avoid an `@nx/enforce-module-boundaries`
+ * helpers. Kept local to avoid a `qauth/enforce-module-boundaries`
  * violation (`scope:app` → `scope:infra`) — the full types still live in
  * `@qauth-labs/infra-db` and repositories return them directly.
  *

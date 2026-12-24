@@ -180,6 +180,23 @@
     }
   ],
   "targetDefaults": {
+    // `...` keeps the inputs @nx/oxlint infers. `qauth/enforce-module-boundaries`
+    // (tools/oxlint/module-boundaries.mjs) checks the project graph, which the
+    // imports and the package.json of a project's dependencies shape, so a
+    // change there lints the project again.
+    "lint": {
+      "inputs": [
+        "...",
+        {
+          "fileset": "{projectRoot}/**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
+          "dependencies": true
+        },
+        {
+          "fileset": "{projectRoot}/package.json",
+          "dependencies": true
+        }
+      ]
+    },
     // See the `integration` named input. A target that reads more names it
     // beside `integration` in its project.json.
     "test-integration": {
