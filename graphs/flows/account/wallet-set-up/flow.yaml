@@ -1,0 +1,380 @@
+# A wallet link through an authorization request (#1507; ADR-020 §1 and its Appendix "Wallets", ADR-009 §5, ADR-013):
+# the account console, which holds no browser session of the realm, sends the person to /oauth/authorize with
+# qauth_action=link_wallet. The request runs as a fresh sign-in, then the ceremony app's wallet link page, in the
+# request's next interaction and for the session that sign-in just made; then it ends at the client's redirect URI with
+# a code, as any authorization request does.
+#
+# - It is the passkey set-up of flows/account/passkey-set-up for a wallet: the same rules of who may ask
+#   (helpers/authorization-actions.ts), a fresh sign-in whatever session the browser has, and a code however it ends, so
+#   a client reads the account's wallets (GET /account/v1-rc.1/wallets) to learn whether one was linked. A passkey is
+#   bound inside the sign-in's own interaction; a wallet is linked after it, since its link is bound to a browser session.
+# - Each exit is a final state named <error>.<cause>, one per distinct cause, or after what happened, with the response
+#   the browser gets. /oauth/authorize is an OAuth protocol endpoint: a refusal here goes back to the client's
+#   redirect_uri with error, error_description, state and iss (RFC 6749 §4.1.2.1, RFC 9207 §2).
+# - The requests are drawn as one walk, as core.authorization draws them: the GET or POST that starts the interaction,
+#   and the Interaction API's answers that finish it and the wallet link's (POST /interaction/v1-rc.0/{id}/answer).
+schema: delurio-graph/0
+kind: flow
+id: account.wallet-set-up
+status: captured
+domain: qauth
+title: Link a wallet through an authorization request
+summary: >-
+  An authorization request with qauth_action=link_wallet from a client whose audience lists the account API, while the
+  realm offers wallet sign-in, starts an interaction whatever session the browser has. The person signs in fresh, with
+  the account's strongest bound factor, then goes on to the ceremony app's wallet link page, where they confirm and
+  present a credential from a wallet on this device. However the link ends, the request goes on without the action: the
+  consent if one is owed, and the code. A request that also asks for prompt=create or qauth_link, from any other client,
+  or to a realm that offers no wallet sign-in is refused at the client's redirect URI; under prompt=none it gets
+  login_required. Nobody registers in such an interaction.
+
+scope:
+  shows: >-
+    GET and POST /oauth/authorize with qauth_action=link_wallet, from the request to the redirect, and the answers of the
+    Interaction API that finish its two interactions
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the authorization endpoint's checks that need no user (the client, its redirect URI, PKCE, the grant and the
+      scope), which answer before this flow runs: core.authorization"
+    - 'a refusal for a client no operator provisioned, which is shown on the issuer instead of redirected (RFC 9700
+      §4.11.2), as core.authorization draws it'
+    - "the sign-in's steps: core.sign-in, and core.passkey for the passkey-first round"
+    - "the link's steps: the confirmation, the wait for the wallet, the return leg, and a try again after a refused or
+      expired presentation (federation.wallet-link)"
+    - 'the consent step, when one is owed after the link: core.consent'
+    - 'an interaction nobody finished, which expires (interaction.expired), and a link whose browser session ended
+      meanwhile, whose answer is that of an expired interaction (federation.wallet-link)'
+
+context:
+  prompt:
+    values: [other, create, none]
+    initial: any
+    say:
+      other: 'the request asks for no prompt, or for login, consent or select_account'
+      create: 'it asks for prompt=create'
+      none: 'it asks for prompt=none'
+  link:
+    values: [absent, present]
+    initial: any
+    say:
+      absent: 'the request carries no qauth_link'
+      present: 'it carries one'
+  audience:
+    values: [account, other]
+    initial: any
+    say:
+      account: "the client's audience lists the account API's (urn:qauth:aud:account:v1-rc.1), as an operator sets it"
+      other: 'it does not: every self-registered client, and any client an operator did not give it'
+  offered:
+    values: [yes, no]
+    initial: any
+    say:
+      yes: >-
+        wallet sign-in is on for the server and the realm (WALLET_FEDERATION_ENABLED, a verifier profile, a credential
+        type, signIn.methods holding wallet) and its requests can be signed
+      no: 'it is not'
+  offeredAfterSignIn:
+    values: [still, gone]
+    initial: any
+    say:
+      still: 'the realm still offers it once the person signed in'
+      gone: 'it stopped during the sign-in'
+  presented:
+    values: [linkable, heldElsewhere]
+    initial: any
+    say:
+      linkable: 'the person presents a credential no other account holds'
+      heldElsewhere: 'another account holds it: it stays there'
+  signedInFresh: { values: [false, true], initial: false }
+  linked: { values: [false, true], initial: false }
+
+guards:
+  promptCreate: "prompt == 'create'"
+  withLink: "link == 'present'"
+  otherAudience: "audience == 'other'"
+  notOffered: "offered == 'no'"
+  promptNone: "prompt == 'none'"
+  offerGone: "offeredAfterSignIn == 'gone'"
+  heldElsewhere: "presented == 'heldElsewhere'"
+
+effects:
+  signInFresh: { set: { signedInFresh: true } }
+  link: { set: { linked: true } }
+
+failures:
+  startingInteraction: { from: interactionStore, server: [server_error] }
+  signingIn: { from: core.sign-in, cancelled: [access_denied] }
+  startingLink: { from: interactionStore, server: [server_error] }
+  linkingWallet: { from: federation.wallet-link, cancelled: [access_denied] }
+
+main:
+  given:
+    prompt: other
+    link: absent
+    audience: account
+    offered: yes
+    offeredAfterSignIn: still
+    presented: linkable
+  events: [AUTHORIZE, DONE, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for an authorization request that asks for a wallet link
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:138
+    on:
+      AUTHORIZE:
+        target: checkingAction
+        say: 'GET or POST /oauth/authorize with qauth_action=link_wallet, past the checks that need no user'
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:142
+
+  checkingAction:
+    title: Refuse a link the request cannot ask for
+    description: >-
+      Before the person sees any page, and before prompt=create, qauth_link or the browser session is read, by the rules
+      of every set-up (account.passkey-set-up).
+    source: apps/auth-server/src/app/helpers/authorization-actions.ts:82
+    always:
+      - guard: promptCreate
+        target: invalid_request.action_with_prompt_create
+        say: 'the request also asks for prompt=create'
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:88
+      - guard: withLink
+        target: invalid_request.action_with_link
+        say: 'the request also carries qauth_link, a flow of its own'
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:95
+      - guard: otherAudience
+        target: unauthorized_client.action_not_allowed_for_client
+        say: "the client's audience does not list the account API"
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:102
+      - guard: notOffered
+        target: invalid_request.action_not_offered
+        say: 'the realm offers no wallet sign-in: nothing would be linked'
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:305
+      - guard: promptNone
+        target: login_required.set_up
+        say: 'prompt=none: the request is decided as one with no session, and a set-up always signs in'
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:208
+      - target: startingInteraction
+        say: 'the link may run'
+
+  startingInteraction:
+    title: Start the interaction, whatever session the browser has
+    description: >-
+      The request is decided as one with no browser session, so it signs in. The interaction holds the request with its
+      qauth_action, which every round of its sign-in reads: a fresh sign-in, no factor to bind, and no switch to a
+      registration. The browser is sent to the ceremony page with the interaction id.
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:427
+    invoke: { external: interactionStore }
+    on:
+      DONE:
+        target: signingIn
+        say: 'the interaction starts: 302 to the ceremony page'
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:432
+      FAIL.server:
+        target: server_error.interaction_store
+        say: 'the interaction store fails'
+
+  signingIn:
+    title: Sign the person in fresh
+    description: >-
+      Every round of the engine runs with freshSignIn set (helpers/authorization-actions.ts, actionRoundOf): no earlier
+      session or sign-in stands in, and the downgrade rule asks for the account's strongest bound factor.
+    source: apps/auth-server/src/app/helpers/interaction-engines.ts:539
+    invoke: { flow: core.sign-in }
+    on:
+      DONE:
+        target: startingLink
+        effect: [signInFresh]
+        say: "the sign-in's factors are proved, and the browser holds a new session"
+      FAIL.cancelled:
+        target: access_denied.cancelled
+        say: 'the person cancels the interaction'
+
+  startingLink:
+    title: Go on to the wallet link page, for the session the sign-in made
+    description: >-
+      The request's next interaction, before anything is decided: no code is minted and no consent asked for. It holds
+      the request and the session's account, at the wallet_link step, or at wallet_result with unavailable where the
+      realm stopped offering wallet sign-in meanwhile. The answer that finished the sign-in names its page.
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:689
+    invoke: { external: interactionStore }
+    on:
+      DONE:
+        - guard: offerGone
+          target: code_issued.unavailable
+          say: 'the page says no wallet can be linked now, and "Continue" goes on with the request'
+          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:700
+        - target: linkingWallet
+          say: 'the wallet_link step'
+      FAIL.server:
+        target: server_error.interaction_store
+        say: 'the interaction store fails'
+
+  linkingWallet:
+    title: Link the wallet
+    description: >-
+      The link's own steps, from the person's confirmation to the page that says how it ended: only the session the
+      sign-in made links it, on the wallet's return to this browser. "Continue" on that page finishes the interaction,
+      and the request goes on without its action.
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:104
+    invoke: { flow: federation.wallet-link }
+    on:
+      DONE:
+        - guard: heldElsewhere
+          target: code_issued.held_elsewhere
+          say: 'another account holds the credential: nothing changed'
+          source: apps/auth-server/src/app/helpers/wallet-interaction.ts:348
+        - target: code_issued.linked
+          effect: [link]
+          say: 'the credential is on the account, and wallet.linked is recorded'
+          source: apps/auth-server/src/app/helpers/wallet-interaction.ts:348
+      FAIL.cancelled:
+        target: access_denied.cancelled
+        say: 'the person cancels the link: they stay signed in at the realm'
+
+  # Exits: refused before the person sees any page
+
+  invalid_request.action_with_prompt_create:
+    type: final
+    title: Refuse a link beside prompt=create
+    description: authorization.failed is recorded with the reason action_with_prompt_create.
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=qauth_action cannot be combined with
+          prompt=create, state when the request had one, and iss
+
+  invalid_request.action_with_link:
+    type: final
+    title: Refuse a wallet link beside qauth_link
+    description: authorization.failed is recorded with the reason action_with_link.
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=qauth_action cannot be combined with qauth_link,
+          state when the request had one, and iss
+
+  unauthorized_client.action_not_allowed_for_client:
+    type: final
+    title: Refuse a client whose audience does not list the account API
+    description: authorization.failed is recorded with the reason action_not_allowed_for_client.
+    redirect: error
+    code: unauthorized_client
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=unauthorized_client, error_description=the client may not ask for qauth_action,
+          state when the request had one, and iss
+
+  invalid_request.action_not_offered:
+    type: final
+    title: Refuse a link while the realm offers no wallet sign-in
+    description: authorization.failed is recorded with the reason action_not_offered.
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=qauth_action=link_wallet is not supported, state
+          when the request had one, and iss
+
+  login_required.set_up:
+    type: final
+    title: Tell the client prompt=none cannot link a wallet
+    redirect: error
+    code: login_required
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:399
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=login_required, error_description=authentication is required but prompt=none was
+          requested, state when the request had one, and iss
+
+  server_error.interaction_store:
+    type: final
+    title: Fail when an interaction cannot start
+    redirect: never
+    response:
+      status: 500
+      body: the error handler's RFC 6749 body, error=server_error
+
+  # Exits: when the link is over
+
+  code_issued.linked:
+    type: final
+    title: Send the code with the wallet linked
+    description: >-
+      The request is decided for the new session with its action taken out: the consent step first when one is owed
+      (core.consent), then the code.
+    redirect: success
+    carries: [code, state, iss]
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1604
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: 'for a form post, redirect_uri with code, state when the request had one, and iss'
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
+  code_issued.held_elsewhere:
+    type: final
+    title: Send the code with nothing linked, as another account holds the credential
+    redirect: success
+    carries: [code, state, iss]
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1604
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: 'for a form post, redirect_uri with code, state when the request had one, and iss'
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
+  code_issued.unavailable:
+    type: final
+    title: Send the code with nothing linked, as the realm takes no wallet now
+    redirect: success
+    carries: [code, state, iss]
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1604
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: 'for a form post, redirect_uri with code, state when the request had one, and iss'
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
+  access_denied.cancelled:
+    type: final
+    title: Tell the client the person cancelled the sign-in or the link
+    redirect: error
+    code: access_denied
+    source: apps/auth-server/src/app/helpers/interaction-redirect.ts:24
+    response:
+      status: '303 for a form post; 200 for a JSON cancel'
+      headers:
+        Location: 'for a form post, redirect_uri with error=access_denied, state when the request had one, and iss'
+      body: 'for a JSON cancel, { result: redirect, location: the same URL }'
+
+assertions:
+  - id: no-link-without-a-fresh-sign-in
+    never: 'linked and not signedInFresh'
+    say: 'A wallet is linked only after a sign-in made for this request'
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:208
+  - id: only-a-client-of-the-account-api
+    never: 'linked and otherAudience'
+    say: 'Only a client whose audience lists the account API has a wallet linked'
+    source: apps/auth-server/src/app/helpers/authorization-actions.ts:102
+  - id: no-link-while-wallet-sign-in-is-off
+    never: 'linked and (notOffered or offerGone)'
+    say: 'A realm that offers no wallet sign-in links no wallet'
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:696

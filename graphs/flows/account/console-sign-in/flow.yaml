@@ -18,8 +18,13 @@
 #   the old session kept for the new sign-in (an action waiting for it) is the new session's.
 # - The sign-in that adds a passkey (#686) is this flow with ?action=setup_passkey: the console adds
 #   qauth_action=setup_passkey to the authorization request the SDK built, and the realm signs the person in afresh
-#   and runs its passkey set-up before it sends the code back (flows/account/passkey-set-up). Any other action is
-#   ignored.
+#   and runs its passkey set-up before it sends the code back (flows/account/passkey-set-up). The sign-ins that link a
+#   wallet or an account at another provider (#1507) are the same, with ?action=link_wallet
+#   (qauth_action=link_wallet, flows/account/wallet-set-up) and ?link=<provider> (qauth_link=<provider>,
+#   flows/federation/upstream-link). Any other action, and a provider's type of another form, is ignored.
+# - A set-up the realm ended with an error, such as the access_denied of a person who cancelled, ended nothing here: a
+#   browser still signed in to the console goes back to the page it left (#1507), whose resume finds that nothing was
+#   set up. The answer's state and issuer were checked first.
 # - The signed-out page's screens and the signed-in shell's are ui.yaml beside this file.
 # - Exits are the HTTP answers the browser gets, named `<error>.<cause>` (graphs/README.md, "Protocol exits"). A
 #   redirect that carries no code is named for what it tells the browser: `sign_in_failed.<cause>` for a sign-in the
@@ -105,6 +110,12 @@ context:
     say:
       live: "the browser's session cookie names a live session of the console"
       none: 'it names none: no cookie, a session that ended or expired, or one of another app'
+  leftForSetUp:
+    values: [true, false]
+    initial: any
+    say:
+      'true': "the browser's session left for a passkey set-up or a link less than 10 minutes ago, and its page has not read the result yet"
+      'false': 'it left for none'
   origin:
     values: [own, foreign]
     initial: any
@@ -150,6 +161,7 @@ guards:
   noPendingLogin: "callback == 'noPendingLogin'"
   pendingExpired: "callback == 'expired'"
   forgedAnswer: "callback == 'forged'"
+  setUpGivenUp: "callback == 'realmError' and session == 'live' and leftForSetUp"
   realmAnsweredError: "callback == 'realmError'"
   noCode: "callback == 'noCode'"
   noSession: "session == 'none'"
@@ -206,7 +218,8 @@ states:
         say: >-
           the browser sends GET /auth/login: the signed-out page's Sign in, the link of a change that needs a recent
           sign-in (?maxAge=<seconds>&returnTo=<page>), the passkeys page's Add a passkey
-          (?action=setup_passkey&returnTo=<page>), or the address itself
+          (?action=setup_passkey&returnTo=<page>), the linked sign-ins page's Add a wallet or Link <provider>
+          (?action=link_wallet or ?link=<provider>, &returnTo=<page>), or the address itself
         source: apps/account-console/src/server/handler.ts:306
       CALLBACK:
         target: takingCallback
@@ -234,7 +247,7 @@ states:
       else is dropped and the sign-in starts without one. Then the SDK takes returnTo from the query, a path of the
       console only, and refuses anything a Location header would read as another site (an absolute or
       protocol-relative URL, a backslash, a control character).
-    source: apps/account-console/src/server/console-auth.ts:207
+    source: apps/account-console/src/server/console-auth.ts:289
     always:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
@@ -252,7 +265,7 @@ states:
         target: readingDiscovery
         effect: [askedFresh]
         say: 'returnTo is a path of the console, and the realm is asked for a sign-in that recent'
-        source: apps/account-console/src/server/console-auth.ts:209
+        source: apps/account-console/src/server/console-auth.ts:291
       - target: readingDiscovery
         say: 'returnTo is a path of the console'
 
@@ -269,7 +282,7 @@ states:
       FAIL.unavailable:
         target: sign_in_failed.discovery
         say: 'the discovery document cannot be read'
-        source: apps/account-console/src/server/console-auth.ts:232
+        source: apps/account-console/src/server/console-auth.ts:315
 
   atRealm:
     title: Send the browser to the realm's authorization endpoint
@@ -280,9 +293,10 @@ states:
       with a maxAge, max_age=<seconds> too, so the realm asks the person to authenticate again when their sign-in is
       older, with the strongest factor when it is 0; with ?action=setup_passkey, qauth_action=setup_passkey too, added
       by the console to the request the SDK built and answered with the same login cookie
-      (apps/account-console/src/server/console-auth.ts:220), so the realm signs the person in afresh and has them
-      create a passkey (flows/account/passkey-set-up). The realm signs the person in on its own pages, then sends the
-      browser back.
+      (apps/account-console/src/server/console-auth.ts:303), so the realm signs the person in afresh and has them
+      create a passkey (flows/account/passkey-set-up); with ?action=link_wallet or ?link=<provider>,
+      qauth_action=link_wallet or qauth_link=<provider> the same way, so it links the wallet or the account. The realm
+      signs the person in on its own pages, then sends the browser back.
     source: libs/sdk/node/src/lib/client.ts:815
     response:
       status: 302
@@ -294,7 +308,7 @@ states:
       CALLBACK:
         target: takingCallback
         say: 'the realm sends the browser back to GET /auth/callback with its answer and the state'
-        source: apps/account-console/src/server/console-auth.ts:236
+        source: apps/account-console/src/server/console-auth.ts:319
 
   # The realm's answer.
 
@@ -326,7 +340,7 @@ states:
       FAIL.unavailable:
         target: sign_in_failed.callback_discovery
         say: 'the discovery document cannot be read'
-        source: apps/account-console/src/server/console-auth.ts:245
+        source: apps/account-console/src/server/console-auth.ts:328
 
   checkingAnswer:
     title: Check the answer belongs to the sign-in this browser started
@@ -344,6 +358,12 @@ states:
         target: sign_in_failed.forged_answer
         say: "the state is not the sign-in's (RFC 6749 §10.12), or the issuer is not the realm's (RFC 9207)"
         source: libs/sdk/node/src/lib/client.ts:895
+      - guard: setUpGivenUp
+        target: set_up_returned.realm_error
+        say: >-
+          the realm answered an error to a set-up the signed-in browser left for: the person cancelled it, or the realm
+          refused it
+        source: apps/account-console/src/server/console-auth.ts:283
       - guard: realmAnsweredError
         target: sign_in_failed.realm_error
         say: 'the realm answered an error'
@@ -385,19 +405,19 @@ states:
       FAIL.invalid:
         target: sign_in_failed.id_token_invalid
         say: "the ID token is missing or invalid, or the realm's keys cannot be read"
-        source: apps/account-console/src/server/console-auth.ts:245
+        source: apps/account-console/src/server/console-auth.ts:328
 
   checkingHeldSession:
     title: Find the session the browser held
     description: >-
       A sign-in the browser makes while signed in, such as the answer to a fresh-authentication challenge, replaces its
       session: the session the cookie names is read, and a failure to read it reads as none.
-    source: apps/account-console/src/server/console-auth.ts:250
+    source: apps/account-console/src/server/console-auth.ts:333
     always:
       - guard: heldSession
         target: revokingReplaced
         say: 'the browser holds a live session of the console'
-        source: apps/account-console/src/server/console-auth.ts:251
+        source: apps/account-console/src/server/console-auth.ts:334
       - target: startingSession
         say: 'it holds none'
 
@@ -406,7 +426,7 @@ states:
     description: >-
       The old session's refresh token is revoked, which revokes its whole family at the realm, and the session is
       dropped from the store: it is not left live with no cookie to use it.
-    source: apps/account-console/src/server/console-auth.ts:252
+    source: apps/account-console/src/server/console-auth.ts:335
     invoke: { external: realmRevocation }
     on:
       DONE:
@@ -415,14 +435,14 @@ states:
       FAIL.refused:
         target: startingSession
         say: 'the revocation fails: the new session starts all the same, and the console logs that it could not revoke'
-        source: apps/account-console/src/server/console-auth.ts:254
+        source: apps/account-console/src/server/console-auth.ts:337
 
   startingSession:
     title: Start the console session
     description: >-
       The session holds the tokens and the ID token's claims, for eight hours; the cookie holds its random id alone. A
       session id from before the sign-in never survives it.
-    source: apps/account-console/src/server/console-auth.ts:256
+    source: apps/account-console/src/server/console-auth.ts:339
     invoke: { external: sessionStore }
     on:
       DONE:
@@ -450,7 +470,7 @@ states:
       - guard: noSession
         target: sign_in_required.no_session
         say: 'no live session'
-        source: apps/account-console/src/server/console-auth.ts:285
+        source: apps/account-console/src/server/console-auth.ts:368
       - guard: sectionLoading
         target: page_shown.loading
         say: "the section's route is still loading its details"
@@ -468,24 +488,24 @@ states:
   checkingSignOut:
     title: Check the sign-out post
     description: "It must come from the console's own pages and carry the check value of the session it ends."
-    source: apps/account-console/src/server/handler.ts:345
+    source: apps/account-console/src/server/handler.ts:348
     always:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/account-console/src/server/handler.ts:351
+        source: apps/account-console/src/server/handler.ts:354
       - guard: foreignOrigin
         target: forbidden.foreign_origin
         say: "the post is not from the console's own pages"
-        source: apps/account-console/src/server/handler.ts:352
+        source: apps/account-console/src/server/handler.ts:355
       - guard: noSession
         target: signed_out.no_session
         say: 'no session to end'
-        source: apps/account-console/src/server/handler.ts:356
+        source: apps/account-console/src/server/handler.ts:359
       - guard: wrongCsrf
         target: forbidden.csrf
         say: "the form's check value is not the session's"
-        source: apps/account-console/src/server/handler.ts:363
+        source: apps/account-console/src/server/handler.ts:366
       - target: findingEndSession
         say: "the post is the person's own"
 
@@ -518,7 +538,7 @@ states:
       FAIL.refused:
         target: droppingSession
         say: 'the revocation fails: the session ends all the same, and the console logs that it could not revoke'
-        source: apps/account-console/src/server/console-auth.ts:266
+        source: apps/account-console/src/server/console-auth.ts:349
 
   droppingSession:
     title: Drop the session
@@ -535,7 +555,7 @@ states:
 
   answeringSignOut:
     title: Send the browser on, signed out
-    source: apps/account-console/src/server/console-auth.ts:267
+    source: apps/account-console/src/server/console-auth.ts:350
     always:
       - guard: hasEndSession
         target: signed_out.end_session
@@ -569,7 +589,7 @@ states:
   signed_in:
     type: final
     title: Send the signed-in person back to the page they came from
-    source: apps/account-console/src/server/console-auth.ts:259
+    source: apps/account-console/src/server/console-auth.ts:342
     response:
       status: 303
       headers:
@@ -585,7 +605,7 @@ states:
     description: >-
       The page asked for, in the console's shell: the navigation by section, who is signed in, the sign-out form and
       the dark mode switch. What the section shows is its own flow's.
-    source: apps/account-console/src/server/handler.ts:329
+    source: apps/account-console/src/server/handler.ts:332
     response:
       status: 200
       headers:
@@ -624,7 +644,7 @@ states:
   sign_in_failed.return_to:
     type: final
     title: Refuse a sign-in that would come back to another site
-    source: apps/account-console/src/server/console-auth.ts:232
+    source: apps/account-console/src/server/console-auth.ts:315
     response:
       status: 303
       headers:
@@ -634,7 +654,7 @@ states:
   sign_in_failed.discovery:
     type: final
     title: "Give up a sign-in whose realm's metadata cannot be read"
-    source: apps/account-console/src/server/console-auth.ts:232
+    source: apps/account-console/src/server/console-auth.ts:315
     response:
       status: 303
       headers:
@@ -644,7 +664,7 @@ states:
   sign_in_failed.no_login_cookie:
     type: final
     title: Refuse an answer the browser brings no login cookie for
-    source: apps/account-console/src/server/console-auth.ts:245
+    source: apps/account-console/src/server/console-auth.ts:328
     response:
       status: 303
       headers:
@@ -655,7 +675,7 @@ states:
   sign_in_failed.callback_discovery:
     type: final
     title: "Give up an answer whose realm's metadata cannot be read"
-    source: apps/account-console/src/server/console-auth.ts:245
+    source: apps/account-console/src/server/console-auth.ts:328
     response:
       status: 303
       headers:
@@ -666,7 +686,7 @@ states:
   sign_in_failed.no_pending_login:
     type: final
     title: Refuse an answer to a sign-in the console does not keep
-    source: apps/account-console/src/server/console-auth.ts:245
+    source: apps/account-console/src/server/console-auth.ts:328
     response:
       status: 303
       headers:
@@ -677,7 +697,7 @@ states:
   sign_in_failed.expired:
     type: final
     title: Refuse an answer to a sign-in that expired
-    source: apps/account-console/src/server/console-auth.ts:245
+    source: apps/account-console/src/server/console-auth.ts:328
     response:
       status: 303
       headers:
@@ -688,7 +708,7 @@ states:
   sign_in_failed.forged_answer:
     type: final
     title: Refuse an answer that is not the realm's to this sign-in
-    source: apps/account-console/src/server/console-auth.ts:245
+    source: apps/account-console/src/server/console-auth.ts:328
     response:
       status: 303
       headers:
@@ -696,10 +716,24 @@ states:
         Set-Cookie: the login cookie cleared
         Cache-Control: no-store
 
+  set_up_returned.realm_error:
+    type: final
+    title: Send a browser back to the page it left for a set-up, still signed in
+    description: >-
+      The session stays as it was. The page's resume reads back what the action noted, once, and the page says no
+      passkey was added, or nothing was linked (flows/account/console-passkeys, flows/account/console-linked-sign-ins).
+    source: apps/account-console/src/server/console-auth.ts:328
+    response:
+      status: 303
+      headers:
+        Location: "the page the set-up left, with ?renewed=<the kept result's id>"
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
   sign_in_failed.realm_error:
     type: final
     title: Give up a sign-in the realm answered with an error
-    source: apps/account-console/src/server/console-auth.ts:245
+    source: apps/account-console/src/server/console-auth.ts:328
     response:
       status: 303
       headers:
@@ -710,7 +744,7 @@ states:
   sign_in_failed.no_code:
     type: final
     title: Refuse an answer without a code
-    source: apps/account-console/src/server/console-auth.ts:245
+    source: apps/account-console/src/server/console-auth.ts:328
     response:
       status: 303
       headers:
@@ -721,7 +755,7 @@ states:
   sign_in_failed.code_refused:
     type: final
     title: Give up a sign-in whose code the token endpoint refused
-    source: apps/account-console/src/server/console-auth.ts:245
+    source: apps/account-console/src/server/console-auth.ts:328
     response:
       status: 303
       headers:
@@ -732,7 +766,7 @@ states:
   sign_in_failed.id_token_invalid:
     type: final
     title: Give up a sign-in whose ID token is not valid
-    source: apps/account-console/src/server/console-auth.ts:245
+    source: apps/account-console/src/server/console-auth.ts:328
     response:
       status: 303
       headers:
@@ -763,7 +797,7 @@ states:
   signed_out.end_session:
     type: final
     title: "Send the signed-out browser to the realm's end-session endpoint"
-    source: apps/account-console/src/server/console-auth.ts:267
+    source: apps/account-console/src/server/console-auth.ts:350
     response:
       status: 303
       headers:
@@ -777,7 +811,7 @@ states:
     type: final
     title: Send the signed-out browser to the signed-out page
     description: 'The realm publishes no end-session endpoint: its own session is left as it is.'
-    source: apps/account-console/src/server/console-auth.ts:267
+    source: apps/account-console/src/server/console-auth.ts:350
     response:
       status: 303
       headers:
@@ -788,7 +822,7 @@ states:
   signed_out.no_session:
     type: final
     title: Send a sign-out with no session to end to the signed-out page
-    source: apps/account-console/src/server/handler.ts:357
+    source: apps/account-console/src/server/handler.ts:360
     response:
       status: 303
       headers:
@@ -798,7 +832,7 @@ states:
   forbidden.foreign_origin:
     type: final
     title: Refuse a sign-out that is not from the console's own pages
-    source: apps/account-console/src/server/handler.ts:353
+    source: apps/account-console/src/server/handler.ts:356
     response:
       status: 403
       headers:
@@ -810,7 +844,7 @@ states:
   forbidden.csrf:
     type: final
     title: Refuse a sign-out without the session's check value
-    source: apps/account-console/src/server/handler.ts:364
+    source: apps/account-console/src/server/handler.ts:367
     response:
       status: 403
       headers:
@@ -919,7 +953,11 @@ assertions:
   - id: max-age-only-from-a-whole-number
     never: "state == 'atRealm' and freshRequested and maxAge != 'whole'"
     say: 'The realm is asked for a recent sign-in only by a maxAge that is a whole number of seconds up to 86400'
-    source: apps/account-console/src/server/console-auth.ts:172
+    source: apps/account-console/src/server/console-auth.ts:238
+  - id: back-to-a-page-only-while-signed-in
+    never: "state == 'set_up_returned.realm_error' and (session != 'live' or callback != 'realmError')"
+    say: "Only a browser still signed in, on the realm's own answer to its sign-in, goes back to the page it left"
+    source: apps/account-console/src/server/console-auth.ts:281
   - id: no-page-without-a-session
     never: "state in ['page_shown', 'page_shown.loading', 'page_shown.error'] and session != 'live'"
     say: 'A signed-in page is shown only for a live session of the console'
@@ -927,4 +965,4 @@ assertions:
   - id: sign-out-only-from-the-console
     never: "state in ['signed_out.end_session', 'signed_out.no_end_session'] and (origin == 'foreign' or csrf == 'wrong')"
     say: "A session ends only by a post from the console's own pages with the session's check value"
-    source: apps/account-console/src/server/handler.ts:363
+    source: apps/account-console/src/server/handler.ts:366

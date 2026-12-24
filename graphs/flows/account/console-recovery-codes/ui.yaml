@@ -77,7 +77,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/sign-in-methods.tsx:486
+    source: apps/account-console/src/components/sign-in-methods.tsx:510
   intro:
     type: text
     component: Text
@@ -95,7 +95,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/sign-in-methods.tsx:487
+    source: apps/account-console/src/components/sign-in-methods.tsx:511
   noneText:
     type: text
     component: Text

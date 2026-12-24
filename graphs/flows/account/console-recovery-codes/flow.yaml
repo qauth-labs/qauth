@@ -169,7 +169,7 @@ states:
         say: >-
           the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
           new set's request for the new sign-in
-        source: apps/account-console/src/server/account-actions.ts:477
+        source: apps/account-console/src/server/account-actions.ts:503
       FAIL.conflict:
         target: conflictRefused
         say: 'the account has no passkey and no authenticator app: the new codes would replace nothing'
@@ -259,7 +259,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the request, and the page shows the new set once.
-    source: apps/account-console/src/server/account-actions.ts:486
+    source: apps/account-console/src/server/account-actions.ts:512
     response:
       body:
         outcome: 'regenerationSignsInAgain: the browser leaves for the sign-in; back on the page, the new set is shown'

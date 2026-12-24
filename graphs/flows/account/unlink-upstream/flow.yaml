@@ -89,12 +89,12 @@ initial: idle
 states:
   idle:
     title: Wait for an unlink request with a valid account API token
-    source: apps/auth-server/src/app/routes/account/linked-accounts.ts:110
+    source: apps/auth-server/src/app/routes/account/linked-accounts.ts:112
     on:
       UNLINK:
         target: checkingToken
         say: 'DELETE /account/v1-rc.1/linked-accounts/:linkedAccountId, past the token guard'
-        source: apps/auth-server/src/app/routes/account/linked-accounts.ts:111
+        source: apps/auth-server/src/app/routes/account/linked-accounts.ts:113
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
@@ -140,7 +140,7 @@ states:
       In one transaction: the user's row locked, the account's credentials read, the target found among its upstream
       identities of the request's realm, the last-way-in check, then the delete and user.upstream_unlinked. The
       attributes the provider gave when it created the account stay.
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:245
+    source: apps/auth-server/src/app/helpers/upstream-links.ts:435
     invoke: { external: upstreamLinkStore }
     on:
       DONE:
@@ -152,20 +152,20 @@ states:
 
   decidingUnlink:
     title: Answer as the unlink's transaction did
-    source: apps/auth-server/src/app/routes/account/linked-accounts.ts:123
+    source: apps/auth-server/src/app/routes/account/linked-accounts.ts:125
     always:
       - guard: missingTarget
         target: not_found.linked_account
         say: "no upstream identity of the account has that id: another account's reads the same"
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:255
+        source: apps/auth-server/src/app/helpers/credential-removal.ts:252
       - guard: lastWayIn
         target: last_credential
         say: "the identity is the account's last way to sign in"
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:256
+        source: apps/auth-server/src/app/helpers/credential-removal.ts:264
       - target: unlinked
         effect: [unlink]
         say: 'the identity is removed, and the owner is mailed'
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:281
+        source: apps/auth-server/src/app/helpers/credential-removal.ts:292
 
   # Exits
 
@@ -277,8 +277,8 @@ assertions:
   - id: the-last-way-in-stays
     never: 'unlinked and lastWayIn'
     say: 'An unlink never leaves the account without a way to sign in'
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:256
+    source: apps/auth-server/src/app/helpers/credential-removal.ts:264
   - id: only-the-accounts-own-identity
     never: 'unlinked and missingTarget'
     say: "An unlink removes only an upstream identity of the token's own account"
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:255
+    source: apps/auth-server/src/app/helpers/credential-removal.ts:252

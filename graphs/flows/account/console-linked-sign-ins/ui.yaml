@@ -1,0 +1,994 @@
+# The account console's linked sign-ins page (#1507; ADR-020 §1, §3 and its Appendix), as the console draws it
+# (apps/account-console/src/components/linked-sign-ins.tsx), in the shell of every signed-in page (drawn by
+# flows/account/console-sign-in/ui.yaml), under the heading and line every page of a sign-in method has
+# (MethodPage, apps/account-console/src/components/sign-in-methods.tsx).
+#
+# - The page renders on the server and lists the links without JavaScript; linking and removing run in its script
+#   (script: actions), which posts JSON to the console's action route. The Link buttons and Add a wallet are rendered
+#   disabled until the script runs, and a browser without it reads why.
+# - Each linked sign-in is an item of the list, named by its provider, or Wallet, as a heading, which with its facts
+#   describes its Remove: an account's own name there and when it was linked; a wallet's credential type and issuer and
+#   when it was linked. Here one item of each kind stands for them all. Before the heading stands a mark, hidden from a
+#   screen reader: the first letter of the provider's name, as no provider has a picture yet (#714), or a wallet.
+# - What a change says sits above the list. After a removal it takes the focus, since the Remove that was pressed is
+#   gone with its link; a refused link is said under its own button.
+# - An account with no password, passkey or authenticator app has no Remove: a note above the list says why, with a link
+#   to add a passkey where the realm offers them. With wallet sign-in off, no node about a wallet is drawn.
+# - The dialog is the design system's Dialog (libs/ui/src/interactive/dialog.tsx), an alert dialog labelled by its
+#   title: it traps the focus, gives it back to the button that opened it when it closes, and cannot be closed while its
+#   removal is on its way.
+# - Not drawn: the shell, the way back to the sign-in and security section, the dates' text, the values of a wallet's
+#   credential type and issuer, the note that only the newest links are shown, the status while a change is on its way,
+#   and the link that continues a new sign-in by hand.
+schema: delurio-graph/0
+kind: ui
+id: account.console-linked-sign-ins
+flow: account.console-linked-sign-ins
+status: captured
+title: The account console's linked sign-ins page
+catalog: catalog/en.json
+locales: [en]
+task: { key: LinkedSignIns.task }
+changes: { key: LinkedSignIns.changes }
+samples:
+  provider: Example Work
+  name: Example Work
+  account: ada@work.example
+  errorCode: service_unavailable
+
+focus:
+  linkRemoved: removedStatus
+  alreadyRemoved: alreadyRemovedStatus
+  removalClosed: removeButton
+
+nodes:
+  linkedPage:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/linked-sign-ins.tsx:648
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: LinkedSignIns.heading }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/sign-in-methods.tsx:510
+  intro:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.intro }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/sign-in-methods.tsx:511
+  whatALinkAllows:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.what }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/linked-sign-ins.tsx:650
+  linkedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { oneOf: [LinkedSignIns.linked, LinkedSignIns.wallet.linked] }
+    in: [linkAdded]
+    source: apps/account-console/src/components/linked-sign-ins.tsx:164
+  noneLinkedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { oneOf: [LinkedSignIns.noneLinked, LinkedSignIns.wallet.noneLinked] }
+    in: [nothingLinked]
+    source: apps/account-console/src/components/linked-sign-ins.tsx:172
+  removedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { oneOf: [LinkedSignIns.removed, LinkedSignIns.wallet.removed] }
+    in: [linkRemoved]
+    source: apps/account-console/src/components/linked-sign-ins.tsx:180
+  alreadyRemovedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: LinkedSignIns.alreadyRemoved }
+    in: [alreadyRemoved]
+    source: apps/account-console/src/components/linked-sign-ins.tsx:141
+  linkGoneAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: LinkedSignIns.resultGone }
+    in: [linkResultGone]
+    source: apps/account-console/src/components/account-action.tsx:379
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: LinkedSignIns.listHeading }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/linked-sign-ins.tsx:569
+  noneYet:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.none }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'none'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:572
+  notRemovable:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.notRemovable }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some' and not ownFactor"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:577
+  addPasskeyLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: LinkedSignIns.addPasskey }
+    text: { key: LinkedSignIns.addPasskey }
+    emits: NAVIGATE
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some' and not ownFactor"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:579
+  linkedList:
+    type: list
+    component: List
+    role: list
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:583
+  providerName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: LinkedSignIns.name, params: { provider: provider } }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:313
+  accountLabel:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.account }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:265
+  linkedOnLabel:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.linkedOn }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:271
+  providerOff:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.providerOff }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:319
+  walletName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: LinkedSignIns.wallet.name }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some' and wallets != 'off'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:313
+  walletCredentialLabel:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.wallet.credential }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some' and wallets != 'off'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:281
+  walletIssuerLabel:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.wallet.issuer }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some' and wallets != 'off'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:291
+  onlyWayNote:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.onlyWay }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some' and ownFactor"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:327
+  removeButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: LinkedSignIns.remove }
+    text: { key: LinkedSignIns.remove }
+    emits: OPEN_REMOVE
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "linked == 'some' and ownFactor"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:332
+  addHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: LinkedSignIns.add.heading }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "providers != 'none'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:472
+  addLead:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.add.lead }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "providers == 'left'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:478
+  linkButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: LinkedSignIns.add.button, params: { provider: provider } }
+    text: { key: LinkedSignIns.add.button, params: { provider: provider } }
+    emits: LINK_ACCOUNT
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "providers == 'left'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:483
+  noneLeft:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.add.noneLeft }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "providers == 'allLinked'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:475
+  walletHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: LinkedSignIns.wallet.add.heading }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "wallets != 'off'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:507
+  walletLead:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.wallet.add.lead }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "wallets == 'linkable'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:511
+  addWalletButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: LinkedSignIns.wallet.add.button }
+    text: { key: LinkedSignIns.wallet.add.button }
+    emits: ADD_WALLET
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "wallets == 'linkable'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:513
+  walletNeedsPassword:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.wallet.needsPassword }
+    in:
+      - linked_page.shown
+      - noAccountToLink
+      - noWalletToAdd
+      - noRemove
+      - linkAdded
+      - nothingLinked
+      - linkResultGone
+      - linkUnavailable
+      - alreadyLinked
+      - passwordNeeded
+      - linkSignedOut
+      - linkRefused
+      - removalClosed
+      - linkRemoved
+      - alreadyRemoved
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    when: "wallets == 'needsPassword'"
+    source: apps/account-console/src/components/linked-sign-ins.tsx:518
+  linkUnavailableAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [LinkedSignIns.providerUnavailable, LinkedSignIns.wallet.unavailable] }
+    in: [linkUnavailable]
+    source: apps/account-console/src/components/linked-sign-ins.tsx:143
+  alreadyLinkedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: LinkedSignIns.providerLinked }
+    in: [alreadyLinked]
+    source: apps/account-console/src/components/linked-sign-ins.tsx:145
+  passwordNeededAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: LinkedSignIns.wallet.needsPassword }
+    in: [passwordNeeded]
+    source: apps/account-console/src/components/linked-sign-ins.tsx:149
+  signedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: LinkedSignIns.signedOut }
+    in: [linkSignedOut, removalSignedOut]
+    source: apps/account-console/src/components/account-action.tsx:239
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: LinkedSignIns.refused, params: { errorCode: errorCode } }
+    in: [linkRefused, removalRefused]
+    source: apps/account-console/src/components/account-action.tsx:244
+  removeDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: removeTitle }
+    in:
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/linked-sign-ins.tsx:382
+  removeTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: LinkedSignIns.removeDialog.title, params: { name: name } }
+    in:
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/linked-sign-ins.tsx:384
+  removeWhich:
+    type: text
+    component: Text
+    text: { key: LinkedSignIns.removeDialog.which, params: { account: account } }
+    in:
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/linked-sign-ins.tsx:400
+  removeBody:
+    type: text
+    component: Text
+    text: { oneOf: [LinkedSignIns.removeDialog.body, LinkedSignIns.wallet.removeDialog.body] }
+    in:
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/linked-sign-ins.tsx:405
+  keepButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: LinkedSignIns.removeDialog.cancel }
+    text: { key: LinkedSignIns.removeDialog.cancel }
+    emits: CANCEL
+    in:
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/linked-sign-ins.tsx:389
+  confirmRemove:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: LinkedSignIns.removeDialog.confirm }
+    text: { key: LinkedSignIns.removeDialog.confirm }
+    emits: CONFIRM
+    in:
+      - confirmingRemoval
+      - removalSignsInAgain
+      - lastCredentialRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/linked-sign-ins.tsx:392
+  lastCredentialAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: LinkedSignIns.lastCredential }
+    in: [lastCredentialRefused]
+    source: apps/account-console/src/components/linked-sign-ins.tsx:136
+  undecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: LinkedSignIns.undecided, params: { errorCode: errorCode } }
+    in: [removalUndecided]
+    source: apps/account-console/src/components/account-action.tsx:242
+  signingInStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: LinkedSignIns.signingIn }
+    in: [removalSignsInAgain]
+    source: apps/account-console/src/components/account-action.tsx:234
+
+edges:
+  - { labelledBy: [removeDialog, removeTitle] }
+  - { returnsFocus: [removeDialog, removeButton] }
+
+rules:
+  - id: ask-before-removing
+    rule: >-
+      A link is removed only once the person confirms it in its alert dialog; Keep it and Escape close the dialog, send
+      nothing, and give the focus back to Remove.
+  - id: nothing-about-wallets-when-off
+    rule: >-
+      While the realm offers no wallet sign-in, the page shows nothing about wallets: no wallet in the list, no Add a
+      wallet, and no wallet in the count on the sign-in and security page.
+  - id: link-needs-script
+    rule: >-
+      Linking works only once the page's script runs: the realm's link is a sign-in the page leaves for, and the page
+      reads its result back when the person returns.

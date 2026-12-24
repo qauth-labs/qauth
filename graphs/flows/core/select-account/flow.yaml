@@ -143,7 +143,7 @@ states:
     description: >-
       The endpoint decides the account a request is for (#548): prompt=select_account asks for the chooser always,
       whatever the request's hints say, and never issues a code without it.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:196
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:197
     on:
       AUTHORIZE:
         target: decidingStart
@@ -155,15 +155,15 @@ states:
       The accounts the browser's session cookie lists, ended ones dropped, are read without a use, labelled by their
       sign-in identifier or their sub, and ordered with the one the browser acts as first. Nothing is chosen, and the
       browser acts as it did.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:268
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:269
     always:
       - guard: noAccount
         target: sign_in_started.no_account
         say: 'the browser holds no account to choose: the sign-in is the choice'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:281
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:282
       - target: atChooser
         say: 'the chooser is started, with the list as the step personal data'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:283
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:284
 
   atChooser:
     title: Send the browser to the ceremony page of the chooser
@@ -209,7 +209,7 @@ states:
       SWITCH:
         target: sign_in_started.another_account
         say: 'the person presses Use another account: an answer whose type is the identifier step'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1347
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1352
 
   readingPersonal:
     title: Check that the flow cookie binds the interaction
@@ -218,7 +218,7 @@ states:
       - guard: readFails
         target: listUnavailable
         say: 'the read is throttled, fails or gets no answer'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1171
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1173
       - guard: noFlowCookie
         target: interaction_expired.no_flow_cookie
         say: 'no flow cookie of this browser binds the interaction'
@@ -236,7 +236,7 @@ states:
     description: >-
       The personal-data read is over its rate limit (429, drawn here), the server cannot answer (500, 503), or no
       answer comes. The interaction stays as it is.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1171
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1173
     response:
       status: 429
       headers:
@@ -256,7 +256,7 @@ states:
       SWITCH:
         target: sign_in_started.another_account
         say: 'the person presses Use another account'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1347
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1352
 
   noAccountLeft:
     title: Refuse the list when every account it showed was signed out since
@@ -279,7 +279,7 @@ states:
       SWITCH:
         target: sign_in_started.another_account
         say: 'the ceremony page sends the identifier switch, or the person presses Use another account'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1347
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1352
 
   showingPersonal:
     title: Return the chooser's list
@@ -307,19 +307,19 @@ states:
       SWITCH:
         target: sign_in_started.another_account
         say: 'the person presses Use another account'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1347
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1352
 
   checkingAnswer:
     title: Check the answer against the step's grammar
     description: >-
       { type: urn:qauth:ia:select_account:v1-rc.0, csrf, account, decision }, nothing else; decision is select, the
       default, or sign_out. No engine round runs. A refusal gives the turn back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:726
+    source: apps/auth-server/src/app/routes/interaction-api.ts:728
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:735
+        source: apps/auth-server/src/app/routes/interaction-api.ts:737
       - target: resolvingChoice
         say: 'the answer names a reference'
 
@@ -425,7 +425,7 @@ states:
   sign_in_started.no_account:
     type: final
     title: Start the request's sign-in for a browser with no account
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:281
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:282
     redirect: never
     response:
       status: 302
@@ -467,7 +467,7 @@ states:
     type: final
     title: Refuse an answer the step grammar does not accept
     description: The turn is given back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:735
+    source: apps/auth-server/src/app/routes/interaction-api.ts:737
     redirect: never
     response:
       status: 400
@@ -518,4 +518,4 @@ assertions:
   - id: no-browser-without-an-account-gets-a-list
     never: "listShown and (accounts == 'none' or goneSince)"
     say: 'A browser with no account, from the start or signed out since, is shown no list'
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:281
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:282

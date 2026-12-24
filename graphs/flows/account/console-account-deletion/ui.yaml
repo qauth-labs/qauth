@@ -129,7 +129,7 @@ nodes:
     tone: warning
     text: { key: AccountDeletion.signedOut }
     in: [deletionSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:231
+    source: apps/account-console/src/components/account-action.tsx:239
   refusedAlert:
     type: alert
     component: Alert
