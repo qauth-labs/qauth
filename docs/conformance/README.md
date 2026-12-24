@@ -32,7 +32,7 @@ HTTP. Each suite runs once, with two reporters; the JSON report is what the gate
 reads.
 
 ```bash
-pnpm exec vitest run --coverage --reporter=default \
+pnpm exec vitest run --config vitest.unit.config.mts --coverage --reporter=default \
   --reporter=json --outputFile.json=dist/vitest-report.json
 
 # Against a running server — see apps/wire-suite/README.md for the setup.

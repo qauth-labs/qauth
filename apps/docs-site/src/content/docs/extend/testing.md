@@ -11,27 +11,56 @@ the built server from outside, over HTTP. Knowing what each one **cannot** catch
 worst incidents in this repo's history came from: a suite that passed while running zero tests,
 and a schema change no unit test could see.
 
-| Tier                 | Command                                      | Runs in CI                     | Catches                                                                 |
-| -------------------- | -------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------- |
-| Unit                 | `pnpm exec nx run-many -t test --all`        | the `affected (test)` job      | Handler and helper logic, in isolation                                  |
-| Integration          | `pnpm exec nx run infra-db:test-integration` | the `integration` job          | Real Postgres DDL, migrations, repositories                             |
-| Repo-wide coverage   | `pnpm exec vitest run --coverage`            | the `coverage` job             | Coverage regression across the whole fast suite                         |
-| Documentation guards | `pnpm exec nx test docs-site`                | part of the unit tier          | Drift between this site and the tree it describes                       |
-| Docs checks          | `pnpm exec nx test docs-checks`              | part of the unit tier          | Generated pages and docs links out of step with the libraries           |
-| Wire suite           | `pnpm nx run wire-suite:run`                 | the `wire-suite` job           | What a client sees over HTTP from the built image                       |
-| Stable surface       | `pnpm stable-surface`                        | the `stable-surface` job       | A surface out of step with the code or the last release                 |
-| Migration policy     | `pnpm exec nx run infra-db:migration-policy` | the `affected (typecheck)` job | A destructive or edited migration ([policy](/extend/migration-policy/)) |
+| Tier                 | Command                                                           | Runs in CI                     | Catches                                                                 |
+| -------------------- | ----------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------- |
+| Unit                 | `pnpm exec nx run-many -t test --all`                             | the `affected (test)` job      | Handler and helper logic, in isolation                                  |
+| Browser              | `pnpm exec nx test ui`                                            | the `coverage` job             | What a component does in a real browser: layout, focus, input, submits  |
+| Integration          | `pnpm exec nx run infra-db:test-integration`                      | the `integration` job          | Real Postgres DDL, migrations, repositories                             |
+| Repo-wide coverage   | `pnpm exec vitest run --config vitest.unit.config.mts --coverage` | the `coverage` job             | Coverage regression across the whole fast suite                         |
+| Documentation guards | `pnpm exec nx test docs-site`                                     | part of the unit tier          | Drift between this site and the tree it describes                       |
+| Docs checks          | `pnpm exec nx test docs-checks`                                   | part of the unit tier          | Generated pages and docs links out of step with the libraries           |
+| Wire suite           | `pnpm nx run wire-suite:run`                                      | the `wire-suite` job           | What a client sees over HTTP from the built image                       |
+| Stable surface       | `pnpm stable-surface`                                             | the `stable-surface` job       | A surface out of step with the code or the last release                 |
+| Migration policy     | `pnpm exec nx run infra-db:migration-policy`                      | the `affected (typecheck)` job | A destructive or edited migration ([policy](/extend/migration-policy/)) |
 
 ## Tier 1 — unit
 
 The fast suite. Vitest, no containers, no network. Every project has an inferred `test` target
-(`nx.json:107`), so `pnpm exec nx test auth-server` runs one project's suite and
+(`nx.json:174`), so `pnpm exec nx test auth-server` runs one project's suite and
 `pnpm exec nx run-many -t test --all` runs all of them.
 
 Root config: `vitest.config.mts`. Each project's own `vitest.config.mts` merges it, which is why
-`nx.json:164` lists the root config under `sharedGlobals` — a change to the exclude globs or the
+`nx.json:243` lists the root config under `sharedGlobals` — a change to the exclude globs or the
 coverage thresholds must invalidate every project's cached `test` result, and the inferred targets
 do not list it themselves.
+
+### Browser tests
+
+A test that needs a page is named `*.browser.test.ts` or `*.browser.test.tsx` and runs in headless
+Chromium, through Vitest Browser Mode. The UI projects have them: the design system (`libs/ui`), the
+two consoles, the ceremony app and the developer portal. Each one's `vitest.config.mts` names two
+projects, `node` and `browser`, and `nx test` runs both; `vitest.browser.mts` at the root holds the
+settings the browser projects share. Install the pinned browser once, and again when Playwright moves:
+
+```bash
+pnpm exec playwright install chromium-headless-shell
+pnpm exec nx test account-console                      # both projects
+pnpm exec nx test account-console --project browser    # the browser tests alone
+```
+
+- **Render with `vitest-browser-react`, find by role and accessible name, act with `userEvent`** from
+  `vitest/browser`. The input is the browser's own: a covered or disabled button cannot be pressed.
+- **Retry, never read once.** `await expect.element(locator).toHaveFocus()` and `expect.poll` wait for
+  the state; React has not rendered yet when a press returns.
+- **Never patch the DOM to make a component run.** The app's stylesheet is loaded, so elements have
+  their real size and place.
+- **A page that leaves would end the run.** `holdNavigations()` from `@qauth-labs/ui/testing` holds
+  every link, posted form and `location` change a test starts, and lists where each one was going.
+- **Pass configuration in.** The code under test takes what it reads of the deployment as an argument
+  (`AuthServerClient` in the developer portal), so a test needs no mock of a configuration module.
+
+These tests load one component at a time. Whole pages, with their accessibility, phone layout and
+screenshots, are `apps/ui-checks`' subject, against the built apps.
 
 ### The honest limitation
 
@@ -157,8 +186,8 @@ above the `integration` job in `ci.yml` states the reasoning better than a parap
 > and not the varchar(255) that broke long opaque `state` (#316). Left unwired, a lost migration
 > file or a re-narrowed column would sail through a fully green CI.
 
-Both exclusions it names are real and worth seeing for yourself: `vitest.config.mts:23` keeps these
-suites out of the fast run, and `vitest.config.mts:62` keeps them out of the coverage report. A
+Both exclusions it names are real and worth seeing for yourself: `vitest.config.mts:36` keeps these
+suites out of the fast run, and `vitest.config.mts:77` keeps them out of the coverage report. A
 migration that never got committed, or a column quietly re-narrowed by a schema edit, produces no
 failure anywhere else.
 
@@ -187,10 +216,13 @@ one shard locally, set the variable: `QAUTH_INTEGRATION_SHARD=2/3 pnpm exec nx r
 ## Tier 3 — the repo-wide coverage gate
 
 ```bash
-pnpm exec vitest run --coverage
+pnpm exec vitest run --config vitest.unit.config.mts --coverage
 ```
 
-Thresholds live in the root config at `vitest.config.mts:69` — statements 70, branches 55,
+`vitest.unit.config.mts` runs every project's unit tests at once, the browser tests included. It is a
+file of its own because each project merges `vitest.config.mts`.
+
+Thresholds live in the root config at `vitest.config.mts:84` — statements 70, branches 55,
 functions 65, lines 70 — and the comment there is explicit that they sit comfortably below today's
 numbers so the gate passes now and fails on a real regression, to be ratcheted up as the
 container-backed suite grows.
@@ -208,14 +240,14 @@ Both are about Nx's cache, and both are re-breakable by an edit that looks like 
 
 ### #285 — `nx test` passed while running zero tests
 
-`nx.json:171` carries the post-mortem in full:
+`nx.json:257` carries the post-mortem in full:
 
 > #285: this was `["sharedGlobals"]`, dropping Nx's built-in `{projectRoot}/**/*` entry. Every
 > `default`-hashed target (test, build) therefore hashed only ci.yml and ignored the project's own
 > sources, so a cached green `test` result was replayed even after a failing spec was added. Keep
 > `{projectRoot}/**/*` first — it is what makes a source edit invalidate the task.
 
-The fixed value is at `nx.json:177`. The failure mode is the dangerous kind: nothing errors,
+The fixed value is at `nx.json:263`. The failure mode is the dangerous kind: nothing errors,
 nothing warns, and the output says the target succeeded — because it did, once, before your code
 existed. If you ever see a suite pass suspiciously fast after a change you expected to break it,
 re-run with `--skip-nx-cache` before concluding anything.
@@ -365,7 +397,7 @@ approve a break. Experimental operations are never compared.
 ```bash
 pnpm exec nx affected -t lint dependency-checks typecheck test build
 pnpm format:check                               # Oxfmt, as the `format` job runs it
-pnpm exec vitest run --coverage
+pnpm exec vitest run --config vitest.unit.config.mts --coverage
 pnpm exec nx run auth-server:openapi-export     # if you changed a route; commit both exports
 pnpm stable-surface                             # drift, tags and breaks since the last release
 pnpm exec nx run infra-db:test-integration      # if you touched schema, migrations, or repositories

@@ -42,6 +42,14 @@ pnpm format                      # oxfmt: format the repository in place
 pnpm format:check                # oxfmt --check, as CI's format job runs it
 ```
 
+The tests of the UI projects (`libs/ui`, the consoles, the ceremony app and the developer portal) run
+their components in headless Chromium. Install the build the pinned Playwright drives, once and again
+when Playwright moves:
+
+```bash
+pnpm exec playwright install chromium-headless-shell
+```
+
 `nx serve auth-server` runs the auth server alone. Its APIs answer, but nobody can sign in with a
 browser: `/oauth/authorize` redirects to `/ui/interaction/<id>`, which the ceremony app serves and
 the auth server answers with `404`. To work on a sign-in, run the stack in development mode, which

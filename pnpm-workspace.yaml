@@ -373,7 +373,7 @@ overrides:
   postcss-selector-parser: '>=7.1.6 <8'
   # GHSA-68fv-2mgg-jv7q (CVE-2026-93749): event-loop DoS from a huge section
   # offset in an indexed source map, patched in 1.2.2. Consumers are build and
-  # test tools only: postcss, css-tree (svgo, csso, unifont, jsdom), magicast
+  # test tools only: postcss, css-tree (svgo, csso, unifont), magicast
   # (astro) and @tailwindcss/node. The developer-portal path runs through
   # @tanstack/react-start's Vite plugins, and its image ships only the Nitro
   # output. Every consumer already accepts 1.2.2 (^1.0.1 / ^1.2.1) but only
@@ -463,18 +463,14 @@ overrides:
   # floors are board hygiene:
   #   7.x  nx, which since 23.3.0 pins undici exactly in place of axios (24.1.1
   #        pins 7.30.1, the floor itself).
-  #   8.x  jsdom 30 (`^8.12.1`, the vitest DOM environment), testcontainers (the
-  #        integration harness; 12.2.0 itself requires `^8.10.2`) and astro ->
-  #        unifont 1.0.3 (`^8.0.0`, the docs-site build).
+  #   8.x  testcontainers (the integration harness; 12.2.0 itself requires
+  #        `^8.10.2`) and astro -> unifont 1.0.3 (`^8.0.0`, the docs-site
+  #        build).
   #
   # SELECTORS, and upper bounds, all load-bearing. An unbounded `undici` floor
   # would move nx's exact 7.x pin onto 8.x, a major nx was never built against.
-  # (It used to break jsdom 29, which required
-  # `undici/lib/handler/wrap-handler.js`, removed in 8.x: every jsdom-environment
-  # test file failed to start its worker with MODULE_NOT_FOUND. jsdom 30 imports
-  # only the package root.) pnpm matches a selector against the range the
-  # dependent declares, so `undici@7` floors only the 7.x consumer and `undici@8`
-  # only the others.
+  # pnpm matches a selector against the range the dependent declares, so
+  # `undici@7` floors only the 7.x consumer and `undici@8` only the others.
   'undici@7': '>=7.30.1 <8'
   'undici@8': '>=8.12.2 <9'
   # Dedupe commitlint's loose TS resolution onto the workspace TS; cap <6.1 to
@@ -930,7 +926,8 @@ catalog:
   '@axe-core/playwright': '4.14.1'
   axe-core: '4.14.1'
   # A spec parser for the server-rendered HTML the spike lists inline scripts
-  # in. Already in the tree through jsdom, at the same version.
+  # in. Already in the tree through the docs site (hast-util-from-html), at the
+  # same version.
   parse5: '^8.1.1'
   # Test only (libs/ui): proves the token file reads as Terrazzo's DTCG input,
   # modes included, so a Terrazzo build (delurio's kit, #561) can compile the

@@ -676,10 +676,11 @@ pnpm nx test ui
 `pnpm nx test ui -u` regenerates `src/styles/theme.css` and `src/styles/tailwind-theme.css` from
 the tokens.
 
-The component tests run in jsdom and find each control by its role and accessible name
-(`@testing-library/react`), pressing keys as a browser does (`@testing-library/user-event`).
+The component tests (`*.browser.test.tsx`) run in headless Chromium, through Vitest Browser Mode:
+they find each control by its role and accessible name, and press and type as a person does. Install
+the browser once with `pnpm exec playwright install chromium-headless-shell`.
 `src/form-controls.ssr.test.tsx` renders every form control with `renderToString`, and
-`src/interactive/interactive-css.test.tsx` drops React Aria's inline styles, as the policy does,
+`src/interactive/interactive-css.browser.test.tsx` drops React Aria's inline styles, as the policy does,
 and checks that `interactive.css` hides the inputs and keeps them focusable.
 
 ## License

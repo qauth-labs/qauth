@@ -1,6 +1,6 @@
 /**
  * The gallery's registry: one entry per page (`/<id>`), each naming the exports of `libs/ui` it
- * shows and rendering every state they have. `registry.test.tsx` checks that the registry lists
+ * shows and rendering every state they have. `registry.browser.test.tsx` checks that the registry lists
  * every export of both entry points, and nothing else.
  */
 import { type ReactNode, useId, useState } from 'react';
