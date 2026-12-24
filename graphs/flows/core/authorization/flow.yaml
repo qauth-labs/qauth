@@ -816,7 +816,7 @@ states:
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1665
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1666
 
   findingSession:
     title: Find the browser's session, and which of its accounts the request is for
@@ -1185,7 +1185,7 @@ states:
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1665
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1666
 
   atConsentCeremony:
     title: The person is asked for consent at the ceremony page
@@ -1210,7 +1210,7 @@ states:
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1665
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1666
 
   recheckingCancel:
     title: Check the request again before the cancel goes to the client
@@ -1253,7 +1253,7 @@ states:
         target: recheckingRequest
         effect: [endInteraction]
         say: 'the interaction is over'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1629
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1630
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
@@ -1382,7 +1382,7 @@ states:
     title: Send the authorization code to the client once the interaction finished
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1629
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1630
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -2650,7 +2650,7 @@ assertions:
   - id: a-finish-only-from-an-interaction
     never: "phase == 'finish' and not interactionStarted"
     say: 'The request is decided at a finish only for an interaction this request started'
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1629
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1630
   - id: registration-only-when-allowed
     never: "state in ['startingRegistration', 'atRegistrationCeremony'] and create != 'allowed'"
     say: >-

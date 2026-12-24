@@ -446,7 +446,7 @@ states:
         - target: code_issued
           effect: [signIn]
           say: 'signed in: the interaction finishes the authorization request as the Interaction API does'
-          source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1315
+          source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1316
       FAIL.server:
         - guard: needsFurtherStep
           target: step_continues.ceremony_page
@@ -460,7 +460,7 @@ states:
         - target: code_issued
           effect: [signIn]
           say: 'signed in: the interaction finishes the authorization request as the Interaction API does'
-          source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1315
+          source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1316
 
   # Exits: success
 

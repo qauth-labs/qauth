@@ -327,7 +327,7 @@ states:
       CANCEL:
         target: cancelled
         say: 'the person cancels the sign-in'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1675
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1676
       ABANDON:
         target: abandoned
         say: 'the person leaves the page'
@@ -489,7 +489,7 @@ states:
       - target: linking
         effect: [signIn]
         say: 'the sign-in finished: the account it proved is the one the identity joins'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1609
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1610
 
   linking:
     title: Link the identity under the account's row lock
@@ -513,7 +513,7 @@ states:
 
   decidingLink:
     title: Go on as the link's transaction answered
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1617
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1618
     always:
       - guard: "linkCheck == 'takenMeanwhile'"
         target: link_refused.already_linked
@@ -612,7 +612,7 @@ states:
       sign-in no app started, on the page that says nothing was changed (core.account-end). The same at the
       Interaction API's last answer, and at the provider's callback whose proof finished the sign-in (#1080).
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1621
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1622
     response:
       status: 303
       headers:

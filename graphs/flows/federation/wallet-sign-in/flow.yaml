@@ -565,7 +565,7 @@ states:
 
   backWithNothing:
     title: Send the browser the wallet brought back to the interaction's page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:234
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:235
     response:
       status: 303
       headers:
@@ -591,7 +591,7 @@ states:
       CANCEL:
         target: access_denied.cancelled
         say: '"Cancel sign-in": the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1642
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1643
       ABANDON:
         target: abandoned
         say: 'the person leaves the page, signed in'

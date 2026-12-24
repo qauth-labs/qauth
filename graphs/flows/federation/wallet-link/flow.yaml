@@ -186,7 +186,7 @@ initial: idle
 states:
   idle:
     title: Wait for a person who opens the link page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:253
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:254
     on:
       OPEN:
         target: checkingStart
@@ -197,7 +197,7 @@ states:
     description: >-
       A new account interaction at the wallet_link step, which holds the session's account and signs nobody in. It
       finishes at the page that says how it ended (core.account-end).
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:278
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:279
     always:
       - guard: notServed
         target: not_found.not_served
@@ -206,18 +206,18 @@ states:
       - guard: signedOut
         target: sign_in_started.no_session
         say: 'the browser signs in first'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:279
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:280
       - guard: oldSession
         target: sign_in_started.old_sign_in
         say: 'a wallet is a new way into the account: its link asks for a recent sign-in'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:279
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:280
       - guard: notConfigured
         target: sayingUnavailable
         say: 'the realm takes no wallet credential: the page says so at once'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:286
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:287
       - target: confirming
         say: 'the wallet_link step'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:287
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:288
 
   confirming:
     title: Ask the person to confirm the link
@@ -463,7 +463,7 @@ states:
     description: >-
       wallet.linked commits with the credential row, or neither does. A credential this account already holds is
       renewed, and the event says so; under the default subject resolution another credential takes its row too. After
-      the commit the owner is mailed at the address of the account's password.
+      the commit the owner is mailed at the account's contact address.
     source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:389
     invoke: { external: walletCredentialStore }
     on:
@@ -504,7 +504,7 @@ states:
 
   linkedOnReturn:
     title: Say in the tab the wallet opened that the credential is linked
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:232
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:233
     response:
       status: 200
       headers:
@@ -522,7 +522,7 @@ states:
 
   backInConflict:
     title: Send the browser the wallet brought back to the interaction's page, which says who holds it
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:234
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:235
     response:
       status: 303
       headers:
@@ -536,7 +536,7 @@ states:
 
   backRejected:
     title: Send the browser the wallet brought back to the interaction's page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:234
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:235
     response:
       status: 303
       headers:
@@ -669,7 +669,7 @@ states:
     type: final
     title: Go on to the page that says nothing was changed when the person cancels
     description: interaction.cancelled is recorded. Nothing on the account changes.
-    source: apps/auth-server/src/app/helpers/account-interaction.ts:297
+    source: apps/auth-server/src/app/helpers/account-interaction.ts:298
     response:
       status: 303
       headers:
@@ -684,7 +684,7 @@ states:
   sign_in_started.old_sign_in:
     type: final
     title: Start a new sign-in, in place of one over five minutes old, that comes back to the link page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:279
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:280
     response:
       status: 303
       headers:
@@ -696,7 +696,7 @@ states:
   sign_in_started.no_session:
     type: final
     title: Start a sign-in that comes back to the link page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:279
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:280
     response:
       status: 303
       headers:
@@ -892,4 +892,4 @@ assertions:
   - id: no-link-without-the-capability
     never: "linked and offer != 'on'"
     say: 'Nothing is linked in a realm without wallet federation, a verifier profile and a credential type'
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:286
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:287

@@ -750,11 +750,11 @@ states:
         target: readingSignedInSession
         effect: [fromPage, moveOn]
         say: 'the person signs in, and the sign-in interaction finishes'
-        source: apps/auth-server/src/app/helpers/account-interaction.ts:278
+        source: apps/auth-server/src/app/helpers/account-interaction.ts:279
       CANCEL:
         target: takingCancel
         say: 'the person cancels the sign-in'
-        source: apps/auth-server/src/app/helpers/account-interaction.ts:298
+        source: apps/auth-server/src/app/helpers/account-interaction.ts:299
 
   readingSignedInSession:
     title: Read the session the sign-in opened
@@ -1319,7 +1319,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel, at any step of the entry or at its sign-in: the record is deleted, its
       secret leaves the flow cookie, and interaction.cancelled is recorded. Nothing is decided: the device
       authorization stays pending until it expires, and its user code may be entered again until then.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1642
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1643
     invoke: { external: interactionStore }
     on:
       DONE:
