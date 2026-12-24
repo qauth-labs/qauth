@@ -314,7 +314,7 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
 
   /**
    * Answer each step of the hosted pages from the page `location`, until the
-   * browser is sent to the app: answers the URL it is sent to.
+   * browser is sent to the app: answers the URL it is sent to, and the steps.
    *
    * @throws Error at a step `answers` does not name, and at a refused answer
    */
@@ -322,7 +322,8 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
     jar: CookieJar,
     location: unknown,
     answers: Readonly<Record<string, Answer>>
-  ): Promise<URL> {
+  ): Promise<{ readonly callback: URL; readonly steps: readonly string[] }> {
+    const steps: string[] = [];
     const known = { ...AFTERWARDS, ...answers };
     let at = new URL(String(location), ISSUER);
     while (at.origin === ISSUER) {
@@ -331,6 +332,7 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
       const { step } = await readInteractionStep(app(), browser.interactionId, browse);
       const answer = known[step];
       if (answer === undefined) throw new Error(`the sign-in goes on at ${step}`);
+      steps.push(step);
       const response = await answerInteractionStep(
         app(),
         browser,
@@ -347,7 +349,7 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
         throw new Error(`refused at ${step}: ${result.interaction.error}`);
       }
     }
-    return at;
+    return { callback: at, steps };
   }
 
   /** The app's authorization request, and what it keeps to redeem the code. */
@@ -394,17 +396,19 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
     const { url, verifier } = authorizationRequest();
     const asked = await browse(jar, { method: 'GET', url });
     expect(asked.statusCode, asked.body).toBe(302);
-    return redeem(await toApp(jar, asked.headers['location'], answers), verifier);
+    const { callback } = await toApp(jar, asked.headers['location'], answers);
+    return redeem(callback, verifier);
   }
 
   /**
    * Sign in to the app through the identity provider, as the person `sub` is
-   * there, and answer what QAuth still asks with `answers`.
+   * there, and answer what QAuth still asks with `answers`: the claims of the
+   * ID token, and the steps that were asked.
    */
   async function signInThroughProvider(
     sub: string,
     answers: Readonly<Record<string, Answer>> = {}
-  ): Promise<Record<string, unknown>> {
+  ): Promise<{ claims: Record<string, unknown>; steps: readonly string[] }> {
     const jar = new CookieJar();
     const { url, verifier } = authorizationRequest({ qauth_upstream: PROVIDER });
     const asked = await browse(jar, { method: 'GET', url });
@@ -414,7 +418,8 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
     const link = /<a class="alt-action" href="([^"]+)"/.exec(waiting.body)?.[1];
     if (link === undefined) throw new Error(`no link to the provider: ${waiting.body}`);
 
-    // The provider names the address of an account here, which links nothing.
+    // The provider names farid's own address, which alone links nothing: the
+    // test looks at the steps for that.
     const answered = provider.authorize(new URL(decodeHtmlEntities(link)), {
       sub,
       claims: { email: addressOf('farid'), email_verified: true },
@@ -425,7 +430,8 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
       url: `/upstream/${PROVIDER}/callback?${new URLSearchParams(answered).toString()}`,
     });
     expect(back.statusCode, back.body).toBe(303);
-    return redeem(await toApp(jar, back.headers['location'], answers), verifier);
+    const { callback, steps } = await toApp(jar, back.headers['location'], answers);
+    return { claims: await redeem(callback, verifier), steps };
   }
 
   /** The password hash the realm holds for `name`, and whose it is. */
@@ -541,9 +547,11 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
       [LINK]: { decision: 'link' },
       ...signInAs('farid'),
     });
-    expect(linking['sub']).toBe(idOf['farid']);
+    expect(linking.steps.slice(0, 3)).toEqual([LINK, IDENTIFIER, PASSWORD]);
+    expect(linking.claims['sub']).toBe(idOf['farid']);
 
-    // From then on the provider alone signs them in: no step asks for more.
-    expect((await signInThroughProvider(sub))['sub']).toBe(idOf['farid']);
+    // From then on the provider alone signs them in: a step that asks who they
+    // are would have no answer here.
+    expect((await signInThroughProvider(sub)).claims['sub']).toBe(idOf['farid']);
   });
 });
