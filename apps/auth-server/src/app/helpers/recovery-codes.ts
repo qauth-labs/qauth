@@ -1,10 +1,7 @@
 import { createHash } from 'node:crypto';
 
-import {
-  isIdJagSubjectType,
-  PASSWORD_PROVIDER_TYPE,
-  WEBAUTHN_PROVIDER_TYPE,
-} from '@qauth-labs/fastify-plugin-federation';
+import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
+import { isIdJagSubjectType, WEBAUTHN_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import { argon2idDigest } from '@qauth-labs/fastify-plugin-password';
 import {
   createRepositoryRecoveryCodes,
@@ -14,13 +11,14 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { eventClientIdOfEngineClient } from './interaction-record';
+import { tellAccount } from './security-notice';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
  * THE ACCOUNTS' RECOVERY CODES IN THE AUTH SERVER (#649; ADR-017 Decisions 7
  * and 8, ADR-018 §3): the sign-in engine's `recoveryCodes` port over
  * `user_recovery_codes` and the password hasher (Argon2id), and the three
- * notices, none of which a realm can switch off.
+ * notices, of which a realm may switch off only the last (#693).
  *
  * - **A code used.** The take and its `user.recovery_code_used` event commit
  *   together; the "a recovery code was used" mail follows the commit, to the
@@ -32,12 +30,12 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  *   counted per account across transactions and IPs): at most once a day per
  *   account, the "recovery codes failed 100 times" mail, the operator's alert
  *   ({@link RECOVERY_CODES_FAILED_ALERT}) and the
- *   `user.recovery_codes_failed` event.
+ *   `user.recovery_codes_failed` event. The alert and the event go whether or
+ *   not the realm sends the mail.
  *
- * The account's address is its password credential's identifier: the
- * address it signs in with and the reset's codes go to. An account without
- * one (an account whose primary identity is a passkey, #655) gets no mail;
- * the event, which its security log shows, and the alert still go.
+ * Each goes to the account's contact address (`security-notice.ts`). An
+ * account without one gets no mail; the event, which its security log shows,
+ * and the alert still go.
  *
  * The sets of an account whose every credential is a passkey also carry
  * each code's lookup digest ({@link recoveryCodeLookupDigest}), so a code
@@ -87,23 +85,8 @@ export function createServerRecoveryCodes(
     if (request === undefined) throw new Error(`${what} outside the request that asked for it`);
     return request;
   };
-  const addressOf = async (realmId: string, userId: string): Promise<string | undefined> => {
-    const credential = await fastify.repositories.userCredentials.findByUserIdAndType(
-      userId,
-      PASSWORD_PROVIDER_TYPE
-    );
-    return credential !== undefined && credential.realmId === realmId
-      ? credential.externalSub
-      : undefined;
-  };
-  const mail = async (
-    realmId: string,
-    userId: string,
-    notice: Parameters<EngineMailer['sendUncounted']>[2]
-  ): Promise<void> => {
-    const address = await addressOf(realmId, userId);
-    if (address !== undefined) mailer.sendUncounted(await realmOf(realmId), address, notice);
-  };
+  const mail = async (realmId: string, userId: string, notice: EngineMail): Promise<void> =>
+    tellAccount(fastify, mailer, await realmOf(realmId), userId, notice);
 
   return createRepositoryRecoveryCodes<EventTransaction>(
     { userRecoveryCodes: fastify.repositories.userRecoveryCodes },
@@ -153,12 +136,7 @@ export function createServerRecoveryCodes(
         mail(realmId, userId, { template: 'recovery_codes_regenerated' }),
       ceilingReached: async ({ realmId, userId }) => {
         const realm = await realmOf(realmId);
-        const address = await addressOf(realmId, userId);
-        const claimed = await mailer.recoveryCodesFailed({
-          realm,
-          userId,
-          ...(address === undefined ? {} : { address }),
-        });
+        const claimed = await mailer.recoveryCodesFailed({ realm, userId });
         // Told once a day per account: the run's later failures add nothing.
         if (!claimed) return;
         // The operator's alert: this log line is the alerting hook.

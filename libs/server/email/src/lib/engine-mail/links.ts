@@ -15,6 +15,14 @@ export const MAIL_PASS_PATH = '/auth/pass';
 /** The query parameter that carries the pass. Censored in every logged URL. */
 export const MAIL_PASS_PARAMETER = 'pass';
 
+/**
+ * The auth-server path a notice links to for the account's security log
+ * (#693). The auth server sends the browser on to the realm's account console,
+ * whose address is in the realm row (`accounts.consoleUrl`), so the mail
+ * names the realm's own host alone.
+ */
+export const MAIL_SECURITY_LOG_PATH = '/auth/security-log';
+
 /** A pass: 32 CSPRNG bytes, base64url without padding (43 characters, 256 bits). */
 export const MAIL_PASS_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -71,4 +79,14 @@ export function mailLink(baseUrl: string, path: string): string {
 export function mailPassUrl(baseUrl: string, pass: string): string {
   if (!isMailPass(pass)) throw new Error('a mailed pass is 43 base64url characters');
   return mailLink(baseUrl, `${MAIL_PASS_PATH}?${MAIL_PASS_PARAMETER}=${pass}`);
+}
+
+/**
+ * The link to the account's security log: `<issuer>/auth/security-log`. It
+ * carries nothing about the account: the console asks for a sign-in.
+ *
+ * @throws Error as {@link mailLink}
+ */
+export function mailSecurityLogUrl(baseUrl: string): string {
+  return mailLink(baseUrl, MAIL_SECURITY_LOG_PATH);
 }

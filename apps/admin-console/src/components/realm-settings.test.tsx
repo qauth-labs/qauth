@@ -16,7 +16,7 @@ import {
 } from './localization-settings';
 import { base64Of } from './logo-field';
 import { mergePatchOf, patchOf } from './realm-policy';
-import { EmailScreen, SessionsScreen } from './realm-settings';
+import { EmailScreen, LoginScreen, SessionsScreen } from './realm-settings';
 import {
   BruteForceScreen,
   EnvironmentScreen,
@@ -213,6 +213,68 @@ describe('the sessions and tokens screen', () => {
     type(row?.querySelector('input') ?? null, '3600');
     expect(row?.textContent).toContain(en.t('admin.realm-settings.integer', { min: 1, max: 900 }));
     expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
+    expect(posted).toEqual([]);
+  });
+});
+
+describe('the login screen’s security notices (#693)', () => {
+  it('switches the new-device notice off: the diff, then Save, which runs at once', async () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<LoginScreen data={policiesOf(store)} view={VIEW} />);
+    const row = container.querySelector('[data-setting="notices.newDevice"]');
+    const box = row?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? null;
+    expect(box?.checked).toBe(true);
+
+    act(() => box?.click());
+    click(button(en.t('admin.administration.review')));
+    await settle();
+    const change = container.querySelector('tr[data-path="notices.newDevice"]');
+    expect(change?.getAttribute('data-class')).toBe('write');
+    expect(posted[0]).toMatchObject({
+      action: 'preview',
+      request: { body: { notices: { newDevice: false } } },
+    });
+
+    click(button(en.t('ui.diff-before-save.save')));
+    await settle();
+    expect(store.valueOf(REALM_ID, 'notices.newDevice')).toBe(false);
+    expect(store.valueOf(REALM_ID, 'notices.recoveryCodesFailed')).toBe(true);
+  });
+
+  it('offers no switch for a notice that always goes out, and says so', () => {
+    const store = newStore();
+    const container = mount(<LoginScreen data={policiesOf(store)} view={VIEW} />);
+    expect(container.textContent).toContain(en.t('admin.login.notices-section-body'));
+    expect(
+      [...container.querySelectorAll('[data-setting^="notices."]')].map((row) =>
+        row.getAttribute('data-setting')
+      )
+    ).toEqual(['notices.newDevice', 'notices.recoveryCodesFailed']);
+  });
+
+  it('takes the console’s origin alone, and refuses anything else before it is sent', () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<LoginScreen data={policiesOf(store)} view={VIEW} />);
+    const row = () => container.querySelector('[data-setting="accounts.consoleUrl"]');
+    const refused = en.t('admin.realm-settings.console-origin');
+    for (const value of [
+      'http://account.example.com',
+      'https://account.example.com/',
+      'https://account.example.com/security-log',
+      'https://user@account.example.com',
+      'account.example.com',
+    ]) {
+      type(row()?.querySelector('input') ?? null, value);
+      expect(row()?.textContent, value).toContain(refused);
+      expect(button(en.t('admin.administration.review'))?.disabled, value).toBe(true);
+    }
+    for (const value of ['https://account.example.com', 'http://localhost:4401']) {
+      type(row()?.querySelector('input') ?? null, value);
+      expect(row()?.textContent, value).not.toContain(refused);
+      expect(button(en.t('admin.administration.review'))?.disabled, value).toBe(false);
+    }
     expect(posted).toEqual([]);
   });
 });

@@ -10,8 +10,8 @@ export interface EmailServiceConfig {
   defaultFrom?: string;
   /**
    * The brand the service's mail is rendered with: its name, logo and
-   * colours. A realm's service is given the brand of its sender name
-   * (`mail.fromName`). An engine mail sent with a brand of its own uses that.
+   * colours. An engine mail sent with a brand of its own uses that, as every
+   * mail of a realm is (`createRealmMailService`).
    *
    * @default DEFAULT_MAIL_BRAND (QAuth's)
    */

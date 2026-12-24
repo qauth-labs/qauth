@@ -358,7 +358,7 @@ states:
     description: >-
       The pass is checked in the handler and not in the schema, so a damaged link gets the page rather than a problem
       document, and the value is not echoed back.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:378
+    source: apps/auth-server/src/app/helpers/account-setup.ts:382
     always:
       - guard: noPass
         target: bad_request.no_pass
@@ -397,26 +397,26 @@ states:
       By the token's SHA-256, in the request's realm: unused, made at or before now, expiring after it. The database
       function returns the link's id, account, address, delivery and expiry, never its hash. A value that is not 32
       bytes in base64url reads no row. Opening spends nothing, so a link scanner or an abandoned page costs nothing.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:381
+    source: apps/auth-server/src/app/helpers/account-setup.ts:385
     invoke: { external: setupLinkStore }
     on:
       DONE:
         - guard: "pass == 'damaged'"
           target: bad_request.damaged_pass
           say: 'a damaged pass'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:382
+          source: apps/auth-server/src/app/helpers/account-setup.ts:386
         - guard: "pass == 'unknown'"
           target: bad_request.unknown_pass
           say: 'a token no link of this realm holds'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:382
+          source: apps/auth-server/src/app/helpers/account-setup.ts:386
         - guard: "pass == 'used'"
           target: bad_request.used_pass
           say: 'a used link'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:382
+          source: apps/auth-server/src/app/helpers/account-setup.ts:386
         - guard: "pass == 'expired'"
           target: bad_request.expired_pass
           say: 'an expired link'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:382
+          source: apps/auth-server/src/app/helpers/account-setup.ts:386
         - target: readingAccount
           say: 'a link that may still be used'
       FAIL.server:
@@ -429,14 +429,14 @@ states:
       The database's reading of the link already leaves out a link whose account is gone, disabled, a service account
       or holds an admin grant not revoked, as the redemption does; the account read repeats the first three. Either
       way the browser gets the one page of a link no longer valid.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:383
+    source: apps/auth-server/src/app/helpers/account-setup.ts:387
     invoke: { external: accountStore }
     on:
       DONE:
         - guard: "account == 'unusable'"
           target: bad_request.account_unusable
           say: "the account is gone, disabled, a service account or an admin's"
-          source: apps/auth-server/src/app/helpers/account-setup.ts:384
+          source: apps/auth-server/src/app/helpers/account-setup.ts:388
         - target: readingCredentials
           say: "the account is an enabled person's"
       FAIL.server:
@@ -450,25 +450,25 @@ states:
       password: a mailbox alone does no more than a self-service reset could (ADR-019 Decision 7, ADR-017 Decision 8).
       A copied link may add a passkey to an account whose only credentials are not passwords. The redemption checks it
       again.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:385
+    source: apps/auth-server/src/app/helpers/account-setup.ts:389
     invoke: { external: credentialStore }
     on:
       DONE:
         - guard: resetLink
           target: checkingResetDelivery
           say: 'the account holds a password: the link resets it'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:409
+          source: apps/auth-server/src/app/helpers/account-setup.ts:413
         - guard: credentialHeld
           target: bad_request.credential_held
           say: 'the link was mailed, and the account holds a credential but no password'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:430
+          source: apps/auth-server/src/app/helpers/account-setup.ts:434
         - guard: addressNone
           target: checkingOffer
           say: 'the link holds no address: no password is offered'
         - guard: passwordsOff
           target: checkingOffer
           say: 'the realm does not allow the password: none is offered, and the log says so (not_allowed)'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:436
+          source: apps/auth-server/src/app/helpers/account-setup.ts:440
         - target: readingAddressHolder
           say: 'the link holds an address'
       FAIL.server:
@@ -481,22 +481,22 @@ states:
       A password signs in with the link's address, unless another account of the realm already does: then only a
       passkey is offered, and the log says so (accountSetupPassword: address_taken), without the address. So is one
       longer than the sign-in's identifier step takes (address_too_long).
-    source: apps/auth-server/src/app/helpers/account-setup.ts:444
+    source: apps/auth-server/src/app/helpers/account-setup.ts:448
     invoke: { external: credentialStore }
     on:
       DONE:
         - guard: "address == 'taken'"
           target: checkingOffer
           say: 'another account signs in with it: no password is offered'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:449
+          source: apps/auth-server/src/app/helpers/account-setup.ts:453
         - guard: "address == 'tooLong'"
           target: checkingOffer
           say: 'the address is longer than a sign-in takes: no password is offered'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:455
+          source: apps/auth-server/src/app/helpers/account-setup.ts:459
         - target: checkingOffer
           effect: [offerPassword]
           say: 'nobody does: a password is offered'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:434
+          source: apps/auth-server/src/app/helpers/account-setup.ts:438
       FAIL.server:
         target: server_error.address_store
         say: 'the database fails'
@@ -510,15 +510,15 @@ states:
       in. A mailed link resets it only while the account holds no factor beyond the password that is not new, as the
       sign-in engine's own reset reads it (resetOwesFactorBeyondPassword; ADR-017 Decision 8, ADR-019 Decision 7).
       The password must name one address; a malformed row opens nothing.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:410
+    source: apps/auth-server/src/app/helpers/account-setup.ts:414
     always:
       - guard: mailed
         target: readingFactors
         say: 'the link was mailed'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:413
+        source: apps/auth-server/src/app/helpers/account-setup.ts:417
       - target: checkingResetAllowed
         say: 'the link was copied'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:420
+        source: apps/auth-server/src/app/helpers/account-setup.ts:424
 
   readingFactors:
     title: Read the account's factors as the sign-in engine's reset reads them
@@ -526,14 +526,14 @@ states:
       Through the engine's account directory, and its predicate: every passkey and authenticator app, disabled ones
       included, less those still new (#1064). The log says why a link opened nothing (accountSetupRefused:
       stronger_factor), never which.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:325
+    source: apps/auth-server/src/app/helpers/account-setup.ts:329
     invoke: { external: accountStore }
     on:
       DONE:
         - guard: mailboxMayNotReset
           target: bad_request.stronger_factor
           say: 'a passkey or an authenticator app that is not new: a mailbox does not stand in for it'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:414
+          source: apps/auth-server/src/app/helpers/account-setup.ts:418
         - target: checkingResetAllowed
           say: 'none that is not new'
       FAIL.server:
@@ -542,12 +542,12 @@ states:
 
   checkingResetAllowed:
     title: Ask whether the realm allows the password a reset sets (#1504)
-    source: apps/auth-server/src/app/helpers/account-setup.ts:417
+    source: apps/auth-server/src/app/helpers/account-setup.ts:421
     always:
       - guard: passwordsOff
         target: bad_request.nothing_offered
         say: 'the realm does not allow the password: the link opens nothing and stays unspent'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:418
+        source: apps/auth-server/src/app/helpers/account-setup.ts:422
       - target: buildingResetStep
         say: 'the realm allows it'
 
@@ -556,14 +556,14 @@ states:
     description: >-
       The purpose reset and the password's bounds from the realm's policy, with the address the password signs in
       with as the personal identifier, for a password manager. No passkey is offered: a reset sets a password.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:296
+    source: apps/auth-server/src/app/helpers/account-setup.ts:300
     invoke: { external: stepStore }
     on:
       DONE:
         target: startingInteraction
         effect: [offerReset]
         say: 'the step is built'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:420
+        source: apps/auth-server/src/app/helpers/account-setup.ts:424
       FAIL.server:
         target: server_error.step_store
         say: 'the database fails'
@@ -573,17 +573,17 @@ states:
     description: >-
       A passkey is offered while WEBAUTHN_ENABLED is on and the realm allows passkeys (#1504). A link with no password
       to offer and no passkey to offer sets nothing up, and is left unspent for when one can be offered.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:465
+    source: apps/auth-server/src/app/helpers/account-setup.ts:469
     always:
       - guard: nothingOffered
         target: bad_request.nothing_offered
         say: 'passkeys are off or not allowed, and no password is offered'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:466
+        source: apps/auth-server/src/app/helpers/account-setup.ts:470
       - guard: passkeysOn
         target: buildingStep
         effect: [offerPasskey]
         say: 'a passkey is offered, with a ceremony'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:473
+        source: apps/auth-server/src/app/helpers/account-setup.ts:477
       - target: buildingStep
         say: 'a password alone is offered'
 
@@ -594,13 +594,13 @@ states:
       key and the account's user handle (the one its passkeys hold, or a new one), with a registration ceremony under
       the realm's RP ID and origin: a discoverable passkey (residentKey required), user verification required,
       attestation none, its challenge stored for 5 minutes. The realm row is read again.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:391
+    source: apps/auth-server/src/app/helpers/account-setup.ts:395
     invoke: { external: stepStore }
     on:
       DONE:
         target: startingInteraction
         say: 'the step is built'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:391
+        source: apps/auth-server/src/app/helpers/account-setup.ts:395
       FAIL.server:
         target: server_error.step_store
         say: 'the database or Redis fails'
@@ -612,14 +612,14 @@ states:
       address when a password is offered or reset, the ceremony key and the user handle when a passkey is offered, and
       the reset mark of a reset, never the token or its hash. It expires with the link, or sooner. A new secret in the __Host-qauth_flow cookie binds it to
       this browser; interaction.created is recorded.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:392
+    source: apps/auth-server/src/app/helpers/account-setup.ts:396
     invoke: { external: interactionStore }
     on:
       DONE:
         target: atCeremonyPage
         effect: [openInteraction]
         say: 'the interaction is stored'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:398
+        source: apps/auth-server/src/app/helpers/account-setup.ts:402
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -647,7 +647,7 @@ states:
       Without personal data. `password` is present when a password is offered, `options` when a passkey is, and at
       least one is. A reset's step is new_password instead, with { purpose: reset, min_length, max_length, reasons? }.
       The step has no alternative: it can be cancelled, and nothing else follows it.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1095
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1104
     response:
       status: 200
       headers:
@@ -681,7 +681,7 @@ states:
       Only to the browser whose flow cookie binds the interaction, and never from another origin. With a password: the
       address it signs in with, as `identifier`. With a passkey: the user entity (the user handle, and the address, or
       an account name made from the handle, as name and displayName).
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1117
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1126
     response:
       status: 200
       headers:
@@ -724,24 +724,24 @@ states:
       The grammar allows a password or a registration response, each alone. An answer that sets neither, sets both,
       or sets what this step did not offer (a password with no address held, a passkey with no ceremony) is refused.
       Either refusal gives the turn back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:844
+    source: apps/auth-server/src/app/routes/interaction-api.ts:845
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:687
+        source: apps/auth-server/src/app/routes/interaction-api.ts:688
       - guard: resetAnswerUnoffered
         target: invalid_answer.not_offered
         say: 'a reset takes a new password alone'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:756
+        source: apps/auth-server/src/app/helpers/account-setup.ts:768
       - guard: resetOffered
         target: checkingMethod
         say: 'a new password for the reset'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:540
+        source: apps/auth-server/src/app/helpers/account-setup.ts:545
       - guard: unofferedAnswer
         target: invalid_answer.not_offered
         say: 'the answer sets nothing, sets both, or sets what the step does not offer'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:546
+        source: apps/auth-server/src/app/helpers/account-setup.ts:551
       - target: checkingMethod
         say: 'a password or a registration response the step offered'
 
@@ -750,7 +750,7 @@ states:
     description: >-
       The realm's signIn.methods, read again: a link opened before the realm turned the method off stores nothing. The
       set-up ends as refused, and the link, still unspent, offers what is left when it is opened again.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:560
+    source: apps/auth-server/src/app/helpers/account-setup.ts:565
     always:
       - guard: methodTurnedOff
         target: endingInteraction
@@ -758,14 +758,14 @@ states:
       - guard: resetOffered
         target: checkingResetPassword
         say: 'the new password of a reset'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:767
+        source: apps/auth-server/src/app/helpers/account-setup.ts:779
       - guard: passwordAnswer
         target: checkingNewPassword
         say: 'a password'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:602
+        source: apps/auth-server/src/app/helpers/account-setup.ts:607
       - target: verifyingRegistration
         say: 'a registration response'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:662
+        source: apps/auth-server/src/app/helpers/account-setup.ts:667
 
   # The password
 
@@ -777,23 +777,23 @@ states:
       context words, the score floor, then the realm's breach list when it names a source. A listed password is
       refused as blocklisted. A lookup that fails accepts the password, and user.password_breach_check_failed is
       recorded.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:604
+    source: apps/auth-server/src/app/helpers/account-setup.ts:609
     invoke: { external: passwordCheck }
     on:
       DONE:
         - guard: passwordRefused
           target: askingAfterPasswordRefusal
           say: 'the policy refuses it: the step again with password_rejected and its reasons'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:609
+          source: apps/auth-server/src/app/helpers/account-setup.ts:614
         - guard: passwordListed
           target: askingAfterPasswordRefusal
           say: 'the breach list holds it: the step again with password_rejected and the reason blocklisted'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:609
+          source: apps/auth-server/src/app/helpers/account-setup.ts:614
         - guard: breachCheckFailed
           target: storingPassword
           effect: [recordBreachFailure]
           say: 'the policy accepts it and the lookup fails: recorded, and the password is accepted'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:612
+          source: apps/auth-server/src/app/helpers/account-setup.ts:617
         - target: storingPassword
           effect: [acceptPassword]
           say: 'the password is accepted'
@@ -806,7 +806,7 @@ states:
     description: >-
       The same step, with password_rejected and the policy's reasons in `password`, and a new ceremony when a passkey
       is offered; the turn is given back and the link stays unspent. The password is not repeated.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:610
+    source: apps/auth-server/src/app/helpers/account-setup.ts:615
     response:
       status: 303
       headers:
@@ -826,7 +826,7 @@ states:
       mailed link, no other credential, and the link's address and delivery are what the start read), the address is
       recorded as the account's email attribute (verified as the password's is), and user.account_set_up is recorded with the
       method, the credential's id and the delivery, never the address. A failure rolls all of it back.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:622
+    source: apps/auth-server/src/app/helpers/account-setup.ts:627
     invoke: { external: credentialStore }
     on:
       DONE:
@@ -836,7 +836,7 @@ states:
           say: >-
             the password is the account's, the link is spent, and the address is recorded verified: the mailed link
             proved it, or a mailbox did before
-          source: apps/auth-server/src/app/helpers/account-setup.ts:633
+          source: apps/auth-server/src/app/helpers/account-setup.ts:638
         - target: endingInteraction
           effect: [storePassword]
           say: "the password is the account's, the link is spent, and the address is recorded unverified"
@@ -845,13 +845,13 @@ states:
         say: >-
           the link was spent or expired meanwhile, the account was disabled, deleted, given a credential or an admin grant,
           or the link's address changed: nothing is stored, and the set-up ends as refused
-        source: apps/auth-server/src/app/helpers/account-setup.ts:592
+        source: apps/auth-server/src/app/helpers/account-setup.ts:597
       FAIL.taken:
         target: endingInteraction
         say: >-
           another account took the address meanwhile: nothing is stored, the link stays as it is, and the set-up
           ends as refused
-        source: apps/auth-server/src/app/helpers/account-setup.ts:653
+        source: apps/auth-server/src/app/helpers/account-setup.ts:658
       FAIL.server:
         target: server_error.credential_store
         say: 'the database fails; the turn is given back'
@@ -864,23 +864,23 @@ states:
       The same one check of every new password (checkNewPassword), with the address the password signs in with as a
       context word. A refusal asks again and writes nothing; a failed breach-list lookup accepts the password and is
       recorded as user.password_breach_check_failed.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:770
+    source: apps/auth-server/src/app/helpers/account-setup.ts:782
     invoke: { external: passwordCheck }
     on:
       DONE:
         - guard: passwordRefused
           target: askingAfterResetRefusal
           say: 'the policy refuses it: the step again with password_rejected and its reasons'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:775
+          source: apps/auth-server/src/app/helpers/account-setup.ts:787
         - guard: passwordListed
           target: askingAfterResetRefusal
           say: 'the breach list holds it: the step again with password_rejected and the reason blocklisted'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:775
+          source: apps/auth-server/src/app/helpers/account-setup.ts:787
         - guard: breachCheckFailed
           target: checkingResetFactors
           effect: [recordBreachFailure]
           say: 'the policy accepts it and the lookup fails: recorded, and the password is accepted'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:783
+          source: apps/auth-server/src/app/helpers/account-setup.ts:795
         - target: checkingResetFactors
           effect: [acceptPassword]
           say: 'the password is accepted'
@@ -893,7 +893,7 @@ states:
     description: >-
       The same new_password step, with password_rejected and the policy's reasons; the turn is given back and the link
       stays unspent. The password is not repeated.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:776
+    source: apps/auth-server/src/app/helpers/account-setup.ts:788
     response:
       status: 303
       headers:
@@ -909,7 +909,7 @@ states:
     description: >-
       As the engine's reset reads the account again before it writes: a factor bound since the link was opened stops a
       mailed link. A copied link writes at once.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:794
+    source: apps/auth-server/src/app/helpers/account-setup.ts:806
     always:
       - guard: mailed
         target: readingFactorsAgain
@@ -919,7 +919,7 @@ states:
 
   readingFactorsAgain:
     title: Read the account's factors again
-    source: apps/auth-server/src/app/helpers/account-setup.ts:794
+    source: apps/auth-server/src/app/helpers/account-setup.ts:806
     invoke: { external: accountStore }
     on:
       DONE:
@@ -928,7 +928,7 @@ states:
           say: >-
             a passkey or an authenticator app that is not new was bound since: nothing is written, and the reset ends as
             refused
-          source: apps/auth-server/src/app/helpers/account-setup.ts:795
+          source: apps/auth-server/src/app/helpers/account-setup.ts:807
         - target: resettingPassword
           say: 'still none that is not new'
       FAIL.server:
@@ -947,7 +947,7 @@ states:
       ends every sign-in in progress; user.password_reset is recorded, for no client. After the commit the browser
       sessions end, the epoch is published, the password's failure ladder is cleared and the "password changed" notice
       goes to the address. A failure before the commit rolls all of it back.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:799
+    source: apps/auth-server/src/app/helpers/account-setup.ts:811
     invoke: { external: credentialStore }
     on:
       DONE:
@@ -963,7 +963,7 @@ states:
         say: >-
           the link was spent or expired meanwhile, the account was disabled or deleted, or the address its password
           signs in with changed: nothing is written, and the reset ends as refused
-        source: apps/auth-server/src/app/helpers/account-setup.ts:822
+        source: apps/auth-server/src/app/helpers/account-setup.ts:834
       FAIL.server:
         target: server_error.credential_store
         say: 'the database fails; the turn is given back'
@@ -975,14 +975,14 @@ states:
     description: >-
       The provider takes the ceremony's challenge once, whatever it finds, and verifies the response with user
       verification required.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:667
+    source: apps/auth-server/src/app/helpers/account-setup.ts:674
     invoke: { external: passkeyChallenges }
     on:
       DONE:
         - guard: ceremonyRefused
           target: askingAfterRefusal
           say: 'refused: the step again with invalid_credentials and a new ceremony; nothing is stored'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:674
+          source: apps/auth-server/src/app/helpers/account-setup.ts:681
         - target: storingPasskey
           effect: [verifyCeremony]
           say: 'a passkey created with user verification'
@@ -995,7 +995,7 @@ states:
     description: >-
       The same account and user handle, a new challenge, invalid_credentials on the step; the turn is given back and
       the link stays unspent.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:674
+    source: apps/auth-server/src/app/helpers/account-setup.ts:681
     response:
       status: 303
       headers:
@@ -1013,8 +1013,9 @@ states:
       spent by its id, under the conditions of the password's, the address is recorded when the step held one
       (verified when the link was mailed or a mailbox proved it before), and user.credential_added and
       user.account_set_up are recorded. No password
-      is written. A failure rolls all of it back.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:679
+      is written. A failure rolls all of it back. After the commit the account's contact address, if it has one, is
+      mailed that a passkey was added through a link.
+    source: apps/auth-server/src/app/helpers/account-setup.ts:686
     invoke: { external: credentialStore }
     on:
       DONE:
@@ -1024,32 +1025,32 @@ states:
           say: >-
             the passkey is the account's, the link is spent, and the address is recorded verified: the mailed link proved
             it, or a mailbox did before
-          source: apps/auth-server/src/app/helpers/account-setup.ts:693
+          source: apps/auth-server/src/app/helpers/account-setup.ts:700
         - target: endingInteraction
           effect: [storePasskey]
           say: "the passkey is the account's and the link is spent"
-          source: apps/auth-server/src/app/helpers/account-setup.ts:691
+          source: apps/auth-server/src/app/helpers/account-setup.ts:698
       FAIL.spent:
         target: endingInteraction
         say: >-
           the link was spent or expired meanwhile, the account was disabled, deleted, given a credential or an admin grant,
           or the link's address changed: nothing is stored, and the set-up ends as refused
-        source: apps/auth-server/src/app/helpers/account-setup.ts:592
+        source: apps/auth-server/src/app/helpers/account-setup.ts:597
       FAIL.held:
         target: askingAfterHeldCredential
         say: 'the realm holds the credential id: the step again with invalid_credentials and a new ceremony'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:724
+        source: apps/auth-server/src/app/helpers/account-setup.ts:736
       FAIL.rpIdChanged:
         target: askingUnderNewRpId
         say: "the realm's RP ID changed under the ceremony: the step again with invalid_credentials and a new ceremony"
-        source: apps/auth-server/src/app/helpers/account-setup.ts:727
+        source: apps/auth-server/src/app/helpers/account-setup.ts:739
       FAIL.server:
         target: server_error.credential_store
         say: 'the database fails; the turn is given back'
 
   askingAfterHeldCredential:
     title: Show the step again for a credential id the realm holds
-    source: apps/auth-server/src/app/helpers/account-setup.ts:724
+    source: apps/auth-server/src/app/helpers/account-setup.ts:736
     response:
       status: 303
       headers:
@@ -1062,7 +1063,7 @@ states:
 
   askingUnderNewRpId:
     title: Show the step again under the realm's new RP ID
-    source: apps/auth-server/src/app/helpers/account-setup.ts:727
+    source: apps/auth-server/src/app/helpers/account-setup.ts:739
     response:
       status: 303
       headers:
@@ -1089,11 +1090,11 @@ states:
           target: startingSignIn
           effect: [closeInteraction]
           say: 'the credential is stored, or the password reset'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1499
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1508
         - target: refused.link_unusable
           effect: [closeInteraction]
           say: 'the link could no longer be used'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1494
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1503
       FAIL.expired:
         target: interaction_expired.finished_late
         say: >-
@@ -1112,7 +1113,7 @@ states:
       passkey, it is the passkey-first round while passkey sign-in is on. Nobody is signed in: the person proves
       themselves with what they set up, and any sign-in rule applies as for any account. A realm that turned the
       password off meanwhile (#1504) starts at the methods it allows.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1500
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1509
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1168,7 +1169,7 @@ states:
   bad_request.no_pass:
     type: final
     title: Refuse a request with no pass
-    source: apps/auth-server/src/app/helpers/account-setup.ts:378
+    source: apps/auth-server/src/app/helpers/account-setup.ts:382
     response:
       status: 400
       headers:
@@ -1182,7 +1183,7 @@ states:
   bad_request.damaged_pass:
     type: final
     title: Refuse a pass that is no token
-    source: apps/auth-server/src/app/helpers/account-setup.ts:382
+    source: apps/auth-server/src/app/helpers/account-setup.ts:386
     response:
       status: 400
       headers:
@@ -1196,7 +1197,7 @@ states:
   bad_request.unknown_pass:
     type: final
     title: Refuse a token no link of this realm holds
-    source: apps/auth-server/src/app/helpers/account-setup.ts:382
+    source: apps/auth-server/src/app/helpers/account-setup.ts:386
     response:
       status: 400
       headers:
@@ -1210,7 +1211,7 @@ states:
   bad_request.used_pass:
     type: final
     title: Refuse a used link
-    source: apps/auth-server/src/app/helpers/account-setup.ts:382
+    source: apps/auth-server/src/app/helpers/account-setup.ts:386
     response:
       status: 400
       headers:
@@ -1225,7 +1226,7 @@ states:
     type: final
     title: Refuse an expired link
     description: The same answer as an unknown token's.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:382
+    source: apps/auth-server/src/app/helpers/account-setup.ts:386
     response:
       status: 400
       headers:
@@ -1239,7 +1240,7 @@ states:
   bad_request.account_unusable:
     type: final
     title: Refuse a link whose account is gone, disabled, a service account or an admin's
-    source: apps/auth-server/src/app/helpers/account-setup.ts:384
+    source: apps/auth-server/src/app/helpers/account-setup.ts:388
     response:
       status: 400
       headers:
@@ -1255,7 +1256,7 @@ states:
     title: Refuse a mailed link of an account that holds credentials it may not add to
     description: >-
       The link was mailed, and the account holds a credential but no password.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:430
+    source: apps/auth-server/src/app/helpers/account-setup.ts:434
     response:
       status: 400
       headers:
@@ -1308,7 +1309,7 @@ states:
       No password is offered (no address, another account signs in with it, or the realm does not allow the password)
       and passkey sign-in is off or not allowed by the realm (#1504); or the link is a reset's and the realm does not
       allow the password. The link stays unspent: it works once one of them can be offered.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:466
+    source: apps/auth-server/src/app/helpers/account-setup.ts:470
     response:
       status: 400
       headers:
@@ -1324,7 +1325,7 @@ states:
   set_up.password:
     type: final
     title: Send the browser to a sign-in with the address, after a password was set or reset
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1500
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1509
     response:
       status: 303
       headers:
@@ -1337,7 +1338,7 @@ states:
   set_up.passkey:
     type: final
     title: Send the browser to a sign-in at its passkey round, after a passkey was set up
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1500
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1509
     response:
       status: 303
       headers:
@@ -1354,7 +1355,7 @@ states:
       The link could no longer be used when the credential or the new password was to be written, another account
       took its address meanwhile, or a mailed reset's account bound a factor beyond its password since. The page
       is flows/core/account-end's, with the result refused.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1496
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1505
     response:
       status: 303
       headers:
@@ -1368,7 +1369,7 @@ states:
     type: final
     title: Send the browser to the page that says nothing was changed, after a cancel
     description: "The page is flows/core/account-end's, with the result cancelled. The link works until it expires."
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1694
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1713
     response:
       status: 303
       headers:
@@ -1382,7 +1383,7 @@ states:
     type: final
     title: Refuse an answer the step grammar does not accept
     description: The turn is given back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:687
+    source: apps/auth-server/src/app/routes/interaction-api.ts:688
     response:
       status: 400
       headers:
@@ -1398,7 +1399,7 @@ states:
     type: final
     title: Refuse an answer that sets nothing, sets both, or sets what the step did not offer
     description: The turn is given back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:546
+    source: apps/auth-server/src/app/helpers/account-setup.ts:551
     response:
       status: 400
       headers:

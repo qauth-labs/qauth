@@ -93,6 +93,20 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // `helpers/account-policies.ts`, #692), which no environment key seeds:
   // read by the account API's deletion and its preview.
   'accounts.allowSelfDeletion',
+  // The origin of the realm's account console (`accountPoliciesOf` in
+  // `helpers/account-policies.ts`, #693), which no environment key seeds:
+  // where `/auth/security-log` leads, and whether a notice links there.
+  'accounts.consoleUrl',
+  // What the realm's mail looks like (`helpers/realm-secrets.ts`, #693),
+  // which no environment key seeds: the light colours, and the English name
+  // and footer, read for every mail with its transport.
+  'brand.colors.light',
+  'brand.strings',
+  // The security notices a realm may switch off (#693), which no environment
+  // key seeds: read for every mail, and by the account API's read of the
+  // notification preferences.
+  'notices.newDevice',
+  'notices.recoveryCodesFailed',
   // The ceremony app's error page (`ceremonyErrorPageOf` in
   // `helpers/ceremony-error-page.ts`, #1106), seeded by
   // `CEREMONY_APP_ERROR_PAGE` (#1118): read by an upstream provider's

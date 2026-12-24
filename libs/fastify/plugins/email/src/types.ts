@@ -1,6 +1,7 @@
 import type {
   EmailServiceConfig,
   MailTransportProvider,
+  RealmMailServiceOptions,
   RealmMailSource,
 } from '@qauth-labs/server-email';
 import type { FastifyPluginOptions } from 'fastify';
@@ -18,6 +19,8 @@ export type EmailProviderType = MailTransportProvider;
 export interface EmailPluginOptions extends FastifyPluginOptions {
   /** Where each realm's mail transport, sender and secrets are read, on every mail. */
   source: RealmMailSource;
+  /** Told what became of each security notice: the server's metric (#693). */
+  onNotice?: RealmMailServiceOptions['onNotice'];
   /** What every realm's mail shares; the sender comes from the realm's policies. */
   serviceConfig?: Omit<Partial<EmailServiceConfig>, 'defaultFrom'>;
   /**

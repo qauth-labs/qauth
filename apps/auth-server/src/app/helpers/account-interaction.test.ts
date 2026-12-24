@@ -175,6 +175,7 @@ describe('finishAccountInteraction (#709)', () => {
         transaction: { userId: 'user-1', amr: ['pwd'] },
         clientId: null,
         how: 'password',
+        mailer: expect.anything(),
       }
     );
   });

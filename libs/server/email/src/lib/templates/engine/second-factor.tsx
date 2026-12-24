@@ -7,7 +7,7 @@ import { EngineMailLayout, Paragraph } from './layout';
  * The TOTP's notices (#653; ADR-017 Decisions 7 and 8, ADR-020 §3
  * "Emails"): an authenticator app added, the authenticator app turned off
  * after 100 wrong codes in a row, and a wrong code after a correct password.
- * None carries a link or a secret, and a realm switches none of them off:
+ * None carries a secret or a link of its own, and a realm switches none of them off:
  * the first two are about a credential, and ADR-017 Decision 7 names the
  * third. Each says what a person who did not act does: tell the
  * administrator, and set a new password. The wrong-code notice is sent only

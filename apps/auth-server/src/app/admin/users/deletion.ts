@@ -3,6 +3,7 @@ import type { FastifyRequest } from 'fastify';
 
 import { emitUserEvent } from '../../helpers/user-events';
 import type { AdminTransaction } from '../pipeline';
+import { contactAddressOf, readAccount } from './accounts';
 import {
   type AccountDeletionState,
   accountDeletionStateVersion,
@@ -52,6 +53,10 @@ import {
  *    (CAEP `session-revoked`), then `user.deleted` (RISC `account-purged`),
  *    the actor the admin or the service account that filed the call.
  *
+ * The outcome holds the contact address the account had, read under the lock:
+ * the caller mails it the last notice about the account once the deletion
+ * committed (#693). No audit row, event or answer carries it.
+ *
  * A deadlock with a request of the same account in flight (a code exchange or
  * a refresh-token rotation that holds a row of the account and waits for its
  * key-share lock) aborts one of the two; the call then fails and changes
@@ -69,6 +74,8 @@ export type AccountDeletionOutcome<Account extends DeletableAccount = DeletableA
       readonly account: Account;
       /** The ids of the sessions it ended, in id order. */
       readonly endedSessions: readonly string[];
+      /** The contact address the account had; `null` for none. For its last notice alone. */
+      readonly contactAddress: string | null;
     };
 
 /**
@@ -140,6 +147,11 @@ export async function deleteAccountOfRealm<Account extends DeletableAccount = De
     throw new PreconditionFailedError({ operation });
   }
 
+  // Where the person is told, read while there still is an account.
+  const contactAddress = contactAddressOf(
+    (await readAccount(request.server, realmId, userId, tx)).state
+  );
+
   // 3. Every session ends, each queuing its back-channel logout notices.
   const ended = await repositories.sessions.revokeForUser(
     realmId,
@@ -168,5 +180,5 @@ export async function deleteAccountOfRealm<Account extends DeletableAccount = De
     );
   }
   await emitUserEvent(request, 'urn:qauth:event:user.deleted:v1-rc.0', {}, events);
-  return { kind: 'deleted', userId, account, endedSessions };
+  return { kind: 'deleted', userId, account, endedSessions, contactAddress };
 }

@@ -271,6 +271,7 @@ export async function finishAccountInteraction(
       transaction: { ...result.transaction, userId },
       clientId: null,
       how: options.how,
+      mailer: options.mailer,
     });
   }
   // A link whose provider proved nobody yet holds no identity: the person

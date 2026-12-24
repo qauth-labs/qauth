@@ -559,6 +559,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     const error = vi.fn();
     const policies = {
       accounts: { requireVerifiedAccount: true, allowSignUp: true },
+      notices: { newDevice: true, recoveryCodesFailed: true },
       signIn: DEFAULT_SIGN_IN_POLICY.realm,
       password: {},
       mail: {},

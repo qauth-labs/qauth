@@ -17,7 +17,7 @@ summary: >-
   The account API checks the token's sign-in, then, under the user's row lock, finds the linked account among the
   account's own upstream identities and refuses to remove the last way to sign in: a password, a passkey, a wallet or
   another upstream identity must remain; an authenticator app is a second factor, never a way in on its own. The delete
-  and user.upstream_unlinked commit together, and the owner is mailed at the account's password address.
+  and user.upstream_unlinked commit together, and the owner is mailed at the account's contact address.
 
 scope:
   shows: the unlink, from the guarded request to the response
@@ -157,15 +157,15 @@ states:
       - guard: missingTarget
         target: not_found.linked_account
         say: "no upstream identity of the account has that id: another account's reads the same"
-        source: apps/auth-server/src/app/helpers/credential-removal.ts:252
+        source: apps/auth-server/src/app/helpers/credential-removal.ts:247
       - guard: lastWayIn
         target: last_credential
         say: "the identity is the account's last way to sign in"
-        source: apps/auth-server/src/app/helpers/credential-removal.ts:264
+        source: apps/auth-server/src/app/helpers/credential-removal.ts:259
       - target: unlinked
         effect: [unlink]
         say: 'the identity is removed, and the owner is mailed'
-        source: apps/auth-server/src/app/helpers/credential-removal.ts:292
+        source: apps/auth-server/src/app/helpers/credential-removal.ts:287
 
   # Exits
 
@@ -174,7 +174,7 @@ states:
     title: Unlink the identity
     description: >-
       user.upstream_unlinked is recorded, which the security log shows as account_unlinked; the owner is mailed at the
-      account's password address after the answer. The provider no longer signs the account in.
+      account's contact address after the answer. The provider no longer signs the account in.
     response:
       status: 204
 
@@ -277,8 +277,8 @@ assertions:
   - id: the-last-way-in-stays
     never: 'unlinked and lastWayIn'
     say: 'An unlink never leaves the account without a way to sign in'
-    source: apps/auth-server/src/app/helpers/credential-removal.ts:264
+    source: apps/auth-server/src/app/helpers/credential-removal.ts:259
   - id: only-the-accounts-own-identity
     never: 'unlinked and missingTarget'
     say: "An unlink removes only an upstream identity of the token's own account"
-    source: apps/auth-server/src/app/helpers/credential-removal.ts:252
+    source: apps/auth-server/src/app/helpers/credential-removal.ts:247

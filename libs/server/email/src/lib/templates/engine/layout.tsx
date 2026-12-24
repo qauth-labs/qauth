@@ -12,11 +12,11 @@ import { MAIL_COLORS, MAIL_FONTS } from '../theme';
  * the footer notice; it sets no link. The text colours, the faces and the
  * square, hairline-edged card are the design system's, whatever the brand.
  *
- * An attached logo (QAuth's mark) is shown through `cid:`, before the name as
- * text, and the sender adds the image as an inline part (`mailImagesOf`). An
- * uploaded logo is loaded from the realm's own host, its path after the
- * realm's issuer, in place of the name; without an issuer to start at, the
- * name stands in.
+ * An attached logo is shown through `cid:`, and the sender adds the image as
+ * an inline part (`mailImagesOf`): QAuth's mark before the name as text, an
+ * uploaded logo in place of the name. A logo named by a path is loaded from
+ * the realm's own host, after the realm's issuer, in place of the name;
+ * without an issuer to start at, the name stands in.
  */
 export interface MailFrameProps {
   readonly brand: MailBrand;
@@ -41,7 +41,7 @@ export function MailFrame({ brand, baseUrl, preview, title, children }: MailFram
           <Section style={styles.section}>
             {brand.logo === undefined || logoSrc === undefined ? (
               <Text style={styles.name}>{brand.name}</Text>
-            ) : isAttachedLogo(brand.logo) ? (
+            ) : isAttachedLogo(brand.logo) && brand.logo.besideName ? (
               <Section style={styles.header}>
                 <table role="presentation" cellPadding={0} cellSpacing={0} border={0}>
                   <tbody>
@@ -97,6 +97,30 @@ function logoSrcOf(brand: MailBrand, baseUrl: string | undefined): string | unde
   return baseUrl === undefined ? undefined : mailLink(baseUrl, brand.logo.path);
 }
 
+/**
+ * The link to the account's security log, for the mail being rendered:
+ * `renderEngineMail` sets it from the realm's issuer, for the notices that
+ * carry one (#693). The frame reads it here, so that every notice says the
+ * same line in the same place and no template takes a link of its own.
+ */
+export const SecurityLogUrl = React.createContext<string | undefined>(undefined);
+
+/** The line every such notice ends with. */
+function SecurityLogLine({ brand }: { readonly brand: MailBrand }) {
+  const url = React.useContext(SecurityLogUrl);
+  if (url === undefined) return null;
+  const styles = stylesOf(brand);
+  return (
+    <Text style={styles.small}>
+      Your account’s security log lists this and other recent activity:
+      <br />
+      <a href={url} style={styles.link}>
+        {url}
+      </a>
+    </Text>
+  );
+}
+
 /** The frame of an engine mail: {@link MailFrame}, on the realm's issuer. */
 export interface EngineMailLayoutProps {
   readonly brand: MailBrand;
@@ -119,6 +143,7 @@ export function EngineMailLayout({
   return (
     <MailFrame brand={brand} baseUrl={baseUrl} preview={preview} title={title}>
       {children}
+      <SecurityLogLine brand={brand} />
     </MailFrame>
   );
 }

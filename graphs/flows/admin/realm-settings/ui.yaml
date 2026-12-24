@@ -165,7 +165,7 @@ nodes:
     tone: success
     text: { key: RealmSettings.saved }
     in: [saved]
-    source: apps/admin-console/src/components/realm-policy.tsx:372
+    source: apps/admin-console/src/components/realm-policy.tsx:395
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -184,7 +184,7 @@ nodes:
           ],
       }
     in: [previewFailed]
-    source: apps/admin-console/src/components/realm-policy.tsx:376
+    source: apps/admin-console/src/components/realm-policy.tsx:399
 
   # Every setting's row: the mark when it is not the default, and its docs.
   notDefaultMark:
@@ -244,7 +244,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:67
+    source: apps/admin-console/src/components/realm-settings.tsx:76
   loginSectionBody:
     type: text
     component: Text
@@ -262,7 +262,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:67
+    source: apps/admin-console/src/components/realm-settings.tsx:76
   allowSignUpBox:
     type: field
     component: Checkbox
@@ -282,7 +282,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:73
+    source: apps/admin-console/src/components/realm-settings.tsx:82
   requireVerifiedBox:
     type: field
     component: Checkbox
@@ -302,7 +302,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:86
+    source: apps/admin-console/src/components/realm-settings.tsx:95
   deletionSection:
     type: text
     component: Heading
@@ -321,7 +321,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:96
+    source: apps/admin-console/src/components/realm-settings.tsx:105
   deletionSectionBody:
     type: text
     component: Text
@@ -339,7 +339,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:97
+    source: apps/admin-console/src/components/realm-settings.tsx:106
   allowSelfDeletionBox:
     type: field
     component: Checkbox
@@ -359,7 +359,112 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:104
+    source: apps/admin-console/src/components/realm-settings.tsx:113
+  noticesSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Login.noticesSection }
+    when: "screen == 'login'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:123
+  noticesSectionBody:
+    type: text
+    component: Text
+    text: { key: Login.noticesSectionBody }
+    when: "screen == 'login'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:124
+  noticeNewDeviceBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Login.noticeNewDeviceText }
+    checked: true
+    when: "screen == 'login'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:131
+  noticeRecoveryCodesFailedBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Login.noticeRecoveryCodesFailedText }
+    checked: true
+    when: "screen == 'login'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:144
+  consoleUrlField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Login.consoleUrl }
+    value: { literal: '' }
+    when: "screen == 'login'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:158
+  # Under a console address that is no https origin.
+  consoleOriginError:
+    type: text
+    component: Text
+    text: { key: RealmSettings.consoleOrigin }
+    when: "edit == 'invalid' and screen == 'login'"
+    in: [editing, previewFailed]
+    source: libs/ui/src/primitives/setting-row.tsx:140
 
   # The sessions and tokens screen.
   sessionsSection:
@@ -380,7 +485,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:154
+    source: apps/admin-console/src/components/realm-settings.tsx:209
   maxLifespanField:
     type: field
     component: TextField
@@ -400,7 +505,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:163
+    source: apps/admin-console/src/components/realm-settings.tsx:218
   idleTimeoutField:
     type: field
     component: TextField
@@ -420,7 +525,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:180
+    source: apps/admin-console/src/components/realm-settings.tsx:235
   tokensSection:
     type: text
     component: Heading
@@ -439,7 +544,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:193
+    source: apps/admin-console/src/components/realm-settings.tsx:248
   # Refresh-token rotation is no setting: the screen says it is always on.
   rotationNote:
     type: text
@@ -458,7 +563,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:194
+    source: apps/admin-console/src/components/realm-settings.tsx:249
   accessTokenField:
     type: field
     component: TextField
@@ -478,7 +583,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:202
+    source: apps/admin-console/src/components/realm-settings.tsx:257
   developmentAccessTokenField:
     type: field
     component: TextField
@@ -498,7 +603,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:217
+    source: apps/admin-console/src/components/realm-settings.tsx:272
   refreshTokenField:
     type: field
     component: TextField
@@ -518,7 +623,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:234
+    source: apps/admin-console/src/components/realm-settings.tsx:289
   adminAccessTokenField:
     type: field
     component: TextField
@@ -538,7 +643,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:249
+    source: apps/admin-console/src/components/realm-settings.tsx:304
   # Under a number the screen refuses, on the sessions, email, retention, sign-in, password and brute-force screens.
   integerError:
     type: text
@@ -566,7 +671,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:451
+    source: apps/admin-console/src/components/realm-settings.tsx:506
   senderSection:
     type: text
     component: Heading
@@ -585,7 +690,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:452
+    source: apps/admin-console/src/components/realm-settings.tsx:507
   providerSelect:
     type: field
     component: Select
@@ -605,7 +710,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:458
+    source: apps/admin-console/src/components/realm-settings.tsx:513
   fromAddressField:
     type: field
     component: TextField
@@ -625,7 +730,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:476
+    source: apps/admin-console/src/components/realm-settings.tsx:531
   fromNameField:
     type: field
     component: TextField
@@ -645,7 +750,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:491
+    source: apps/admin-console/src/components/realm-settings.tsx:546
   smtpSection:
     type: text
     component: Heading
@@ -664,7 +769,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:499
+    source: apps/admin-console/src/components/realm-settings.tsx:554
   smtpHostField:
     type: field
     component: TextField
@@ -684,7 +789,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:506
+    source: apps/admin-console/src/components/realm-settings.tsx:561
   smtpPortField:
     type: field
     component: TextField
@@ -704,7 +809,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:520
+    source: apps/admin-console/src/components/realm-settings.tsx:575
   smtpSecureBox:
     type: field
     component: Checkbox
@@ -724,7 +829,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:536
+    source: apps/admin-console/src/components/realm-settings.tsx:591
   smtpUserField:
     type: field
     component: TextField
@@ -744,7 +849,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:550
+    source: apps/admin-console/src/components/realm-settings.tsx:605
   # Write-only: always empty, and the row's mark says whether a password is set.
   smtpPasswordField:
     type: field
@@ -765,7 +870,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:566
+    source: apps/admin-console/src/components/realm-settings.tsx:621
   smtpPasswordKept:
     type: text
     component: Text
@@ -783,7 +888,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:570
+    source: apps/admin-console/src/components/realm-settings.tsx:625
   smtpPasswordClearBox:
     type: field
     component: Checkbox
@@ -803,7 +908,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:584
+    source: apps/admin-console/src/components/realm-settings.tsx:639
 
   # The event retention screen.
   retentionSection:
@@ -824,7 +929,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:288
+    source: apps/admin-console/src/components/realm-settings.tsx:343
   retentionSectionBody:
     type: text
     component: Text
@@ -842,7 +947,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:289
+    source: apps/admin-console/src/components/realm-settings.tsx:344
   userEventsField:
     type: field
     component: TextField
@@ -862,7 +967,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:297
+    source: apps/admin-console/src/components/realm-settings.tsx:352
   adminEventsField:
     type: field
     component: TextField
@@ -882,7 +987,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:312
+    source: apps/admin-console/src/components/realm-settings.tsx:367
 
   # The brand screen: every change is a write.
   colorsSection:
@@ -1097,7 +1202,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-policy.tsx:652
+    source: apps/admin-console/src/components/realm-policy.tsx:675
   serviceNameField:
     type: field
     component: TextField
@@ -2552,7 +2657,7 @@ nodes:
       ]
     disabledIn: [sealingPassword, previewing, reviewing, saving, steppingUp, notMade, saved]
     disabledWhen: 'not reviewable'
-    source: apps/admin-console/src/components/realm-policy.tsx:378
+    source: apps/admin-console/src/components/realm-policy.tsx:401
   resetButton:
     type: action
     component: Button
@@ -2575,7 +2680,7 @@ nodes:
       ]
     disabledIn: [sealingPassword, previewing, reviewing, saving, steppingUp, notMade, saved]
     disabledWhen: 'not resettable'
-    source: apps/admin-console/src/components/realm-policy.tsx:386
+    source: apps/admin-console/src/components/realm-policy.tsx:409
 
   # The review: the admin API's preview, then the save or the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:

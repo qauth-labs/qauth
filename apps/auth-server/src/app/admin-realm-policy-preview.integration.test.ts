@@ -730,6 +730,40 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     expect(await count()).toBe(3);
   });
 
+  it('lets an editor switch off the two notices a realm may, and refuses any other by name (#693)', async () => {
+    const realm = await tenant('alpha');
+    const editor = await adminWith(realm.id, 'editor');
+    const before = await stored(realm.id);
+
+    // A mandatory notice has no field: nothing names it, so nothing switches it off.
+    const { etag } = await read(realm.id, editor.token);
+    for (const body of [
+      { notices: { passwordChanged: false } },
+      { notices: { credentialDisabled: false } },
+      { notices: { credentialRemoved: false } },
+      { notices: { identifierChanged: false } },
+      { notices: { sendCeilingReached: false } },
+      { notices: { newDevice: false, accountDeleted: false } },
+      { notices: { password_changed: false } },
+      { notices: null },
+    ]) {
+      const refused = await patch(realm.id, editor.token, body, etag);
+      expect(refused.statusCode, JSON.stringify(body)).toBe(400);
+      expect(refused.json()).toMatchObject({ code: 'validation_error' });
+      expect((await preview(realm.id, editor.token, body)).statusCode).toBe(400);
+    }
+    expect(await stored(realm.id)).toEqual(before);
+
+    const body = { notices: { newDevice: false, recoveryCodesFailed: false } };
+    expect(await previewed(realm.id, editor.token, body)).toMatchObject({
+      class: 'write',
+      approvalRequired: false,
+    });
+    const saved = await patch(realm.id, editor.token, body, etag);
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect((await read(realm.id, editor.token)).policies).toMatchObject(body);
+  });
+
   it('refuses what the update refuses: another media type, an unknown field, a value out of bounds, a rule', async () => {
     const realm = await tenant('alpha');
     const editor = await adminWith(realm.id, 'editor');

@@ -6435,7 +6435,7 @@
       "delete": {
         "operationId": "users.delete",
         "summary": "Delete an account",
-        "description": "Deletes the account at once, with its credentials, recovery codes, consents, attributes, upstream identities, refresh tokens and codes. Every session it holds ends first, browser and logout-only alike, and each client a session signed in to with a back-channel logout URI is queued a logout token in the same transaction; its access tokens no longer introspect. A security operation: it needs users.delete and an approval, filed with approvals.create against the account as it stands. The one exception is a service account that holds the built-in role account-closer on exactly this realm, through a client the operator made: it deletes with no approval while the realm needs one for the deletion, and names none; where the realm's admin.twoAdminMandatoryOperations lists users.delete, it needs the approvals as anyone does. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's account, is answered as a deletion is, 204, and changes nothing and records no event, so a retry with If-Match: * answers as the first call did, with an approval of its own (an approval is used once) or, for such a service account, with none. A service account's account, and an account that holds an admin grant, are refused with 409. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved: the call is answered 403 approval_required, and 412 when the account changes during the call.",
+        "description": "Deletes the account at once, with its credentials, recovery codes, consents, attributes, upstream identities, refresh tokens and codes. Every session it holds ends first, browser and logout-only alike, and each client a session signed in to with a back-channel logout URI is queued a logout token in the same transaction; its access tokens no longer introspect. The person is told by email at the account's contact address, if it had one. A security operation: it needs users.delete and an approval, filed with approvals.create against the account as it stands. The one exception is a service account that holds the built-in role account-closer on exactly this realm, through a client the operator made: it deletes with no approval while the realm needs one for the deletion, and names none; where the realm's admin.twoAdminMandatoryOperations lists users.delete, it needs the approvals as anyone does. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's account, is answered as a deletion is, 204, and changes nothing and records no event, so a retry with If-Match: * answers as the first call did, with an approval of its own (an approval is used once) or, for such a service account, with none. A service account's account, and an account that holds an admin grant, are refused with 409. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved: the call is answered 403 approval_required, and 412 when the account changes during the call.",
         "requestBody": {
           "required": false,
           "content": {
@@ -25850,7 +25850,7 @@
       "delete": {
         "operationId": "admins.delete",
         "summary": "Delete an admin account",
-        "description": "Deletes an admin account of the realm whose every grant is revoked, with its credentials; every session it holds ends first, each client a session signed in to with a back-channel logout URI is sent a logout token. Remove its grants first with adminGrants.delete, under the two-admin rule: an account that still holds one is refused (409), as are a service account's account and an account that never held a grant, which the account and service account operations manage. A security operation: it needs admins.security and an approval. Idempotent by id: an id the realm does not hold answers 204 and changes nothing.",
+        "description": "Deletes an admin account of the realm whose every grant is revoked, with its credentials; every session it holds ends first, each client a session signed in to with a back-channel logout URI is sent a logout token. The person is told by email at the account's contact address, if it had one. Remove its grants first with adminGrants.delete, under the two-admin rule: an account that still holds one is refused (409), as are a service account's account and an account that never held a grant, which the account and service account operations manage. A security operation: it needs admins.security and an approval. Idempotent by id: an id the realm does not hold answers 204 and changes nothing.",
         "requestBody": {
           "required": false,
           "content": {
@@ -26015,7 +26015,7 @@
       "post": {
         "operationId": "admins.credentials.update",
         "summary": "Change an admin account's credentials",
-        "description": "Removes the passkeys and authenticator apps named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. A removal ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, and records a user.credential_removed for each credential. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Any other credential, a password among them, is refused (422): its identifier and contact address are not changed here. A disabled account is refused a new link (409).",
+        "description": "Removes the passkeys and authenticator apps named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. A removal ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, and records a user.credential_removed for each credential, which its person is told of by email. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Any other credential, a password among them, is refused (422): its identifier and contact address are not changed here. A disabled account is refused a new link (409).",
         "requestBody": {
           "required": true,
           "content": {
@@ -30409,7 +30409,7 @@
               },
               {
                 "minItems": 1,
-                "maxItems": 93,
+                "maxItems": 95,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -30482,7 +30482,7 @@
                   },
                   {
                     "minItems": 1,
-                    "maxItems": 93,
+                    "maxItems": 95,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -30635,6 +30635,9 @@
               },
               "newFactorWindowDays": {
                 "description": "How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window. null gives it its default; the merged value is checked against the policy schema (422)."
+              },
+              "consoleUrl": {
+                "description": "The origin the realm’s account console is served at, such as `https://account.example.com`: the security notices QAuth mails then link to the person’s security log; none leaves that link out. null gives it its default; the merged value is checked against the policy schema (422)."
               }
             },
             "additionalProperties": false
@@ -30862,6 +30865,18 @@
               },
               "invalidateExistingTokensOnResend": {
                 "description": "Has no effect now, because the server mails no verification link; it set whether a new link made the earlier ones invalid. null gives it its default; the merged value is checked against the policy schema (422)."
+              }
+            },
+            "additionalProperties": false
+          },
+          "notices": {
+            "type": "object",
+            "properties": {
+              "newDevice": {
+                "description": "Whether a person is told by email when their account is signed in to from a browser it had not been used in before; off, only their security log says so. null gives it its default; the merged value is checked against the policy schema (422)."
+              },
+              "recoveryCodesFailed": {
+                "description": "Whether a person is told by email, at most once a day, when 100 wrong recovery codes in a row were tried on their account; off, only their security log and the operator’s alert say so. null gives it its default; the merged value is checked against the policy schema (422)."
               }
             },
             "additionalProperties": false
@@ -37890,6 +37905,18 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 30
+                  },
+                  "consoleUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 512,
+                        "pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -37897,7 +37924,8 @@
                   "allowSignUp",
                   "allowIdentifierChange",
                   "allowSelfDeletion",
-                  "newFactorWindowDays"
+                  "newFactorWindowDays",
+                  "consoleUrl"
                 ],
                 "additionalProperties": false
               },
@@ -38254,6 +38282,22 @@
                   "resend",
                   "verificationTokenExpirySeconds",
                   "invalidateExistingTokensOnResend"
+                ],
+                "additionalProperties": false
+              },
+              "notices": {
+                "type": "object",
+                "properties": {
+                  "newDevice": {
+                    "type": "boolean"
+                  },
+                  "recoveryCodesFailed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "newDevice",
+                  "recoveryCodesFailed"
                 ],
                 "additionalProperties": false
               },
@@ -38770,6 +38814,7 @@
               "registration",
               "resourceServers",
               "mail",
+              "notices",
               "posture",
               "retention",
               "brand",
@@ -39113,6 +39158,18 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 30
+                  },
+                  "consoleUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 512,
+                        "pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -39120,7 +39177,8 @@
                   "allowSignUp",
                   "allowIdentifierChange",
                   "allowSelfDeletion",
-                  "newFactorWindowDays"
+                  "newFactorWindowDays",
+                  "consoleUrl"
                 ],
                 "additionalProperties": false
               },
@@ -39477,6 +39535,22 @@
                   "resend",
                   "verificationTokenExpirySeconds",
                   "invalidateExistingTokensOnResend"
+                ],
+                "additionalProperties": false
+              },
+              "notices": {
+                "type": "object",
+                "properties": {
+                  "newDevice": {
+                    "type": "boolean"
+                  },
+                  "recoveryCodesFailed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "newDevice",
+                  "recoveryCodesFailed"
                 ],
                 "additionalProperties": false
               },
@@ -39993,6 +40067,7 @@
               "registration",
               "resourceServers",
               "mail",
+              "notices",
               "posture",
               "retention",
               "brand",
@@ -40253,6 +40328,18 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 30
+                  },
+                  "consoleUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 512,
+                        "pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -40260,7 +40347,8 @@
                   "allowSignUp",
                   "allowIdentifierChange",
                   "allowSelfDeletion",
-                  "newFactorWindowDays"
+                  "newFactorWindowDays",
+                  "consoleUrl"
                 ],
                 "additionalProperties": false
               },
@@ -40617,6 +40705,22 @@
                   "resend",
                   "verificationTokenExpirySeconds",
                   "invalidateExistingTokensOnResend"
+                ],
+                "additionalProperties": false
+              },
+              "notices": {
+                "type": "object",
+                "properties": {
+                  "newDevice": {
+                    "type": "boolean"
+                  },
+                  "recoveryCodesFailed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "newDevice",
+                  "recoveryCodesFailed"
                 ],
                 "additionalProperties": false
               },
@@ -41133,6 +41237,7 @@
               "registration",
               "resourceServers",
               "mail",
+              "notices",
               "posture",
               "retention",
               "brand",

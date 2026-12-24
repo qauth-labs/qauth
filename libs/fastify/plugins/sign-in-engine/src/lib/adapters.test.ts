@@ -36,6 +36,7 @@ import {
 import {
   createRepositoryPasswordUpdates,
   type PasswordUpdateRepositories,
+  type ReplacedPassword,
 } from './password-updates';
 import { createArgon2PasswordVerifier } from './password-verifier';
 
@@ -905,24 +906,40 @@ describe('the repository password updates (#635)', () => {
         },
       },
     };
-    const transaction = async <T>(work: (tx: string) => Promise<T>) => work('tx-1');
+    const transaction = async <T>(work: (tx: string) => Promise<T>) => {
+      const outcome = await work('tx-1');
+      calls.push('commit');
+      return outcome;
+    };
     const hash = vi.fn(async (password: string) => `hash(${password})`);
-    const updates = createRepositoryPasswordUpdates(repos, transaction, {
-      minLength: async () => 15,
-      check: async ({ password }) => ({ kind: 'accepted', password, normalization: 'nfc' }),
-      hash,
+    const recorded = vi.fn(async ({ userId, clientId }: ReplacedPassword, tx: string) => {
+      calls.push(`recorded:${userId}:${clientId}:${tx}`);
     });
-    return { updates, calls, written, hash };
+    const committed = vi.fn(async ({ userId }: ReplacedPassword) => {
+      calls.push(`committed:${userId}`);
+    });
+    const updates = createRepositoryPasswordUpdates(
+      repos,
+      transaction,
+      {
+        minLength: async () => 15,
+        check: async ({ password }) => ({ kind: 'accepted', password, normalization: 'nfc' }),
+        hash,
+      },
+      { recorded, committed }
+    );
+    return { updates, calls, written, hash, recorded, committed };
   }
   const input = {
     realmId: REALM,
+    clientId: 'native-app',
     userId: USER,
     identifier: IDENTIFIER,
     password: 'a new password of some length',
     normalization: 'nfc' as const,
   };
 
-  it('writes the new hash, clears the mark and the required action, in one transaction', async () => {
+  it('writes the new hash, clears the mark and the required action and records it, in one transaction, then tells of it', async () => {
     const { updates, calls, written, hash } = stubUpdates();
     expect(await updates.replace(input)).toEqual({ kind: 'replaced' });
     expect(hash).toHaveBeenCalledWith(input.password);
@@ -932,6 +949,9 @@ describe('the repository password updates (#635)', () => {
       'update:cred-1:tx-1',
       `clear:${REALM}:password:${IDENTIFIER}:tx-1`,
       `remove:${REALM}:${USER}:update_password:tx-1`,
+      `recorded:${USER}:native-app:tx-1`,
+      'commit',
+      `committed:${USER}`,
     ]);
     expect(written).toEqual([
       {
@@ -958,8 +978,15 @@ describe('the repository password updates (#635)', () => {
       const { updates, written, calls } = stubUpdates(overrides);
       expect(await updates.replace(input)).toEqual({ kind: 'refused', reason });
       expect(written).toEqual([]);
-      expect(calls.filter((call) => !/^(credential|user):/.test(call))).toEqual([]);
+      expect(calls.filter((call) => !/^(credential|user):|^commit$/.test(call))).toEqual([]);
     }
+  });
+
+  it('tells of nothing when the change could not be recorded', async () => {
+    const { updates, recorded, committed } = stubUpdates();
+    recorded.mockRejectedValueOnce(new Error('no event'));
+    await expect(updates.replace(input)).rejects.toThrow('no event');
+    expect(committed).not.toHaveBeenCalled();
   });
 
   it('throws, writing nothing, for a credential whose data cannot be read', async () => {

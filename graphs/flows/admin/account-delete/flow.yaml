@@ -136,7 +136,7 @@ states:
     description: >-
       The account the path names, or no account: the call's answer and what it records follow from what the realm
       holds when the call is classified, and again under the lock.
-    source: apps/auth-server/src/app/admin/users/routes.ts:266
+    source: apps/auth-server/src/app/admin/users/routes.ts:268
     on:
       DELETE:
         target: checkingIfMatch
@@ -237,16 +237,16 @@ states:
       foreign key's check waits for, so nothing is added to the account until the commit. An id the realm does not
       hold locks nothing, and the call ends: nothing changes, no event is written, and the audit row records the
       call alone.
-    source: apps/auth-server/src/app/admin/users/deletion.ts:103
+    source: apps/auth-server/src/app/admin/users/deletion.ts:110
     always:
       - guard: notHeld
         target: deleted.not_held
         say: 'the realm holds no account with that id'
-        source: apps/auth-server/src/app/admin/users/deletion.ts:104
+        source: apps/auth-server/src/app/admin/users/deletion.ts:111
       - guard: goneUnderLock
         target: deleted.not_held
         say: 'a concurrent deletion removed it since the classification'
-        source: apps/auth-server/src/app/admin/users/deletion.ts:104
+        source: apps/auth-server/src/app/admin/users/deletion.ts:111
       - target: rereadingAccount
         say: 'the account is locked'
 
@@ -255,7 +255,7 @@ states:
     description: >-
       Step 2: the account is read as it was classified and approved, and refused again when it became an admin's;
       when its state has another version, the approval does not bind it.
-    source: apps/auth-server/src/app/admin/users/deletion.ts:108
+    source: apps/auth-server/src/app/admin/users/deletion.ts:115
     always:
       - guard: adminUnderLock
         target: conflict.administrator
@@ -264,7 +264,7 @@ states:
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its state moved since the approval was filed'
-        source: apps/auth-server/src/app/admin/users/deletion.ts:117
+        source: apps/auth-server/src/app/admin/users/deletion.ts:124
       - target: endingSessions
         say: 'the account is as it was approved'
 
@@ -274,7 +274,7 @@ states:
       Step 3: every session ends, browser and logout-only alike, through the path every revocation takes: the rows
       are revoked in id order, their unredeemed codes spent, their registry rows deleted, and one logout notice is
       queued per session and client with a back-channel logout URI, which commits with the deletion or not at all.
-    source: apps/auth-server/src/app/admin/users/deletion.ts:121
+    source: apps/auth-server/src/app/admin/users/deletion.ts:128
     always:
       - target: deletingAccount
         effect: [endSessions]
@@ -288,19 +288,22 @@ states:
       longer introspect. Step 5: one user.session_revoked per session ended, reason account_deleted, then
       user.deleted, sent as RISC account-purged. The audit row keeps the account's id, creation time and the id and
       type of each credential, never an identifier.
-    source: apps/auth-server/src/app/admin/users/deletion.ts:132
+    source: apps/auth-server/src/app/admin/users/deletion.ts:139
     always:
       - target: deleted
         effect: [removeAccount]
         say: 'the account is gone, and the transaction commits'
-        source: apps/auth-server/src/app/admin/users/deletion.ts:147
+        source: apps/auth-server/src/app/admin/users/deletion.ts:159
 
   # The answers.
 
   deleted:
     type: final
     title: Answer the deletion
-    source: apps/auth-server/src/app/admin/users/routes.ts:316
+    description: >-
+      Once the transaction committed, the account's contact address, read under the lock, is mailed that an
+      administrator deleted the account; an account with none gets no mail.
+    source: apps/auth-server/src/app/admin/users/routes.ts:319
     response:
       status: 204
 
@@ -310,7 +313,7 @@ states:
     description: >-
       The same answer as a deletion, so a caller that keeps the account in a retry table until QAuth confirms the
       deletion can send the call again with If-Match * and an approval of its own, and gets the same answer.
-    source: apps/auth-server/src/app/admin/users/routes.ts:316
+    source: apps/auth-server/src/app/admin/users/routes.ts:319
     response:
       status: 204
 
@@ -423,12 +426,12 @@ assertions:
   - id: sessions-end-before-the-account-goes
     never: 'deleted and not sessionsEnded'
     say: 'Every session of the account ends, with its logout notices queued, before the account is deleted'
-    source: apps/auth-server/src/app/admin/users/deletion.ts:121
+    source: apps/auth-server/src/app/admin/users/deletion.ts:128
   - id: an-id-not-held-changes-nothing
     never: "state == 'deleted.not_held' and (deleted or sessionsEnded)"
     say: 'An id the realm does not hold ends no session and deletes nothing'
-    source: apps/auth-server/src/app/admin/users/deletion.ts:104
+    source: apps/auth-server/src/app/admin/users/deletion.ts:111
   - id: an-approval-binds-the-state-it-was-filed-against
     never: 'deleted and (staleIfMatch or movedUnderLock)'
     say: 'An account is deleted only as it stood when its approval was filed'
-    source: apps/auth-server/src/app/admin/users/deletion.ts:117
+    source: apps/auth-server/src/app/admin/users/deletion.ts:124

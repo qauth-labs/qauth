@@ -1,9 +1,15 @@
 import { createTlsKeyExchangeRecorder, type TlsKeyExchangeLogger } from '@qauth-labs/core-crypto';
+import type { NoticeName } from '@qauth-labs/shared-account-contract';
 
 import type { EmailProvider, EmailResult, EmailService, EmailServiceConfig } from '../types';
 import { createEmailService } from './email-service';
-import { resolveMailBrand } from './engine-mail/brand';
-import type { EngineMail, EngineMailSendContext } from './engine-mail/registry';
+import { type MailBrand, type MailStoredLogo, resolveMailBrand } from './engine-mail/brand';
+import { noticeOf, noticesSwitchedOff, type NoticeSwitches } from './engine-mail/notices';
+import {
+  type EngineMail,
+  type EngineMailSendContext,
+  isSwitchedOffByRealm,
+} from './engine-mail/registry';
 import { createEmailProvider, formatMailbox, type MailTransport } from './provider-factory';
 import type { SmtpConnectionPolicy } from './smtp-destination';
 
@@ -17,6 +23,11 @@ import type { SmtpConnectionPolicy } from './smtp-destination';
  * again, and a mail after a change of them, a secret's included, builds the
  * sender anew. So a transport change takes effect on the next mail, without
  * a restart.
+ *
+ * Every mail of the server goes through here, so this is also where the
+ * realm's say over its notices is applied (#693): the brand it is drawn with,
+ * whether it links to the account's security log, and the two notices a realm
+ * may switch off.
  */
 
 /** A realm's mail transport and sender, as its policies hold them (`mail.*`, without the secrets). */
@@ -32,6 +43,16 @@ export interface RealmMailSettings {
   };
 }
 
+/** What a realm's brand settings give its mail (`brand.*`), each `null` when the realm set none. */
+export interface RealmMailBrand {
+  /** The service's name in English, the language of every mail. */
+  readonly name: string | null;
+  /** The footer notice in English. */
+  readonly footer: string | null;
+  /** The light colours: a mail has no dark mode of its own. */
+  readonly colors: { readonly primary: string; readonly background: string } | null;
+}
+
 /** The secret fields of a realm's mail transport, by their policy path. */
 export type RealmMailSecretPath = 'mail.smtp.password' | 'mail.resend.apiKey';
 
@@ -40,6 +61,17 @@ export interface RealmMailRead {
   /** The realm's policy counter (`policies_version`) the settings were read at. */
   readonly version: number;
   readonly mail: RealmMailSettings;
+  readonly brand: RealmMailBrand;
+  /** The realm's switches for the notices it may switch off (`notices.*`). */
+  readonly notices: NoticeSwitches;
+  /**
+   * Whether the realm says where its account console answers
+   * (`accounts.consoleUrl`): only then does a notice link to the account's
+   * security log.
+   */
+  readonly accountConsole: boolean;
+  /** The logo an admin uploaded for light mode, or `undefined` when there is none. */
+  logo(): Promise<MailStoredLogo | undefined>;
   /**
    * The value of a secret of the transport, or `undefined` when it holds
    * none. Called only to build the transport, and never logged.
@@ -80,8 +112,13 @@ export interface RealmEmailService {
    * Send one of the engine's mails (PRO-14, #637) for the realm `realmId`,
    * through its transport, from its sender: a template of the registry with
    * its data, rendered with `context` (the realm's issuer, and a brand if the
-   * caller has one). Without a brand, the mail is named after the realm's
-   * sender name (`mail.fromName`): the name its `From` header shows.
+   * caller has one). Without a brand, the mail wears the realm's (`brand.*`),
+   * and is named after the realm's sender name (`mail.fromName`), which its
+   * `From` header shows, when the brand has no English name.
+   *
+   * A notice the realm switched off is not sent, and the result says so
+   * (`switchedOff`). It says so before the transport is built, so a realm
+   * that cannot send mail does not fail a notice it does not want.
    *
    * @throws RealmMailUnavailableError when the realm cannot send mail
    * @throws EngineMailError when the data does not fit the template
@@ -102,6 +139,9 @@ export interface RealmEmailService {
    */
   canSend(realmId: string, options?: { readonly mockSends?: boolean }): Promise<boolean>;
 }
+
+/** What became of a security notice handed to the realm's mail service. */
+export type RealmNoticeResult = 'sent' | 'failed' | 'switched_off';
 
 /** What {@link createRealmMailService} takes. */
 export interface RealmMailServiceOptions {
@@ -129,6 +169,14 @@ export interface RealmMailServiceOptions {
    * and `SMTP_ALLOW_PLAINTEXT`. Strict when absent.
    */
   readonly smtp?: SmtpConnectionPolicy;
+  /**
+   * Told of every security notice once its mail was sent, failed or was
+   * switched off: the server's metric (#693). A code or another mail that is
+   * no notice is not told. It must not throw.
+   */
+  readonly onNotice?: (notice: NoticeName, result: RealmNoticeResult) => void;
+  /** Told when a realm's logo could not be read, and the mail goes without it. */
+  readonly onLogoError?: (realmId: string, error: unknown) => void;
   /** How many realms' senders to keep; the one used longest ago goes first. 256 by default. */
   readonly maxRealms?: number;
 }
@@ -248,16 +296,41 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
     return createEmailService(provider, {
       ...options.serviceConfig,
       ...(fromAddress === null ? {} : { defaultFrom: formatMailbox(fromName, fromAddress) }),
-      // The brand settings (#695) are not read here yet: the mail is named after the
-      // sender its From header shows, so a realm that sends as "delur.io"
-      // does not say QAuth in the body. QAuth's mark goes with QAuth's name only.
-      brand: resolveMailBrand({ name: fromName }),
     });
   }
 
-  async function serviceOf(realmId: string): Promise<EmailService> {
+  /** The realm's policies as they are now. */
+  async function readRealm(realmId: string): Promise<RealmMailRead> {
     const read = await source.read(realmId);
     if (read === undefined) throw new RealmMailUnavailableError(realmId, 'there is no such realm');
+    return read;
+  }
+
+  /**
+   * The realm's look, for one mail. The logo is read each time: it is stored
+   * beside the policies, so a new one does not move their counter. A logo
+   * that cannot be read is left out, since a notice is worth more than its
+   * look.
+   */
+  async function brandOf(realmId: string, read: RealmMailRead): Promise<MailBrand> {
+    let logo: MailStoredLogo | undefined;
+    try {
+      logo = await read.logo();
+    } catch (error) {
+      options.onLogoError?.(realmId, error);
+    }
+    return resolveMailBrand({
+      // Without a name of its own the mail is named after the sender its From
+      // header shows, so a realm that sends as "delur.io" does not say QAuth
+      // in the body. QAuth's mark goes with QAuth's name only.
+      name: read.brand.name ?? read.mail.fromName,
+      ...(read.brand.footer === null ? {} : { footer: read.brand.footer }),
+      ...(read.brand.colors === null ? {} : { colors: read.brand.colors }),
+      ...(logo === undefined ? {} : { logo }),
+    });
+  }
+
+  async function serviceOf(realmId: string, read: RealmMailRead): Promise<EmailService> {
     const kept = senders.get(realmId);
     senders.delete(realmId);
     if (kept !== undefined && kept.version === read.version) {
@@ -288,7 +361,28 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
       mail: EngineMail,
       context: EngineMailSendContext
     ): Promise<EmailResult> {
-      return (await serviceOf(realmId)).sendEngineMail(to, mail, context);
+      const notice = noticeOf(mail);
+      const told = (result: RealmNoticeResult) => {
+        if (notice !== null) options.onNotice?.(notice, result);
+      };
+      try {
+        const read = await readRealm(realmId);
+        if (isSwitchedOffByRealm(mail.template, noticesSwitchedOff(read.notices))) {
+          told('switched_off');
+          return { success: true, switchedOff: true };
+        }
+        const service = await serviceOf(realmId, read);
+        const result = await service.sendEngineMail(to, mail, {
+          baseUrl: context.baseUrl,
+          brand: context.brand ?? (await brandOf(realmId, read)),
+          securityLog: read.accountConsole,
+        });
+        told(result.success ? 'sent' : 'failed');
+        return result;
+      } catch (error) {
+        told('failed');
+        throw error;
+      }
     },
 
     async canSend(realmId: string, canOptions?: { readonly mockSends?: boolean }) {
@@ -296,7 +390,7 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
       if (read === undefined) return false;
       if (read.mail.provider === 'mock') return canOptions?.mockSends === true;
       try {
-        await serviceOf(realmId);
+        await serviceOf(realmId, read);
         return true;
       } catch (error) {
         if (error instanceof RealmMailUnavailableError) return false;

@@ -2087,6 +2087,9 @@ importers:
       '@qauth-labs/server-realm-policy':
         specifier: workspace:*
         version: link:../realm-policy
+      '@qauth-labs/shared-account-contract':
+        specifier: workspace:*
+        version: link:../../shared/account-contract
       '@react-email/render':
         specifier: 'catalog:'
         version: 2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

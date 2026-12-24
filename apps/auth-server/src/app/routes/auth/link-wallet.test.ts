@@ -162,10 +162,14 @@ function makeFastify() {
   };
   const fastify: any = {
     withTypeProvider: () => ({ get: register('GET'), post: register('POST') }),
+    metrics: { securityNotices: { inc: vi.fn() } },
     repositories: {
       oid4vpRequestStates: { create: vi.fn(async (row: unknown) => row) },
       // `resolveBrowserSession` only accepts a session whose user is still enabled.
-      users: { findById: vi.fn(async (id: string) => ({ id, enabled: true })) },
+      users: {
+        findById: vi.fn(async (id: string) => ({ id, enabled: true })),
+        ownContactAddress: async () => null,
+      },
     },
     sessionUtils,
     sessionService: sessions.service,

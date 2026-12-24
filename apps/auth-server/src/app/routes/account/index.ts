@@ -8,6 +8,7 @@ import { registerAccountAddressRoutes } from './addresses';
 import { registerAccountConsentRoutes } from './consents';
 import { registerAccountDeletionRoutes } from './deletion';
 import { registerAccountLinkedAccountRoutes } from './linked-accounts';
+import { registerAccountNotificationPreferenceRoutes } from './notification-preferences';
 import { registerAccountPasskeyRoutes } from './passkeys';
 import { registerAccountRecoveryCodeRoutes } from './recovery-codes';
 import { registerAccountSecurityLogRoutes } from './security-log';
@@ -29,7 +30,8 @@ import { registerAccountWalletRoutes } from './wallets';
  * signing out everywhere (#1110); then the security log and "this wasn't
  * me" (#689); then the addresses and their change (#690); then the account's
  * deletion by its person, and the preview of what goes with it (#692); then
- * the linked wallets and their removal (#1507).
+ * the linked wallets and their removal (#1507); then the notification
+ * preferences, which security notices the account receives (#693).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -86,4 +88,5 @@ export default async function (fastify: FastifyInstance) {
   registerAccountAddressRoutes(fastify, mailer);
   // The deletion's last notice goes out through it too (#692).
   registerAccountDeletionRoutes(fastify, mailer);
+  registerAccountNotificationPreferenceRoutes(fastify);
 }

@@ -43,6 +43,9 @@ import { buildMmdb } from '../testing/mmdb-writer';
  *   sign-in asks for a new password;
  * - an account with no address sees its log too.
  *
+ * And the notice of a new device (#693): mailed once per browser, unless the
+ * realm switched it off, and where its link to the log leads.
+ *
  * The server trusts the loopback proxy hop, so each browser's address is
  * the `X-Forwarded-For` it sends. The suite's offline location database
  * knows 192.0.2.0/24 as Berlin, and no other address.
@@ -264,6 +267,8 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
   let locationDir: string | undefined;
   /** The codes mailed to each address, in order. */
   const codes = new Map<string, string[]>();
+  /** The new-device notices, in order, with what the realm's mail service did with each. */
+  const deviceNotices: { to: string; device?: string; switchedOff: boolean }[] = [];
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -299,7 +304,11 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     const original = emailService.sendEngineMail.bind(emailService);
     emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
       if (mail.template === 'code') codes.set(to, [...(codes.get(to) ?? []), mail.code]);
-      return original(realm, to, mail, context);
+      const result = await original(realm, to, mail, context);
+      if (mail.template === 'new_device') {
+        deviceNotices.push({ to, device: mail.device, switchedOff: result.switchedOff === true });
+      }
+      return result;
     };
     await booted.app.listen({ port: 0, host: '127.0.0.1' });
     port = (booted.app.server.address() as AddressInfo).port;
@@ -318,6 +327,7 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       return;
     }
     codes.clear();
+    deviceNotices.length = 0;
     await resetE2eState(booted.app);
   });
 
@@ -582,6 +592,59 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       await query('SELECT * FROM user_devices WHERE user_id = $1', [alice.userId])
     );
     expect(stored).not.toContain(laptopId);
+  });
+
+  it('mails the owner of each new browser once, until the realm switches the notice off (#693)', async () => {
+    const alice = await account();
+    const laptop = new Browser(port);
+    expectCompleted((await signIn(laptop, alice.email)).answer);
+    await expect.poll(() => deviceNotices.length, { timeout: 5_000 }).toBe(1);
+    expect(deviceNotices[0]).toEqual({
+      to: alice.email,
+      device: expect.stringMatching(/Firefox/),
+      switchedOff: false,
+    });
+    // The same browser is known: the next notice is the phone's.
+    expectCompleted((await signIn(laptop, alice.email)).answer);
+    const phone = new Browser(port, SAFARI_ON_IPHONE, UNKNOWN_ADDRESS);
+    expectCompleted((await signIn(phone, alice.email)).answer);
+    await expect.poll(() => deviceNotices.length, { timeout: 5_000 }).toBe(2);
+    expect(deviceNotices[1]?.device).toMatch(/Safari/);
+
+    // Switched off, the mail stops and the log goes on.
+    const { token } = await consoleToken(alice.userId);
+    const current = await app().policyStore.get(await realmId());
+    if (current === undefined) throw new Error('no policies for the default realm');
+    await app().policyStore.update(
+      await realmId(),
+      { notices: { newDevice: false }, accounts: { consoleUrl: 'https://account.example.com' } },
+      { expectedVersion: current.version }
+    );
+    app().realmHostCache.clear();
+    expectCompleted((await signIn(new Browser(port), alice.email)).answer);
+    await expect.poll(() => deviceNotices.length, { timeout: 5_000 }).toBe(3);
+    expect(deviceNotices[2]).toMatchObject({ to: alice.email, switchedOff: true });
+    expect(await log(token, 'new_device')).toHaveLength(3);
+
+    // The account's preferences say the same, and what no realm may switch off.
+    const preferences = await call('GET', '/notification-preferences', token);
+    expect(preferences.statusCode, preferences.body).toBe(200);
+    const { delivery, notices } = preferences.json<{
+      delivery: string;
+      notices: { notice: string; mandatory: boolean; enabled: boolean }[];
+    }>();
+    expect(delivery).toBe('email');
+    expect(notices.map(({ notice }) => notice)).toEqual(contract.NOTICE_NAMES);
+    expect(notices.filter(({ mandatory }) => !mandatory)).toEqual([
+      { notice: 'new_device', mandatory: false, enabled: false },
+      { notice: 'recovery_codes_failed', mandatory: false, enabled: true },
+    ]);
+    expect(notices.filter(({ mandatory }) => mandatory).every(({ enabled }) => enabled)).toBe(true);
+
+    // Where a notice's link leads: the log of the console the realm named.
+    const link = await phone.send('GET', '/auth/security-log');
+    expect(link.status).toBe(303);
+    expect(link.headers['location']).toBe('https://account.example.com/security-log');
   });
 
   // ── Criterion 3 ────────────────────────────────────────────────────────

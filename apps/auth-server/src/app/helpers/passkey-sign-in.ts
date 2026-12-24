@@ -1,7 +1,6 @@
 import {
   createPasskeyProvider,
   generateWebAuthnUserHandle,
-  PASSWORD_PROVIDER_TYPE,
   WEBAUTHN_PROVIDER_TYPE,
   type WebAuthnCeremonyState,
   webauthnCeremonyStateSchema,
@@ -38,6 +37,7 @@ import {
   storePasskeyAccount,
   storePasskeyEnrolment,
 } from './passkey-enrolment';
+import { tellAccount } from './security-notice';
 import { emitUserEvent } from './user-events';
 import { passkeyCeremonyOrigins } from './webauthn-relying-party';
 
@@ -467,12 +467,11 @@ export function createServerPasskeys(
         throw error;
       }
       // The binding notice (NIST SP 800-63B-4 §4.1.2.1), after the answer: to
-      // the address of the account's password, which the enrolment followed.
+      // the account's contact address.
       try {
-        const password = await credentials.findByUserIdAndType(userId, PASSWORD_PROVIDER_TYPE);
         const realm = await fastify.repositories.realms.findById(realmId);
-        if (password !== undefined && password.realmId === realmId && realm !== undefined) {
-          options.mailer.sendUncounted(realm, password.externalSub, { template: 'passkey_added' });
+        if (realm !== undefined) {
+          await tellAccount(fastify, options.mailer, realm, userId, { template: 'passkey_added' });
         }
       } catch (error) {
         fastify.log.error({ err: error, realmId }, 'a passkey was bound, but its notice failed');

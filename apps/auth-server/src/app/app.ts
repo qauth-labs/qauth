@@ -665,6 +665,9 @@ async function registerEmail(
   // before, during a rolling upgrade.
   await fastify.register(emailPlugin, {
     source: realmMailSource(fastify, secrets, secretSeedsFromEnv(process.env)),
+    // The metrics plugin loads after this one, so the counter is read when a
+    // notice goes out.
+    onNotice: (notice, result) => fastify.metrics.securityNotices.inc({ notice, result }),
     // The operator's switches for every realm's smtp transport (review of
     // #937): STARTTLS is required, and only a public address is dialled,
     // unless these say otherwise; no realm policy can change them.

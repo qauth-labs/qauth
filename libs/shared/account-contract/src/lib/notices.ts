@@ -35,7 +35,7 @@ export const NOTICES = {
     mandatory: true,
   },
   credential_removed: {
-    description: 'A passkey or an authenticator app was removed.',
+    description: 'A passkey, an authenticator app or the recovery codes were removed.',
     mandatory: true,
   },
   recovery_code_used: { description: 'A recovery code was used.', mandatory: true },
@@ -65,10 +65,15 @@ export const NOTICES = {
     mandatory: true,
   },
   account_linked: {
-    description: 'An upstream account was linked, so the account can sign in through it.',
+    description:
+      'A wallet, an upstream account or, by an admin, an enterprise identity was linked to the account.',
     mandatory: true,
   },
-  account_unlinked: { description: 'An upstream account was unlinked.', mandatory: true },
+  account_unlinked: {
+    description:
+      'A wallet, an upstream account or an enterprise identity was unlinked from the account.',
+    mandatory: true,
+  },
   account_deleted: { description: 'The account was deleted.', mandatory: true },
 } as const satisfies Record<string, Notice>;
 

@@ -249,6 +249,35 @@
                 "secret": false,
                 "environmentBound": false
               }
+            },
+            "consoleUrl": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512,
+                  "pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$",
+                  "not": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The origin the realm’s account console is served at, such as `https://account.example.com`: the security notices QAuth mails then link to the person’s security log; none leaves that link out.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",
+                "seedEnv": null,
+                "direction": "opaque",
+                "securityWhen": "any-change",
+                "effects": [
+                  "credential-path"
+                ],
+                "secret": false,
+                "environmentBound": true
+              }
             }
           },
           "additionalProperties": false
@@ -1025,6 +1054,41 @@
                 "effects": [],
                 "secret": false,
                 "environmentBound": true
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "notices": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "newDevice": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether a person is told by email when their account is signed in to from a browser it had not been used in before; off, only their security log says so.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#notices",
+                "seedEnv": null,
+                "direction": "true-is-stricter",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
+            "recoveryCodesFailed": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether a person is told by email, at most once a day, when 100 wrong recovery codes in a row were tried on their account; off, only their security log and the operator’s alert say so.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#notices",
+                "seedEnv": null,
+                "direction": "true-is-stricter",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
               }
             }
           },

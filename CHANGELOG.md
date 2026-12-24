@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Security notices by email** ([#693], ADR-020 §3, ADR-017 Decision 7). A person is
+  told at their contact address of changes to how their account signs in, now also
+  when an admin deletes the account, when a passkey is set through an admin's link and
+  when a sign-in asked for a new password (which records `user.password_changed` from
+  now on), and of a sign-in from a browser the account had not been used in. Two notices can be
+  switched off per realm, the new-device one and the one about 100 wrong recovery
+  codes, with the new realm policies `notices.newDevice` and
+  `notices.recoveryCodesFailed`, on the admin console's Login settings page too; the
+  others always go out, and naming one is refused. A person reads what their account
+  gets at `GET /account/v1-rc.1/notification-preferences`. An account with no contact
+  address gets no mail and has the entry in its security log, which now also shows a
+  password or authenticator app disabled after too many attempts
+  (`user.credential_disabled`) and codes requested past the send ceiling
+  (`user.send_ceiling_reached`). An account with no password that has a proved contact
+  address gets these notices from now on. A realm that sets the new policy
+  `accounts.consoleUrl` has its notices link to the security log, through
+  `GET /auth/security-log` on the realm's host. Every mail takes the realm's light
+  logo and colours and its English name and footer, and falls back to QAuth's own.
+  `qauth_security_notices_total` counts the notices. **Every realm sends the
+  new-device notice after the upgrade.** With per-service database users, run the
+  migration runner again. The new docs page is `operate/security-notices.md`.
+
 - **A client's own sign-in policy, logo and service-account roles** ([#1511],
   ADR-020 §2 B, §2 D and Appendix "Clients").
   - _Sign-in policy._ `signInPolicy` on a client holds the realm's four
@@ -10500,6 +10522,7 @@ token carries; see Changed.
 [#690]: https://github.com/qauth-labs/qauth/issues/690
 [#691]: https://github.com/qauth-labs/qauth/issues/691
 [#692]: https://github.com/qauth-labs/qauth/issues/692
+[#693]: https://github.com/qauth-labs/qauth/issues/693
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 

@@ -353,6 +353,7 @@ describe('a listed password on a password-only account', () => {
     expect(built.updates.replaced).toEqual([
       {
         realmId: REALM,
+        clientId: CLIENT,
         userId: USER,
         identifier: IDENTIFIER,
         password: NEW_PASSWORD,

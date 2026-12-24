@@ -128,6 +128,7 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
     url === '/auth/link/wallet' ||
     url.startsWith('/auth/link/wallet/') ||
     url === '/auth/pass' ||
+    url === '/auth/security-log' ||
     url === '/auth/admin-enrolment' ||
     url.startsWith('/auth/admin-enrolment/') ||
     url.startsWith('/approvals/') ||

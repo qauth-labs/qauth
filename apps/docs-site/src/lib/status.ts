@@ -349,6 +349,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'FIRST_PARTY_LOGIN_ENABLED', default: 'off' },
   },
   {
+    id: 'security-notices',
+    feature: 'Security notices by email',
+    state: 'shipped',
+    summary:
+      "QAuth emails a person at their contact address when the password, a passkey, the authenticator app, the recovery codes, an address, a linked account or the account itself changes, when a credential is disabled after too many attempts, when a wrong second factor follows the right password, when codes are asked for past the send ceiling, and when a new browser signs in (#693). A realm may switch off two of them, the new-device notice and the one about 100 wrong recovery codes; no setting stops the others. An account with no address has the entry in its security log alone. Each is a fixed English template drawn with the realm's logo, colours and name, whose links are built from the realm's issuer and which carries no secret except the reset link of the two notices that need one; with the account console's address set (`accounts.consoleUrl`) it links to the person's security log. The account API lists which notices an account gets.",
+  },
+  {
     id: 'hosted-account-pages',
     feature: 'Account self-service',
     state: 'shipped',

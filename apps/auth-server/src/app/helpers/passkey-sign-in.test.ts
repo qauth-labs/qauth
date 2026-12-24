@@ -109,12 +109,14 @@ describe('the server passkey ceremonies (#651)', () => {
     findByRealmProviderSub: ReturnType<typeof vi.fn>;
     findAllByUserIdAndType: ReturnType<typeof vi.fn>;
     findAllByUserId: ReturnType<typeof vi.fn>;
-    findByUserIdAndType: ReturnType<typeof vi.fn>;
     updateCredentialData: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     setDisabledAt: ReturnType<typeof vi.fn>;
   };
-  let users: { findById: ReturnType<typeof vi.fn> };
+  let users: {
+    findById: ReturnType<typeof vi.fn>;
+    ownContactAddress: ReturnType<typeof vi.fn>;
+  };
   let lockRpIdForEnrolment: ReturnType<typeof vi.fn>;
   let client: { webauthnAllowedOrigins: unknown } | undefined;
   let mailer: { sendUncounted: ReturnType<typeof vi.fn> };
@@ -195,12 +197,14 @@ describe('the server passkey ceremonies (#651)', () => {
           credentialData: { password_hash: 'h', email_verified: true },
         },
       ]),
-      findByUserIdAndType: vi.fn(async () => ({ realmId: REALM_ID, externalSub: ADDRESS })),
       updateCredentialData: vi.fn(async () => passkeyRow()),
       create: vi.fn(async () => passkeyRow({ externalSub: ENROLMENT.externalSub })),
       setDisabledAt: vi.fn(async () => passkeyRow()),
     };
-    users = { findById: vi.fn(async () => ({ id: USER_ID, enabled: true })) };
+    users = {
+      findById: vi.fn(async () => ({ id: USER_ID, enabled: true })),
+      ownContactAddress: vi.fn(async (): Promise<string | null> => ADDRESS),
+    };
     lockRpIdForEnrolment = vi.fn(async () => ({ rpId: 'auth.example.test' }));
     client = { webauthnAllowedOrigins: ['https://app.example.test'] };
     mailer = { sendUncounted: vi.fn() };
@@ -233,6 +237,7 @@ describe('the server passkey ceremonies (#651)', () => {
             };
           },
         },
+        metrics: { securityNotices: { inc: vi.fn() } },
         log: { info: logInfo, warn: vi.fn(), error: vi.fn() },
       } as unknown as FastifyInstance,
       {
@@ -694,7 +699,7 @@ describe('the server passkey ceremonies (#651)', () => {
     });
 
     it('binds all the same when the notice cannot be sent', async () => {
-      credentials.findByUserIdAndType.mockRejectedValueOnce(new Error('database down'));
+      users.ownContactAddress.mockRejectedValueOnce(new Error('database down'));
 
       expect(await bind()).toEqual({ kind: 'bound', credentialId: 'row-1' });
     });

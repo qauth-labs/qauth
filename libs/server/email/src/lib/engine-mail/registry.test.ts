@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { QAUTH_MAIL_LOGO_IMAGE } from '../templates/qauth-logo';
 import { DEFAULT_MAIL_BRAND, type MailBrand, resolveMailBrand } from './brand';
-import { MAIL_PASS_PATH } from './links';
+import { MAIL_PASS_PATH, MAIL_SECURITY_LOG_PATH } from './links';
+import { linksToSecurityLog, noticeOf } from './notices';
 import {
   ENGINE_MAIL_NAMES,
   ENGINE_MAIL_TEMPLATES,
@@ -38,6 +39,8 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'address_changed', use: 'contact' },
   { template: 'account_deleted' },
   { template: 'password_changed' },
+  { template: 'new_device', device: 'Samsung Internet on Android' },
+  { template: 'new_device' },
   { template: 'password_disabled', pass: PASS, passExpiresInSeconds: 86_400 },
   { template: 'send_ceiling', flow: 'reset', pass: PASS, passExpiresInSeconds: 86_400 },
   { template: 'send_ceiling', flow: 'register', pass: PASS, passExpiresInSeconds: 86_400 },
@@ -59,6 +62,8 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'invitation', setupToken: PASS, expiresInSeconds: 86_400 },
   { template: 'passkey_removed', by: 'admin' },
   { template: 'totp_removed', by: 'admin' },
+  { template: 'account_deleted', by: 'admin' },
+  { template: 'passkey_added', by: 'link' },
   { template: 'upstream_unlinked', providerName: 'Example Corp', by: 'admin' },
   { template: 'account_link', kind: 'setup', setupToken: PASS, expiresInSeconds: 86_400 },
   { template: 'account_link', kind: 'reset', setupToken: PASS, expiresInSeconds: 3_600 },
@@ -286,6 +291,7 @@ describe('the engine mail registry (#637)', () => {
   it.each([
     [{ template: 'passkey_removed' }, { template: 'passkey_removed', by: 'admin' }],
     [{ template: 'totp_removed' }, { template: 'totp_removed', by: 'admin' }],
+    [{ template: 'account_deleted' }, { template: 'account_deleted', by: 'admin' }],
     [
       { template: 'upstream_unlinked', providerName: 'Example Corp' },
       { template: 'upstream_unlinked', providerName: 'Example Corp', by: 'admin' },
@@ -309,8 +315,8 @@ describe('the engine mail registry (#637)', () => {
     }
   );
 
-  it.each(['passkey_removed', 'totp_removed'] as const)(
-    'refuses %s removed by anyone but an administrator (#1323)',
+  it.each(['passkey_removed', 'totp_removed', 'account_deleted', 'passkey_added'] as const)(
+    'refuses %s by anyone it does not know (#1323, #693)',
     async (template) => {
       await expect(
         renderEngineMail({ template, by: 'owner' } as never, {
@@ -363,7 +369,7 @@ describe('the engine mail registry (#637)', () => {
     expect(images).toEqual([]);
   });
 
-  it('carries no link and no secret where it carries no pass', async () => {
+  it('carries no link where it carries no pass and the realm named no account console', async () => {
     for (const mail of EVERY_MAIL.filter((m) => !ENGINE_MAIL_TEMPLATES[m.template].carriesPass)) {
       const { html, text } = await renderEngineMail(mail, {
         baseUrl: BASE_URL,
@@ -371,6 +377,99 @@ describe('the engine mail registry (#637)', () => {
       });
       expect(linksOf(html, text), mail.template).toEqual([]);
     }
+  });
+
+  // The two links a mail can carry, each a fixed path after the issuer, and
+  // nothing else: no template can hold a link built from what a request sent
+  // (#693).
+  it.each(EVERY_MAIL.map((mail) => [JSON.stringify(mail), mail] as const))(
+    'links %s to nothing but the realm’s pass and security-log pages (#693)',
+    async (_name, mail) => {
+      const { subject, html, text } = await renderEngineMail(mail, {
+        baseUrl: BASE_URL,
+        brand: DEFAULT_MAIL_BRAND,
+        securityLog: true,
+      });
+      const secret = 'pass' in mail ? mail.pass : 'setupToken' in mail ? mail.setupToken : null;
+      const allowed = [
+        ...(secret === null ? [] : [`${BASE_URL}${MAIL_PASS_PATH}?pass=${secret}`]),
+        ...(linksToSecurityLog(mail) ? [`${BASE_URL}${MAIL_SECURITY_LOG_PATH}`] : []),
+      ];
+
+      expect(new Set(linksOf(html, text))).toEqual(new Set(allowed));
+      expect(subject).not.toMatch(/:\/\//);
+    }
+  );
+
+  // A notice says that something happened, never the secret it happened with
+  // (#693): no run of digits a code could be, and no token but the pass.
+  it('holds no code and no token in a security notice, except the pass (#693)', async () => {
+    for (const mail of EVERY_MAIL.filter((m) => noticeOf(m) !== null)) {
+      const { subject, text } = await renderEngineMail(mail, {
+        baseUrl: BASE_URL,
+        brand: DEFAULT_MAIL_BRAND,
+        securityLog: true,
+      });
+      const said = `${subject}\n${text}`;
+      expect(engineMailCarriesCode(mail), mail.template).toBe(false);
+      expect(said, mail.template).not.toMatch(/\b[0-9]{6,8}\b/);
+      const tokens = said.match(/[A-Za-z0-9_-]{32,}/g) ?? [];
+      expect(new Set(tokens), mail.template).toEqual(
+        new Set(ENGINE_MAIL_TEMPLATES[mail.template].carriesPass ? [PASS] : [])
+      );
+    }
+  });
+
+  it('names the new device from plain words, and none when it is unknown (#693)', async () => {
+    const context = { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND };
+    const named = await renderEngineMail(
+      { template: 'new_device', device: 'Firefox on Linux' },
+      context
+    );
+    const unnamed = await renderEngineMail({ template: 'new_device' }, context);
+
+    expect(named.subject).toBe('A new device signed in to your account');
+    expect(named.text.replace(/\s+/g, ' ')).toContain('used in before: Firefox on Linux.');
+    expect(unnamed.text.replace(/\s+/g, ' ')).toContain('used in before.');
+  });
+
+  it.each([
+    'Mozilla/5.0 (X11; Linux x86_64)',
+    'evil.example',
+    'https://evil.example',
+    '<b>Firefox</b>',
+    'Firefox\non Linux',
+    'Firefox on Linux 140',
+    '',
+    ' Firefox',
+    'a b c d e f g',
+  ])('refuses the device %j, which no list of ours holds (#693)', async (device) => {
+    await expect(
+      renderEngineMail(
+        { template: 'new_device', device },
+        { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+      )
+    ).rejects.toBeInstanceOf(EngineMailError);
+  });
+
+  it('shows an uploaded logo in place of the name, carried in the mail (#693)', async () => {
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from('acme'),
+    ]);
+    const { html, images } = await renderEngineMail(
+      { template: 'password_changed' },
+      {
+        baseUrl: BASE_URL,
+        brand: resolveMailBrand({ name: 'Acme Login', logo: { png, width: 400, height: 400 } }),
+      }
+    );
+
+    expect(html).toContain('src="cid:brand-logo@qauth.mail"');
+    expect(html).toContain('alt="Acme Login"');
+    expect(html).toContain('width="48"');
+    expect(html).not.toMatch(/<td[^>]*>Acme Login<\/td>/);
+    expect(images.map((image) => image.content)).toEqual([png]);
   });
 
   // The mock transport logs a mail's first 100 characters of text outside
@@ -465,14 +564,10 @@ describe('the engine mail registry (#637)', () => {
     expect(ENGINE_MAIL_TEMPLATES.password_disabled.realmMaySwitchOff).toBe(false);
   });
 
-  it('lets no realm switch off the recovery codes’ three notices (#649)', () => {
+  it('lets no realm switch off the notices of a recovery code used or a set replaced (#649)', () => {
     const everything = new Set<string>(ENGINE_MAIL_NAMES);
 
-    for (const name of [
-      'recovery_code_used',
-      'recovery_codes_regenerated',
-      'recovery_codes_failed',
-    ] as const) {
+    for (const name of ['recovery_code_used', 'recovery_codes_regenerated'] as const) {
       expect(isSwitchedOffByRealm(name, everything), name).toBe(false);
       expect(ENGINE_MAIL_TEMPLATES[name].realmMaySwitchOff, name).toBe(false);
     }
@@ -487,6 +582,16 @@ describe('the engine mail registry (#637)', () => {
     expect(text.replace(/\s+/g, ' ')).toContain('tell the administrator of this service at once');
     expect(engineMailCarriesCode({ template: 'passkey_added' })).toBe(false);
     expect(isSwitchedOffByRealm('passkey_added', new Set(ENGINE_MAIL_NAMES))).toBe(false);
+
+    // Through an administrator's link nobody typed a password (#693).
+    const linked = await renderEngineMail(
+      { template: 'passkey_added', by: 'link' },
+      { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+    );
+    const said = linked.text.replace(/\s+/g, ' ');
+    expect(linked.subject).toBe(subject);
+    expect(said).toContain('through a one-time link that an administrator of this service made');
+    expect(said).not.toContain('password');
   });
 
   it.each([
@@ -600,12 +705,14 @@ describe('the engine mail registry (#637)', () => {
     expect(text.replace(/\s+/g, ' ')).toContain(says);
   });
 
-  it('lets no realm switch off any template of the registry', () => {
+  it('lets a realm switch off two templates of the registry and no other (#693)', () => {
     const everything = new Set<string>(ENGINE_MAIL_NAMES);
 
-    for (const name of ENGINE_MAIL_NAMES) {
-      expect(isSwitchedOffByRealm(name, everything), name).toBe(false);
-    }
+    expect(ENGINE_MAIL_NAMES.filter((name) => isSwitchedOffByRealm(name, everything))).toEqual([
+      'new_device',
+      'recovery_codes_failed',
+    ]);
+    expect(ENGINE_MAIL_NAMES.filter((name) => isSwitchedOffByRealm(name, new Set()))).toEqual([]);
   });
 
   it.each([

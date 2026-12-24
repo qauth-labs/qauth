@@ -198,7 +198,7 @@ states:
       - guard: notOffered
         target: invalid_answer.not_offered
         say: 'the realm takes no wallet credential: no page shows the button'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:696
+        source: apps/auth-server/src/app/routes/interaction-api.ts:697
       - target: choosingDevice
         say: 'the wallet step'
         source: apps/auth-server/src/app/helpers/wallet-steps.ts:64
@@ -565,7 +565,7 @@ states:
 
   backWithNothing:
     title: Send the browser the wallet brought back to the interaction's page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:234
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:235
     response:
       status: 303
       headers:
@@ -591,7 +591,7 @@ states:
       CANCEL:
         target: access_denied.cancelled
         say: '"Cancel sign-in": the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1645
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1664
       ABANDON:
         target: abandoned
         say: 'the person leaves the page, signed in'
@@ -744,7 +744,7 @@ states:
     title: Refuse a wallet answer where no wallet is offered
     description: The turn is given back; the step and its CSRF value stay.
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:696
+    source: apps/auth-server/src/app/routes/interaction-api.ts:697
     response:
       status: 400
       headers:

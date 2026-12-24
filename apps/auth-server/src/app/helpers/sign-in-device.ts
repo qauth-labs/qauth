@@ -2,6 +2,10 @@ import { createHash } from 'node:crypto';
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
+import { deviceLabelOf, UNKNOWN_DEVICE_LABEL } from './device-label';
+import type { EngineMailer } from './engine-mail';
+import { requestRealm } from './request-realm';
+import { tellAccount } from './security-notice';
 import { generateDeviceId, readDeviceCookie, setDeviceCookie } from './session-cookie';
 import { emitUserEvent } from './user-events';
 
@@ -13,8 +17,11 @@ import { emitUserEvent } from './user-events';
  * device cookie names a device id, or the sign-in makes one, and the account
  * records the id's hash, bound to the account (`user_devices`). A browser the account has no
  * record of is a new device: `user.new_device_seen`, with the session's
- * `sid`, the security log's "new device" entry. The cookie is set again
- * either way, so a browser that keeps signing in stays known.
+ * `sid`, the security log's "new device" entry, and the mail that tells the
+ * account's owner, unless the realm switched it off (#693). The cookie is set
+ * again either way, so a browser that keeps signing in stays known. The
+ * browser an account was made in is no new device: its making records it
+ * ({@link rememberRegisteredBrowser}).
  */
 
 /** What a sign-in tells {@link recognizeSignInDevice}. */
@@ -61,6 +68,45 @@ export function deviceHashOf(userId: string, deviceId: string): string {
     .digest('hex');
 }
 
+/** The device a request already named: its cookie is on the reply, not yet in the request. */
+const namedDevices = new WeakMap<FastifyRequest, string>();
+
+/**
+ * Know the browser an account was made in (#693), and set its device cookie
+ * on `reply`: at a registration, which signs nobody in, and where a first
+ * sign-in through an upstream provider creates the account. Without it the
+ * person's first sign-in, from the same browser, would tell them of a new
+ * device. Nothing is recorded in the security log: the account's own
+ * `user.registered` is there. A failure is logged and changes nothing.
+ *
+ * Only for an account this request made: a password reset proves a mailbox,
+ * and never vouches for the browser it ran in.
+ */
+export async function rememberRegisteredBrowser(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  account: { readonly realmId: string; readonly userId: string }
+): Promise<void> {
+  const fastify = request.server;
+  const { realmId, userId } = account;
+  try {
+    const deviceId = (await readDeviceCookie(fastify, request, realmId)) ?? generateDeviceId();
+    await setDeviceCookie(fastify, reply, realmId, deviceId);
+    namedDevices.set(request, deviceId);
+    await fastify.repositories.userDevices.recordSignIn({
+      realmId,
+      userId,
+      deviceHash: deviceHashOf(userId, deviceId),
+      at: Date.now(),
+    });
+  } catch (err) {
+    request.log.warn(
+      { err, realmId },
+      'the browser of a registration was not recorded; its first sign-in is a new device'
+    );
+  }
+}
+
 /**
  * Recognise the browser of a sign-in that just finished, and set its device
  * cookie on `reply`.
@@ -75,11 +121,13 @@ export function deviceHashOf(userId: string, deviceId: string): string {
 export async function recognizeSignInDevice(
   request: FastifyRequest,
   reply: FastifyReply,
-  signIn: SignInDevice
+  signIn: SignInDevice,
+  mailer: Pick<EngineMailer, 'sendUncounted'>
 ): Promise<void> {
   const fastify = request.server;
   try {
-    const presented = await readDeviceCookie(fastify, request, signIn.realmId);
+    const presented =
+      namedDevices.get(request) ?? (await readDeviceCookie(fastify, request, signIn.realmId));
     const deviceId = presented ?? generateDeviceId();
     // The cookie first: a record committed for a cookie the signer then
     // failed to sign would name a device no browser holds. A cookie whose
@@ -88,7 +136,7 @@ export async function recognizeSignInDevice(
     await setDeviceCookie(fastify, reply, signIn.realmId, deviceId);
     // The record and its event commit together: a device is never known
     // without the entry that said it was new.
-    await fastify.db.transaction(async (tx) => {
+    const device = await fastify.db.transaction(async (tx) => {
       const seen = await fastify.repositories.userDevices.recordSignIn(
         {
           realmId: signIn.realmId,
@@ -112,7 +160,17 @@ export async function recognizeSignInDevice(
           }
         );
       }
+      return seen;
     });
+    if (device === 'new') {
+      // The label comes from fixed lists, so the mail repeats nothing the
+      // browser sent.
+      const label = deviceLabelOf(request.headers['user-agent']);
+      await tellAccount(fastify, mailer, requestRealm(request), signIn.userId, {
+        template: 'new_device',
+        ...(label === UNKNOWN_DEVICE_LABEL ? {} : { device: label }),
+      });
+    }
   } catch (err) {
     request.log.warn(
       { err, realmId: signIn.realmId },

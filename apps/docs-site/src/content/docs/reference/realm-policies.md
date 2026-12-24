@@ -3,7 +3,7 @@ title: Realm policies
 description: Every realm policy field with its default, the environment key that seeds it, which way is stricter and when a change is a security operation, generated from the schema in libs/server/realm-policy.
 sidebar:
   order: 8
-lastVerified: '2026-12-22'
+lastVerified: '2026-12-24'
 ---
 
 <!-- Generated from libs/server/realm-policy by its tests. Do not edit by hand: change the schema and run `pnpm nx test docs-checks -- -u`. -->
@@ -20,8 +20,10 @@ lifetimes, the verified-account and password policy, the environment ceiling, th
 scopes a dynamically registered client may hold, whether and from which hosts the realm accepts a
 Client ID Metadata Document, the mail transport and sender, whether the hosted sign-in offers a
 passkey after a password sign-in, the ceremony app's error page, whether a resource server a
-developer registers waits for an admin's approval, and whether a person may change the address
-their account signs in with or delete their account. Six fields are stored and have no effect:
+developer registers waits for an admin's approval, whether a person may change the address
+their account signs in with or delete their account, where the realm's account console is, and
+which of the security notices a realm may switch off still go out. Every other security notice
+always goes out, and has no field here. Six fields are stored and have no effect:
 the `bruteForce` group and the verification link's lifetime and resend rule, which only password
 routes QAuth has removed read
 ([The password routes under `/auth/` are gone](/operate/upgrades/#the-password-routes-under-auth-are-gone)). The
@@ -117,6 +119,7 @@ needs what its strictest change needs.
 | `accounts.allowIdentifierChange`  | `true`  | none                       | `false`       | `security` when loosened (`credential-path`), else `write` | Whether a person may change the address their account signs in with through the account API, after a fresh sign-in and a code mailed to the new address; off, only an admin changes it, and a contact address stays the person's to change.                 |
 | `accounts.allowSelfDeletion`      | `true`  | none                       | `false`       | `write`                                                    | Whether a person may delete their own account through the account API, after a fresh sign-in with their strongest factor and a typed confirmation; off, only an admin deletes it, as is always so for an account that administers the realm.                |
 | `accounts.newFactorWindowDays`    | `7`     | `NEW_FACTOR_WINDOW_DAYS`   | not ordered   | `security` on any change (`credential-path`)               | How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window. |
+| `accounts.consoleUrl`             | none    | none                       | not ordered   | `security` on any change (`credential-path`)               | The origin the realm’s account console is served at, such as `https://account.example.com`: the security notices QAuth mails then link to the person’s security log; none leaves that link out. Environment-bound.                                          |
 
 ### `signIn`
 
@@ -195,6 +198,13 @@ needs what its strictest change needs.
 | `mail.resend.apiKey`                    | none    | `RESEND_API_KEY`                                   | not ordered   | `security` on any change (`credential-path`)                 | The API key the resend transport sends with. Secret: write-only, never stored in the policy document, shown as `apiKeySet`. Environment-bound.                                                             |
 | `mail.verificationTokenExpirySeconds`   | `86400` | `EMAIL_VERIFICATION_TOKEN_EXPIRY`                  | lower         | `security` when loosened (`posture-loosening`), else `write` | Has no effect now, because the server mails no verification link and a sign-in proves an address with an emailed code; it set how long a link was valid, in seconds, at least one hour. Environment-bound. |
 | `mail.invalidateExistingTokensOnResend` | `true`  | `EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND` | `true`        | `write`                                                      | Has no effect now, because the server mails no verification link; it set whether a new link made the earlier ones invalid. Environment-bound.                                                              |
+
+### `notices`
+
+| Field                         | Default | Seeded from | Stricter when | Class   | Description                                                                                                                                                                              |
+| ----------------------------- | ------- | ----------- | ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `notices.newDevice`           | `true`  | none        | `true`        | `write` | Whether a person is told by email when their account is signed in to from a browser it had not been used in before; off, only their security log says so.                                |
+| `notices.recoveryCodesFailed` | `true`  | none        | `true`        | `write` | Whether a person is told by email, at most once a day, when 100 wrong recovery codes in a row were tried on their account; off, only their security log and the operator’s alert say so. |
 
 ### `posture`
 

@@ -219,6 +219,7 @@ export default async function (fastify: FastifyInstance) {
             transaction: settled.transaction,
             clientId: settled.clientId,
             how: { method: 'wallet', verifierProfile: settled.verifierProfile },
+            mailer,
           });
           return sendHtml(
             reply,

@@ -9,8 +9,8 @@ import { readPage } from '../api-conventions/cursor';
 import type { Page } from '../api-conventions/paging';
 import { ownerCredentialStore, removeAccountCredential } from './credential-removal';
 import type { EngineMailer } from './engine-mail';
-import { sendLinkNotice } from './link-notice';
 import type { RealmRow } from './request-realm';
+import { tellAccount } from './security-notice';
 import type { UpstreamLinkServer } from './upstream-links';
 
 /**
@@ -146,7 +146,7 @@ export async function unlinkWallet(
     throw new Error('the removal of a wallet refused it as a second factor');
   }
   if (outcome.kind !== 'removed') return outcome;
-  await sendLinkNotice(fastify, input.mailer, input.realm, input.userId, {
+  await tellAccount(fastify, input.mailer, input.realm, input.userId, {
     template: 'wallet_unlinked',
   });
   return { kind: 'unlinked' };

@@ -286,7 +286,7 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
 
   it('answers an existing and an unknown address at the ceiling with the same 429, alerts once and notices once', async () => {
     const app = await boot();
-    await registerPasswordAccount(app, OWNER);
+    const ownerId = await registerPasswordAccount(app, OWNER);
     await spend(app, OWNER, 30, 100);
     await spend(app, UNKNOWN, 30, 101);
 
@@ -315,6 +315,19 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     expect(new Set(alerted.map((line) => line['addressHmac'])).size).toBe(2);
     expect(JSON.stringify(alerted)).not.toContain(OWNER);
     expect(JSON.stringify(alerted)).not.toContain(UNKNOWN);
+
+    // The account's security log has the ceiling too, once (#693); an
+    // address with no account has no log to write it to.
+    const recorded = async () =>
+      (
+        await app.dbPool.query<{ subject_id: string; actor_id: string | null; data: unknown }>(
+          `SELECT subject_id, actor_id, data FROM events
+            WHERE type = 'urn:qauth:event:user.send_ceiling_reached:v1-rc.0'`
+        )
+      ).rows;
+    await expect
+      .poll(recorded, { timeout: 5_000 })
+      .toEqual([{ subject_id: ownerId, actor_id: null, data: {} }]);
 
     // On a registration start the address with no account gets its notice.
     expect(

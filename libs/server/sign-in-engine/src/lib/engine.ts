@@ -4342,7 +4342,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         'update_required',
         async (password, normalization) => {
           const replaced = await fromStore('passwordUpdates', () =>
-            updates.replace({ realmId, userId: subject, identifier, password, normalization })
+            updates.replace({
+              realmId,
+              clientId,
+              userId: subject,
+              identifier,
+              password,
+              normalization,
+            })
           );
           if (replaced?.kind === 'replaced') return null;
           const reason = replaced?.kind === 'refused' ? replaced.reason : undefined;
