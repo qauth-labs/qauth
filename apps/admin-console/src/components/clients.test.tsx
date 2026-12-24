@@ -80,6 +80,7 @@ const CLIENT: AdminSchemas.AdminClient = {
   refreshTokenLifespanSeconds: null,
   introspectionRateLimit: null,
   idTokenSignedResponseAlg: null,
+  signInPolicy: null,
   createdAt: '2026-11-05T08:00:00.000Z',
   updatedAt: '2026-11-05T08:00:00.000Z',
   lastUsedAt: null,
@@ -90,6 +91,12 @@ const LIMITS: RealmClientLimits = {
   accessTokenLifespanSeconds: 900,
   developmentAccessTokenLifespanSeconds: 3_600,
   refreshTokenLifespanSeconds: 86_400,
+  signIn: {
+    methods: ['password', 'passkey', 'wallet', 'upstream'],
+    mfa: 'off',
+    passkeyFirst: true,
+    stepUp: { freshSignInSeconds: 120 },
+  },
 };
 
 function render(node: ReactNode) {

@@ -51,6 +51,7 @@ const ENVIRONMENT_DOCS = 'https://docs.qauth.dev/operate/environment-authorizati
 const OAUTH_DOCS = 'https://docs.qauth.dev/integrate/oauth-flow/';
 const AGENT_DOCS = 'https://docs.qauth.dev/integrate/agent-authorization/';
 const FIRST_PARTY_DOCS = 'https://docs.qauth.dev/integrate/first-party-login/';
+const SIGN_IN_POLICY_DOCS = `${CLIENTS_DOCS}#a-clients-own-sign-in-policy`;
 
 /** A client field a tab edits, by the name the admin API gives it. */
 export type ClientField =
@@ -64,6 +65,10 @@ export type ClientField =
   | 'refreshTokenLifespanSeconds'
   | 'idTokenSignedResponseAlg'
   | 'introspectionRateLimit'
+  | 'signInPolicy.methods'
+  | 'signInPolicy.mfa'
+  | 'signInPolicy.passkeyFirst'
+  | 'signInPolicy.stepUp.freshSignInSeconds'
   | 'redirectUris'
   | 'postLogoutRedirectUris'
   | 'grantTypes'
@@ -92,6 +97,10 @@ export const CLIENT_FIELD_DOCS: Readonly<Record<ClientField, string>> = {
   refreshTokenLifespanSeconds: `${CLIENTS_DOCS}#token-lifetimes`,
   idTokenSignedResponseAlg: `${OAUTH_DOCS}#choosing-the-algorithm-of-id-tokens-and-access-tokens`,
   introspectionRateLimit: `${CLIENTS_DOCS}#the-introspection-budget`,
+  'signInPolicy.methods': SIGN_IN_POLICY_DOCS,
+  'signInPolicy.mfa': SIGN_IN_POLICY_DOCS,
+  'signInPolicy.passkeyFirst': SIGN_IN_POLICY_DOCS,
+  'signInPolicy.stepUp.freshSignInSeconds': SIGN_IN_POLICY_DOCS,
   redirectUris: `${OAUTH_DOCS}#redirect-uri-matching`,
   postLogoutRedirectUris: `${OAUTH_DOCS}#rp-initiated-logout`,
   grantTypes: `${OAUTH_DOCS}#grant-types`,
@@ -123,6 +132,10 @@ const FIELD_DEFAULTS: Partial<Readonly<Record<ClientField, unknown>>> = {
   refreshTokenLifespanSeconds: null,
   idTokenSignedResponseAlg: null,
   introspectionRateLimit: null,
+  'signInPolicy.methods': null,
+  'signInPolicy.mfa': null,
+  'signInPolicy.passkeyFirst': null,
+  'signInPolicy.stepUp.freshSignInSeconds': null,
   postLogoutRedirectUris: [],
   clientCredentialsScopes: null,
   requirePkce: true,
@@ -136,11 +149,25 @@ const FIELD_DEFAULTS: Partial<Readonly<Record<ClientField, unknown>>> = {
   jwks: null,
 };
 
-/** A field's name. Each key is written out, so the catalog check reads it. */
+/**
+ * A field's name, by its path; a member of the sign-in policy has its own, and any other path is
+ * named by its first member. Each key is written out, so the catalog check reads it.
+ */
 export function useClientFieldLabel(): (path: string) => string | undefined {
   const { t } = useTranslator();
   return (path) => {
-    switch (path.split('.')[0]) {
+    const [field, member] = path.split('.');
+    switch (field === 'signInPolicy' && member !== undefined ? `${field}.${member}` : field) {
+      case 'signInPolicy':
+        return t('admin.clients.field.sign-in');
+      case 'signInPolicy.methods':
+        return t('admin.clients.field.sign-in-methods');
+      case 'signInPolicy.mfa':
+        return t('admin.clients.field.sign-in-mfa');
+      case 'signInPolicy.passkeyFirst':
+        return t('admin.clients.field.sign-in-passkey-first');
+      case 'signInPolicy.stepUp':
+        return t('admin.clients.field.sign-in-fresh');
       case 'name':
         return t('admin.clients.field.name');
       case 'description':
@@ -224,6 +251,14 @@ function useClientFieldSummary(): (field: ClientField) => string {
         return t('admin.clients.summary.id-token-alg');
       case 'introspectionRateLimit':
         return t('admin.clients.summary.introspection');
+      case 'signInPolicy.methods':
+        return t('admin.clients.summary.sign-in-methods');
+      case 'signInPolicy.mfa':
+        return t('admin.clients.summary.sign-in-mfa');
+      case 'signInPolicy.passkeyFirst':
+        return t('admin.clients.summary.sign-in-passkey-first');
+      case 'signInPolicy.stepUp.freshSignInSeconds':
+        return t('admin.clients.summary.sign-in-fresh');
       case 'redirectUris':
         return t('admin.clients.summary.redirect-uris');
       case 'postLogoutRedirectUris':
@@ -355,7 +390,7 @@ export function EffectiveEnvironment({
 }
 
 /** One field of a client form: {@link SettingRow}, with the field's explanation and docs link. */
-function ClientSettingRow({
+export function ClientSettingRow({
   field,
   value,
   error,
@@ -391,7 +426,7 @@ const AREA_CLASS =
   'rounded-control border-input bg-background text-foreground min-h-24 w-full max-w-full border px-2 py-1 font-mono text-sm sm:max-w-xl disabled:opacity-60';
 
 /** A text field of a form. */
-function TextControl({
+export function TextControl({
   field,
   value,
   onChange,
@@ -443,7 +478,7 @@ function LinesControl({
 }
 
 /** A native select. */
-function SelectControl({
+export function SelectControl({
   field,
   value,
   onChange,
@@ -475,7 +510,7 @@ function SelectControl({
 }
 
 /** One checkbox, the control of a switch. */
-function CheckControl({
+export function CheckControl({
   field,
   checked,
   onChange,
@@ -507,7 +542,7 @@ function CheckControl({
 }
 
 /** Some of a few choices, a checkbox each. */
-function ChoicesControl({
+export function ChoicesControl({
   field,
   legend,
   chosen,
@@ -727,13 +762,16 @@ function useProblemText(): (problem: ClientFormProblem) => string {
 const ID_TOKEN_ALGORITHMS = ['RS256', 'ES384', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
 
 /** The frame of every client form: its fields, a note, and Review. */
-function ClientFormFrame({
+export function ClientFormFrame({
   heading,
+  body,
   children,
   locked,
   onSubmit,
 }: {
   readonly heading: string;
+  /** What the form holds, under its heading. */
+  readonly body?: string;
   readonly children: ReactNode;
   readonly locked: boolean;
   readonly onSubmit: () => void;
@@ -753,6 +791,7 @@ function ClientFormFrame({
       <Heading level={2} id={headingId}>
         {heading}
       </Heading>
+      {body === undefined ? null : <Text>{body}</Text>}
       {children}
       <div className="pt-2">
         <Button type="submit" disabled={locked}>
@@ -1729,14 +1768,24 @@ export function ClientKeysForm({
   );
 }
 
-/** A changed field's preview as the review shows it: the admin API's, each field named. */
-export function clientPreviewOf(preview: AdminSchemas.AdminChangePreview): ChangePreviewData {
+/**
+ * A change's preview as the review shows it: the admin API's, with the sign-in policy, which is
+ * several settings in one field, in the words of `signInText`.
+ */
+export function clientPreviewOf(
+  preview: AdminSchemas.AdminChangePreview,
+  signInText: (policy: unknown) => string
+): ChangePreviewData {
   return {
     class: preview.class,
     approvalRequired: preview.approvalRequired,
     twoAdmin: preview.twoAdmin,
     eligibleApprovers: preview.eligibleApprovers,
-    changes: preview.changes.map((change) => ({ ...change })),
+    changes: preview.changes.map((change) =>
+      change.path === 'signInPolicy'
+        ? { ...change, before: signInText(change.before), after: signInText(change.after) }
+        : { ...change }
+    ),
   };
 }
 

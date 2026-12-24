@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConsoleView } from '../server/console-data';
 import { createFakeRealmPolicies, type FakeRealmPolicies } from '../testing/fake-realm-policies';
-import { base64Of, BRAND_LOGO_DOCS } from './brand-logo';
+import { BRAND_LOGO_DOCS } from './brand-logo';
 import { BrandScreen, pairContrast, ratioText } from './brand-settings';
 import {
   LocalizationScreen,
@@ -14,6 +14,7 @@ import {
   OVERRIDE_KEYS,
   overrideProblem,
 } from './localization-settings';
+import { base64Of } from './logo-field';
 import { mergePatchOf, patchOf } from './realm-policy';
 import { EmailScreen, SessionsScreen } from './realm-settings';
 import {

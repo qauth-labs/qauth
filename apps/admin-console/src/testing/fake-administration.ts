@@ -554,6 +554,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     operatorRealmId,
     tenantRealmId,
     policiesOf: (realmId) => policies.representation(realmId),
+    roleOf: (realmId, roleId) => rolesGroups.referenceOf(realmId, roleId),
   });
   // Every realm's token mappers (#704), attached to its clients and scopes, run on its accounts.
   const mappers = createFakeMappers({

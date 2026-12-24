@@ -13,14 +13,18 @@
  */
 import { createHash } from 'node:crypto';
 
-/** A stored logo, with its bytes. */
-interface FakeLogo {
-  readonly scheme: 'light' | 'dark';
+/** A picture as the fakes store one, with its bytes: a brand logo's, or a client's (#1511). */
+export interface FakePicture {
   readonly width: number;
   readonly height: number;
   readonly image: Buffer;
   readonly sha256: string;
   readonly updatedAt: string;
+}
+
+/** A stored brand logo. */
+interface FakeLogo extends FakePicture {
+  readonly scheme: 'light' | 'dark';
 }
 
 /** The largest upload the admin API takes: 256 KiB. */
@@ -65,6 +69,43 @@ function representation(logo: FakeLogo): Record<string, unknown> {
   };
 }
 
+/**
+ * Take an upload as the admin API does, `stored` being the picture it would replace: the picture
+ * to store, or the refusal. The brand logos and the clients' logos (`fake-clients.ts`) share it.
+ */
+export function takeUpload(
+  stored: FakePicture | undefined,
+  body: unknown,
+  headers: Headers
+): FakePicture | Response {
+  const ifMatch = headers.get('if-match');
+  if (ifMatch === null) return problem(428, 'precondition_required', 'Precondition Required');
+  const current = `"${stored?.sha256 ?? 'none'}"`;
+  if (ifMatch !== '*' && ifMatch !== current) {
+    return problem(412, 'precondition_failed', 'Precondition Failed');
+  }
+  const image = (body as { image?: unknown } | null | undefined)?.image;
+  if (typeof image !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(image)) {
+    return problem(400, 'validation_error', 'Bad Request');
+  }
+  const bytes = Buffer.from(image, 'base64');
+  if (bytes.length > MAX_UPLOAD_BYTES) {
+    return problem(413, 'content_too_large', 'Content Too Large');
+  }
+  if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    return problem(422, 'unprocessable_content', 'The logo cannot be stored.', [
+      { pointer: '/image', message: 'The logo is not a PNG; only image/png is taken.' },
+    ]);
+  }
+  return {
+    width: bytes.readUInt32BE(16),
+    height: bytes.readUInt32BE(20),
+    image: bytes,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    updatedAt: '2026-12-01T09:00:00.000Z',
+  };
+}
+
 export interface FakeBrandLogos {
   /**
    * The admin API's answer to `method` on `…/brand/logos[/<scheme>]` of `realmId`, or
@@ -91,35 +132,11 @@ export function createFakeBrandLogos(): FakeBrandLogos {
   }
 
   function put(realmId: string, scheme: 'light' | 'dark', body: unknown, headers: Headers) {
-    const ifMatch = headers.get('if-match');
-    if (ifMatch === null) return problem(428, 'precondition_required', 'Precondition Required');
-    const stored = logos.get(keyOf(realmId, scheme));
-    const current = `"${stored?.sha256 ?? 'none'}"`;
-    if (ifMatch !== '*' && ifMatch !== current) {
-      return problem(412, 'precondition_failed', 'Precondition Failed');
-    }
-    const image = (body as { image?: unknown } | null | undefined)?.image;
-    if (typeof image !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(image)) {
-      return problem(400, 'validation_error', 'Bad Request');
-    }
-    const bytes = Buffer.from(image, 'base64');
-    if (bytes.length > MAX_UPLOAD_BYTES) {
-      return problem(413, 'content_too_large', 'Content Too Large');
-    }
-    if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
-      return problem(422, 'unprocessable_content', 'The logo cannot be stored.', [
-        { pointer: '/image', message: 'The logo is not a PNG; only image/png is taken.' },
-      ]);
-    }
-    const logo: FakeLogo = {
-      scheme,
-      width: bytes.readUInt32BE(16),
-      height: bytes.readUInt32BE(20),
-      image: bytes,
-      sha256: createHash('sha256').update(bytes).digest('hex'),
-      updatedAt: '2026-12-01T09:00:00.000Z',
-    };
-    logos.set(keyOf(realmId, scheme), logo);
+    const key = keyOf(realmId, scheme);
+    const taken = takeUpload(logos.get(key), body, headers);
+    if (taken instanceof Response) return taken;
+    const logo: FakeLogo = { scheme, ...taken };
+    logos.set(key, logo);
     return json(200, representation(logo), { etag: `"${logo.sha256}"` });
   }
 

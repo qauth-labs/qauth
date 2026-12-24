@@ -21,7 +21,10 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
+import { ClientLogoSection } from '../../components/client-logo';
 import { type AskedReview, useAskedReview } from '../../components/client-review';
+import { ServiceAccountRolesSection } from '../../components/client-service-roles';
+import { ClientSignInForm, useSignInPolicyText } from '../../components/client-sign-in';
 import {
   CimdNotice,
   ClientAccessForm,
@@ -31,7 +34,6 @@ import {
   ClientSettingsForm,
   EffectiveEnvironment,
   GrantNames,
-  NotYet,
   useClientFieldLabel,
   useClientKindName,
   useClientStatusName,
@@ -50,6 +52,7 @@ import {
   type ClientTabPage,
   type ClientView,
   loadClient,
+  type ServiceAccountRoles,
   takesSecret,
 } from '../../server/clients';
 import type { ConsoleView } from '../../server/console-data';
@@ -63,12 +66,13 @@ const client = createServerOnlyFn(loadClient);
  * tabs. Settings: the name, the description, the verified domain, the
  * back-channel logout URI, the environment with what the realm's ceiling
  * makes of it, the token lifetimes within the realm's, the ID token algorithm
- * and the introspection budget. Access: the redirect and post-logout URIs, the
+ * and the introspection budget; then its own sign-in policy, never looser than
+ * the realm's, and its logo, which an upload saves at once (#1511). Access: the redirect and post-logout URIs, the
  * flows, the scopes, PKCE and DPoP, first-party trust and the agent fields.
  * Credentials: how the client authenticates, its keys, and its secrets with
  * two-secret rotation (DEV-04). Sessions: who is signed in to it and its
  * refresh families, revoked one at a time or all at once (DEV-05). Roles: its
- * client roles. Mappers: its token mappers, which add claims or an audience
+ * client roles, and the roles its service account holds (#1511). Mappers: its token mappers, which add claims or an audience
  * to its tokens, with their preview (#704). Danger zone: suspending, enabling
  * and deleting it.
  *
@@ -155,6 +159,7 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
   const environmentName = useEnvironmentName();
   const tabName = useTabName();
   const fieldLabel = useClientFieldLabel();
+  const signInText = useSignInPolicyText();
   const { client: held, etag } = data;
   const [moved, setMoved] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -224,7 +229,7 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
         setMoved(true);
         return;
       }
-      const preview = clientPreviewOf(answer.preview);
+      const preview = clientPreviewOf(answer.preview, signInText);
       await reviewThenReload(
         {
           heading: t('admin.clients.update.review'),
@@ -288,7 +293,7 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
         <div ref={refusalRef} tabIndex={-1} className="outline-none">
           <StepUpOutcome
             result={previewRefusal}
-            labelOf={(pointer) => fieldLabel(pointer.split('/')[1] ?? '')}
+            labelOf={(pointer) => fieldLabel(pointer.slice(1).replaceAll('/', '.'))}
           />
         </div>
       )}
@@ -366,9 +371,23 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
               locked={locked}
               onReview={reviewPatch('settings')}
             />
-            <NotYet heading={t('admin.clients.settings.not-yet')}>
-              {t('admin.clients.settings.missing')}
-            </NotYet>
+            <ClientSignInForm
+              client={held}
+              limits={data.limits}
+              locked={locked}
+              onReview={reviewPatch('settings')}
+            />
+            {data.data.logo === null ? null : (
+              <ClientLogoSection
+                csrf={view.csrf}
+                realmId={data.realm.id}
+                {...(view.selected.id === view.realm.id ? {} : { realmQuery: view.selected.id })}
+                clientId={held.id}
+                clientName={held.name}
+                logo={data.data.logo}
+                locked={busy}
+              />
+            )}
           </>
         ) : null}
         {data.data.tab === 'access' ? (
@@ -407,8 +426,9 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
             data={data}
             view={view}
             roles={data.data.roles}
+            serviceAccount={data.data.serviceAccount}
             locked={busy}
-            onReview={(asked) => void reviewThenReload(asked, 'roles', 'role-created')}
+            onReview={(asked, done) => void reviewThenReload(asked, 'roles', done)}
           />
         ) : null}
         {data.data.tab === 'mappers' ? (
@@ -717,19 +737,27 @@ function managedByOperator(held: AdminSchemas.AdminClient): boolean {
   );
 }
 
-/** The client's roles, and a new one for a client the operator manages (ADM-13). */
+/**
+ * The client's roles, a new one for a client the operator manages (ADM-13), and the roles its
+ * service account holds (#1511).
+ */
 function RolesTab({
   data,
   view,
   roles,
+  serviceAccount,
   locked,
   onReview,
 }: {
   readonly data: ShownClient;
   readonly view: ConsoleView;
   readonly roles: ClientTabPage<AdminSchemas.AdminRealmRole>;
+  readonly serviceAccount: ServiceAccountRoles;
   readonly locked: boolean;
-  readonly onReview: (asked: AskedReview) => void;
+  readonly onReview: (
+    asked: AskedReview,
+    done: 'role-created' | 'service-role-assigned' | 'service-role-removed'
+  ) => void;
 }) {
   const { t } = useTranslator();
   const headingId = useId();
@@ -750,104 +778,117 @@ function RolesTab({
       ...(description.trim() === '' ? {} : { description: description.trim() }),
       client_id: held.client_id,
     };
-    onReview({
-      heading: t('admin.clients.roles.review'),
-      note: t('admin.clients.roles.effect'),
-      change: describedChange(
-        'roles.create',
-        { path: { realmId: data.realm.id }, body },
-        data.security,
-        [
-          {
-            path: 'name',
-            label: t('admin.clients.roles.name'),
-            before: null,
-            after: body.name,
-            direction: 'neutral',
-          },
-          {
-            path: 'client_id',
-            label: t('admin.clients.fact.client-id'),
-            before: null,
-            after: held.client_id,
-            direction: 'neutral',
-          },
-        ]
-      ),
-    });
+    onReview(
+      {
+        heading: t('admin.clients.roles.review'),
+        note: t('admin.clients.roles.effect'),
+        change: describedChange(
+          'roles.create',
+          { path: { realmId: data.realm.id }, body },
+          data.security,
+          [
+            {
+              path: 'name',
+              label: t('admin.clients.roles.name'),
+              before: null,
+              after: body.name,
+              direction: 'neutral',
+            },
+            {
+              path: 'client_id',
+              label: t('admin.clients.fact.client-id'),
+              before: null,
+              after: held.client_id,
+              direction: 'neutral',
+            },
+          ]
+        ),
+      },
+      'role-created'
+    );
   };
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <Heading level={2} id={headingId}>
-        {t('admin.clients.roles.heading')}
-      </Heading>
-      <Text>{t('admin.clients.roles.body')}</Text>
-      {roles.kind !== 'shown' ? (
-        <ListFailureNotice failure={roles} refused={t('admin.clients.roles.refused')} />
-      ) : roles.items.length === 0 ? (
-        <Text>{t('admin.clients.roles.none')}</Text>
-      ) : (
-        <ul aria-labelledby={headingId} className="divide-border divide-y">
-          {roles.items.map((role) => (
-            <li key={role.id} className="flex flex-col gap-0.5 py-2">
-              <Link href={usersHref(view, `/roles/${encodeURIComponent(role.id)}`)}>
-                {role.name}
-              </Link>
-              {role.description === null ? null : (
-                <span className="text-muted-foreground text-sm wrap-anywhere">
-                  {role.description}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {managedByOperator(held) ? (
-        <form
-          aria-labelledby={`${formId}-heading`}
-          noValidate
-          onSubmit={submit}
-          className="flex flex-col gap-3"
-        >
-          <Heading level={3} id={`${formId}-heading`}>
-            {t('admin.clients.roles.new')}
-          </Heading>
-          {missing ? <Alert variant="error">{t('admin.clients.problem.required')}</Alert> : null}
-          <div className="flex flex-col gap-1">
-            <Label htmlFor={`${formId}-name`}>{t('admin.clients.roles.name')}</Label>
-            <Input
-              id={`${formId}-name`}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              disabled={locked}
-              className="sm:max-w-96"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor={`${formId}-description`}>{t('admin.clients.roles.description')}</Label>
-            <Input
-              id={`${formId}-description`}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              disabled={locked}
-              className="sm:max-w-96"
-            />
-          </div>
-          <div>
-            <Button type="submit" disabled={locked}>
-              {t('admin.clients.review')}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <Text className="text-muted-foreground text-sm">
-          {t('admin.clients.roles.not-managed')}
-        </Text>
-      )}
-      <NotYet heading={t('admin.clients.roles.not-yet')}>
-        {t('admin.clients.roles.service-account')}
-      </NotYet>
-    </section>
+    <>
+      <section aria-labelledby={headingId} className="flex flex-col gap-4">
+        <Heading level={2} id={headingId}>
+          {t('admin.clients.roles.heading')}
+        </Heading>
+        <Text>{t('admin.clients.roles.body')}</Text>
+        {roles.kind !== 'shown' ? (
+          <ListFailureNotice failure={roles} refused={t('admin.clients.roles.refused')} />
+        ) : roles.items.length === 0 ? (
+          <Text>{t('admin.clients.roles.none')}</Text>
+        ) : (
+          <ul aria-labelledby={headingId} className="divide-border divide-y">
+            {roles.items.map((role) => (
+              <li key={role.id} className="flex flex-col gap-0.5 py-2">
+                <Link href={usersHref(view, `/roles/${encodeURIComponent(role.id)}`)}>
+                  {role.name}
+                </Link>
+                {role.description === null ? null : (
+                  <span className="text-muted-foreground text-sm wrap-anywhere">
+                    {role.description}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {managedByOperator(held) ? (
+          <form
+            aria-labelledby={`${formId}-heading`}
+            noValidate
+            onSubmit={submit}
+            className="flex flex-col gap-3"
+          >
+            <Heading level={3} id={`${formId}-heading`}>
+              {t('admin.clients.roles.new')}
+            </Heading>
+            {missing ? <Alert variant="error">{t('admin.clients.problem.required')}</Alert> : null}
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`${formId}-name`}>{t('admin.clients.roles.name')}</Label>
+              <Input
+                id={`${formId}-name`}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                disabled={locked}
+                className="sm:max-w-96"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`${formId}-description`}>
+                {t('admin.clients.roles.description')}
+              </Label>
+              <Input
+                id={`${formId}-description`}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                disabled={locked}
+                className="sm:max-w-96"
+              />
+            </div>
+            <div>
+              <Button type="submit" disabled={locked}>
+                {t('admin.clients.review')}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <Text className="text-muted-foreground text-sm">
+            {t('admin.clients.roles.not-managed')}
+          </Text>
+        )}
+      </section>
+      <ServiceAccountRolesSection
+        client={held}
+        realmId={data.realm.id}
+        data={serviceAccount}
+        security={data.security}
+        href={(path) => usersHref(view, path)}
+        locked={locked}
+        onReview={onReview}
+      />
+    </>
   );
 }
 
@@ -1006,5 +1047,9 @@ function ClientDoneNotice({ done }: { readonly done: Exclude<ClientsDone, 'delet
       return <ChangeOutcome>{t('admin.clients.done.access-revoked')}</ChangeOutcome>;
     case 'role-created':
       return <ChangeOutcome>{t('admin.clients.done.role-created')}</ChangeOutcome>;
+    case 'service-role-assigned':
+      return <ChangeOutcome>{t('admin.clients.done.service-role-assigned')}</ChangeOutcome>;
+    case 'service-role-removed':
+      return <ChangeOutcome>{t('admin.clients.done.service-role-removed')}</ChangeOutcome>;
   }
 }

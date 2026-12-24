@@ -194,6 +194,8 @@ describe('the test locale', () => {
       sid: 'S',
       provider: 'P',
       resourceUri: 'R',
+      // A client's own sign-in policy in the admin console (#1511).
+      mode: 'M',
       // An account's required actions in the admin console (#700).
       action: 'A',
       // The realm settings screens of the admin console (#695).
