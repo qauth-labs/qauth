@@ -7,6 +7,8 @@ export {
 } from './lib/device-details-file';
 export {
   BRAND_FONTS,
+  CLIENT_ID_URL_MAX_LENGTH,
+  CLIENT_ID_URL_PATTERN,
   isLocaleTag,
   isTraceId,
   LOCALE_TAG_MAX_LENGTH,
