@@ -74,15 +74,17 @@ Then add to `.env` the images to run, pinned by digest
 ```bash
 QAUTH_AUTH_SERVER_IMAGE=ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest>
 QAUTH_MIGRATION_RUNNER_IMAGE=ghcr.io/qauth-labs/qauth/migration-runner@sha256:<digest>
-QAUTH_CEREMONY_APP_IMAGE=registry.example.com/qauth-ceremony-app@sha256:<digest>
+QAUTH_CEREMONY_APP_IMAGE=ghcr.io/qauth-labs/qauth/ceremony-app@sha256:<digest>
 SMTP_HOST=smtp.example.com
 SMTP_USER=…
 SMTP_PASSWORD=…
 EMAIL_FROM_ADDRESS=no-reply@example.com
 ```
 
-The releases publish no ceremony-app image yet: build it from the checkout of the same release
-(`docker build -f apps/ceremony-app/Dockerfile .`) and push it to your registry. Then start it:
+Take the three digests of one release, 0.4.0 or later, and verify each before you run it
+([Published images](https://docs.qauth.dev/operate/images/#verify-before-you-run)). Each of those
+releases starts this deployment from its own published digests and signs people in on it. Then start
+it:
 
 ```bash
 docker compose up -d

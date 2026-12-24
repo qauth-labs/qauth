@@ -6,24 +6,31 @@ maintainer pushes the tag and approves what CI staged.
 **One tag releases everything at QAuth's version.** A tag `vX.Y.Z` (a release)
 or `vX.Y.Z-rc.N` (a release candidate) starts two workflows:
 
-| Workflow             | What it releases at that version                                           | Environment |
-| -------------------- | -------------------------------------------------------------------------- | ----------- |
-| `release-images.yml` | The server images `auth-server` and `migration-runner`, signed             | `release`   |
-| `release-npm.yml`    | Every SDK package in `libs/sdk/`, for example `@qauth-labs/resource-guard` | `npm`       |
+| Workflow             | What it releases at that version                                                                                                                          | Environment |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `release-images.yml` | The images `auth-server`, `migration-runner`, `ceremony-app`, `account-console`, `admin-console` and `developer-portal`, signed                           | `release`   |
+| `release-npm.yml`    | Every SDK package in `libs/sdk/`, for example `@qauth-labs/resource-guard`, and the `qauth` command, one file attached to the release with its provenance | `npm`       |
 
 There are no per-package versions or tags. QAuth's version lives in its tags
 and in the `## [X.Y.Z]` sections of `CHANGELOG.md`; every `package.json` in the
 repository stays at `0.0.0`, and the npm workflow writes the tag's version into
-each SDK package just before it packs it. So the tag is the only place a
+each SDK package just before it packs it, and into the `qauth` command before it
+builds it. So the tag is the only place a
 version is decided, and the SDK release notes are QAuth's CHANGELOG section.
 
 Both workflows live in the repository's workflows directory. Neither uses a
 stored token: images are pushed with the run's own token and signed through its
-OIDC identity, and npm accepts the packages through trusted publishing.
+OIDC identity, npm accepts the packages through trusted publishing, and the
+`qauth` command's provenance is signed through the run's OIDC identity too.
+
+The `qauth` command is a file on the release, not an npm package. It is one
+bundled program that Node runs alone, so a package would add only a second name
+to protect and another trusted publisher to keep.
 
 ## The version rule
 
-- Images and SDK packages carry the same version: the tag's.
+- Images, SDK packages and the `qauth` command carry the same version: the
+  tag's.
 - A release `vX.Y.Z` tags the images `X.Y.Z` and `X.Y`, and puts the packages
   on npm's `latest` dist-tag.
 - A release candidate `vX.Y.Z-rc.N` tags the images `X.Y.Z-rc.N` only, and puts
@@ -39,10 +46,14 @@ OIDC identity, and npm accepts the packages through trusted publishing.
    - `release`: add yourself as required reviewer, and limit deployment
      branches and tags to the tag pattern `v*`.
    - `npm`: the same, yourself as required reviewer and tags `v*`.
-2. **Images.** After the first image release, open each package
-   (`qauth/auth-server`, `qauth/migration-runner`) in the organization's
-   packages, set its visibility to public, and link it to this repository if it
-   is not linked already. New organization packages start private.
+2. **Images.** After the first release of an image, open its package in the
+   organization's packages, set its visibility to public, and link it to this
+   repository if it is not linked already: a new organization package starts
+   private, and until then nobody else can pull it. `qauth/auth-server` and
+   `qauth/migration-runner` are set up. The first tag that publishes
+   `qauth/ceremony-app`, `qauth/account-console`, `qauth/admin-console` and
+   `qauth/developer-portal`, a release candidate included, needs it for each of
+   them.
 3. **npm, per SDK package.** npm sets up a trusted publisher in the package's
    own settings page, so the package has to exist first.
    1. A placeholder `0.0.0`, published once by hand with 2FA and deprecated.
@@ -95,10 +106,19 @@ OIDC identity, and npm accepts the packages through trusted publishing.
    ```
 3. Two runs start. Approve both environments:
    - `release-images`: each image is built, pushed by digest, signed and
-     attested. The run summary lists the digests.
+     attested. The run summary lists the digests. Then, with no approval, the
+     run verifies every digest with the commands of the
+     [Published images](https://docs.qauth.dev/operate/images/) page, starts
+     each browser app's image for two realm hosts, and signs people in on the
+     reference distributed deployment made of the published images alone. Only
+     when all of that is green does it set the tags. If a job fails, use "Re-run
+     failed jobs": running every job again builds other digests, and a version
+     that is already tagged is refused.
    - `release-npm`: every SDK is packed at `X.Y.Z`, checked, installed into an
-     empty project, and staged on npm with provenance. The run then leaves a
-     draft release holding the SDK tarballs, their `.sha256` checksums,
+     empty project, and staged on npm with provenance. The `qauth` command is
+     built at `X.Y.Z`, run in a job with no checkout, and attested. The run
+     then leaves a draft release holding the SDK tarballs, their `.sha256`
+     checksums, `qauth.cjs` with its `qauth.cjs.sha256`,
      `release-notes-X.Y.Z.md`: the CHANGELOG section in full (for a release
      candidate, the `Unreleased` section), and `qauth-status.json`: every
      feature of `apps/docs-site/src/lib/status.ts` by its stable id, with its
@@ -109,13 +129,16 @@ OIDC identity, and npm accepts the packages through trusted publishing.
 4. Approve each staged package on npmjs.com (the package's Staged Packages tab,
    or `npm stage approve <id>` with 2FA). Only now is it installable.
 5. Verify, then publish the draft release:
-   - one image digest, as the
-     [Published images](https://docs.qauth.dev/operate/images/) page shows;
+   - the `tag` job of `release-images` is green, and each image can be pulled
+     without signing in to the registry (the visibility of a new package,
+     above);
    - each package from a clean directory:
      ```sh
      npm view @qauth-labs/resource-guard@X.Y.Z dist.attestations
      npm install @qauth-labs/resource-guard@X.Y.Z && npm audit signatures
      ```
+   - the `qauth.cjs` of the draft, with the command of
+     [Install it](https://docs.qauth.dev/operate/realm-file/#install-it).
 
    Publishing a release `X.Y.Z` (not a release candidate) starts
    `site-rebuild`, which asks qauth.dev to rebuild from that release's
@@ -129,8 +152,8 @@ OIDC identity, and npm accepts the packages through trusted publishing.
 
 Every pull request runs the npm workflow as a dry run: it stamps the newest
 version `CHANGELOG.md` names into each SDK, packs, checks and installs it,
-builds that version's release body, notes file and status feed, and publishes
-nothing.
+builds and runs the `qauth` command, builds that version's release body, notes
+file and status feed, and publishes nothing.
 
 ## Rollback
 
@@ -145,3 +168,6 @@ Never unpublish: a version once seen must stay resolvable for whoever pinned it.
   approving it, and delete the draft release.
 - **A bad image:** deployments pin digests, so announce the previous good
   digest; a published tag is never moved to different content.
+- **A bad `qauth` command:** say so in the release's text, and release a fixed
+  QAuth version. Never replace the file on a published release: its digest and
+  its provenance name the first one.

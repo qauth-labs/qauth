@@ -137,10 +137,33 @@ function MethodsTurnedOff({ saved, draft }: { readonly saved: unknown; readonly 
 }
 
 /**
+ * What an MFA policy that requires a second factor asks of an account whose only way in is an
+ * upstream provider (#1466), beside the policy from the change on. The provider's proof adds no
+ * factor and an authenticator app makes none after it, so the account sets up a passkey at its next
+ * sign-in; where the draft allows no passkey, it cannot finish signing in. Nothing while the draft
+ * requires no second factor, or allows no upstream sign-in.
+ */
+function UpstreamOnlyMfa({ mfa, methods }: { readonly mfa: unknown; readonly methods: unknown }) {
+  const { t } = useTranslator();
+  const required = mfa === 'required' || mfa === 'required_for_admins';
+  if (!required || !allows(methods, 'upstream')) return null;
+  return allows(methods, 'passkey') ? (
+    <Alert variant="info" data-upstream-only-mfa="passkey">
+      {t('admin.sign-in.mfa-upstream.passkey')}
+    </Alert>
+  ) : (
+    <Alert variant="warning" data-upstream-only-mfa="locked-out">
+      {t('admin.sign-in.mfa-upstream.locked-out')}
+    </Alert>
+  );
+}
+
+/**
  * The sign-in methods screen: the methods the realm allows, passkey-first, the MFA policy and
  * the step-up window, then the passkey and authenticator app values the server fixes. The
  * server reads the policy on every sign-in step, so a save reaches the sign-ins in progress; a
- * draft that turns a method off says first whom it locks out.
+ * draft that turns a method off says first whom it locks out, and one that requires a second factor
+ * what it asks of an account with only an upstream identity.
  */
 export function SignInScreen({ data, view }: PolicyScreenProps) {
   const { t } = useTranslator();
@@ -232,6 +255,10 @@ export function SignInScreen({ data, view }: PolicyScreenProps) {
               ]}
             />
           )}
+        />
+        <UpstreamOnlyMfa
+          mfa={editor.value('signIn.mfa')}
+          methods={editor.value('signIn.methods')}
         />
       </SettingsSection>
       <SettingsSection

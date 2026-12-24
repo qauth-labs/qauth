@@ -30,15 +30,10 @@ COPY apps ./apps
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store
 
-# Browser-reachable auth-server URL. Unlike the server-side AUTH_SERVER_URL
-# (the internal compose host), this is for client-side fetches and is a VITE_
-# var, so Vite inlines it at BUILD time — it must be present before `nx build`,
-# not at runtime.
-ARG VITE_AUTH_SERVER_URL=http://localhost:3000
-ENV VITE_AUTH_SERVER_URL=$VITE_AUTH_SERVER_URL
-
 # Build the TanStack Start app. Output (server/ with its deps bundled,
-# public/) lands in dist/apps/developer-portal.
+# public/) lands in dist/apps/developer-portal. No build argument names a host:
+# the server reads every address at run time (src/environment.test.ts), so one
+# image serves any deployment (#1513).
 RUN pnpm nx build developer-portal
 
 # Stage 2: Runner.

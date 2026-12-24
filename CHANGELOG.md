@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Every image a deployment runs, and the `qauth` command, with each release**
+  ([#1513], ADR-018 §2, ADR-019 Decision 5). A release publishes the images
+  `ceremony-app`, `account-console`, `admin-console` and `developer-portal`
+  beside `auth-server` and `migration-runner`, each pushed by digest, signed,
+  and attested with its provenance and an SBOM. Each reads every address when it
+  starts, so one image serves any realm host. The release verifies every digest
+  with the documented commands, signs people in on the reference distributed
+  deployment made of the published images alone, and only then tags them; it
+  never moves a version that is already tagged. The documented commands now
+  name the version, so they refuse an image of another release, workflow or
+  branch. The `qauth`
+  command is `qauth.cjs` on the release's page, one file that Node.js 26 runs
+  alone, with its SHA-256 and provenance, and `qauth --version` says which
+  release it is. See
+  [Published images](https://docs.qauth.dev/operate/images/) and
+  [Install it](https://docs.qauth.dev/operate/realm-file/#install-it).
 - **A realm's keys, and a realm-wide sign-out, in the admin API and the admin
   console** ([#1510], ADR-019 Decisions 7 and 9, ADR-020 Appendix). The **Keys**
   page, `keys.list` and `keys.get` show a realm's keys by purpose, each with its
@@ -1179,6 +1195,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   header are gone, and so are `GET /developer/v1-rc.0/consents` and
   `DELETE /developer/v1-rc.0/consents/{consentId}`: all of them answer `404`. A
   program calls the account API's `/account/v1-rc.1/consents`.
+- **The developer portal's build argument `VITE_AUTH_SERVER_URL`** and the
+  Compose variable that set it, `PORTAL_PUBLIC_AUTH_SERVER_URL` ([#1513]).
+  Nothing in the portal read it any more: the browser calls the portal's own
+  server, which reads `AUTH_SERVER_URL` when it starts. **Upgrading:** nothing
+  to do; a value left in `.env` is ignored.
 - **The password routes under `/auth/`** ([#711], ADR-017 Decision 12).
   **Breaking.** Sign-in, sign-up and email verification happen on the hosted
   pages only, and these routes answer `404`:
@@ -1409,6 +1430,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An account that signs in only through an upstream provider can meet a
+  required MFA policy** ([#1466], ADR-017 Decision 4). Where `signIn.mfa`, the
+  realm's or the client's, required a second factor of such an account, its
+  sign-in ended with nothing to set up, and the account stayed locked out until
+  the policy was lowered. The sign-in now asks the person to set up a passkey,
+  with no way to skip it, and then to use it, so the tokens' `amr` is
+  `["pop","mfa"]`. This needs passkeys: where the policy does not allow them, or
+  the server has them off (`WEBAUTHN_ENABLED`), such an account still cannot
+  finish signing in. The admin console now says what the policy asks of these
+  accounts beside it, before the change is saved.
 - **A split deployment's `web` nodes mail their codes** ([#711], ADR-019
   Decisions 8 and 9). The `web` role serves the hosted sign-up, sign-in and
   password reset, but could not read a realm's SMTP password or Resend API
@@ -9792,6 +9823,7 @@ It adds migrations 0068 and 0069.
 [#1510]: https://github.com/qauth-labs/qauth/issues/1510
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
+[#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -10623,6 +10655,7 @@ token carries; see Changed.
 [#691]: https://github.com/qauth-labs/qauth/issues/691
 [#692]: https://github.com/qauth-labs/qauth/issues/692
 [#693]: https://github.com/qauth-labs/qauth/issues/693
+[#1466]: https://github.com/qauth-labs/qauth/issues/1466
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 

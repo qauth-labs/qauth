@@ -113,11 +113,16 @@ context:
     values: [active, disabled]
     initial: any
   furtherStep:
-    values: [none, passkey, verification]
+    values: [none, passkey, passkeySetUp, verification]
     initial: any
     say:
       none: 'the realm asks nothing more of the account'
       passkey: 'the account holds a passkey, which ranks above an upstream sign-in, so the engine asks for it'
+      passkeySetUp: >-
+        the MFA policy requires a second factor of the account and it holds none: the engine asks it to set up a
+        passkey, with no way past it, then for that passkey's assertion, which makes mfa (#1466); an authenticator app
+        cannot, as an upstream sign-in adds no amr value. Where the policy allows no passkey or the server has none, the
+        round is a redirect (step_not_available)
       verification: >-
         the account is not verified yet: the provider's verified switch was off when it was created, so QAuth
         verifies the address the provider gave with an emailed code under the realm's gate, where a code can arrive
@@ -253,7 +258,7 @@ states:
           source: apps/auth-server/src/app/routes/interaction-upstream.ts:144
         - target: step_continues.provider_unavailable
           say: 'start() rejects, or its answer fails a check: the step again, with its error'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:1864
+          source: libs/server/sign-in-engine/src/lib/engine.ts:1869
 
   keepingPending:
     title: Keep the pending sign-in, bound to the interaction and the flow cookie
@@ -436,7 +441,7 @@ states:
       DONE:
         - guard: needsFurtherStep
           target: step_continues.ceremony_page
-          say: 'a further step (the passkey, a code): the ceremony page shows it'
+          say: 'a further step (the passkey, its set-up, a code): the ceremony page shows it'
           source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1300
         - guard: accountSignIn
           target: signed_in.account
@@ -450,7 +455,7 @@ states:
       FAIL.server:
         - guard: needsFurtherStep
           target: step_continues.ceremony_page
-          say: 'a further step (the passkey, a code): the ceremony page shows it'
+          say: 'a further step (the passkey, its set-up, a code): the ceremony page shows it'
           source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1300
         - guard: accountSignIn
           target: signed_in.account
@@ -749,6 +754,12 @@ assertions:
       An account that holds a passkey is not signed in by the provider alone, whatever the MFA policy: the passkey
       ranks above an upstream sign-in
     source: libs/server/sign-in-engine/src/lib/factors.ts:35
+  - id: a-required-second-factor-is-never-skipped
+    never: "signedIn and furtherStep == 'passkeySetUp'"
+    say: >-
+      Where the MFA policy requires a second factor, the provider's proof alone signs in no account that lacks one: it
+      sets up a passkey first, and proves it (#1466)
+    source: libs/server/sign-in-engine/src/lib/factors.ts:122
   - id: a-cancel-is-not-a-failure
     never: "state == 'step_continues.provider_declined' and not personDeclined"
     say: 'Only a cancel at the provider shows the ceremony page with provider_declined'

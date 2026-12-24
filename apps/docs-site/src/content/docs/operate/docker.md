@@ -22,10 +22,10 @@ QAuth uses Docker Compose to orchestrate the following services:
 | **realm-origin**     | `nginx:1.30-alpine`  | `http://localhost:3000`: `/ui/*` to the ceremony app, the rest to the auth server |
 | **developer-portal** | Custom               | TanStack Start web UI for sign-in and OAuth clients                               |
 
-Compose builds the custom images from source. Each release also
-publishes the `migration-runner` and `auth-server` images, signed and
-attested, so a deployment can pin their digests instead of building them:
-see [Published images](/operate/images/).
+Compose builds the custom images from source. Each release from 0.4.0 on also
+publishes every one of them, signed and attested, and the account and admin
+consoles' images too, so a deployment can pin their digests instead of
+building them: see [Published images](/operate/images/).
 
 ### Production vs development
 
@@ -468,6 +468,8 @@ The portal is built by TanStack Start's Vite plugin alone, which emits a
 in) plus static assets under `public/`. The production image's runner
 stage just copies `server/` and `public/` and runs `node server/index.mjs` — no
 separate `pnpm deploy` step is needed (`apps/developer-portal/Dockerfile`).
+The build takes no address: the server reads each one when it starts, so the
+image a release publishes serves any deployment.
 
 > **Build context note:** the portal source is excluded from the auth-server /
 > migration-runner build contexts by the root `.dockerignore` (see the build

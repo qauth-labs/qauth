@@ -184,7 +184,10 @@ them all back to the realm.
   ([below](#sessions-and-refresh-families)) to have everyone sign in under the
   new policy.
 - **An account with none of the client's methods cannot sign in to it**, and
-  can still sign in to the realm's other clients.
+  can still sign in to the realm's other clients. The same holds for an account
+  that signs in only through an upstream provider, where the client requires MFA
+  and does not allow passkeys: a passkey is
+  [the second factor it can set up](/integrate/hosted-ui/#upstream-providers).
 - **A client that may ask for an admin scope keeps `passkey`**, since admins
   sign in with nothing else: a list without it answers `422`.
 
