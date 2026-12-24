@@ -56,6 +56,11 @@ export function browserProject({
         screenshotFailures: false,
         viewport: { width: 1280, height: 800 },
         provider: playwright({
+          // The page reaches this machine alone: anything else goes to a proxy that is not there,
+          // so a test that forgets a stub fails instead of calling a live host.
+          launchOptions: {
+            proxy: { server: 'http://127.0.0.1:1', bypass: 'localhost,127.0.0.1' },
+          },
           // Fixed, as in apps/ui-checks: a date or a number reads the same on every machine.
           contextOptions: { locale: 'en-US', timezoneId: 'UTC' },
         }),
