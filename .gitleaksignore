@@ -113,3 +113,7 @@ test-vectors/first-party/challenge-response.json:generic-api-key:943
 test-vectors/first-party/challenge-response.json:generic-api-key:980
 test-vectors/first-party/challenge-response.json:generic-api-key:986
 test-vectors/first-party/challenge-response.json:generic-api-key:1009
+
+# The made-up token of the token inspector's tests (#607). No server issued it:
+# its signature is 12 characters, and an ES384 one is 128.
+libs/ui/src/interactive/token-inspector.browser.test.tsx:generic-api-key:12
