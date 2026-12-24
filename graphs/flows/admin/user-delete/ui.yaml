@@ -222,6 +222,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: typed-before-reviewed

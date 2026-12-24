@@ -742,6 +742,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: issuer-host-is-read-only

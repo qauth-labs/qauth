@@ -625,6 +625,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: create-through-its-diff

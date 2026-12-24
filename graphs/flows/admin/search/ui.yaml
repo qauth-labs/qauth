@@ -449,6 +449,9 @@ nodes:
     in: [paletteToken]
     source: libs/ui/src/interactive/command-palette.tsx:247
 
+edges:
+  - { returnsFocus: [paletteDialog, paletteTrigger] }
+
 rules:
   - id: a-token-is-never-searched
     rule: >-

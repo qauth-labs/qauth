@@ -922,7 +922,9 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, deleteButton] }
   - { labelledBy: [secretDialog, secretTitle] }
+  - { returnsFocus: [secretDialog, doneNotice] }
 
 rules:
   - id: every-change-through-the-step-up

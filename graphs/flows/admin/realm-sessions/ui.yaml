@@ -409,6 +409,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, signOutButton] }
 
 rules:
   - id: no-time-is-never-a-wrong-time
