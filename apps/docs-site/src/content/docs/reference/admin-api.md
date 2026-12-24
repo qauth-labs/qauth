@@ -724,7 +724,8 @@ directly or through a group, once each: the read a mapper builds role and group
 claims from ([#703](https://github.com/qauth-labs/qauth/issues/703),
 [token mappers](/reference/token-mappers/)). No role or group reaches a token without one. A realm's roles and groups are also the
 `roles` and `groups` sections of its [realm file](/reference/realm-file/),
-which never names who holds a role or belongs to a group.
+which never names an account that holds a role or belongs to a group. A role a client holds as
+itself is in it, with the client.
 
 ## Admins, admin roles and service accounts
 

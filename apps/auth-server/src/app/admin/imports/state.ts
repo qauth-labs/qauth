@@ -26,7 +26,7 @@ import {
   shownSignInPolicy,
 } from '../clients/representation';
 import { readPolicyStateOf, setSecretsOf } from '../realms/operations';
-import { entrySignInPolicyOf } from './client-fields';
+import { entrySignInPolicyOf, storedServiceAccountRoles } from './client-fields';
 import {
   canonicalProviderMapper,
   type ImportIdentityProvider,
@@ -39,8 +39,8 @@ import type { ImportState } from './section';
  * THE REALM AS AN IMPORT READS IT (issue #518): the stored policies, which
  * secret policy fields are set, every client of the realm, split into those
  * a realm file describes and those it may not name, its scope catalog
- * (#702), its roles and groups (#1324), never who holds or belongs to
- * one, its token mappers (#704) and its generic identity providers (#714),
+ * (#702), its roles and groups (#1324), never the account that holds or
+ * belongs to one, the roles each client holds as itself (#1511), its token mappers (#704) and its generic identity providers (#714),
  * never who is linked to one. Read in the admin
  * handler's transaction when there is one, at its READ COMMITTED level: each
  * read sees what was committed when it ran, so a write that commits between
@@ -74,9 +74,12 @@ function publicKeySet(jwks: NonNullable<OAuthClientRecord['jwks']>): RealmFileCl
  * A stored client as a realm file lists it: each member the seed manifest
  * takes, a member whose column holds nothing (`null`, or an empty list where
  * the column's nothing is `null`) left out, so the entry is one a file may
- * hold. Never its secret.
+ * hold. Never its secret. `roles` are the roles it holds as itself (#1511).
  */
-export function realmFileClientOf(row: OAuthClientRecord): RealmFileClient {
+export function realmFileClientOf(
+  row: OAuthClientRecord,
+  roles: readonly Pick<RoleRow, 'name' | 'clientId'>[] = []
+): RealmFileClient {
   const entry: Record<string, unknown> = {
     client_id: row.clientId,
     name: row.name,
@@ -112,6 +115,7 @@ export function realmFileClientOf(row: OAuthClientRecord): RealmFileClient {
     management_api_access: row.managementApiAccess === true ? true : null,
     // As the admin API shows it: one this release cannot read is none.
     sign_in_policy: entrySignInPolicyOf(shownSignInPolicy(row.signInPolicy)),
+    service_account_roles: roles.length > 0 ? roleReferencesOf(roles) : null,
   };
   for (const [member, value] of Object.entries(optional)) {
     if (value !== null && value !== undefined) entry[member] = structuredClone(value);
@@ -127,8 +131,11 @@ export function realmFileClientOf(row: OAuthClientRecord): RealmFileClient {
  * plans no change. A stored value the format cannot hold keeps the entry as
  * read, so a file that names the client shows the change.
  */
-export function normalizedClientOf(row: OAuthClientRecord): RealmFileClient {
-  const entry = realmFileClientOf(row);
+export function normalizedClientOf(
+  row: OAuthClientRecord,
+  roles: readonly Pick<RoleRow, 'name' | 'clientId'>[] = []
+): RealmFileClient {
+  const entry = realmFileClientOf(row, roles);
   const parsed = realmFileClientSchema.safeParse(entry);
   return parsed.success ? parsed.data : entry;
 }
@@ -190,6 +197,15 @@ export function realmFileRoleOf(
 /** Strings in UTF-16 code unit order. */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** Stored roles as a client that holds them as itself lists them (#1511), by role key. */
+export const roleReferencesOf = (roles: readonly Pick<RoleRow, 'name' | 'clientId'>[]) =>
+  storedServiceAccountRoles(
+    roles.map((role) => ({
+      role: role.name,
+      ...(role.clientId === null ? {} : { client_id: role.clientId }),
+    }))
+  );
+
 /**
  * A stored group as a realm file lists it (#1324): its name, its
  * description when it has one, whether it is a default group, its
@@ -217,15 +233,23 @@ export function realmFileGroupOf(
   };
 }
 
+/** The roles and groups an import reads, and the roles each client holds as itself, by its row id. */
+interface RolesAndGroups {
+  readonly roles: RealmFileRole[];
+  readonly groups: RealmFileGroup[];
+  readonly clientRoles: ReadonlyMap<string, readonly RoleRow[]>;
+}
+
 /** The realm's roles and groups as a realm file lists them, read in `tx`. */
 async function rolesAndGroups(
   server: ImportStateServer,
   realmId: string,
   tx: ImportReadTransaction
-): Promise<{ roles: RealmFileRole[]; groups: RealmFileGroup[] }> {
+): Promise<RolesAndGroups> {
   const roleRows = await server.repositories.roles.listByRealm(realmId, tx);
   const groupRows = await server.repositories.groups.listByRealm(realmId, tx);
   const links = await server.repositories.groups.listRoleLinks(realmId, tx);
+  const assignments = await server.repositories.roles.listClientAssignments(realmId, tx);
   const byId = new Map(roleRows.map((row) => [row.id, row] as const));
   const carried = new Map<string, RoleRow[]>();
   for (const link of links) {
@@ -233,7 +257,14 @@ async function rolesAndGroups(
     if (role === undefined) continue;
     carried.set(link.groupId, [...(carried.get(link.groupId) ?? []), role]);
   }
+  const clientRoles = new Map<string, RoleRow[]>();
+  for (const { oauthClientId, roleId } of assignments) {
+    const role = byId.get(roleId);
+    if (role === undefined) continue;
+    clientRoles.set(oauthClientId, [...(clientRoles.get(oauthClientId) ?? []), role]);
+  }
   return {
+    clientRoles,
     roles: roleRows.map(realmFileRoleOf).sort((a, b) => byCodeUnit(roleKeyOf(a), roleKeyOf(b))),
     groups: groupRows
       .map((row) => realmFileGroupOf(row, carried.get(row.id) ?? []))
@@ -589,10 +620,13 @@ export async function readImportState(
       ? await everyClient(server, realm.id, tx)
       : await namedClients(server, realm.id, only, tx);
   const accounts = await server.repositories.serviceAccounts.list(realm.id, tx);
-  // The seed narrows its read and applies no role or group (#1324): it
-  // refuses a file with either section, so it reads neither.
-  const { roles, groups } =
-    only === undefined ? await rolesAndGroups(server, realm.id, tx) : { roles: [], groups: [] };
+  // The seed narrows its read and applies no role or group (#1324), nor a
+  // role a client holds as itself (#1511): it refuses a file that lists one,
+  // so it reads none, and what a client holds is left as it is.
+  const { roles, groups, clientRoles }: RolesAndGroups =
+    only === undefined
+      ? await rolesAndGroups(server, realm.id, tx)
+      : { roles: [], groups: [], clientRoles: new Map() };
   // Nor the scope catalog (#702), which it applies neither.
   const { scopes, scopeIds } =
     only === undefined
@@ -614,7 +648,7 @@ export async function readImportState(
   for (const row of rows) {
     const why = unmanagedReason(row, { systemClientId, serviceAccountClients });
     if (why === undefined) {
-      clients.push(normalizedClientOf(row));
+      clients.push(normalizedClientOf(row, clientRoles.get(row.id)));
       managed.set(row.id, row.clientId);
     } else unmanagedClients.set(row.clientId, why);
   }

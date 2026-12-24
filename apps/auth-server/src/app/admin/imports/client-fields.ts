@@ -5,7 +5,7 @@ import {
   clientSignInPolicyDirection,
   storedClientSignInPolicy,
 } from '@qauth-labs/fastify-plugin-realm-policy';
-import type { RealmFileClient } from '@qauth-labs/realm-file';
+import { type RealmFileClient, roleKeyOf } from '@qauth-labs/realm-file';
 import {
   ADMIN_API_AUDIENCE,
   firstPartyPolicySchema,
@@ -42,7 +42,9 @@ import { type AdminClient, shownFirstPartyPolicy } from '../clients/representati
  *   client representation holds is classified as `clients.update` classifies
  *   its change (`classificationOfClientChange`, the client field table of
  *   #632, with its rules for a scope that widens `client_credentials` and a
- *   client that holds an admin scope). A member no admin operation writes
+ *   client that holds an admin scope). The roles the client holds as itself
+ *   (#1511) are `clients.serviceAccountRoles.assign`'s and `.remove`'s: a
+ *   security change needing `roles.security`. A member no admin operation writes
  *   yet (the audience, the ID-JAG targets, the passkey origins, the hosted
  *   flows, the registration challenge, the management API's allowlist) fails
  *   closed: every change of it is a security change with the effect
@@ -55,7 +57,8 @@ import { type AdminClient, shownFirstPartyPolicy } from '../clients/representati
  *   toward `development`; a key set, a key set's URL and the first-party and
  *   domain fields have no known direction, so any change loosens; the name
  *   and the description are neutral; a client's own sign-in policy moves
- *   as `clients.update` judges it, member by member (#1511).
+ *   as `clients.update` judges it, member by member (#1511); a role the
+ *   client holds as itself loosens when it is added.
  *
  * {@link IMPORT_CLIENT_FIELDS} is typed by the realm file's client, so a
  * member the seed manifest adds fails the build until it has an entry here.
@@ -68,10 +71,17 @@ export type ImportClientFieldName = Exclude<keyof RealmFileClient, 'client_id'>;
 export interface ImportClientField {
   /**
    * The member of the admin API's client representation it is, whose change
-   * `clients.update` classifies; absent for a member no admin operation
-   * writes yet, every change of which is a security change.
+   * `clients.update` classifies; absent for a member another operation
+   * writes ({@link operation}) or none does yet.
    */
   readonly admin?: ClientFieldName;
+  /**
+   * What a change of it needs, for a member an operation other than
+   * `clients.update` writes. A member with neither is one no admin operation
+   * writes yet: every change of it is a security change, and an import
+   * through the admin API refuses it.
+   */
+  readonly operation?: Classification;
   /** The value an entry stores for it: the seed manifest's default when the entry leaves it out. */
   readonly stored: (entry: RealmFileClient) => unknown;
   /** Which way a change from `before` to `after`, two stored values, moves. */
@@ -146,6 +156,31 @@ export function entrySignInPolicyOf(
       : { step_up: { fresh_sign_in_seconds: stepUp.freshSignInSeconds } }),
   };
 }
+
+/** A role a client holds as itself, as the plan compares it. */
+export interface StoredServiceAccountRole {
+  readonly role: string;
+  readonly client_id?: string;
+}
+
+/** The roles a client holds as itself, each once, by role key. */
+export const storedServiceAccountRoles = (
+  roles: readonly StoredServiceAccountRole[] | undefined
+): StoredServiceAccountRole[] =>
+  [...(roles ?? [])]
+    .map((role) => ({
+      role: role.role,
+      ...(role.client_id === undefined ? {} : { client_id: role.client_id }),
+    }))
+    .sort((a, b) => byCodeUnit(roleKeyOf(a), roleKeyOf(b)));
+
+/** A stored client's `service_account_roles`. */
+export const serviceAccountRolesOf = (client: StoredClient): readonly StoredServiceAccountRole[] =>
+  client.service_account_roles as readonly StoredServiceAccountRole[];
+
+/** The keys of a list of roles a client holds as itself. */
+const roleKeysOf = (roles: unknown): string[] =>
+  Array.isArray(roles) ? (roles as StoredServiceAccountRole[]).map(roleKeyOf) : [];
 
 /** No change moves. */
 const neutral = (): ChangeDirection => 'neutral';
@@ -438,6 +473,17 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
         signInPolicyOfEntry(after as RealmFileClient['sign_in_policy'] | null)
       ),
   },
+  service_account_roles: {
+    // As `clients.serviceAccountRoles.assign` and `.remove` are classified.
+    operation: {
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['roles.security'],
+    },
+    stored: (entry) => storedServiceAccountRoles(entry.service_account_roles),
+    direction: (before, after): ChangeDirection =>
+      entriesDirection(roleKeysOf(before), roleKeysOf(after)),
+  },
 } satisfies Record<ImportClientFieldName, ImportClientField>);
 
 /** The members, in table order. */
@@ -549,9 +595,9 @@ export function clientFieldChanges(before: StoredClient, after: StoredClient): C
       after: now,
       direction: declined ? 'loosening' : field.direction(was, now),
       classification:
-        field.admin === undefined
-          ? unmappedClassification(name, before, after)
-          : classificationOfClientChange(field.admin, state, client),
+        field.admin !== undefined
+          ? classificationOfClientChange(field.admin, state, client)
+          : (field.operation ?? unmappedClassification(name, before, after)),
       environmentBound: field.environmentBound?.(was, now) ?? false,
     });
   }

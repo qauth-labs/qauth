@@ -2266,6 +2266,39 @@
               }
             },
             "additionalProperties": false
+          },
+          "service_account_roles": {
+            "description": "The roles the client holds as itself, each a role of the realm or of the roles section: a role mapper puts them in its client_credentials tokens. A role is added only to a client with that grant. Left out: none.",
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+                  "not": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                  }
+                },
+                "client_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255,
+                  "description": "The client_id of the client of a client role, a client of the realm; left out for a realm role. A client the realm does not hold, and the file's clients section does not create, is refused.",
+                  "not": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                  }
+                }
+              },
+              "required": [
+                "role"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [

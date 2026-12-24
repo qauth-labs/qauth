@@ -191,6 +191,20 @@ export function parseSeedFile(
       }))
     );
   }
+  // Nor does it give a client a role it holds as itself (#1511): the roles are
+  // the realm's own.
+  const withRoles = (file.clients ?? []).flatMap((entry, position) =>
+    (entry.service_account_roles?.length ?? 0) > 0 ? [position] : []
+  );
+  if (withRoles.length > 0) {
+    throw new SeedFileError(
+      withRoles.map((position) => ({
+        pointer: `/clients/${position}/service_account_roles`,
+        message:
+          'the seed gives a client no role: leave service_account_roles out, and give the roles in the admin console or import the realm file through the admin API. Nothing was written.',
+      }))
+    );
+  }
   const entries =
     (file.clients?.length ?? 0) + (file.cimd_clients?.length ?? 0) + (file.resources?.length ?? 0);
   if (entries === 0 && file.system_client === undefined && file.policies === undefined) {

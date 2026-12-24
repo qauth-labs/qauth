@@ -163,7 +163,7 @@ class FakeRealm {
       policiesVersion: this.version,
       policies: this.policies,
       setSecrets: [],
-      clients: [...this.clients.values()].map(normalizedClientOf),
+      clients: [...this.clients.values()].map((stored) => normalizedClientOf(stored)),
       unmanagedClients: new Map(),
       scopes: [],
       roles: [],
@@ -233,6 +233,8 @@ class FakeRealm {
             this.writes.push(['delete', stored.clientId]);
           },
         },
+        // No client here holds a role as itself: `client-roles.test.ts` gives one.
+        roles: { listOfClient: async () => [] },
         refreshTokens: {
           revokeAllForClient: async (id: string, reason: string, tx: unknown) => {
             expect(tx).toBe(TX);

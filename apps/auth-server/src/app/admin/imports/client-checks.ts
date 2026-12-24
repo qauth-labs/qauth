@@ -198,7 +198,7 @@ export async function importedClientProblems(
  */
 export const UNWRITABLE_CLIENT_MEMBERS: readonly ImportClientFieldName[] = Object.freeze(
   (Object.entries(IMPORT_CLIENT_FIELDS) as [ImportClientFieldName, ImportClientField][])
-    .filter(([, field]) => field.admin === undefined)
+    .filter(([, field]) => field.admin === undefined && field.operation === undefined)
     .map(([name]) => name)
 );
 

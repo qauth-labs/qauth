@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { RealmPolicyChange } from '@qauth-labs/fastify-plugin-realm-policy';
-import { mapperKeyOf, realmFileResourceSchema } from '@qauth-labs/realm-file';
+import { mapperKeyOf, realmFileResourceSchema, roleKeyOf } from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
@@ -19,9 +19,12 @@ import {
   authenticatesWithSecret,
   IMPORT_CLIENT_FIELDS,
   type ImportClientFieldName,
+  serviceAccountRolesOf,
   signInPolicyOfEntry,
   type StoredClient,
   storedClientOf,
+  type StoredServiceAccountRole,
+  storedServiceAccountRoles,
 } from './client-fields';
 import { clientUpdateDrafts } from './clients-section';
 import { ImportApplyError, PlanChangedError } from './errors';
@@ -56,6 +59,7 @@ import {
   realmFileResourceOf,
   realmFileRoleOf,
   realmFileScopeOf,
+  roleReferencesOf,
 } from './state';
 
 /**
@@ -97,7 +101,10 @@ import {
  *   still hold what the plan replaces. A role is created for its client,
  *   which the clients step may just have created; a group carries roles by
  *   their key, which the roles step may just have created. Deleting a role
- *   or a group deletes its assignments and memberships with it.
+ *   or a group deletes its assignments and memberships with it. After the
+ *   roles, each client the plan gives or takes a role it holds as itself
+ *   (#1511) gets its own: the clients step held it against the plan under
+ *   the client's lock, which every assignment of one takes.
  * - **Then the token mappers** (#704): those the plan removes first, then
  *   those it changes, then those it adds, so a client or a scope at its
  *   limit takes a mapper in place of one removed. Each is attached to its
@@ -357,8 +364,36 @@ type ClientRow = NonNullable<
   Awaited<ReturnType<FastifyInstance['repositories']['oauthClients']['findById']>>
 >;
 
-/** A stored client as a realm file lists it, read back from its row. */
-const storedOfRow = (row: ClientRow): StoredClient => storedClientOf(normalizedClientOf(row));
+/**
+ * A stored client as a realm file lists it, read back from its row, with the
+ * roles it holds as itself as `roles` gives them: a row holds none.
+ */
+const storedOfRow = (
+  row: ClientRow,
+  roles: readonly StoredServiceAccountRole[] = []
+): StoredClient => ({
+  ...storedClientOf(normalizedClientOf(row)),
+  service_account_roles: storedServiceAccountRoles(roles),
+});
+
+/** The member of a client that lists the roles it holds as itself. */
+const SERVICE_ACCOUNT_ROLES: ImportClientFieldName = 'service_account_roles';
+
+/** The roles a plan's value lists for a client that holds them as itself. */
+function plannedServiceAccountRoles(clientId: string, value: unknown): StoredServiceAccountRole[] {
+  if (
+    !Array.isArray(value) ||
+    !value.every(
+      (role) =>
+        isRecord(role) &&
+        typeof role['role'] === 'string' &&
+        (role['client_id'] === undefined || typeof role['client_id'] === 'string')
+    )
+  ) {
+    throw new ImportApplyError(`The plan names no roles that ${clientId} holds as itself`);
+  }
+  return value as StoredServiceAccountRole[];
+}
 
 /** The first-party columns of a stored client. */
 const firstPartyOf = (client: StoredClient) => ({
@@ -570,6 +605,11 @@ type MapperRow = Awaited<
 /** Applies one plan: the steps of {@link applyPlan}, each with what it needs. */
 class PlanApplication {
   readonly secrets: CreatedClientSecret[] = [];
+  /** The roles each client the clients step wrote is to hold as itself, by its row id. */
+  private readonly serviceAccountRoles: {
+    readonly id: string;
+    readonly roles: readonly StoredServiceAccountRole[];
+  }[] = [];
 
   constructor(
     private readonly tx: ImportTransaction,
@@ -1210,6 +1250,56 @@ class PlanApplication {
     }
   }
 
+  /**
+   * Give each client the plan creates or changes the roles it lists as the
+   * client's own (#1511), after the roles step, which may just have created
+   * or deleted one: whatever else the client still holds is taken.
+   */
+  async clientRoles(): Promise<void> {
+    if (this.serviceAccountRoles.length === 0) return;
+    const repository = this.deps.repositories.roles;
+    const rows = await repository.listByRealm(this.realmId, this.tx);
+    const roles = new Map(rows.map((row) => [storedRoleKey(storedRoleOfRow(row)), row] as const));
+    for (const { id, roles: planned } of this.serviceAccountRoles) {
+      const wanted = new Set(planned.map(roleKeyOf));
+      const held = new Map(
+        (await repository.listOfClient(this.realmId, id, this.tx)).map(
+          (row) => [storedRoleKey(storedRoleOfRow(row)), row] as const
+        )
+      );
+      for (const [key, role] of held) {
+        if (wanted.has(key)) continue;
+        await repository.removeFromClient(this.realmId, id, role.id, this.tx);
+      }
+      for (const key of wanted) {
+        if (held.has(key)) continue;
+        const role = roles.get(key);
+        if (role === undefined) throw new PlanChangedError(`the role ${key} is gone`);
+        await repository.assignToClient(this.realmId, id, role.id, this.tx);
+      }
+    }
+  }
+
+  /**
+   * The roles the locked client `row` holds as itself, as the plan saw them
+   * (`planned`): those it holds, with the ones an earlier step of this apply
+   * took, each a role of a client the plan deletes.
+   */
+  private async rolesAsPlanned(
+    row: ClientRow,
+    planned: unknown
+  ): Promise<StoredServiceAccountRole[]> {
+    const held = roleReferencesOf(
+      await this.deps.repositories.roles.listOfClient(this.realmId, row.id, this.tx)
+    );
+    const keys = new Set(held.map(roleKeyOf));
+    const deleted = deletedBefore(this.plan);
+    const gone = plannedServiceAccountRoles(row.clientId, planned).filter(
+      (role) => !keys.has(roleKeyOf(role)) && role.client_id !== undefined && deleted(role)
+    );
+    return storedServiceAccountRoles([...held, ...gone]);
+  }
+
   /** The client `clientId` of the realm, locked for the transaction. */
   private async locked(clientId: string): Promise<ClientRow> {
     const clients = this.deps.repositories.oauthClients;
@@ -1258,9 +1348,11 @@ class PlanApplication {
       }
       throw error;
     }
-    if (!isDeepStrictEqual(storedOfRow(row), client)) {
+    const roles = plannedServiceAccountRoles(clientId, serviceAccountRolesOf(client));
+    if (!isDeepStrictEqual(storedOfRow(row, roles), client)) {
       throw new ImportApplyError(`The client ${clientId} cannot be stored as the plan gives it`);
     }
+    if (roles.length > 0) this.serviceAccountRoles.push({ id: row.id, roles });
     if (secret !== undefined) this.secrets.push({ id: row.id, clientId, clientSecret: secret });
     await this.emit({
       type: 'urn:qauth:event:client.created:v1-rc.0',
@@ -1279,7 +1371,9 @@ class PlanApplication {
 
   private async delete(clientId: string, change: ImportChange): Promise<void> {
     const row = await this.locked(clientId);
-    if (!isDeepStrictEqual(maskUrlCredentials(storedOfRow(row)), change.before)) {
+    const planned = isRecord(change.before) ? change.before[SERVICE_ACCOUNT_ROLES] : undefined;
+    const roles = await this.rolesAsPlanned(row, planned);
+    if (!isDeepStrictEqual(maskUrlCredentials(storedOfRow(row, roles)), change.before)) {
       throw new PlanChangedError(`the client ${clientId} changed`);
     }
     await this.deps.repositories.oauthClients.delete(this.realmId, row.id, this.tx);
@@ -1288,7 +1382,13 @@ class PlanApplication {
 
   private async update(clientId: string, changes: readonly ImportChange[]): Promise<void> {
     const row = await this.locked(clientId);
-    const before = storedOfRow(row);
+    // Read only for a change of them: no other change turns on what the client
+    // holds, and the seed, which plans none, reads none.
+    const roleChange = changes.find((change) => change.path === SERVICE_ACCOUNT_ROLES);
+    const before = storedOfRow(
+      row,
+      roleChange === undefined ? [] : await this.rolesAsPlanned(row, roleChange.before)
+    );
     const next: Record<string, unknown> = { ...before };
     for (const change of changes) {
       if (!Object.hasOwn(before, change.path) || change.path === 'client_id') {
@@ -1335,13 +1435,20 @@ class PlanApplication {
         );
       }
     }
+    if (roleChange !== undefined) {
+      const roles = plannedServiceAccountRoles(clientId, roleChange.after);
+      this.serviceAccountRoles.push({ id: row.id, roles });
+      // Giving or taking a role writes nothing of the client, as the
+      // operations that do it alone do not.
+      if (changes.length === 1) return;
+    }
     const updated = await this.deps.repositories.oauthClients.updateByImport(
       this.realmId,
       row.id,
       changedColumns(before, after),
       this.tx
     );
-    if (!isDeepStrictEqual(storedOfRow(updated), after)) {
+    if (!isDeepStrictEqual(storedOfRow(updated, serviceAccountRolesOf(after)), after)) {
       throw new ImportApplyError(`The client ${clientId} cannot be stored as the plan gives it`);
     }
     await this.trustChanges(updated, before, after);
@@ -1354,7 +1461,9 @@ class PlanApplication {
         fields: changes
           .filter(({ path }) => {
             const member = path as keyof StoredClient;
-            return !isDeepStrictEqual(before[member], after[member]);
+            return (
+              path !== SERVICE_ACCOUNT_ROLES && !isDeepStrictEqual(before[member], after[member])
+            );
           })
           .map((change) => eventFieldOf(change.path)),
       },
@@ -1420,7 +1529,7 @@ class PlanApplication {
 /**
  * Apply `plan` in `tx`, as `actor`: the realm's policies, then its clients,
  * then the resources the operator registers, then its scope catalog, then
- * its roles and its groups, then its token mappers, then its identity
+ * its roles, those its clients hold as themselves and its groups, then its token mappers, then its identity
  * providers, each against the value the plan replaces, and nothing when any of it no longer holds or fails.
  *
  * @throws PlanChangedError when the realm moved since the plan was made
@@ -1439,6 +1548,7 @@ export async function applyPlan(
   await application.resources();
   await application.scopes();
   await application.roles();
+  await application.clientRoles();
   await application.groups();
   await application.mappers();
   await application.identityProviders();

@@ -349,7 +349,11 @@ function changeOfField(
   before: Record<string, unknown>,
   after: Record<string, unknown>
 ): ImportChange | undefined {
-  const plan = planImport(stateOf({ clients: [client(before)] }), fileOf({ clients: [after] }));
+  const state = stateOf({
+    clients: [client(before)],
+    roles: [{ role: 'admin' }, { role: 'viewer' }],
+  });
+  const plan = planImport(state, fileOf({ clients: [after] }));
   return plan.changes.find((change) => change.path === field);
 }
 
@@ -442,6 +446,11 @@ const DIRECTION_CASES: readonly DirectionCase[] = [
     field: 'sign_in_policy',
     stricter: { ...BASE, sign_in_policy: { methods: ['passkey'] } },
     looser: { ...BASE, sign_in_policy: { methods: ['password', 'passkey'] } },
+  },
+  {
+    field: 'service_account_roles',
+    stricter: { ...MACHINE, service_account_roles: [{ role: 'viewer' }] },
+    looser: { ...MACHINE, service_account_roles: [{ role: 'admin' }, { role: 'viewer' }] },
   },
 ];
 

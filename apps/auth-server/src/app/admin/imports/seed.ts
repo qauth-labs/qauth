@@ -59,7 +59,8 @@ import {
  *   client limits `client_credentials_scopes` and that lists none is refused
  *   too (#891): converging it would lift the limit. So is one that leaves out
  *   the stored client's own `sign_in_policy` (#1511), which an admin may have
- *   set since the file was written.
+ *   set since the file was written. The roles a client holds as itself
+ *   (#1511) are not read, and stay as they are.
  * - **The other sections** (`cimd_clients`, `resources`, `system_client`)
  *   are applied as the seed always applied them, each entry converged on the
  *   file. The import plans `resources` too (#605), but the seed keeps its
@@ -664,7 +665,10 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
       const row = await server.repositories.oauthClients.findByClientId(realm.id, clientId, tx);
       if (row !== undefined) vouchedRows.push(row);
     }
-    const state = withVouchedClients(read, vouchedRows.map(normalizedClientOf));
+    const state = withVouchedClients(
+      read,
+      vouchedRows.map((row) => normalizedClientOf(row))
+    );
     const selection = selectSeedClients(state, clients, mode);
     const converged = new Set(selection.converged);
     const vouched = vouchedRows.filter((row) => converged.has(row.clientId));

@@ -108,10 +108,56 @@ export const realmFileClientSignInPolicySchema = z.strictObject({
     .optional(),
 });
 
+/** A `client_id` as a role names its client: a client of the realm. */
+const roleClientIdSchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .describe(
+    "The client_id of the client of a client role, a client of the realm; left out for a realm role. A client the realm does not hold, and the file's clients section does not create, is refused."
+  );
+
+/**
+ * A role as a group or a client that holds it names it: its name, and its
+ * client's `client_id` for a client role.
+ */
+export const realmFileRoleReferenceSchema = z.strictObject({
+  role: roleNameSchema,
+  client_id: roleClientIdSchema.optional(),
+});
+
+/**
+ * The key a role is matched by: its name for a realm role, and
+ * `<client_id>/<name>` for a client role. A role's name holds no `/`, so the
+ * last `/` splits the two.
+ */
+export function roleKeyOf(role: { readonly role: string; readonly client_id?: string }): string {
+  return role.client_id === undefined ? role.role : `${role.client_id}/${role.role}`;
+}
+
+/** Refuse a role listed twice: a list of roles holds each once. */
+function refuseRepeatedRoles(
+  roles: readonly { readonly role: string; readonly client_id?: string }[],
+  ctx: z.RefinementCtx
+): void {
+  const seen = new Set<string>();
+  roles.forEach((role, index) => {
+    const key = roleKeyOf(role);
+    if (seen.has(key)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [index],
+        message: `names the role ${key} once: it is listed already`,
+      });
+    }
+    seen.add(key);
+  });
+}
+
 /**
  * A `clients` entry: a seed-manifest client, with its OAuth metadata names
- * (RFC 7591), and what the manifest does not set: its ADR-008 environment and
- * its own sign-in policy (#1511).
+ * (RFC 7591), and what the manifest does not set: its ADR-008 environment,
+ * its own sign-in policy and the roles its service account holds (#1511).
  * Strict, like the manifest's: a member it does not name is refused, a secret
  * among them, and so is a member of `jwks` beside `keys`.
  */
@@ -128,6 +174,14 @@ export const realmFileClientSchema = clientSpecSchema.safeExtend({
     .describe(
       "The client's own sign-in policy, never looser than the realm's: every sign-in to the client is held to the stricter of the two. Left out, the client sets none."
     ),
+  service_account_roles: z
+    .array(realmFileRoleReferenceSchema)
+    .max(GROUP_ROLES_MAX)
+    .superRefine(refuseRepeatedRoles)
+    .optional()
+    .describe(
+      'The roles the client holds as itself, each a role of the realm or of the roles section: a role mapper puts them in its client_credentials tokens. A role is added only to a client with that grant. Left out: none.'
+    ),
 });
 
 /**
@@ -138,15 +192,6 @@ export const realmFileClientSchema = clientSpecSchema.safeExtend({
 export const realmFileSystemClientSchema = systemClientSpecSchema.safeExtend({
   jwks: realmFileKeySetSchema.optional(),
 });
-
-/** A `client_id` as a role names its client: a client of the realm. */
-const roleClientIdSchema = z
-  .string()
-  .min(1)
-  .max(255)
-  .describe(
-    "The client_id of the client of a client role, a client of the realm; left out for a realm role. A client the realm does not hold, and the file's clients section does not create, is refused."
-  );
 
 /**
  * A `roles` entry (ADR-020 §2 D, #1324): a realm role, or a client role of a
@@ -162,66 +207,37 @@ export const realmFileRoleSchema = z.strictObject({
   description: roleDescriptionSchema.optional().describe('What the role is for; never in a token.'),
 });
 
-/** A role as a group names it: its name, and its client's `client_id` for a client role. */
-export const realmFileRoleReferenceSchema = z.strictObject({
-  role: roleNameSchema,
-  client_id: roleClientIdSchema.optional(),
-});
-
-/**
- * The key a role is matched by: its name for a realm role, and
- * `<client_id>/<name>` for a client role. A role's name holds no `/`, so the
- * last `/` splits the two.
- */
-export function roleKeyOf(role: { readonly role: string; readonly client_id?: string }): string {
-  return role.client_id === undefined ? role.role : `${role.client_id}/${role.role}`;
-}
-
 /**
  * A `groups` entry (ADR-020 §2 D, #1324): a flat group, with its attributes,
  * whether it is a default group, and the roles it carries, each a role of
  * the realm or of the file's `roles` section. No group names another: there
  * is no group hierarchy. Its members are never in a file.
  */
-export const realmFileGroupSchema = z
-  .strictObject({
-    group: groupNameSchema.describe("The group's name, unique in the realm."),
-    description: roleDescriptionSchema
-      .optional()
-      .describe('What the group is for; never in a token.'),
-    default: z
-      .boolean()
-      .optional()
-      .describe(
-        'Whether every account created in the realm joins the group as it is created. Left out: false.'
-      ),
-    attributes: groupAttributesSchema
-      .optional()
-      .describe(
-        'Each a name and one string, at most 20; a mapper may carry one into the tokens of the members. Left out: none.'
-      ),
-    roles: z
-      .array(realmFileRoleReferenceSchema)
-      .max(GROUP_ROLES_MAX)
-      .optional()
-      .describe(
-        'The roles the group carries, which every member holds, each a role of the realm or of the roles section. Left out: none.'
-      ),
-  })
-  .superRefine((group, ctx) => {
-    const seen = new Set<string>();
-    (group.roles ?? []).forEach((role, index) => {
-      const key = roleKeyOf(role);
-      if (seen.has(key)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['roles', index],
-          message: `the group carries the role ${key} once: it is listed already`,
-        });
-      }
-      seen.add(key);
-    });
-  });
+export const realmFileGroupSchema = z.strictObject({
+  group: groupNameSchema.describe("The group's name, unique in the realm."),
+  description: roleDescriptionSchema
+    .optional()
+    .describe('What the group is for; never in a token.'),
+  default: z
+    .boolean()
+    .optional()
+    .describe(
+      'Whether every account created in the realm joins the group as it is created. Left out: false.'
+    ),
+  attributes: groupAttributesSchema
+    .optional()
+    .describe(
+      'Each a name and one string, at most 20; a mapper may carry one into the tokens of the members. Left out: none.'
+    ),
+  roles: z
+    .array(realmFileRoleReferenceSchema)
+    .max(GROUP_ROLES_MAX)
+    .superRefine(refuseRepeatedRoles)
+    .optional()
+    .describe(
+      'The roles the group carries, which every member holds, each a role of the realm or of the roles section. Left out: none.'
+    ),
+});
 
 /**
  * A `scopes` entry (ADR-020 §3, #702): a scope of the realm's catalog, with
@@ -567,7 +583,8 @@ function canonicalKeySet(value: unknown): unknown {
  * A client entry in canonical order. Every list of strings of a client is a
  * set (its grant types, scopes, audience, redirect URIs, origins and flows),
  * its own and those of a nested object such as `first_party_policy`. Its key
- * set is in the order of {@link canonicalKeySet}.
+ * set is in the order of {@link canonicalKeySet}, and the roles it holds are
+ * by role key.
  */
 function canonicalClient(entry: unknown): unknown {
   if (!isRecord(entry)) return structuredClone(entry);
@@ -575,6 +592,7 @@ function canonicalClient(entry: unknown): unknown {
   for (const [member, value] of Object.entries(entry)) {
     if (isStringList(value)) canonical[member] = sortedSet(value);
     else if (member === 'jwks') canonical[member] = canonicalKeySet(value);
+    else if (member === 'service_account_roles') canonical[member] = sortedRoles(value);
     else if (isRecord(value)) canonical[member] = canonicalClient(value);
     else canonical[member] = structuredClone(value);
   }
