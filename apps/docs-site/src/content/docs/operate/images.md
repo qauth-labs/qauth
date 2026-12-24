@@ -73,8 +73,9 @@ package manager. In one of them:
   `docker compose exec developer-portal node -p process.version`.
 - A healthcheck of your own takes the exec form, `["CMD", "node", "-e", "…"]`.
   `CMD-SHELL` cannot run.
-- A `command:` names the script alone, `server/index.mjs`: `node` is the
-  image's entrypoint.
+- A web app's `command:` names the script alone, `server/index.mjs`: `node` is
+  the image's entrypoint. The migration runner's is its arguments, such as
+  `--check`.
 - An image built on top of one can `COPY` files in, and cannot `RUN` anything.
 
 Releases up to 0.3.1 are built on Alpine:

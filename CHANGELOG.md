@@ -1146,9 +1146,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and was 65533. The native ML-DSA binding of the auth server's image is
   `linux-x64-gnu` or `linux-arm64-gnu`, and the `crypto-native` workflow builds
   and attests those two through the image, and none for musl any more.
-  **Upgrading:** a `CMD-SHELL` healthcheck or `sh -c` command of your own on one
-  of the five calls `node` instead, and an image of your own on `auth-server`
-  uses `apt-get` and builds its native addons again. See
+  **Upgrading:** a healthcheck or script of your own that calls `wget` in any of
+  the images, or a shell in one of the five, calls `node` instead, and an image
+  of your own on `auth-server` uses `apt-get` and builds its native addons
+  again. See
   [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-images-are-built-on-debian-not-alpine).
 - **The developer API moves to `v1-rc.1`** ([#1512], ADR-018 §5). **Breaking.**
   `GET` and `DELETE /developer/v1-rc.0/consents` are gone (under Removed), and
