@@ -40,6 +40,24 @@ function bareImports(entry: string): Array<{ file: string; specifier: string }> 
   return found;
 }
 
+/** The source files reachable from `entry`, `entry` included, from the package's root. */
+function sourcesOf(entry: string): string[] {
+  const seen = new Set<string>();
+  const queue = [join(LIBRARY_ROOT, entry)];
+  while (queue.length > 0) {
+    const file = queue.shift() as string;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const { importedFiles } = ts.preProcessFile(readFileSync(file, 'utf8'), true, true);
+    for (const { fileName: specifier } of importedFiles) {
+      if (specifier.startsWith('.')) {
+        queue.push(resolve(dirname(file), specifier.replace(/\.js$/, '.ts')));
+      }
+    }
+  }
+  return [...seen].map((file) => relative(LIBRARY_ROOT, file)).sort();
+}
+
 /** The distinct bare specifiers `entry` reaches. */
 const specifiersOf = (entry: string) =>
   [...new Set(bareImports(join(LIBRARY_ROOT, entry)).map(({ specifier }) => specifier))].sort();
@@ -69,6 +87,20 @@ describe('the entry points', () => {
     ]);
   });
 
+  it('/first-party: reaches jose and nothing else', () => {
+    expect(specifiersOf('src/first-party.ts')).toEqual(['jose']);
+  });
+
+  // The subpath is experimental and outside the stability promise (ADR-018
+  // §4), so the entries inside it must not bring any of it with them.
+  it.each(['src/index.ts', 'src/fastify.ts', 'src/express.ts'])(
+    '%s does not import the experimental first-party subpath',
+    (entry) => {
+      expect(sourcesOf(entry).filter((file) => file.includes('first-party'))).toEqual([]);
+      expect(sourcesOf('src/first-party.ts')).toContain('src/lib/first-party/client.ts');
+    }
+  );
+
   it('each loads while fastify and express cannot be', async () => {
     vi.doMock('fastify', () => {
       throw new Error('an entry loaded fastify');
@@ -80,6 +112,8 @@ describe('the entry points', () => {
       const root = await import('./index');
       const fastify = await import('./fastify');
       const express = await import('./express');
+      const firstParty = await import('./first-party');
+      expect(typeof firstParty.createFirstPartyClient).toBe('function');
       expect(typeof root.createClient).toBe('function');
       expect(typeof fastify.qauthLogin).toBe('function');
       expect(typeof express.qauthLogin).toBe('function');
@@ -107,11 +141,12 @@ describe('the package manifest', () => {
     expect(manifest.peerDependenciesMeta?.['fastify']?.optional).toBe(true);
   });
 
-  it('has the root, /fastify and /express entry points', () => {
+  it('has the root, /fastify, /express and /first-party entry points', () => {
     expect(Object.keys(manifest.exports ?? {})).toEqual([
       '.',
       './fastify',
       './express',
+      './first-party',
       './package.json',
     ]);
   });
