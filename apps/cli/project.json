@@ -17,6 +17,16 @@
         "description": "Declared here for the same reason as auth-server's: @nx/js/typescript (Nx 24) infers no `typecheck` target for a project whose @nx/esbuild build type-checks it. Same command shape, inputs and compiler (tsgo) as the inferred targets."
       }
     },
+    "keycloak-sample": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsx src/scripts/keycloak-sample.ts",
+        "cwd": "apps/cli"
+      },
+      "metadata": {
+        "description": "Make the export of the end-to-end migration test again (#1344): start an empty Keycloak, the image pinned by digest, build the sample realm through its admin API and export it with `kc.sh export` to apps/cli/fixtures/keycloak/sample-realm/export.json. Needs Docker, or an unpacked release of the same version (`--keycloak-home=<dir>`). `--check` writes nothing and exits 1 when the structure differs. CI does not run it; the README beside the export says when to."
+      }
+    },
     "build": {
       "executor": "@nx/esbuild:esbuild",
       "outputs": ["{options.outputPath}"],

@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@node-rs/argon2": "catalog:",
+    "tsx": "catalog:",
     "vitest": "catalog:"
   }
 }
