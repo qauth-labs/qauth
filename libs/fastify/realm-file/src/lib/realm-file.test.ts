@@ -10,6 +10,7 @@ import {
   readRepoJson,
   SHIPPED_SEED_MANIFESTS,
 } from '../testing/fixtures';
+import { canonicalRealmFile } from './canonical';
 import { hasUrlCredentials, URL_CREDENTIALS_MESSAGE, urlCredentialPaths } from './credentials';
 import { REALM_FILE_FORMAT } from './format';
 import {
@@ -900,6 +901,43 @@ describe('realmNameWarning', () => {
 describe('realmFileClientSchema', () => {
   it('is strict, as the manifest client is', () => {
     expect(realmFileClientSchema.safeParse({ ...client, unknown: 1 }).success).toBe(false);
+  });
+
+  it('lists the roles a client holds as itself, each once, in the order of their keys (#1511)', () => {
+    const roles = [{ role: 'viewer' }, { role: 'editor', client_id: 'desk' }, { role: 'admin' }];
+    const file = parseRealmFile({
+      realm: 'master',
+      clients: [{ ...client, service_account_roles: roles }],
+    });
+    expect(file.clients?.[0]?.service_account_roles).toEqual(roles);
+    expect(canonicalRealmFile(file)).toMatchObject({
+      clients: [
+        {
+          service_account_roles: [
+            { role: 'admin' },
+            { role: 'editor', client_id: 'desk' },
+            { role: 'viewer' },
+          ],
+        },
+      ],
+    });
+    expect(
+      issuesOf({
+        realm: 'master',
+        clients: [{ ...client, service_account_roles: [{ role: 'admin' }, { role: 'admin' }] }],
+      })
+    ).toEqual([
+      expect.objectContaining({
+        pointer: '/clients/0/service_account_roles/1',
+        message: expect.stringContaining('listed already'),
+      }),
+    ]);
+    expect(
+      issuesOf({
+        realm: 'master',
+        clients: [{ ...client, service_account_roles: [{ role: 'admin', user: 'someone' }] }],
+      })
+    ).toHaveLength(1);
   });
 });
 

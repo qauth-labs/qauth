@@ -1086,7 +1086,10 @@ export default async function (fastify: FastifyInstance) {
   // entry, which starts over once it finishes.
   const deviceSignIn: DeviceSignIn = (request, reply, entry) =>
     ceremonies.start(request, reply, {
-      device: entry.userCode === undefined ? {} : { userCode: entry.userCode },
+      device: {
+        ...(entry.userCode === undefined ? {} : { userCode: entry.userCode }),
+        ...(entry.clientId === undefined ? {} : { clientId: entry.clientId }),
+      },
       ...(entry.secrets === undefined ? {} : { secrets: entry.secrets }),
     });
   // A reset through a link (#1388) writes through the engines' reset.

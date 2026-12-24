@@ -66,7 +66,7 @@ export const SMTP_PASSWORD_AFTER = 'fake-smtp-password-after';
 const type = (name: string) => `urn:qauth:event:${name}:v1-rc.0`;
 
 /** The event types the fake answers, in the registry's order, with the registry's titles. */
-const EVENT_TYPES: readonly {
+export const EVENT_TYPES: readonly {
   readonly type: string;
   readonly title: string;
   readonly description: string;
@@ -125,6 +125,14 @@ const EVENT_TYPES: readonly {
     description:
       'An administrator, a service account or an operator changed something in the realm through an admin operation. Emitted for every such change, in its transaction; no setting turns it off. The admin events of a realm form one hash chain.',
     category: 'admin',
+    severity: 'info',
+  },
+  {
+    type: type('webhook.test'),
+    title: 'Webhook test event',
+    description:
+      "An admin asked for a test event on one of the realm's webhook subscriptions (`webhooks.test`).",
+    category: 'user',
     severity: 'info',
   },
 ];

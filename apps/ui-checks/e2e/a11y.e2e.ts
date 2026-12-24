@@ -1241,13 +1241,106 @@ test('admin-console, the identity provider screens’ forms, confirmations and r
   }
 });
 
+// #1509: the webhook screens, each form, confirmation and review a press opens: the new webhook's
+// form with every field refused, and filled, under review; a webhook's change to picked event
+// types; its test, its rotation and its deletion's confirmation; and a delivery sent again, beside
+// its attempts. Nothing is saved: the step-up dialog is scanned before Continue, so the fake realm
+// is left as it was. The dialog that shows a secret needs an approval: csp.e2e.ts opens it.
+const CONSOLE_NEW_WEBHOOK = TARGETS.find((target) => target.id === 'admin-console/new-webhook');
+const CONSOLE_WEBHOOK = TARGETS.find((target) => target.id === 'admin-console/webhook');
+const CONSOLE_DELIVERIES = TARGETS.find(
+  (target) => target.id === 'admin-console/webhook/deliveries'
+);
+
+test('admin-console, the webhook screens’ forms, confirmations and reviews', async ({ page }) => {
+  test.skip(CONSOLE_WEBHOOK === undefined, 'the admin console is not among the apps checked');
+  const stepUp = async (loaded: Page) => {
+    await expect(loaded.getByRole('table', { name: 'The changes this save makes' })).toBeVisible();
+    await loaded.getByRole('button', { name: 'Save changes' }).click();
+    await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+  };
+  const checks: ReadonlyArray<{
+    readonly target: (typeof TARGETS)[number] | undefined;
+    readonly steps: ReadonlyArray<(loaded: Page) => Promise<void>>;
+  }> = [
+    {
+      target: CONSOLE_NEW_WEBHOOK,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'The new webhook' });
+          await form.getByLabel('Destination', { exact: true }).fill('http://hooks.example');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await expect(form.getByText('Pick at least one event type.')).toBeVisible();
+        },
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'The new webhook' });
+          await form.getByLabel('Destination', { exact: true }).fill('https://hooks.example/qauth');
+          await form.getByRole('radio', { name: 'Every event, new types too' }).check();
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_WEBHOOK,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Change the webhook' });
+          await form.getByRole('radio', { name: 'Only the event types I pick' }).check();
+          await form.getByText('What people and apps do').click();
+          await form.getByRole('checkbox', { name: 'Signed in', exact: true }).check();
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Send a test event' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Make a new secret' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Delete the webhook', exact: true }).click();
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Delete this webhook?' })
+          ).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_DELIVERIES,
+      steps: [
+        async (loaded) => {
+          await loaded.getByText('2 attempts', { exact: true }).last().click();
+          await loaded
+            .getByRole('button', { name: /^Send again/ })
+            .first()
+            .click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+  ];
+  for (const { target, steps } of checks) {
+    const shown = target as NonNullable<typeof target>;
+    for (const prepare of steps) {
+      await checkPage(page, shown.url, { id: shown.id, prepare });
+    }
+  }
+});
+
 // #701: the client screens, each form, confirmation and review a press opens: a token lifetime
 // longer than the realm's, refused in the form; a change of the environment, previewed, with the
-// step-up dialog over its diff; a new secret's and all access revoked's reviews with the step-up
+// step-up dialog over its diff; the client's own sign-in policy, refused and loosened, and a
+// service-account role taken away (#1511); a new secret's and all access revoked's reviews with the step-up
 // dialog; a session's end and the client's deletion, each asked first; and the full form's new
 // client under review. Nothing is saved: every step-up dialog is scanned before Continue, so the
 // fake realm is left as it was.
 const CONSOLE_CLIENT = TARGETS.find((target) => target.id === 'admin-console/client');
+const CONSOLE_CLIENT_MACHINE_ROLES = TARGETS.find(
+  (target) => target.id === 'admin-console/client/machine-roles'
+);
 const CONSOLE_CLIENT_CREDENTIALS = TARGETS.find(
   (target) => target.id === 'admin-console/client/credentials'
 );
@@ -1267,6 +1360,11 @@ test('admin-console, the client screens’ forms, confirmations and reviews', as
     await loaded.getByRole('button', { name: 'Save changes' }).click();
     await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
   };
+  const review = (loaded: Page, form: string) =>
+    loaded
+      .getByRole('form', { name: form, exact: true })
+      .getByRole('button', { name: 'Review the change' })
+      .click();
   const checks: ReadonlyArray<{
     readonly target: (typeof TARGETS)[number] | undefined;
     readonly steps: ReadonlyArray<(loaded: Page) => Promise<void>>;
@@ -1278,14 +1376,40 @@ test('admin-console, the client screens’ forms, confirmations and reviews', as
           await loaded
             .getByRole('textbox', { name: 'Access token lifetime (seconds)', exact: true })
             .fill('999999');
-          await loaded.getByRole('button', { name: 'Review the change' }).click();
+          await review(loaded, 'Settings');
           await expect(loaded.getByText(/lifetime may only be shorter/)).toBeVisible();
         },
         async (loaded) => {
           await loaded
             .getByRole('combobox', { name: 'Environment', exact: true })
             .selectOption('staging');
-          await loaded.getByRole('button', { name: 'Review the change' }).click();
+          await review(loaded, 'Settings');
+          await stepUp(loaded);
+        },
+        // Its own sign-in policy (#1511): the refusal of a window longer than the realm's, then
+        // MFA put back to the realm's, which loosens it.
+        async (loaded) => {
+          await loaded.getByRole('checkbox', { name: /Every method the realm allows/ }).check();
+          await loaded
+            .getByRole('textbox', { name: 'Fresh sign-in window for this client (seconds)' })
+            .fill('99999');
+          await review(loaded, 'Sign-in to this client');
+          await expect(loaded.getByText('The form has a problem')).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded
+            .getByRole('combobox', { name: 'MFA for this client', exact: true })
+            .selectOption('');
+          await review(loaded, 'Sign-in to this client');
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_CLIENT_MACHINE_ROLES,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Remove support' }).click();
           await stepUp(loaded);
         },
       ],
@@ -1802,6 +1926,34 @@ test('admin-console, the brand screen’s logo section with a logo shown', async
       }
       await expect(picture).toBeVisible();
       // The picture loaded from the console's own origin, under its policy.
+      await expect
+        .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+        .toBe(1);
+    },
+  });
+});
+
+// #1511: a client's logo section with a logo shown, uploaded through its file field as the brand
+// logo above is. The upload goes to Acme's portal, which no registered page shows.
+test('admin-console, a client’s logo section with a logo shown', async ({ page }) => {
+  test.skip(CONSOLE_CLIENT === undefined, 'the admin console is not among the apps checked');
+  const shown = CONSOLE_CLIENT as NonNullable<typeof CONSOLE_CLIENT>;
+  const url = new URL('/clients/c1000000-0000-4000-8000-000000000011', shown.url);
+  url.searchParams.set('realm', TENANT_REALM_ID);
+  await checkPage(page, url.toString(), {
+    id: shown.id,
+    prepare: async (loaded) => {
+      const section = loaded.locator('[data-client-logo]');
+      const picture = section.getByRole('img', { name: 'Logo of Acme portal' });
+      if ((await picture.count()) === 0) {
+        await section.getByLabel('Upload a client logo (PNG)').setInputFiles({
+          name: 'logo.png',
+          mimeType: 'image/png',
+          buffer: ONE_PIXEL_PNG,
+        });
+        await expect(section.getByRole('status')).toHaveText('Logo saved.');
+      }
+      await expect(picture).toBeVisible();
       await expect
         .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
         .toBe(1);

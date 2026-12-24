@@ -9,7 +9,7 @@ import {
   readCookie,
   WALLET_FLOW_COOKIE_NAME,
 } from './session-cookie';
-import { signInMethodAllowed } from './sign-in-policy';
+import { walletSignInAllowed } from './sign-in-policy';
 import { emitUserEvent } from './user-events';
 import {
   claimWalletPresentation,
@@ -98,7 +98,12 @@ export type WalletSignInOutcome =
 export async function advanceWalletSignInFlow(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  held: { readonly handle: string; readonly interactionId: string },
+  held: {
+    readonly handle: string;
+    readonly interactionId: string;
+    /** The client the interaction signs the person in to, if any (#1511). */
+    readonly clientId?: string | undefined;
+  },
   via: WalletFlowSurface
 ): Promise<WalletSignInOutcome> {
   const { handle } = held;
@@ -159,9 +164,10 @@ export async function advanceWalletSignInFlow(
     return { status: 'rejected' };
   }
 
-  // The realm turned wallet sign-in off since the presentation started
-  // (#1504): its credential is not validated and signs nobody in.
-  if (!(await signInMethodAllowed(fastify, flow.realmId, 'wallet'))) {
+  // The realm, or the client the person signs in to (#1511), turned wallet
+  // sign-in off since the presentation started (#1504): its credential is not
+  // validated and signs nobody in.
+  if (!(await walletSignInAllowed(fastify, { realmId: flow.realmId, clientId: held.clientId }))) {
     await terminateWalletFlow(fastify, handle, flow);
     await recordRefusal(request, flow, 'method_not_allowed');
     return { status: 'rejected' };

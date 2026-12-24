@@ -3,11 +3,10 @@ import { Alert, Button, Heading, Label, Link, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { type ChangeEvent, type FormEvent, type ReactNode, useId, useState } from 'react';
 
-import { hasPngSignature } from '../server/brand-logo-path';
 import type { ConsoleView } from '../server/console-data';
 import { PROVIDER_ICON_MAX_BYTES } from '../server/identity-provider-path';
+import { hasPngSignature } from '../server/logo-image';
 import { type DescribedField, NativeCheckbox, NativeSelect } from './administration';
-import { base64Of } from './brand-logo';
 import {
   ALIAS_MAX_LENGTH,
   AUTH_METHODS,
@@ -34,6 +33,7 @@ import {
   trustChanges,
   URL_MAX_LENGTH,
 } from './identity-provider-draft';
+import { base64Of } from './logo-field';
 import { FIELD_CLASS } from './realm-policy';
 import { Choice, TextField } from './scopes';
 import { runSecurityOperation } from './step-up';

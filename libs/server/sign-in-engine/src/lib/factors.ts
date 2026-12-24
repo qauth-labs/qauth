@@ -4,15 +4,16 @@ import type {
   BoundFactor,
   FactorType,
   MfaMode,
+  RealmSignInPolicy,
   SignInAccount,
   SignInMethod,
-  SignInPolicy,
 } from './ports';
 
 /**
- * The downgrade rule, the MFA policy (ADR-017 Decision 4) and the realm's
- * allowed methods (ADR-020 §2 B), as pure functions of the account, the
- * transaction and the policy just read.
+ * The downgrade rule, the MFA policy (ADR-017 Decision 4) and the allowed
+ * methods (ADR-020 §2 B), as pure functions of the account, the transaction
+ * and the policy the round runs under: the stricter of the realm's and the
+ * client's (`effectiveSignInPolicy`).
  */
 
 /**
@@ -117,14 +118,17 @@ function requires(mode: MfaMode, account: SignInAccount): boolean {
   return mode === 'required' || (mode === 'required_for_admins' && account.admin);
 }
 
-/** Whether the realm's or the client's policy requires a second factor of this account. */
-export function secondFactorRequired(policy: SignInPolicy, account: SignInAccount): boolean {
-  return requires(policy.realm.mfa, account) || requires(policy.client.mfa, account);
+/** Whether the round's policy requires a second factor of this account. */
+export function secondFactorRequired(
+  policy: Pick<RealmSignInPolicy, 'mfa'>,
+  account: SignInAccount
+): boolean {
+  return requires(policy.mfa, account);
 }
 
 /**
  * The sign-in method each step proves or binds (ADR-020 §2 B, #1504): what
- * the realm's `signIn.methods` decides about the step. A reset is the
+ * the round's allowed methods decide about the step. A reset is the
  * password's, since it sets one. A step not listed here belongs to no
  * method: the identifier, the email code, the second factors, a recovery
  * code. `new_password` is not listed either, because what it is for decides:
@@ -138,10 +142,10 @@ const METHOD_OF_STEP: Readonly<Partial<Record<StepName, SignInMethod>>> = Object
   upstream: 'upstream',
 });
 
-/** Whether the realm's policy allows `step`: its method is allowed, or it belongs to none. */
-export function stepAllowed(policy: SignInPolicy, step: StepName): boolean {
+/** Whether the round's policy allows `step`: its method is allowed, or it belongs to none. */
+export function stepAllowed(policy: Pick<RealmSignInPolicy, 'methods'>, step: StepName): boolean {
   const method = METHOD_OF_STEP[step];
-  return method === undefined || policy.realm.methods.includes(method);
+  return method === undefined || policy.methods.includes(method);
 }
 
 /** Whether the transaction's `amr` carries `mfa`: the only way to meet a policy that requires a second factor. */

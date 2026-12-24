@@ -109,7 +109,8 @@ function maximalEnvironment(): Record<string, string> {
  * leg (#620), which read the session, flow and wallet binder cookies, the
  * start of an upstream provider (#639), which reads the flow cookie, and the
  * page an account ceremony ends on (#709). The icon of a provider's button
- * (#714) reads no cookie, and only the sign-in page shows it. No route is under `/ui/`.
+ * (#714) reads no cookie, and only the sign-in page shows it; the logo an admin
+ * gave a client (#1511) is served beside it. No route is under `/ui/`.
  */
 function isBrowserSessionRoute(route: RouteOptions): boolean {
   const { url } = route;
@@ -117,6 +118,7 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
     url.startsWith('/interaction/v1-rc.0/:interactionId') ||
     url.startsWith('/interaction/v1-rc.0/wallet/') ||
     url.startsWith('/interaction/v1-rc.0/upstream/') ||
+    url.startsWith('/interaction/v1-rc.0/client/') ||
     url === '/interaction/v1-rc.0/account/status' ||
     url === '/oauth/authorize' ||
     url === '/oauth/end-session' ||

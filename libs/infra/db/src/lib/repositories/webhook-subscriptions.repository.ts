@@ -91,6 +91,50 @@ export interface WebhookDelivery {
   readonly attempts: readonly WebhookDeliveryAttempt[];
 }
 
+/** A delivery as the history shows it: with the type of its event. */
+export interface WebhookHistoryDelivery extends WebhookDelivery {
+  /** The event's type, `urn:qauth:event:<name>:<version>`. */
+  readonly eventType: string;
+}
+
+/** What narrows a page of the delivery history (#1509). */
+export interface WebhookDeliveryFilters {
+  /** Only deliveries that stand so now. */
+  readonly status?: EventDeliveryStatus;
+  /** Only deliveries of an event of one of these types. */
+  readonly eventTypes?: readonly string[];
+}
+
+/** One page of the delivery history. */
+export interface WebhookDeliveryPage {
+  readonly deliveries: readonly WebhookHistoryDelivery[];
+  /**
+   * Where the read stopped because it had looked at
+   * {@link WEBHOOK_DELIVERY_WINDOW} deliveries: the created time and id of the
+   * last of them, on the page or not. More may follow: read on from here.
+   * `null` when it stopped at the page's limit or at the end of the history.
+   */
+  readonly scannedTo: { readonly at: number; readonly id: string } | null;
+}
+
+/**
+ * The most deliveries one read of the history looks at, as
+ * `event_deliveries_read_history` (migration 0125) bounds it: a filter few
+ * deliveries match never reads the whole history at once.
+ */
+export const WEBHOOK_DELIVERY_WINDOW = 5000;
+
+/** Where a subscription's newest delivery stands: the last result an admin sees beside it (#1509). */
+export interface LatestWebhookDelivery {
+  readonly status: EventDeliveryStatus;
+  /** The HTTP status its latest attempt was answered with; `null` when none was. */
+  readonly statusCode: number | null;
+  /** Why its latest attempt failed; `null` when it did not, or none ran. */
+  readonly errorClass: string | null;
+  /** Epoch ms. When it last changed: queued, attempted or finished. */
+  readonly updatedAt: number;
+}
+
 /** What an admin sets on a subscription. */
 export interface WebhookSubscriptionSettings {
   readonly url: string;
@@ -209,15 +253,28 @@ export interface WebhookSubscriptionsRepository {
   ): Promise<boolean>;
   /**
    * One page of the subscription's deliveries (#538), newest first, each with
-   * its latest {@link WEBHOOK_DELIVERY_ATTEMPTS_SHOWN} attempts; `page.after`
-   * is the created time and id of the previous page's last delivery.
+   * its event's type and its latest {@link WEBHOOK_DELIVERY_ATTEMPTS_SHOWN}
+   * attempts; `page.after` is where the previous page ended. `filters` narrow
+   * the page and never move a position (#1509). It reads through
+   * `event_deliveries_read_history` (migration 0125): the `admin` role holds
+   * no SELECT on `events`.
    */
   pageDeliveries(
     realmId: string,
     subscriptionId: string,
     page: KeysetPage,
+    filters?: WebhookDeliveryFilters,
     tx?: DbClient
-  ): Promise<WebhookDelivery[]>;
+  ): Promise<WebhookDeliveryPage>;
+  /**
+   * The newest delivery of each of the realm's subscriptions `ids`, by
+   * subscription id (#1509). A subscription with no delivery is not in it.
+   */
+  latestDeliveries(
+    realmId: string,
+    ids: readonly string[],
+    tx?: DbClient
+  ): Promise<ReadonlyMap<string, LatestWebhookDelivery>>;
   /** One delivery of the subscription, with its latest attempts, or `undefined`. */
   findDelivery(
     realmId: string,
@@ -272,7 +329,10 @@ const DELIVERY_COLUMNS = {
 type DeliveryRow = Omit<WebhookDelivery, 'attempts'>;
 
 /** The deliveries' latest attempts, oldest first, each delivery's in order. */
-async function withAttempts(db: DbClient, rows: DeliveryRow[]): Promise<WebhookDelivery[]> {
+async function withAttempts<Row extends DeliveryRow>(
+  db: DbClient,
+  rows: Row[]
+): Promise<(Row & Pick<WebhookDelivery, 'attempts'>)[]> {
   if (rows.length === 0) return [];
   const ranked = db
     .select({
@@ -313,6 +373,40 @@ async function withAttempts(db: DbClient, rows: DeliveryRow[]): Promise<WebhookD
     byDelivery.set(deliveryId, list);
   }
   return rows.map((row) => ({ ...row, attempts: byDelivery.get(row.id) ?? [] }));
+}
+
+/** One row of `event_deliveries_read_history`: node-postgres answers a `bigint` as text. */
+type HistoryRow = {
+  id: string;
+  event_id: string;
+  event_type: string;
+  status: EventDeliveryStatus;
+  attempt_count: number;
+  next_attempt_at: string | number;
+  last_status_code: number | null;
+  last_error_class: string | null;
+  created_at: string | number;
+  updated_at: string | number;
+  finished_at: string | number | null;
+  matches: boolean;
+  window_end: boolean;
+};
+
+/** A row of the history as a delivery, before its attempts. */
+function historyDeliveryOf(row: HistoryRow): Omit<WebhookHistoryDelivery, 'attempts'> {
+  return {
+    id: row.id,
+    eventId: row.event_id,
+    eventType: row.event_type,
+    status: row.status,
+    attemptCount: row.attempt_count,
+    nextAttemptAt: Number(row.next_attempt_at),
+    lastStatusCode: row.last_status_code,
+    lastErrorClass: row.last_error_class,
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+    finishedAt: row.finished_at === null ? null : Number(row.finished_at),
+  };
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -521,28 +615,65 @@ export function createWebhookSubscriptionsRepository(
       return (result.rowCount ?? 0) > 0;
     },
 
-    async pageDeliveries(realmId, subscriptionId, page, tx) {
-      if (!isUuid(realmId) || !isUuid(subscriptionId)) return [];
+    async pageDeliveries(realmId, subscriptionId, page, filters = {}, tx) {
+      if (!isUuid(realmId) || !isUuid(subscriptionId)) return { deliveries: [], scannedTo: null };
       const db = tx ?? defaultDb;
-      const after = page.after;
-      const rows = await db
-        .select(DELIVERY_COLUMNS)
-        .from(eventDeliveries)
-        .where(
-          and(
-            ofSubscription(realmId, subscriptionId),
-            after === undefined
-              ? undefined
-              : or(
-                  lt(eventDeliveries.createdAt, after.at),
-                  and(eq(eventDeliveries.createdAt, after.at), lt(eventDeliveries.id, after.id))
-                )
-          )
-        )
-        // idx_event_deliveries_destination_history, read backwards.
-        .orderBy(desc(eventDeliveries.createdAt), desc(eventDeliveries.id))
-        .limit(page.limit);
-      return withAttempts(db, rows);
+      const { rows } = await db.execute<HistoryRow>(sql`
+        select "id"::text as "id", "event_id"::text as "event_id", "event_type", "status",
+          "attempt_count", "next_attempt_at", "last_status_code", "last_error_class",
+          "created_at", "updated_at", "finished_at", "matches", "window_end"
+        from "event_deliveries_read_history"(${realmId}::uuid, ${subscriptionId}::uuid,
+          ${page.after?.at ?? null}::bigint, ${page.after?.id ?? null}::uuid,
+          ${page.limit}::integer, ${filters.status ?? null}::text,
+          ${filters.eventTypes === undefined ? null : sql.param([...filters.eventTypes])}::text[])
+      `);
+      const deliveries = await withAttempts(
+        db,
+        rows.filter((row) => row.matches).map(historyDeliveryOf)
+      );
+      // A read that reached the end of its window may have left deliveries
+      // behind it, whether that last row is on the page or not.
+      const last = rows.at(-1);
+      const scannedTo =
+        last?.window_end === true ? { at: Number(last.created_at), id: last.id } : null;
+      return { deliveries, scannedTo };
+    },
+
+    async latestDeliveries(realmId, ids, tx) {
+      const known = ids.filter(isUuid);
+      if (!isUuid(realmId) || known.length === 0) return new Map();
+      // One descent of idx_event_deliveries_destination_history per subscription.
+      const { rows } = await (tx ?? defaultDb).execute<{
+        subscription_id: string;
+        status: EventDeliveryStatus;
+        last_status_code: number | null;
+        last_error_class: string | null;
+        updated_at: string | number;
+      }>(sql`
+        select "of"."id"::text as "subscription_id", "latest"."status",
+          "latest"."last_status_code", "latest"."last_error_class", "latest"."updated_at"
+        from unnest(${sql.param(known)}::uuid[]) as "of"("id")
+        cross join lateral (
+          select "d"."status", "d"."last_status_code", "d"."last_error_class", "d"."updated_at"
+          from ${eventDeliveries} as "d"
+          where "d"."destination_kind" = ${WEBHOOK_DELIVERY_KIND}
+            and "d"."destination_id" = "of"."id"::text
+            and "d"."realm_id" = ${realmId}::uuid
+          order by "d"."created_at" desc, "d"."id" desc
+          limit 1
+        ) as "latest"
+      `);
+      return new Map(
+        rows.map((row) => [
+          row.subscription_id,
+          {
+            status: row.status,
+            statusCode: row.last_status_code,
+            errorClass: row.last_error_class,
+            updatedAt: Number(row.updated_at),
+          },
+        ])
+      );
     },
 
     async findDelivery(realmId, subscriptionId, deliveryId, tx) {

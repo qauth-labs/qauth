@@ -13,9 +13,10 @@ format, so any of its libraries verifies it. It is one of the routes of
 [event API](/integrate/reading-events/) and Shared Signals Framework streams, and it reads the same
 store as they do.
 
-An admin creates the subscription through the [admin API](/reference/admin-api/#webhook-subscriptions)
-(`webhooks.create`): its URL, the categories and event types it receives, and its signing secret,
-which the answer shows once. The admin API is experimental
+An admin creates the subscription on the **Webhooks** page of the admin console, or through the
+[admin API](/reference/admin-api/#webhook-subscriptions) (`webhooks.create`): its URL, the categories
+and event types it receives, and its signing secret, which is shown once. The console sends a test
+event, shows what your endpoint answered, and lists every delivery. The admin API is experimental
 ([Experimental features](/reference/experimental-features/)): the routes may change in a minor
 release.
 
@@ -46,7 +47,8 @@ and the signature no longer matches.
 
 ## Verifying with the standardwebhooks library
 
-The secret is the `whsec_` value the admin API answered once. The library takes it as it is.
+The secret is the `whsec_` value that was shown once, when the subscription was created or its secret
+rotated. The library takes it as it is.
 
 ```ts
 import { Webhook, WebhookVerificationError } from 'standardwebhooks';
@@ -121,18 +123,26 @@ during an attempt is reported as a network error, and counts.
 
 ## Rotating the secret
 
-`webhooks.rotateSecret` answers a new secret once. Until the overlap the request named ends
-(24 hours by default), every delivery carries two signatures, one by each secret, in
-`webhook-signature`. Configure the receiver with the new secret within the overlap; a library that
-accepts any matching signature needs nothing else.
+`webhooks.rotateSecret`, or **Make a new secret** on the webhook's page in the admin console, answers
+a new secret once. Until the overlap the request named ends (24 hours by default), every delivery
+carries two signatures, one by each secret, in `webhook-signature`. Configure the receiver with the
+new secret within the overlap; a library that accepts any matching signature needs nothing else.
 
 ## The delivery history and redelivery
 
+The **Deliveries** tab of a webhook's page in the admin console shows the history, filters it by
+result and event type, and sends a finished delivery again. The admin API serves the same:
+
 `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries` (`webhooks.deliveries.list`,
-`webhooks.read`) lists the subscription's deliveries, newest first, each with its latest attempts:
-when it ran, its result, the HTTP status, the error class of a failure and at most the first 256
-characters of the answer. It never shows a signature, a secret or a whole answer. A delivery lives
-as long as its event, under the realm's event retention.
+`webhooks.read`) lists the subscription's deliveries, newest first, each with its event's type
+(`eventType`) and its latest attempts: when it ran, its result, the HTTP status, the error class of
+a failure and at most the first 256 characters of the answer. It never shows a signature, a secret
+or a whole answer. A delivery lives as long as its event, under the realm's event retention.
+
+`status` (`pending`, `delivered` or `failed`) and `eventType`, which may be repeated, narrow the
+list. One call looks at no more than 5000 deliveries, so a narrowed page may hold fewer than
+`limit`, or none, and still name a `nextCursor`: read on until it is `null`. `webhooks.list` and
+`webhooks.get` show where the newest delivery stands, as `lastDelivery`.
 
 `POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver`
 (`webhooks.deliveries.redeliver`, a security operation with `webhooks.security` and an approval)

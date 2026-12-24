@@ -98,6 +98,28 @@ describe('parseSeedFile', () => {
     });
   });
 
+  it('refuses a client that lists roles it holds as itself, which the seed gives none of (#1511)', () => {
+    const issues = issuesOf({
+      realm: 'master',
+      clients: [
+        CLIENT,
+        { ...CLIENT, client_id: 'job', service_account_roles: [{ role: 'reader' }] },
+      ],
+    });
+    expect(issues).toEqual({
+      exitCode: 1,
+      issues: [
+        {
+          pointer: '/clients/1/service_account_roles',
+          message: expect.stringContaining('the seed gives a client no role'),
+        },
+      ],
+    });
+    // An empty list asks for nothing.
+    const none = { realm: 'master', clients: [{ ...CLIENT, service_account_roles: [] }] };
+    expect(parseSeedFile(none, {}).clients).toHaveLength(1);
+  });
+
   it("refuses a file with a realm's scope catalog, which only the admin API imports (#702)", () => {
     expect(
       issuesOf({

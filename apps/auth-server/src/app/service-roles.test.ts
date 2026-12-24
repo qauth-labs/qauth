@@ -153,6 +153,8 @@ describe('what each role loads (the boot-time list)', () => {
       'oauthClients',
       // A client's secrets, which the client operations add and retire (#606).
       'oauthClientSecrets',
+      // A client's logo, which the client logo operations store (#1511).
+      'oauthClientLogos',
       // An account's consents, listed, revoked and exported (#699).
       'oauthConsents',
       'refreshTokens',

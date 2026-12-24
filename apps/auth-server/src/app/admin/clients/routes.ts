@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
+import { CLIENT_SIGN_IN_POLICY_SCHEMA } from '@qauth-labs/fastify-plugin-realm-policy';
 import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
 import {
   FIRST_PARTY_FLOWS,
@@ -196,6 +197,17 @@ const publicJwk = z
   });
 
 /**
+ * A client's own sign-in policy (#1511) in a body: each member may be left
+ * out, and `null` leaves it to the realm.
+ */
+const signInPolicyPatch = z.strictObject({
+  methods: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.methods.optional(),
+  mfa: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.mfa.optional(),
+  passkeyFirst: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.passkeyFirst.optional(),
+  stepUp: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.stepUp.partial().nullable().optional(),
+});
+
+/**
  * Each member a create or an update takes, by its value. The keys are the
  * patchable fields of the field table (`./fields.ts`): a field the table
  * makes patchable has a schema here, or the build fails.
@@ -231,6 +243,7 @@ const VALUE_SCHEMAS = {
   refreshTokenLifespanSeconds: z.int().min(1).max(CLIENT_REFRESH_TOKEN_LIFESPAN_MAX),
   introspectionRateLimit: z.int().min(1).max(CLIENT_INTROSPECTION_RATE_LIMIT_MAX),
   idTokenSignedResponseAlg: idTokenSignedResponseAlgSchema,
+  signInPolicy: signInPolicyPatch,
 } satisfies Record<PatchableClientField, z.ZodType>;
 
 /** The members a create cannot leave out: they have no default. */
@@ -244,8 +257,9 @@ const REQUIRED_ON_CREATE: ReadonlySet<string> = new Set<PatchableClientField>([
  * The body of a client update: a JSON Merge Patch (RFC 7396) of the
  * patchable members, each optional, and no other member (400 for one). `null`
  * gives a member its default; `name`, `tokenEndpointAuthMethod` and
- * `grantTypes` have none (422). `firstPartyPolicy` is merged member by
- * member, its `null` members taking their defaults.
+ * `grantTypes` have none (422). `firstPartyPolicy` and `signInPolicy` are
+ * merged member by member, a `null` member of the first taking its default
+ * and one of the second left to the realm.
  */
 export function clientPatchBodySchema(): z.ZodType {
   const shape: Record<string, z.ZodType> = {};
@@ -257,7 +271,9 @@ export function clientPatchBodySchema(): z.ZodType {
             emailCodeAfterPassword: z.boolean().nullable().optional(),
             pkceRequired: z.boolean().nullable().optional(),
           })
-        : VALUE_SCHEMAS[name];
+        : name === 'signInPolicy'
+          ? signInPolicyPatch
+          : VALUE_SCHEMAS[name];
     shape[name] = value.nullable().optional();
   }
   return z.strictObject(shape).meta({ id: 'AdminClientPatch' });
@@ -395,6 +411,7 @@ function columnsOf(client: AdminClient) {
     refreshTokenLifespanSeconds: client.refreshTokenLifespanSeconds,
     introspectionRateLimit: client.introspectionRateLimit,
     idTokenSignedResponseAlg: client.idTokenSignedResponseAlg,
+    signInPolicy: client.signInPolicy as OAuthClientRecord['signInPolicy'],
   };
 }
 
@@ -550,6 +567,7 @@ function newClientTemplate(): AdminClient {
     refreshTokenLifespanSeconds: null,
     introspectionRateLimit: null,
     idTokenSignedResponseAlg: null,
+    signInPolicy: null,
     createdAt: new Date(0).toISOString(),
     updatedAt: new Date(0).toISOString(),
     lastUsedAt: null,
@@ -758,7 +776,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Change a client',
         description:
-          "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment and a longer token lifetime need clients.security and an approval; every other change clients.write. A client's token lifetime is never longer than the realm's (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document.",
+          "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 415, 422, 428],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: clientParams,

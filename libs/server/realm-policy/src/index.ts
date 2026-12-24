@@ -1,3 +1,5 @@
+export type * from './lib/client-sign-in';
+export * from './lib/client-sign-in';
 export type * from './lib/direction';
 export * from './lib/direction';
 export type * from './lib/docs';

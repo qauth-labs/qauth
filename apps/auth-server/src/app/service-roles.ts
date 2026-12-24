@@ -171,7 +171,7 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // are listed, added and cleared in `userRequiredActions`, which also runs
     // the bulk jobs over a group's members.
     // A realm's brand logos (#695) are stored, read and deleted in
-    // `realmBrandLogos`. The scope catalog operations (#702) read and write
+    // `realmBrandLogos`, a client's logo (#1511) in `oauthClientLogos`. The scope catalog operations (#702) read and write
     // `realmScopes`.
     repositories: [
       'users',
@@ -196,6 +196,7 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'userRecoveryCodes',
       'realmUpstreamProviders',
       'oauthClientSecrets',
+      'oauthClientLogos',
       'oauthConsents',
       'userRequiredActions',
       'realmBrandLogos',

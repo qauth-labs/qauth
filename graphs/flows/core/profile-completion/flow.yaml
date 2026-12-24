@@ -131,7 +131,7 @@ states:
     description: >-
       Every factor is proved and nothing else is owed, or the registration created its account and, for a passkey's, its
       recovery codes are confirmed.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5127
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5141
     on:
       STEPS_DONE:
         target: readingProfile
@@ -143,22 +143,22 @@ states:
       The profiles port reads the realm's schema and the account's rows: the fields the person edits, in the schema's
       order, each with the value known of it, and whether a required one has no value of the account's own. For a field
       with none, a provider's claim under its name is known, where the field takes it and it has not expired.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2888
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2899
     invoke: { external: profiles }
     on:
       DONE:
         - guard: not due
           target: continued
           say: 'nothing is due: the schema has no field the person edits, or nobody and nothing asks for one'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2895
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2906
         - guard: due and not stepServed and created
           target: continued
           say: 'the transport cannot serve the step, but the account exists and no field is required of it: it completes'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2896
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2907
         - guard: due and not stepServed
           target: redirected
           say: 'the transport cannot serve the step: the sign-in goes on in the browser'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2896
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2907
         - target: offeringProfile
           say: 'the details are due'
       FAIL.store:
@@ -171,7 +171,7 @@ states:
       The profile step: why it is asked, each field with its type, label, help text and bounds, and, as personal data,
       the values known. Without JavaScript the page cannot show those, so a form's blank field is left as it is; only a
       JSON answer empties one.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2921
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2932
     response:
       kind: step
       body:
@@ -230,7 +230,7 @@ states:
     description: >-
       The same step with the error profile_rejected and, for each refused field, its name and why. What the person typed
       comes back as personal data.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2930
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2941
     response:
       kind: step
       body:
@@ -260,7 +260,7 @@ states:
     description: >-
       Through the engine's RequiredActionStore port, as setup_mfa is cleared: the account's complete_profile row is
       removed.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2942
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2953
     invoke: { external: requiredActions }
     on:
       DONE:
@@ -279,7 +279,7 @@ states:
     description: >-
       Nothing is left to ask: a sign-in completes with its session and its code, and a registration with its code alone.
       Where complete_profile is owed and the realm has no field to ask for, the action stays on the account.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2943
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2954
 
   redirected:
     type: final
@@ -287,7 +287,7 @@ states:
     description: >-
       The transport cannot serve the step. The FiPA endpoint answers redirect_to_web, and the person signs in and gives
       the details on the hosted pages. Nothing is minted.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2896
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2907
     response:
       kind: redirect
       body: { reason: step_not_available, transaction: null }
@@ -296,7 +296,7 @@ states:
     type: final
     title: End the transaction
     description: The account the details belong to is gone. A fresh sign-in starts again.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2929
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2940
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null, cause: subject_mismatch }
@@ -305,7 +305,7 @@ states:
     type: final
     title: Refuse an answer that is not the step's
     description: Audited as invalid_answer; the transaction stays where it was, at the same step.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2925
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2936
     response:
       kind: refused
       body: { reason: invalid_answer }
@@ -314,7 +314,7 @@ states:
     type: final
     title: Refuse the round while a store is down
     description: A port fails; the round is refused, and the transaction stays as far as the round took it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2888
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2899
     response:
       kind: refused
       body: { reason: unavailable }

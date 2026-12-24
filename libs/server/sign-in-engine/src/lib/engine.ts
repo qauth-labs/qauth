@@ -25,6 +25,7 @@ import {
 } from '@qauth-labs/shared-validation';
 
 import { checkedChallengeParams } from './bot-challenge';
+import { effectiveSignInPolicy } from './effective-policy';
 import {
   answerEmailCode,
   countWrongEmailCode,
@@ -156,9 +157,10 @@ import {
  * one produces the answer. The transport's own checks (rule 1) and client
  * authentication (rule 2) come before the call.
  *
- * 3. The realm's sign-in policy is read (a policy that cannot be read refuses
- *    the round), and holds for the whole round, whatever an earlier round
- *    offered or took (#1504): a method it does not allow
+ * 3. The sign-in policy is read (a policy that cannot be read refuses the
+ *    round): the stricter of the realm's and the client's own (#1511). It
+ *    holds for the whole round, whatever an earlier round offered or took
+ *    (#1504): a method it does not allow
  *    (`signIn.methods`) is not offered below, an answer to its step is
  *    refused, and a transaction that verified one ends. Then the limiters' hook (#636): a round from an end-user IP inside its
  *    hard block, or above the client's rounds a minute, is refused. Every
@@ -285,7 +287,7 @@ export interface EmailCodeDependencies {
 export interface SignInEngineDependencies {
   readonly accounts: AccountDirectory;
   readonly passwords: PasswordVerifier;
-  /** The realm's sign-in policy and the client's MFA mode, read on every round (#1504). */
+  /** The realm's sign-in policy and the client's own, read on every round (#1504, #1511). */
   readonly policy: SignInPolicyReader;
   readonly identifierDigest: IdentifierDigest;
   /**
@@ -752,8 +754,9 @@ function buildHandlers(deps: SignInEngineDependencies) {
 /**
  * A policy the reader returned, checked: anything but a policy whose every
  * member is known is a store fault, so a round never runs on part of one
- * (#1504). A realm that allows no method at all is one too: the realm's own
- * validation never stores it.
+ * (#1504). A realm that allows no method at all is one too, and so is a
+ * client that lists none (#1511): their own validation never stores it. A
+ * member the client does not set is `null`, never absent.
  */
 function checkedPolicy(policy: unknown): SignInPolicy {
   const fault = (what: string) => new SignInStoreUnavailableError('policy', new Error(what));
@@ -762,22 +765,30 @@ function checkedPolicy(policy: unknown): SignInPolicy {
   if (!isRecord(policy) || !isRecord(policy['realm']) || !isRecord(policy['client'])) {
     throw fault('not a policy');
   }
-  const { methods, mfa, passkeyFirst, stepUp } = policy['realm'];
-  if (!modes.includes(mfa) || !modes.includes(policy['client']['mfa'])) {
-    throw fault('unknown MFA mode');
-  }
-  if (
-    !Array.isArray(methods) ||
-    methods.length === 0 ||
-    !methods.every((method) => known.includes(method))
-  ) {
-    throw fault('not a list of sign-in methods');
-  }
-  if (typeof passkeyFirst !== 'boolean') throw fault('not a passkey-first setting');
-  const window = isRecord(stepUp) ? stepUp['freshSignInSeconds'] : undefined;
-  if (typeof window !== 'number' || !Number.isSafeInteger(window) || window < 0) {
-    throw fault('not a step-up window');
-  }
+  const check = (part: Record<string, unknown>, unset: (value: unknown) => boolean) => {
+    const { methods, mfa, passkeyFirst, stepUp } = part;
+    if (!unset(mfa) && !modes.includes(mfa)) throw fault('unknown MFA mode');
+    if (
+      !unset(methods) &&
+      (!Array.isArray(methods) ||
+        methods.length === 0 ||
+        !methods.every((method) => known.includes(method)))
+    ) {
+      throw fault('not a list of sign-in methods');
+    }
+    if (!unset(passkeyFirst) && typeof passkeyFirst !== 'boolean') {
+      throw fault('not a passkey-first setting');
+    }
+    const window = isRecord(stepUp) ? stepUp['freshSignInSeconds'] : undefined;
+    if (
+      !unset(window) &&
+      (typeof window !== 'number' || !Number.isSafeInteger(window) || window < 0)
+    ) {
+      throw fault('not a step-up window');
+    }
+  };
+  check(policy['realm'], () => false);
+  check(policy['client'], (value) => value === null);
   return policy as unknown as SignInPolicy;
 }
 
@@ -1154,7 +1165,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     const answeredName =
       answer !== null && typeof answer.step === 'string' ? stepNameOfUrn(answer.step) : undefined;
     /**
-     * Whether the realm's policy, as this round read it, allows `step`
+     * Whether the policy this round runs under allows `step`
      * ({@link stepAllowed}, #1504). Asked only once the round read it.
      */
     const allows = (step: StepName): boolean => stepAllowed(policy, step);
@@ -3508,13 +3519,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
 
     // The realm's and the client's sign-in policy, read on every round and
     // never kept: a policy that cannot be read refuses the round (ADR-017
-    // Decision 4).
-    const policy = checkedPolicy(
-      await fromStore('policy', () => deps.policy.read({ realmId, clientId }))
+    // Decision 4). The stricter of the two holds for the whole round (#1511).
+    const policy = effectiveSignInPolicy(
+      checkedPolicy(await fromStore('policy', () => deps.policy.read({ realmId, clientId })))
     );
-    // A transaction that proved a method the realm has turned off since ends
-    // (#1504), whatever it still owes: nothing it proved with that method
-    // signs anyone in. The person starts again with a method the realm allows.
+    // A transaction that proved a method the realm or the client has turned
+    // off since ends (#1504), whatever it still owes: nothing it proved with
+    // that method signs anyone in. The person starts again with a method both
+    // allow.
     const turnedOff = state.transaction.verified.find((step) => !stepAllowed(policy, step.step));
     if (turnedOff !== undefined) return ended(turnedOff.step, 'method_not_allowed');
 
@@ -4049,7 +4061,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // leads with it, which keeps the address and the password beside it.
         const picked = discoverable.some((handler) => handler.step === turn.pending?.name);
         let firstSteps: Offerable[];
-        if (!policy.realm.passkeyFirst && !picked) {
+        if (!policy.passkeyFirst && !picked) {
           // The realm starts at the identifier (`signIn.passkeyFirst` off,
           // #1504). A discoverable factor stays beside it: an account with no
           // address has no other way in.
@@ -4072,7 +4084,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           firstSteps = identifierStep;
         }
         if (firstSteps.length === 0 && upstreamStep.length === 0) {
-          // The engine has nothing to offer here (#1504). The hosted pages,
+          // The engine has nothing to offer here (#1504): the realm allows
+          // none of its steps, or the client none its realm still allows
+          // (#1511). The hosted pages,
           // which serve every step, get the identifier step, where the
           // transport offers its own wallet sign-in in its place; any other
           // transport is sent to them.

@@ -194,6 +194,8 @@ describe('the test locale', () => {
       sid: 'S',
       provider: 'P',
       resourceUri: 'R',
+      // A client's own sign-in policy in the admin console (#1511).
+      mode: 'M',
       // An account's required actions in the admin console (#700).
       action: 'A',
       // The realm settings screens of the admin console (#695).
@@ -273,6 +275,10 @@ describe('the test locale', () => {
       prefixes: 'P',
       // #714: the admin console's identity provider screens.
       plugin: 'P',
+      // #1509: the admin console's webhook screens.
+      event: 'E',
+      consecutive: 1,
+      total: 9,
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

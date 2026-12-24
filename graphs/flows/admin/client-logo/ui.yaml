@@ -1,0 +1,274 @@
+# The logo section of a client's Settings tab in the admin console (#1511; ADR-020 Appendix "Clients"), as the console
+# draws it (ClientLogoSection in apps/admin-console/src/components/client-logo.tsx, with the row it shares with the brand
+# screen, apps/admin-console/src/components/logo-field.tsx), under the tab's two forms
+# (apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), with the removal's confirmation (ConfirmRemoval,
+# apps/admin-console/src/components/user-credentials.tsx).
+#
+# - The page hydrates: the file field, Remove and its confirmation run in the page's script, so the section needs
+#   JavaScript (no `script`). The logo renders on the server.
+# - The picture loads from the console's own origin (/clients/<id>/logo, with the logo's SHA-256 in its address), so
+#   the console's policy (`img-src 'self'`) needs nothing more.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), and the client's heading, facts, tabs and forms
+#   (flows/admin/client-settings/ui.yaml), one of whose open reviews disables the field and Remove.
+schema: delurio-graph/0
+kind: ui
+id: admin.client-logo
+flow: admin.client-logo
+status: captured
+title: The logo section of a client's page in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: ClientLogo.task }
+changes: { key: ClientLogo.changes }
+samples:
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  errorCode: forbidden
+  width: '240'
+  height: '64'
+  kibibytes: '2.0'
+  refusal: 'The logo is 4096 by 64 pixels; each side must be 1 to 1024.'
+  client: Invoices web
+
+nodes:
+  clientPage:
+    type: page
+    component: Page
+    in:
+      - showing
+      - fileRefused
+      - uploading
+      - confirmingRemoval
+      - removing
+      - notMade
+      - saved
+      - removed
+      - client_logo_section.refused
+      - client_logo_section.failed
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:381
+  sectionHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientLogo.section }
+    in:
+      - showing
+      - fileRefused
+      - uploading
+      - confirmingRemoval
+      - removing
+      - notMade
+      - saved
+      - removed
+      - client_logo_section.refused
+      - client_logo_section.failed
+    source: apps/admin-console/src/components/client-logo.tsx:47
+  sectionBody:
+    type: text
+    component: Text
+    text: { key: ClientLogo.body }
+    in:
+      - showing
+      - fileRefused
+      - uploading
+      - confirmingRemoval
+      - removing
+      - notMade
+      - saved
+      - removed
+      - client_logo_section.refused
+      - client_logo_section.failed
+    source: apps/admin-console/src/components/client-logo.tsx:50
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ClientLogo.refused }
+    in: [client_logo_section.refused]
+    source: apps/admin-console/src/components/administration.tsx:176
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [ClientLogo.failedWithTrace, ClientLogo.failed] }
+    in: [client_logo_section.failed]
+    source: apps/admin-console/src/components/administration.tsx:178
+
+  # The logo's row: a group its name labels.
+  rowLabel:
+    type: text
+    component: Text
+    text: { key: ClientLogo.label }
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/logo-field.tsx:191
+  picture:
+    type: text
+    component: Text
+    role: img
+    name: { key: ClientLogo.alt, params: { client: client } }
+    when: "stored == 'some'"
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/logo-field.tsx:200
+  details:
+    type: text
+    component: Text
+    text:
+      { key: ClientLogo.details, params: { width: width, height: height, kibibytes: kibibytes } }
+    when: "stored == 'some'"
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/logo-field.tsx:211
+  noneText:
+    type: text
+    component: Text
+    text: { key: ClientLogo.none }
+    when: "stored == 'none'"
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/logo-field.tsx:195
+  # A native file field (`accept="image/png"`), described by the explanation and by the error under it.
+  fileField:
+    type: field
+    component: TextField
+    native: file
+    name: { key: ClientLogo.upload }
+    text: { key: ClientLogo.upload }
+    emits: CHOOSE_FILE
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    disabledIn: [uploading, removing]
+    source: apps/admin-console/src/components/logo-field.tsx:225
+  removeButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: ClientLogo.remove }
+    text: { key: ClientLogo.remove }
+    emits: REMOVE
+    when: "stored == 'some'"
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    disabledIn: [uploading, removing]
+    source: apps/admin-console/src/components/logo-field.tsx:237
+  savingStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ClientLogo.saving }
+    in: [uploading, removing]
+    source: apps/admin-console/src/components/logo-field.tsx:247
+  savedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: ClientLogo.saved }
+    in: [saved]
+    source: apps/admin-console/src/components/logo-field.tsx:249
+  removedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: ClientLogo.removed }
+    in: [removed]
+    source: apps/admin-console/src/components/logo-field.tsx:249
+  # Why the browser refused the file: nothing was sent.
+  fileAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [ClientLogo.notPng, ClientLogo.tooLarge, ClientLogo.unreadable] }
+    in: [fileRefused]
+    source: apps/admin-console/src/components/logo-field.tsx:254
+  # Why the change was not made: the admin API's reason for an image, a logo changed meanwhile, an image too large, a
+  # refusal with its code, a console that stopped answering, or a session that ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      {
+        oneOf:
+          [
+            ClientLogo.refusedImage,
+            ClientLogo.changed,
+            ClientLogo.tooLarge,
+            ClientLogo.refusedChange,
+            ClientLogo.lost,
+            ClientLogo.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/logo-field.tsx:254
+  summary:
+    type: text
+    component: Text
+    text: { key: ClientLogo.summary }
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/logo-field.tsx:258
+  docsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientLogo.docsLabel }
+    text: { key: ClientLogo.docs }
+    emits: NAVIGATE
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/logo-field.tsx:261
+
+  # The confirmation.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-credentials.tsx:951
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientLogo.confirmTitle }
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-credentials.tsx:953
+  confirmBody:
+    type: text
+    component: Text
+    text: { key: ClientLogo.confirmBody }
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-credentials.tsx:966
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientLogo.cancel }
+    text: { key: ClientLogo.cancel }
+    emits: CANCEL
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-credentials.tsx:957
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: ClientLogo.confirm }
+    text: { key: ClientLogo.confirm }
+    emits: CONFIRM
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-credentials.tsx:960
+
+rules:
+  - id: checks-the-file-first
+    rule: >-
+      A file that is not a PNG, by its type or its first bytes, or is over 256 KiB, is refused in the browser with a
+      message under the field, and nothing is sent.
+  - id: picture-from-own-origin
+    rule: >-
+      The stored logo's picture loads from the console's own origin, never from a data: or blob: address, so the
+      console's policy allows images from its own origin alone.

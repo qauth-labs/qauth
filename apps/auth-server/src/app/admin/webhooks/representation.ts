@@ -17,7 +17,10 @@ import { rfc3339 } from '../../api-conventions/time';
  *
  * It also shows a subscription's delivery history (#538): each delivery of an
  * event and its attempts, with their status codes, error classes and the
- * start of each answer. Never a signature, a header or a whole answer.
+ * start of each answer. Never a signature, a header or a whole answer. A read
+ * of a subscription shows its newest delivery beside it (#1509), kept out of
+ * the state above: a delivery is no change of the subscription, so it moves no
+ * version and is in no diff.
  *
  * Kept apart from the definitions (`./operations.ts`), which the operation
  * registry imports, and from the routes: it imports no environment.
@@ -150,6 +153,69 @@ export const adminWebhookSubscriptionWithSecretSchema = adminWebhookSubscription
   })
   .meta({ id: 'AdminWebhookSubscriptionWithSecret' });
 
+/** Where the newest delivery of a subscription stands (#1509). */
+const lastDeliverySchema = z
+  .object({
+    status: z.enum(['pending', 'delivered', 'failed']).meta({
+      description: 'pending while attempts remain, delivered, or failed for good.',
+    }),
+    statusCode: z.int().min(100).max(599).nullable().meta({
+      description:
+        'The HTTP status the destination answered its latest attempt with; null when it did not answer, or no attempt ran yet.',
+    }),
+    errorClass: z.string().nullable().meta({
+      description:
+        'Why its latest attempt failed, as a snake_case word, as in the delivery history; null when it did not fail, or no attempt ran yet.',
+    }),
+    updatedAt: isoTime.meta({
+      description: 'When it last changed: queued, attempted or finished.',
+    }),
+  })
+  .meta({ id: 'AdminWebhookLastDelivery' });
+
+/**
+ * A subscription as `webhooks.list` and `webhooks.get` answer it: with its
+ * newest delivery. A write answers the subscription alone.
+ */
+export const adminWebhookSubscriptionReadSchema = adminWebhookSubscriptionSchema
+  .extend({
+    lastDelivery: lastDeliverySchema.nullable().meta({
+      description:
+        'Where the newest delivery to the subscription stands; null when nothing was sent to it, or its events are deleted. It is no part of the ETag.',
+    }),
+  })
+  .meta({ id: 'AdminWebhookSubscriptionRead' });
+
+/** A subscription as a read answers it. */
+export type AdminWebhookSubscriptionRead = z.infer<typeof adminWebhookSubscriptionReadSchema>;
+
+/** Where a subscription's newest delivery stands, as the repository returns it. */
+type LatestWebhookDeliveryRecord =
+  Awaited<
+    ReturnType<FastifyInstance['repositories']['webhookSubscriptions']['latestDeliveries']>
+  > extends ReadonlyMap<string, infer Latest>
+    ? Latest
+    : never;
+
+/** `subscription` as a read answers it, with its newest delivery. */
+export function adminWebhookSubscriptionReadOf(
+  subscription: AdminWebhookSubscription,
+  latest: LatestWebhookDeliveryRecord | undefined
+): AdminWebhookSubscriptionRead {
+  return {
+    ...subscription,
+    lastDelivery:
+      latest === undefined
+        ? null
+        : {
+            status: latest.status,
+            statusCode: latest.statusCode,
+            errorClass: latest.errorClass,
+            updatedAt: rfc3339(latest.updatedAt),
+          },
+  };
+}
+
 /** One attempt of a delivery, as the delivery history keeps it (#538). */
 export const adminWebhookDeliveryAttemptSchema = z
   .object({
@@ -185,6 +251,10 @@ export const adminWebhookDeliverySchema = z
       description:
         'The event sent: the webhook-id header of every attempt, and the body’s id. The event API reads it.',
     }),
+    eventType: z.string().meta({
+      description:
+        'The event’s type, by its identifier (urn:qauth:event:…): webhook.test for a test event.',
+    }),
     status: z.enum(['pending', 'delivered', 'failed']).meta({
       description:
         'pending while attempts remain, delivered, or failed for good. Only a finished delivery is sent again.',
@@ -210,10 +280,10 @@ export const adminWebhookDeliverySchema = z
 /** A delivery, as the admin API shows it. */
 export type AdminWebhookDelivery = z.infer<typeof adminWebhookDeliverySchema>;
 
-/** One delivery, as the repository returns it. */
-export type WebhookDeliveryRecord = NonNullable<
-  Awaited<ReturnType<FastifyInstance['repositories']['webhookSubscriptions']['findDelivery']>>
->;
+/** One delivery of the history, as the repository returns it. */
+export type WebhookDeliveryRecord = Awaited<
+  ReturnType<FastifyInstance['repositories']['webhookSubscriptions']['pageDeliveries']>
+>['deliveries'][number];
 
 /** The representation of a stored delivery: plain copies, never the row's own objects. */
 export function adminWebhookDeliveryOf(row: WebhookDeliveryRecord): AdminWebhookDelivery {
@@ -221,6 +291,7 @@ export function adminWebhookDeliveryOf(row: WebhookDeliveryRecord): AdminWebhook
   return {
     id: row.id,
     eventId: row.eventId,
+    eventType: row.eventType,
     status: row.status,
     attemptCount: row.attemptCount,
     nextAttemptAt: pending ? rfc3339(row.nextAttemptAt) : null,

@@ -5,6 +5,36 @@
  * while it differs from what the generator writes.
  */
 
+export interface AdminRealmRoleCreateRequestInput {
+  name: string;
+  description?: string;
+  /** The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422. */
+  client_id?: string;
+}
+
+export interface AdminRealmRolePatchInput {
+  name?: string;
+  description?: string | null;
+}
+
+export interface AdminGroupCreateRequestInput {
+  name: string;
+  description?: string;
+  attributes?: {
+    [key: string]: string;
+  };
+  default?: boolean;
+}
+
+export interface AdminGroupPatchInput {
+  name?: string;
+  description?: string | null;
+  attributes?: {
+    [key: string]: string;
+  } | null;
+  default?: boolean;
+}
+
 /** The value of the account's attribute, a field of the realm's user profile schema, as the claim. */
 export interface AdminTokenMapperAttributeInput {
   type: 'attribute';
@@ -208,36 +238,6 @@ export interface AdminUpstreamProviderPatchInput {
   unlinkCredentials?: true;
 }
 
-export interface AdminRealmRoleCreateRequestInput {
-  name: string;
-  description?: string;
-  /** The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422. */
-  client_id?: string;
-}
-
-export interface AdminRealmRolePatchInput {
-  name?: string;
-  description?: string | null;
-}
-
-export interface AdminGroupCreateRequestInput {
-  name: string;
-  description?: string;
-  attributes?: {
-    [key: string]: string;
-  };
-  default?: boolean;
-}
-
-export interface AdminGroupPatchInput {
-  name?: string;
-  description?: string | null;
-  attributes?: {
-    [key: string]: string;
-  } | null;
-  default?: boolean;
-}
-
 /** A built-in role by name, or a custom role of the realm by id. */
 export type AdminRoleReferenceInput =
   | {
@@ -303,6 +303,22 @@ export interface AdminServiceAccountCreateRequestInput {
   /** An https URL its public keys are fetched from, in place of jwks. */
   jwksUri?: string;
 }
+
+export interface AdminBrandLogoUploadInput {
+  /** The logo, a PNG of at most 262144 bytes and 2048 by 2048 pixels, as base64. The server re-encodes it and stores only the re-encoded image. */
+  image: string;
+}
+
+/** No body, or an empty object. */
+export type AdminBrandLogoDeleteRequestInput = Record<string, never> | null;
+
+export interface AdminClientLogoUploadInput {
+  /** The logo, a PNG of at most 262144 bytes and 1024 by 1024 pixels, as base64. The server re-encodes it and stores only the re-encoded image. */
+  image: string;
+}
+
+/** No body, or an empty object. */
+export type AdminClientLogoDeleteRequestInput = Record<string, never> | null;
 
 /** A promotion (ADR-019 Decision 11): the realm file of the realm's paired sandbox, as realms.export answers it, stands for the file. No secret is read from the sandbox, so none is copied. */
 export interface AdminRealmImportSourceInput {
@@ -382,14 +398,6 @@ export interface AdminPluginKeyActivationRequestInput {
   /** The plugin's next key, which signs its client assertions from now on. */
   kid: string;
 }
-
-export interface AdminBrandLogoUploadInput {
-  /** The logo, a PNG of at most 262144 bytes and 2048 by 2048 pixels, as base64. The server re-encodes it and stores only the re-encoded image. */
-  image: string;
-}
-
-/** No body, or an empty object. */
-export type AdminBrandLogoDeleteRequestInput = Record<string, never> | null;
 
 export interface AdminRealmCreateRequestInput {
   /** The realm's name, unique across the deployment's realms. */
@@ -904,6 +912,14 @@ export interface AdminClientPatchInput {
     | 'ML-DSA-65'
     | 'ML-DSA-87'
     | null;
+  signInPolicy?: {
+    methods?: Array<'password' | 'passkey' | 'wallet' | 'upstream'> | null;
+    mfa?: 'off' | 'optional' | 'required' | 'required_for_admins' | null;
+    passkeyFirst?: boolean | null;
+    stepUp?: {
+      freshSignInSeconds?: number | null;
+    } | null;
+  } | null;
 }
 
 export interface AdminClientCreateRequestInput {
@@ -952,6 +968,14 @@ export interface AdminClientCreateRequestInput {
   refreshTokenLifespanSeconds?: number;
   introspectionRateLimit?: number;
   idTokenSignedResponseAlg?: 'RS256' | 'ES384' | 'EdDSA' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87';
+  signInPolicy?: {
+    methods?: Array<'password' | 'passkey' | 'wallet' | 'upstream'> | null;
+    mfa?: 'off' | 'optional' | 'required' | 'required_for_admins' | null;
+    passkeyFirst?: boolean | null;
+    stepUp?: {
+      freshSignInSeconds?: number | null;
+    } | null;
+  };
 }
 
 /** No body, or an empty object. */
@@ -1015,6 +1039,12 @@ export type AdminGroupMemberAddRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
 export type AdminGroupMemberRemoveRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminClientServiceAccountRoleAssignRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminClientServiceAccountRoleRemoveRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
 export type AdminAccountDeleteRequestInput = Record<string, never> | null;
@@ -1120,6 +1150,21 @@ export interface AdminClientFirstPartyPolicy {
   pkceRequired: boolean;
 }
 
+export interface AdminClientStepUpPolicy {
+  /** How many seconds a sign-in counts as fresh when this client asks for a dangerous scope or for a new sign-in; null for the realm’s value. */
+  freshSignInSeconds: number | null;
+}
+
+export interface AdminClientSignInPolicy {
+  /** The only methods that sign a person in to this client, each one the realm allows; null for every method the realm allows. */
+  methods: Array<'password' | 'passkey' | 'wallet' | 'upstream'> | null;
+  /** Who needs a second factor to sign in to this client; null for the realm’s value. */
+  mfa: 'off' | 'optional' | 'required' | 'required_for_admins' | null;
+  /** Whether a sign-in to this client starts at a passkey, while passkeys may sign in to it; null for the realm’s value. */
+  passkeyFirst: boolean | null;
+  stepUp: AdminClientStepUpPolicy;
+}
+
 export interface AdminClient {
   /** The id the admin API names the client by. */
   id: string;
@@ -1200,10 +1245,86 @@ export interface AdminClient {
     | 'ML-DSA-65'
     | 'ML-DSA-87'
     | null;
+  /** The client’s own sign-in policy, never looser than the realm’s; null when it sets none. Every sign-in to the client is held to the stricter of the two, whatever the realm’s becomes later. */
+  signInPolicy: AdminClientSignInPolicy | null;
   createdAt: string;
   updatedAt: string;
   /** When the client last obtained a token. Not part of the ETag. */
   lastUsedAt: string | null;
+}
+
+export interface AdminRealmRole {
+  /** The id the admin API names the role by. */
+  id: string;
+  /** The role’s name: unique among the realm roles of the realm, or among the roles of its client. A mapper (#703) carries it into a token as a claim value. */
+  name: string;
+  /** What the role is for, shown to admins; never in a token. */
+  description: string | null;
+  /** The client_id of a client role’s client, a client of the realm; null for a realm role. It never changes: deleting the client deletes its roles. */
+  client_id: string | null;
+  /** Raised by one with every change: its ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminRealmRoleReference {
+  id: string;
+  name: string;
+  /** The client_id of a client role’s client; null for a realm role. */
+  client_id: string | null;
+}
+
+export interface AdminGroup {
+  /** The id the admin API names the group by. */
+  id: string;
+  /** The group’s name, unique in the realm. */
+  name: string;
+  /** What the group is for, shown to admins; never in a token. */
+  description: string | null;
+  /** Each a name and one string, at most 20. A mapper (#703) may carry one into the tokens of the group’s members. */
+  attributes: {
+    [key: string]: string;
+  };
+  /** Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone. */
+  default: boolean;
+  /** The roles the group carries, which every member holds: realm roles first, then client roles by client_id, each by name. */
+  roles: AdminRealmRoleReference[];
+  /** Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminGroupMember {
+  /** The account’s id. */
+  userId: string;
+  /** When it joined the group. */
+  addedAt: string;
+}
+
+export interface AdminHeldRole {
+  id: string;
+  name: string;
+  /** The client_id of a client role’s client; null for a realm role. */
+  client_id: string | null;
+  /** Whether the account holds it directly. */
+  direct: boolean;
+  /** The ids of the account’s groups that carry it, in id order. */
+  groups: string[];
+}
+
+export interface AdminAccountAccess {
+  /** The groups the account belongs to, by name. */
+  groups: Array<{
+    id: string;
+    name: string;
+    attributes: {
+      [key: string]: string;
+    };
+  }>;
+  /** Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from. */
+  roles: AdminHeldRole[];
 }
 
 export interface AdminChange {
@@ -1642,80 +1763,6 @@ export interface AdminImportPlan {
   }>;
 }
 
-export interface AdminRealmRole {
-  /** The id the admin API names the role by. */
-  id: string;
-  /** The role’s name: unique among the realm roles of the realm, or among the roles of its client. A mapper (#703) carries it into a token as a claim value. */
-  name: string;
-  /** What the role is for, shown to admins; never in a token. */
-  description: string | null;
-  /** The client_id of a client role’s client, a client of the realm; null for a realm role. It never changes: deleting the client deletes its roles. */
-  client_id: string | null;
-  /** Raised by one with every change: its ETag. */
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AdminRealmRoleReference {
-  id: string;
-  name: string;
-  /** The client_id of a client role’s client; null for a realm role. */
-  client_id: string | null;
-}
-
-export interface AdminGroup {
-  /** The id the admin API names the group by. */
-  id: string;
-  /** The group’s name, unique in the realm. */
-  name: string;
-  /** What the group is for, shown to admins; never in a token. */
-  description: string | null;
-  /** Each a name and one string, at most 20. A mapper (#703) may carry one into the tokens of the group’s members. */
-  attributes: {
-    [key: string]: string;
-  };
-  /** Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone. */
-  default: boolean;
-  /** The roles the group carries, which every member holds: realm roles first, then client roles by client_id, each by name. */
-  roles: AdminRealmRoleReference[];
-  /** Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag. */
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AdminGroupMember {
-  /** The account’s id. */
-  userId: string;
-  /** When it joined the group. */
-  addedAt: string;
-}
-
-export interface AdminHeldRole {
-  id: string;
-  name: string;
-  /** The client_id of a client role’s client; null for a realm role. */
-  client_id: string | null;
-  /** Whether the account holds it directly. */
-  direct: boolean;
-  /** The ids of the account’s groups that carry it, in id order. */
-  groups: string[];
-}
-
-export interface AdminAccountAccess {
-  /** The groups the account belongs to, by name. */
-  groups: Array<{
-    id: string;
-    name: string;
-    attributes: {
-      [key: string]: string;
-    };
-  }>;
-  /** Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from. */
-  roles: AdminHeldRole[];
-}
-
 export interface AdminScope {
   /** The id the admin API names the scope by. */
   id: string;
@@ -1930,6 +1977,53 @@ export interface AdminWebhookSubscriptionWithSecret {
   secret: string;
 }
 
+export interface AdminWebhookLastDelivery {
+  /** pending while attempts remain, delivered, or failed for good. */
+  status: 'pending' | 'delivered' | 'failed';
+  /** The HTTP status the destination answered its latest attempt with; null when it did not answer, or no attempt ran yet. */
+  statusCode: number | null;
+  /** Why its latest attempt failed, as a snake_case word, as in the delivery history; null when it did not fail, or no attempt ran yet. */
+  errorClass: string | null;
+  /** When it last changed: queued, attempted or finished. */
+  updatedAt: string;
+}
+
+export interface AdminWebhookSubscriptionRead {
+  /** The id the admin API names the subscription by. Each delivery's webhook-id header is the event's id, not this one. */
+  id: string;
+  /** The destination, an https URL with no user name or password, which every delivery is POSTed to. */
+  url: string;
+  /** What the subscription is for, as an admin wrote it; null when none was. */
+  description: string | null;
+  /** The event types sent, by their identifier (urn:qauth:event:…), or all: every type of the categories below. webhook.test is sent only by webhooks.test, whatever this says. */
+  eventTypes: 'all' | string[];
+  /** The event categories sent: user, the events of what people and clients do, and admin, the changes admins make, each diff masked. An event is sent when its category is listed and eventTypes admits its type. */
+  categories: Array<'user' | 'admin'>;
+  /** Whether events are sent. A disabled subscription receives nothing. */
+  enabled: boolean;
+  /** Why the subscription is disabled, as a snake_case code: disabled_by_admin, or consecutive_failures when the sender disabled it after WEBHOOK_DISABLE_AFTER_FAILURES events in a row (10 by default) failed for good, and recorded webhook.subscription_disabled. The set may grow. null while it is enabled. */
+  disabledReason: string | null;
+  /** While a rotation’s overlap runs, when the secret it replaced stops signing: until then each delivery carries a signature by each secret, so the receiver can switch without a gap. null when one secret signs. */
+  previousSecretExpiresAt: string | null;
+  /** The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), not the failures QAuth knows to be its own. */
+  failures: {
+    /** The events whose delivery failed for good, after every attempt, since the last one that was delivered. */
+    consecutive: number;
+    /** Every event whose delivery failed for good. */
+    total: number;
+    /** When the last delivery failed for good; null when none has. */
+    lastFailureAt: string | null;
+  };
+  /** The admin account that created the subscription; null once that account is deleted. */
+  createdBy: string | null;
+  /** Raised by one with every admin change, a rotation included, and when the sender disables it: the subscription’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  /** Where the newest delivery to the subscription stands; null when nothing was sent to it, or its events are deleted. It is no part of the ETag. */
+  lastDelivery: AdminWebhookLastDelivery | null;
+}
+
 export interface AdminWebhookDeliveryAttempt {
   /** The attempt’s number in its run: 1 for the first. A redelivery starts a new run at 1; the list keeps the order the attempts ran in. */
   attempt: number;
@@ -1950,6 +2044,8 @@ export interface AdminWebhookDelivery {
   id: string;
   /** The event sent: the webhook-id header of every attempt, and the body’s id. The event API reads it. */
   eventId: string;
+  /** The event’s type, by its identifier (urn:qauth:event:…): webhook.test for a test event. */
+  eventType: string;
   /** pending while attempts remain, delivered, or failed for good. Only a finished delivery is sent again. */
   status: 'pending' | 'delivered' | 'failed';
   /** The attempts of its current run, the one in progress included. */
@@ -2049,6 +2145,85 @@ export interface AdminServiceAccountPage {
   nextCursor: string | null;
 }
 
+export interface AdminBrandLogo {
+  /** The colour scheme the logo is for, as the Interaction API’s Brand.logo names it. */
+  scheme: 'light' | 'dark';
+  /** The media type of the stored image: always image/png, as the server re-encodes it. */
+  mediaType: 'image/png';
+  /** Its width, in pixels. */
+  width: number;
+  /** Its height, in pixels. */
+  height: number;
+  /** The stored image’s length, in bytes. */
+  size: number;
+  /** The lower-case hex SHA-256 of the stored image. */
+  sha256: string;
+  /** When it was stored. */
+  updatedAt: string;
+}
+
+export interface AdminBrandLogos {
+  /** The logo for light mode, or null. */
+  light: AdminBrandLogo | null;
+  /** The logo for dark mode, or null. */
+  dark: AdminBrandLogo | null;
+}
+
+export interface AdminBrandLogoImage {
+  /** The colour scheme the logo is for, as the Interaction API’s Brand.logo names it. */
+  scheme: 'light' | 'dark';
+  /** The media type of the stored image: always image/png, as the server re-encodes it. */
+  mediaType: 'image/png';
+  /** Its width, in pixels. */
+  width: number;
+  /** Its height, in pixels. */
+  height: number;
+  /** The stored image’s length, in bytes. */
+  size: number;
+  /** The lower-case hex SHA-256 of the stored image. */
+  sha256: string;
+  /** When it was stored. */
+  updatedAt: string;
+  /** The stored PNG, as base64. */
+  image: string;
+}
+
+export interface AdminClientLogo {
+  /** The media type of the stored image: always image/png, as the server re-encodes it. */
+  mediaType: 'image/png';
+  /** Its width, in pixels. */
+  width: number;
+  /** Its height, in pixels. */
+  height: number;
+  /** The stored image’s length, in bytes. */
+  size: number;
+  /** The lower-case hex SHA-256 of the stored image. */
+  sha256: string;
+  /** The path the realm’s origin serves the image at, unauthenticated: it holds the SHA-256, so another logo has another path. */
+  path: string;
+  /** When it was stored. */
+  updatedAt: string;
+}
+
+export interface AdminClientLogoImage {
+  /** The media type of the stored image: always image/png, as the server re-encodes it. */
+  mediaType: 'image/png';
+  /** Its width, in pixels. */
+  width: number;
+  /** Its height, in pixels. */
+  height: number;
+  /** The stored image’s length, in bytes. */
+  size: number;
+  /** The lower-case hex SHA-256 of the stored image. */
+  sha256: string;
+  /** The path the realm’s origin serves the image at, unauthenticated: it holds the SHA-256, so another logo has another path. */
+  path: string;
+  /** When it was stored. */
+  updatedAt: string;
+  /** The stored PNG, as base64. */
+  image: string;
+}
+
 export interface AdminRegisteredClient {
   /** The id the admin API names the client by. */
   id: string;
@@ -2129,6 +2304,8 @@ export interface AdminRegisteredClient {
     | 'ML-DSA-65'
     | 'ML-DSA-87'
     | null;
+  /** The client’s own sign-in policy, never looser than the realm’s; null when it sets none. Every sign-in to the client is held to the stricter of the two, whatever the realm’s becomes later. */
+  signInPolicy: AdminClientSignInPolicy | null;
   createdAt: string;
   updatedAt: string;
   /** When the client last obtained a token. Not part of the ETag. */
@@ -2151,6 +2328,20 @@ export interface AdminAddedClientSecret {
   lastUsedAt: string | null;
   /** The new secret. In this answer once, and never again. */
   clientSecret: string;
+}
+
+export interface AdminClientServiceAccountRoles {
+  /** The roles the client holds as itself, realm roles first, then client roles, by name. In a token only while the client may use the client_credentials grant. */
+  roles: AdminRealmRoleReference[];
+}
+
+export interface AdminClientServiceAccountRoleResult {
+  clientId: string;
+  roleId: string;
+  /** Whether the client holds the role now. */
+  held: boolean;
+  /** Whether the call changed it: false when the client already held it (assign) or did not (remove). */
+  changed: boolean;
 }
 
 /** One event of the realm, as its envelope, whose JSON Schema is https://docs.qauth.dev/schemas/events/envelope.json: id, type, time, realm, category, actor, subject, client, request and data. An admin event's data holds the diff of the change, every secret masked. */
@@ -2282,49 +2473,6 @@ export interface AdminPluginKeyActivation {
   /** The key that stopped signing, or null when the plugin had no active key. */
   retiredKid: string | null;
   activatedAt: string;
-}
-
-export interface AdminBrandLogo {
-  /** The colour scheme the logo is for, as the Interaction API’s Brand.logo names it. */
-  scheme: 'light' | 'dark';
-  /** The media type of the stored image: always image/png, as the server re-encodes it. */
-  mediaType: 'image/png';
-  /** Its width, in pixels. */
-  width: number;
-  /** Its height, in pixels. */
-  height: number;
-  /** The stored image’s length, in bytes. */
-  size: number;
-  /** The lower-case hex SHA-256 of the stored image. */
-  sha256: string;
-  /** When it was stored. */
-  updatedAt: string;
-}
-
-export interface AdminBrandLogos {
-  /** The logo for light mode, or null. */
-  light: AdminBrandLogo | null;
-  /** The logo for dark mode, or null. */
-  dark: AdminBrandLogo | null;
-}
-
-export interface AdminBrandLogoImage {
-  /** The colour scheme the logo is for, as the Interaction API’s Brand.logo names it. */
-  scheme: 'light' | 'dark';
-  /** The media type of the stored image: always image/png, as the server re-encodes it. */
-  mediaType: 'image/png';
-  /** Its width, in pixels. */
-  width: number;
-  /** Its height, in pixels. */
-  height: number;
-  /** The stored image’s length, in bytes. */
-  size: number;
-  /** The lower-case hex SHA-256 of the stored image. */
-  sha256: string;
-  /** When it was stored. */
-  updatedAt: string;
-  /** The stored PNG, as base64. */
-  image: string;
 }
 
 export interface AdminRealmHost {
@@ -3492,7 +3640,7 @@ export interface AdminWebhookTestQueued {
 }
 
 export interface AdminWebhookSubscriptionPage {
-  items: AdminWebhookSubscription[];
+  items: AdminWebhookSubscriptionRead[];
   nextCursor: string | null;
 }
 

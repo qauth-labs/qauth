@@ -161,7 +161,7 @@ actions:
           Only the consent skip of /oauth/authorize refuses so. It reads the consent again FOR SHARE in the mint's
           transaction, before the mint, and a revocation that committed first leaves none that covers the request, so
           no code is written; it answers consent_required, or the consent step.
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:746
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:761
     sideEffects:
       - >-
         a new AuthorizationCode, not used, with expiresAt AUTHORIZATION_CODE_TTL_MS (five minutes) after the mint, which
@@ -178,7 +178,7 @@ actions:
   AuthorizationCode.consume:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the code is spent, and the refresh token it starts is stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1806
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1810
     body:
       type: object
       required: [id]

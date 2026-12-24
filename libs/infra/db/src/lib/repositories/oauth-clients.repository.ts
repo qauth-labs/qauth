@@ -38,10 +38,11 @@ function ownedBy(realmId: string, developerId: string) {
  * The first-party profile, its policy and its reason (ADR-017 Decision 2,
  * #631), the hosted flows (ADR-017 Decision 8, #640), so no registration
  * path lets a client allow its own sign-up, the registration's bot
- * challenge (ADR-017 Decision 7, #643), so none sets or lifts its own, and
- * the management API's allowlist (ADR-017 Decision 12, #656), so none lets
- * its own tokens manage a developer's clients. Spread last, so no caller's
- * value survives.
+ * challenge (ADR-017 Decision 7, #643), so none sets or lifts its own, the
+ * management API's allowlist (ADR-017 Decision 12, #656), so none lets its
+ * own tokens manage a developer's clients, and the client's own sign-in
+ * policy (#1511), so none lifts what an admin asks of its people. Spread
+ * last, so no caller's value survives.
  */
 const NOT_FIRST_PARTY = {
   firstPartyProfile: null,
@@ -50,6 +51,7 @@ const NOT_FIRST_PARTY = {
   hostedFlows: null,
   registrationChallenge: null,
   managementApiAccess: null,
+  signInPolicy: null,
 } as const;
 
 /**
@@ -95,6 +97,7 @@ const ADMIN_UPDATE_COLUMNS: ReadonlySet<string> = new Set<keyof AdminUpdateOAuth
   'refreshTokenLifespanSeconds',
   'introspectionRateLimit',
   'idTokenSignedResponseAlg',
+  'signInPolicy',
   'enabled',
   'suspended',
   'suspendedAt',
@@ -143,6 +146,7 @@ const IMPORT_UPDATE_COLUMNS: ReadonlySet<string> = new Set<keyof ImportUpdateOAu
   'registrationChallenge',
   'managementApiAccess',
   'idTokenSignedResponseAlg',
+  'signInPolicy',
 ]);
 
 /**

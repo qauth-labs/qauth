@@ -66,7 +66,9 @@ reaches. Its `policies` and `clients` go through the same plan and apply as
 always did, each entry converged on the file: `cimd_clients` and
 `system_client` an import does not plan yet, and the seed keeps its own step
 for `resources`, which removes no resource. It refuses an entry whose
-indicator a developer registered through the developer API. A file that lists any scope of the catalog, role, group,
+indicator a developer registered through the developer API. It also refuses a
+client that lists `service_account_roles`, and leaves the roles a client holds
+as itself as they are. A file that lists any scope of the catalog, role, group,
 token mapper or identity provider the seed refuses, naming the section: a
 realm's scope catalog, roles, groups, mappers and identity providers are
 imported through the admin API, which authorizes each change. An empty
@@ -304,7 +306,7 @@ a key set for `private_key_jwt`, and the rest. A key set, `jwks`, holds `keys`
 and nothing else. An `id_token_signed_response_alg` the target realm does not
 sign ID tokens with is refused, as the admin API refuses it.
 
-One field is the realm file's own:
+Three fields are the realm file's own:
 
 - `environment`: `development`, `staging` or `production`, the client's
   environment profile
@@ -312,6 +314,18 @@ One field is the realm file's own:
   Left out, the client is `production`, the fail-safe default, and the realm's
   `posture.maxEnvironmentLaxity` caps it. A sandbox realm's client says
   `staging`.
+- `sign_in_policy`: the client's own sign-in policy (#1511), which can only be
+  stricter than the realm's. Each member it leaves out is the realm's:
+  `methods`, the only methods that sign a person in to the client; `mfa`,
+  `off`, `optional`, `required_for_admins` or `required`; `passkey_first`; and
+  `step_up.fresh_sign_in_seconds`. One looser than the realm's policies, once
+  the import has applied them, is refused.
+- `service_account_roles`: the roles the client holds as itself (#1511), each
+  `role` with the `client_id` of its client when it is a client role, a role
+  of the realm or of the file's `roles` section. A
+  [role mapper](/reference/token-mappers/) puts them in the client's
+  `client_credentials` tokens. A role is added only to a client with that
+  grant.
 
 Only clients the operator manages are in a file. A client a developer owns or
 that registered itself (dynamic registration) is not: `developer_id` and
@@ -489,8 +503,8 @@ The developer portal's system client, as the migration runner provisions it:
 
 - The realm's host, its endpoint hosts and its issuer.
 - The realm's keys and its passkey RP ID.
-- Users and sessions, and so who holds a role, belongs to a group or is linked
-  to an identity provider. An account made to try a provider is a user like any
+- Users and sessions, and so which account holds a role, belongs to a group or
+  is linked to an identity provider. An account made to try a provider is a user like any
   other, so no file and no promotion moves one.
 - Secret values: a client's `client_secret`, a secret policy field such as the
   SMTP password, a JWK's private members (`d`, `p`, `q`, `dp`, `dq`, `qi`,
@@ -499,12 +513,12 @@ The developer portal's system client, as the migration runner provisions it:
   such a URL, whatever member holds it. An import lists the secrets the target
   realm still needs as `secretsToSet`.
 - Ids the server generates, and timestamps.
+- Pictures: the realm's logos, a client's logo and an uploaded icon.
 - The pairing of a sandbox realm with its live realm.
 - Clients a developer owns and dynamically registered clients, and their
   token mappers.
 - Resource servers a developer registered.
-- AuthMethod plugins and their config, and an identity provider's uploaded
-  icon.
+- AuthMethod plugins and their config.
 
 ## Validation
 
@@ -519,7 +533,8 @@ checks, before any import:
 - the rules between values: a `client_id`, a `resource`, a role (by its
   client and name), a group, a mapper (by its attachment and name) or an
   identity provider's alias listed once in a file, a provider's mapper listed
-  once in its provider, a role listed once in a group, a mapper attached to
+  once in its provider, a role listed once in a group or a client, a mapper
+  attached to
   exactly one client or scope, and the seed manifest's rules between a
   client's fields, such as `jwks` or `jwks_uri` but not both;
 - the rules on one value that no JSON Schema keyword states, such as a
@@ -551,8 +566,8 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
   operator manages or of a scope of the catalog, and `identityProviders`,
   every generic provider with its mappers; each list is `[]` when there is none,
   so the file describes the whole section. The other sections are written once the
-  import plans them. No account is named: neither who holds a role nor who
-  belongs to a group nor who is linked to a provider.
+  import plans them. No account is named: neither which account holds a role nor
+  who belongs to a group nor who is linked to a provider.
 - **No secret**: a secret policy field, such as `mail.smtp.password`, is left
   out, with no `Set` flag or other marker; no client's secret or private key
   member is in it, nor a provider's client secret or whether one is set. A client a developer owns, one that registered itself, a
@@ -595,6 +610,10 @@ nothing.
   `realms.policies.update` judges it, a client field as `clients.update`
   does, and creating or deleting a client is a security change with the
   effect `token-content`, as `clients.create` and `clients.delete` are.
+  A change of a client's `service_account_roles` is a security change with
+  the effect `token-content` that needs `roles.security`, as
+  `clients.serviceAccountRoles.assign` and `.remove` are; creating a client
+  that lists one needs it beside `clients.security`.
   Every change of `resources` is a security change with the effect
   `token-content` (`resourceServers.security`), as the resource server
   operations are: a resource registered or removed, or a change of its
@@ -674,7 +693,8 @@ nothing.
   tightens. A group created tightens nothing and is neutral, unless it is a
   default group, which loosens; a role added to a group, or `default`
   turned on, loosens; roles removed only, or `default` turned off, tighten;
-  a change of `attributes` counts as loosening.
+  a change of `attributes` counts as loosening. A role added to a client's
+  `service_account_roles` loosens, and roles removed only tighten.
 - **A mapper's direction** is never known: what a claim or an audience
   means is the relying party's, which may grant on it or refuse on it. Every
   change of a mapper counts as loosening.
@@ -695,8 +715,9 @@ nothing.
   account's, or would create one under the system client's `client_id` or
   a CIMD `client_id`; a client role whose `client_id` is no client of the
   realm and none the file creates, or is one the import deletes; and a
-  group that carries a role the realm will not hold once the import's roles
-  are applied; and a mapper attached to a client no realm file manages, to
+  group or a client that carries a role the realm will not hold once the
+  import's roles are applied; a role added to a client without the
+  `client_credentials` grant; and a mapper attached to a client no realm file manages, to
   a client or a scope the realm will not hold, or to one the import
   deletes, an `audience` mapper whose resource the realm will not register
   and approve once the file is applied, and a client or a scope left with
@@ -758,7 +779,7 @@ the same digest, quoted.
   may not call, such as a private one, is refused (422) at its member.
 - **One transaction**: the policies first, as one change conditional on the
   plan's base `policies_version`, then the clients, then the resources, then
-  the scope catalog, then the roles, then the groups, then the mappers, then the identity providers, each in the plan's
+  the scope catalog, then the roles, then those the clients hold as themselves, then the groups, then the mappers, then the identity providers, each in the plan's
   order. Each resource, scope, role or group the plan changes or deletes is
   locked and must still hold what the plan replaces, or the answer is 409
   `plan_changed`; a mapper is changed or removed only at the version the
@@ -779,7 +800,8 @@ the same digest, quoted.
   masks them, and the `client_id` of each client given a secret. Each client created, changed or deleted also
   records the event its admin operation records, and each account a deleted
   identity provider unlinks records `user.upstream_unlinked`; a role, group,
-  mapper or identity provider change is recorded by that audit row alone.
+  mapper or identity provider change, and a role given to a client or taken
+  from it, is recorded by that audit row alone.
 
 The same file applied again plans nothing, and its apply changes nothing.
 

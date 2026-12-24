@@ -23,6 +23,7 @@ operations:
   GET /approvals/status: { flow: [approval] }
   GET /interaction/v1-rc.0/upstream/{type}/start: { flow: [upstream-sign-in, upstream-link] }
   GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}: { flow: [upstream-sign-in] }
+  GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}: { flow: [client-logo] }
   GET /interaction/v1-rc.0/account/status: { flow: [account-end] }
   GET /interaction/v1-rc.0/{interactionId}:
     {
@@ -129,6 +130,15 @@ operations:
   GET /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
   PUT /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
   DELETE /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
+  GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo: { flow: [client-logo] }
+  PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo: { flow: [client-logo] }
+  DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo: { flow: [client-logo] }
+  GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles:
+    { flow: [client-roles] }
+  PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}:
+    { flow: [client-roles] }
+  DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}:
+    { flow: [client-roles] }
   GET /admin/v1-rc.0/realms/{realmId}/mappers: { flow: [mappers] }
   POST /admin/v1-rc.0/realms/{realmId}/mappers: { flow: [mappers] }
   POST /admin/v1-rc.0/realms/{realmId}/mappers/dry-run: { flow: [mapper-preview] }
@@ -159,6 +169,20 @@ operations:
     { flow: [upstream-mappers] }
   DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}:
     { flow: [upstream-mappers] }
+  GET /admin/v1-rc.0/realms/{realmId}/webhooks: { flow: [webhook-subscriptions] }
+  POST /admin/v1-rc.0/realms/{realmId}/webhooks: { flow: [webhook-subscriptions] }
+  GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}: { flow: [webhook-subscriptions] }
+  PATCH /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}: { flow: [webhook-subscriptions] }
+  DELETE /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}:
+    { flow: [webhook-subscriptions] }
+  POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/rotate-secret:
+    { flow: [webhook-subscriptions] }
+  POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/test:
+    { flow: [webhook-subscriptions] }
+  GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries:
+    { flow: [webhook-subscriptions] }
+  POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver:
+    { flow: [webhook-subscriptions] }
   DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}: { flow: [unlink-upstream] }
   # account.wallets.list, as the account console calls it, and account.wallets.delete (#1507).
   GET /account/v1-rc.1/wallets: { flow: [console-linked-sign-ins] }
@@ -228,6 +252,7 @@ routes:
           [
             console-sign-in,
             client-settings,
+            client-logo,
             client-secrets,
             client-sessions,
             client-roles,
@@ -236,6 +261,7 @@ routes:
             mapper-preview,
           ],
       }
+    GET /clients/{clientId}/logo: { flow: [client-logo] }
     GET /scopes: { flow: [console-sign-in, scopes] }
     GET /scopes/{scopeId}: { flow: [console-sign-in, scopes, mappers, mapper-preview] }
     GET /resource-servers: { flow: [console-sign-in, resource-servers] }
@@ -246,6 +272,9 @@ routes:
       { flow: [console-sign-in, identity-provider, identity-provider-mappers] }
     GET /user-events: { flow: [console-sign-in, events] }
     GET /admin-events: { flow: [console-sign-in, events] }
+    GET /webhooks: { flow: [console-sign-in, webhooks] }
+    GET /webhooks/new: { flow: [console-sign-in, webhook-create] }
+    GET /webhooks/{subscriptionId}: { flow: [console-sign-in, webhook, webhook-deliveries] }
     GET /search: { flow: [console-sign-in, search] }
     GET /token-inspector: { flow: [console-sign-in, token-inspector] }
     GET /admins: { flow: [console-sign-in, admins] }
@@ -273,6 +302,7 @@ routes:
     GET /service-accounts: { flow: [console-sign-in, service-accounts] }
     GET /server-info: { flow: [console-sign-in, server-info] }
     POST /actions/brand-logo: { flow: [brand-logo] }
+    POST /actions/client-logo: { flow: [client-logo] }
     POST /actions/realm-import: { flow: [realm-file] }
     POST /actions/search: { flow: [search] }
     POST /actions/inspect-token: { flow: [token-inspector] }
@@ -316,6 +346,9 @@ routes:
             identity-provider-create,
             identity-provider,
             identity-provider-mappers,
+            webhook-create,
+            webhook,
+            webhook-deliveries,
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept

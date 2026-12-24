@@ -24,6 +24,10 @@
 #   password offers no password and no address form, and signIn.passkeyFirst off starts at the identifier. An
 #   account's passkey still counts as its strongest factor while the realm does not allow passkeys: a password alone
 #   does not complete its sign-in, and on the hosted pages one of its recovery codes does.
+# - The policy a round runs under is the stricter of the realm's and the client's own (#1511, ADR-020 §2 B): a method is
+#   allowed when both allow it, a second factor is required when either requires one, a sign-in starts at the passkey
+#   when either asks for that, and the step-up window is the shorter. Where this flow says the realm allows a method or
+#   turns one off, that policy does.
 schema: delurio-graph/0
 kind: flow
 id: core.passkey
@@ -94,16 +98,16 @@ context:
     values: [both, passkeyOnly, passwordOnly]
     initial: any
     say:
-      both: 'the realm allows the passkey and the password, the default'
-      passkeyOnly: 'the realm allows the passkey and not the password'
-      passwordOnly: 'the realm allows the password and not the passkey'
-  # The realm's signIn.passkeyFirst (#1504).
+      both: 'the realm allows the passkey and the password, the default, and so does the client (#1511)'
+      passkeyOnly: 'the realm and the client allow the passkey, and one of them not the password'
+      passwordOnly: 'the realm and the client allow the password, and one of them not the passkey'
+  # The realm's signIn.passkeyFirst (#1504), which a client's own policy may turn on (#1511).
   passkeyFirst:
     values: [false, true]
     initial: any
     say:
-      'false': 'the realm starts a sign-in at the identifier, with the passkey beside it'
-      'true': 'the realm starts a sign-in at the passkey, the default'
+      'false': 'the realm starts a sign-in at the identifier, with the passkey beside it, and the client asks for no other'
+      'true': 'the realm starts a sign-in at the passkey, the default, or the client does'
   # The limiters' credential round, when an assertion is answered.
   limits:
     values: [open, closed]
@@ -698,7 +702,7 @@ states:
       The uniform first response of a realm that turned passkey-first off, with no login_hint: the identifier step,
       and webauthn_get beside it with the same params, since an account with no address has no other way in. The
       password follows the identifier (flows/core/sign-in) while the realm allows it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4052
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4064
     response:
       kind: step
       body:
@@ -859,7 +863,7 @@ states:
     description: >-
       The realm allows no password, and the transport does not serve webauthn_get. The FiPA endpoint answers
       redirect_to_web, the same for every account; the transaction ends with it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4079
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4093
     response:
       kind: redirect
       body: { reason: step_not_available, transaction: null }

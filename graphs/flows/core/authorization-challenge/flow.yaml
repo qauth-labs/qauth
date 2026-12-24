@@ -224,6 +224,14 @@ context:
     say:
       yes: "the round signs nobody in, or the client's flows list login"
       no: "a registration found the address's account and signs it in, and the client's flows do not list login"
+  clientMfa:
+    values: [met, owed]
+    initial: any
+    say:
+      met: "the round signs somebody in, under the client's own sign-in policy, or that policy asks no MFA of the account"
+      owed: >-
+        the round completes a registration or a reset, which proves no authenticator, and the client's own sign-in
+        policy asks MFA of the account (#1511)
 
 guards:
   initialRound: "round == 'initial'"
@@ -711,6 +719,11 @@ states:
       - guard: "signInListed == 'no'"
         target: unauthorized_client.sign_in_not_allowed
         say: "a registration signed an existing account in, and the client's flows do not list login"
+      - guard: "clientMfa == 'owed'"
+        target: redirect_to_web.step_not_available
+        say: >-
+          a registration or a reset, for a client that asks MFA of its own: the account exists or has its new
+          password, and the person signs in in a browser, which sets a second factor up
       - guard: initialRound
         target: minting
         say: 'an eager round 0 holds no transaction'
@@ -1131,7 +1144,7 @@ states:
   invalid_target.resource_not_approved:
     type: final
     title: Refuse a registered resource the realm has not approved
-    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:308
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:312
     response:
       status: 400
       body: { error: invalid_target, iss: "the realm's issuer" }
