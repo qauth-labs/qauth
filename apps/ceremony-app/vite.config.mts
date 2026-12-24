@@ -30,6 +30,9 @@ const outDir = path.join(__dirname, '../../dist/apps/ceremony-app');
  *   `vite dev` it would push CommonJS dependencies through Vite's module
  *   runner, and every request would fail.
  * - `.mjs` names, because nothing marks the copied output `"type": "module"`.
+ * - No React Compiler, which the consoles and the portal have (#1558): the
+ *   pages never hydrate, so no React code runs in a browser and nothing
+ *   renders a second time (libs/ui/README.md, "React Compiler").
  */
 export default defineConfig(({ command }) => ({
   base: '/ui/',

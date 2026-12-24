@@ -54,6 +54,33 @@ A test (`src/entries.test.ts`) follows the static entry's imports and fails if i
 `react-aria-components` or any other component library. The translation entry,
 `@qauth-labs/ui/i18n`, imports none either, so the ceremony app uses it too.
 
+### React Compiler
+
+[React Compiler](https://react.dev/learn/react-compiler) memoizes components and hooks at build
+time. It is on where React runs in the browser: the admin console, the account console, the
+developer portal and this library's gallery. Each app compiles `libs/ui` with its own code, so the
+library ships no compiled output. Only the client build is compiled, since the server renders a
+page once and never again.
+
+| Project                                     | Compiler | Why                                                                                                                                                        |
+| ------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The consoles, the developer portal, gallery | On       | They hydrate, so a state change re-renders.                                                                                                                |
+| `apps/ceremony-app`                         | Off      | It renders on the server only (ADR-020 §6, "Spike result"): no page loads its React bundle, so nothing re-renders. Compiling it would only slow the build. |
+| `apps/ceremony-spike`                       | Off      | The fixture that measured the stack for the ceremony app, built as that app is.                                                                            |
+| `apps/docs-site`                            | —        | Astro, with no React.                                                                                                                                      |
+
+If the ceremony app ever hydrates a page, turn the compiler on there too.
+
+- Write no new `useMemo`, `useCallback` or `memo`. The exceptions are a value an effect needs to
+  stay the same and a hot path you measured; say which in a comment.
+- The hand-written ones that are there stay until a change that removes one also tests it: a
+  component the compiler skips still depends on its own.
+- The compiler skips a component it cannot compile and leaves it as written, with no message: one
+  that reads a ref while rendering, or uses syntax it does not support yet, such as
+  `try … finally`. A component it skips is correct, only not memoized.
+- The unit tests run the source as written. The browser checks (`apps/ui-checks`) run the compiled
+  build.
+
 ### The add-app wizard
 
 `@qauth-labs/ui/client-wizard` is the type-first add-app wizard (#603, ADR-020 §3 and §5
