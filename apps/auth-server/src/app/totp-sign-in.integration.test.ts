@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
-import { base32Encode, type TotpCredentials } from '@qauth-labs/fastify-plugin-sign-in-engine';
+import type { TotpCredentials } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { type ProofOfWorkParams, solveProofOfWork } from '@qauth-labs/shared-interaction-client';
 import {
   CEREMONY_PAGE_PREFIX,
@@ -9,6 +9,7 @@ import {
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { base32Encode } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 

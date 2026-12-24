@@ -1,10 +1,10 @@
 import { grammarStep } from '@qauth-labs/server-step-grammar';
+import { base32Encode } from '@qauth-labs/shared-validation';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createMemoryTotp } from '../testing/memory-totp';
 import type { Clock, TotpAccount } from './ports';
 import {
-  base32Encode,
   createTotpService,
   hotp,
   matchTotpCode,
@@ -74,22 +74,6 @@ describe('the TOTP algorithm (RFC 6238, ADR-020 §3)', () => {
     expect(totpStep(29_999)).toBe(0);
     expect(totpStep(30_000)).toBe(1);
     expect(totpStep(59_000)).toBe(1);
-  });
-
-  it("encodes in RFC 4648 §6's base32, unpadded", () => {
-    const vectors: [string, string][] = [
-      ['', ''],
-      ['f', 'MY'],
-      ['fo', 'MZXQ'],
-      ['foo', 'MZXW6'],
-      ['foob', 'MZXW6YQ'],
-      ['fooba', 'MZXW6YTB'],
-      ['foobar', 'MZXW6YTBOI'],
-    ];
-    for (const [text, encoded] of vectors) {
-      expect(base32Encode(new Uint8Array(Buffer.from(text, 'ascii')))).toBe(encoded);
-    }
-    expect(base32Encode(new Uint8Array(TOTP_SECRET_BYTES))).toMatch(/^[A-Z2-7]{32}$/);
   });
 
   it('matches one step of tolerance either way, and no further', () => {

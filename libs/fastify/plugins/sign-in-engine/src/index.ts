@@ -30,7 +30,6 @@ export {
   type AccountResets,
   type AddressVerifier,
   type AuditSink,
-  base32Encode,
   type BotChallengeProvider,
   BREACH_CHECK_FAILURES,
   type BreachCheckFailure,

@@ -3,7 +3,6 @@ import {
   WEBAUTHN_PROVIDER_TYPE,
 } from '@qauth-labs/fastify-plugin-federation';
 import {
-  base32Encode,
   createRepositoryTotp,
   otpauthUri,
   type RecoveryCodes,
@@ -14,6 +13,7 @@ import {
   type TotpDisplay,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { TOTP_SECRET_CONTEXT_PREFIX } from '@qauth-labs/fastify-plugin-signer';
+import { base32Encode } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { EngineMailer, MailRealm } from './engine-mail';

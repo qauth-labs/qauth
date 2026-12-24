@@ -1,6 +1,5 @@
 import { Writable } from 'node:stream';
 
-import { base32Encode } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { InvalidRequestError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import {
   INTERACTION_API_PREFIX,
@@ -8,6 +7,7 @@ import {
   stepUrn,
   WALLET_LINK_START_PATH,
 } from '@qauth-labs/shared-interaction-contract';
+import { base32Encode } from '@qauth-labs/shared-validation';
 import Fastify, {
   type FastifyInstance,
   type FastifyRequest,
