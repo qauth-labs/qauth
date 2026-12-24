@@ -23,6 +23,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   realm's page offers no sandbox, no disable and no delete. In simple mode the
   pages explain the operator-realm split and show the `qauth realm split`
   command. A realm-local admin does not see the section.
+- **More than a password in `db:import-users` and `qauth migrate keycloak`**
+  ([#1343], ADR-017 F1d). A record may now hold the key of an authenticator app,
+  the person's identities at the realm's upstream providers, required actions,
+  roles, groups and values of the realm's user profile fields. All are optional.
+  A record with an upstream identity needs no password: that person signs in
+  through the provider, to the imported account. What the realm has no place for
+  is left out and named in the report's new `left_out`, and the command then
+  exits `1`; a record that would leave nobody a way in is refused. An
+  authenticator app's key is sealed as the server seals its own, so a file with
+  one needs the server's `KEK`. Each batch that gives roles or groups writes one
+  `admin.access_imported` event with the counts, a new event type. Imported
+  profile values have a source of their own, `imported`, until somebody edits
+  them. The converter fills all of it from a Keycloak realm's people: composite
+  roles are taken apart and groups flattened as `realm.json` has them, and a
+  person whose second factor does not carry over must set one up at the next
+  sign-in. Passkeys, recovery codes and consents are counted in the report and
+  not imported. Migration 0123 lets the edit of a profile value replace an
+  imported one.
 - **Import of PBKDF2 password hashes, replaced at the first sign-in** ([#1342],
   ADR-017 F1d and question 5). `db:import-users` takes over `pbkdf2-sha1`,
   `pbkdf2-sha256` and `pbkdf2-sha512` hashes of 10,000 to 2,000,000 iterations
@@ -93,9 +111,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--new-ids` gives them new ones. Argon2id and PBKDF2 hashes carry over,
   a PBKDF2 one with the padding of `--keycloak-max-padding-length` ([#1342]). The report has a line for everyone who
   is not in the file: no address, a shared one, a directory's account, no
-  password, or a hash QAuth does not take. It also names, by id, who had a second
-  factor in Keycloak and so signs in with the password alone until an admin
-  requires `setup_mfa`. A client whose `client_id` is a person's id is not
+  password, or a hash QAuth does not take. A client whose `client_id` is a person's id is not
   converted. For any source, a record of
   `db:import-users` may now carry `id`, `first_name`, `last_name` and
   `enabled`. An `id` that an account of any realm has, that a deleted account of
@@ -9665,6 +9681,7 @@ It adds migrations 0068 and 0069.
 [#1340]: https://github.com/qauth-labs/qauth/issues/1340
 [#1341]: https://github.com/qauth-labs/qauth/issues/1341
 [#1342]: https://github.com/qauth-labs/qauth/issues/1342
+[#1343]: https://github.com/qauth-labs/qauth/issues/1343
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369

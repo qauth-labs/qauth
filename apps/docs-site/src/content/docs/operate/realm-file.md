@@ -314,12 +314,12 @@ qauth migrate keycloak export --realm acme --out acme-migration --strict
 - `--strict` exits 5 when the report has an `unsupported` or a
   `needs-operator` line. The files are written all the same.
 
-| File          | What it holds                                                                                                                                                                                  |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `realm.json`  | The realm file: the realm's `policies`, `scopes`, `clients`, `mappers`, `roles` and `groups`. It states every policy, QAuth's default where the export has none.                               |
-| `users.jsonl` | The people QAuth can import, for [`db:import-users`](/operate/importing-users/), with the hashes of their passwords. Only you can read the file. It is not written when there is nobody in it. |
-| `report.md`   | One line for each element of the export, with the realm's lines first and then each client's, to hand to its owner.                                                                            |
-| `report.json` | The same report for a program, as `urn:qauth:keycloak-migration-report:v1-rc.0`.                                                                                                               |
+| File          | What it holds                                                                                                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `realm.json`  | The realm file: the realm's `policies`, `scopes`, `clients`, `mappers`, `roles` and `groups`. It states every policy, QAuth's default where the export has none.                                                                        |
+| `users.jsonl` | The people QAuth can import, for [`db:import-users`](/operate/importing-users/), with the hashes of their passwords and the keys of their authenticator apps. Only you can read the file. It is not written when there is nobody in it. |
+| `report.md`   | One line for each element of the export, with the realm's lines first and then each client's, to hand to its owner.                                                                                                                     |
+| `report.json` | The same report for a program, as `urn:qauth:keycloak-migration-report:v1-rc.0`.                                                                                                                                                        |
 
 Each line of the report has a status:
 
@@ -350,8 +350,8 @@ Four things surprise people most:
   `signIn.mfa` to `off`. If the realm asks people for a second factor, the
   report says so: set `signIn.mfa` to `required` before the import.
 
-An export holds client secrets, passwords' hashes and private keys in clear. The
-hashes are in `users.jsonl` too. None of these secrets reaches `realm.json` or
+An export holds client secrets, passwords' hashes, the keys of authenticator apps
+and private keys in clear. The hashes and the apps' keys are in `users.jsonl` too. None of these secrets reaches `realm.json` or
 the report. A secret somebody wrote in a text of their own, such as a group's
 attribute, is found only when the export also holds it as a secret or its name
 says so. Keep the export and `users.jsonl` off your repository, and delete both
@@ -391,13 +391,12 @@ both apart in a way that leaves everyone the roles they have in Keycloak:
 - **A group's attributes are copied** when they have one value. Read them
   before the import: whoever may read the group sees them.
 
-The roles and groups of the people are not carried over yet. Add them to their
-groups and give them their roles yourself, and give a person who has a composite
-role the roles within it as well. **Every account made after the import joins
-the default groups,** one that [`db:import-users`](/operate/importing-users/)
-makes too, whether or not the person has those roles in Keycloak. To decide it
-for each person, import the people before the `groups`: an account that is there
-already joins none.
+Each person's record in `users.jsonl` names their roles and groups in the same
+way: the roles within each composite role, and every group on the path of each
+group. So [`db:import-users`](/operate/importing-users/) leaves everyone what they
+had, and nobody in a default group they were not in. **Import the roles and groups
+before the people:** the import gives only those the realm has. Every other
+account made after the import joins the default groups.
 
 What does not come along has a `needs-operator` line, which says what to do: a
 name QAuth does not take, two groups that come to one name, a role of a client
@@ -412,9 +411,12 @@ left out: give your admins their roles in QAuth's admin console.
 ### People
 
 `users.jsonl` has a record for each person QAuth can import: the address,
-whether Keycloak verified it, the first and last name, the password's hash and
-whether the account is disabled. Import it on the server host with
-[`db:import-users`](/operate/importing-users/#run-it).
+whether Keycloak verified it, the first and last name, the password's hash,
+whether the account is disabled, and [what else they have](#what-else-people-have).
+Import it on the server host with
+[`db:import-users`](/operate/importing-users/#run-it), once `realm.json` is
+imported and the realm has the identity providers the people sign in with. Run it
+with `--dry-run` first: its report lists what the realm still lacks for them.
 
 **Each person keeps the id they have in Keycloak,** which becomes their `sub` in
 QAuth. So an app that knows people by issuer and `sub` changes the issuer alone.
@@ -441,21 +443,33 @@ in Keycloak and never by name:
 - an address is one account in QAuth, so everyone who shares one is left out
   (`duplicateEmailsAllowed`);
 - the people of a directory (LDAP, Kerberos) have their password there;
-- whoever has no password, such as a person who signs in with an identity
-  provider, has nothing to import yet.
+- whoever has neither a password QAuth takes nor a link to an identity provider
+  that carries over has no way to sign in.
 
-A person without a usable password can get an
+Such a person can get an
 [invitation](/operate/accounts/#manage-accounts-through-the-admin-api) instead.
-Service accounts are not people: each is its client. The report also counts what
-the people have that the file does not hold, such as roles, groups, attributes,
-second factors and links to identity providers
-([#1343](https://github.com/qauth-labs/qauth/issues/1343)). **An account with a
-second factor in Keycloak signs in with its password alone** until the person
-sets one up again. The report has a line for each of them, and for whoever
-Keycloak would ask for a new password or another set-up at the next sign-in,
-with the [actions to require](/operate/accounts/#manage-accounts-through-the-admin-api)
-of them in QAuth. An imported account can sign in at once, so require them
-before the apps move.
+Service accounts are not people: each is its client.
+
+### What else people have
+
+The report has one line for each kind of thing, with the number of people who
+have it, and names nobody.
+
+| In Keycloak                                                                                                                               | In QAuth                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An authenticator app with time-based codes, `HmacSHA1`, 6 digits and 30 seconds, whose key has 20 bytes: what Keycloak sets up by default | The person keeps the app. Of several, the first that fits. The import then needs the server's [key-encryption key](/operate/importing-users/#authenticator-apps).                                                                                                                                       |
+| An authenticator app with other parameters, or a security key asked for after the password (`webauthn`)                                   | Not carried over. Whoever has a password must set up a second factor at the next sign-in. **Until then the password alone signs them in**, so ask them to do it soon.                                                                                                                                   |
+| A link to an identity provider of the type `oidc`, `keycloak-oidc`, `google`, `linkedin-openid-connect` or `gitlab`                       | The person signs in through that provider, to the same account, also without a password. The realm needs the provider first, with the alias the report names: Keycloak's own, in lower case and with `_` for every character that is not a letter or a digit.                                           |
+| A link to any other provider, such as a SAML one                                                                                          | Not carried over. Keycloak does not keep the person's `sub` there.                                                                                                                                                                                                                                      |
+| Required actions                                                                                                                          | `UPDATE_PASSWORD`, `CONFIGURE_TOTP`, `webauthn-register`, `webauthn-register-passwordless` and `UPDATE_PROFILE` become [QAuth's own](/operate/importing-users/#required-actions). `VERIFY_EMAIL` leaves the address unverified. The report counts the others.                                           |
+| Roles and groups                                                                                                                          | As in [Roles and groups](#roles-and-groups).                                                                                                                                                                                                                                                            |
+| An attribute with one value                                                                                                               | A value of a profile field. The report names it, since a field's name has no `_`: `costCenter` for `cost_center`. `realm.json` has a field only for an attribute that a mapper reads. For each other one you want to keep, add a field with the name the report gives to `policies.userProfile.fields`. |
+| Passkeys, recovery codes and client consents                                                                                              | Not carried over.                                                                                                                                                                                                                                                                                       |
+
+Convert the identity providers by hand for now
+([#1339](https://github.com/qauth-labs/qauth/issues/1339)). Give each the client
+registration that Keycloak used, where the provider gives every app another `sub`
+for a person.
 
 ### Client scopes and protocol mappers
 
