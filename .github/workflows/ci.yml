@@ -619,9 +619,10 @@ jobs:
   # invisible to CI. #370 was exactly that: `@qauth-labs/core-crypto` sat in
   # devDependencies while production source imported it. `nx build`, `nx test`
   # and `nx lint` all passed, because the dev workspace root hoists every
-  # package. The image is assembled with `pnpm deploy --prod`, which strips
-  # devDependencies, and runs the TypeScript sources under tsx — so the import
-  # had nothing to resolve to and the container crash-looped on boot.
+  # package. The image held only production dependencies, so the import had
+  # nothing to resolve to and the container crash-looped on boot. It now holds
+  # a bundle (#1549), whose files the build copies one by one, so what is left
+  # out fails the same way: in the container alone.
   #
   # This job builds the real image the same way docker-compose.yml does (repo
   # root as context, apps/auth-server/Dockerfile) and requires it to actually
@@ -777,10 +778,10 @@ jobs:
           set -uo pipefail
           output="$(docker exec -e PORT=3001 "$CONTAINER" /bin/sh -c '
             set -e
-            binding="$(find /app/node_modules -path "*/@qauth-labs/crypto-native/qauth-crypto-native.*.node" | head -n 1)"
+            binding="$(find /app -maxdepth 1 -name "qauth-crypto-native.*.node" | head -n 1)"
             test -n "$binding"
             printf "\000" >> "$binding"
-            exec timeout 90 tsx src/main.ts
+            exec timeout 90 node main.js
           ' 2>&1)" && status=0 || status=$?
           if [ "$status" -eq 0 ]; then
             echo "::error::the server started on a binding whose checksum does not match"
