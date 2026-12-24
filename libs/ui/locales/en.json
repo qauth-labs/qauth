@@ -10991,6 +10991,10 @@
     "message": "The realm's policy",
     "description": "In the review of a change of a client's own sign-in policy: the client sets nothing of its own."
   },
+  "admin.clients.sign-in.default": {
+    "message": "the realm's",
+    "description": "The default of a client's sign-in setting, in the sentence that names a setting's default: The default is the realm's."
+  },
   "admin.clients.sign-in.realm-value": {
     "message": "The realm's ({value})",
     "description": "The choice that leaves a client's sign-in setting to the realm. {value} is the realm's value, such as Optional."

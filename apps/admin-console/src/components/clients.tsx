@@ -132,10 +132,6 @@ const FIELD_DEFAULTS: Partial<Readonly<Record<ClientField, unknown>>> = {
   refreshTokenLifespanSeconds: null,
   idTokenSignedResponseAlg: null,
   introspectionRateLimit: null,
-  'signInPolicy.methods': null,
-  'signInPolicy.mfa': null,
-  'signInPolicy.passkeyFirst': null,
-  'signInPolicy.stepUp.freshSignInSeconds': null,
   postLogoutRedirectUris: [],
   clientCredentialsScopes: null,
   requirePkce: true,
@@ -401,20 +397,25 @@ export function ClientSettingRow({
   readonly error?: string;
   readonly control: (props: SettingControlProps) => ReactNode;
 }) {
+  const { t } = useTranslator();
   const label = useClientFieldLabel();
   const summary = useClientFieldSummary();
+  // A sign-in setting the client leaves alone is the realm's, not none: "None" would read as no
+  // MFA, or no method.
+  const realms = field.startsWith('signInPolicy.') ? t('admin.clients.sign-in.default') : undefined;
+  const shown = realms === undefined ? value : (value ?? realms);
   const setting: SettingMetadata = {
     path: field,
     summary: summary(field),
     docs: CLIENT_FIELD_DOCS[field],
-    default: Object.hasOwn(FIELD_DEFAULTS, field) ? FIELD_DEFAULTS[field] : value,
+    default: realms ?? (Object.hasOwn(FIELD_DEFAULTS, field) ? FIELD_DEFAULTS[field] : value),
     secret: false,
   };
   return (
     <SettingRow
       setting={setting}
       label={label(field) ?? field}
-      value={value}
+      value={shown}
       control={control}
       {...(error === undefined ? {} : { error })}
     />

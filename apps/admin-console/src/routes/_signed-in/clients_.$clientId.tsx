@@ -364,7 +364,7 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
       </nav>
       <section aria-label={tabName(data.tab)} data-tab={data.tab} className="flex flex-col gap-4">
         {data.data.tab === 'settings' ? (
-          <>
+          <div className="flex flex-col gap-10">
             <ClientSettingsForm
               client={held}
               limits={data.limits}
@@ -388,7 +388,7 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
                 locked={busy}
               />
             )}
-          </>
+          </div>
         ) : null}
         {data.data.tab === 'access' ? (
           <ClientAccessForm
@@ -808,7 +808,7 @@ function RolesTab({
     );
   };
   return (
-    <>
+    <div className="flex flex-col gap-10">
       <section aria-labelledby={headingId} className="flex flex-col gap-4">
         <Heading level={2} id={headingId}>
           {t('admin.clients.roles.heading')}
@@ -888,7 +888,7 @@ function RolesTab({
         locked={locked}
         onReview={onReview}
       />
-    </>
+    </div>
   );
 }
 

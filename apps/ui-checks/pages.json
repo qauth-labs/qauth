@@ -1360,6 +1360,11 @@
               "name": "agent-credentials",
               "path": "/clients/c1000000-0000-4000-8000-000000000005?tab=credentials"
             },
+            { "name": "machine", "path": "/clients/c1000000-0000-4000-8000-000000000006" },
+            {
+              "name": "machine-roles",
+              "path": "/clients/c1000000-0000-4000-8000-000000000006?tab=roles"
+            },
             { "name": "not-found", "path": "/clients/c1000000-0000-4000-8000-0000000000ff" }
           ]
         },

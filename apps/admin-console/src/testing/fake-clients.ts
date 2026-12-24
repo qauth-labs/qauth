@@ -38,6 +38,8 @@ export const NIGHTLY_EXPORT_ID = 'c1000000-0000-4000-8000-000000000006';
 /** Acme's clients, which the end-to-end checks change: no registered page shows them. */
 export const ACME_PORTAL_ID = 'c1000000-0000-4000-8000-000000000011';
 export const ACME_MOBILE_ID = 'c1000000-0000-4000-8000-000000000012';
+/** Acme's machine client, whose service account holds no role until a check gives it one (#1511). */
+export const ACME_SYNC_ID = 'c1000000-0000-4000-8000-000000000013';
 
 /** The grants the deployment's discovery lists: no ID-JAG, which is off. */
 export const ADVERTISED_GRANT_TYPES: readonly string[] = [
@@ -564,6 +566,25 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
         scopes: ['openid', 'profile'],
         createdAt: '2026-11-08T08:00:00.000Z',
         updatedAt: '2026-11-08T08:00:00.000Z',
+      }),
+      version: 1,
+      secrets: [],
+      sessions: [],
+      families: [],
+    },
+    {
+      id: ACME_SYNC_ID,
+      realmId: acme,
+      fields: fieldsOf({
+        id: ACME_SYNC_ID,
+        client_id: 'acme-sync',
+        name: 'Acme sync',
+        grantTypes: ['client_credentials'],
+        responseTypes: [],
+        redirectUris: [],
+        scopes: ['openid'],
+        createdAt: '2026-11-08T09:00:00.000Z',
+        updatedAt: '2026-11-08T09:00:00.000Z',
       }),
       version: 1,
       secrets: [],
