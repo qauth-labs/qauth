@@ -101,8 +101,9 @@ the open work.
   email. An upstream account links to
   an existing account after a fresh sign-in to it, and the account API lists
   and unlinks linked accounts. A provider's claims are copied into the account's
-  attributes by its mappers, which the admin API manages. Providers are stored in
-  `realm_upstream_providers`; the admin API to manage them is still to come.
+  attributes by its mappers, which the admin API manages. Admins add, test,
+  change and delete the providers through the admin API or in the admin console;
+  each change needs a passkey approval, and no client secret is ever returned.
 - User import from another identity provider: `db:import-users` takes over
   Argon2id and PBKDF2 password hashes, replaces a weaker one at the person's
   first sign-in, keeps a person's `sub` when it is a UUID, and reports each new
