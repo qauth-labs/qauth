@@ -748,10 +748,11 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       },
     ]);
     // The provider's own attributes stay out of the record: a link stores
-    // none for the account. Beyond the label, nothing of them is held.
+    // none for the account. Beyond the label, nothing of them is held. The
+    // stamp of the provider's trust is no attribute (#714).
     const [{ upstreamLink }] = at.decided as [{ upstreamLink: Record<string, unknown> }];
     expect(Object.keys(upstreamLink).sort()).toEqual(
-      ['externalSub', 'iss', 'label', 'mapped', 'name', 'provider', 'state'].sort()
+      ['externalSub', 'iss', 'label', 'mapped', 'name', 'provider', 'state', 'trust'].sort()
     );
   });
 
