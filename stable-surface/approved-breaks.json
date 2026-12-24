@@ -80,6 +80,17 @@
     {
       "surface": "openapi",
       "change": {
+        "rule": "api-path-removed-with-deprecation",
+        "operation": "GET /consents/",
+        "fingerprint": "5a24dbfda770",
+        "text": "api path removed with deprecation"
+      },
+      "ref": "#1497",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
         "rule": "api-path-removed-without-deprecation",
         "operation": "GET /ui/consent",
         "fingerprint": "4cd7e989d26c",
