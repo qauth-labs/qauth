@@ -1,3 +1,14 @@
+import {
+  identitiesOf,
+  identityKey,
+  type ImportRealm,
+  type LeftOut,
+  type LeftOutReason,
+  namesRealm,
+  planExtras,
+  type PlannedExtras,
+  type UpstreamIdentity,
+} from './import-users-realm';
 import { type ImportRecord, parseImportRecord, type RecordRefusal } from './import-users-record';
 
 /**
@@ -24,12 +35,21 @@ import { type ImportRecord, parseImportRecord, type RecordRefusal } from './impo
  *   now names another id than its `sub`.
  * - **An id is never given twice** (#1341). A record may name the id the
  *   account keeps. One that another account has, or had, is refused.
+ * - **A person with no password is known by their identity at a provider**
+ *   (#1343), never by the address: nothing here holds the address for them,
+ *   and an account of somebody else may.
+ *
+ * What a record names and the realm lacks is left out of the account and
+ * listed beside it (`import-users-realm.ts`).
  *
  * The database is behind {@link ImportStore}, so the run is tested without one.
  */
 
-/** One account to create. */
-export type ImportAccount = ImportRecord;
+/** One account to create: its record, and what the names in it came to in the realm. */
+export type ImportAccount = ImportRecord & {
+  /** Absent for a record that names nothing of the realm. */
+  readonly extras?: PlannedExtras;
+};
 
 /** What an earlier import recorded of an account it created. */
 export interface ImportedAccount {
@@ -49,6 +69,12 @@ export interface ImportStore {
    * realm, or had it in this one, or it is the `client_id` of an app here.
    */
   idsInUse(ids: readonly string[]): Promise<ReadonlySet<string>>;
+  /** What the realm has now of all a record may name. */
+  realm(): Promise<ImportRealm>;
+  /** The `sub` of the account that holds each identity, by its key; one nobody holds is absent. */
+  identityHoldersOf(identities: readonly UpstreamIdentity[]): Promise<ReadonlyMap<string, string>>;
+  /** Whether a TOTP secret can be sealed here for the realm, as the server seals its own. */
+  sealsTotp(): Promise<boolean>;
   /**
    * Create the accounts and their events in one transaction. The answer has
    * one entry per account.
@@ -57,7 +83,9 @@ export interface ImportStore {
 }
 
 /** What became of an account to create: its `sub`, or what another account took first. */
-export type CreatedAccount = { readonly sub: string } | { readonly taken: 'address' | 'id' };
+export type CreatedAccount =
+  | { readonly sub: string }
+  | { readonly taken: 'address' | 'id' | 'identity' };
 
 /** Why a record that could be imported was not. */
 export type SkipReason =
@@ -75,7 +103,9 @@ export type SkipReason =
    */
   | 'identity_proof_differs'
   /** An earlier run made the account from this record, under another `sub` than its `id`. */
-  | 'id_differs';
+  | 'id_differs'
+  /** An account holds the identity at a provider, and no import made it from this source subject. */
+  | 'upstream_identity_exists';
 
 /** The skips whose account is the record's own. */
 type OwnAccountSkip = 'identity_proof_differs' | 'id_differs';
@@ -86,7 +116,12 @@ export type RefusalReason =
   | 'duplicate_address'
   | 'duplicate_source_subject'
   | 'duplicate_id'
-  | 'id_in_use';
+  | 'duplicate_upstream_identity'
+  | 'id_in_use'
+  /** It has no password, and none of its identities can be linked: `left_out` says why. */
+  | 'no_way_in'
+  /** It has a TOTP secret, which this host cannot seal. Without it the account would lose a factor. */
+  | 'totp_not_sealed';
 
 /** One line of the report. `line` is the record's line in the file, from 1. */
 export type ReportEntry =
@@ -96,12 +131,15 @@ export type ReportEntry =
       readonly status: 'imported' | 'already_imported';
       readonly source_subject?: string;
       readonly sub: string;
+      /** Of an account made now: what of its record it does not have. */
+      readonly left_out?: readonly LeftOut[];
     }
   | {
       readonly line: number;
       /** A dry run's: the record would be imported, under a `sub` nobody knows yet. */
       readonly status: 'would_import';
       readonly source_subject?: string;
+      readonly left_out?: readonly LeftOut[];
     }
   | {
       readonly line: number;
@@ -126,6 +164,7 @@ export type ReportEntry =
       readonly members?: readonly string[];
       readonly source_subject?: string;
       readonly email?: string;
+      readonly left_out?: readonly LeftOut[];
     };
 
 /** How many records ended in each status, and in each reason. */
@@ -136,6 +175,10 @@ export interface ImportCounts {
   skipped: number;
   refused: number;
   readonly reasons: Map<SkipReason | RefusalReason, number>;
+  /** How many accounts were made, or would be, without everything their record holds. */
+  incomplete: number;
+  /** What those accounts do not have, by why. */
+  readonly leftOut: Map<LeftOutReason, number>;
 }
 
 /** Records per batch: one transaction holds the realm's event-chain lock for its last few of them. */
@@ -157,6 +200,21 @@ type Pending =
   | { readonly line: number; readonly record: ImportRecord }
   | { readonly line: number; readonly entry: ReportEntry };
 
+/** A record that becomes an account. */
+interface Fresh {
+  readonly line: number;
+  readonly record: ImportRecord;
+  readonly extras?: PlannedExtras;
+  readonly leftOut: readonly LeftOut[];
+}
+
+const leftOutOf = (leftOut: readonly LeftOut[]) =>
+  leftOut.length === 0 ? {} : { left_out: leftOut };
+
+const add = <K>(counts: Map<K, number>, key: K): void => {
+  counts.set(key, (counts.get(key) ?? 0) + 1);
+};
+
 const subjectOf = ({ sourceSubject }: { readonly sourceSubject?: string }) =>
   sourceSubject === undefined ? {} : { source_subject: sourceSubject };
 
@@ -170,25 +228,51 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
     skipped: 0,
     refused: 0,
     reasons: new Map(),
+    incomplete: 0,
+    leftOut: new Map(),
   };
   const imported = await store.importedAccounts();
   const importedSubjects = new Set(
     [...imported.values()].map(({ sourceSubject }) => sourceSubject)
   );
-  // Of this file: an address, a source subject or an id may name one account only.
+  // Of this file: an address, a source subject, an id or an identity at a
+  // provider may name one account only.
   const addresses = new Set<string>();
   const subjects = new Set<string>();
   const ids = new Set<string>();
+  const identities = new Set<string>();
 
-  const idInUse = (line: number, record: ImportRecord): ReportEntry => ({
+  const refuse = (
+    line: number,
+    record: ImportRecord,
+    reason: RefusalReason,
+    leftOut: readonly LeftOut[] = []
+  ): ReportEntry => ({
     line,
     status: 'refused',
-    reason: 'id_in_use',
+    reason,
+    ...subjectOf(record),
+    email: record.email,
+    ...leftOutOf(leftOut),
+  });
+
+  const skip = (
+    line: number,
+    record: ImportRecord,
+    reason: Exclude<SkipReason, OwnAccountSkip>
+  ): ReportEntry => ({
+    line,
+    status: 'skipped',
+    reason,
     ...subjectOf(record),
     email: record.email,
   });
 
-  /** What a record is, given who holds its address and which ids are taken; `undefined` for a new account. */
+  /**
+   * What a record is, given which account holds its address, or, of a record
+   * with no password, an identity of its own, and which ids are taken;
+   * `undefined` for a new account.
+   */
   const settle = (
     line: number,
     record: ImportRecord,
@@ -211,48 +295,97 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
           ? { line, status: 'already_imported', ...subjectOf(record), sub: holder }
           : { line, status: 'skipped', reason: differs, ...subjectOf(record), sub: holder, email };
       }
-      return { line, status: 'skipped', reason: 'address_exists', ...subjectOf(record), email };
+      return skip(
+        line,
+        record,
+        record.passwordHash === undefined ? 'upstream_identity_exists' : 'address_exists'
+      );
     }
     if (sourceSubject !== undefined && importedSubjects.has(sourceSubject)) {
-      return {
-        line,
-        status: 'skipped',
-        reason: 'source_subject_exists',
-        ...subjectOf(record),
-        email,
-      };
+      return skip(line, record, 'source_subject_exists');
     }
-    return id !== undefined && taken.has(id) ? idInUse(line, record) : undefined;
+    return id !== undefined && taken.has(id) ? refuse(line, record, 'id_in_use') : undefined;
   };
+
+  /** What the realm has of what the batch's records name, and who holds their identities. */
+  const lookUp = async (
+    records: readonly ImportRecord[]
+  ): Promise<{ realm?: ImportRealm; holders: ReadonlyMap<string, string>; seals: boolean }> => ({
+    ...(records.some(namesRealm) ? { realm: await store.realm() } : {}),
+    holders: records.some(({ upstreamLinks }) => upstreamLinks !== undefined)
+      ? await store.identityHoldersOf(records.flatMap(identitiesOf))
+      : new Map(),
+    seals: records.some(({ totpSecret }) => totpSecret !== undefined)
+      ? await store.sealsTotp()
+      : false,
+  });
 
   const finish = async (batch: readonly Pending[]): Promise<void> => {
     if (batch.length === 0) return;
     const records = batch.flatMap((item) => ('record' in item ? [item.record] : []));
+    const identifiers = records.flatMap(({ email, passwordHash }) =>
+      passwordHash === undefined ? [] : [email]
+    );
     const holders =
-      records.length === 0
-        ? new Map<string, string>()
-        : await store.holdersOf(records.map(({ email }) => email));
+      identifiers.length === 0 ? new Map<string, string>() : await store.holdersOf(identifiers);
+    const { realm, holders: identityHolders, seals } = await lookUp(records);
     const named = records.flatMap(({ id }) => id ?? []);
     const taken = named.length === 0 ? new Set<string>() : await store.idsInUse(named);
 
     const entries = new Map<number, ReportEntry>();
-    const fresh: { readonly line: number; readonly record: ImportRecord }[] = [];
+    const fresh: Fresh[] = [];
     for (const item of batch) {
-      const entry =
-        'entry' in item
-          ? item.entry
-          : settle(item.line, item.record, holders.get(item.record.email), taken);
-      if (entry !== undefined) entries.set(item.line, entry);
-      else if ('record' in item) fresh.push(item);
+      if ('entry' in item) {
+        entries.set(item.line, item.entry);
+        continue;
+      }
+      const { line, record } = item;
+      const holder =
+        record.passwordHash === undefined
+          ? identitiesOf(record)
+              .map((identity) => identityHolders.get(identityKey(identity)))
+              .find((sub) => sub !== undefined)
+          : holders.get(record.email);
+      const entry = settle(line, record, holder, taken);
+      if (entry !== undefined) {
+        entries.set(line, entry);
+        continue;
+      }
+      const { planned, leftOut } =
+        realm === undefined || !namesRealm(record)
+          ? { planned: undefined, leftOut: [] }
+          : planExtras(realm, record, identityHolders);
+      if (record.passwordHash === undefined && (planned?.links ?? []).length === 0) {
+        entries.set(line, refuse(line, record, 'no_way_in', leftOut));
+      } else if (record.totpSecret !== undefined && !seals) {
+        entries.set(line, refuse(line, record, 'totp_not_sealed'));
+      } else {
+        fresh.push({
+          line,
+          record,
+          ...(planned === undefined ? {} : { extras: planned }),
+          leftOut,
+        });
+      }
     }
 
     if (dryRun) {
-      for (const { line, record } of fresh) {
-        entries.set(line, { line, status: 'would_import', ...subjectOf(record) });
+      for (const { line, record, leftOut } of fresh) {
+        entries.set(line, {
+          line,
+          status: 'would_import',
+          ...subjectOf(record),
+          ...leftOutOf(leftOut),
+        });
       }
     } else if (fresh.length > 0) {
-      const created = await store.create(fresh.map(({ record }) => record));
-      fresh.forEach(({ line, record }, index) => {
+      const created = await store.create(
+        fresh.map(({ record, extras }) => ({
+          ...record,
+          ...(extras === undefined ? {} : { extras }),
+        }))
+      );
+      fresh.forEach(({ line, record, leftOut }, index) => {
         const account = created[index] as CreatedAccount;
         if ('sub' in account) {
           entries.set(line, {
@@ -260,17 +393,19 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
             status: 'imported',
             ...subjectOf(record),
             sub: account.sub,
+            ...leftOutOf(leftOut),
           });
         } else if (account.taken === 'id') {
-          entries.set(line, idInUse(line, record));
+          entries.set(line, refuse(line, record, 'id_in_use'));
         } else {
-          entries.set(line, {
+          entries.set(
             line,
-            status: 'skipped',
-            reason: 'address_exists',
-            ...subjectOf(record),
-            email: record.email,
-          });
+            skip(
+              line,
+              record,
+              account.taken === 'identity' ? 'upstream_identity_exists' : 'address_exists'
+            )
+          );
         }
       });
     }
@@ -278,8 +413,10 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
     const ordered = batch.map(({ line }) => entries.get(line) as ReportEntry);
     for (const entry of ordered) {
       counts[entry.status] += 1;
-      if ('reason' in entry) {
-        counts.reasons.set(entry.reason, (counts.reasons.get(entry.reason) ?? 0) + 1);
+      if ('reason' in entry) add(counts.reasons, entry.reason);
+      else if (entry.left_out !== undefined) {
+        counts.incomplete += 1;
+        for (const { reason } of entry.left_out) add(counts.leftOut, reason);
       }
     }
     run.progress?.(counts);
@@ -304,26 +441,19 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
       };
     }
     const { record } = parsed;
+    const own = identitiesOf(record).map(identityKey);
     const duplicate = addresses.has(record.email)
       ? 'duplicate_address'
       : record.sourceSubject !== undefined && subjects.has(record.sourceSubject)
         ? 'duplicate_source_subject'
         : record.id !== undefined && ids.has(record.id)
           ? 'duplicate_id'
-          : undefined;
-    if (duplicate !== undefined) {
-      return {
-        line,
-        entry: {
-          line,
-          status: 'refused',
-          reason: duplicate,
-          ...subjectOf(record),
-          email: record.email,
-        },
-      };
-    }
+          : own.some((identity) => identities.has(identity))
+            ? 'duplicate_upstream_identity'
+            : undefined;
+    if (duplicate !== undefined) return { line, entry: refuse(line, record, duplicate) };
     addresses.add(record.email);
+    for (const identity of own) identities.add(identity);
     if (record.sourceSubject !== undefined) subjects.add(record.sourceSubject);
     if (record.id !== undefined) ids.add(record.id);
     return { line, record };

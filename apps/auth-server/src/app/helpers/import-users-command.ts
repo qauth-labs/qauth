@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { type FileHandle, open } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -5,7 +6,10 @@ import { parseArgs } from 'node:util';
 
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import { passwordPlugin } from '@qauth-labs/fastify-plugin-password';
-import { passwordEnvSchema } from '@qauth-labs/server-config';
+import { defaultsFromEnv, realmPolicyPlugin } from '@qauth-labs/fastify-plugin-realm-policy';
+import { TOTP_SECRET_BYTES } from '@qauth-labs/fastify-plugin-sign-in-engine';
+import { signerPlugin } from '@qauth-labs/fastify-plugin-signer';
+import { passwordEnvSchema, webauthnEnvSchema } from '@qauth-labs/server-config';
 import { IMPORT_HASH_LIMITS } from '@qauth-labs/shared-validation';
 import Fastify, { type FastifyInstance } from 'fastify';
 
@@ -15,8 +19,9 @@ import { ADMIN_ROLE_CATALOG } from './admin-roles';
 import type { BreakGlassOperator } from './break-glass';
 import { hostOperator } from './break-glass-host';
 import { type ImportCounts, importUsers, type ReportEntry } from './import-users';
-import { createImportStore } from './import-users-store';
+import { createImportStore, type ImportEnvironment } from './import-users-store';
 import { createRetirementStore, retireImportedHashes } from './retire-imported-hashes';
+import { totpCipher } from './totp-sign-in';
 
 /**
  * THE USER IMPORT'S COMMAND (issue #648): `db:import-users`, run on a host
@@ -26,7 +31,8 @@ import { createRetirementStore, retireImportedHashes } from './retire-imported-h
  * `--retire-imported-hashes` (#1342) it ends an import instead
  * (`retire-imported-hashes.ts`).
  *
- * It prints counts and never a record: the file holds password hashes. An
+ * It prints counts and never a record: the file holds password hashes and
+ * TOTP secrets. An
  * error of the database driver is printed by its innermost message, since
  * the ones around it quote the statement's parameters.
  */
@@ -38,7 +44,10 @@ export const IMPORT_EXIT = Object.freeze({
    * be. Of a retirement: no PBKDF2 hash is left; in a dry run, they are counted.
    */
   done: 0,
-  /** The run ended, and the report lists records that were refused or skipped. */
+  /**
+   * The run ended, and the report lists records that were refused or skipped,
+   * or accounts that lack something their record holds.
+   */
   incomplete: 1,
   /**
    * A usage error, no `DATABASE_URL`, no such realm, a file that cannot be
@@ -53,9 +62,10 @@ export const IMPORT_USAGE = `Usage: import-users --realm=<name> --file=<path> --
        import-users --realm=<name> --retire-imported-hashes [--dry-run]
        Set DATABASE_URL in the environment.
 
-Imports password accounts from another identity provider into a realm, directly on the database.
-Argon2id and PBKDF2 hashes are taken over; a record with any other is listed in the report. An
-account's first sign-in replaces a PBKDF2 hash with Argon2id.
+Imports accounts from another identity provider into a realm, directly on the database: with a
+password, with identities at the realm's upstream providers, or both. Argon2id and PBKDF2 hashes
+are taken over; a record with any other is listed in the report. An account's first sign-in
+replaces a PBKDF2 hash with Argon2id.
 
   --realm=<name>    The realm the accounts are created in.
   --file=<path>     The records, one JSON object per line:
@@ -65,16 +75,29 @@ account's first sign-in replaces a PBKDF2 hash with Argon2id.
                       password_hash    in the PHC string format, with unpadded base64: Argon2id, or
                                        $pbkdf2-sha256$i=<iterations>[,pad=<n>]$<salt>$<hash>
                                        (also pbkdf2-sha1 and pbkdf2-sha512), of
-                                       ${IMPORT_HASH_LIMITS.pbkdf2Iterations.min.toLocaleString('en-US')} to ${IMPORT_HASH_LIMITS.pbkdf2Iterations.max.toLocaleString('en-US')} iterations
+                                       ${IMPORT_HASH_LIMITS.pbkdf2Iterations.min.toLocaleString('en-US')} to ${IMPORT_HASH_LIMITS.pbkdf2Iterations.max.toLocaleString('en-US')} iterations;
+                                       optional when upstream_links has an identity
                       source_subject   optional: the account's identifier at the source
                       id               optional: a UUID in lower case, which the account keeps as
                                        its sub; without it the account gets a new one
                       first_name       optional: the person's names
                       last_name
                       enabled          optional: false creates the account disabled
+                      totp_secret      optional: the 20-byte secret of an authenticator app with
+                                       HMAC-SHA-1, 6 digits and 30 seconds, in unpadded base32
+                      upstream_links   optional: [{"alias", "subject", "issuer"?}], the person's
+                                       sub at the realm's provider oidc_<alias>
+                      required_actions optional: what the next sign-in asks for, of
+                                       update_password, setup_mfa, setup_passkey, complete_profile
+                      roles            optional: [{"role", "client_id"?}], roles of the realm or
+                                       of a client
+                      groups           optional: every group of the account by name; without it the
+                                       account joins the realm's default groups
+                      attributes       optional: {"<field>": "<value>"}, fields of the realm's user
+                                       profile schema
   --report=<path>   Where the report is written, one JSON object per record: what became of it,
-                    and the source subject with the account's sub. A file that exists is never
-                    overwritten.
+                    the source subject with the account's sub, and what the realm did not have for
+                    it (left_out). A file that exists is never overwritten.
   --retire-imported-hashes
                     Import nothing. Replace every PBKDF2 hash that is left in the realm with one
                     no password matches: those people must reset their password. Each is recorded
@@ -84,12 +107,18 @@ account's first sign-in replaces a PBKDF2 hash with Argon2id.
   --dry-run         Write the report of what a run would do, and nothing to the database. With
                     --retire-imported-hashes: count the hashes.
 
+A record with a totp_secret needs the server's key-encryption key: set KEK_PROVIDER, KEK and the
+other KEK variables as the server that signs has them. A record that asks for setup_passkey needs
+WEBAUTHN_ENABLED as the server has it.
+
 A record whose account exists is skipped, so the command can be run again. Each imported account
-is recorded as a user.imported event, with the operating-system user. One import or retirement
-runs in a realm at a time.
+is recorded as a user.imported event, with the operating-system user, and the roles and groups of
+each batch are counted in an admin.access_imported event. One import or retirement runs in a realm
+at a time.
 Exit codes: 0 every record is imported (every PBKDF2 hash is retired), 1 some were refused or
-skipped (see the report), 2 a usage error, no DATABASE_URL or another import running in the realm
-(nothing was written), 3 the run stopped (what was done stays: run it again).`;
+skipped, or lack something of their record (see the report), 2 a usage error, no DATABASE_URL or
+another import running in the realm (nothing was written), 3 the run stopped (what was done stays:
+run it again).`;
 
 /**
  * The name of the lock an import holds on its realm for the whole run. A run
@@ -104,6 +133,9 @@ const PASSWORD_COST_SCHEMA = passwordEnvSchema.pick({
   PASSWORD_TIME_COST: true,
   PASSWORD_PARALLELISM: true,
 });
+
+/** Whether the server takes passkeys, as the server reads it. */
+const PASSKEY_SCHEMA = webauthnEnvSchema.pick({ WEBAUTHN_ENABLED: true });
 
 /** Arguments the command does not take; the message ends with the usage. */
 export class ImportUsageError extends Error {
@@ -219,6 +251,11 @@ function printCounts(counts: ImportCounts, io: ImportIo): void {
       : `${some.map(([count, status]) => `${count} ${status}`).join(', ')}.`
   );
   for (const [reason, count] of counts.reasons) io.out(`  ${reason}: ${count}`);
+  if (counts.incomplete === 0) return;
+  io.out(
+    `${counts.incomplete} of the accounts without something their record holds (left_out in the report):`
+  );
+  for (const [reason, count] of counts.leftOut) io.out(`  ${reason}: ${count}`);
 }
 
 /**
@@ -308,8 +345,63 @@ async function connect(server: FastifyInstance, databaseUrl: string): Promise<vo
     // One connection holds the realm's import lock, and the run uses the others.
     config: { connectionString: databaseUrl, pool: { max: 3, min: 0 } },
     adminRoleCatalog: ADMIN_ROLE_CATALOG,
-    repositories: ['realms', 'users', 'userCredentials', 'userAttributes', 'events'],
+    repositories: [
+      'realms',
+      'users',
+      'userCredentials',
+      'userAttributes',
+      'userRequiredActions',
+      'realmUpstreamProviders',
+      'roles',
+      'groups',
+      'events',
+    ],
   });
+}
+
+/**
+ * The cipher the server seals TOTP secrets with (#1343), made at the first
+ * record that has one: only those need the key-encryption key, which the
+ * host of an import otherwise never sees. It seals one secret of nobody's
+ * first, so a key that is not the server's is known before any account is
+ * written, in a dry run too.
+ */
+function totpSealing(
+  server: FastifyInstance,
+  realmId: string,
+  environ: Record<string, string | undefined>,
+  io: ImportIo
+): Pick<ImportEnvironment, 'totpCipher'> & { readonly close: () => Promise<void> } {
+  let signing: FastifyInstance | undefined;
+  let cipher: ReturnType<ImportEnvironment['totpCipher']> | undefined;
+  const open: ImportEnvironment['totpCipher'] = async () => {
+    try {
+      signing = Fastify({ logger: { level: 'warn' } });
+      await signing.register(signerPlugin, {
+        db: server.db,
+        kekEnv: environ,
+        // It encrypts and signs nothing.
+        enabledSignatureAlgorithms: ['EdDSA'],
+        hybridSigning: false,
+      });
+      await signing.ready();
+      const made = totpCipher(signing);
+      await made.seal({ realmId, userId: randomUUID(), secret: randomBytes(TOTP_SECRET_BYTES) });
+      return made;
+    } catch (error) {
+      io.err(
+        `No TOTP secret can be sealed here (${importFailure(error)}), so every record with one is ` +
+          'refused. Set KEK_PROVIDER, KEK and the other KEK variables as the server that signs has them.'
+      );
+      return null;
+    }
+  };
+  return {
+    totpCipher: () => (cipher ??= open()),
+    close: async () => {
+      await signing?.close();
+    },
+  };
 }
 
 /**
@@ -346,6 +438,11 @@ async function runImport(
   options: ImportProcessOptions
 ): Promise<number> {
   const { realm: realmName, dryRun } = command;
+  const passkeys = PASSKEY_SCHEMA.safeParse(environ);
+  if (!passkeys.success) {
+    io.err('Not a valid setting: WEBAUTHN_ENABLED. Nothing was written.');
+    return IMPORT_EXIT.usage;
+  }
   const reportPath = resolve(command.report);
   const input = await openFile(resolve(command.file), 'r', io);
   if (input === undefined) return IMPORT_EXIT.usage;
@@ -354,8 +451,14 @@ async function runImport(
   let report: FileHandle | undefined;
   let counts: ImportCounts | undefined;
   let lease: JobLease | null = null;
+  let sealing: ReturnType<typeof totpSealing> | undefined;
   try {
     await connect(server, databaseUrl);
+    // The realm's user profile schema is one of its policies, and no variable seeds it.
+    await server.register(realmPolicyPlugin, {
+      seeds: defaultsFromEnv({}),
+      realms: server.repositories.realms,
+    });
     await server.ready();
     const realm = await takeRealm(server, command, io);
     if (realm === undefined) return IMPORT_EXIT.usage;
@@ -365,7 +468,11 @@ async function runImport(
     if (written === undefined) return IMPORT_EXIT.usage;
 
     const operator = (options.operator ?? (() => hostOperator(environ)))();
-    const store = createImportStore(server, realm.id, operator.name);
+    sealing = totpSealing(server, realm.id, environ, io);
+    const store = createImportStore(server, realm.id, operator.name, {
+      passkeys: passkeys.data.WEBAUTHN_ENABLED,
+      totpCipher: sealing.totpCipher,
+    });
     counts = await importUsers({
       lines: readImportLines(input),
       store: {
@@ -390,7 +497,9 @@ async function runImport(
     );
     printCounts(counts, io);
     io.out(`Report: ${reportPath}`);
-    return counts.skipped + counts.refused > 0 ? IMPORT_EXIT.incomplete : IMPORT_EXIT.done;
+    return counts.skipped + counts.refused + counts.incomplete > 0
+      ? IMPORT_EXIT.incomplete
+      : IMPORT_EXIT.done;
   } catch (error) {
     io.err(`The import stopped: ${importFailure(error)}`);
     if (counts !== undefined) {
@@ -407,6 +516,7 @@ async function runImport(
     await report?.close();
     await input.close();
     await lease?.release();
+    await sealing?.close();
     await server.close();
   }
 }

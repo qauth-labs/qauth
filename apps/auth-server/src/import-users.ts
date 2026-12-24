@@ -1,12 +1,14 @@
 /**
- * The user import (`db:import-users`, issue #648): creates password accounts
- * from another identity provider in a realm, directly on the database, and
+ * The user import (`db:import-users`, issue #648): creates accounts from
+ * another identity provider in a realm, directly on the database, and
  * writes a report that maps each source subject to its `sub`. Argon2id and
  * PBKDF2 hashes are taken over, and a first sign-in replaces a PBKDF2 one
- * (#1342). With `--retire-imported-hashes` it replaces the PBKDF2 hashes that
+ * (#1342). An authenticator app, upstream identities, required actions, roles,
+ * groups and profile values come with the account (#1343). With `--retire-imported-hashes` it replaces the PBKDF2 hashes that
  * are left with ones no password matches.
  *
- * Run it on a host that holds the database credentials, with `DATABASE_URL`:
+ * Run it on a host that holds the database credentials, with `DATABASE_URL`,
+ * and with the server's KEK variables when a record has a TOTP secret:
  *
  * ```console
  * # From the repository root (relative paths are read from libs/infra/db):

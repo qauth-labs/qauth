@@ -522,7 +522,10 @@ describe('db:import-users (#648)', () => {
       passwordHash: hash,
       enabled: true,
     });
-    const store = createImportStore(app(), realmId, OPERATOR.name);
+    const store = createImportStore(app(), realmId, OPERATOR.name, {
+      passkeys: false,
+      totpCipher: async () => null,
+    });
     const [taken] = await store.create([account('race-taken')]);
     const created = await store.create([
       account('race-first'),
