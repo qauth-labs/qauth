@@ -28,6 +28,7 @@
     "dev": "nx serve",
     "build": "nx build",
     "lint": "nx lint",
+    "dependency-checks": "node scripts/dependency-checks/check.mjs",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "spec-matrix": "node scripts/spec-matrix.mjs --vitest-report dist/vitest-report.json --vitest-report dist/wire-report.json --out-dir dist/conformance && pnpm run wire-coverage",

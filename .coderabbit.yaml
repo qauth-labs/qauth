@@ -28,7 +28,7 @@ language: en-US
 # 250 characters max.
 tone_instructions: >-
   Terse and concrete. Cite path:line in the current file and state the fix. No
-  praise, no filler, no style remarks: ESLint and oxfmt own style. An empty
+  praise, no filler, no style remarks: Oxlint and Oxfmt own style. An empty
   review is a fine result.
 
 early_access: false
@@ -112,9 +112,9 @@ reviews:
         REVIEW THE HEAD STATE. A PR often introduces something in one commit and
         fixes it in a later one. Confirm the problem exists in the file as it now
         stands and cite path:line from that file.
-        WHAT CI ALREADY CATCHES — do not repeat it: `nx affected` lint (with
-        dependency-checks), typecheck, unit tests with coverage and
-        test-integration; `oxfmt --check` formatting; actionlint and the rule
+        WHAT CI ALREADY CATCHES — do not repeat it: `nx affected` lint,
+        typecheck, unit tests with coverage and test-integration; an undeclared
+        or unused production dependency; `oxfmt --check` formatting; actionlint and the rule
         that every `uses:` names a major tag or a commit SHA; the stable-surface
         check of the public API. Commit messages are linted by a commit hook.
         Never comment on formatting, import order or naming style.
@@ -225,7 +225,7 @@ reviews:
 
   tools:
     # Secrets, security patterns and workflow security (zizmor). Style tools off:
-    # CI runs ESLint and oxfmt.
+    # CI runs Oxlint and Oxfmt.
     gitleaks:
       enabled: true
     trufflehog:

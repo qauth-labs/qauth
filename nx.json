@@ -9,18 +9,6 @@
         "targetName": "lint"
       }
     },
-    // `dependency-checks`: the one rule still on ESLint, @nx/dependency-checks
-    // on package.json files (eslint.config.mjs), because Oxlint does not lint
-    // JSON. `extensions` makes a project's JSON files what earns it the target;
-    // eslint.config.mjs ignores every JSON file but package.json, so a project
-    // without one (test-vectors) gets none.
-    {
-      "plugin": "@nx/eslint/plugin",
-      "options": {
-        "targetName": "dependency-checks",
-        "extensions": ["json"]
-      }
-    },
     // Both @nx/js/typescript entries run TypeScript 7's `tsgo`
     // (@typescript/native-preview) in place of `tsc`: `tsgo -p <config>
     // --noEmit` for `typecheck`, and `tsgo --build tsconfig.lib.json` for the

@@ -363,7 +363,8 @@ approve a break. Experimental operations are never compared.
 ## Before you open a pull request
 
 ```bash
-pnpm exec nx affected -t lint dependency-checks typecheck test build
+pnpm exec nx affected -t lint typecheck test build
+pnpm dependency-checks                          # every package.json declares what its source imports
 pnpm format:check                               # Oxfmt, as the `format` job runs it
 pnpm exec vitest run --coverage
 pnpm exec nx run auth-server:openapi-export     # if you changed a route; commit both exports
