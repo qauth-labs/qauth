@@ -26,6 +26,8 @@ import {
   TotpRemovedEmail,
 } from '../templates/engine/credential-removed';
 import { INVITATION_SUBJECT, InvitationEmail } from '../templates/engine/invitation';
+import { SecurityLogUrl } from '../templates/engine/layout';
+import { NEW_DEVICE_SUBJECT, NewDeviceEmail } from '../templates/engine/new-device';
 import { PASSKEY_ADDED_SUBJECT, PasskeyAddedEmail } from '../templates/engine/passkey-added';
 import {
   PASSWORD_CHANGED_SUBJECT,
@@ -74,7 +76,8 @@ import {
 } from '../templates/engine/wallet-credential';
 import { renderEmail, renderEmailText } from '../templates/render';
 import { type MailBrand, mailImagesOf } from './brand';
-import { isMailBaseUrl, isMailPass, mailPassUrl } from './links';
+import { isMailBaseUrl, isMailPass, mailPassUrl, mailSecurityLogUrl } from './links';
+import { linksToSecurityLog } from './notices';
 
 /**
  * THE ENGINE'S MAIL TEMPLATES (PRO-14, #637; ADR-017 Decisions 5 and 7,
@@ -91,17 +94,19 @@ import { isMailBaseUrl, isMailPass, mailPassUrl } from './links';
  *   caps, and only such a mail may be quietly dropped at a cap (ADR-017
  *   Decision 5: "Mail that carries no code does not count toward these caps
  *   and is never suppressed by them");
- * - whether a realm may switch it off. None of these may be: the code and
- *   "account exists" mails are steps of a flow, "password changed" and the
- *   recovery codes' notices (#649: a code used, a set replaced, 100 wrong
- *   codes in a row) and the TOTP's (#653: one added, one turned off after 100
- *   wrong codes) are notices about a credential, the notice of a wrong
+ * - whether a realm may switch it off (#693). Two may be: the notice of a
+ *   sign-in from a new device, and the one of 100 wrong recovery codes in a
+ *   row. Every other goes out: the code and "account exists" mails are steps
+ *   of a flow, "password changed" and the notices of the recovery codes
+ *   (#649) and the TOTP (#653) are about a credential, the notice of a wrong
  *   second factor after a correct password always goes out (ADR-017
- *   Decision 7), and the send-ceiling and
- *   password-disabled notices carry the pass that keeps the owner's reset
- *   open (ADR-020 §3 "Emails": they "always go out"), and the invitation of
- *   an account an admin created (#1322) is the only way the account is set
- *   up.
+ *   Decision 7), the send-ceiling and password-disabled notices carry the
+ *   pass that keeps the owner's reset open (ADR-020 §3 "Emails": they
+ *   "always go out"), and the invitation of an account an admin created
+ *   (#1322) is the only way the account is set up.
+ *
+ * Which security notice each mail tells, and which of them link to the
+ * account's security log, is in `notices.ts`.
  */
 
 /** What a mailed code proves, by the `email_code` step's purpose. */
@@ -135,9 +140,22 @@ export type EngineMail =
       /** Which address the person changed (#690): the one they sign in with, or the contact address. */
       readonly use: ChangedAddressUse;
     }
-  /** The last mail about an account its person deleted (#692). */
-  | { readonly template: 'account_deleted' }
+  | {
+      /** The last mail about a deleted account (#692). */
+      readonly template: 'account_deleted';
+      /** Set when an administrator deleted it (#681, #693), not the owner. */
+      readonly by?: 'admin';
+    }
   | { readonly template: 'password_changed' }
+  | {
+      readonly template: 'new_device';
+      /**
+       * The browser and system of the sign-in (#693), from the auth server's
+       * fixed lists (`Firefox on Linux`), never the words the browser sent.
+       * Absent when it named neither.
+       */
+      readonly device?: string;
+    }
   | {
       readonly template: 'password_disabled';
       /** The pass that takes the owner's reset past every per-address send tier. */
@@ -158,7 +176,14 @@ export type EngineMail =
     }
   | { readonly template: 'recovery_codes_regenerated' }
   | { readonly template: 'recovery_codes_failed' }
-  | { readonly template: 'passkey_added' }
+  | {
+      readonly template: 'passkey_added';
+      /**
+       * Set when it was added through a one-time link an administrator made
+       * (#621, #1388), not at a sign-in or on the account page.
+       */
+      readonly by?: 'link';
+    }
   | { readonly template: 'totp_added' }
   | {
       readonly template: 'passkey_removed';
@@ -232,17 +257,25 @@ export interface EngineMailContext {
   /** The realm's issuer, from the realm row: every link and the logo start here. */
   readonly baseUrl: string;
   readonly brand: MailBrand;
+  /**
+   * Whether the realm says where its account console answers
+   * (`accounts.consoleUrl`), so that `/auth/security-log` leads somewhere.
+   * Then a notice links to the account's security log (`linksToSecurityLog`);
+   * it takes no address, so nothing but the issuer can start the link.
+   */
+  readonly securityLog?: boolean;
 }
 
 /**
  * What a sender is given to send an engine mail: the realm's issuer, and a
  * brand only when the caller has one. Without it the sender's own brand is
- * used, the one its realm's sender name (`mail.fromName`) gives
- * (`createRealmMailService`).
+ * used, the one its realm's brand settings give (`createRealmMailService`).
  */
 export interface EngineMailSendContext {
   readonly baseUrl: string;
   readonly brand?: MailBrand;
+  /** As {@link EngineMailContext.securityLog}: set by the realm's mail service. */
+  readonly securityLog?: boolean;
 }
 
 /** A rendered mail, ready for a transport. */
@@ -263,7 +296,7 @@ type MailOf<Name extends EngineMailName> = Extract<EngineMail, { template: Name 
 
 /** One template of the registry. */
 export interface EngineMailTemplate<Name extends EngineMailName> {
-  /** Whether a realm may switch this mail off (#693 adds the realm setting). */
+  /** Whether a realm may switch this mail off (`notices.*`, #693). */
   readonly realmMaySwitchOff: boolean;
   /** Whether the mail carries a pass: such a mail is never counted or suppressed. */
   readonly carriesPass: boolean;
@@ -330,10 +363,32 @@ function checkProviderName(name: unknown): string {
   return name;
 }
 
-/** Who removed a credential: nobody named (the owner), or an administrator (#1323). */
+/**
+ * A device label as the auth server writes it: words of plain letters, so it
+ * can hold no address, no link and no markup.
+ */
+const DEVICE_LABEL = /^[A-Za-z]{1,20}(?: [A-Za-z]{1,20}){0,5}$/;
+
+function checkDevice(device: unknown): string | undefined {
+  if (device === undefined) return undefined;
+  if (typeof device !== 'string' || !DEVICE_LABEL.test(device)) {
+    throw new EngineMailError('a device is named by plain words');
+  }
+  return device;
+}
+
+/** Who removed a credential or the account: nobody named (the owner), or an administrator (#1323). */
 function checkBy(by: unknown): 'admin' | undefined {
   if (by !== undefined && by !== 'admin') {
     throw new EngineMailError('a removal is by the owner or by an administrator');
+  }
+  return by;
+}
+
+/** How a passkey was added: by its owner (nothing named), or through an administrator's link. */
+function checkAddedBy(by: unknown): 'link' | undefined {
+  if (by !== undefined && by !== 'link') {
+    throw new EngineMailError('a passkey is added by the owner or through a one-time link');
   }
   return by;
 }
@@ -418,8 +473,8 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => ACCOUNT_DELETED_SUBJECT,
-    element: (_mail: MailOf<'account_deleted'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(AccountDeletedEmail, { brand, baseUrl }),
+    element: (mail: MailOf<'account_deleted'>, { baseUrl, brand }: EngineMailContext) =>
+      createElement(AccountDeletedEmail, { brand, baseUrl, by: checkBy(mail.by) }),
   }),
   password_changed: Object.freeze({
     realmMaySwitchOff: false,
@@ -428,6 +483,15 @@ export const ENGINE_MAIL_TEMPLATES: {
     subject: () => PASSWORD_CHANGED_SUBJECT,
     element: (_mail: MailOf<'password_changed'>, { baseUrl, brand }: EngineMailContext) =>
       createElement(PasswordChangedEmail, { brand, baseUrl }),
+  }),
+  new_device: Object.freeze({
+    // Not about a credential, and it carries no pass (ADR-020 §3, Emails).
+    realmMaySwitchOff: true,
+    carriesPass: false,
+    carriesCode: () => false,
+    subject: () => NEW_DEVICE_SUBJECT,
+    element: (mail: MailOf<'new_device'>, { baseUrl, brand }: EngineMailContext) =>
+      createElement(NewDeviceEmail, { brand, baseUrl, device: checkDevice(mail.device) }),
   }),
   password_disabled: Object.freeze({
     realmMaySwitchOff: false,
@@ -463,7 +527,8 @@ export const ENGINE_MAIL_TEMPLATES: {
       createElement(RecoveryCodesRegeneratedEmail, { brand, baseUrl }),
   }),
   recovery_codes_failed: Object.freeze({
-    realmMaySwitchOff: false,
+    // The codes still work, and it carries no pass (ADR-020 §3, Emails).
+    realmMaySwitchOff: true,
     carriesPass: false,
     carriesCode: () => false,
     subject: () => RECOVERY_CODES_FAILED_SUBJECT,
@@ -475,8 +540,8 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => PASSKEY_ADDED_SUBJECT,
-    element: (_mail: MailOf<'passkey_added'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(PasskeyAddedEmail, { brand, baseUrl }),
+    element: (mail: MailOf<'passkey_added'>, { baseUrl, brand }: EngineMailContext) =>
+      createElement(PasskeyAddedEmail, { brand, baseUrl, by: checkAddedBy(mail.by) }),
   }),
   totp_added: Object.freeze({
     realmMaySwitchOff: false,
@@ -694,7 +759,9 @@ export function engineMailCarriesCode(mail: EngineMail): boolean {
  * goes out whatever the realm says, the send-ceiling and password-disabled
  * notices among them (ADR-017 Decision 7, ADR-020 §3 "Emails").
  *
- * @param switchedOff - the templates the realm's notice settings switch off
+ * @param switchedOff - the notices the realm's policies switch off
+ *   (`noticesSwitchedOff`): a template a realm may switch off is named as its
+ *   notice
  */
 export function isSwitchedOffByRealm(
   name: EngineMailName,
@@ -719,7 +786,16 @@ export async function renderEngineMail(
     throw new EngineMailError('a mail links to the realm issuer');
   }
   const template = templateOf(mail as MailOf<EngineMailName>);
-  const element = template.element(mail as never, context);
+  const element = createElement(
+    SecurityLogUrl.Provider,
+    {
+      value:
+        context.securityLog === true && linksToSecurityLog(mail)
+          ? mailSecurityLogUrl(context.baseUrl)
+          : undefined,
+    },
+    template.element(mail as never, context)
+  );
   const [html, text] = await Promise.all([renderEmail(element), renderEmailText(element)]);
   return {
     subject: template.subject(mail as never),

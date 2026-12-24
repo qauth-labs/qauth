@@ -18,6 +18,523 @@
     }
   ],
   "paths": {
+    "/account/v1-rc.1/profile": {
+      "get": {
+        "operationId": "account.profile.get",
+        "tags": [
+          "Account API"
+        ],
+        "description": "Read the profile of the token's user: each field of the realm's user profile schema with its rules, its value, whether the person may change it and whether the server verified it, and the groups the person belongs to. The `ETag` covers the fields, not the groups.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "profile.read",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "accepted",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "The field’s name in the realm’s profile schema."
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "help": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "text",
+                              "date",
+                              "choice"
+                            ]
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "editable": {
+                            "type": "boolean",
+                            "description": "Whether the person may change it. A field only an admin edits, or one the server verified, is not."
+                          },
+                          "verified": {
+                            "description": "Whether the server verified the value, such as from a wallet’s credential. The value is then the verified one.",
+                            "type": "boolean"
+                          },
+                          "minLength": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "maxLength": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "format": {
+                            "x-extensible-enum": [
+                              "email",
+                              "url"
+                            ],
+                            "type": "string"
+                          },
+                          "min": {
+                            "description": "For `date`: the earliest day.",
+                            "type": "string"
+                          },
+                          "max": {
+                            "description": "For `date`: the latest day.",
+                            "type": "string"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "label"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "value": {
+                            "description": "The value, or `null` when the field is empty: one line of text, an RFC 3339 full date for `date`, the value of one of `options` for `choice`.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "label",
+                          "type",
+                          "required",
+                          "editable",
+                          "maxLength",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The fields of the realm’s profile schema, in its order. Never an identifier, the contact address or a claim the server sets itself."
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The groups the person belongs to, by name, read only: the first 200 of them."
+                    }
+                  },
+                  "required": [
+                    "fields",
+                    "groups"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "account.profile.update",
+        "tags": [
+          "Account API"
+        ],
+        "description": "Change the profile of the token's user with a JSON Merge Patch (RFC 7396) of `fields`. The realm's user profile schema validates each value; a field it does not hold, one an admin edits and one the server verified are refused with 422, which names every refused field at `/fields/<name>` with its `reason`, and nothing is written. An identifier, the contact address and a claim the server sets itself, such as `email` or `sub`, are never fields. `If-Match` must name the profile's current `ETag`: 428 without it, 412 when the fields changed since.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/merge-patch+json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fields": {
+                    "maxProperties": 64,
+                    "description": "New values by field name; `null` empties a field, and a field left out keeps its value.",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+                    },
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 510
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "profile.write",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "accepted",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "The field’s name in the realm’s profile schema."
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "help": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "text",
+                              "date",
+                              "choice"
+                            ]
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "editable": {
+                            "type": "boolean",
+                            "description": "Whether the person may change it. A field only an admin edits, or one the server verified, is not."
+                          },
+                          "verified": {
+                            "description": "Whether the server verified the value, such as from a wallet’s credential. The value is then the verified one.",
+                            "type": "boolean"
+                          },
+                          "minLength": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "maxLength": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "format": {
+                            "x-extensible-enum": [
+                              "email",
+                              "url"
+                            ],
+                            "type": "string"
+                          },
+                          "min": {
+                            "description": "For `date`: the earliest day.",
+                            "type": "string"
+                          },
+                          "max": {
+                            "description": "For `date`: the latest day.",
+                            "type": "string"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "label"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "value": {
+                            "description": "The value, or `null` when the field is empty: one line of text, an RFC 3339 full date for `date`, the value of one of `options` for `choice`.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "label",
+                          "type",
+                          "required",
+                          "editable",
+                          "maxLength",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The fields of the realm’s profile schema, in its order. Never an identifier, the contact address or a claim the server sets itself."
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The groups the person belongs to, by name, read only: the first 200 of them."
+                    }
+                  },
+                  "required": [
+                    "fields",
+                    "groups"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account/v1-rc.1/consents": {
       "get": {
         "operationId": "account.consents.list",
@@ -4239,6 +4756,149 @@
           }
         }
       }
+    },
+    "/account/v1-rc.1/notification-preferences": {
+      "get": {
+        "operationId": "account.notificationPreferences.get",
+        "tags": [
+          "Account API"
+        ],
+        "description": "Every security notice, whether it is mandatory and whether the account receives it, and where notices go. A realm may switch off the notices that are not mandatory.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "notificationPreferences.read",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "accepted",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "delivery": {
+                      "type": "string",
+                      "enum": [
+                        "email",
+                        "security_log"
+                      ],
+                      "description": "Where notices go: the contact address, or only the security log for an account without one."
+                    },
+                    "notices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "notice": {
+                            "type": "string",
+                            "enum": [
+                              "new_device",
+                              "password_changed",
+                              "credential_disabled",
+                              "credential_added",
+                              "credential_removed",
+                              "recovery_code_used",
+                              "recovery_codes_regenerated",
+                              "recovery_codes_failed",
+                              "send_ceiling_reached",
+                              "second_factor_failed",
+                              "identifier_changed",
+                              "setup_link_issued",
+                              "account_linked",
+                              "account_unlinked",
+                              "account_deleted"
+                            ],
+                            "description": "The notice."
+                          },
+                          "mandatory": {
+                            "type": "boolean",
+                            "description": "Whether it always goes out: no setting switches it off."
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "description": "Whether the account receives it now."
+                          }
+                        },
+                        "required": [
+                          "notice",
+                          "mandatory",
+                          "enabled"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Every notice the server sends, in a fixed order."
+                    }
+                  },
+                  "required": [
+                    "delivery",
+                    "notices"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4350,6 +5010,19 @@
                   "type": "string"
                 },
                 "message": {
+                  "type": "string"
+                },
+                "reason": {
+                  "x-extensible-enum": [
+                    "required",
+                    "unknown",
+                    "read_only",
+                    "too_short",
+                    "too_long",
+                    "invalid_format",
+                    "not_allowed"
+                  ],
+                  "description": "Why the field was refused, for a program: sent for a value the realm’s user profile schema refuses. A later release may add reasons, and send one for other fields.",
                   "type": "string"
                 }
               },

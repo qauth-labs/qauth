@@ -1364,6 +1364,8 @@ describe('the reserved security cases (#508)', () => {
       'groups.members.remove',
       'users.roles.assign',
       'users.roles.remove',
+      'clients.serviceAccountRoles.assign',
+      'clients.serviceAccountRoles.remove',
       'clients.secrets.create',
       'clients.registrationToken.rotate',
     ]) {

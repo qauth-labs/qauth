@@ -357,7 +357,11 @@ export function problemDocument(
     : error instanceof WeakPasswordError
       ? (error.feedback ?? []).map((message) => ({ pointer: '/password', message }))
       : error instanceof UnprocessableContentError || error instanceof SandboxCeilingError
-        ? error.fields.map(({ pointer, message }) => ({ pointer, message }))
+        ? error.fields.map(({ pointer, message, reason }) => ({
+            pointer,
+            message,
+            ...(reason === undefined ? {} : { reason }),
+          }))
         : [];
   if (errors.length > 0) document.errors = errors;
   if (error instanceof WeakPasswordError && error.reasons !== undefined) {

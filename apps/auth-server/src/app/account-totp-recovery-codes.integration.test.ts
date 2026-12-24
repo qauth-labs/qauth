@@ -496,6 +496,55 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     expect(refused.json()).toMatchObject({ code: 'conflict' });
   });
 
+  it('mails nobody for an account with no address, whose security log has the entry (#693)', async () => {
+    const created = await app().repositories.users.create(
+      { realmId },
+      {
+        providerType: 'webauthn',
+        externalSub: `cGFzc2tleS1vbmx5${++accounts}`,
+        credentialData: {
+          public_key: 'pQECAyYgASFYIK_voW-Xypst',
+          algorithm: -7,
+          sign_count: 0,
+          transports: ['internal'],
+          backup_eligible: true,
+          backed_up: true,
+          aaguid: '00000000-0000-0000-0000-000000000000',
+          rp_id: 'auth.example.com',
+          user_handle: `dXNlci1oYW5kbGU${accounts}`,
+          nickname: null,
+          created_at: Date.now(),
+          last_used_at: null,
+          sign_counter_regressed_at: null,
+        },
+      }
+    );
+    const unaddressed = async () =>
+      Number(
+        /^qauth_security_notices_total\{notice="recovery_codes_regenerated",result="no_address",app="auth-server"\} (\d+)$/m.exec(
+          await app().metrics.registry.metrics()
+        )?.[1] ?? 0
+      );
+    const before = await unaddressed();
+    mails.clear();
+    const { bearer } = await signedIn(created.id, ['pop', 'mfa']);
+
+    const regenerated = await call('POST', '/recovery-codes/regenerate', bearer);
+    expect(regenerated.statusCode, regenerated.body).toBe(200);
+
+    await expect.poll(unaddressed, { timeout: 5_000 }).toBe(before + 1);
+    expect([...mails.keys()]).toEqual([]);
+    const log = await call('GET', '/security-log', bearer);
+    expect(log.statusCode, log.body).toBe(200);
+    expect(log.json<{ items: { kind: string }[] }>().items.map((entry) => entry.kind)).toEqual([
+      'recovery_codes_regenerated',
+    ]);
+    // Its preferences say so: notices go to the log alone.
+    const preferences = await call('GET', '/notification-preferences', bearer);
+    expect(preferences.statusCode, preferences.body).toBe(200);
+    expect(preferences.json()).toMatchObject({ delivery: 'security_log' });
+  });
+
   it('names a new app on the sign-in’s session, whose password undo ends it (#1064)', async () => {
     const userId = await account();
     const { bearer, sessionId } = await signedIn(userId, ['pwd']);

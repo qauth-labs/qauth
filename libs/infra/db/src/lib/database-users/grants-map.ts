@@ -20,7 +20,7 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  * - `realm_keys`, the private keys: only `signer` reads or writes it. Every
  *   other role verifies with `realm_public_keys`, which it may only read;
  *   only `signer` writes a published key. What `admin` shows of a realm's
- *   keys (#1510) it reads through the function of migration 0125, which
+ *   keys (#1510) it reads through the function of migration 0127, which
  *   names no column of a key's material or its wrapping.
  * - `events`: the roles that write events (`web`, `api`, `admin` for the
  *   events of an admin operation, such as `user.verified`, and `signer` for
@@ -52,12 +52,13 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  *   0074 alone, which `web`, `api` and `admin` execute (#521).
  * - `audit_logs`: read-only since #458, and nothing reads it at run time, so
  *   no role holds anything on it.
- * - `roles`, `user_roles`, `groups`, `group_members` and `group_roles`: only
- *   the admin API writes them (#1324). An account created on any path joins
+ * - `roles`, `user_roles`, `groups`, `group_members`, `group_roles` and
+ *   `oauth_client_roles` (#1511): only the admin API writes them (#1324). An account created on any path joins
  *   its realm's default groups through the trigger of migration 0099, as the
  *   table's owner, so no other role writes `group_members`. `api` reads them,
  *   for the role and group mappers of the token and userinfo endpoints'
- *   claim step (#703), and nothing more.
+ *   claim step (#703) and for the groups an account's profile shows (#698),
+ *   and nothing more.
  * - No role holds `TRUNCATE`, `REFERENCES` or `TRIGGER`, owns a table, or can
  *   create one: only the migration runner's user, the owner, changes the
  *   schema.
@@ -189,6 +190,14 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   group_members: { api: S, admin: SID },
   group_roles: { api: S, admin: SID },
   groups: { api: S, admin: SIUD },
+  // The uploaded logos of a realm's clients (#1511): `web` serves them on the
+  // realm's origin; only the admin API's client logo operations write them.
+  oauth_client_logos: { web: S, admin: SIUD },
+  // The roles a client's service account holds (#1511): the claim step of a
+  // `client_credentials` token, on `api`, reads them for the role mappers;
+  // the admin API and its realm import assign and remove them. Nothing
+  // updates one.
+  oauth_client_roles: { api: S, admin: SID },
   // A client's secrets (#606): `api` reads them to authenticate a client and
   // records each one's last use, and with `admin` adds and retires them (the
   // developer and admin APIs). `web` authenticates no client; a client it
@@ -215,9 +224,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // plugin is in the realm (#714).
   realm_auth_method_plugins: { web: S, admin: SIUD },
   // Each realm's brand logos (#695): the admin API stores, lists, reads and
-  // deletes them. Nothing else reads them yet; the ceremony app and the mail
-  // that show a logo will need their own read.
-  realm_brand_logos: { admin: SIUD },
+  // deletes them. The roles whose mail carries the logo read it (#693); the
+  // ceremony app that shows one will need its own read.
+  realm_brand_logos: { web: S, api: S, admin: SIUD },
   realm_hosts: { web: SI, api: SI, admin: SI, signer: SI },
   // The kids an emergency retirement denied (#551): every role's verifiers
   // and key readers check them; only the signer, which marks the key
@@ -574,9 +583,13 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // provider, a wallet or the person's registered address is reached; it
   // refuses a service account's account. `admin` holds no write on
   // `user_attributes`. `web` runs it for the person's own values at a sign-in
-  // or a registration (the `profile` step, #1506). The account API's edit
-  // (#698) grants its role with its route.
-  '"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)': ['admin', 'web'],
+  // or a registration (the `profile` step, #1506), and `api` for the person's
+  // own edit through the account API (#698).
+  '"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)': [
+    'admin',
+    'web',
+    'api',
+  ],
   // The admin API's operations on a user's credentials (migration 0100,
   // #1323): the account's one set-up or reset link replaced, its credentials
   // read as a removal reads them (never a secret), one passkey, authenticator
@@ -602,8 +615,10 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // The account's contact address by the admin API's rule, which reads its
   // set-up or reset link, and a person's own change of the contact address
   // of an account without a password, which stops that link (migration 0119,
-  // #690).
-  '"users_own_contact_address"(uuid, uuid)': ['api'],
+  // #690). A security notice goes to that address, so the role that serves
+  // sign-in reads it too (#693): the one address of the one account it names,
+  // and never the link, which no role but `admin` reads.
+  '"users_own_contact_address"(uuid, uuid)': ['web', 'api'],
   '"users_change_own_contact_address"(uuid, uuid, varchar, varchar)': ['api'],
   // An operator's link of an enterprise ID-JAG subject to an account, and its
   // removal (migration 0105, #432; ADR-011 gate 14): the one row the
@@ -670,7 +685,7 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"realm_hosts_remove_endpoint"(uuid, text)': ['admin'],
   '"realms_split_operator"(uuid, uuid, uuid, bytea, bigint, bigint, uuid)': ['admin'],
   // What the admin API shows of a realm's keys and of its ended sessions
-  // (migration 0125, #1510): every key's kid, purpose, state and dates, never
+  // (migration 0127, #1510): every key's kid, purpose, state and dates, never
   // its material nor what wraps it, so `admin` still holds nothing on
   // `realm_keys`; and which clients the end of a named session was told to by
   // back-channel logout and where each delivery stands, read from `events`,
@@ -712,6 +727,10 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea)':
     ['delivery'],
   '"event_deliveries_redeliver"(uuid, uuid, uuid, bigint)': ['admin'],
+  // A page of a webhook subscription's deliveries with each event's type,
+  // filtered by result and type (migration 0125, #1509): `admin`, which
+  // holds no SELECT on `events`.
+  '"event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[])': ['admin'],
   // The admin audit log's prune and the admin chain's trigger function stay
   // with the owner: no role runs them.
 });

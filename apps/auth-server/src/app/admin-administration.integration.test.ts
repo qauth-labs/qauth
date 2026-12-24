@@ -1,3 +1,4 @@
+import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { exportJWK, generateKeyPair, type JWK } from 'jose';
@@ -18,6 +19,7 @@ import {
   generateJwtPem,
   type PemKeyPair,
   provisionRealmKeys,
+  registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -82,6 +84,7 @@ describe('the administration of admins in the admin API (#1320, real containers)
   let test: TestApprovalFactor;
   let publicKey: JWK;
   /** The server's error lines: an unexpected 500's assertion shows its cause. */
+  const sent: { readonly to: string; readonly mail: EngineMail }[] = [];
   const errorLines: string[] = [];
   const serverErrors = () => errorLines.filter((line) => /"level":50/.test(line)).join('\n');
 
@@ -95,6 +98,13 @@ describe('the administration of admins in the admin API (#1320, real containers)
         logStream: { write: (line: string) => errorLines.push(line) },
       }
     );
+    // The admin listener holds the same mail sender as the app.
+    const { emailService } = booted.app;
+    const original = emailService.sendEngineMail.bind(emailService);
+    emailService.sendEngineMail = async (realmId, to, mail: EngineMail, context) => {
+      sent.push({ to, mail });
+      return original(realmId, to, mail, context);
+    };
     const pair = await generateKeyPair('ES256', { extractable: true });
     publicKey = { ...(await exportJWK(pair.publicKey)), kid: 'ci-1' };
   }, 240_000);
@@ -109,6 +119,7 @@ describe('the administration of admins in the admin API (#1320, real containers)
       return;
     }
     await resetE2eState(booted.app);
+    sent.length = 0;
     // Imported once the boot reset the modules, as the engine is.
     const { createTestApprovalFactor } = await import('../testing/approval-factor');
     test = createTestApprovalFactor();
@@ -629,6 +640,57 @@ describe('the administration of admins in the admin API (#1320, real containers)
     expect(crossed.statusCode, crossed.body).toBe(404);
 
     expect(await liveGrants(beta.id, betaAdmin.userId)).toHaveLength(1);
+  }, 120_000);
+
+  it('tells an admin at their address of a passkey another admin removed (#693)', async () => {
+    const realm = await operatorRealm();
+    const requester = await adminOf(realm.id);
+    const email = 'removed-factor@example.com';
+    const accountId = await registerPasswordAccount(app(), email);
+    await app().repositories.adminGrants.create({
+      userId: accountId,
+      role: { kind: 'built-in', name: 'viewer' },
+      targetRealmId: realm.id,
+      createdBy: null,
+    });
+    const passkey = await app().repositories.userCredentials.create({
+      realmId: realm.id,
+      userId: accountId,
+      providerType: 'webauthn',
+      externalSub: 'a-lost-security-key',
+      credentialData: {
+        public_key: 'cHVibGljLWtleQ',
+        algorithm: -8,
+        sign_count: 0,
+        transports: [],
+        backup_eligible: false,
+        backed_up: false,
+        aaguid: '00000000-0000-0000-0000-000000000000',
+        rp_id: 'auth.example.com',
+        user_handle: 'dXNlci1oYW5kbGU',
+        nickname: null,
+        created_at: Date.now(),
+        last_used_at: null,
+        sign_counter_regressed_at: null,
+      },
+    });
+
+    const body = { remove: [passkey.id] };
+    const approvalId = await approvedAlone(realm.id, requester, 'admins.credentials.update', body, {
+      accountId,
+    });
+    const removed = await send(
+      'POST',
+      `${realmPath(realm.id)}/admins/${accountId}/credentials`,
+      requester.token,
+      body,
+      { 'if-match': '*', 'qauth-approval': approvalId }
+    );
+    expect(removed.statusCode, removed.body).toBe(200);
+
+    await expect
+      .poll(() => sent, { timeout: 5_000 })
+      .toEqual([{ to: email, mail: { template: 'passkey_removed', by: 'admin' } }]);
   }, 120_000);
 
   function grantOf(role: string) {

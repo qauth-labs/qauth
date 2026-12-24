@@ -10,9 +10,9 @@
 /**
  * Every kind of entry, in the order the account API's contract lists them
  * (`SECURITY_LOG_KIND_NAMES` of `@qauth-labs/shared-account-contract`), which
- * the page's filter offers. The console reaches no workspace library but the
- * design system (ADR-019 Decision 5), so it holds its own copy; a test keeps
- * it equal to the published contract's `SecurityLogKind`.
+ * the page's filter offers. The console reaches no contract library, only the
+ * design system and the plain profile checks (ADR-019 Decision 5), so it
+ * holds its own copy; a test keeps it equal to the published contract's `SecurityLogKind`.
  */
 export const SECURITY_LOG_KINDS = [
   'signed_in',

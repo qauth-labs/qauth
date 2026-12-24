@@ -652,16 +652,16 @@ document, sent as `application/problem+json` (ADR-019 Decision 7, decided 2026-1
 }
 ```
 
-| Member     | Meaning                                                                                                                                   |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`     | The problem type: a URI under [Problem types](/reference/problem-types/), one per code. Not for branching.                                |
-| `title`    | The problem type's title, the same for every occurrence. Not for branching.                                                               |
-| `status`   | The HTTP status, repeated.                                                                                                                |
-| `detail`   | A sentence for a person, when there is one. Never on a 5xx. Not for branching.                                                            |
-| `instance` | The path of the request, without its query.                                                                                               |
-| `code`     | A stable, machine-readable name for the error, from [Problem types](/reference/problem-types/).                                           |
-| `trace_id` | The id under which QAuth logged the request. An operator finds the failure by it.                                                         |
-| `errors`   | Present on a validation failure. One entry per field: `pointer`, an RFC 6901 JSON Pointer into the body or the parameters, and `message`. |
+| Member     | Meaning                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`     | The problem type: a URI under [Problem types](/reference/problem-types/), one per code. Not for branching.                                                                |
+| `title`    | The problem type's title, the same for every occurrence. Not for branching.                                                                                               |
+| `status`   | The HTTP status, repeated.                                                                                                                                                |
+| `detail`   | A sentence for a person, when there is one. Never on a 5xx. Not for branching.                                                                                            |
+| `instance` | The path of the request, without its query.                                                                                                                               |
+| `code`     | A stable, machine-readable name for the error, from [Problem types](/reference/problem-types/).                                                                           |
+| `trace_id` | The id under which QAuth logged the request. An operator finds the failure by it.                                                                                         |
+| `errors`   | Present on a validation failure. One entry per field: `pointer`, an RFC 6901 JSON Pointer into the body or the parameters, `message`, and for a profile value a `reason`. |
 
 - A client branches on `code` and the status, never on `title` or `detail`, whose wording may
   change.
@@ -675,6 +675,10 @@ document, sent as `application/problem+json` (ADR-019 Decision 7, decided 2026-1
 - A refused new password (`weak_password`) lists why in `reasons` (`too_short`, `too_long`,
   `blocklisted`, `too_weak`; a minor release may add reasons), and a message for each, then any
   feedback, as `errors` under the pointer `/password`.
+- A refused profile value (`unprocessable_content`) says why in its entry's `reason`: `required`,
+  `unknown`, `read_only`, `too_short`, `too_long`, `invalid_format` or `not_allowed`. A minor
+  release may add reasons, and send one for other fields. A form words its own message from the
+  `reason`, in the person's language, and does not show `message`.
 - The shared schema is `Problem` (`#/components/schemas/Problem` in the OpenAPI document), and a
   route declares its error responses with `problemResponses(...)` from
   `apps/auth-server/src/app/api-conventions/problem.ts`.

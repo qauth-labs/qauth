@@ -494,6 +494,9 @@ importers:
       '@qauth-labs/node':
         specifier: workspace:*
         version: link:../../libs/sdk/node
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../libs/shared/user-profile
       '@qauth-labs/ui':
         specifier: workspace:*
         version: link:../../libs/ui
@@ -2087,6 +2090,9 @@ importers:
       '@qauth-labs/server-realm-policy':
         specifier: workspace:*
         version: link:../realm-policy
+      '@qauth-labs/shared-account-contract':
+        specifier: workspace:*
+        version: link:../../shared/account-contract
       '@react-email/render':
         specifier: 'catalog:'
         version: 2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

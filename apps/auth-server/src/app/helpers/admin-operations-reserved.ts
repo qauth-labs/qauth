@@ -251,9 +251,18 @@ const CLIENT_STATE = {
   accessTokenLifespanSeconds: 300,
   refreshTokenLifespanSeconds: 86400,
   introspectionRateLimit: 600,
+  signInPolicy: null,
   createdAt: '2026-11-01T00:00:00.000Z',
   updatedAt: '2026-11-01T00:00:00.000Z',
   lastUsedAt: null,
+};
+
+/** A client's own sign-in policy (#1511), stricter than its realm's. */
+const OWN_SIGN_IN_POLICY = {
+  methods: ['passkey'],
+  mfa: 'optional',
+  passkeyFirst: null,
+  stepUp: { freshSignInSeconds: 60 },
 };
 
 /** A client that obtains admin tokens: one holding a `qauth:admin:*` scope. */
@@ -635,9 +644,9 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
   ),
   reserveRequestDependent(
     'clients.update',
-    ['token-content', 'posture-loosening', 'administration'],
-    `${ADR_019}, #518, #632`,
-    "Change a client: its redirect URIs, post-logout redirect URIs, back-channel logout URI, authentication method and keys, grant types, first-party trust, verified domain, PKCE or DPoP, client_credentials scopes, qauth: scopes, environment, token lifetimes or agent-type fields; lengthening a client's token lifetime or switching PKCE or DPoP off is posture-loosening; any change of a client that obtains admin tokens is administration.",
+    ['token-content', 'posture-loosening', 'credential-path', 'administration'],
+    `${ADR_019}, #518, #632, #1511`,
+    "Change a client: its redirect URIs, post-logout redirect URIs, back-channel logout URI, authentication method and keys, grant types, first-party trust, verified domain, PKCE or DPoP, client_credentials scopes, qauth: scopes, environment, token lifetimes or agent-type fields; lengthening a client's token lifetime or switching PKCE or DPoP off is posture-loosening; loosening its own sign-in policy is credential-path; any change of a client that obtains admin tokens is administration.",
     [
       clientCase(
         'adds a redirect URI',
@@ -751,6 +760,27 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
         { introspectionRateLimit: null },
         ['posture-loosening']
       ),
+      // ADR-020 §2 B (#1511): a client's own sign-in policy, member by member.
+      {
+        name: "removes the client's own sign-in policy",
+        request: patch(CLIENT, { signInPolicy: null }),
+        state: { ...CLIENT_STATE, signInPolicy: OWN_SIGN_IN_POLICY },
+        effects: ['credential-path'],
+      },
+      {
+        name: 'allows a client another sign-in method',
+        request: patch(CLIENT, { signInPolicy: { methods: ['passkey', 'password'] } }),
+        state: { ...CLIENT_STATE, signInPolicy: OWN_SIGN_IN_POLICY },
+        effects: ['credential-path'],
+      },
+      {
+        name: 'asks for MFA on a client while lengthening its step-up window',
+        request: patch(CLIENT, {
+          signInPolicy: { mfa: 'required', stepUp: { freshSignInSeconds: 300 } },
+        }),
+        state: { ...CLIENT_STATE, signInPolicy: OWN_SIGN_IN_POLICY },
+        effects: ['credential-path'],
+      },
       // A client_credentials client with no list of its own is issued any
       // scope it holds (#891): a scope added is a scope its tokens carry.
       {
@@ -887,6 +917,18 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     ['token-content'],
     `${ADR_019}, #683`,
     'Remove a role from an account.'
+  ),
+  reserve(
+    'clients.serviceAccountRoles.assign',
+    ['token-content'],
+    `${ADR_019}, #1511`,
+    "Assign a role to a client's service account, whose client_credentials tokens then carry it."
+  ),
+  reserve(
+    'clients.serviceAccountRoles.remove',
+    ['token-content'],
+    `${ADR_019}, #1511`,
+    "Remove a role from a client's service account."
   ),
   reserve(
     'groups.members.add',

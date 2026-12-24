@@ -13,6 +13,7 @@ export * from './event-deliveries';
 export * from './events';
 export * from './identity';
 export * from './keys';
+export * from './oauth-client-logos';
 export * from './oid4vp';
 export * from './protected-resources';
 export * from './realm-brand-logos';

@@ -12,7 +12,7 @@ import {
 import { vi } from 'vitest';
 
 import type { RealmRow } from '../app/helpers/request-realm';
-import type { ServerSignInPolicyReader } from '../app/helpers/sign-in-policy';
+import { scopedReader, type ServerSignInPolicyReader } from '../app/helpers/sign-in-policy';
 
 /** Members to override in each group of a test realm's policies (#528). */
 export type TestPolicyOverrides = {
@@ -55,15 +55,21 @@ export function testPolicyStore(
 /**
  * TEST SUPPORT — `fastify.signInPolicy` for a unit test's stub server (#1504):
  * the default sign-in policy with the members of `realm` in place of its own,
- * for every realm, and the client's MFA mode.
+ * for every realm, and what every client sets of its own: its MFA mode
+ * alone, or any of its members (#1511).
  */
 export function testSignInPolicy(
   realm: Partial<RealmSignInPolicy> = {},
-  clientMfa: SignInPolicy['client']['mfa'] = 'off'
+  client: SignInPolicy['client']['mfa'] | Partial<SignInPolicy['client']> = {}
 ): ServerSignInPolicyReader {
-  const policy = { ...DEFAULT_SIGN_IN_POLICY.realm, ...realm };
-  return {
-    ofRealm: async () => policy,
-    read: async () => ({ realm: policy, client: { mfa: clientMfa } }),
+  const policy: SignInPolicy = {
+    realm: { ...DEFAULT_SIGN_IN_POLICY.realm, ...realm },
+    client: {
+      ...DEFAULT_SIGN_IN_POLICY.client,
+      ...(typeof client === 'string' ? { mfa: client } : client),
+    },
   };
+  const ofRealm = async () => policy.realm;
+  const read = async () => policy;
+  return { ofRealm, read, ofScope: scopedReader(ofRealm, read) };
 }

@@ -241,9 +241,12 @@ issued only to a client whose `flows` list `login`.
 step, a dangerous scope, `prompt=consent`, a registration or a reset under
 `max_age` or `prompt=login`, and a step the app did not list (among them a recovery
 code and the realm's [profile details](/integrate/hosted-ui/#the-profile-details),
-which only the hosted pages take). The app then starts the
-redirect flow; the sign-in here is over. A throttled round is never sent to the
-browser: it is `429`, with `Retry-After`.
+which only the hosted pages take). It also takes over once a registration or a
+reset is done for a client whose
+[own sign-in policy](/operate/clients/#a-clients-own-sign-in-policy) requires MFA:
+the account or the new password stands, and the user signs in with it there. The
+app then starts the redirect flow; the sign-in here is over. A throttled round is
+never sent to the browser: it is `429`, with `Retry-After`.
 
 ## The `auth_session` handle
 

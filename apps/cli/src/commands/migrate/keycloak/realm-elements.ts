@@ -231,7 +231,7 @@ function users(context: Context, count: UserCount, partial: boolean): void {
       status: 'needs-operator',
       value: held.join(', '),
       detail:
-        'The roles of the client’s service account. QAuth gives roles to people, not to a client: say what the app may do with scopes.',
+        'The roles of the client’s service account, which this command does not carry over. Say what the app may do with scopes, or give the client the roles on its Roles tab: a role mapper puts them in its tokens.',
     };
     if (!clients.add(clientId, { element: 'serviceAccount.roles', ...finding })) {
       ledger.add('users', finding, elementOf('users', `service-account-${clientId}`));

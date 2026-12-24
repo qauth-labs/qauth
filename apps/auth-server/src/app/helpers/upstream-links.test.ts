@@ -95,6 +95,7 @@ function recordingServer(given: Record<string, (...args: never[]) => unknown>) {
     repositories,
     db: { transaction: async (work: (tx: unknown) => Promise<unknown>) => work(TX) },
     log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
+    metrics: { securityNotices: { inc: vi.fn() } },
   } as unknown as UpstreamLinkServer;
   return { server, calls };
 }
@@ -106,14 +107,8 @@ function mailer() {
 
 const request = { id: 'req-670', log: { error: vi.fn() } } as unknown as FastifyRequest;
 
-/** The account's own password credential, whose `external_sub` is its address. */
-const passwordOf = async (userId: string, type: string) => ({
-  id: 'cred-password',
-  userId,
-  realmId: REALM_ID,
-  providerType: type,
-  externalSub: EMAIL,
-});
+/** The account's own contact address. */
+const contactAddress = async () => EMAIL;
 
 describe('linkUpstreamIdentity (#670)', () => {
   beforeEach(() => {
@@ -134,7 +129,7 @@ describe('linkUpstreamIdentity (#670)', () => {
         id: 'cred-upstream',
         ...data,
       }),
-      'userCredentials.findByUserIdAndType': passwordOf,
+      'users.ownContactAddress': contactAddress,
     });
     const { mailer: notices, sendUncounted } = mailer();
 
@@ -173,7 +168,7 @@ describe('linkUpstreamIdentity (#670)', () => {
         ],
       },
       // The notice, once the link is made: the owner's own address, by the owner's id.
-      { name: 'userCredentials.findByUserIdAndType', args: [OWNER, 'password'] },
+      { name: 'users.ownContactAddress', args: [REALM_ID, OWNER] },
     ]);
     expect(calls.some((call) => call.name.startsWith('userAttributes.'))).toBe(false);
     expect(JSON.stringify(calls.slice(0, -1))).not.toContain('@');
@@ -254,7 +249,7 @@ describe('linkUpstreamIdentity (#670)', () => {
 
     expect(result).toEqual({ kind: 'refused', reason });
     expect(sendUncounted).not.toHaveBeenCalled();
-    expect(calls.some((call) => call.name === 'userCredentials.findByUserIdAndType')).toBe(false);
+    expect(calls.some((call) => call.name === 'users.ownContactAddress')).toBe(false);
     expect(vi.mocked(emitUserEvent)).toHaveBeenCalledWith(
       request,
       'urn:qauth:event:user.upstream_link_failed:v1-rc.0',
@@ -307,7 +302,7 @@ describe('linkUpstreamIdentity (#670)', () => {
       'userCredentials.findByRealmProviderSub': async () => undefined,
       'userCredentials.findAllByUserIdAndType': async () => [],
       'userCredentials.create': async () => ({ id: 'cred-upstream' }),
-      'userCredentials.findByUserIdAndType': passwordOf,
+      'users.ownContactAddress': contactAddress,
     });
 
     const result = await linkUpstreamIdentity(server, request, {
@@ -426,7 +421,7 @@ describe('finishHeldUpstreamLink, the mapped attributes (#713)', () => {
     'userCredentials.findByRealmProviderSub': async (): Promise<unknown> => undefined,
     'userCredentials.findAllByUserIdAndType': async () => [],
     'userCredentials.create': async () => ({ id: 'cred-upstream' }),
-    'userCredentials.findByUserIdAndType': async () => undefined,
+    'users.ownContactAddress': async () => null,
     'userAttributes.upsertMany': async (): Promise<unknown> => [],
   };
 
@@ -569,7 +564,7 @@ describe('unlinkUpstreamIdentity (#670)', () => {
       'userCredentials.lockUser': async () => true,
       'userCredentials.findAllByUserId': async () => [password, upstream],
       'userCredentials.deleteById': async () => upstream,
-      'userCredentials.findByUserIdAndType': passwordOf,
+      'users.ownContactAddress': contactAddress,
     });
     const { mailer: notices, sendUncounted } = mailer();
 
@@ -579,7 +574,7 @@ describe('unlinkUpstreamIdentity (#670)', () => {
       'userCredentials.lockUser',
       'userCredentials.findAllByUserId',
       'userCredentials.deleteById',
-      'userCredentials.findByUserIdAndType',
+      'users.ownContactAddress',
     ]);
     expect(calls[2]?.args).toEqual([REALM_ID, upstream.id, TX]);
     expect(vi.mocked(emitUserEvent)).toHaveBeenCalledWith(
@@ -645,7 +640,7 @@ describe('unlinkUpstreamIdentity (#670)', () => {
       'userCredentials.lockUser': async () => true,
       'userCredentials.findAllByUserId': async () => [upstream, gone],
       'userCredentials.deleteById': async () => gone,
-      'userCredentials.findByUserIdAndType': async () => undefined,
+      'users.ownContactAddress': async () => null,
     });
     expect(await unlink(kept.server, gone.id, mailer().mailer)).toEqual({ kind: 'unlinked' });
   });

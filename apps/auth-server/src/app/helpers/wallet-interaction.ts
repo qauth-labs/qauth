@@ -24,6 +24,7 @@ import {
 import type { QrCode } from './qr-code';
 import { requestRealm } from './request-realm';
 import { csrfTokensEqual } from './session-cookie';
+import { signInClientOf } from './sign-in-policy';
 import type { SignInMethod } from './sign-in-record';
 import { startWalletFlow, type WalletFlowStart } from './wallet-flow-start';
 import { advanceWalletLinkFlow, type WalletLinkFlowOutcome } from './wallet-link-flow';
@@ -160,7 +161,7 @@ export async function decideWalletAnswer(
       // With neither member the answer is the path marker to the step (#620).
       return given['device'] === undefined
         ? atStep(walletStep())
-        : startPresentation(fastify, request, reply, 'sign_in', {
+        : startPresentation(fastify, request, reply, 'sign_in', signInClientOf(state), {
             mode: 'login',
             interactionId: answer.interactionId,
             // ADR-009 §1 stores it in `user_credentials.external_sub`, the
@@ -177,7 +178,8 @@ export async function decideWalletAnswer(
       if (!isFreshSignIn(state.transaction.authTime, Date.now())) {
         return atStep(walletResultStep('link', 'expired'));
       }
-      return startPresentation(fastify, request, reply, 'link', {
+      // A link is no sign-in to the client: the realm alone allows it (#1511).
+      return startPresentation(fastify, request, reply, 'link', undefined, {
         mode: 'link',
         interactionId: answer.interactionId,
         linkUserId,
@@ -218,9 +220,10 @@ async function startPresentation(
   request: FastifyRequest,
   reply: FastifyReply,
   purpose: WalletPurpose,
+  clientId: string | undefined,
   start: WalletFlowStart
 ): Promise<InteractionDecision> {
-  const capability = await resolveWalletLoginCapabilityIn(fastify, requestRealm(request));
+  const capability = await resolveWalletLoginCapabilityIn(fastify, requestRealm(request), clientId);
   if (capability === undefined) return atStep(walletResultStep(purpose, 'unavailable'));
   try {
     const started = await startWalletFlow(fastify, request, reply, capability, start);
@@ -329,7 +332,13 @@ async function advancePresentation(
       })
     );
   }
-  const outcome = await advanceWalletSignInFlow(fastify, request, { handle, interactionId }, via);
+  const clientId = signInClientOf(state);
+  const outcome = await advanceWalletSignInFlow(
+    fastify,
+    request,
+    { handle, interactionId, clientId },
+    via
+  );
   if (outcome.status === 'pending') return { kind: 'pending' };
   if (outcome.status !== 'authenticated') return { kind: 'ended', outcome: outcome.status };
   const { signIn, verifierProfile } = outcome;

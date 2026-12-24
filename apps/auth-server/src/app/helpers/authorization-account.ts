@@ -194,7 +194,7 @@ export async function authorizationAccount(
     matching
       ? verifiedIdTokenHint(fastify, request, target, query.id_token_hint)
       : Promise.resolve(null),
-    stepUpWindowMs(fastify, target.realm.id),
+    stepUpWindowMs(fastify, { realmId: target.realm.id, clientId: target.client.clientId }),
   ]);
   const decision = decideAccount({
     sessions: candidates,

@@ -5,8 +5,9 @@ import { EngineMailLayout, Paragraph } from './layout';
 
 /**
  * The recovery codes' notices (#649; ADR-017 Decisions 7 and 8): a code
- * used, a set replaced, and 100 wrong codes in a row. None carries a link or
- * a secret; a realm switches none of them off. A recovery code is asked for
+ * used, a set replaced, and 100 wrong codes in a row. None carries a secret or
+ * a link of its own; a realm may switch off only the last, since the codes
+ * still work then (#693). A recovery code is asked for
  * only after a first proof: the password at sign-in, or the code mailed to the
  * account's address in a password reset. So each notice says what a person
  * who did not act does: secure their mailbox, set a new password through

@@ -51,7 +51,10 @@ import {
   refuseCredentialChange,
 } from './credential-operations';
 import { DELETION_SESSION_REASON } from './deletion';
+import { mailAfterCommit } from './notice-mail';
 import { maskIdentifier } from './operations';
+
+export { mailAfterCommit };
 
 /**
  * THE ROUTES OF THE ADMIN API'S OPERATIONS ON A USER'S CREDENTIALS (ADR-019
@@ -232,42 +235,6 @@ function cutSignInsAfterCommit(
           : recordPasswordChange(server, account.realmId, account.userId, Date.now()),
       'the sign-ins in progress of a changed account were not ended'
     );
-  });
-}
-
-/**
- * Send `mail` to `address` once the change committed, as a notice no realm
- * switches off: a realm that cannot mail from this server sends nothing, and
- * a transport that refuses it is logged, never with the mail's link.
- */
-export function mailAfterCommit(
-  request: FastifyRequest,
-  tasks: BackgroundTasks,
-  realm: Pick<RealmRow, 'id' | 'issuer'>,
-  address: string | null,
-  mail: () => Promise<EngineMail> | EngineMail,
-  failure: string
-): void {
-  if (address === null) return;
-  const server = request.server;
-  afterAdminCommit(request, () => {
-    tasks.run(async () => {
-      if (!(await realmCanMail(request, realm.id))) {
-        // The change stands; the operator sees that the person was not told.
-        request.log.warn(
-          { realmId: realm.id },
-          `${failure}: the realm cannot send mail from this server`
-        );
-        return;
-      }
-      const result = await server.emailService.sendEngineMail(
-        realm.id,
-        address,
-        await mail(),
-        realmMailLink(realm)
-      );
-      if (!result.success) throw new Error('the mail transport refused it');
-    }, failure);
   });
 }
 

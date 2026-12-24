@@ -99,10 +99,9 @@ describe('pageLinkedWallets', () => {
 });
 
 describe('unlinkWallet', () => {
-  const password = { realmId: REALM, externalSub: 'ada@example.com' };
   const fastify = {
     db: { transaction: async (work: (tx: unknown) => Promise<unknown>) => work('tx') },
-    repositories: { userCredentials: { findByUserIdAndType: async () => password } },
+    repositories: { users: { ownContactAddress: async () => 'ada@example.com' } },
   } as never;
   const request = {} as FastifyRequest;
   const sendUncounted = vi.fn();

@@ -33,6 +33,7 @@ import { Route as SignedInTokenInspectorRouteImport } from './routes/_signed-in/
 import { Route as SignedInTwoAdminRouteImport } from './routes/_signed-in/two-admin'
 import { Route as SignedInUserEventsRouteImport } from './routes/_signed-in/user-events'
 import { Route as SignedInUsersRouteImport } from './routes/_signed-in/users'
+import { Route as SignedInWebhooksRouteImport } from './routes/_signed-in/webhooks'
 import { Route as SignedInClientsClientIdRouteImport } from './routes/_signed-in/clients_.$clientId'
 import { Route as SignedInClientsNewRouteImport } from './routes/_signed-in/clients_.new'
 import { Route as SignedInGroupsGroupIdRouteImport } from './routes/_signed-in/groups_.$groupId'
@@ -60,6 +61,8 @@ import { Route as SignedInSettingsSessionsRouteImport } from './routes/_signed-i
 import { Route as SignedInSettingsSignInRouteImport } from './routes/_signed-in/settings/sign-in'
 import { Route as SignedInSettingsUserProfileRouteImport } from './routes/_signed-in/settings/user-profile'
 import { Route as SignedInUsersUserIdRouteImport } from './routes/_signed-in/users_.$userId'
+import { Route as SignedInWebhooksSubscriptionIdRouteImport } from './routes/_signed-in/webhooks_.$subscriptionId'
+import { Route as SignedInWebhooksNewRouteImport } from './routes/_signed-in/webhooks_.new'
 
 const SignedInRoute = SignedInRouteImport.update({
   id: '/_signed-in',
@@ -179,6 +182,11 @@ const SignedInUserEventsRoute = SignedInUserEventsRouteImport.update({
 const SignedInUsersRoute = SignedInUsersRouteImport.update({
   id: '/users',
   path: '/users',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInWebhooksRoute = SignedInWebhooksRouteImport.update({
+  id: '/webhooks',
+  path: '/webhooks',
   getParentRoute: () => SignedInRoute,
 } as any)
 const SignedInClientsClientIdRoute = SignedInClientsClientIdRouteImport.update({
@@ -329,6 +337,17 @@ const SignedInUsersUserIdRoute = SignedInUsersUserIdRouteImport.update({
   path: '/users/$userId',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInWebhooksSubscriptionIdRoute =
+  SignedInWebhooksSubscriptionIdRouteImport.update({
+    id: '/webhooks_/$subscriptionId',
+    path: '/webhooks/$subscriptionId',
+    getParentRoute: () => SignedInRoute,
+  } as any)
+const SignedInWebhooksNewRoute = SignedInWebhooksNewRouteImport.update({
+  id: '/webhooks_/new',
+  path: '/webhooks/new',
+  getParentRoute: () => SignedInRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof SignedInIndexRoute
@@ -354,6 +373,7 @@ export interface FileRoutesByFullPath {
   '/two-admin': typeof SignedInTwoAdminRoute
   '/user-events': typeof SignedInUserEventsRoute
   '/users': typeof SignedInUsersRoute
+  '/webhooks': typeof SignedInWebhooksRoute
   '/clients/$clientId': typeof SignedInClientsClientIdRoute
   '/clients/new': typeof SignedInClientsNewRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
@@ -381,6 +401,8 @@ export interface FileRoutesByFullPath {
   '/settings/sign-in': typeof SignedInSettingsSignInRoute
   '/settings/user-profile': typeof SignedInSettingsUserProfileRoute
   '/users/$userId': typeof SignedInUsersUserIdRoute
+  '/webhooks/$subscriptionId': typeof SignedInWebhooksSubscriptionIdRoute
+  '/webhooks/new': typeof SignedInWebhooksNewRoute
 }
 export interface FileRoutesByTo {
   '/signed-out': typeof SignedOutRoute
@@ -405,6 +427,7 @@ export interface FileRoutesByTo {
   '/two-admin': typeof SignedInTwoAdminRoute
   '/user-events': typeof SignedInUserEventsRoute
   '/users': typeof SignedInUsersRoute
+  '/webhooks': typeof SignedInWebhooksRoute
   '/': typeof SignedInIndexRoute
   '/clients/$clientId': typeof SignedInClientsClientIdRoute
   '/clients/new': typeof SignedInClientsNewRoute
@@ -433,6 +456,8 @@ export interface FileRoutesByTo {
   '/settings/sign-in': typeof SignedInSettingsSignInRoute
   '/settings/user-profile': typeof SignedInSettingsUserProfileRoute
   '/users/$userId': typeof SignedInUsersUserIdRoute
+  '/webhooks/$subscriptionId': typeof SignedInWebhooksSubscriptionIdRoute
+  '/webhooks/new': typeof SignedInWebhooksNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -459,6 +484,7 @@ export interface FileRoutesById {
   '/_signed-in/two-admin': typeof SignedInTwoAdminRoute
   '/_signed-in/user-events': typeof SignedInUserEventsRoute
   '/_signed-in/users': typeof SignedInUsersRoute
+  '/_signed-in/webhooks': typeof SignedInWebhooksRoute
   '/_signed-in/': typeof SignedInIndexRoute
   '/_signed-in/clients_/$clientId': typeof SignedInClientsClientIdRoute
   '/_signed-in/clients_/new': typeof SignedInClientsNewRoute
@@ -487,6 +513,8 @@ export interface FileRoutesById {
   '/_signed-in/settings/sign-in': typeof SignedInSettingsSignInRoute
   '/_signed-in/settings/user-profile': typeof SignedInSettingsUserProfileRoute
   '/_signed-in/users_/$userId': typeof SignedInUsersUserIdRoute
+  '/_signed-in/webhooks_/$subscriptionId': typeof SignedInWebhooksSubscriptionIdRoute
+  '/_signed-in/webhooks_/new': typeof SignedInWebhooksNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -514,6 +542,7 @@ export interface FileRouteTypes {
     | '/two-admin'
     | '/user-events'
     | '/users'
+    | '/webhooks'
     | '/clients/$clientId'
     | '/clients/new'
     | '/groups/$groupId'
@@ -541,6 +570,8 @@ export interface FileRouteTypes {
     | '/settings/sign-in'
     | '/settings/user-profile'
     | '/users/$userId'
+    | '/webhooks/$subscriptionId'
+    | '/webhooks/new'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/signed-out'
@@ -565,6 +596,7 @@ export interface FileRouteTypes {
     | '/two-admin'
     | '/user-events'
     | '/users'
+    | '/webhooks'
     | '/'
     | '/clients/$clientId'
     | '/clients/new'
@@ -593,6 +625,8 @@ export interface FileRouteTypes {
     | '/settings/sign-in'
     | '/settings/user-profile'
     | '/users/$userId'
+    | '/webhooks/$subscriptionId'
+    | '/webhooks/new'
   id:
     | '__root__'
     | '/_signed-in'
@@ -618,6 +652,7 @@ export interface FileRouteTypes {
     | '/_signed-in/two-admin'
     | '/_signed-in/user-events'
     | '/_signed-in/users'
+    | '/_signed-in/webhooks'
     | '/_signed-in/'
     | '/_signed-in/clients_/$clientId'
     | '/_signed-in/clients_/new'
@@ -646,6 +681,8 @@ export interface FileRouteTypes {
     | '/_signed-in/settings/sign-in'
     | '/_signed-in/settings/user-profile'
     | '/_signed-in/users_/$userId'
+    | '/_signed-in/webhooks_/$subscriptionId'
+    | '/_signed-in/webhooks_/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -821,6 +858,13 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/users'
       preLoaderRoute: typeof SignedInUsersRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/webhooks': {
+      id: '/_signed-in/webhooks'
+      path: '/webhooks'
+      fullPath: '/webhooks'
+      preLoaderRoute: typeof SignedInWebhooksRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/clients_/$clientId': {
@@ -1012,6 +1056,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInUsersUserIdRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/webhooks_/$subscriptionId': {
+      id: '/_signed-in/webhooks_/$subscriptionId'
+      path: '/webhooks/$subscriptionId'
+      fullPath: '/webhooks/$subscriptionId'
+      preLoaderRoute: typeof SignedInWebhooksSubscriptionIdRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/webhooks_/new': {
+      id: '/_signed-in/webhooks_/new'
+      path: '/webhooks/new'
+      fullPath: '/webhooks/new'
+      preLoaderRoute: typeof SignedInWebhooksNewRouteImport
+      parentRoute: typeof SignedInRoute
+    }
   }
 }
 
@@ -1037,6 +1095,7 @@ interface SignedInRouteChildren {
   SignedInTwoAdminRoute: typeof SignedInTwoAdminRoute
   SignedInUserEventsRoute: typeof SignedInUserEventsRoute
   SignedInUsersRoute: typeof SignedInUsersRoute
+  SignedInWebhooksRoute: typeof SignedInWebhooksRoute
   SignedInIndexRoute: typeof SignedInIndexRoute
   SignedInClientsClientIdRoute: typeof SignedInClientsClientIdRoute
   SignedInClientsNewRoute: typeof SignedInClientsNewRoute
@@ -1065,6 +1124,8 @@ interface SignedInRouteChildren {
   SignedInSettingsSignInRoute: typeof SignedInSettingsSignInRoute
   SignedInSettingsUserProfileRoute: typeof SignedInSettingsUserProfileRoute
   SignedInUsersUserIdRoute: typeof SignedInUsersUserIdRoute
+  SignedInWebhooksSubscriptionIdRoute: typeof SignedInWebhooksSubscriptionIdRoute
+  SignedInWebhooksNewRoute: typeof SignedInWebhooksNewRoute
 }
 
 const SignedInRouteChildren: SignedInRouteChildren = {
@@ -1089,6 +1150,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInTwoAdminRoute: SignedInTwoAdminRoute,
   SignedInUserEventsRoute: SignedInUserEventsRoute,
   SignedInUsersRoute: SignedInUsersRoute,
+  SignedInWebhooksRoute: SignedInWebhooksRoute,
   SignedInIndexRoute: SignedInIndexRoute,
   SignedInClientsClientIdRoute: SignedInClientsClientIdRoute,
   SignedInClientsNewRoute: SignedInClientsNewRoute,
@@ -1119,6 +1181,8 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInSettingsSignInRoute: SignedInSettingsSignInRoute,
   SignedInSettingsUserProfileRoute: SignedInSettingsUserProfileRoute,
   SignedInUsersUserIdRoute: SignedInUsersUserIdRoute,
+  SignedInWebhooksSubscriptionIdRoute: SignedInWebhooksSubscriptionIdRoute,
+  SignedInWebhooksNewRoute: SignedInWebhooksNewRoute,
 }
 
 const SignedInRouteWithChildren = SignedInRoute._addFileChildren(

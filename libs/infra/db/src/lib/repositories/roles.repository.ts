@@ -3,13 +3,21 @@ import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import type { DbClient } from '../../types';
 import type { KeysetPage } from '../../types/repository';
 import { oauthClients } from '../schema/core';
-import { groupMembers, groupRoles, groups, roles, userRoles } from '../schema/roles';
+import {
+  groupMembers,
+  groupRoles,
+  groups,
+  oauthClientRoles,
+  roles,
+  userRoles,
+} from '../schema/roles';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 
 /**
  * A realm's roles (ADR-020 §2 D, #1324): `roles` and the direct assignments
- * of `user_roles`, and the read of what an account holds, directly and
- * through its groups, which the mapper engine (#703) builds its claims from.
+ * of `user_roles`, the read of what an account holds, directly and through
+ * its groups, which the mapper engine (#703) builds its claims from, and the
+ * roles a client's service account holds (`oauth_client_roles`, #1511).
  *
  * A realm role names no client; a client role names a client of its realm.
  * No role holds another: there are no composite roles. The repository stores
@@ -48,10 +56,20 @@ export interface RealmRoleSettings {
   readonly description: string | null;
 }
 
-/** How many accounts hold a role directly, and how many groups carry it. */
+/**
+ * How many accounts hold a role directly, how many groups carry it, and how
+ * many clients' service accounts hold it (#1511).
+ */
 export interface RoleAssignmentCounts {
   readonly users: number;
   readonly groups: number;
+  readonly clients: number;
+}
+
+/** One role of one client's service account (#1511), by their row ids. */
+export interface ClientRoleAssignment {
+  readonly oauthClientId: string;
+  readonly roleId: string;
 }
 
 /** A group an account belongs to, as {@link EffectiveAccess} lists it. */
@@ -131,7 +149,10 @@ export interface RolesRepository {
    * Answers whether it was deleted.
    */
   delete(realmId: string, id: string, expectedVersion: number, tx?: DbClient): Promise<boolean>;
-  /** How many accounts hold the role `id` directly, and how many groups carry it. */
+  /**
+   * How many accounts hold the role `id` directly, how many groups carry it
+   * and how many clients' service accounts hold it.
+   */
   countAssignments(realmId: string, id: string, tx?: DbClient): Promise<RoleAssignmentCounts>;
   /** Whether the account `userId` of the realm holds the role `roleId` directly. */
   userHolds(realmId: string, userId: string, roleId: string, tx?: DbClient): Promise<boolean>;
@@ -144,6 +165,39 @@ export interface RolesRepository {
   removeFromUser(realmId: string, userId: string, roleId: string, tx?: DbClient): Promise<boolean>;
   /** What the account `userId` of the realm holds: {@link EffectiveAccess}. */
   effectiveAccessOf(realmId: string, userId: string, tx?: DbClient): Promise<EffectiveAccess>;
+  /**
+   * The roles the service account of the client `oauthClientId` (its row id)
+   * holds (#1511): realm roles first, then client roles by `client_id`; each
+   * by name.
+   */
+  listOfClient(realmId: string, oauthClientId: string, tx?: DbClient): Promise<RealmRole[]>;
+  /** Every role of every client's service account in the realm, by client and then role. */
+  listClientAssignments(realmId: string, tx?: DbClient): Promise<ClientRoleAssignment[]>;
+  /** Whether the service account of the client `oauthClientId` holds the role `roleId`. */
+  clientHolds(
+    realmId: string,
+    oauthClientId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
+  /**
+   * Give the service account of the client `oauthClientId` the role `roleId`,
+   * both of the realm: the table's foreign keys refuse one of another. Answers
+   * whether it did; `false` when it already held it.
+   */
+  assignToClient(
+    realmId: string,
+    oauthClientId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
+  /** Take the role `roleId` from the service account of the client. Answers whether it held it. */
+  removeFromClient(
+    realmId: string,
+    oauthClientId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -190,6 +244,14 @@ function isUniqueViolation(error: unknown): boolean {
 export function createRolesRepository(defaultDb: DbClient): RolesRepository {
   const ofRealm = (realmId: string, id: string) =>
     and(eq(roles.realmId, realmId), eq(roles.id, id));
+
+  /** One role of one client's service account (#1511). */
+  const ofClient = (realmId: string, oauthClientId: string, roleId: string) =>
+    and(
+      eq(oauthClientRoles.realmId, realmId),
+      eq(oauthClientRoles.oauthClientId, oauthClientId),
+      eq(oauthClientRoles.roleId, roleId)
+    );
 
   const selectRoles = (db: DbClient) =>
     db
@@ -328,7 +390,7 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
     },
 
     async countAssignments(realmId, id, tx) {
-      if (!isUuid(realmId) || !isUuid(id)) return { users: 0, groups: 0 };
+      if (!isUuid(realmId) || !isUuid(id)) return { users: 0, groups: 0, clients: 0 };
       const db = tx ?? defaultDb;
       const [users] = await db
         .select({ count: sql<number>`count(*)::int` })
@@ -339,7 +401,15 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
         .select({ count: sql<number>`count(*)::int` })
         .from(groupRoles)
         .where(and(eq(groupRoles.realmId, realmId), eq(groupRoles.roleId, id)));
-      return { users: users?.count ?? 0, groups: carried?.count ?? 0 };
+      const [held] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(oauthClientRoles)
+        .where(and(eq(oauthClientRoles.realmId, realmId), eq(oauthClientRoles.roleId, id)));
+      return {
+        users: users?.count ?? 0,
+        groups: carried?.count ?? 0,
+        clients: held?.count ?? 0,
+      };
     },
 
     async userHolds(realmId, userId, roleId, tx) {
@@ -448,6 +518,58 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
         })),
         roles: effective,
       };
+    },
+
+    async listOfClient(realmId, oauthClientId, tx) {
+      if (!isUuid(realmId) || !isUuid(oauthClientId)) return [];
+      return selectRoles(tx ?? defaultDb)
+        .innerJoin(
+          oauthClientRoles,
+          and(eq(oauthClientRoles.roleId, roles.id), eq(oauthClientRoles.realmId, roles.realmId))
+        )
+        .where(and(eq(roles.realmId, realmId), eq(oauthClientRoles.oauthClientId, oauthClientId)))
+        .orderBy(...REALM_ROLE_ORDER);
+    },
+
+    async listClientAssignments(realmId, tx) {
+      if (!isUuid(realmId)) return [];
+      return (tx ?? defaultDb)
+        .select({
+          oauthClientId: oauthClientRoles.oauthClientId,
+          roleId: oauthClientRoles.roleId,
+        })
+        .from(oauthClientRoles)
+        .where(eq(oauthClientRoles.realmId, realmId))
+        .orderBy(asc(oauthClientRoles.oauthClientId), asc(oauthClientRoles.roleId));
+    },
+
+    async clientHolds(realmId, oauthClientId, roleId, tx) {
+      if (!isUuid(realmId) || !isUuid(oauthClientId) || !isUuid(roleId)) return false;
+      const [row] = await (tx ?? defaultDb)
+        .select({ roleId: oauthClientRoles.roleId })
+        .from(oauthClientRoles)
+        .where(ofClient(realmId, oauthClientId, roleId))
+        .limit(1);
+      return row !== undefined;
+    },
+
+    async assignToClient(realmId, oauthClientId, roleId, tx) {
+      if (!isUuid(realmId) || !isUuid(oauthClientId) || !isUuid(roleId)) return false;
+      const inserted = await (tx ?? defaultDb)
+        .insert(oauthClientRoles)
+        .values({ realmId, oauthClientId, roleId })
+        .onConflictDoNothing()
+        .returning({ roleId: oauthClientRoles.roleId });
+      return inserted.length > 0;
+    },
+
+    async removeFromClient(realmId, oauthClientId, roleId, tx) {
+      if (!isUuid(realmId) || !isUuid(oauthClientId) || !isUuid(roleId)) return false;
+      const removed = await (tx ?? defaultDb)
+        .delete(oauthClientRoles)
+        .where(ofClient(realmId, oauthClientId, roleId))
+        .returning({ roleId: oauthClientRoles.roleId });
+      return removed.length > 0;
     },
   };
 }

@@ -293,13 +293,13 @@ states:
         target: previewing
         guard: reviewable
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/components/realm-policy.tsx:382
+        source: apps/admin-console/src/components/realm-policy.tsx:405
       RESET:
         target: editing
         guard: resettable
         effect: [undo]
         say: 'the admin presses Undo my edits: the list shows the saved fields again'
-        source: apps/admin-console/src/components/realm-policy.tsx:391
+        source: apps/admin-console/src/components/realm-policy.tsx:414
 
   fieldForm:
     title: Edit a field in its form
@@ -380,34 +380,34 @@ states:
       The new list as a merge patch of the realm's policies: the function asks the admin API's
       realms.policies.preview, which changes nothing and answers the diff, the change's class and the policies' ETag.
       While it is on its way, Review shows it is busy and the list waits.
-    source: apps/admin-console/src/components/realm-policy.tsx:254
+    source: apps/admin-console/src/components/realm-policy.tsx:277
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: reviewing
         effect: [answeredWrite]
         say: "the function answers the admin API's preview: a write"
-        source: apps/admin-console/src/components/realm-policy.tsx:286
+        source: apps/admin-console/src/components/realm-policy.tsx:309
       FAIL.refused:
         target: previewFailed
         say: 'the function or the admin API refuses the preview, with its code'
-        source: apps/admin-console/src/components/realm-policy.tsx:270
+        source: apps/admin-console/src/components/realm-policy.tsx:293
       FAIL.session:
         target: previewFailed
         say: 'the session ended'
-        source: apps/admin-console/src/components/realm-policy.tsx:262
+        source: apps/admin-console/src/components/realm-policy.tsx:285
       FAIL.unanswered:
         target: previewFailed
         say: 'the console stops answering'
-        source: apps/admin-console/src/components/realm-policy.tsx:258
+        source: apps/admin-console/src/components/realm-policy.tsx:281
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/components/realm-policy.tsx:266
+        source: apps/admin-console/src/components/realm-policy.tsx:289
       FAIL.moved:
         target: previewFailed
         say: 'the preview read a list another admin changed after the page loaded'
-        source: apps/admin-console/src/components/realm-policy.tsx:278
+        source: apps/admin-console/src/components/realm-policy.tsx:301
 
   previewFailed:
     title: Say the preview could not be had
@@ -415,7 +415,7 @@ states:
       An error alert under the list: the refusal with its code, the session that ended, the console that stopped
       answering, or a list another admin changed since the page loaded. Nothing changed, and the list stays as edited, its
       buttons enabled; the alert stays until the next review or Undo my edits.
-    source: apps/admin-console/src/components/realm-policy.tsx:376
+    source: apps/admin-console/src/components/realm-policy.tsx:399
     on:
       ADD:
         target: fieldForm
@@ -442,20 +442,20 @@ states:
         target: previewing
         guard: reviewable
         say: 'the admin presses Review the change again'
-        source: apps/admin-console/src/components/realm-policy.tsx:382
+        source: apps/admin-console/src/components/realm-policy.tsx:405
       RESET:
         target: editing
         guard: resettable
         effect: [undo]
         say: 'the admin presses Undo my edits: the edits and the alert go'
-        source: apps/admin-console/src/components/realm-policy.tsx:331
+        source: apps/admin-console/src/components/realm-policy.tsx:354
 
   reviewing:
     title: Review the change before saving it
     description: >-
       The admin API's own preview under the list: the profile fields, from the saved list to the new one, marked as a
       write; the page says it saves at once. The list, Review and Undo wait while the review is open.
-    source: apps/admin-console/src/components/realm-policy.tsx:398
+    source: apps/admin-console/src/components/realm-policy.tsx:421
     on:
       SAVE:
         target: saving
@@ -466,7 +466,7 @@ states:
       CANCEL:
         target: editing
         say: 'the admin presses Back to editing: nothing is sent, and the list stays as edited'
-        source: apps/admin-console/src/components/realm-policy.tsx:403
+        source: apps/admin-console/src/components/realm-policy.tsx:426
 
   saving:
     title: Save the write through the step-up function
@@ -501,7 +501,7 @@ states:
       CANCEL:
         target: editing
         say: 'the admin goes back to editing'
-        source: apps/admin-console/src/components/realm-policy.tsx:403
+        source: apps/admin-console/src/components/realm-policy.tsx:426
 
   # The outcome of a change, which takes the focus.
 
@@ -510,7 +510,7 @@ states:
     title: Say the profile fields were saved
     description: >-
       The editor takes the policies the save answered and forgets the edits; the list shows the fields as saved.
-    source: apps/admin-console/src/components/realm-policy.tsx:372
+    source: apps/admin-console/src/components/realm-policy.tsx:395
     response:
       body:
         outcome: 'saved: the list shows the profile fields as saved'
@@ -519,7 +519,7 @@ states:
     type: final
     title: Go to a fresh sign-in
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
-    source: apps/admin-console/src/components/realm-policy.tsx:267
+    source: apps/admin-console/src/components/realm-policy.tsx:290
     response:
       body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
 
@@ -587,8 +587,8 @@ assertions:
   - id: nothing-previewed-unchanged
     never: "state in ['previewing', 'reviewing', 'saving'] and edit == 'none'"
     say: 'A list the admin did not change is never previewed nor saved'
-    source: apps/admin-console/src/components/realm-policy.tsx:251
+    source: apps/admin-console/src/components/realm-policy.tsx:274
   - id: refused-list-never-previewed
     never: "state in ['previewing', 'reviewing', 'saving'] and edit == 'invalid'"
     say: "A list the schema's rules refuse is never sent: Review the change waits"
-    source: apps/admin-console/src/components/realm-policy.tsx:380
+    source: apps/admin-console/src/components/realm-policy.tsx:403

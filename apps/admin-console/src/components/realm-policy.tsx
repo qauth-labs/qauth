@@ -168,6 +168,29 @@ export function httpsLinkCheck(t: Translator['t']): PolicyCheck {
   };
 }
 
+/** An origin the realm's account console may be served at, as the policy schema takes it, or `null`. */
+export function consoleOriginCheck(t: Translator['t']): PolicyCheck {
+  return (value) => {
+    if (value === null) return undefined;
+    if (typeof value === 'string' && value.length <= 512) {
+      try {
+        const url = new URL(value);
+        // An origin as the URL parser writes it: no path, not even a final slash.
+        const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+        if (
+          url.origin === value &&
+          (url.protocol === 'https:' || (url.protocol === 'http:' && local))
+        ) {
+          return undefined;
+        }
+      } catch {
+        // Not a URL: refused below.
+      }
+    }
+    return t('admin.realm-settings.console-origin');
+  };
+}
+
 export interface PolicyEditor {
   /** The stored policies, as the last read or save answered them. */
   readonly policies: RealmPolicyDocument;

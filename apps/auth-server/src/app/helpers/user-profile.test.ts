@@ -110,6 +110,18 @@ describe('a refused profile change (#697)', () => {
       '/profile/nickname',
       '/profile/a~1b~0c',
     ]);
+    expect(refusal.fields.map((field) => field.reason)).toEqual(['read_only', 'unknown']);
+  });
+
+  it('points into the account API’s `fields` when asked (#698)', () => {
+    const refusal = profileChangeRefusal([{ field: 'nickname', reason: 'too_long' }], 'fields');
+    expect(refusal.fields).toEqual([
+      {
+        pointer: '/fields/nickname',
+        message: 'fields.nickname is longer than the field allows',
+        reason: 'too_long',
+      },
+    ]);
   });
 });
 

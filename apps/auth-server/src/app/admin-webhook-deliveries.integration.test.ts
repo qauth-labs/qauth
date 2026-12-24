@@ -41,7 +41,9 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * secret or a whole answer, only its first 256 characters.
  * `webhooks.deliveries.redeliver` sends a finished delivery again, with the
  * same `webhook-id`, once approved; an unknown delivery is 404 and a disabled
- * subscription 409.
+ * subscription 409. The history names each event's type and is filtered by
+ * result and by type, and a read of a subscription shows its newest delivery
+ * (#1509).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -68,6 +70,7 @@ vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOrigina
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
+const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 const RECEIVER_ADDRESS = '93.184.215.14';
 
 /** Two attempts per delivery, about two seconds apart. */
@@ -93,6 +96,7 @@ interface Attempt {
 interface Delivery {
   id: string;
   eventId: string;
+  eventType: string;
   status: string;
   attemptCount: number;
   attempts: Attempt[];
@@ -250,8 +254,12 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     return approvalId;
   }
 
-  /** A subscription to `user.signed_in` at `url`, stored as the admin API stores one: its secret too. */
-  async function storedSubscription(realmId: string, url: string) {
+  /** A subscription to `eventTypes` (`user.signed_in` alone) at `url`, stored as the admin API stores one: its secret too. */
+  async function storedSubscription(
+    realmId: string,
+    url: string,
+    eventTypes: string[] = [SIGNED_IN]
+  ) {
     const secrets = app().webhookSecrets;
     if (secrets === null || secrets === undefined) {
       throw new Error('the boot holds no webhook secrets');
@@ -265,7 +273,7 @@ describe('the delivery history of a webhook subscription (#538, real containers)
           id,
           url,
           description: null,
-          eventTypes: [SIGNED_IN],
+          eventTypes,
           categories: ['user'],
           enabled: true,
           disabledReason: null,
@@ -343,7 +351,12 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       page.items.map((item) => item.id)
     );
     const [failed] = page.items;
-    expect(failed).toMatchObject({ eventId, status: 'failed', attemptCount: 2 });
+    expect(failed).toMatchObject({
+      eventId,
+      eventType: SIGNED_IN,
+      status: 'failed',
+      attemptCount: 2,
+    });
     expect(
       failed.attempts.map(({ attempt, result, statusCode, errorClass, responseExcerpt }) => ({
         attempt,
@@ -438,6 +451,100 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     );
     expect(audited.map((row) => row.outcome)).toContain('succeeded');
   });
+
+  it('filters the history by result and by event type, page by page, and shows the newest delivery beside the subscription (#1509)', async () => {
+    const realm = await defaultRealm();
+    const viewer = await adminWith('viewer');
+    const hook = await storedSubscription(realm.id, 'https://hooks.egress.test/hooks/filtered', [
+      SIGNED_IN,
+      SIGNED_OUT,
+    ]);
+    const silent = await storedSubscription(realm.id, 'https://hooks.egress.test/hooks/silent', [
+      'urn:qauth:event:user.registered:v1-rc.0',
+    ]);
+    await fanOutStarted(realm.id);
+
+    const sent = async (type: typeof SIGNED_IN | typeof SIGNED_OUT) => {
+      const event = { realm: realm.id, actor: { type: 'user' as const, id: randomUUID() } };
+      const eventId = await (type === SIGNED_IN
+        ? app().repositories.events.emitInOwnTransaction({
+            ...event,
+            type,
+            data: { method: 'password' },
+          })
+        : app().repositories.events.emitInOwnTransaction({ ...event, type, data: {} }));
+      await vi.waitFor(
+        async () => {
+          const { rows } = await app().dbPool.query<{ status: string }>(
+            `SELECT status FROM event_deliveries WHERE event_id = $1 AND destination_id = $2`,
+            [eventId, hook.id]
+          );
+          expect(rows[0]?.status).toMatch(/^(?:delivered|failed)$/);
+        },
+        { timeout: 30_000, interval: 250 }
+      );
+      return eventId;
+    };
+    const first = await sent(SIGNED_IN);
+    const second = await sent(SIGNED_OUT);
+    answer = { status: 500, body: 'no' };
+    const third = await sent(SIGNED_IN);
+
+    const listed = async (query: string) => {
+      const response = await send(
+        'GET',
+        `${deliveriesPath(realm.id, hook.id)}${query}`,
+        viewer.token
+      );
+      expect(response.statusCode, response.body).toBe(200);
+      const page = response.json<{ items: Delivery[]; nextCursor: string | null }>();
+      return { ids: page.items.map((item) => item.eventId), nextCursor: page.nextCursor };
+    };
+    const type = (value: string) => `eventType=${encodeURIComponent(value)}`;
+    expect((await listed('')).ids).toEqual([third, second, first]);
+    expect((await listed('?status=failed')).ids).toEqual([third]);
+    expect((await listed('?status=delivered')).ids).toEqual([second, first]);
+    expect((await listed('?status=pending')).ids).toEqual([]);
+    expect((await listed(`?${type(SIGNED_OUT)}`)).ids).toEqual([second]);
+    expect((await listed(`?${type(SIGNED_IN)}&status=delivered`)).ids).toEqual([first]);
+    expect((await listed(`?${type(SIGNED_IN)}&${type(SIGNED_OUT)}`)).ids).toHaveLength(3);
+    // The cursor of a filtered page reads on under the same filter.
+    const page = await listed(`?${type(SIGNED_IN)}&limit=1`);
+    expect(page.ids).toEqual([third]);
+    const next = await listed(
+      `?${type(SIGNED_IN)}&limit=1&cursor=${encodeURIComponent(page.nextCursor ?? '')}`
+    );
+    expect(next).toEqual({ ids: [first], nextCursor: null });
+    const unknown = await send(
+      'GET',
+      `${deliveriesPath(realm.id, hook.id)}?status=retry`,
+      viewer.token
+    );
+    expect(unknown.statusCode, unknown.body).toBe(400);
+
+    // The newest delivery, in the list and in the subscription's own read.
+    const lastDelivery = {
+      status: 'failed',
+      statusCode: 500,
+      errorClass: 'http_status',
+      updatedAt: expect.any(String),
+    };
+    const list = await send('GET', `/admin/v1-rc.0/realms/${realm.id}/webhooks`, viewer.token);
+    expect(list.statusCode, list.body).toBe(200);
+    const byId = new Map(
+      list
+        .json<{ items: { id: string; lastDelivery: unknown }[] }>()
+        .items.map((item) => [item.id, item.lastDelivery])
+    );
+    expect(byId.get(hook.id)).toEqual(lastDelivery);
+    expect(byId.get(silent.id)).toBeNull();
+    const read = await send(
+      'GET',
+      `/admin/v1-rc.0/realms/${realm.id}/webhooks/${hook.id}`,
+      viewer.token
+    );
+    expect(read.json()).toMatchObject({ id: hook.id, lastDelivery });
+  }, 90_000);
 
   it('answers 404 for a delivery the subscription does not have, and 409 while it is disabled', async () => {
     const realm = await defaultRealm();

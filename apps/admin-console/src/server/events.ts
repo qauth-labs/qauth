@@ -191,7 +191,7 @@ export type EventFilterQuery = Omit<EventListQuery, 'limit' | 'cursor'>;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** An event type, as the registry names it (`EVENT_TYPE_PATTERN` of the event contract). */
-const TYPE_PATTERN =
+export const EVENT_TYPE_PATTERN =
   /^urn:qauth:event:[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+:v[1-9][0-9]*(?:-rc\.(?:0|[1-9][0-9]*))?$/;
 /** An IPv4 address as the admin API takes one: four decimal parts, none with a leading zero. */
 const IPV4_PATTERN =
@@ -207,7 +207,7 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 const MASKED = '***';
 
 /** A cursor as the admin API takes one, or `undefined`. */
-function cursorOf(value: string | null | undefined): string | undefined {
+export function cursorOf(value: string | null | undefined): string | undefined {
   return value !== null && value !== undefined && /^[\x21-\x7e]{1,512}$/.test(value)
     ? value
     : undefined;
@@ -243,7 +243,7 @@ function filterAccepts(name: EventFilterName, value: string): boolean {
     case 'ip':
       return isAddress(value);
     case 'type':
-      return TYPE_PATTERN.test(value);
+      return EVENT_TYPE_PATTERN.test(value);
     case 'from':
       return isDay(value);
     case 'to':
@@ -449,11 +449,14 @@ export function shownEventOf(event: AdminSchemas.AdminEvent): ShownEvent | null 
   };
 }
 
-/** The event types of `category`, with their titles; `null` when the admin API refuses or fails. */
-async function eventTypesOf(
+/**
+ * The event types of `category`, or of both, with their titles; `null` when the admin API refuses
+ * or fails.
+ */
+export async function eventTypesOf(
   admin: Admin,
   realmId: string,
-  category: EventCategory
+  category?: EventCategory
 ): Promise<AdminSchemas.AdminEventType[] | null> {
   try {
     const types: AdminSchemas.AdminEventType[] = [];
@@ -461,7 +464,11 @@ async function eventTypesOf(
     for (let read = 0; read < EVENT_TYPE_PAGES; read += 1) {
       const page = await admin.eventTypes.list({
         path: { realmId },
-        query: { category, limit: 200, ...(cursor === undefined ? {} : { cursor }) },
+        query: {
+          ...(category === undefined ? {} : { category }),
+          limit: 200,
+          ...(cursor === undefined ? {} : { cursor }),
+        },
       });
       types.push(...page.data.items);
       if (page.data.nextCursor === null) break;
@@ -493,7 +500,7 @@ async function retentionOf(
 }
 
 /** Why the admin API would not read from a cursor, or `null` when `error` is another. */
-function cursorLostBy(error: unknown): 'expired' | 'invalid' | null {
+export function cursorLostBy(error: unknown): 'expired' | 'invalid' | null {
   if (!(error instanceof AdminApiError)) return null;
   if (error.status === 410 && error.code === 'cursor_expired') return 'expired';
   if (error.status === 400 && error.code === 'invalid_cursor') return 'invalid';

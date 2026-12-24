@@ -135,7 +135,11 @@ import {
 import { highestAgentModeInScopes } from '../../helpers/scope-modes';
 import { serviceAccountRefusal } from '../../helpers/service-accounts';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
-import { resolveMappedClaims, withMappedAudiences } from '../../helpers/token-claims';
+import {
+  resolveClientRoleClaims,
+  resolveMappedClaims,
+  withMappedAudiences,
+} from '../../helpers/token-claims';
 import { isJtiRevoked } from '../../helpers/token-revocation';
 import { realmHoldsActiveTokenKey } from '../../helpers/token-signing-key';
 import { inactiveSubjectTokenError } from '../../helpers/token-subject';
@@ -2372,6 +2376,8 @@ async function serviceAccountSubject(
  *   its `client_credentials_scopes` when the operator set one (#891). A CIMD
  *   client gets none without that list (#956).
  * - `aud` resolves from client.audience (default: clientId).
+ * - The roles the client's service account holds reach the token through the
+ *   role mappers of the client and of its granted scopes (#1511).
  */
 async function handleClientCredentials(
   ctx: HandlerContext<TokenExchangeClientCredsBody>
@@ -2482,6 +2488,17 @@ async function handleClientCredentials(
     authentication: 'service_account',
   });
   const scopeString = issuedScopes.join(' ');
+  // The roles the client holds as itself, through the realm's role mappers
+  // (#1511). None for a service account of the admin API, whose token is an
+  // admin token.
+  const mapped =
+    serviceAccountUserId === null
+      ? await resolveClientRoleClaims(fastify, {
+          realmId: ctx.realmId,
+          client,
+          scopes: issuedScopes,
+        })
+      : undefined;
   const accessToken = await issueAccessTokenWithSignature(
     fastify,
     requestRealm(request),
@@ -2492,6 +2509,7 @@ async function handleClientCredentials(
       scope: scopeString,
       aud,
       ...dpopConfirmation(ctx),
+      additionalClaims: mapped?.accessToken,
       expiresInOverride: accessTokenExpiresIn,
     },
     accessTokenSigning

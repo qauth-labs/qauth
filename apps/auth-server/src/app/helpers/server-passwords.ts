@@ -3,13 +3,16 @@ import {
   createRepositoryPasswordRehash,
   createRepositoryPasswordUpdates,
   type PasswordRehash,
+  type PasswordUpdatePolicy,
   type PasswordUpdates,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
 import type { AccountSetupPasswords } from './account-setup';
+import type { EngineMailer } from './engine-mail';
 import { eventClientIdOfEngineClient } from './interaction-record';
+import { tellAccount } from './security-notice';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
@@ -18,37 +21,89 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  * the service and realm names as context words, and the score floor, under
  * the realm's account policies.
  */
-export function createServerPasswordUpdates(fastify: FastifyInstance): PasswordUpdates {
-  const realmOf = async (realmId: string) => {
-    const realm = await fastify.repositories.realms.findById(realmId);
-    if (realm === undefined) throw new Error('a password update for a realm that does not exist');
-    return realm;
+function serverPasswordPolicy(fastify: FastifyInstance): PasswordUpdatePolicy {
+  return {
+    minLength: async (realmId) =>
+      accountPoliciesOf(fastify, await realmOf(fastify, realmId)).passwordMinLength,
+    check: async ({ realmId, identifier, password }) => {
+      const realm = await realmOf(fastify, realmId);
+      const policies = accountPoliciesOf(fastify, realm);
+      const checked = fastify.passwordValidators
+        .forPolicy({ minLength: policies.passwordMinLength, minScore: policies.passwordMinScore })
+        .check(password, {
+          email: identifier,
+          serviceName: policies.serviceName,
+          realmName: realm.name,
+        });
+      return checked.valid
+        ? { kind: 'accepted', password: checked.password, normalization: checked.normalization }
+        : { kind: 'rejected', reasons: checked.reasons };
+    },
+    hash: (password) => fastify.passwordHasher.hashPassword(password),
   };
-  return createRepositoryPasswordUpdates(
+}
+
+/** The realm a password is checked or replaced in. */
+async function realmOf(fastify: FastifyInstance, realmId: string) {
+  const realm = await fastify.repositories.realms.findById(realmId);
+  if (realm === undefined) throw new Error('a password update for a realm that does not exist');
+  return realm;
+}
+
+/**
+ * The forced password update of a sign-in (#635) under that policy. Its
+ * `user.password_changed` event commits with the new password (ADR-019
+ * Decision 8), and the account's owner is told after it, as after any other
+ * change of the password (#693): whoever answered the step may not be them.
+ *
+ * @param options.requestOf - The request of the round that runs.
+ */
+export function createServerPasswordUpdates(
+  fastify: FastifyInstance,
+  options: {
+    readonly mailer: Pick<EngineMailer, 'sendUncounted'>;
+    readonly requestOf: () => FastifyRequest | undefined;
+  }
+): PasswordUpdates {
+  return createRepositoryPasswordUpdates<EventTransaction>(
     {
       userCredentials: fastify.repositories.userCredentials,
       users: fastify.repositories.users,
       userRequiredActions: fastify.repositories.userRequiredActions,
     },
     (work) => fastify.db.transaction(work),
+    serverPasswordPolicy(fastify),
     {
-      minLength: async (realmId) =>
-        accountPoliciesOf(fastify, await realmOf(realmId)).passwordMinLength,
-      check: async ({ realmId, identifier, password }) => {
-        const realm = await realmOf(realmId);
-        const policies = accountPoliciesOf(fastify, realm);
-        const checked = fastify.passwordValidators
-          .forPolicy({ minLength: policies.passwordMinLength, minScore: policies.passwordMinScore })
-          .check(password, {
-            email: identifier,
-            serviceName: policies.serviceName,
-            realmName: realm.name,
-          });
-        return checked.valid
-          ? { kind: 'accepted', password: checked.password, normalization: checked.normalization }
-          : { kind: 'rejected', reasons: checked.reasons };
+      recorded: async ({ realmId, clientId, userId }, tx) => {
+        const request = options.requestOf();
+        if (request === undefined) {
+          throw new Error('a password updated outside the request that signed in with it');
+        }
+        await emitUserEvent(
+          request,
+          'urn:qauth:event:user.password_changed:v1-rc.0',
+          {},
+          {
+            tx,
+            realmId,
+            userId,
+            clientId: eventClientIdOfEngineClient(clientId),
+            actor: 'user',
+          }
+        );
       },
-      hash: (password) => fastify.passwordHasher.hashPassword(password),
+      committed: async ({ realmId, userId }) => {
+        try {
+          await tellAccount(fastify, options.mailer, await realmOf(fastify, realmId), userId, {
+            template: 'password_changed',
+          });
+        } catch (error) {
+          fastify.log.error(
+            { err: error, realmId },
+            'a password was updated at a sign-in, but its security notice failed'
+          );
+        }
+      },
     }
   );
 }
@@ -95,12 +150,12 @@ export function createServerPasswordRehash(
 
 /**
  * The password ports of a check outside a sign-in round (#1388): the
- * server's one policy ({@link createServerPasswordUpdates}) and its breach
+ * server's one policy ({@link serverPasswordPolicy}) and its breach
  * list, as the engine checks every new password with them.
  */
 export function serverPasswordPorts(fastify: FastifyInstance): AccountSetupPasswords {
   return {
-    updates: createServerPasswordUpdates(fastify),
+    updates: serverPasswordPolicy(fastify),
     breachCheck: fastify.breachedPasswords.engine,
   };
 }

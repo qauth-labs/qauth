@@ -18,8 +18,8 @@ import { ownerCredentialStore, removeAccountCredential } from './credential-remo
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { refusedLinkStep } from './interaction-outcomes';
 import type { InteractionStep, UpstreamLink } from './interaction-record';
-import { sendLinkNotice } from './link-notice';
 import type { RealmRow } from './request-realm';
+import { tellAccount } from './security-notice';
 import { signInMethodAllowed, signInPolicyReaderOf } from './sign-in-policy';
 import { storeMappedAttributes } from './upstream-mapped-attributes';
 import { holdUpstreamProviderTrust } from './upstream-provider-trust';
@@ -65,8 +65,8 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  * last-credential check of one account never interleave, and its event
  * (`user.upstream_linked`, `user.upstream_unlinked`) commits with it; a
  * refused link is recorded as `user.upstream_link_failed`. The owner is
- * told by email, at the address of the account's password, after the
- * commit; an account with no password has the security log alone.
+ * told by email, at the account's contact address, after the commit; an
+ * account with none has the security log alone.
  *
  * A link stores the credential alone, `verified: true`: the account was
  * proved by its own sign-in, so the identity neither adds nor removes its
@@ -137,7 +137,7 @@ export type LinkUpstreamResult =
 /** What {@link linkUpstreamIdentity} and {@link unlinkUpstreamIdentity} need of the server. */
 export type UpstreamLinkServer = Pick<
   FastifyInstance,
-  'db' | 'repositories' | 'log' | 'signInPolicy'
+  'db' | 'repositories' | 'log' | 'signInPolicy' | 'metrics'
 > &
   Parameters<typeof upstreamProviderCatalog>[0];
 
@@ -249,7 +249,7 @@ export async function linkUpstreamIdentity(
     return result;
   }
   if (result.created) {
-    await sendLinkNotice(fastify, input.mailer, realm, userId, {
+    await tellAccount(fastify, input.mailer, realm, userId, {
       template: 'upstream_linked',
       providerName: input.providerName,
     });
@@ -464,7 +464,7 @@ export async function unlinkUpstreamIdentity(
   if (outcome.kind !== 'removed') return outcome;
   const providerType = outcome.credential.providerType;
   const provider = await upstreamProviderCatalog(fastify).describe(realm.id, providerType);
-  await sendLinkNotice(fastify, input.mailer, realm, userId, {
+  await tellAccount(fastify, input.mailer, realm, userId, {
     template: 'upstream_unlinked',
     // A provider switched off since keeps its type as its name.
     providerName: provider?.entry.name ?? providerType,

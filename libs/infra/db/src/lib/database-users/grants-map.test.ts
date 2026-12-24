@@ -86,10 +86,23 @@ describe('the grants map (#498)', () => {
     });
   });
 
-  it("gives each realm's brand logos to admin alone (#695)", () => {
+  it("lets admin alone write each realm's brand logos, and the roles that mail read them (#695, #693)", () => {
     expect(TABLE_GRANTS['realm_brand_logos']).toEqual({
+      web: ['SELECT'],
+      api: ['SELECT'],
       admin: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
     });
+  });
+
+  it('lets the roles that tell an account of a change read its contact address, and web change none (#690, #693)', () => {
+    expect(FUNCTION_GRANTS['"users_own_contact_address"(uuid, uuid)']).toEqual(['web', 'api']);
+    for (const signature of [
+      '"users_change_own_contact_address"(uuid, uuid, varchar, varchar)',
+      '"users_change_own_password_identifier"(uuid, uuid, varchar, varchar)',
+    ] as const) {
+      expect(FUNCTION_GRANTS[signature], signature).toEqual(['api']);
+    }
+    expect(TABLE_GRANTS['user_invitations']?.web).toBeUndefined();
   });
 
   it("lets the account page and the account API remove an account's credentials (#670, #844, #1108)", () => {
@@ -245,6 +258,12 @@ describe('the grants map (#498)', () => {
     expect(FUNCTION_GRANTS['"event_deliveries_redeliver"(uuid, uuid, uuid, bigint)']).toEqual([
       'admin',
     ]);
+    // The delivery history with each event's type (0125, #1509): no SELECT on `events`.
+    expect(
+      FUNCTION_GRANTS[
+        '"event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[])'
+      ]
+    ).toEqual(['admin']);
     expect(privilegesOf('admin', 'event_delivery_attempts')).toEqual(['SELECT']);
     expect(privilegesOf('delivery', 'event_delivery_attempts')).toEqual(['INSERT']);
     for (const role of ['web', 'api', 'signer'] as const) {
@@ -361,11 +380,12 @@ describe('the grants map (#498)', () => {
     expect(privilegesOf('admin', 'session_refresh_families')).toEqual(['SELECT']);
     // Its attributes it reads for the user list (#1322), and writes a
     // profile value through migration 0113's function alone (#697), which
-    // `web` runs for the person's own at a sign-in (#1506).
+    // `web` runs for the person's own at a sign-in (#1506), and `api` for
+    // the person's own through the account API (#698).
     expect(privilegesOf('admin', 'user_attributes')).toEqual(['SELECT']);
     expect(
       FUNCTION_GRANTS['"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)']
-    ).toEqual(['admin', 'web']);
+    ).toEqual(['admin', 'web', 'api']);
   });
 
   it("gives api a person's own deletion through its functions alone, never a table delete of an account (#692)", () => {

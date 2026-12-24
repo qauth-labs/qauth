@@ -121,6 +121,32 @@ describe('the account API, as the console calls it', () => {
     }
   });
 
+  it('reads the fields a refusal names with their reasons, and no text of the API', async () => {
+    const fieldErrorsOf = async (errors: unknown) => {
+      const { session } = sessionAnswering(problem(422, { code: 'unprocessable_content', errors }));
+      const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
+      const error = await api.call('PATCH', '/profile', {}).catch((caught) => caught);
+      expect(error).toBeInstanceOf(AccountApiError);
+      return (error as AccountApiError).fieldErrors;
+    };
+    const named = (at: number) => ({ pointer: `/fields/detail${at}`, reason: 'too_long' });
+    expect(await fieldErrorsOf([{ ...named(0), message: 'must be shorter' }])).toEqual([named(0)]);
+    // An entry with no reason, or an odd one, is left out; so is what is past the contract's 64.
+    expect(
+      await fieldErrorsOf([
+        { pointer: '/fields/a', message: 'no reason' },
+        { pointer: '/fields/b', reason: '<b>x</b>' },
+        { pointer: 3, reason: 'too_long' },
+        null,
+        named(1),
+      ])
+    ).toEqual([named(1)]);
+    expect(await fieldErrorsOf(Array.from({ length: 70 }, (_, at) => named(at)))).toHaveLength(64);
+    for (const odd of [undefined, [], 'too_long', { 0: named(0) }]) {
+      expect(await fieldErrorsOf(odd), JSON.stringify(odd)).toBeUndefined();
+    }
+  });
+
   it('reads a refusal with no problem document by its status alone', async () => {
     const { session } = sessionAnswering(new Response('<html>bad gateway</html>', { status: 502 }));
     const error = (await accountApiOf(session, 'https://id.example/account/v1-rc.1')

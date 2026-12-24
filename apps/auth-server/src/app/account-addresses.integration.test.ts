@@ -389,6 +389,12 @@ describe('the account API’s addresses and their change (#690, real containers)
     // The old address stays until the change completes.
     expect((await read(bearer)).json()).toMatchObject({ signInAddress: email });
     expect(await signsIn(email)).toBe(true);
+    // That sign-in's new browser is told of first (#693).
+    await vi.waitFor(() => expect(templatesTo(email)).toEqual(['new_device']), {
+      timeout: 5_000,
+      interval: 20,
+    });
+    mails.delete(email);
 
     const confirmed = await confirm(bearer, code);
     expect(confirmed.statusCode, confirmed.body).toBe(200);

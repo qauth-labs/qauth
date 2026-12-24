@@ -58,6 +58,7 @@ import { AccountVerificationConflictError } from '../helpers/account-verificatio
 import {
   ClientManagedByDocumentError,
   ClientOfServiceAccountError,
+  ServiceAccountRolesConflictError,
 } from '../helpers/admin-client-errors';
 import { AdministrationConflictError } from '../helpers/administration-errors';
 import {
@@ -366,6 +367,13 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // An admin deletion of a service account's client (#522).
   {
     errorClass: ClientOfServiceAccountError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  // A service-account role assigned to a client whose tokens would never
+  // carry it (#1511).
+  {
+    errorClass: ServiceAccountRolesConflictError,
     code: 'conflict',
     oauthError: 'invalid_request',
   },

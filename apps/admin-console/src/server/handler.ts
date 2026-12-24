@@ -4,6 +4,8 @@ import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
 
 import { answerBrandLogoImage, brandLogoInputOf, runBrandLogoAction } from './brand-logo';
 import { BRAND_LOGO_ACTION_PATH, brandLogoSchemeOf } from './brand-logo-path';
+import { answerClientLogoImage, clientLogoInputOf, runClientLogoAction } from './client-logo';
+import { CLIENT_LOGO_ACTION_PATH, clientOfLogoPath } from './client-logo-path';
 import {
   CALLBACK_PATH,
   type ConsoleAuth,
@@ -61,10 +63,10 @@ export const STEP_UP_PATH = '/actions/step-up';
 export const MAX_STEP_UP_BODY_BYTES = 128 * 1024;
 
 /**
- * The largest body the brand logo's route reads (`brand-logo.ts`): the base64 of a 256 KiB PNG,
- * and the JSON around it.
+ * The largest body a logo's route reads, the brand logo's (`brand-logo.ts`) or a client's
+ * (`client-logo.ts`): the base64 of a 256 KiB PNG, and the JSON around it.
  */
-export const MAX_BRAND_LOGO_BODY_BYTES = 352 * 1024;
+export const MAX_LOGO_BODY_BYTES = 352 * 1024;
 
 /**
  * The largest body the realm-file import route reads (`realm-file.ts`, #707): a realm file and
@@ -116,9 +118,9 @@ export function reachesServerFunctions(pathname: string): boolean {
 }
 
 /**
- * The largest request body the console accepts: 1 MiB. It reads eight: the
+ * The largest request body the console accepts: 1 MiB. It reads nine: the
  * sign-out form, the step-up function's JSON, which takes 128 KiB at most,
- * the brand logo's, 352 KiB at most, a realm-file import's, 1 MiB, the
+ * the brand logo's and a client's logo's, 352 KiB at most, a realm-file import's, 1 MiB, the
  * search's and the token inspection's, 4 KiB and 20 KiB, the token mapper
  * preview's, 8 KiB, and the identity provider test's, 4 KiB.
  * A body declared larger gets `413` and the connection closes; a `POST`
@@ -199,7 +201,7 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  * 1. A body declared larger than 1 MiB gets `413`, before anything reads it
  *    (srvx also stops a body that streams past the limit).
  * 2. A `POST` is taken at the sign-out route, the step-up function's, the
- *    brand logo's, the realm-file import's, the search's, the token
+ *    brand logo's, a client's logo's, the realm-file import's, the search's, the token
  *    inspection's and the token mapper preview's only; any other method but
  *    `GET` and `HEAD` gets `405`.
  * 3. `GET /health` answers `200` for the container's health check.
@@ -217,7 +219,9 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    and previews the change of one whose preview the admin API offers.
  * 8. `POST /actions/brand-logo` (`brand-logo.ts`, #695): the same rules as
  *    the step-up function's, with JSON of 352 KiB at most; it uploads or
- *    removes one of the realm's logos. `POST /actions/realm-import`
+ *    removes one of the realm's logos, and `POST /actions/client-logo`
+ *    (`client-logo.ts`, #1511) does so with a client's, under the same rules
+ *    and limit. `POST /actions/realm-import`
  *    (`realm-file.ts`, #707): the same rules, with JSON of 1 MiB at most; it
  *    plans the import of a realm file or a promotion, and applies one through
  *    the step-up function.
@@ -232,8 +236,9 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    most; it tests an identity provider as it is stored.
  * 9. `GET /users/<id>/export`, an account's data as a JSON file
  *    (`user-export.ts`, #699), `GET /realm-file/download`, the realm's file
- *    (`realm-file.ts`, #707), and `GET /settings/brand/logo/<scheme>`, a
- *    stored logo's PNG (`brand-logo.ts`, #695), each made from the console's
+ *    (`realm-file.ts`, #707), and `GET /settings/brand/logo/<scheme>` and
+ *    `GET /clients/<id>/logo`, a stored logo's PNG (`brand-logo.ts`, #695;
+ *    `client-logo.ts`, #1511), each made from the console's
  *    own pages or typed by the admin (`Sec-Fetch-Site`), for a signed-in admin.
  * 10. Everything else is a page: `render` answers it, `no-store`. A signed-in
  *    page redirects to the signed-out page while the request has no session.
@@ -316,6 +321,7 @@ export function createConsoleHandler(
       pathname === LOGOUT_PATH ||
       pathname === STEP_UP_PATH ||
       pathname === BRAND_LOGO_ACTION_PATH ||
+      pathname === CLIENT_LOGO_ACTION_PATH ||
       pathname === REALM_IMPORT_ACTION_PATH ||
       pathname === SEARCH_ACTION_PATH ||
       pathname === INSPECT_TOKEN_ACTION_PATH ||
@@ -374,6 +380,9 @@ export function createConsoleHandler(
     const logo = brandLogoSchemeOf(pathname);
     if (logo !== undefined) return answerBrandLogoImage(request, logo, traceId, locale);
 
+    const pictured = clientOfLogoPath(pathname);
+    if (pictured !== undefined) return answerClientLogoImage(request, pictured, traceId, locale);
+
     let response: Response;
     try {
       response = await options.render(request);
@@ -417,9 +426,9 @@ export function createConsoleHandler(
   }
 
   /**
-   * `POST /actions/step-up`: the step-up function, for the console's own pages; and
-   * `POST /actions/brand-logo` and `POST /actions/realm-import`, which the same rules admit, each
-   * with its own body limit.
+   * `POST /actions/step-up`: the step-up function, for the console's own pages; and the other
+   * JSON routes, such as `POST /actions/brand-logo` and `POST /actions/realm-import`, which the
+   * same rules admit, each with its own body limit.
    */
   async function runStepUp(
     request: Request,
@@ -428,8 +437,8 @@ export function createConsoleHandler(
     signedIn: () => Promise<SignedInAdmin | undefined>
   ): Promise<Response> {
     const limit =
-      pathname === BRAND_LOGO_ACTION_PATH
-        ? MAX_BRAND_LOGO_BODY_BYTES
+      pathname === BRAND_LOGO_ACTION_PATH || pathname === CLIENT_LOGO_ACTION_PATH
+        ? MAX_LOGO_BODY_BYTES
         : pathname === REALM_IMPORT_ACTION_PATH
           ? MAX_REALM_IMPORT_BODY_BYTES
           : pathname === SEARCH_ACTION_PATH
@@ -470,7 +479,19 @@ export function createConsoleHandler(
     if (!isCsrfValue(auth.settings.sessionSecret, admin.session.id, csrf)) {
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
     }
-    if (pathname === BRAND_LOGO_ACTION_PATH) return brandLogo(body, admin, traceId);
+    if (pathname === BRAND_LOGO_ACTION_PATH) {
+      return logoChange(brandLogoInputOf(body), (input) => runBrandLogoAction(admin.admin, input), {
+        traceId,
+        failed: 'a brand logo change could not reach the admin API',
+      });
+    }
+    if (pathname === CLIENT_LOGO_ACTION_PATH) {
+      return logoChange(
+        clientLogoInputOf(body),
+        (input) => runClientLogoAction(admin.admin, input),
+        { traceId, failed: 'a client’s logo change could not reach the admin API' }
+      );
+    }
     if (pathname === SEARCH_ACTION_PATH || pathname === INSPECT_TOKEN_ACTION_PATH) {
       return search(pathname, body, admin, traceId);
     }
@@ -637,16 +658,22 @@ export function createConsoleHandler(
     }
   }
 
-  /** `POST /actions/brand-logo`, its checks passed: the upload or the removal of a logo. */
-  async function brandLogo(body: object, admin: SignedInAdmin, traceId: string): Promise<Response> {
-    const input = brandLogoInputOf(body);
+  /**
+   * `POST /actions/brand-logo` and `POST /actions/client-logo`, their checks passed: the upload or
+   * the removal of a logo, `undefined` for a body that asks neither.
+   */
+  async function logoChange<Input>(
+    input: Input | undefined,
+    run: (input: Input) => Promise<unknown>,
+    { traceId, failed }: { readonly traceId: string; readonly failed: string }
+  ): Promise<Response> {
     if (input === undefined) {
       return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
     }
     try {
-      return json(200, await runBrandLogoAction(admin.admin, input));
+      return json(200, await run(input));
     } catch (error) {
-      log('error', 'a brand logo change could not reach the admin API', {
+      log('error', failed, {
         traceId,
         error: error instanceof Error ? error.name : 'a non-error value',
       });

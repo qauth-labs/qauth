@@ -25,6 +25,7 @@ import {
 } from './client-auth';
 import { clientDisplay, declaredText } from './client-display';
 import { isAgentClient } from './client-kind';
+import { unmetClientSignInPolicy } from './client-sign-in-session';
 import { isClientUsable } from './client-status';
 import { clientCredentialRefusal } from './client-validity';
 import { forcesLoginPrompt } from './consent';
@@ -189,7 +190,12 @@ export type DeviceOutcome =
 export type DeviceSignIn = (
   request: FastifyRequest,
   reply: FastifyReply,
-  entry: { readonly userCode?: string; readonly secrets?: readonly string[] }
+  entry: {
+    readonly userCode?: string;
+    /** The device's client, when the sign-in must meet its own sign-in policy (#1511). */
+    readonly clientId?: string;
+    readonly secrets?: readonly string[];
+  }
 ) => Promise<string>;
 
 /** The browser session a code entry is for. */
@@ -591,7 +597,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  *   decided meanwhile, ends as `expired`.
  * - `confirmed`: the consent step, in a new interaction, always, with the
  *   client's display data. A client that may no longer be approved ends as
- *   `refused`, and a session that ended meanwhile signs in again.
+ *   `refused`; a session that ended meanwhile, or that does not meet the
+ *   client's own sign-in policy (#1511), signs in again.
  * - `denied`, or a consent `deny`: the denial is recorded, which burns the
  *   user code, and the device gets `access_denied`.
  * - A consent `allow`, with the consent page's guards: the session again,
@@ -651,8 +658,14 @@ export async function finishDeviceInteraction(
     await emitUserEvent(request, AUTHORIZATION_FAILED, { error, reason }, audit);
     return deviceEndUrl(fastify, request, 'refused');
   };
-  const signInAgain = () =>
-    signIn(request, reply, { userCode: held.userCode, secrets: result.continuation.secrets });
+  // The sign-in runs under the client's own sign-in policy when it has one
+  // (#1511): one made under the realm's alone could fail the check below again.
+  const signInAgain = (client: { readonly clientId: string; readonly signInPolicy: unknown }) =>
+    signIn(request, reply, {
+      userCode: held.userCode,
+      ...(client.signInPolicy === null ? {} : { clientId: client.clientId }),
+      secrets: result.continuation.secrets,
+    });
 
   const pending = await findPendingDeviceAuthorization(fastify.redis, realm.id, held.codeHash);
   if (pending === undefined || pending.record.id !== held.authorizationId) return ended();
@@ -690,7 +703,20 @@ export async function finishDeviceInteraction(
   // The session again, with its account: one that ended or was disabled since
   // signs in again, and the code entry starts over after it.
   const session = await liveBrowserSession(fastify, realm.id, sid, userId);
-  if (session === null) return signInAgain();
+  if (session === null) return signInAgain(client);
+  // The client's own sign-in policy (#1511): the browser's session may have
+  // been made under a looser one. Asked before the consent is shown and again
+  // on its answer, as an admin may tighten it in between.
+  const unmet = await unmetClientSignInPolicy(fastify, client, session);
+  if (unmet !== null) {
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:step_up.required:v1-rc.0',
+      { reason: unmet },
+      audit
+    );
+    return signInAgain(client);
+  }
   const registered = await registeredResourcesOf(fastify, realm.id);
   // The realm's scope catalog (#702): the consent texts, and the ceiling it
   // puts on the client's own list.
@@ -775,7 +801,10 @@ export async function finishDeviceInteraction(
     maxAgeSeconds: null,
     authTimeMs: session.authTime,
     nowMs: Date.now(),
-    freshAuthWindowMs: await stepUpWindowMs(fastify, realm.id),
+    freshAuthWindowMs: await stepUpWindowMs(fastify, {
+      realmId: realm.id,
+      clientId: client.clientId,
+    }),
     enforceDangerousStepUp: resolveEnvironmentPolicy(client, realm).agentStepUpEnforced,
     forceFreshLogin: forcedLogin,
   });
@@ -789,7 +818,7 @@ export async function finishDeviceInteraction(
       },
       audit
     );
-    return signInAgain();
+    return signInAgain(client);
   }
 
   const grant = subjectGrant(session);

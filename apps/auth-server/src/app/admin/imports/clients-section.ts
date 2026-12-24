@@ -1,4 +1,4 @@
-import { type RealmFileClient, realmFileClientSchema } from '@qauth-labs/realm-file';
+import { type RealmFileClient, realmFileClientSchema, roleKeyOf } from '@qauth-labs/realm-file';
 import { ADMIN_API_AUDIENCE, type SecurityEffect } from '@qauth-labs/shared-validation';
 
 import { holdsAdminScope } from '../clients/fields';
@@ -8,11 +8,14 @@ import {
   clientFieldChanges,
   environmentBoundReasons,
   IMPORT_CLIENT_FIELDS,
+  type ImportClientFieldName,
   isEnvironmentBoundClient,
+  serviceAccountRolesOf,
   type StoredClient,
   storedClientOf,
   URI_LIST_MEMBERS,
 } from './client-fields';
+import { roleKeysAfter } from './roles-section';
 import {
   defineSection,
   type EnvironmentBoundPath,
@@ -40,6 +43,12 @@ import {
  *   section says nothing about clients and deletes none.
  * - Creating or deleting a client that holds an admin scope also has the
  *   effect `administration`: it changes who can obtain admin tokens.
+ * - A role a client holds as itself (`service_account_roles`, #1511) is given
+ *   and taken as `clients.serviceAccountRoles.assign` and `.remove` do, with
+ *   `roles.security`: it is a role of the realm once the import's roles are
+ *   applied, and is added only to a client with the `client_credentials`
+ *   grant, since no token of another carries it. One such a client held
+ *   already stays.
  *
  * A file that names a client of the realm no realm file manages (one a
  * developer owns, one that registered itself, a CIMD client, the system
@@ -59,6 +68,9 @@ import {
  * `/clients/<client_id>/<member>/<uri>`, so the other URIs of the same change
  * are promoted.
  */
+
+/** The member that lists the roles a client holds as itself. */
+const SERVICE_ACCOUNT_ROLES: ImportClientFieldName = 'service_account_roles';
 
 /**
  * What creating or deleting `client` needs: `clients.create`'s or
@@ -81,7 +93,47 @@ function wholeClientEffects(client: StoredClient): SecurityEffect[] {
 /** Strings in UTF-16 code unit order. */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-function diffClientSection({ state, file, prune }: ImportSectionContext): ImportSectionDiff {
+/**
+ * Why the roles the file's clients hold as themselves cannot be planned: one
+ * the realm will not hold, and one given to a client no token of which would
+ * carry it.
+ */
+function serviceAccountRoleIssues({ state, file, prune }: ImportSectionContext): ImportPlanIssue[] {
+  const roles = roleKeysAfter(state, file, prune);
+  const held = new Map(
+    state.clients.map((entry) => [
+      entry.client_id,
+      new Set((entry.service_account_roles ?? []).map(roleKeyOf)),
+    ])
+  );
+  return (file.clients ?? []).flatMap((entry, index) =>
+    (entry.service_account_roles ?? []).flatMap((role, roleIndex) => {
+      const pointer = `/clients/${index}/service_account_roles/${roleIndex}`;
+      if (!roles.has(roleKeyOf(role))) {
+        return [
+          {
+            pointer,
+            message:
+              'names a role the realm will not hold: none of the realm the import keeps, and none the roles section creates',
+          },
+        ];
+      }
+      const added = held.get(entry.client_id)?.has(roleKeyOf(role)) !== true;
+      return added && !entry.grant_types.includes('client_credentials')
+        ? [
+            {
+              pointer,
+              message:
+                'gives a role to a client without the client_credentials grant, and no token of such a client carries one: add the grant, or leave the role out',
+            },
+          ]
+        : [];
+    })
+  );
+}
+
+function diffClientSection(context: ImportSectionContext): ImportSectionDiff {
+  const { state, file, prune } = context;
   if (file.clients === undefined) return { changes: [] };
   const managed = new Set(state.clients.map((entry) => entry.client_id));
   const issues: ImportPlanIssue[] = [];
@@ -104,6 +156,7 @@ function diffClientSection({ state, file, prune }: ImportSectionContext): Import
       });
     }
   });
+  issues.push(...serviceAccountRoleIssues(context));
   if (issues.length > 0) throw new ImportPlanError(issues);
 
   const current = new Map(
@@ -301,9 +354,15 @@ export const CLIENTS_SECTION = defineSection({
   // format's schema already, and never with a secret (`./state.ts`).
   export: (state) => state.clients.map((entry) => structuredClone(entry)),
   // As the client operations need them: `clients.security` for a security
-  // change, `clients.write` for any other (`classificationOfClientField`).
-  permissionsFor: (change) =>
-    change.class === 'security' ? ['clients.security'] : ['clients.write'],
+  // change, `clients.write` for any other (`classificationOfClientField`);
+  // and `roles.security` to give or take a role a client holds as itself.
+  permissionsFor: (change) => {
+    if (change.path === SERVICE_ACCOUNT_ROLES) return ['roles.security'];
+    if (change.class !== 'security') return ['clients.write'];
+    return change.op === 'create' && serviceAccountRolesOf(change.after as StoredClient).length > 0
+      ? ['clients.security', 'roles.security']
+      : ['clients.security'];
+  },
   environmentBound: environmentBoundClients,
   withhold: withheldClients,
 });

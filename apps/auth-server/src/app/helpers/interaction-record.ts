@@ -626,9 +626,13 @@ const deviceUserCodeSchema = z.string().regex(/^[BCDFGHJKLMNPQRSTVWXZ]{8}$/);
  * (#660): the browser opened `{issuer}/device` signed out, and is sent through
  * the sign-in first. `userCode`: the user code `verification_uri_complete`
  * brought, normalized, held here so that no ceremony URL carries it.
+ * `clientId`: the device's client, once the entry named it, when the browser's
+ * sign-in did not meet that client's own sign-in policy (#1511): this sign-in
+ * runs under it. Absent, it runs under the realm's alone.
  */
 export const accountDeviceEntrySchema = z.strictObject({
   userCode: deviceUserCodeSchema.optional(),
+  clientId: z.string().min(1).max(255).optional(),
 });
 
 /** What an `account` interaction holds (#844): its intent and where it goes on to. */

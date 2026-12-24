@@ -530,6 +530,24 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     if (notice?.mail.template !== 'password_disabled')
       throw new Error('no notice went to the owner');
     const pass = notice.mail.pass;
+    // The security log has it too, whatever became of the mail (#693): one
+    // event, committed with the mark, naming the credential and no actor.
+    expect(
+      await query(
+        `SELECT e.actor_id, e.client_id, e.data, c.id::text AS credential_id
+           FROM events e JOIN user_credentials c ON c.user_id::text = e.subject_id
+          WHERE e.type = 'urn:qauth:event:user.credential_disabled:v1-rc.0' AND e.subject_id = $1
+            AND c.provider_type = 'password'`,
+        [userId]
+      )
+    ).toEqual([
+      {
+        actor_id: null,
+        client_id: null,
+        credential_id: expect.any(String),
+        data: { type: 'password', credentialId: expect.any(String) },
+      },
+    ]);
 
     // Past the wait, the right password is refused as a wrong one, and a
     // failure past the ceiling sends no second notice.

@@ -80,6 +80,14 @@ export interface AppMetrics {
    * `unauthorized_client`, …). Both label sets are closed.
    */
   firstPartySteps: Counter<'step' | 'outcome'>;
+  /**
+   * Security notices to the accounts' owners (#693), by `notice` (its name in
+   * the account API's contract) and `result` = `sent` (the mail transport took
+   * it) | `failed` | `switched_off` (the realm turned this notice off) |
+   * `no_address` (the account has no contact address, so only its security
+   * log says it). Both label sets are closed.
+   */
+  securityNotices: Counter<'notice' | 'result'>;
 }
 
 declare module 'fastify' {
@@ -174,6 +182,13 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
       name: 'qauth_first_party_steps_total',
       help: 'Requests the authorization challenge endpoint answered, by step and outcome.',
       labelNames: ['step', 'outcome'] as const,
+      registers: [registry],
+    });
+
+    const securityNotices = new Counter({
+      name: 'qauth_security_notices_total',
+      help: "Security notices to the accounts' owners, by notice and what became of it.",
+      labelNames: ['notice', 'result'] as const,
       registers: [registry],
     });
 
@@ -312,6 +327,7 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
       breachedPasswordChecks,
       signerRefusals,
       firstPartySteps,
+      securityNotices,
     };
     fastify.decorate('metrics', metrics);
 

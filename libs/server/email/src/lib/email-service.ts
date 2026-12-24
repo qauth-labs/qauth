@@ -37,7 +37,7 @@ export function createEmailService(
   config?: EmailServiceConfig
 ): EmailService {
   const defaultFrom = config?.defaultFrom;
-  /** The brand of the service's mail: its realm's sender name's, or QAuth's. */
+  /** The brand of a mail sent with none of its own: the configuration's, or QAuth's. */
   const brand = config?.brand ?? DEFAULT_MAIL_BRAND;
 
   return {
@@ -49,6 +49,7 @@ export function createEmailService(
       const { subject, html, text, images } = await renderEngineMail(mail, {
         baseUrl: context.baseUrl,
         brand: context.brand ?? brand,
+        ...(context.securityLog === undefined ? {} : { securityLog: context.securityLog }),
       });
       return provider.sendEmail({
         to,

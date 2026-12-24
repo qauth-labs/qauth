@@ -112,7 +112,8 @@ const ROUTES_BEFORE_THE_MANIFEST: readonly string[] = [
 /**
  * The routes added since the manifest replaced the autoload: the account and
  * developer APIs under their versioned prefixes (#524), with the account
- * API's later operations (#670, #1107, #1108, #1109, #1110, #689, #690, #692).
+ * API's later operations (#670, #1107, #1108, #1109, #1110, #689, #690, #692,
+ * #698).
  */
 const ROUTES_ADDED_SINCE: readonly string[] = [
   'DELETE /account/v1-rc.1/consents/:consentId',
@@ -131,8 +132,10 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /account/v1-rc.1/consents',
   'GET /account/v1-rc.1/deletion',
   'GET /account/v1-rc.1/linked-accounts',
+  'GET /account/v1-rc.1/notification-preferences',
   'GET /account/v1-rc.1/passkeys',
   'GET /account/v1-rc.1/passkeys/:passkeyId',
+  'GET /account/v1-rc.1/profile',
   'GET /account/v1-rc.1/recovery-codes',
   'GET /account/v1-rc.1/security-log',
   'GET /account/v1-rc.1/sessions',
@@ -146,6 +149,7 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /developer/v1-rc.0/clients/:clientId/sessions',
   'GET /developer/v1-rc.0/consents',
   'PATCH /account/v1-rc.1/passkeys/:passkeyId',
+  'PATCH /account/v1-rc.1/profile',
   'PATCH /developer/v1-rc.0/clients/:clientId',
   'POST /account/v1-rc.1/address-change',
   'POST /account/v1-rc.1/address-change/confirm',
@@ -185,6 +189,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'POST /oauth/device_authorization',
   // The landing of a mailed pass link (#637).
   'GET /auth/pass',
+  // Where the link of a security notice leads (#693).
+  'GET /auth/security-log',
   // The one-time admin enrolment (#621): its start and the page it ends on.
   'POST /auth/admin-enrolment',
   'GET /auth/admin-enrolment/status',
@@ -200,6 +206,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // the Interaction API's prefix (#709), and the callbacks of the realm's
   // OpenID Connect providers.
   'GET /interaction/v1-rc.0/upstream/:type/start',
+  // The logo an admin gave a client (#1511).
+  'GET /interaction/v1-rc.0/client/:clientId/logo/:digest',
   // The icon of an upstream provider's button (#714).
   'GET /interaction/v1-rc.0/upstream/:type/icon/:digest',
   'GET /upstream/:type/callback',

@@ -157,7 +157,7 @@ states:
         source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
       - target: groupShown
         say: "the group's page is opened, with ?job= or without"
-        source: apps/admin-console/src/server/roles-groups.ts:509
+        source: apps/admin-console/src/server/roles-groups.ts:517
 
   tabShown:
     title: Show the account's Required actions tab

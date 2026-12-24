@@ -98,6 +98,9 @@ export type UpdateOAuthClient = Partial<
     // registration, the admin API and the realm file, so no owner path
     // writes it unchecked.
     | 'idTokenSignedResponseAlg'
+    // #1511: a client's own sign-in policy is admin state too, so no owner
+    // can lift what an admin asks of the people who sign in to it.
+    | 'signInPolicy'
   >
 > & {
   updatedAt?: number;
@@ -108,7 +111,8 @@ export type UpdateOAuthClient = Partial<
  * Decision 7): a client's settings, its operator-set trust (the first-party
  * profile, its policy and reason, the verified domain, DPoP binding, the
  * `client_credentials` scopes, the agent fields, the environment), its own
- * token lifetimes and introspection budget (#750), and its suspension.
+ * token lifetimes and introspection budget (#750), its own sign-in policy
+ * (#1511), and its suspension.
  * Left out: the identity and ownership of the row, its secret (rotated by
  * DEV-04), and what only the seed manifest writes (ID-JAG
  * targets, passkey origins, hosted flows, the registration challenge, the
@@ -146,6 +150,7 @@ export type AdminUpdateOAuthClient = Partial<
     | 'refreshTokenLifespanSeconds'
     | 'introspectionRateLimit'
     | 'idTokenSignedResponseAlg'
+    | 'signInPolicy'
     | 'enabled'
     | 'suspended'
     | 'suspendedAt'
@@ -196,6 +201,7 @@ export type ImportUpdateOAuthClient = Partial<
     | 'registrationChallenge'
     | 'managementApiAccess'
     | 'idTokenSignedResponseAlg'
+    | 'signInPolicy'
   >
 >;
 
@@ -2152,7 +2158,7 @@ export interface RealmPublicKeysRepository {
    * Every key of a realm, the ones that are never published too, as an admin
    * may see it (#1510): which key, what for, its state and its dates, ordered
    * by purpose, creation and `kid`. Read through `realm_keys_metadata`
-   * (migration 0125), which only the admin role executes and which names no
+   * (migration 0127), which only the admin role executes and which names no
    * column of a key's material: the role still reads nothing of `realm_keys`.
    */
   listMetadata(realmId: string, tx?: DbClient): Promise<RealmKeyMetadata[]>;
@@ -2832,7 +2838,7 @@ export interface SessionsRepository {
    * by session, oldest first. Nothing for a session that is live, is another
    * realm's, or served no client with a `backchannel_logout_uri`, and nothing
    * once the retention deleted the notice. Read through
-   * `session_logout_deliveries` (migration 0125), which only the admin role
+   * `session_logout_deliveries` (migration 0127), which only the admin role
    * executes: it reads no event itself.
    *
    * @throws RangeError for more than `SESSION_LOGOUT_DELIVERIES_MAX` sessions

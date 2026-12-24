@@ -471,7 +471,10 @@ describe('roles and groups in the admin API and the realm file (#1324, real cont
       operation_class: 'security',
       actor_id: securityAdmin.userId,
       masked_diff: {
-        before: { role: { id: role.id, name: 'reviewer' }, heldBy: { accounts: 2, groups: 1 } },
+        before: {
+          role: { id: role.id, name: 'reviewer' },
+          heldBy: { accounts: 2, groups: 1, clients: 0 },
+        },
         after: null,
       },
     });

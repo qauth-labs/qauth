@@ -69,7 +69,7 @@ entities:
 actions:
   AccessToken.delegate:
     # internal: invoked by core.token-exchange, with no route and no actor policy
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3627
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3645
     body:
       type: object
       required: [sub, client_id, aud, act, exp]

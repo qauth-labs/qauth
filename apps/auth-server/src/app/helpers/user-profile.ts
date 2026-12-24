@@ -37,9 +37,10 @@ import { UnprocessableContentError, type UnprocessableField } from './api-reques
  * from the schema deletes nothing: its rows stay, unread, and a field added
  * again under the name reads them.
  *
- * `admin` holds EXECUTE on that function for an admin's edit, and `web` for
- * the person's own at a sign-in or a registration (the `profile` step, #1506,
- * `profile-step.ts`). The account API's role (#698) gains it with its route.
+ * `admin` holds EXECUTE on that function for an admin's edit, `web` for the
+ * person's own at a sign-in or a registration (the `profile` step, #1506,
+ * `profile-step.ts`), and `api` for the person's own through the account API
+ * (#698, `account-profile.ts`).
  */
 
 type ProfileServer = Pick<FastifyInstance, 'repositories' | 'policyStore'>;
@@ -54,7 +55,7 @@ export const PROFILE_CHANGE_REFUSED_MESSAGE = 'The profile change is not valid.'
 const REASON_TEXT: Readonly<Record<ProfileValueReason, string>> = {
   required: 'is required',
   unknown: 'is not a field of the realm’s profile schema',
-  read_only: 'is not edited by this editor: the schema gives the field to the other one',
+  read_only: 'is not this editor’s to change',
   too_short: 'is shorter than the field’s validator allows',
   too_long: 'is longer than the field allows',
   invalid_format: 'is not in the format the field takes',
@@ -105,15 +106,19 @@ const pointerSegment = (segment: string) => segment.replaceAll('~', '~0').replac
 
 /**
  * A refused profile change as the `unprocessable_content` problem document
- * (422) names it: one field for each refused member, at `/profile/<name>`.
+ * (422) names it: one field for each refused member, at `/<member>/<name>`,
+ * with its `reason`. `member` is the member of the request body that holds
+ * the values: the admin API's `profile`, the account API's `fields`.
  */
 export function profileChangeRefusal(
-  errors: readonly ProfileChangeError[]
+  errors: readonly ProfileChangeError[],
+  member: 'profile' | 'fields' = 'profile'
 ): UnprocessableContentError {
   return new UnprocessableContentError(
     errors.map((error): UnprocessableField => ({
-      pointer: `/profile/${pointerSegment(error.field)}`,
-      message: `profile.${error.field} ${REASON_TEXT[error.reason]}`,
+      pointer: `/${member}/${pointerSegment(error.field)}`,
+      message: `${member}.${error.field} ${REASON_TEXT[error.reason]}`,
+      reason: error.reason,
     })),
     PROFILE_CHANGE_REFUSED_MESSAGE
   );

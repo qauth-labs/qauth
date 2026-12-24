@@ -627,7 +627,7 @@ row belonging to a different account is never overwritten. Under
 `asserted-lookup`, the default, an account has one such row, so linking a
 credential from another wallet **replaces** the one before it: the account
 console says so before and after. The owner is told by email each time a
-credential is linked or removed, at the address of the account's password.
+credential is linked or removed, at the account's contact address.
 
 ### Duplicate detection is strategy-scoped, and usually unavailable
 

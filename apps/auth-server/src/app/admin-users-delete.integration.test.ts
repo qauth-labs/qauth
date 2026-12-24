@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -44,6 +45,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  *   ended session: the outbox the delivery role sends each logout token from
  *   (its delivery is `backchannel-logout.integration.test.ts`'s). A client
  *   without a URI gets none.
+ * - The person is told at the account's contact address; an account without
+ *   one gets no mail, which the metric counts (#693).
  * - The browser that held the account's session meets the sign-in step at
  *   the next authorization request, not a silent sign-in.
  * - A second deletion of the same id, and a deletion of another realm's
@@ -95,6 +98,7 @@ interface EventRow {
 describe('users.delete (#681, real containers)', () => {
   let booted: BootedAuthServer | undefined;
   let test: TestApprovalFactor;
+  const sent: { readonly to: string; readonly mail: EngineMail }[] = [];
 
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
@@ -103,6 +107,13 @@ describe('users.delete (#681, real containers)', () => {
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
+    // The admin listener holds the same mail sender as the app.
+    const { emailService } = booted.app;
+    const original = emailService.sendEngineMail.bind(emailService);
+    emailService.sendEngineMail = async (realmId, to, mail: EngineMail, context) => {
+      sent.push({ to, mail });
+      return original(realmId, to, mail, context);
+    };
   }, 240_000);
 
   afterAll(async () => {
@@ -115,6 +126,7 @@ describe('users.delete (#681, real containers)', () => {
       return;
     }
     await resetE2eState(booted.app);
+    sent.length = 0;
     // Imported once the boot reset the modules, as the engine is.
     const { createTestApprovalFactor } = await import('../testing/approval-factor');
     test = createTestApprovalFactor();
@@ -474,6 +486,13 @@ describe('users.delete (#681, real containers)', () => {
     });
     expect(JSON.stringify(audited[0].masked_diff)).not.toContain(email);
 
+    // The person is told once the deletion stands (#693).
+    await expect
+      .poll(() => sent.filter(({ mail }) => mail.template === 'account_deleted'), {
+        timeout: 5_000,
+      })
+      .toEqual([{ to: email, mail: { template: 'account_deleted', by: 'admin' } }]);
+
     // The browser that held the session signs in again at the next request.
     const signedOut = await authorize(notes, cookie);
     expect(
@@ -487,7 +506,16 @@ describe('users.delete (#681, real containers)', () => {
     const userId = (
       await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
     ).id;
+    const unaddressed = async () =>
+      Number(
+        /^qauth_security_notices_total\{notice="account_deleted",result="no_address",app="auth-server"\} (\d+)$/m.exec(
+          await app().metrics.registry.metrics()
+        )?.[1] ?? 0
+      );
+    const before = await unaddressed();
     expect((await approvedDelete(realm.id, userId, requester)).statusCode).toBe(204);
+    // The account had no contact address: no mail goes, and it is counted.
+    await expect.poll(unaddressed, { timeout: 5_000 }).toBe(before + 1);
     const eventsAfterFirst = await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED]);
     expect(eventsAfterFirst.filter((event) => event.type === USER_DELETED)).toHaveLength(1);
 
@@ -516,6 +544,7 @@ describe('users.delete (#681, real containers)', () => {
     expect(await countOf('user_credentials', elsewhere)).toBe(1);
     const unknown = await approvedDelete(realm.id, randomUUID(), requester);
     expect(unknown.statusCode, unknown.body).toBe(204);
+    expect(sent).toEqual([]);
 
     // No event about any of them; each call has its audit row, with no change.
     expect(await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED])).toEqual(eventsAfterFirst);

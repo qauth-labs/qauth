@@ -45,7 +45,7 @@ export interface SignedInApp {
  * in until `browser.signIn()`.
  */
 export async function createSignedInApp(
-  options: { readonly actions?: AccountActions } = {}
+  options: { readonly actions?: AccountActions; readonly locales?: readonly string[] } = {}
 ): Promise<SignedInApp> {
   const { privateJwk, publicJwk } = await createClientKeyPair();
   const realm = await createFakeAccountRealm({ issuer: TEST_ISSUER, clientKey: publicJwk });
@@ -64,6 +64,7 @@ export async function createSignedInApp(
   const app = createTestApp({
     auth: (log) => createConsoleAuth({ settings, log, fetch: realm.fetch, store }),
     ...(options.actions === undefined ? {} : { actions: options.actions }),
+    ...(options.locales === undefined ? {} : { locales: options.locales }),
   });
 
   function newBrowser(): TestBrowser {

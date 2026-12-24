@@ -542,8 +542,9 @@ A new password is checked against the realm's password policy and then the breac
 one is asked for again with `password_rejected` and its reasons (a listed one as `blocklisted`),
 audited as `password_rejected` or `password_breached`. A failed check of the new password does not
 refuse it, and is recorded the same way. `passwordUpdates.replace` writes the new hash and clears
-the `update_password` required action; an account that was disabled meanwhile, or that is not the
-transaction's subject, ends the transaction. The update adds no `amr` value: the sign-in completes
+the `update_password` required action, records the change and tells the person of it (its adapter's
+hooks, #693); an account that was disabled meanwhile, or that is not the transaction's subject, ends
+the transaction. The update adds no `amr` value: the sign-in completes
 with the `amr` of the factors that proved it.
 
 An update the sign-in cannot run answers `redirect`: an engine built without `passwordUpdates`, a

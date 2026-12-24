@@ -161,56 +161,56 @@ states:
       AUTHORIZE:
         target: findingRegistered
         say: 'GET /oauth/authorize, its parameters in order, with a URL as its client_id'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:179
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:180
 
   findingRegistered:
     title: Look for the client in the realm first
     description: >-
       A client that is there and came from no document wins, whatever the URL answers, and nothing is fetched. One that
       came from a document is only a copy of it, so the document is read again on every use (ADR-012 §3).
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:360
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:368
     always:
       - guard: "stored == 'registered'"
         target: sign_in_started.registered_client
         say: 'the realm has the client, and it came from no document'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:361
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:369
       - guard: "gate == 'notDocumentUrl' and stored == 'none'"
         target: invalid_request.unknown_client
         say: 'the client_id is no document URL, and the realm has no client of that name'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:376
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:384
       - target: checkingSwitch
         say: 'the client_id is a document URL, or names a client an earlier request made from one'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:376
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:384
 
   checkingSwitch:
     title: See whether the realm takes such clients
     description: >-
       registration.cimd.enabled, from the realm row the resolver keeps for up to 30 seconds. A realm that switched CIMD
       off knows no such client, those it stored before included.
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:380
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:388
     always:
       - guard: "gate == 'cimdOff'"
         target: invalid_request.cimd_off
         say: 'the realm switched CIMD off: the client is unknown'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:382
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:390
       - target: checkingReservedNames
         say: 'the realm takes them'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:385
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:393
 
   checkingReservedNames:
     title: Refuse the name of a party the realm trusts
     description: >-
       Tokens and assertions would name the client and that party alike (§10.1 of the draft): the realm's own issuer, an
       issuer trusted for ID-JAG while that is on, or a protected resource registered in the realm.
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:449
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:457
     always:
       - guard: "gate == 'reservedId'"
         target: invalid_client.reserved_client_id
         say: 'the client_id is such a name'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:386
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:394
       - target: checkingTrust
         say: 'it is not'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:389
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:397
 
   checkingTrust:
     title: Check the URL and its host against the realm's trust policy
@@ -328,7 +328,7 @@ states:
       - guard: "answer == 'otherClientId' and stored == 'document'"
         target: revokingTokens
         say: 'it names another client_id, and the realm has a client made from it: that client has lost its document'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:420
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:428
       - guard: "answer == 'otherClientId'"
         target: invalid_client.client_id_mismatch
         say: 'it names another client_id'
@@ -351,52 +351,52 @@ states:
       Every one, with the reason cimd_client_id_mismatch (§6.1 of the draft). The revocation is noted as owed in the
       cache first, so one that fails is made up for before the client is served again, while the cache answers. The row
       stays, and its access tokens expire on their own.
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:493
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:501
     invoke: { action: RefreshToken.revokeAllForClient }
     on:
       DONE:
         target: invalid_client.client_id_mismatch
         effect: [revoke]
         say: 'the tokens are revoked'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:442
       FAIL.server:
         target: server_error.revocation
         say: 'the database fails: the revocation stays owed, where the cache could note it'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:660
+        source: apps/auth-server/src/app/plugins/error-handler.ts:664
 
   checkingOwedRevocation:
     title: See whether an earlier revocation is still owed
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:392
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:400
     always:
       - guard: "stored == 'document' and owed"
         target: settlingRevocation
         say: 'the document was wrong before, and the tokens could not be revoked then'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:527
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:535
       - target: checkingRulesAgain
         say: 'nothing is owed, or the client is new'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:401
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:409
 
   settlingRevocation:
     title: Revoke the refresh tokens that were owed
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:527
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:535
     invoke: { action: RefreshToken.revokeAllForClient }
     on:
       DONE:
         target: checkingRulesAgain
         effect: [revoke]
         say: 'the tokens are revoked, and the client may be served again'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:401
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:409
       FAIL.server:
         target: invalid_client.revocation_owed
         say: 'the database fails again: the client is refused until it goes through'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:442
 
   checkingRulesAgain:
     title: Check the rules of the client metadata on every use
     description: >-
       A copy passed them when it was cached, but they follow the deployment's settings, such as
       REDIRECT_URI_CUSTOM_SCHEMES, which may have changed since. A document that was fetched now has just passed them.
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:401
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:409
     always:
       - guard: 'fromCopy and copyBreaksRule'
         target: invalid_client.cached_document_rule
@@ -404,26 +404,26 @@ states:
         source: apps/auth-server/src/app/helpers/cimd.ts:474
       - target: comparingRow
         say: 'the document passes'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:411
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:419
 
   comparingRow:
     title: Compare the document with the stored client
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:411
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:419
     always:
       - guard: "stored == 'document' and row == 'same'"
         target: sign_in_started.unchanged_client
         say: 'nothing changed: nothing is written'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:412
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:420
       - target: storingClient
         say: 'the client is new, or its document changed'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:414
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:422
 
   storingClient:
     title: Store the client as the document has it
     description: >-
       A public client, or one that signs with the keys its document publishes. It has no owner and no scope: a
       document's scope grants nothing (#770). A client an operator disabled stays disabled, whatever its document says.
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:414
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:422
     invoke: { action: Client.upsertFromMetadataDocument }
     on:
       DONE:
@@ -431,15 +431,15 @@ states:
           target: sign_in_started.refreshed_client
           effect: [write]
           say: 'the stored client has the fields of the document as it now is'
-          source: apps/auth-server/src/app/helpers/client-resolution.ts:415
+          source: apps/auth-server/src/app/helpers/client-resolution.ts:423
         - target: sign_in_started.new_client
           effect: [write]
           say: 'the client has its row'
-          source: apps/auth-server/src/app/helpers/client-resolution.ts:415
+          source: apps/auth-server/src/app/helpers/client-resolution.ts:423
       FAIL.server:
         target: invalid_client.store_failed
         say: 'the database fails: the code answers it as a refused document, not as a server error'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:442
 
   # Exits
 
@@ -449,7 +449,7 @@ states:
     description: >-
       No document was read. What the request must still pass, and every other way it can end, is core.authorization's.
     redirect: never
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:432
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:443
     response:
       status: 302
       headers:
@@ -465,7 +465,7 @@ states:
     description: >-
       The client was stored from its document. It asks for the person's consent like every client.
     redirect: never
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:432
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:443
     response:
       status: 302
       headers:
@@ -482,7 +482,7 @@ states:
       The stored client was given the document's new values, its redirect URIs included, before they were compared with
       the request's.
     redirect: never
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:432
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:443
     response:
       status: 302
       headers:
@@ -498,7 +498,7 @@ states:
     description: >-
       The document came from the cache or from its host, and the client's row was not written.
     redirect: never
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:432
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:443
     response:
       status: 302
       headers:
@@ -513,7 +513,7 @@ states:
     title: Refuse a name that is neither a client nor a document URL
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:296
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:304
     response:
       status: 400
       headers:
@@ -529,7 +529,7 @@ states:
       The answer an unknown client gets, and not invalid_client: to such a realm the URL names nobody (#534).
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:296
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:304
     response:
       status: 400
       headers:
@@ -543,7 +543,7 @@ states:
     title: Refuse the name of a party the realm trusts
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:386
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:394
     response:
       status: 400
       headers:
@@ -708,7 +708,7 @@ states:
       cache, and the client's row and refresh tokens stay as they are.
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:442
     response:
       status: 400
       headers:
@@ -722,7 +722,7 @@ states:
     title: Refuse a client whose refresh tokens could not be revoked
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:442
     response:
       status: 400
       headers:
@@ -738,7 +738,7 @@ states:
       A failed write is reported like a refused document: the catch around the whole step turns it into one.
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:442
     response:
       status: 400
       headers:
@@ -754,7 +754,7 @@ states:
       The client keeps its row and its refresh tokens: nothing was refused.
     redirect: never
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:295
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:303
     response:
       status: 503
       headers:
@@ -770,7 +770,7 @@ states:
       After a 429 or a 5xx. The client keeps its row and its refresh tokens: nothing was refused.
     redirect: never
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:295
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:303
     response:
       status: 503
       headers:
@@ -787,7 +787,7 @@ states:
       client.
     redirect: never
     code: server_error
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:421
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:429
     response:
       status: 500
       headers:
@@ -803,11 +803,11 @@ assertions:
   - id: a-registered-client-is-never-fetched
     never: "stored == 'registered' and (fetched or written or revoked)"
     say: 'A client the realm holds from no document is never fetched, written or revoked over'
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:361
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:369
   - id: a-transient-failure-revokes-nothing
     never: "revoked and not owed and answer != 'otherClientId'"
     say: 'Only a document that names another client_id ends refresh tokens, never a host that does not answer'
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:417
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:425
   - id: no-refused-document-is-stored
     never: "written and fetched and answer != 'usable' and copy != 'lastValid'"
     say: 'A client is stored only from a document that passed every check'

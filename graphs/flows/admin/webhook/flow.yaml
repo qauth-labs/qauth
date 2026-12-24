@@ -1,0 +1,477 @@
+# A webhook's page in the admin console, its Settings tab (#1509; ADR-020 §4 and Appendix, "Event delivery"):
+# /webhooks/<id>, where an admin sees how the webhook does, changes it, sends it a test event, makes it a new signing
+# secret and deletes it.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx), the form and the secret's dialog it shares
+#   with a new webhook's (apps/admin-console/src/components/webhooks.tsx), the form's rules
+#   (apps/admin-console/src/components/webhook-draft.ts), its loader (apps/admin-console/src/server/webhooks.ts), and the
+#   review and the step-up every administration screen shares (apps/admin-console/src/components/client-review.tsx and
+#   administration.tsx).
+# - Every change is a security operation: its diff, then the step-up, a fresh passkey and an approval. A change of the
+#   settings and a deletion name the webhook's version as the page read it (If-Match); a test event and a new secret do
+#   not, as neither overwrites anything an admin wrote.
+# - The page never holds the stored signing secret: the admin API answers a secret only to the call that made it.
+# - Its Deliveries tab is flows/admin/webhook-deliveries, where a test event leads; the admin API's side is
+#   flows/admin/webhook-subscriptions.
+schema: delurio-graph/0
+kind: flow
+id: admin.webhook
+status: captured
+title: Change a webhook, test it, make it a new signing secret and delete it in the admin console
+summary: >-
+  The page names the webhook by its destination, says whether QAuth turned it off after failures, and shows its state, the
+  events it gets, how its newest delivery ended, how many failed, and until when an old secret is valid. An admin changes
+  its settings, sends it a test event while it is on, makes it a new signing secret, shown once, with the old one valid for
+  the time they choose, and deletes it once its host is typed. Each goes through its diff and the step-up. A webhook that
+  changed since the page loaded is changed or deleted only once the page is loaded again.
+
+scope:
+  shows: one visit to the page's Settings tab, and one change reviewed and made
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's loader runs (flows/admin/console-sign-in)"
+    - "the loader's reads (webhooks.get and the event types): a refused read says the admin's role does not let them see
+      the webhooks, any other failure that the admin API could not answer, with its trace id"
+    - 'the time an old secret stays valid, chosen from five: one day, one hour, three days, seven days, or none'
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - 'a page the browser brings back after it was left with the new secret on it: the secret is gone, and the page says so'
+    - "the admin API's own checks (flows/admin/webhook-subscriptions): the permission webhooks.security, the approval, the
+      If-Match and the destination's address"
+
+context:
+  webhook:
+    values: ['on', 'off', failing, unknown]
+    initial: any
+    say:
+      'on': 'the webhook is on'
+      'off': 'an admin turned it off'
+      failing: 'QAuth turned it off, after ten events in a row that could not be delivered'
+      unknown: 'the realm has no webhook with the id: it may be another realm’s, or deleted'
+  version:
+    values: [read, none]
+    initial: any
+    say:
+      read: 'the admin API answered the version of the webhook the page shows'
+      none: 'it answered none'
+  oldSecret:
+    values: [none, running]
+    initial: any
+    say:
+      none: 'one signing secret is valid'
+      running: 'the one before it is still valid, after a rotation'
+  entry:
+    values: [changed, same, invalid]
+    initial: any
+    say:
+      changed: "the form's entry passes its checks and says something new"
+      same: 'it says what the webhook already is'
+      invalid: 'it does not pass its checks'
+  overlap:
+    values: [some, none]
+    initial: some
+    say:
+      some: 'the old secret stays valid for the time chosen, one day unless the admin says otherwise'
+      none: 'it stops now, as after a leak'
+  answerRead:
+    values: [true, false]
+    initial: any
+    say:
+      'true': "the admin API's answer to a rotation carries the new secret"
+      'false': 'it carries none the page can read'
+  change:
+    values: [none, update, test, rotate, delete]
+    initial: none
+    say:
+      none: 'no change is asked yet'
+      update: 'the admin changes the settings (webhooks.update)'
+      test: 'they send a test event (webhooks.test)'
+      rotate: 'they make a new signing secret (webhooks.rotateSecret)'
+      delete: 'they delete the webhook (webhooks.delete)'
+  typed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': "the destination's host is not typed in the dialog"
+      'true': 'it is'
+  formSays:
+    values: [nothing, faults, unchanged, refused]
+    initial: nothing
+    say:
+      nothing: 'the form says nothing of the last review'
+      faults: 'the last Review the change found faults: each is said under its field'
+      unchanged: 'it changed nothing, and the form says so'
+      refused: 'the admin API refused a field: its reason is said there'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'nothing told the page the webhook changed since it loaded'
+      'true': 'the admin API refused a change with 412 or 404: the webhook changed, or is gone'
+
+guards:
+  noSuchWebhook: "webhook == 'unknown'"
+  isOn: "webhook == 'on'"
+  canEdit: "version == 'read' and not moved"
+  canAct: 'not moved'
+  entryInvalid: "entry == 'invalid'"
+  entrySame: "entry == 'same'"
+  hostTyped: typed
+  testing: "change == 'test'"
+  rotating: "change == 'rotate'"
+  deleting: "change == 'delete'"
+  unread: 'not answerRead'
+  stale: moved
+
+effects:
+  editEntry: { set: { formSays: nothing }, havoc: [entry] }
+  showFaults: { set: { formSays: faults } }
+  sayUnchanged: { set: { formSays: unchanged } }
+  showRefusal: { set: { formSays: refused } }
+  askUpdate: { set: { change: update, formSays: nothing } }
+  askTest: { set: { change: test, formSays: nothing } }
+  askRotate: { set: { change: rotate, formSays: nothing } }
+  askDelete: { set: { change: delete, formSays: nothing } }
+  openDialog: { set: { typed: false } }
+  chooseOverlap: { havoc: [overlap] }
+  typePhrase: { set: { typed: true } }
+  markMoved: { set: { moved: true } }
+  # The page reads the webhook again, as it now stands.
+  readAgain:
+    {
+      set: { moved: false, change: none, typed: false, formSays: nothing, overlap: some },
+      havoc: [webhook, version, oldSecret, entry],
+    }
+
+failures:
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    fieldRefused: [unprocessable_content]
+    moved: [precondition_failed, not_found]
+
+# The main story: an admin makes a new signing secret, approves it with a passkey and copies it.
+main:
+  given:
+    webhook: 'on'
+    version: read
+    oldSecret: none
+    answerRead: true
+  events: [ROTATE, SAVE, DONE, CLOSE]
+
+initial: opening
+states:
+  opening:
+    title: Open the webhook's page
+    source: apps/admin-console/src/server/webhooks.ts:301
+    always:
+      - guard: noSuchWebhook
+        target: webhookNotFound
+        say: 'the realm has no webhook with the id'
+        source: apps/admin-console/src/server/webhooks.ts:336
+      - target: webhookShown
+        say: 'the realm has it'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:79
+
+  webhookShown:
+    title: Show the webhook, its settings and what an admin may do with it
+    description: >-
+      The destination, and what the webhook is for; that QAuth turned it off after failures, when it did; the two tabs. Then
+      its state, its events, its last result, its failed deliveries, until when an old secret is valid, and its times and
+      id; the form of its settings; Send a test event; Change the signing secret, with how long the old one stays valid; and
+      Delete this webhook. A page that got no version of the webhook says so, and offers no change of the settings and no
+      deletion.
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:410
+    on:
+      TYPE:
+        target: webhookShown
+        effect: [editEntry]
+        say: 'the admin changes the form'
+        source: apps/admin-console/src/components/webhooks.tsx:296
+      REVIEW:
+        - guard: 'canEdit and entryInvalid'
+          target: webhookShown
+          effect: [showFaults]
+          say: 'the admin presses Review the change with an entry that does not pass: nothing is sent'
+          source: apps/admin-console/src/components/webhooks.tsx:325
+        - guard: 'canEdit and entrySame'
+          target: webhookShown
+          effect: [sayUnchanged]
+          say: 'the admin presses it with an entry that changes nothing: the form says so'
+          source: apps/admin-console/src/components/webhooks.tsx:326
+        - guard: canEdit
+          target: reviewing
+          effect: [askUpdate]
+          say: 'the admin presses it with a change'
+          source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:304
+      TEST:
+        target: reviewing
+        guard: 'canAct and isOn'
+        effect: [askTest]
+        say: 'the admin presses Send a test event'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:439
+      CHOOSE:
+        target: webhookShown
+        guard: canAct
+        effect: [chooseOverlap]
+        say: 'the admin chooses how long the old secret stays valid'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:458
+      ROTATE:
+        target: reviewing
+        guard: canAct
+        effect: [askRotate]
+        say: 'the admin presses Make a new secret'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:463
+      DELETE:
+        target: confirmingDelete
+        guard: canEdit
+        effect: [openDialog]
+        say: 'the admin presses Delete the webhook'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:478
+      RELOAD:
+        target: opening
+        guard: stale
+        effect: [readAgain]
+        say: 'the admin follows Load the page again'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:413
+      OPEN_DELIVERIES:
+        target: deliveriesOpened
+        say: 'the admin follows Deliveries, or See what this webhook sent'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:485
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page, by All webhooks, the documentation or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:77
+
+  confirmingDelete:
+    title: Ask for the destination's host before the deletion
+    description: >-
+      An alert dialog with the destination and what the deletion does: QAuth stops sending events to it, its secret is
+      deleted and its history can no longer be read. Review the deletion is enabled once the destination's host is typed.
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:488
+    on:
+      TYPE:
+        target: confirmingDelete
+        effect: [typePhrase]
+        say: "the admin types the destination's host"
+        source: libs/ui/src/interactive/confirm-dialog.tsx:112
+      CONFIRM:
+        target: reviewing
+        guard: hostTyped
+        effect: [askDelete]
+        say: 'the admin presses Review the deletion: the dialog closes and the review opens'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:492
+      CANCEL:
+        target: webhookShown
+        say: 'the admin presses Cancel, or Escape: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:493
+
+  reviewing:
+    title: Review the change before it runs
+    description: >-
+      The diff the console describes. A change of the settings, only what changed: a new destination and more events marked
+      loosening, fewer events and turning it off tightening. The note above it says that events that wait to be sent follow
+      the change, and go to a new destination too. A test event, where it goes. A new secret, only that the one in
+      use is replaced by a new one, never a value, and how long the old one stays valid. A deletion, the destination that
+      goes. Above it, what the change does. Every other change is disabled while it is open.
+    source: apps/admin-console/src/components/client-review.tsx:66
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: webhookShown
+        say: 'the admin presses Back to editing: nothing is sent, and the form keeps what was typed'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  steppingUp:
+    title: Run the change through the step-up
+    description: >-
+      The review posts the operation to the console's step-up function, which files its approval; the admin approves it with
+      a passkey on the approval page, a second admin too where the realm's two-admin rule names the operation, and it runs
+      once. A change of the settings and a deletion carry the version the page read.
+    source: apps/admin-console/src/components/administration.tsx:139
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: 'rotating and unread'
+          target: rotatedUnread
+          say: 'the secret was replaced, but the answer holds none the page can read'
+          source: apps/admin-console/src/components/webhooks.tsx:654
+        - guard: rotating
+          target: revealing
+          say: 'the secret was replaced: the review closes, and the page shows the new one'
+          source: apps/admin-console/src/components/webhooks.tsx:654
+        - guard: testing
+          target: testSent
+          say: 'the test event is queued: the console loads the Deliveries tab for its answer'
+          source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:347
+        - guard: deleting
+          target: deleted
+          say: 'the webhook is deleted: the console loads the list with ?done=deleted'
+          source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:404
+        - target: updated
+          say: 'the webhook is changed: the console loads the page again with ?done=updated'
+          source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:322
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses it (a test event for a webhook turned
+          off since among them), the sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.fieldRefused:
+        target: notMade
+        effect: [showRefusal]
+        say: 'the admin API answers 422, for a destination QAuth may not send to: its reason is said on the field too'
+        source: apps/admin-console/src/components/webhooks.tsx:252
+      FAIL.moved:
+        target: notMade
+        effect: [markMoved]
+        say: 'the admin API answers 412 or 404: another admin, or QAuth after failures, changed the webhook since'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:284
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      Under the diff, what the step-up answered. Nothing changed, and the diff stays. When the webhook changed since the page
+      loaded, a warning over the review says so, with a link that loads the page again.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: webhookShown
+        say: 'the admin presses Back to editing: the review closes'
+        source: apps/admin-console/src/components/client-review.tsx:70
+      RELOAD:
+        target: opening
+        guard: stale
+        effect: [readAgain]
+        say: 'the admin follows Load the page again'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:413
+
+  revealing:
+    title: Show the new signing secret once
+    description: >-
+      A dialog with the new secret to copy, that it is not shown again, and until when the old one stays valid, or that it
+      stops now. Escape and the backdrop do not close it. However the page is left, the secret is dropped from
+      it first.
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:500
+    on:
+      CLOSE:
+        target: rotated
+        say: 'the admin presses I’ve stored the secret: the page loads again with ?done=rotated'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:503
+
+  updated:
+    type: final
+    title: Say the webhook was changed, on its page loaded again
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:517
+    response:
+      body:
+        outcome: 'updated: the page loads again with ?done=updated and shows the settings as they now are'
+
+  testSent:
+    type: final
+    title: Wait for the answer to the test event on the Deliveries tab
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:347
+    response:
+      body:
+        outcome: >-
+          test sent: the Deliveries tab loads with ?test=<event id> and says what the destination answered
+          (flows/admin/webhook-deliveries)
+
+  rotated:
+    type: final
+    title: Say the signing secret was changed, on the page loaded again
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:519
+    response:
+      body:
+        outcome: >-
+          rotated: the page loads again with ?done=rotated and says until when the old secret is valid; neither secret is on
+          it
+
+  rotatedUnread:
+    type: final
+    title: Say the secret was changed but the new one could not be read
+    source: apps/admin-console/src/components/webhooks.tsx:673
+    response:
+      body:
+        outcome: >-
+          unread: an error says the change was made and that another secret can be made, with a link that loads the page
+          again; the page offers no change until then
+
+  deleted:
+    type: final
+    title: Say the webhook was deleted, on the list
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:116
+    response:
+      body:
+        {
+          outcome: 'deleted: the list loads with ?done=deleted, without the webhook (flows/admin/webhooks)',
+        }
+
+  webhookNotFound:
+    type: final
+    title: Say the realm has no such webhook
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:84
+    response:
+      body:
+        outcome: 'not found: the page says the realm has no webhook with the id, and that it may have been deleted'
+
+  deliveriesOpened:
+    type: final
+    title: Open the Deliveries tab
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:485
+    response:
+      body: { outcome: 'opened: the Deliveries tab loads (flows/admin/webhook-deliveries)' }
+
+  left:
+    type: final
+    title: Leave the page with nothing changed
+    response:
+      body: { outcome: 'left: the webhook is as it was' }
+
+assertions:
+  - id: a-secret-is-shown-only-by-a-rotation
+    never: "state == 'revealing' and change != 'rotate'"
+    say: 'The page shows a signing secret only once the admin made a new one, never the one in use'
+    source: apps/admin-console/src/components/webhooks.tsx:654
+  - id: no-change-without-the-version
+    never: "state in ['reviewing', 'steppingUp', 'updated', 'deleted'] and change in ['update', 'delete'] and version == 'none'"
+    say: 'The settings change, and the webhook is deleted, only against the version the page read'
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:424
+  - id: never-deletes-untyped
+    never: "state in ['reviewing', 'steppingUp', 'deleted'] and change == 'delete' and not typed"
+    say: "A deletion is reviewed, and made, only once the destination's host is typed"
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:490
+  - id: no-test-event-to-a-webhook-that-is-off
+    never: "state in ['reviewing', 'testSent'] and change == 'test' and webhook != 'on'"
+    say: 'A test event is offered only for a webhook that is on'
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:438
+  - id: nothing-sent-for-a-refused-entry
+    never: "state in ['reviewing', 'steppingUp', 'updated'] and change == 'update' and entry != 'changed'"
+    say: 'A change of the settings is reviewed only when its entry passes the checks and changes something'
+    source: apps/admin-console/src/components/webhooks.tsx:326
+  - id: nothing-reviewed-once-moved
+    never: "state in ['reviewing', 'confirmingDelete'] and moved"
+    say: 'Once the admin API said the webhook changed since, the page offers no change until it is loaded again'
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:290

@@ -112,6 +112,7 @@ const PROFILE = {
       type: 'text',
       required: true,
       editable: true,
+      minLength: 2,
       maxLength: 64,
       value: 'Ada',
     },

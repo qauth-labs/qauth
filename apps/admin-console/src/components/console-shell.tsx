@@ -20,6 +20,7 @@ export type ConsoleSection =
   | 'identity-providers'
   | 'user-events'
   | 'admin-events'
+  | 'webhooks'
   | 'token-inspector'
   | 'keys'
   | 'approvals'
@@ -70,6 +71,8 @@ const SECTIONS: ReadonlyArray<{
   // The realm's user events and admin events (#706).
   { id: 'user-events', path: '/user-events', operatorOnly: false },
   { id: 'admin-events', path: '/admin-events', operatorOnly: false },
+  // The realm's webhooks, which send its events elsewhere (#1509).
+  { id: 'webhooks', path: '/webhooks', operatorOnly: false },
   // The token inspector (#607): what the realm says of a pasted token.
   { id: 'token-inspector', path: '/token-inspector', operatorOnly: false },
   // The realm's keys, their rotation and emergency retirement (#1510).
@@ -131,6 +134,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.user-events');
     case 'admin-events':
       return t('admin.nav.admin-events');
+    case 'webhooks':
+      return t('admin.nav.webhooks');
     case 'token-inspector':
       return t('admin.nav.token-inspector');
     case 'keys':

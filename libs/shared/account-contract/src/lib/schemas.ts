@@ -166,6 +166,15 @@ const PROFILE_FIELD_NAME_PATTERN = '^[a-z][a-zA-Z0-9]{0,63}$';
 
 const profileValue = (description: string) => displayText('account', 255, description);
 
+/** An RFC 3339 full date, such as `1815-12-10`: a day, with no time and no zone. */
+const fullDate = (description: string) => ({
+  type: 'string',
+  format: 'date',
+  maxLength: 10,
+  pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$',
+  description,
+});
+
 // ---------------------------------------------------------------------------
 // Errors
 // ---------------------------------------------------------------------------
@@ -294,13 +303,29 @@ export const profileFieldSchema = object(
     editable: boolean(
       'Whether the person may change it. A field only an admin edits, or one the server verified, is not.'
     ),
-    verified: boolean('Whether the server verified the value, such as from an upstream provider.'),
+    verified: boolean(
+      'Whether the server verified the value, such as from a wallet’s credential. The value is then the verified one, whoever else gave the field another.'
+    ),
+    minLength: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 255,
+      description: 'For `text`: the shortest value the field accepts, when the realm sets one.',
+    },
     maxLength: {
       type: 'integer',
       minimum: 1,
       maximum: 255,
       description: 'The longest value the field accepts.',
     },
+    format: extensibleEnum(
+      ['email', 'url'],
+      '^[a-z][a-z0-9_]{0,31}$',
+      32,
+      'For `text`: the form the value takes, when the realm asks for one: a mail address (`email`) or a web address that starts with `http://` or `https://` (`url`). Such a value is an attribute like any other: a mail address here is never one the account signs in with, nor one the server verified.'
+    ),
+    min: fullDate('For `date`: the earliest day the field accepts, when the realm sets one.'),
+    max: fullDate('For `date`: the latest day the field accepts, when the realm sets one.'),
     options: array(
       object(
         {
@@ -336,7 +361,12 @@ export const profileSchema = object(
       64,
       'The fields the realm’s profile schema lets the person read, in its order. Never an identifier, the contact address or a claim the server sets itself (`sub`, `email`, `email_verified` and the others of ADR-020 fork E).'
     ),
-    groups: array(ref('Group'), 0, 200, 'The groups the person belongs to, read only.'),
+    groups: array(
+      ref('Group'),
+      0,
+      200,
+      'The groups the person belongs to, by name, read only: the first 200 of them. The `ETag` covers the fields alone, so a group an admin adds makes no pending change stale.'
+    ),
   },
   ['fields', 'groups'],
   'The person’s profile.'

@@ -249,6 +249,35 @@
                 "secret": false,
                 "environmentBound": false
               }
+            },
+            "consoleUrl": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512,
+                  "pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$",
+                  "not": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The origin the realm’s account console is served at, such as `https://account.example.com`: the security notices QAuth mails then link to the person’s security log; none leaves that link out.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",
+                "seedEnv": null,
+                "direction": "opaque",
+                "securityWhen": "any-change",
+                "effects": [
+                  "credential-path"
+                ],
+                "secret": false,
+                "environmentBound": true
+              }
             }
           },
           "additionalProperties": false
@@ -1025,6 +1054,41 @@
                 "effects": [],
                 "secret": false,
                 "environmentBound": true
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "notices": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "newDevice": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether a person is told by email when their account is signed in to from a browser it had not been used in before; off, only their security log says so.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#notices",
+                "seedEnv": null,
+                "direction": "true-is-stricter",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
+            "recoveryCodesFailed": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether a person is told by email, at most once a day, when 100 wrong recovery codes in a row were tried on their account; off, only their security log and the operator’s alert say so.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#notices",
+                "seedEnv": null,
+                "direction": "true-is-stricter",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
               }
             }
           },
@@ -2210,6 +2274,95 @@
               "type": "string",
               "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
             }
+          },
+          "sign_in_policy": {
+            "description": "The client's own sign-in policy, never looser than the realm's: every sign-in to the client is held to the stricter of the two. Left out, the client sets none.",
+            "type": "object",
+            "properties": {
+              "methods": {
+                "description": "The only methods that sign a person in to this client, each one the realm allows. Left out: every method the realm allows.",
+                "minItems": 1,
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "password",
+                    "passkey",
+                    "wallet",
+                    "upstream"
+                  ],
+                  "not": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                  }
+                }
+              },
+              "mfa": {
+                "description": "Who needs a second factor to sign in to this client. Left out: as the realm asks.",
+                "type": "string",
+                "enum": [
+                  "off",
+                  "optional",
+                  "required",
+                  "required_for_admins"
+                ],
+                "not": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                }
+              },
+              "passkey_first": {
+                "description": "Whether a sign-in to this client starts at a passkey. Left out: as the realm asks.",
+                "type": "boolean"
+              },
+              "step_up": {
+                "type": "object",
+                "properties": {
+                  "fresh_sign_in_seconds": {
+                    "description": "How many seconds a sign-in counts as fresh when this client asks for a dangerous scope or for a new sign-in. Left out: as the realm asks.",
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 3600
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "service_account_roles": {
+            "description": "The roles the client holds as itself, each a role of the realm or of the roles section: a role mapper puts them in its client_credentials tokens. A role is added only to a client with that grant. Left out: none.",
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+                  "not": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                  }
+                },
+                "client_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255,
+                  "description": "The client_id of the client of a client role, a client of the realm; left out for a realm role. A client the realm does not hold, and the file's clients section does not create, is refused.",
+                  "not": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                  }
+                }
+              },
+              "required": [
+                "role"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -2219,7 +2372,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "The operator-managed OAuth clients, each a seed-manifest client with its OAuth metadata names (RFC 7591) and an optional environment, matched by client_id."
+      "description": "The operator-managed OAuth clients, each a seed-manifest client with its OAuth metadata names (RFC 7591) an optional environment and an optional sign-in policy, matched by client_id."
     },
     "cimd_clients": {
       "type": "array",

@@ -28,7 +28,7 @@ import {
 } from './auth-method-plugins';
 import { realmIssuer } from './realm-url';
 import { requestRealm } from './request-realm';
-import { signInMethodAllowed } from './sign-in-policy';
+import { signInMethodAllowed, type SignInScope } from './sign-in-policy';
 import {
   buttonName,
   compareUpstreamProviders,
@@ -424,30 +424,30 @@ export async function upstreamProviderNames(
   return names;
 }
 
-/** `entries`, or none while the realm does not allow upstream sign-in (`signIn.methods`, #1504). */
+/** `entries`, or none while the policy of `scope` allows no upstream sign-in (`signIn.methods`, #1504). */
 async function whileUpstreamAllowed(
   fastify: UpstreamProviderServer & Pick<FastifyInstance, 'signInPolicy'>,
-  realmId: string,
+  scope: SignInScope,
   entries: UpstreamProviderEntry[]
 ): Promise<UpstreamProviderEntry[]> {
   if (entries.length === 0) return entries;
-  return (await signInMethodAllowed(fastify, realmId, 'upstream')) ? entries : [];
+  return (await signInMethodAllowed(fastify, scope, 'upstream')) ? entries : [];
 }
 
 /**
  * The providers a sign-in's first step lists (#639), as {@link
- * UpstreamProviderCatalog.offered}: none while the realm does not allow
- * upstream sign-in (`signIn.methods`, #1504). The sign-in engine applies the
- * same rule itself on its own rounds.
+ * UpstreamProviderCatalog.offered}: none while the realm, or the client the
+ * sign-in is to (#1511), does not allow upstream sign-in (`signIn.methods`,
+ * #1504). The sign-in engine applies the same rule itself on its own rounds.
  */
 export async function offeredUpstreamProviders(
   fastify: UpstreamProviderServer & Pick<FastifyInstance, 'signInPolicy'>,
-  realmId: string
+  scope: Exclude<SignInScope, string>
 ): Promise<UpstreamProviderEntry[]> {
   return whileUpstreamAllowed(
     fastify,
-    realmId,
-    await upstreamProviderCatalog(fastify).offered(realmId)
+    scope,
+    await upstreamProviderCatalog(fastify).offered(scope.realmId)
   );
 }
 
@@ -468,20 +468,21 @@ export async function linkableUpstreamProviders(
 
 /**
  * The provider of `type` a sign-in or a link may use now: one the realm has
- * on, while the realm allows upstream sign-in (#1504). A provider the realm
- * does not allow behaves as one that is switched off. {@link
+ * on, while the realm, and the client of `scope` (#1511), allow upstream
+ * sign-in (#1504). A provider they do not allow behaves as one that is
+ * switched off. {@link
  * UpstreamProviderCatalog.find} still names it, for the lists of what an
  * account has linked.
  */
 export async function allowedUpstreamProvider(
   fastify: Pick<FastifyInstance, 'signInPolicy'>,
   catalog: Pick<UpstreamProviderCatalog, 'find'>,
-  realmId: string,
+  scope: Exclude<SignInScope, string>,
   type: string
 ): Promise<RealmUpstreamProviderOf | undefined> {
-  const provider = await catalog.find(realmId, type);
+  const provider = await catalog.find(scope.realmId, type);
   if (provider === undefined) return undefined;
-  return (await signInMethodAllowed(fastify, realmId, 'upstream')) ? provider : undefined;
+  return (await signInMethodAllowed(fastify, scope, 'upstream')) ? provider : undefined;
 }
 
 /** The sign-in engine's provider directory (#639): the realm's listed providers. */

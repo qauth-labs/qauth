@@ -100,10 +100,12 @@ function harness(
   };
   const log = { error: vi.fn(), warn: vi.fn() };
   const realm = testRealm({ id: REALM });
+  const securityNotices = { inc: vi.fn() };
   const fastify = {
     repositories,
     redis,
     log,
+    metrics: { securityNotices },
     db: { transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work(TX)) },
     policyStore: testPolicyStore({}, { accounts: { allowSelfDeletion: options.policy ?? true } }),
   } as unknown as FastifyInstance;
@@ -131,6 +133,7 @@ function harness(
     redis,
     log,
     mailer,
+    securityNotices,
     clearPasswordFailures,
     delete: () => deleteOwnAccount(fastify, request, { mailer, clearPasswordFailures }, owner),
   };
@@ -229,6 +232,10 @@ describe('deleteOwnAccount (#692)', () => {
     const h = harness({ address: null, credentials: [] });
     expect(await h.delete()).toEqual({ kind: 'deleted' });
     expect(h.mailer.sendUncounted).not.toHaveBeenCalled();
+    expect(h.securityNotices.inc).toHaveBeenCalledExactlyOnceWith({
+      notice: 'account_deleted',
+      result: 'no_address',
+    });
     expect(h.clearPasswordFailures).not.toHaveBeenCalled();
   });
 

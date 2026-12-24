@@ -88,11 +88,11 @@ describe('migration 0119 (a person’s own address change)', () => {
     expect(statements[5]).toBe(`REVOKE ALL ON FUNCTION ${CONTACT_SIGNATURE} FROM PUBLIC;`);
   });
 
-  it('runs each as a definer with a pinned search path, the api role alone executing it', () => {
-    for (const [function_, signature] of [
-      [body, SIGNATURE],
-      [read, READ_SIGNATURE],
-      [contact, CONTACT_SIGNATURE],
+  it('runs each as a definer with a pinned search path, the api role alone executing the changes and web too the read (#693)', () => {
+    for (const [function_, signature, roles] of [
+      [body, SIGNATURE, ['api']],
+      [read, READ_SIGNATURE, ['web', 'api']],
+      [contact, CONTACT_SIGNATURE, ['api']],
     ] as const) {
       expect(function_, signature).toContain('SECURITY DEFINER');
       expect(function_, signature).toContain('SET search_path = pg_catalog, pg_temp');
@@ -100,7 +100,7 @@ describe('migration 0119 (a person’s own address change)', () => {
       // of ours. `INTO v_credential_id` and `IS DISTINCT FROM p_to` name a
       // variable and a parameter, not tables.
       expect(unqualifiedTables(function_), signature).toEqual([]);
-      expect(FUNCTION_GRANTS[signature], signature).toEqual(['api']);
+      expect(FUNCTION_GRANTS[signature], signature).toEqual(roles);
     }
     expect(read).toContain('STABLE');
   });

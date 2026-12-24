@@ -61,7 +61,7 @@ export const SESSION_NEW_CREDENTIALS_MAX = 16;
 /**
  * The most sessions {@link SessionsRepository.listLogoutDeliveries} reads the
  * logout notices of in one call (#1510): `session_logout_deliveries`
- * (migration 0125) reads no more, and the longest page of a list is as long.
+ * (migration 0127) reads no more, and the longest page of a list is as long.
  */
 export const SESSION_LOGOUT_DELIVERIES_MAX = 200;
 

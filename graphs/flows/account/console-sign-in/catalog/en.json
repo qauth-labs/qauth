@@ -20,7 +20,7 @@
   "AccountSignIn.nav.connectedApps": "Connected apps",
   "AccountSignIn.overview.heading": "Your account",
   "AccountSignIn.overview.body": "Manage how you sign in, where you are signed in, and the apps that use your account.",
-  "AccountSignIn.section.profile.intro": "Your name and the addresses your account uses.",
+  "AccountSignIn.section.profile.intro": "Your details and the email address your account uses.",
   "AccountSignIn.section.security.intro": "How you sign in: your password, passkeys, authenticator app and recovery codes.",
   "AccountSignIn.section.sessions.intro": "The browsers and devices where you are signed in.",
   "AccountSignIn.section.securityLog.intro": "Recent sign-ins and changes to your account.",

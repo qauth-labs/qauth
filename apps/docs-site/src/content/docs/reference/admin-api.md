@@ -283,24 +283,30 @@ ids a realm's mandatory two-admin set, `admin.twoAdminMandatoryOperations`, name
 
 ## Clients
 
-| Operation                                                                               | `operationId`                    | What it does                                         |
-| --------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------- |
-| `GET /admin/v1-rc.0/realms/{realmId}/clients`                                           | `clients.list`                   | List the clients of a realm.                         |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients`                                          | `clients.create`                 | Register a client.                                   |
-| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                                | `clients.get`                    | Read a client.                                       |
-| `PATCH /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                              | `clients.update`                 | Change a client.                                     |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                             | `clients.delete`                 | Delete a client.                                     |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/preview`                       | `clients.preview`                | Preview a change of a client. Writes nothing.        |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/enable`                        | `clients.enable`                 | Enable a client.                                     |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/disable`                       | `clients.disable`                | Suspend a client.                                    |
-| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets`                        | `clients.secrets.list`           | List a client's secrets, never their values.         |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets`                       | `clients.secrets.create`         | Add a secret, answered once.                         |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets/{secretId}`          | `clients.secrets.delete`         | Retire a secret.                                     |
-| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families`               | `clients.refreshFamilies.list`   | List a client's live refresh families.               |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families/{familyId}` | `clients.refreshFamilies.delete` | Revoke one refresh family.                           |
-| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions`                       | `clients.sessions.list`          | List the sessions signed in to a client.             |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/{sessionId}`        | `clients.sessions.delete`        | End a client's part of one session.                  |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/revoke-all`           | `clients.sessions.revokeAll`     | Revoke every session and refresh family of a client. |
+| Operation                                                                                  | `operationId`                        | What it does                                         |
+| ------------------------------------------------------------------------------------------ | ------------------------------------ | ---------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients`                                              | `clients.list`                       | List the clients of a realm.                         |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients`                                             | `clients.create`                     | Register a client.                                   |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                                   | `clients.get`                        | Read a client.                                       |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                                 | `clients.update`                     | Change a client.                                     |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                                | `clients.delete`                     | Delete a client.                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/preview`                          | `clients.preview`                    | Preview a change of a client. Writes nothing.        |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/enable`                           | `clients.enable`                     | Enable a client.                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/disable`                          | `clients.disable`                    | Suspend a client.                                    |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets`                           | `clients.secrets.list`               | List a client's secrets, never their values.         |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets`                          | `clients.secrets.create`             | Add a secret, answered once.                         |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets/{secretId}`             | `clients.secrets.delete`             | Retire a secret.                                     |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families`                  | `clients.refreshFamilies.list`       | List a client's live refresh families.               |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families/{familyId}`    | `clients.refreshFamilies.delete`     | Revoke one refresh family.                           |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions`                          | `clients.sessions.list`              | List the sessions signed in to a client.             |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/{sessionId}`           | `clients.sessions.delete`            | End a client's part of one session.                  |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/revoke-all`              | `clients.sessions.revokeAll`         | Revoke every session and refresh family of a client. |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo`                              | `clients.logo.get`                   | Read a client's logo, with its PNG in base64.        |
+| `PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo`                              | `clients.logo.put`                   | Upload a client's logo, under `If-Match`.            |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo`                           | `clients.logo.delete`                | Remove a client's logo.                              |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles`             | `clients.serviceAccountRoles.list`   | List the roles a client holds as itself.             |
+| `PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}`    | `clients.serviceAccountRoles.assign` | Give a client a role as itself.                      |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}` | `clients.serviceAccountRoles.remove` | Take a role from a client.                           |
 
 [Clients](/operate/clients/) explains each one, and which changes need an approval.
 
@@ -309,6 +315,13 @@ of the logout tokens it is sent (#1241): `RS256`, `ES384`, `EdDSA`,
 `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, one the realm signs ID tokens with,
 else 422 at `/idTokenSignedResponseAlg`; `null` takes the realm's own. See
 [Keys for plain ML-DSA tokens](/operate/keys/#keys-for-plain-ml-dsa-tokens).
+
+A client's `signInPolicy` (#1511) is its own sign-in policy, `null` or a member
+for each setting of the realm's `signIn` group, `null` where the client leaves
+it to the realm. A member looser than the realm's is `422` at its pointer, such
+as `/signInPolicy/mfa` ([A client's own sign-in policy](/operate/clients/#a-clients-own-sign-in-policy)).
+A logo is a write with `clients.write`, and a service account role a security
+operation with `roles.security`.
 
 ### Validating a client metadata document
 
@@ -587,23 +600,23 @@ approval is filed (400), and one whose attribute the realm's user profile schema
 
 | Operation                                                                                          | `operationId`                   | What it does                                                                                                      |
 | -------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `GET /admin/v1-rc.0/realms/{realmId}/webhooks`                                                     | `webhooks.list`                 | List the webhook subscriptions of a realm.                                                                        |
+| `GET /admin/v1-rc.0/realms/{realmId}/webhooks`                                                     | `webhooks.list`                 | List the webhook subscriptions of a realm, each with where its newest delivery stands.                            |
 | `POST /admin/v1-rc.0/realms/{realmId}/webhooks`                                                    | `webhooks.create`               | Create a subscription. The answer carries its signing secret, once.                                               |
-| `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}`                                    | `webhooks.get`                  | Read a subscription.                                                                                              |
+| `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}`                                    | `webhooks.get`                  | Read a subscription, with where its newest delivery stands.                                                       |
 | `PATCH /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}`                                  | `webhooks.update`               | Change a subscription's URL, description, events or enabled flag.                                                 |
 | `DELETE /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}`                                 | `webhooks.delete`               | Delete a subscription and its signing secrets.                                                                    |
 | `POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/rotate-secret`                     | `webhooks.rotateSecret`         | Rotate the signing secret, the old one signing beside it for an overlap. The answer carries the new secret, once. |
 | `POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/test`                              | `webhooks.test`                 | Queue a `webhook.test` event for this subscription alone.                                                         |
-| `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries`                         | `webhooks.deliveries.list`      | List the subscription's deliveries, each with its latest attempts.                                                |
+| `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries`                         | `webhooks.deliveries.list`      | List the subscription's deliveries, each with its event's type and its latest attempts, by result or event type.  |
 | `POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver` | `webhooks.deliveries.redeliver` | Send a finished delivery again, with the same `webhook-id`.                                                       |
 
 Reading needs `webhooks.read`; every other operation is a security operation, with
 `webhooks.security` and an approval. A subscription's URL is https, with no user name or
 password, and must pass the egress client: a private address only when the deployment allowlist
 names it. No answer but those of the creation and the rotation shows a secret, and the audit
-row's diff shows it masked. The delivery history shows each attempt's time, result, status code,
-error class and at most the first 256 characters of the answer, never a signature or a whole
-answer; a redelivery of a pending delivery, or to a disabled subscription, is 409.
+row's diff shows it masked. The delivery history shows each event's type and each attempt's time,
+result, status code, error class and at most the first 256 characters of the answer, never a
+signature or a whole answer; `status` and `eventType` narrow it. A redelivery of a pending delivery, or to a disabled subscription, is 409.
 [Receiving webhooks](/integrate/webhooks/) shows what a delivery carries and how to verify it.
 
 ## Events
@@ -796,7 +809,8 @@ directly or through a group, once each: the read a mapper builds role and group
 claims from ([#703](https://github.com/qauth-labs/qauth/issues/703),
 [token mappers](/reference/token-mappers/)). No role or group reaches a token without one. A realm's roles and groups are also the
 `roles` and `groups` sections of its [realm file](/reference/realm-file/),
-which never names who holds a role or belongs to a group.
+which never names an account that holds a role or belongs to a group. A role a client holds as
+itself is in it, with the client.
 
 ## Admins, admin roles and service accounts
 

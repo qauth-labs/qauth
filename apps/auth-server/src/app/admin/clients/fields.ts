@@ -1,6 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import {
+  type ClientSignInPolicy,
+  clientSignInPolicyDirection,
+} from '@qauth-labs/fastify-plugin-realm-policy';
+import {
   firstPartyPolicySchema,
   isReservedQauthScope,
   normaliseVerifiedDomain,
@@ -20,7 +24,12 @@ import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import { ENVIRONMENTS } from '../../helpers/environment-policy';
 import { AGENT_MODES } from '../../helpers/scope-modes';
 import type { ChangeDirection } from '../change-preview';
-import { type AdminClient, shownFirstPartyPolicy, storedFirstPartyPolicy } from './representation';
+import {
+  type AdminClient,
+  clientSignInPolicyOf,
+  shownFirstPartyPolicy,
+  storedFirstPartyPolicy,
+} from './representation';
 
 /**
  * THE FIELD TABLE OF A CLIENT (ADR-020 §3 and its Appendix, ADR-019 Decision
@@ -297,6 +306,15 @@ export const CLIENT_FIELDS = Object.freeze({
   idTokenSignedResponseAlg: WRITE_FIELD(
     'The algorithm of the client’s ID tokens and logout tokens (#1241): client metadata it may register itself, one the realm signs with.'
   ),
+  signInPolicy: SECURITY_WHEN(
+    ['credential-path'],
+    'The client’s own sign-in policy (#1511), never looser than the realm’s: asking for more is a write, asking for less, in any member, a security change.',
+    (before, after) =>
+      clientSignInPolicyDirection(
+        before as ClientSignInPolicy | null,
+        after as ClientSignInPolicy | null
+      )
+  ),
   createdAt: READ_ONLY('Set by the server.'),
   updatedAt: READ_ONLY('Set by the server.'),
   lastUsedAt: READ_ONLY('Set when the client obtains a token.'),
@@ -360,6 +378,7 @@ export const CLIENT_FIELD_DEFAULTS: Readonly<Partial<Record<PatchableClientField
     refreshTokenLifespanSeconds: null,
     introspectionRateLimit: null,
     idTokenSignedResponseAlg: null,
+    signInPolicy: null,
   });
 
 /** One member a request got wrong: a JSON Pointer and a message. */
@@ -457,6 +476,12 @@ export function applyClientPatch(state: AdminClient, body: unknown): AppliedClie
     } catch {
       // Kept as sent: the check refuses it, naming the field.
     }
+  }
+
+  // Merged member by member; a member left out, or `null`, is one the client
+  // does not set, and a policy that sets none is `null`.
+  if (named.has('signInPolicy')) {
+    client['signInPolicy'] = clientSignInPolicyOf(client['signInPolicy']);
   }
 
   // A policy or a reason the patch itself names is kept as sent, so the

@@ -39,6 +39,11 @@ export interface EmailResult {
   messageId?: string;
   /** Error message if sending failed */
   error?: string;
+  /**
+   * Set when nothing was sent because the realm switched this notice off
+   * (`notices.*`, #693): a success, since there is nothing to try again.
+   */
+  switchedOff?: true;
 }
 
 /**

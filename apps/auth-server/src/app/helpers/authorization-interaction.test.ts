@@ -117,6 +117,7 @@ const CLIENT = {
   tokenEndpointAuthMethod: 'client_secret_basic',
   grantTypes: ['authorization_code', 'refresh_token'],
   developerId: null,
+  signInPolicy: null as Record<string, unknown> | null,
 };
 
 type TestClient = typeof CLIENT;
@@ -1835,6 +1836,47 @@ describe('finishConsent', () => {
         // Too old for the default window, fresh for a realm that allows ten minutes.
         const { location } = await at(600, Date.now() - 300_000);
         expect(location.searchParams.get('code')).toBe('c0de');
+      } finally {
+        delete (fastify as { signInPolicy?: unknown }).signInPolicy;
+      }
+    });
+
+    it('holds the answer to the client’s own sign-in policy, tightened while consent was shown (#1511)', async () => {
+      const policy = (members: object) => ({
+        signInPolicy: {
+          methods: null,
+          mfa: null,
+          passkeyFirst: null,
+          stepUp: { freshSignInSeconds: null },
+          ...members,
+        },
+      });
+      // The live session proved a password alone.
+      const { raw } = await decide(answered(), { client: policy({ mfa: 'required' }) });
+
+      expect(emitted('urn:qauth:event:step_up.required:v1-rc.0')).toEqual([
+        { data: { reason: 'client_mfa_required' }, options: USER_EVENT },
+      ]);
+      expectNothingGranted();
+      expectSignInInteraction(raw, true);
+
+      // What the session meets already asks nothing.
+      const { location } = await decide(answered(), { client: policy({ methods: ['password'] }) });
+      expect(location.searchParams.get('code')).toBe('c0de');
+    });
+
+    it('holds a dangerous scope to the client’s shorter window (#1511)', async () => {
+      fastify.signInPolicy = testSignInPolicy({}, { stepUp: { freshSignInSeconds: 60 } });
+      try {
+        const { raw } = await decide(
+          answered({
+            query: { scope: 'openid write:notes' },
+            step: stepFor(['openid', 'write:notes']),
+          }),
+          { authTime: Date.now() - 90_000 }
+        );
+        expectNothingGranted();
+        expectSignInInteraction(raw, true);
       } finally {
         delete (fastify as { signInPolicy?: unknown }).signInPolicy;
       }

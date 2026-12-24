@@ -354,7 +354,10 @@ export function createInteractionEngines(
     passkeys: fastify.passkeySignIn === true,
   });
   // The one password policy (#634), as registration checks it.
-  const passwordUpdates = createServerPasswordUpdates(fastify);
+  const passwordUpdates = createServerPasswordUpdates(fastify, {
+    mailer,
+    requestOf: () => roundRequests.getStore(),
+  });
   // An imported hash, or one of a lower cost, is replaced at the sign-in that
   // verifies it (#1342).
   const passwordRehash = createServerPasswordRehash(fastify, {

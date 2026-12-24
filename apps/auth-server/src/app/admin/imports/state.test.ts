@@ -69,6 +69,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
     introspectionRateLimit: null,
+    signInPolicy: null,
     createdAt: Date.UTC(2026, 10, 1),
     updatedAt: Date.UTC(2026, 10, 2),
     lastUsedAt: null,
@@ -112,6 +113,18 @@ const ROWS: readonly [string, OAuthClientRecord][] = [
       redirectUris: ['http://127.0.0.1/callback'],
       environment: 'development',
       idJagTargets: ['https://as.example.com'],
+    }),
+  ],
+  [
+    'a client with its own sign-in policy (#1511)',
+    row({
+      clientId: 'payroll',
+      signInPolicy: {
+        methods: ['password', 'passkey'],
+        mfa: 'required',
+        passkeyFirst: null,
+        stepUp: { freshSignInSeconds: 60 },
+      },
     }),
   ],
 ];
@@ -217,7 +230,7 @@ describe('the clients no realm file may name (#518)', () => {
   });
 });
 
-describe('the token mappers an import reads (#704)', () => {
+describe('what an import reads of the realm (#704, #714, #1511)', () => {
   const developers = row({
     id: '018f2d6e-8a8b-7c3d-9e0f-000000000002',
     clientId: 'dev-app',
@@ -251,7 +264,17 @@ describe('the token mappers an import reads (#704)', () => {
     repositories: {
       oauthClients: { pageByRealm: async () => [row(), developers] },
       serviceAccounts: { list: async () => [] },
-      roles: { listByRealm: async () => [] },
+      roles: {
+        listByRealm: async () => [
+          { id: 'r1', name: 'viewer', clientId: null, description: null },
+          { id: 'r2', name: 'editor', clientId: 'portal', description: null },
+        ],
+        listClientAssignments: async () => [
+          { oauthClientId: row().id, roleId: 'r1' },
+          { oauthClientId: row().id, roleId: 'r2' },
+          { oauthClientId: developers.id, roleId: 'r1' },
+        ],
+      },
       groups: { listByRealm: async () => [], listRoleLinks: async () => [] },
       realmScopes: {
         listByRealm: async () => [
@@ -337,6 +360,18 @@ describe('the token mappers an import reads (#704)', () => {
     ]);
     // Approved, whoever registered it: what an audience mapper may name.
     expect([...state.approvedResources]).toEqual(['https://dev.example.com/api']);
+  });
+
+  it('lists the roles a client of the operator’s holds as itself with the client (#1511)', async () => {
+    const context = { systemClientId: 'system', isCimdClientId: () => false };
+    const realm = { id: REALM, name: 'acme' };
+    const state = await readImportState(server, realm, context, undefined);
+    expect(state.clients).toMatchObject([
+      {
+        client_id: 'portal',
+        service_account_roles: [{ role: 'editor', client_id: 'portal' }, { role: 'viewer' }],
+      },
+    ]);
   });
 
   it('reads each generic identity provider with its mappers and never its client secret (#714)', async () => {

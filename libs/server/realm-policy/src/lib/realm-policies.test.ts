@@ -40,6 +40,7 @@ const TABLE_DEFAULTS: RealmPolicies = {
     allowIdentifierChange: true,
     allowSelfDeletion: true,
     newFactorWindowDays: 7,
+    consoleUrl: null,
   },
   signIn: {
     methods: ['password', 'passkey', 'wallet', 'upstream'],
@@ -67,6 +68,7 @@ const TABLE_DEFAULTS: RealmPolicies = {
     verificationTokenExpirySeconds: 86400,
     invalidateExistingTokensOnResend: true,
   },
+  notices: { newDevice: true, recoveryCodesFailed: true },
   posture: { maxEnvironmentLaxity: 'production' },
   retention: { userEventDays: 90, adminEventDays: 365 },
   brand: {
@@ -872,6 +874,75 @@ describe('CEREMONY_APP_ERROR_PAGE (#1118)', () => {
         expect((caught as Error).message, value).toContain(KEY);
         expect((caught as Error).message, value).not.toContain(value.trim());
       }
+    }
+  });
+});
+
+describe('the notices a realm may switch off (#693)', () => {
+  it('are the new-device and the recovery-codes-failed notices, both on by default', () => {
+    expect(parseRealmPolicies({}).notices).toEqual({ newDevice: true, recoveryCodesFailed: true });
+    expect(parseRealmPolicies({ notices: { newDevice: false } }).notices).toEqual({
+      newDevice: false,
+      recoveryCodesFailed: true,
+    });
+  });
+
+  // ADR-017 Decisions 5 and 7: these always go out.
+  it('are no other: a policy that names a mandatory notice is refused', () => {
+    for (const name of [
+      'passwordChanged',
+      'credentialDisabled',
+      'credentialAdded',
+      'credentialRemoved',
+      'recoveryCodeUsed',
+      'recoveryCodesRegenerated',
+      'sendCeilingReached',
+      'secondFactorFailed',
+      'identifierChanged',
+      'accountDeleted',
+    ]) {
+      expect(() => parseRealmPolicies({ notices: { [name]: false } }), name).toThrow(
+        PolicyValidationError
+      );
+    }
+  });
+});
+
+describe('accounts.consoleUrl (#693)', () => {
+  const read = (consoleUrl: unknown) => parseRealmPolicies({ accounts: { consoleUrl } }).accounts;
+
+  it('takes an https origin, an http origin on a loopback address, or none', () => {
+    for (const value of [
+      'https://account.example.com',
+      'https://account.example.com:8443',
+      'http://localhost:3400',
+      'http://127.0.0.1:3400',
+      'http://[::1]:3400',
+      null,
+    ]) {
+      expect(read(value).consoleUrl, String(value)).toBe(value);
+    }
+  });
+
+  it('refuses anything else, so a page of it is the value and a path', () => {
+    for (const value of [
+      '',
+      'account.example.com',
+      'http://account.example.com',
+      'https://account.example.com/',
+      'https://account.example.com/console',
+      'https://account.example.com?x=1',
+      'https://account.example.com#x',
+      'https://user@account.example.com',
+      'https://account.example.com\\@evil.example',
+      'HTTPS://account.example.com',
+      'https://Account.example.com',
+      'https://account.example.com:443',
+      ' https://account.example.com',
+      'javascript:alert(1)',
+      `https://${'a'.repeat(600)}.example.com`,
+    ]) {
+      expect(() => read(value), value).toThrow(PolicyValidationError);
     }
   });
 });

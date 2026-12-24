@@ -35,7 +35,7 @@ import { requesterOf, requiredActionRequesterSchema } from '../users/required-ac
  * An ended session shows where its back-channel logout stands: the clients
  * its end was told to, and each one's delivery. The admin role reads neither
  * the event store nor the delivery queue; a database function answers it for
- * the sessions of a page (migration 0125).
+ * the sessions of a page (migration 0127).
  */
 
 type Sessions = FastifyInstance['repositories']['sessions'];

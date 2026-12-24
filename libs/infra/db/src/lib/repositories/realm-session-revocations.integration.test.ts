@@ -1,7 +1,7 @@
 /**
  * Real-Postgres integration tests for what the admin API reads and writes to
  * show a realm's keys and to sign a whole realm out (issue #1510, migration
- * 0125).
+ * 0127).
  *
  * What only a database can prove: the record of a sign-out counts what it
  * covers, moves with each batch under its row's lock, completes once and is

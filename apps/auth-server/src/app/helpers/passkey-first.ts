@@ -47,9 +47,10 @@ export type PasskeyFirstStarter = (
  * the identifier and the realm's upstream providers beside it. Like every
  * round it waits the engine's timing floor.
  *
- * The realm's sign-in policy decides what that round asks for (#1504): a
- * realm with `signIn.passkeyFirst` off gets the identifier step with the
- * passkey beside it, and one that does not allow a method is not offered it.
+ * The sign-in policy decides what that round asks for (#1504), the stricter of
+ * the realm's and the client's (#1511): with `signIn.passkeyFirst` off it is
+ * the identifier step with the passkey beside it, and a method they do not
+ * both allow is not offered.
  *
  * A registration (`prompt=create`, #655) with no `login_hint` starts at the
  * same first round, as a registration's: it offers a passkey to create the
@@ -76,7 +77,15 @@ export function passkeyFirstStarter(
   let engines: InteractionEngines | undefined;
   return async (request, reply, realm, query, prefilled) => {
     if (fastify.passkeySignIn !== true) return null;
-    if (prefilled && (await signInMethodAllowed(fastify, realm.id, 'password'))) return null;
+    if (
+      prefilled &&
+      (await signInMethodAllowed(
+        fastify,
+        { realmId: realm.id, clientId: query.client_id },
+        'password'
+      ))
+    )
+      return null;
     engines ??= createInteractionEngines(fastify, { tasks });
     const built = engines;
     const clientId = query.client_id;

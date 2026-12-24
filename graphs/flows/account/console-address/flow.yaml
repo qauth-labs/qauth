@@ -148,7 +148,7 @@ states:
       OPEN_PROFILE:
         target: readingProfile
         say: "a signed-in person opens the console's /profile"
-        source: apps/account-console/src/routes/_signed-in/profile.tsx:46
+        source: apps/account-console/src/routes/_signed-in/profile.tsx:69
       OPEN_PAGE:
         target: readingAddresses
         say: "a signed-in person opens the console's /profile/address"
@@ -178,10 +178,10 @@ states:
         - guard: changeBlocked
           target: profile_page.blocked
           say: 'the account API answers the addresses, and that only an admin may change the sign-in address'
-          source: apps/account-console/src/components/profile.tsx:48
+          source: apps/account-console/src/components/profile.tsx:61
         - target: profile_page.shown
           say: 'the account API answers the addresses'
-          source: apps/account-console/src/components/profile.tsx:43
+          source: apps/account-console/src/components/profile.tsx:56
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the account API refused its token with 401'
@@ -298,7 +298,7 @@ states:
         say: >-
           the sign-in grew too old while the person read the mail: nothing changed, and the route keeps the code for
           the new sign-in
-        source: apps/account-console/src/server/account-actions.ts:503
+        source: apps/account-console/src/server/account-actions.ts:512
       FAIL.wrongCode:
         target: wrongCode
         say: 'the code is not the one mailed: nothing changed'
@@ -348,7 +348,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the max age the start needs (flows/account/console-sign-in); back on
       the page, the shell resumes the start, and the page asks for the code it mailed.
-    source: apps/account-console/src/server/account-actions.ts:512
+    source: apps/account-console/src/server/account-actions.ts:521
     response:
       body:
         outcome: 'startSignsInAgain: the browser leaves for the sign-in; back on the page, the code step is open'
@@ -418,7 +418,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the kept confirmation once, and the page says its outcome.
-    source: apps/account-console/src/server/account-actions.ts:512
+    source: apps/account-console/src/server/account-actions.ts:521
     response:
       body:
         outcome: 'confirmSignsInAgain: the browser leaves for the sign-in; back on the page, the address is changed, or the page says why not'
@@ -499,7 +499,7 @@ states:
   profile_page.shown:
     type: final
     title: Show the account's email address, with the way to change it
-    source: apps/account-console/src/components/profile.tsx:78
+    source: apps/account-console/src/components/profile.tsx:137
     response:
       status: 200
       headers:
@@ -513,7 +513,7 @@ states:
   profile_page.blocked:
     type: final
     title: Show the address the account signs in with, and that only an admin changes it
-    source: apps/account-console/src/components/profile.tsx:49
+    source: apps/account-console/src/components/profile.tsx:62
     response:
       status: 200
       headers:
@@ -524,7 +524,7 @@ states:
   profile_page.failed:
     type: final
     title: Say the addresses could not be read
-    source: apps/account-console/src/routes/_signed-in/profile.tsx:55
+    source: apps/account-console/src/routes/_signed-in/profile.tsx:78
     response:
       status: 500
       headers:

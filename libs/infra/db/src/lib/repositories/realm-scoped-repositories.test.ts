@@ -9,6 +9,7 @@ import { createApiKeysRepository } from './api-keys.repository';
 import { createAuthorizationCodesRepository } from './authorization-codes.repository';
 import { createEmailVerificationTokensRepository } from './email-verification-tokens.repository';
 import { createGroupsRepository } from './groups.repository';
+import { createOAuthClientLogosRepository } from './oauth-client-logos.repository';
 import { createOAuthClientsRepository } from './oauth-clients.repository';
 import { createOAuthConsentsRepository } from './oauth-consents.repository';
 import { createOid4vpRequestStatesRepository } from './oid4vp-request-states.repository';
@@ -149,6 +150,8 @@ export function requiredRealmArgument(db: DbClient): void {
   void groups.findById(ID);
   // @ts-expect-error an account joins a group in a realm (#1324)
   void groups.addMember(ID, OTHER_ID);
+  // @ts-expect-error an account's groups are those of its realm (#698)
+  void groups.listOfAccount(ID, 200);
 
   // @ts-expect-error a user id is looked up in a realm (#489)
   void users.findById(ID);
@@ -274,6 +277,33 @@ const CALLS: readonly RealmScopedCall[] = [
     (db) => createRolesRepository(db).removeFromUser(REALM_ID, ID, OTHER_ID),
   ],
   ['roles.effectiveAccessOf', (db) => createRolesRepository(db).effectiveAccessOf(REALM_ID, ID)],
+  // The roles of a client's service account, and a client's logo (#1511).
+  ['roles.listOfClient', (db) => createRolesRepository(db).listOfClient(REALM_ID, ID)],
+  [
+    'roles.listClientAssignments',
+    (db) => createRolesRepository(db).listClientAssignments(REALM_ID),
+  ],
+  ['roles.clientHolds', (db) => createRolesRepository(db).clientHolds(REALM_ID, ID, OTHER_ID)],
+  [
+    'roles.removeFromClient',
+    (db) => createRolesRepository(db).removeFromClient(REALM_ID, ID, OTHER_ID),
+  ],
+  ['oauthClientLogos.find', (db) => createOAuthClientLogosRepository(db).find(REALM_ID, ID)],
+  [
+    'oauthClientLogos.findImage',
+    (db) => createOAuthClientLogosRepository(db).findImage(REALM_ID, ID, 'a'.repeat(64)),
+  ],
+  [
+    'oauthClientLogos.put',
+    (db) =>
+      createOAuthClientLogosRepository(db).put(
+        REALM_ID,
+        ID,
+        { width: 1, height: 1, image: Buffer.from('png'), sha256: 'a'.repeat(64) },
+        { expectedSha256: 'b'.repeat(64) }
+      ),
+  ],
+  ['oauthClientLogos.delete', (db) => createOAuthClientLogosRepository(db).delete(REALM_ID, ID)],
   ['groups.listByRealm', (db) => createGroupsRepository(db).listByRealm(REALM_ID)],
   ['groups.pageByRealm', (db) => createGroupsRepository(db).pageByRealm(REALM_ID, { limit: 1 })],
   ['groups.findById', (db) => createGroupsRepository(db).findById(REALM_ID, ID)],
@@ -292,6 +322,7 @@ const CALLS: readonly RealmScopedCall[] = [
     'groups.pageMembers',
     (db) => createGroupsRepository(db).pageMembers(REALM_ID, ID, { limit: 1 }),
   ],
+  ['groups.listOfAccount', (db) => createGroupsRepository(db).listOfAccount(REALM_ID, ID, 200)],
   ['groups.isMember', (db) => createGroupsRepository(db).isMember(REALM_ID, ID, OTHER_ID)],
   ['groups.removeMember', (db) => createGroupsRepository(db).removeMember(REALM_ID, ID, OTHER_ID)],
   ['adminGrants.findById', (db) => createAdminGrantsRepository(db).findById(REALM_ID, ID)],

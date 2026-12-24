@@ -37,7 +37,9 @@ import { securityHeadersPlugin } from '../plugins/security-headers';
 import { administrationRoutes } from './administration/routes';
 import { approvalRoutes } from './approvals/routes';
 import { cimdRoutes } from './cimd/routes';
+import { clientLogoRoutes } from './clients/logo-routes';
 import { clientRoutes } from './clients/routes';
+import { clientRoleRoutes } from './clients/service-account-role-routes';
 import { eventRoutes } from './events/routes';
 import { exportRoutes } from './exports/routes';
 import { adminHandlerRepositories } from './handler-scope';
@@ -96,9 +98,10 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * security operation's secrets (#984), the realm routes that read a realm and
  * update its policies (#517), the AuthMethod plugin routes (#600) and their
  * client-assertion key routes (#1073), the account routes (#1052), the
- * client routes (#632), the resource server routes (#1087), the
+ * client routes (#632) and the client logo routes (#1511), the resource server routes (#1087), the
  * upstream provider routes (#714) and their mapper routes (#713), the role and
- * group routes (#1324), the realm-file
+ * group routes (#1324) and those of the roles a client's service account
+ * holds (#1511), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
  * subscription routes (#537), the event read (#539), the realm lifecycle
  * routes (#694), the administration of admins (#1320), the server info
@@ -116,6 +119,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   pluginKeyRoutes,
   userRoutes,
   clientRoutes,
+  clientLogoRoutes,
   cimdRoutes,
   searchRoutes,
   resourceServerRoutes,
@@ -125,6 +129,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   upstreamProviderMapperRoutes,
   roleRoutes,
   groupRoutes,
+  clientRoleRoutes,
   importRoutes,
   exportRoutes,
   webhookRoutes,
@@ -388,6 +393,9 @@ export async function installAdminApi(
   if (source.hasDecorator('emailService')) {
     admin.decorate('emailService', source.emailService);
   }
+  // The process's one metrics registry, which counts the notices an admin's
+  // change could not send (#693).
+  admin.decorate('metrics', source.metrics);
   // The approval page's factor (#617): the passkey factor (#623), `null`
   // while passkeys are off. The approval list judges rule 4 of the two-admin
   // rule with the credentials it holds for the caller (#1321), read in the

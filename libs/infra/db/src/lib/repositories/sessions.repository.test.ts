@@ -961,7 +961,7 @@ describe('session lists and bulk revocations (#550)', () => {
     expect(queries[0].values).toEqual([REALM_ID, NOW - 1, NOW - 1, SESSION_ID, 5]);
   });
 
-  it('listLogoutDeliveries reads through the function of migration 0125, and no more sessions than it does (#1510)', async () => {
+  it('listLogoutDeliveries reads through the function of migration 0127, and no more sessions than it does (#1510)', async () => {
     const { db, queries } = createRecordingDb((text) =>
       text.includes('session_logout_deliveries')
         ? [

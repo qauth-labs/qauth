@@ -89,7 +89,7 @@ export interface FieldError {
 export interface Profile {
   /** The fields the realm’s profile schema lets the person read, in its order. Never an identifier, the contact address or a claim the server sets itself (`sub`, `email`, `email_verified` and the others of ADR-020 fork E). */
   fields: ProfileField[];
-  /** The groups the person belongs to, read only. */
+  /** The groups the person belongs to, by name, read only: the first 200 of them. The `ETag` covers the fields alone, so a group an admin adds makes no pending change stale. */
   groups: Group[];
 }
 
@@ -107,10 +107,18 @@ export interface ProfileField {
   required: boolean;
   /** Whether the person may change it. A field only an admin edits, or one the server verified, is not. */
   editable: boolean;
-  /** Whether the server verified the value, such as from an upstream provider. */
+  /** Whether the server verified the value, such as from a wallet’s credential. The value is then the verified one, whoever else gave the field another. */
   verified?: boolean;
+  /** For `text`: the shortest value the field accepts, when the realm sets one. */
+  minLength?: number;
   /** The longest value the field accepts. */
   maxLength: number;
+  /** For `text`: the form the value takes, when the realm asks for one: a mail address (`email`) or a web address that starts with `http://` or `https://` (`url`). Such a value is an attribute like any other: a mail address here is never one the account signs in with, nor one the server verified. */
+  format?: 'email' | 'url' | (string & {});
+  /** For `date`: the earliest day the field accepts, when the realm sets one. */
+  min?: string;
+  /** For `date`: the latest day the field accepts, when the realm sets one. */
+  max?: string;
   /** For `choice`: the values the field accepts. */
   options?: Array<{
     /** The value stored when the person picks it. */

@@ -106,7 +106,7 @@ export function createRealmPublicKeysRepository(defaultDb: DbClient): RealmPubli
     },
 
     async listMetadata(realmId: string, tx?: DbClient): Promise<RealmKeyMetadata[]> {
-      // Through a function (migration 0125): only the signer reads realm_keys,
+      // Through a function (migration 0127): only the signer reads realm_keys,
       // and the function names no column of a key's material.
       const { rows } = await (tx ?? defaultDb).execute<KeyMetadataRow>(
         sql`select * from "realm_keys_metadata"(${realmId}::uuid)`

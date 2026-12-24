@@ -1,0 +1,242 @@
+# Adding a webhook from the admin console (#1509; ADR-020 §4 and Appendix, "Event delivery"): /webhooks/new, the form of a
+# new webhook, and its signing secret, shown once.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx), the form and the secret's dialog it shares with a
+#   webhook's page (apps/admin-console/src/components/webhooks.tsx), the form's rules
+#   (apps/admin-console/src/components/webhook-draft.ts), its loader (apps/admin-console/src/server/webhooks.ts), and the
+#   review and the step-up every administration screen shares (apps/admin-console/src/components/client-review.tsx and
+#   administration.tsx).
+# - Whether the destination is an address QAuth may send to is the admin API's to say (ADR-019 Decision 8), and for an
+#   addition it says so only once the approved request runs: the form then shows the reason on the field, and keeps what
+#   was typed.
+# - The answer of webhooks.create is the only one that carries the signing secret, and it comes to the page that ran the
+#   change alone: the page shows it in a dialog, and drops it as the dialog closes.
+# - The dialog of the step-up, its note, the approval and the wait are flows/admin/settings-change and
+#   flows/admin/console-step-up; the admin API's side is flows/admin/webhook-subscriptions.
+schema: delurio-graph/0
+kind: flow
+id: admin.webhook-create
+status: captured
+title: Add a webhook to a realm from the admin console
+summary: >-
+  The form asks where the events go, what the webhook is for, which events it gets, the types picked from the published
+  catalog or every one of a category, and whether it is on. Review the change checks the entry and shows every setting;
+  saving it goes through the step-up, a fresh passkey and an approval. The signing secret is then shown once, to copy, and
+  the page of the new webhook opens. A destination QAuth may not send to is refused with its reason on the field.
+
+scope:
+  shows: one new webhook entered, reviewed and added, and its secret shown
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's loader runs (flows/admin/console-sign-in)"
+    - "the loader's reads and their failures: a refused read of the webhooks says the admin's role does not let them see
+      them, before the form is shown; a refused read of the event types leaves every event of a category to pick"
+    - 'the event types one by one: each category of the catalog is a disclosure of its types, and a search over them
+      opens what it finds; none of it leaves the form'
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks (flows/admin/webhook-subscriptions): the permission webhooks.security and the approval"
+
+context:
+  entry:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: "the form's entry passes its checks"
+      invalid: >-
+        it does not: the destination is no absolute https URL, the description is too long or of two lines, or no event is
+        picked
+  answerRead:
+    values: [true, false]
+    initial: any
+    say:
+      'true': "the admin API's answer carries the signing secret"
+      'false': 'it carries none the page can read'
+  errorsShown:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the form shows no fault'
+      'true': 'the last Review the change found faults: each is said under its field'
+  refusalShown:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no field carries a refusal of the admin API'
+      'true': 'the destination carries the reason the admin API refused it for'
+
+guards:
+  entryInvalid: "entry == 'invalid'"
+  unread: 'not answerRead'
+
+effects:
+  fixEntry: { set: { entry: valid, refusalShown: false } }
+  showErrors: { set: { errorsShown: true } }
+  clearErrors: { set: { errorsShown: false, refusalShown: false } }
+  showRefusal: { set: { refusalShown: true } }
+
+failures:
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    addressRefused: [unprocessable_content]
+
+# The main story: an admin enters a webhook, reviews it, approves it with a passkey and copies its secret.
+main:
+  given:
+    entry: valid
+    answerRead: true
+  events: [REVIEW, SAVE, DONE, CLOSE]
+
+initial: formShown
+states:
+  formShown:
+    title: Ask for the new webhook
+    description: >-
+      The destination, an https address; what it is for, which may stay empty; the events, only the types the admin picks
+      from the published catalog, with none picked at first, or every event of the categories they tick, new types too; and
+      whether it is on, which it is at first. After a Review the change that found faults, each is said under its field;
+      after a destination the admin API refused, its reason is.
+    source: apps/admin-console/src/components/webhooks.tsx:335
+    on:
+      TYPE:
+        target: formShown
+        effect: [fixEntry]
+        say: 'the admin fills the form in, or corrects it'
+        source: apps/admin-console/src/components/webhooks.tsx:296
+      REVIEW:
+        - guard: entryInvalid
+          target: formShown
+          effect: [showErrors]
+          say: 'the admin presses Review the change with an entry that does not pass: nothing is sent'
+          source: apps/admin-console/src/components/webhooks.tsx:325
+        - target: reviewing
+          effect: [clearErrors]
+          say: 'the admin presses Review the change with an entry that passes'
+          source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:91
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the form, by All webhooks, the documentation or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:55
+
+  reviewing:
+    title: Review the new webhook before adding it
+    description: >-
+      The diff the console describes: the destination, marked loosening, as whoever runs it reads the events; what it is
+      for, when it says; the events, by the title of each type or every one of a category; and the state. Above it, that
+      the address is to be checked first. Review the change is disabled while it is open.
+    source: apps/admin-console/src/components/client-review.tsx:66
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: formShown
+        say: 'the admin presses Back to editing: nothing is sent, and the form keeps what was typed'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  steppingUp:
+    title: Run the addition through the step-up
+    description: >-
+      The review posts webhooks.create to the console's step-up function, which files its approval; the admin approves it
+      with a passkey on the approval page, a second admin too where the realm's two-admin rule names the operation, and it
+      runs once. The admin API checks the destination as it runs, and generates the signing secret in the signer.
+    source: apps/admin-console/src/components/administration.tsx:139
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: unread
+          target: createdUnread
+          say: 'the webhook was added, but its answer holds no secret the page can read'
+          source: apps/admin-console/src/components/webhooks.tsx:654
+        - target: revealing
+          say: 'the webhook was added: the review closes, and the page shows its signing secret'
+          source: apps/admin-console/src/components/webhooks.tsx:654
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses it, the sign-in is older than five
+          minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.addressRefused:
+        target: notMade
+        effect: [showRefusal]
+        say: 'the admin API answers 422 for the destination: its reason is said on the field too'
+        source: apps/admin-console/src/components/webhooks.tsx:252
+
+  notMade:
+    title: Say the webhook was not added
+    description: >-
+      Under the diff, what the step-up answered. Nothing changed, and the diff stays. A destination the admin API refused
+      carries its reason in the form below too.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: formShown
+        say: 'the admin presses Back to editing: the review closes, and the form keeps what was typed'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  revealing:
+    title: Show the signing secret once
+    description: >-
+      A dialog says that the webhook is added and that the secret is not shown again, with the secret to copy and what it is
+      for. Escape and the backdrop do not close it. However the page is left, the secret is dropped from
+      it first.
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:126
+    on:
+      CLOSE:
+        target: created
+        say: 'the admin presses I’ve stored the secret: the dialog closes, and the new webhook’s page loads'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:130
+
+  created:
+    type: final
+    title: Say the webhook was added, on its page
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:515
+    response:
+      body:
+        outcome: >-
+          created: the new webhook's page loads with ?done=created and says to send it a test event; it does not show the
+          secret (flows/admin/webhook)
+
+  createdUnread:
+    type: final
+    title: Say the webhook was added but its secret could not be read
+    source: apps/admin-console/src/components/webhooks.tsx:673
+    response:
+      body:
+        outcome: >-
+          unread: over the form, an error says the change was made and that a new secret can be made on the webhook's page,
+          with a link to the list; the form offers no second addition
+
+  left:
+    type: final
+    title: Leave the form with nothing added
+    response:
+      body: { outcome: 'left: the realm has the webhooks it had' }
+
+assertions:
+  - id: nothing-sent-for-a-refused-entry
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'revealing', 'created'] and entry == 'invalid'"
+    say: 'A webhook is added only from an entry that passes the form’s checks'
+    source: apps/admin-console/src/components/webhooks.tsx:325

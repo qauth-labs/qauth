@@ -25,6 +25,7 @@ import {
   createEventRetentionRepository,
   createEventsRepository,
   createGroupsRepository,
+  createOAuthClientLogosRepository,
   createOAuthClientSecretsRepository,
   createOAuthClientsRepository,
   createOAuthConsentsRepository,
@@ -63,6 +64,7 @@ import {
   type EventRetentionRepository,
   type EventsRepository,
   type GroupsRepository,
+  type OAuthClientLogosRepository,
   OAuthClientSecretsRepository,
   OAuthClientsRepository,
   type OAuthConsentsRepository,
@@ -115,6 +117,11 @@ declare module 'fastify' {
        * APIs add and retire them.
        */
       oauthClientSecrets: OAuthClientSecretsRepository;
+      /**
+       * The clients' uploaded logos (#1511): the admin API stores the PNG it
+       * re-encoded, and the realm's origin serves it by its SHA-256.
+       */
+      oauthClientLogos: OAuthClientLogosRepository;
       oauthConsents: OAuthConsentsRepository;
       refreshTokens: RefreshTokensRepository;
       authorizationCodes: AuthorizationCodesRepository;
@@ -358,6 +365,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   emailVerificationTokens: true,
   oauthClients: true,
   oauthClientSecrets: true,
+  oauthClientLogos: true,
   oauthConsents: true,
   refreshTokens: true,
   authorizationCodes: true,
@@ -481,6 +489,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       emailVerificationTokens: () => createEmailVerificationTokensRepository(database.db),
       oauthClients: () => createOAuthClientsRepository(database.db),
       oauthClientSecrets: () => createOAuthClientSecretsRepository(database.db),
+      oauthClientLogos: () => createOAuthClientLogosRepository(database.db),
       oauthConsents: () => createOAuthConsentsRepository(database.db),
       refreshTokens: () => createRefreshTokensRepository(database.db),
       authorizationCodes: () => createAuthorizationCodesRepository(database.db),

@@ -371,7 +371,7 @@ states:
       eventRetention.get, which gives how long the realm keeps the category's events and the oldest it holds. Read
       beside the page of events, at once. A refusal or a failure of either leaves it out: the page then names each
       event by its raw type and says nothing of the retention.
-    source: apps/admin-console/src/server/events.ts:538
+    source: apps/admin-console/src/server/events.ts:545
     invoke: { external: adminApi }
     on:
       DONE:
@@ -380,12 +380,12 @@ states:
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401: the page sends the admin to sign in'
-        source: apps/admin-console/src/server/events.ts:473
+        source: apps/admin-console/src/server/events.ts:480
       FAIL.unread:
         target: checkingFilters
         effect: [descriptionsUnread]
         say: 'it refuses or fails to answer one of them: logged unless it was refused, and left out'
-        source: apps/admin-console/src/server/events.ts:475
+        source: apps/admin-console/src/server/events.ts:482
 
   checkingFilters:
     title: Check each filter the address names as the admin API takes it
@@ -393,12 +393,12 @@ states:
       The category's filters, each trimmed: user events by user, client, IP address, type and days; admin events by
       the admin who acted, the target, the type and the days. A filter the admin API would refuse is marked, and no
       event is read while one is.
-    source: apps/admin-console/src/server/events.ts:517
+    source: apps/admin-console/src/server/events.ts:524
     always:
       - guard: filterRefused
         target: events_page.filter_refused
         say: 'a filter the admin API would refuse: no event is read'
-        source: apps/admin-console/src/server/events.ts:522
+        source: apps/admin-console/src/server/events.ts:529
       - target: readingEvents
         say: 'no filter, or every filter is one the admin API takes'
 
@@ -410,13 +410,13 @@ states:
       short, as one looks at no more than 5,000 events, so the page reads on, up to three calls (each counts against
       the admin's own rate limit), until it holds 50 events, until an empty answer once it holds one, or until a call
       answers the cursor it was given.
-    source: apps/admin-console/src/server/events.ts:524
+    source: apps/admin-console/src/server/events.ts:531
     invoke: { external: adminApi }
     on:
       DONE:
         target: choosingView
         say: 'the admin API answers the pages read'
-        source: apps/admin-console/src/server/events.ts:547
+        source: apps/admin-console/src/server/events.ts:554
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
@@ -430,7 +430,7 @@ states:
         say: >-
           the cursor the address names is one the admin API no longer reads from: the retention passed it (410
           cursor_expired), or the realm never answered it (400 invalid_cursor), as an old or changed address
-        source: apps/admin-console/src/server/events.ts:496
+        source: apps/admin-console/src/server/events.ts:503
       FAIL.failed:
         target: events_page.failed
         say: 'any other refusal or failure, logged by what it is'
@@ -447,11 +447,11 @@ states:
       - guard: eventShown
         target: events_page.event_open
         say: 'the address names an event the page lists: the drawer opens on it'
-        source: apps/admin-console/src/server/events.ts:546
+        source: apps/admin-console/src/server/events.ts:553
       - guard: eventMissing
         target: events_page.event_not_on_page
         say: 'it names one the page does not list'
-        source: apps/admin-console/src/server/events.ts:559
+        source: apps/admin-console/src/server/events.ts:566
       - guard: noneRead
         target: events_page.none_on_page
         say: 'the page read no event'
@@ -509,7 +509,7 @@ states:
   invalid_token.no_token:
     type: final
     title: Refuse a call that carries no token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:609
+    source: apps/auth-server/src/app/plugins/error-handler.ts:613
     response:
       status: 401
       headers:
@@ -523,7 +523,7 @@ states:
   invalid_token.refused:
     type: final
     title: Refuse a token the admin API does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:615
+    source: apps/auth-server/src/app/plugins/error-handler.ts:619
     response:
       status: 401
       headers:
@@ -539,7 +539,7 @@ states:
   invalid_token.expired:
     type: final
     title: Refuse an expired token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:615
+    source: apps/auth-server/src/app/plugins/error-handler.ts:619
     response:
       status: 401
       headers:
@@ -555,7 +555,7 @@ states:
   invalid_dpop_proof.refused:
     type: final
     title: Refuse a call whose DPoP proof does not hold
-    source: apps/auth-server/src/app/plugins/error-handler.ts:631
+    source: apps/auth-server/src/app/plugins/error-handler.ts:635
     response:
       status: 401
       headers:
@@ -820,7 +820,7 @@ assertions:
   - id: no-event-read-with-a-refused-filter
     never: "state == 'readingEvents' and filters == 'refused'"
     say: 'The console reads no event while a filter is one the admin API would refuse'
-    source: apps/admin-console/src/server/events.ts:522
+    source: apps/admin-console/src/server/events.ts:529
   - id: the-empty-state-only-for-an-empty-realm
     never: "state == 'events_page.nothing_yet' and kept != 'none'"
     say: 'The page says the realm holds no event only when the retention names no oldest event of the category'
@@ -828,4 +828,4 @@ assertions:
   - id: the-drawer-shows-only-an-event-of-the-page
     never: "state == 'events_page.event_open' and drawer != 'onPage'"
     say: 'The drawer shows an event only when the page lists it'
-    source: apps/admin-console/src/server/events.ts:546
+    source: apps/admin-console/src/server/events.ts:553

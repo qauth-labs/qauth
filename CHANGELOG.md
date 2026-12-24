@@ -30,8 +30,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   realm's. A rotation and a retirement run where `admin` and `signer` run in one
   process; an `admin` process without the signer still holds no private key and
   answers 503. The KEK rotation stays a host command. `user.session_revoked` has
-  the new reason `realm_signed_out`. Migration 0125; with database users granted
+  the new reason `realm_signed_out`. Migration 0127; with database users granted
   by hand, see the upgrade guide.
+- **The person's own profile, in the account API and the account console**
+  ([#698], ADR-020 §2 E and §3, ADR-019 Decision 7). The account API serves
+  `GET /account/v1-rc.1/profile`, which answers the fields of the realm's user
+  profile schema with the person's values, each field's rules and who edits it,
+  and the person's groups; and `PATCH /account/v1-rc.1/profile`, which writes the
+  values the person edits, whole or not at all, only while the profile is as the
+  `ETag` in `If-Match` says. The schema's own validators check them, and each
+  refused field comes back with its `reason`. A field an admin edits, a value the
+  server verified, an identifier, a contact address and every claim the server
+  sets itself, such as `sub` and `email`, are refused; values are stored as
+  `self_reported`, never verified. A change records the new event
+  `user.profile_changed`: the fields that changed, never their values, and the
+  app or agent that acted. The console's profile page builds its form
+  from the schema: each field's control by its type, its required mark, its help
+  text and its rule, with what is wrong said under the field; it says what is
+  saved and what is not, keeps what was typed when a save fails, and has the
+  browser ask before the page goes with unsaved changes. The fields the person
+  does not edit and their groups are read only, and each block shows only when it
+  has something in it. A language picker joins the page once the console has more
+  than one language, and the server keeps the choice for the person until it
+  restarts. Problem details' `errors` items may carry a `reason`, in every API.
+  With per-service database users, run the migration runner again: the API role
+  now writes profile values. **Upgrade the auth server before the console**, whose
+  profile page reads the new operation.
+- **Security notices by email** ([#693], ADR-020 §3, ADR-017 Decision 7). A person is
+  told at their contact address of changes to how their account signs in, now also
+  when an admin deletes the account, when a passkey is set through an admin's link and
+  when a sign-in asked for a new password (which records `user.password_changed` from
+  now on), and of a sign-in from a browser the account had not been used in. Two notices can be
+  switched off per realm, the new-device one and the one about 100 wrong recovery
+  codes, with the new realm policies `notices.newDevice` and
+  `notices.recoveryCodesFailed`, on the admin console's Login settings page too; the
+  others always go out, and naming one is refused. A person reads what their account
+  gets at `GET /account/v1-rc.1/notification-preferences`. An account with no contact
+  address gets no mail and has the entry in its security log, which now also shows a
+  password or authenticator app disabled after too many attempts
+  (`user.credential_disabled`) and codes requested past the send ceiling
+  (`user.send_ceiling_reached`). An account with no password that has a proved contact
+  address gets these notices from now on. A realm that sets the new policy
+  `accounts.consoleUrl` has its notices link to the security log, through
+  `GET /auth/security-log` on the realm's host. Every mail takes the realm's light
+  logo and colours and its English name and footer, and falls back to QAuth's own.
+  `qauth_security_notices_total` counts the notices. **Every realm sends the
+  new-device notice after the upgrade.** With per-service database users, run the
+  migration runner again. The new docs page is `operate/security-notices.md`.
+
+- **A client's own sign-in policy, logo and service-account roles** ([#1511],
+  ADR-020 §2 B, §2 D and Appendix "Clients").
+  - _Sign-in policy._ `signInPolicy` on a client holds the realm's four
+    `signIn` settings (the allowed methods, MFA, passkey first and the step-up
+    window), each left at the realm's or stricter. A looser one is a 422 that
+    names the member. The sign-in applies the stricter of the two on every step,
+    on the hosted pages, at `POST /oauth/authorize-challenge` and in the device
+    flow. A browser session made for another client goes on to this one only when
+    it proved a method the client allows, and MFA where the client requires it;
+    refresh tokens keep working. Asking for more is a write; asking for less, or
+    giving a member back to the realm, needs `qauth:admin:security` and an
+    approval. A client that may ask for an admin scope keeps `passkey`.
+  - _Service-account roles._ `clients.serviceAccountRoles.list`, `.assign` and
+    `.remove` read and change the roles a client holds as itself. A
+    `client_credentials` token carries them where a role mapper of the client or
+    of a granted scope puts them. Assigning and removing are security operations
+    with `roles.security`; a client without the grant, one registered from its
+    metadata document and an admin service account take none (409). The
+    approval of a role's deletion says how many clients hold it.
+  - _Logo._ `clients.logo.get`, `.put` and `.delete` keep one PNG for a client,
+    at most 256 KiB and 1024 by 1024 pixels, re-encoded by the server and served
+    from the realm's host at
+    `GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}`. It shows on the
+    client's page of the admin console alone: no sign-in or consent page shows
+    a client's logo.
+
+  The admin console has all three on a client's page. The realm file carries the
+  policy as `sign_in_policy` and the roles as `service_account_roles`, and
+  leaves the logo out, as it does the realm's. A client's web origins leave
+  ADR-020's list and the console: no endpoint reads any, since browser apps use a
+  BFF. Migration 0126 adds two tables and one nullable column. With per-service
+  database users, run the migration runner's grants again: the roles read and
+  write the new tables. During a rolling upgrade, nodes of the previous release
+  apply the realm's policy alone, so set a client's own once every node runs
+  this one.
+
+- **Webhook screens in the admin console** ([#1509], ADR-020 §4 and Appendix,
+  ADR-019 Decision 8). `/webhooks` lists a realm's webhooks with the event types,
+  the state and the last result of each. An admin adds one, picks its event types
+  from the published catalog and copies its signing secret, shown once; changes
+  it, turns it on or off, sends it a test event and sees the answer, makes it a new
+  secret and chooses how long the old one stays valid, and deletes it. A
+  destination the egress check refuses shows its reason on the field. The
+  Deliveries tab lists each delivery with its attempts and its next one, filters
+  them by result and event type, and sends a finished one again. Every change runs
+  through its diff and the step-up. New in the admin API:
+  `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries` takes
+  `status` and `eventType`, which may be repeated, and answers each delivery's
+  `eventType`; `webhooks.list` and `webhooks.get` answer `lastDelivery`, where the
+  newest delivery stands, which moves no `ETag`. Migration 0125 adds the function
+  `event_deliveries_read_history` and changes no table: a deployment that grants
+  its database users by hand gives the admin role `EXECUTE` on it. **Upgrade the
+  auth server before the console**, which needs the new members.
 - **A guide for migrating from Keycloak** ([#1345]). The new docs page
   `operate/keycloak-migration.md` takes an operator from a running Keycloak to a
   QAuth realm in ten steps, from the export to turning Keycloak off, and tells each
@@ -9618,6 +9717,7 @@ It adds migrations 0068 and 0069.
 [#682]: https://github.com/qauth-labs/qauth/issues/682
 [#683]: https://github.com/qauth-labs/qauth/issues/683
 [#699]: https://github.com/qauth-labs/qauth/issues/699
+[#698]: https://github.com/qauth-labs/qauth/issues/698
 [#697]: https://github.com/qauth-labs/qauth/issues/697
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
@@ -9638,8 +9738,10 @@ It adds migrations 0068 and 0069.
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
 [#1506]: https://github.com/qauth-labs/qauth/issues/1506
 [#1505]: https://github.com/qauth-labs/qauth/issues/1505
+[#1509]: https://github.com/qauth-labs/qauth/issues/1509
 [#1507]: https://github.com/qauth-labs/qauth/issues/1507
 [#1510]: https://github.com/qauth-labs/qauth/issues/1510
+[#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -10469,6 +10571,7 @@ token carries; see Changed.
 [#690]: https://github.com/qauth-labs/qauth/issues/690
 [#691]: https://github.com/qauth-labs/qauth/issues/691
 [#692]: https://github.com/qauth-labs/qauth/issues/692
+[#693]: https://github.com/qauth-labs/qauth/issues/693
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 

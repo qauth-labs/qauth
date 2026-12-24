@@ -96,7 +96,7 @@ export const operatorRealmPasskeyIssues: PolicyRule = (policies, { operatorRealm
  * the authorization endpoint, the consent and the device flow.
  *
  * A client's own sign-in policy, which can only be stricter, lives on the
- * client (ADM-15, ADM-16).
+ * client (`../client-sign-in.ts`, #1511).
  */
 export const SIGN_IN_POLICY_GROUP = {
   methods: policyField(

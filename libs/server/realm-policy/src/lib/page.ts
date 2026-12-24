@@ -16,7 +16,7 @@ export const REALM_POLICIES_PAGE_PATH =
   'apps/docs-site/src/content/docs/reference/realm-policies.md';
 
 /** The date the page's hand-written prose was last checked; change it with the prose. */
-export const REALM_POLICIES_PAGE_LAST_VERIFIED = '2026-12-22';
+export const REALM_POLICIES_PAGE_LAST_VERIFIED = '2026-12-24';
 
 /** Where the schema lives, as the page names it. */
 const SOURCE_PATH = 'libs/server/realm-policy';
@@ -161,8 +161,10 @@ lifetimes, the verified-account and password policy, the environment ceiling, th
 scopes a dynamically registered client may hold, whether and from which hosts the realm accepts a
 Client ID Metadata Document, the mail transport and sender, whether the hosted sign-in offers a
 passkey after a password sign-in, the ceremony app's error page, whether a resource server a
-developer registers waits for an admin's approval, and whether a person may change the address
-their account signs in with or delete their account. Six fields are stored and have no effect:
+developer registers waits for an admin's approval, whether a person may change the address
+their account signs in with or delete their account, where the realm's account console is, and
+which of the security notices a realm may switch off still go out. Every other security notice
+always goes out, and has no field here. Six fields are stored and have no effect:
 the \`bruteForce\` group and the verification link's lifetime and resend rule, which only password
 routes QAuth has removed read
 ([The password routes under \`/auth/\` are gone](/operate/upgrades/#the-password-routes-under-auth-are-gone)). The
