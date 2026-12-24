@@ -1843,11 +1843,17 @@ jobs:
   # A new job goes into `needs`: the unit suite and the gate itself refuse a
   # job that is missing there.
   #
-  # Only a pull request into `main` reports the name the ruleset asks for. One
-  # into another branch ran the path-filtered workflows for its difference from
-  # that branch alone, and pointing it at `main` later starts no run: under the
-  # same name its green check would then count for `main`. It needs a new run,
-  # from a push or from closing and reopening it.
+  # A pull request into `main` reports the name the ruleset asks for. So does
+  # one in a native stack that ends at `main`: Actions gives its run the stack's
+  # base as `base_ref`, the run tests its merge with everything below it, and
+  # the ruleset asks each pull request of the stack for this check.
+  #
+  # One into another branch, outside a stack, reports another name. It ran the
+  # path-filtered workflows for its difference from that branch alone, and
+  # pointing it at `main` later starts no run: under the same name its green
+  # check would then count for `main`. It needs a new run, from a push or from
+  # closing and reopening it. So does one taken out of a stack and pointed at
+  # `main` by hand, but there the old check keeps the name: nothing asks for it.
   #
   # `always()`, on the job and on its step, for the reasons given at
   # `ui-checks`: a job its condition skips reports success. Without the
