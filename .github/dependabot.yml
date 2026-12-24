@@ -26,10 +26,12 @@
 #   where they stand, below other comments;
 # - scripts/upgrade-test/upgrade-test.sh, scripts/secret-scan.sh, the Vault
 #   image of libs/keys/vault and the example in apps/wire-suite/README.md;
-# - two images that command cannot read: actionlint in ci.yml, named by its
-#   digest alone, and Keycloak in apps/cli, whose version is a variable.
+# - three images that command cannot read: actionlint and zizmor in ci.yml and
+#   dependency-audit.yml, named by their digest alone, and Keycloak in
+#   apps/cli, whose version is a variable.
 #
-# npm packages are not here: Dependabot alerts and the `audit` job watch them.
+# npm packages are not here: Dependabot alerts and the `Dependency audit` workflow
+# watch them.
 version: 2
 updates:
   - package-ecosystem: docker
