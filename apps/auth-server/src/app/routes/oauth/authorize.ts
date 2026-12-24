@@ -77,11 +77,11 @@ function withoutUpstreamRoute(query: AuthorizeQuery): AuthorizeQuery {
  * (helpers/authorization-interaction.ts). `prompt=none` starts no
  * interaction.
  *
- * `qauth_action=setup_passkey` (#1108; ADR-020 §1) asks for a passkey set-up:
- * a fresh sign-in whatever session the browser has, then the engine's
- * passkey enrolment, then the code, in an interaction on the realm origin.
- * Only for a client whose `audience` lists the account API, while passkey
- * sign-in is on (`actionRefusal`).
+ * `qauth_action` (ADR-020 §1) asks for a passkey set-up (`setup_passkey`,
+ * #1108) or a wallet link (`link_wallet`, #1507): a fresh sign-in whatever
+ * session the browser has, then the set-up on the realm origin, then the
+ * code. Only for a client whose `audience` lists the account API, while the
+ * realm offers that way to sign in (`actionRefusal`).
  *
  * `prompt=create` (#640; OpenID Connect Prompt Create 1.0) starts a
  * registration: an interaction whose sign-in engine rounds create a password
