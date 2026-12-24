@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The person's own profile, in the account API and the account console**
+  ([#698], ADR-020 §2 E and §3, ADR-019 Decision 7). The account API serves
+  `GET /account/v1-rc.1/profile`, which answers the fields of the realm's user
+  profile schema with the person's values, each field's rules and who edits it,
+  and the person's groups; and `PATCH /account/v1-rc.1/profile`, which writes the
+  values the person edits, whole or not at all, only while the profile is as the
+  `ETag` in `If-Match` says. The schema's own validators check them, and each
+  refused field comes back with its `reason`. A field an admin edits, a value the
+  server verified, an identifier, a contact address and every claim the server
+  sets itself, such as `sub` and `email`, are refused; values are stored as
+  `self_reported`, never verified. The console's profile page builds its form
+  from the schema: each field's control by its type, its required mark, its help
+  text and its rule, with what is wrong said under the field; it says what is
+  saved and what is not, keeps what was typed when a save fails, and has the
+  browser ask before the page goes with unsaved changes. The fields the person
+  does not edit and their groups are read only, and each block shows only when it
+  has something in it. A language picker joins the page once the console has more
+  than one language, and the server keeps the choice for the person until it
+  restarts. Problem details' `errors` items may carry a `reason`, in every API.
+  With per-service database users, run the migration runner again: the API role
+  now writes profile values. **Upgrade the auth server before the console**, whose
+  profile page reads the new operation.
 - **Webhook screens in the admin console** ([#1509], ADR-020 §4 and Appendix,
   ADR-019 Decision 8). `/webhooks` lists a realm's webhooks with the event types,
   the state and the last result of each. An admin adds one, picks its event types
@@ -9612,6 +9634,7 @@ It adds migrations 0068 and 0069.
 [#682]: https://github.com/qauth-labs/qauth/issues/682
 [#683]: https://github.com/qauth-labs/qauth/issues/683
 [#699]: https://github.com/qauth-labs/qauth/issues/699
+[#698]: https://github.com/qauth-labs/qauth/issues/698
 [#697]: https://github.com/qauth-labs/qauth/issues/697
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
