@@ -1,0 +1,1933 @@
+{
+  "format": "urn:qauth:keycloak-migration-report:v1-rc.0",
+  "source": {
+    "realm": "acme",
+    "keycloakVersion": "26.8.4",
+    "export": "full"
+  },
+  "summary": {
+    "needs-operator": 18,
+    "unsupported": 6,
+    "needs-secret": 4,
+    "changed": 21,
+    "mapped": 43,
+    "dropped": 247
+  },
+  "realm": [
+    {
+      "element": "id",
+      "status": "dropped",
+      "detail": "Keycloak made this id. QAuth gives the realm one of its own."
+    },
+    {
+      "element": "realm",
+      "status": "mapped",
+      "value": "acme",
+      "target": "realm",
+      "detail": "The name only advises: the import names the realm it goes to."
+    },
+    {
+      "element": "displayName",
+      "status": "needs-operator",
+      "detail": "The name people see is part of the realm policies’ `brand.strings`. Set it there in realm.json."
+    },
+    {
+      "element": "notBefore",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "defaultSignatureAlgorithm",
+      "status": "changed",
+      "detail": "The realm signs with its own keys, whose algorithms the discovery document names. An app or an API that takes one algorithm only may need a change."
+    },
+    {
+      "element": "revokeRefreshToken",
+      "status": "changed",
+      "detail": "QAuth replaces a refresh token every time it is used, so each app must keep the new one. Using an old one again ends the app’s access."
+    },
+    {
+      "element": "refreshTokenMaxReuse",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "accessTokenLifespan",
+      "status": "mapped",
+      "value": 300,
+      "target": "policies.tokens.accessTokenLifespanSeconds",
+      "detail": "The same in QAuth."
+    },
+    {
+      "element": "accessTokenLifespanForImplicitFlow",
+      "status": "dropped",
+      "detail": "OAuth 2.1 has no implicit grant."
+    },
+    {
+      "element": "ssoSessionIdleTimeout",
+      "status": "needs-operator",
+      "target": "policies.sessions.idleTimeoutSeconds",
+      "detail": "realm.json sets no idle limit. Keycloak counts an app’s token refresh as use of the session and QAuth counts the browser alone, so the same number would end sessions still in use. Set the limit this realm should have."
+    },
+    {
+      "element": "ssoSessionMaxLifespan",
+      "status": "changed",
+      "value": 36000,
+      "target": "policies.tokens.refreshTokenLifespanSeconds",
+      "detail": "Keycloak counts this from the sign-in. QAuth counts it from the issue of each refresh token, and every use issues a new one, so an app in use can stay signed in for longer (one that runs in the browser alone cannot). Set `sessions.maxLifespanSeconds` to end a session a fixed time after its sign-in."
+    },
+    {
+      "element": "ssoSessionIdleTimeoutRememberMe",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "ssoSessionMaxLifespanRememberMe",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "offlineSessionIdleTimeout",
+      "status": "dropped",
+      "detail": "QAuth has no offline sessions: `tokens.refreshTokenLifespanSeconds` limits every refresh token."
+    },
+    {
+      "element": "offlineSessionMaxLifespanEnabled",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "offlineSessionMaxLifespan",
+      "status": "dropped",
+      "detail": "QAuth has no offline sessions: `tokens.refreshTokenLifespanSeconds` limits every refresh token."
+    },
+    {
+      "element": "clientSessionIdleTimeout",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "clientSessionMaxLifespan",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "clientOfflineSessionIdleTimeout",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "clientOfflineSessionMaxLifespan",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "accessCodeLifespan",
+      "status": "dropped",
+      "detail": "An authorization code lasts five minutes in QAuth, in every realm."
+    },
+    {
+      "element": "accessCodeLifespanUserAction",
+      "status": "dropped",
+      "detail": "`INTERACTION_TTL` limits how long a sign-in may take, for the whole deployment."
+    },
+    {
+      "element": "accessCodeLifespanLogin",
+      "status": "dropped",
+      "detail": "`INTERACTION_TTL` limits how long a sign-in may take, for the whole deployment."
+    },
+    {
+      "element": "actionTokenGeneratedByAdminLifespan",
+      "status": "dropped",
+      "detail": "QAuth sets this itself: a mailed code lasts ten minutes."
+    },
+    {
+      "element": "actionTokenGeneratedByUserLifespan",
+      "status": "dropped",
+      "detail": "QAuth sets this itself: a mailed code lasts ten minutes."
+    },
+    {
+      "element": "oauth2DeviceCodeLifespan",
+      "status": "dropped",
+      "detail": "`DEVICE_CODE_LIFETIME` sets it for the whole deployment."
+    },
+    {
+      "element": "oauth2DevicePollingInterval",
+      "status": "dropped",
+      "detail": "`DEVICE_CODE_INTERVAL` sets it for the whole deployment."
+    },
+    {
+      "element": "enabled",
+      "status": "dropped",
+      "detail": "A realm is enabled in QAuth too."
+    },
+    {
+      "element": "sslRequired",
+      "status": "dropped",
+      "detail": "Not a setting of a realm in QAuth: its issuer is an https URL."
+    },
+    {
+      "element": "registrationAllowed",
+      "status": "mapped",
+      "value": false,
+      "target": "policies.accounts.allowSignUp",
+      "detail": "The same in QAuth."
+    },
+    {
+      "element": "registrationEmailAsUsername",
+      "status": "changed",
+      "detail": "People sign in to QAuth with their email address; it has no user names. Tell the people who sign in with a user name today."
+    },
+    {
+      "element": "rememberMe",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "verifyEmail",
+      "status": "mapped",
+      "value": true,
+      "target": "policies.accounts.requireVerifiedAccount",
+      "detail": "The same in QAuth."
+    },
+    {
+      "element": "loginWithEmailAllowed",
+      "status": "dropped",
+      "detail": "People sign in to QAuth with their email address; it has no user names."
+    },
+    {
+      "element": "duplicateEmailsAllowed",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "resetPasswordAllowed",
+      "status": "dropped",
+      "detail": "QAuth offers a password reset too."
+    },
+    {
+      "element": "editUsernameAllowed",
+      "status": "dropped",
+      "detail": "People sign in to QAuth with their email address; it has no user names."
+    },
+    {
+      "element": "bruteForceProtected",
+      "status": "changed",
+      "value": true,
+      "target": "policies.bruteForce.enabled",
+      "detail": "QAuth’s sign-in slows wrong passwords down by itself, which no setting changes. The `bruteForce` policies are carried over, but have no effect now."
+    },
+    {
+      "element": "permanentLockout",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "maxTemporaryLockouts",
+      "status": "dropped",
+      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+    },
+    {
+      "element": "bruteForceStrategy",
+      "status": "dropped",
+      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+    },
+    {
+      "element": "maxFailureWaitSeconds",
+      "status": "changed",
+      "value": 900,
+      "target": "policies.bruteForce.lockoutSeconds",
+      "detail": "Carried over, but the `bruteForce` policies have no effect now: QAuth’s own delays apply, which no setting changes."
+    },
+    {
+      "element": "minimumQuickLoginWaitSeconds",
+      "status": "dropped",
+      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+    },
+    {
+      "element": "waitIncrementSeconds",
+      "status": "dropped",
+      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+    },
+    {
+      "element": "quickLoginCheckMilliSeconds",
+      "status": "dropped",
+      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+    },
+    {
+      "element": "maxDeltaTimeSeconds",
+      "status": "changed",
+      "value": 43200,
+      "target": "policies.bruteForce.windowSeconds",
+      "detail": "Carried over, but the `bruteForce` policies have no effect now: QAuth’s own delays apply, which no setting changes."
+    },
+    {
+      "element": "failureFactor",
+      "status": "changed",
+      "value": 30,
+      "target": "policies.bruteForce.maxAttempts",
+      "detail": "Carried over, but the `bruteForce` policies have no effect now: QAuth’s own delays apply, which no setting changes."
+    },
+    {
+      "element": "maxSecondaryAuthFailures",
+      "status": "dropped",
+      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+    },
+    {
+      "element": "roles.realm[\"default-roles-acme\"]",
+      "status": "dropped",
+      "detail": "It stands for the default roles: see `defaultRole`."
+    },
+    {
+      "element": "roles.realm[\"uma_authorization\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own. QAuth has no user-managed access (UMA)."
+    },
+    {
+      "element": "roles.realm[\"manager\"]",
+      "status": "changed",
+      "value": "orders/approve, staff",
+      "target": "roles",
+      "detail": "QAuth has no composite roles, so this is a plain role. Whatever has it in Keycloak gets the roles within it too, each on its own. Who gets it later in QAuth gets this role alone."
+    },
+    {
+      "element": "roles.realm[\"offline_access\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own. QAuth has no offline sessions."
+    },
+    {
+      "element": "roles.realm[\"customer\"]",
+      "status": "mapped",
+      "target": "roles",
+      "detail": "The same in QAuth."
+    },
+    {
+      "element": "roles.realm[\"staff\"]",
+      "status": "mapped",
+      "target": "roles",
+      "detail": "The same in QAuth."
+    },
+    {
+      "element": "groups[\"/staff\"]",
+      "status": "changed",
+      "target": "groups[\"staff\"]",
+      "detail": "Whoever is in a group below it is in it too, so they keep the roles they have. Keycloak puts the path of a group in tokens unless its mapper says otherwise: an app that checks it must learn the name in QAuth."
+    },
+    {
+      "element": "groups[\"/staff\"].attributes[\"office\"]",
+      "status": "mapped",
+      "target": "groups",
+      "detail": "The same in QAuth. See that it is no secret: everyone who reads the group sees it."
+    },
+    {
+      "element": "groups[\"/staff/admins\"]",
+      "status": "changed",
+      "target": "groups[\"staff:admins\"]",
+      "detail": "QAuth’s groups are flat, and this one is named by its path, with a `:` for each `/`. Whoever is in it is in each group above it too, so they keep the roles they have. Keycloak puts the path of a group in tokens unless its mapper says otherwise: an app that checks it must learn the name in QAuth."
+    },
+    {
+      "element": "defaultRole",
+      "status": "changed",
+      "value": "default-roles-acme",
+      "target": "groups[\"default-roles\"]",
+      "detail": "QAuth’s defaults are groups, so the default roles are the ones of the default group `default-roles`. Every account made after the import joins it, an imported one too, whether or not the person has its roles in Keycloak."
+    },
+    {
+      "element": "requiredCredentials",
+      "status": "dropped",
+      "detail": "The realm policies’ `signIn.methods` says how people sign in."
+    },
+    {
+      "element": "passwordPolicy[\"length\"]",
+      "status": "dropped",
+      "value": 12,
+      "detail": "Shorter than QAuth’s default, 15, which stays."
+    },
+    {
+      "element": "otpPolicyType",
+      "status": "dropped",
+      "detail": "QAuth’s authenticator codes are the same."
+    },
+    {
+      "element": "otpPolicyAlgorithm",
+      "status": "dropped",
+      "detail": "QAuth’s authenticator codes are the same."
+    },
+    {
+      "element": "otpPolicyInitialCounter",
+      "status": "dropped",
+      "detail": "QAuth’s authenticator codes are time-based: no counter."
+    },
+    {
+      "element": "otpPolicyDigits",
+      "status": "dropped",
+      "detail": "QAuth’s authenticator codes are the same."
+    },
+    {
+      "element": "otpPolicyLookAheadWindow",
+      "status": "dropped",
+      "detail": "QAuth takes the code before and after the current one too."
+    },
+    {
+      "element": "otpPolicyPeriod",
+      "status": "dropped",
+      "detail": "QAuth’s authenticator codes are the same."
+    },
+    {
+      "element": "otpPolicyCodeReusable",
+      "status": "dropped",
+      "detail": "QAuth takes a code once."
+    },
+    {
+      "element": "otpSupportedApplications",
+      "status": "dropped",
+      "detail": "A list Keycloak’s pages show. Any authenticator app works."
+    },
+    {
+      "element": "localizationTexts",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "webAuthnPolicyRpEntityName",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicySignatureAlgorithms",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyRpId",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyAttestationConveyancePreference",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyAuthenticatorAttachment",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyRequireResidentKey",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyResidentKey",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyUserVerificationRequirement",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyCreateTimeout",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyAvoidSameAuthenticatorRegister",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyAcceptableAaguids",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyExtraOrigins",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessRpEntityName",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessSignatureAlgorithms",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessRpId",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessAttestationConveyancePreference",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessAuthenticatorAttachment",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessRequireResidentKey",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessResidentKey",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessUserVerificationRequirement",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessCreateTimeout",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessAcceptableAaguids",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "webAuthnPolicyPasswordlessExtraOrigins",
+      "status": "dropped",
+      "detail": "Passkeys are bound to Keycloak’s own domain, so people add them again. QAuth sets their requirements itself."
+    },
+    {
+      "element": "users",
+      "status": "mapped",
+      "value": 7,
+      "target": "users.jsonl",
+      "detail": "The people in `users.jsonl`, each with their address, whether Keycloak verified it, their name, their password’s hash and whether they are disabled. Each keeps their id in Keycloak as the `sub`, so an app changes the issuer alone. 2 more cannot be imported: each has a line."
+    },
+    {
+      "element": "users.credentials[\"password\"].argon2",
+      "status": "mapped",
+      "value": 4,
+      "target": "users.jsonl",
+      "detail": "Argon2id hashes. The people sign in with the password they have."
+    },
+    {
+      "element": "users.realmRoles",
+      "status": "unsupported",
+      "value": 7,
+      "issue": 1343,
+      "detail": "The roles and groups of people are not carried over yet. Every imported account joins the default groups that the realm has by then."
+    },
+    {
+      "element": "users.groups",
+      "status": "unsupported",
+      "value": 2,
+      "issue": 1343,
+      "detail": "The roles and groups of people are not carried over yet. Every imported account joins the default groups that the realm has by then."
+    },
+    {
+      "element": "users.username",
+      "status": "dropped",
+      "value": 7,
+      "detail": "QAuth has no user names. These people have one that is not their email address: tell them to sign in with the address."
+    },
+    {
+      "element": "users.createdTimestamp",
+      "status": "dropped",
+      "value": 7,
+      "detail": "An imported account is as old as its import."
+    },
+    {
+      "element": "users.credentials[\"password\"].pbkdf2-sha256",
+      "status": "mapped",
+      "value": 1,
+      "target": "users.jsonl",
+      "detail": "PBKDF2 hashes. The people sign in with the password they have, and the first sign-in replaces the hash with an Argon2id one. If the PBKDF2 providers of this Keycloak have a `max-padding-length`, as in FIPS mode, convert again with `--keycloak-max-padding-length`: without it no password would match."
+    },
+    {
+      "element": "users.credentials[\"password\"].pbkdf2-sha512",
+      "status": "mapped",
+      "value": 1,
+      "target": "users.jsonl",
+      "detail": "PBKDF2 hashes. The people sign in with the password they have, and the first sign-in replaces the hash with an Argon2id one. If the PBKDF2 providers of this Keycloak have a `max-padding-length`, as in FIPS mode, convert again with `--keycloak-max-padding-length`: without it no password would match."
+    },
+    {
+      "element": "users.credentials[\"password\"].pbkdf2",
+      "status": "mapped",
+      "value": 1,
+      "target": "users.jsonl",
+      "detail": "PBKDF2 hashes. The people sign in with the password they have, and the first sign-in replaces the hash with an Argon2id one. If the PBKDF2 providers of this Keycloak have a `max-padding-length`, as in FIPS mode, convert again with `--keycloak-max-padding-length`: without it no password would match."
+    },
+    {
+      "element": "users.federatedIdentities",
+      "status": "unsupported",
+      "value": 1,
+      "issue": 1343,
+      "detail": "Links to identity providers are not carried over yet: the person signs in with the password."
+    },
+    {
+      "element": "users.serviceAccountClientId",
+      "status": "dropped",
+      "value": 1,
+      "detail": "Service accounts are not people. Each carries over as its client."
+    },
+    {
+      "element": "users.totp",
+      "status": "dropped",
+      "value": 1,
+      "detail": "It says that the person has an authenticator app: see `users.credentials`."
+    },
+    {
+      "element": "users.credentials[\"otp\"]",
+      "status": "unsupported",
+      "value": 1,
+      "issue": 1343,
+      "detail": "An authenticator app is not carried over yet, so a password alone signs the person in until they set one up again. Each of them has a line."
+    },
+    {
+      "element": "users[\"63cf72b8-d064-41d3-929a-84b1d0f63707\"]",
+      "status": "unsupported",
+      "issue": 1343,
+      "detail": "The person has no password and signs in with an identity provider. Such accounts are not carried over yet."
+    },
+    {
+      "element": "users[\"85e194da-f286-43f5-b4bc-a6d3f2185909\"]",
+      "status": "needs-operator",
+      "detail": "The person has no email address, which is what people sign in to QAuth with. Give them one in Keycloak and convert a new export."
+    },
+    {
+      "element": "users[\"41ad5096-be42-4fb1-b078-629fbed41505\"]",
+      "status": "needs-operator",
+      "value": "setup_mfa",
+      "detail": "The person is in `users.jsonl`, but not what Keycloak asks of them beside the password. Require these actions of them in QAuth once the import has ended, and before the apps move: until then the password alone signs them in."
+    },
+    {
+      "element": "scopeMappings[\"offline_access\"]",
+      "status": "dropped",
+      "detail": "It says which people get this client scope: see `clientScopes`."
+    },
+    {
+      "element": "clientScopes[\"profile\"]",
+      "status": "mapped",
+      "target": "scopes[\"profile\"]",
+      "detail": "People see QAuth’s own text for it."
+    },
+    {
+      "element": "clientScopes[\"saml_organization\"]",
+      "status": "dropped",
+      "detail": "A scope of another protocol than OpenID Connect, with its mappers."
+    },
+    {
+      "element": "clientScopes[\"orders:read\"]",
+      "status": "mapped",
+      "target": "scopes[\"orders:read\"]",
+      "detail": "People see the same text."
+    },
+    {
+      "element": "clientScopes[\"email\"]",
+      "status": "mapped",
+      "target": "scopes[\"email\"]",
+      "detail": "People see QAuth’s own text for it."
+    },
+    {
+      "element": "clientScopes[\"phone\"]",
+      "status": "mapped",
+      "target": "scopes[\"phone\"]",
+      "detail": "People see QAuth’s own text for it."
+    },
+    {
+      "element": "clientScopes[\"microprofile-jwt\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own, for MicroProfile apps: the user name as `upn` and the realm roles as `groups`. QAuth has no user names. A `role` mapper with the claim `[\"groups\"]` gives the roles."
+    },
+    {
+      "element": "clientScopes[\"web-origins\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own: the claim `allowed-origins`, for its app adapters. QAuth takes browser origins in `CORS_ORIGIN`."
+    },
+    {
+      "element": "clientScopes[\"roles\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own: it puts every role of a person in the claims `realm_access` and `resource_access`. In QAuth a role is in a token only when a mapper of the realm puts it there. If an app or an API reads the realm roles there, give the client a `role` mapper with the claim `[\"realm_access\", \"roles\"]`, in `mappers`."
+    },
+    {
+      "element": "clientScopes[\"kc-admin-api\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own, for its admin API."
+    },
+    {
+      "element": "clientScopes[\"offline_access\"]",
+      "status": "changed",
+      "target": "scopes[\"offline_access\"]",
+      "detail": "People see QAuth’s own text for it. QAuth has no offline sessions: the realm’s refresh token lifetime applies."
+    },
+    {
+      "element": "clientScopes[\"AuthnContextClassRef\"]",
+      "status": "dropped",
+      "detail": "A scope of another protocol than OpenID Connect, with its mappers."
+    },
+    {
+      "element": "clientScopes[\"basic\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own, for the claims `sub` and `auth_time`, which QAuth sets itself."
+    },
+    {
+      "element": "clientScopes[\"organization\"]",
+      "status": "dropped",
+      "detail": "QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0."
+    },
+    {
+      "element": "clientScopes[\"role_list\"]",
+      "status": "dropped",
+      "detail": "A scope of another protocol than OpenID Connect, with its mappers."
+    },
+    {
+      "element": "clientScopes[\"acr\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own, for the claim `acr`, which QAuth sets itself."
+    },
+    {
+      "element": "clientScopes[\"service_account\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own, for the tokens of an app itself: its `client_id`, which QAuth sets itself, and the address its request came from, which QAuth puts in no token."
+    },
+    {
+      "element": "clientScopes[\"address\"]",
+      "status": "mapped",
+      "target": "scopes[\"address\"]",
+      "detail": "People see QAuth’s own text for it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"username\"]",
+      "status": "needs-operator",
+      "value": "username",
+      "detail": "QAuth has no user names: people sign in with their email address. The app takes the person from `sub`, and shows `name` or `email`."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"picture\"]",
+      "status": "dropped",
+      "value": "picture",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"locale\"]",
+      "status": "dropped",
+      "value": "locale",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"full name\"]",
+      "status": "dropped",
+      "value": "oidc-full-name-mapper",
+      "detail": "QAuth sets this claim itself, and no mapper writes it. An app that reads another value there needs a change."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"gender\"]",
+      "status": "dropped",
+      "value": "gender",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"family name\"]",
+      "status": "needs-operator",
+      "value": "lastName",
+      "target": "policies.userProfile.fields[\"lastName\"]",
+      "detail": "An `attribute` mapper, which reads this profile field: realm.json adds it, empty. QAuth keeps the parts of a name apart, for its claim `name`, and no mapper reads those. Fill the field when you import the people, or have the app read `name`. Every client of the realm may ask for this scope, one that registers itself too. QAuth’s answer about a token (introspection) holds no claim of a mapper, so an API that asks there does not get it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"middle name\"]",
+      "status": "dropped",
+      "value": "middleName",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"zoneinfo\"]",
+      "status": "dropped",
+      "value": "zoneinfo",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"profile\"]",
+      "status": "dropped",
+      "value": "profile",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"website\"]",
+      "status": "dropped",
+      "value": "website",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"nickname\"]",
+      "status": "dropped",
+      "value": "nickname",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"updated at\"]",
+      "status": "dropped",
+      "value": "updatedAt",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"given name\"]",
+      "status": "needs-operator",
+      "value": "firstName",
+      "target": "policies.userProfile.fields[\"firstName\"]",
+      "detail": "An `attribute` mapper, which reads this profile field: realm.json adds it, empty. QAuth keeps the parts of a name apart, for its claim `name`, and no mapper reads those. Fill the field when you import the people, or have the app read `name`. Every client of the realm may ask for this scope, one that registers itself too. QAuth’s answer about a token (introspection) holds no claim of a mapper, so an API that asks there does not get it."
+    },
+    {
+      "element": "clientScopes[\"profile\"].protocolMappers[\"birthdate\"]",
+      "status": "dropped",
+      "value": "birthdate",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"email\"].protocolMappers[\"email\"]",
+      "status": "dropped",
+      "value": "oidc-usermodel-attribute-mapper",
+      "detail": "QAuth keeps this claim for itself: it sets it or leaves it out by rules of its own, and no mapper writes it. An app that reads another value there needs a change."
+    },
+    {
+      "element": "clientScopes[\"email\"].protocolMappers[\"email verified\"]",
+      "status": "dropped",
+      "value": "oidc-usermodel-property-mapper",
+      "detail": "QAuth keeps this claim for itself: it sets it or leaves it out by rules of its own, and no mapper writes it. An app that reads another value there needs a change."
+    },
+    {
+      "element": "clientScopes[\"phone\"].protocolMappers[\"phone number verified\"]",
+      "status": "dropped",
+      "value": "oidc-usermodel-attribute-mapper",
+      "detail": "QAuth verifies no phone number, so no token of it says that one is, and no mapper writes this claim. An app that reads it needs a change."
+    },
+    {
+      "element": "clientScopes[\"phone\"].protocolMappers[\"phone number\"]",
+      "status": "dropped",
+      "value": "phoneNumber",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "clientScopes[\"kc-admin-api\"].protocolMappers[\"admin-api-audience\"]",
+      "status": "needs-operator",
+      "value": "oidc-admin-api-audience-mapper",
+      "detail": "A mapper of your own, or one of Keycloak’s that was changed, on a scope of Keycloak’s that does not carry over. If an app needs its claim, put it on a client or on another scope in Keycloak, and convert again."
+    },
+    {
+      "element": "clientScopes[\"address\"].protocolMappers[\"address\"]",
+      "status": "dropped",
+      "value": "oidc-address-mapper",
+      "detail": "One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it."
+    },
+    {
+      "element": "defaultDefaultClientScopes",
+      "status": "dropped",
+      "detail": "The scopes Keycloak gives a new client. In QAuth each client’s own entry lists its scopes."
+    },
+    {
+      "element": "defaultOptionalClientScopes",
+      "status": "dropped",
+      "detail": "The scopes Keycloak gives a new client. In QAuth each client’s own entry lists its scopes."
+    },
+    {
+      "element": "browserSecurityHeaders",
+      "status": "dropped",
+      "detail": "QAuth’s pages send security headers of their own."
+    },
+    {
+      "element": "smtpServer",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "eventsEnabled",
+      "status": "dropped",
+      "detail": "Events do not carry over. QAuth always records its own; the realm policies’ `retention` says for how long."
+    },
+    {
+      "element": "eventsListeners",
+      "status": "dropped",
+      "detail": "Events do not carry over. QAuth always records its own; the realm policies’ `retention` says for how long."
+    },
+    {
+      "element": "enabledEventTypes",
+      "status": "dropped",
+      "detail": "Events do not carry over. QAuth always records its own; the realm policies’ `retention` says for how long."
+    },
+    {
+      "element": "adminEventsEnabled",
+      "status": "dropped",
+      "detail": "Events do not carry over. QAuth always records its own; the realm policies’ `retention` says for how long."
+    },
+    {
+      "element": "adminEventsDetailsEnabled",
+      "status": "dropped",
+      "detail": "Events do not carry over. QAuth always records its own; the realm policies’ `retention` says for how long."
+    },
+    {
+      "element": "identityProviders[\"corp\"]",
+      "status": "unsupported",
+      "value": "oidc",
+      "issue": 1339,
+      "detail": "Identity providers are not converted yet."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.clientSecret",
+      "status": "needs-secret",
+      "detail": "The secret QAuth would sign in to this provider with. It stays in the export. Give it when you set the provider up."
+    },
+    {
+      "element": "identityProviderMappers",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "components[\"org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy\"]",
+      "status": "needs-operator",
+      "target": "policies.registration",
+      "detail": "Keycloak’s rules for apps that register themselves do not carry over, and QAuth’s defaults are open: any app may register, or name itself by an https URL. If this realm should not take such apps, set `registration.dynamicRegistrationEnabled` and `registration.cimd.enabled` to `false` in realm.json."
+    },
+    {
+      "element": "components[\"org.keycloak.keys.KeyProvider\"][\"rsa-generated\"]",
+      "status": "dropped",
+      "value": "rsa-generated",
+      "detail": "A key of the realm. It stays in the export: the realm makes its own keys in QAuth, and every app reads them from the new issuer."
+    },
+    {
+      "element": "components[\"org.keycloak.keys.KeyProvider\"][\"hmac-generated-hs512\"]",
+      "status": "dropped",
+      "value": "hmac-generated",
+      "detail": "A key of the realm. It stays in the export: the realm makes its own keys in QAuth, and every app reads them from the new issuer."
+    },
+    {
+      "element": "components[\"org.keycloak.keys.KeyProvider\"][\"aes-generated\"]",
+      "status": "dropped",
+      "value": "aes-generated",
+      "detail": "A key of the realm. It stays in the export: the realm makes its own keys in QAuth, and every app reads them from the new issuer."
+    },
+    {
+      "element": "components[\"org.keycloak.keys.KeyProvider\"][\"rsa-enc-generated\"]",
+      "status": "dropped",
+      "value": "rsa-enc-generated",
+      "detail": "A key of the realm. It stays in the export: the realm makes its own keys in QAuth, and every app reads them from the new issuer."
+    },
+    {
+      "element": "internationalizationEnabled",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "authenticationFlows[\"browser\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in: the realm policies’ `signIn` says which methods and second factors it takes."
+    },
+    {
+      "element": "authenticationFlows[\"clients\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in: the realm policies’ `signIn` says which methods and second factors it takes."
+    },
+    {
+      "element": "authenticationFlows[\"direct grant\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in: the realm policies’ `signIn` says which methods and second factors it takes."
+    },
+    {
+      "element": "authenticationFlows[\"docker auth\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in: the realm policies’ `signIn` says which methods and second factors it takes."
+    },
+    {
+      "element": "authenticationFlows[\"first broker login\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in: the realm policies’ `signIn` says which methods and second factors it takes."
+    },
+    {
+      "element": "authenticationFlows[\"registration\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in: the realm policies’ `signIn` says which methods and second factors it takes."
+    },
+    {
+      "element": "authenticationFlows[\"reset credentials\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in: the realm policies’ `signIn` says which methods and second factors it takes."
+    },
+    {
+      "element": "authenticationFlows[\"saml ecp\"]",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in: the realm policies’ `signIn` says which methods and second factors it takes."
+    },
+    {
+      "element": "authenticatorConfig[\"browser-conditional-credential\"]",
+      "status": "dropped",
+      "detail": "It belongs to one of Keycloak’s own flows."
+    },
+    {
+      "element": "authenticatorConfig[\"create unique user config\"]",
+      "status": "dropped",
+      "detail": "It belongs to one of Keycloak’s own flows."
+    },
+    {
+      "element": "authenticatorConfig[\"first-broker-login-conditional-credential\"]",
+      "status": "needs-operator",
+      "detail": "The settings of a step of a flow of your own. A secret among them stays in the export."
+    },
+    {
+      "element": "authenticatorConfig[\"review profile config\"]",
+      "status": "dropped",
+      "detail": "It belongs to one of Keycloak’s own flows."
+    },
+    {
+      "element": "requiredActions[\"TERMS_AND_CONDITIONS\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"UPDATE_PROFILE\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"VERIFY_EMAIL\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"CONFIGURE_TOTP\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"UPDATE_PASSWORD\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"delete_account\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"UPDATE_EMAIL\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"webauthn-register\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"webauthn-register-passwordless\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"VERIFY_PROFILE\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"delete_credential\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"idp_link\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"CONFIGURE_RECOVERY_AUTHN_CODES\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "requiredActions[\"update_user_locale\"]",
+      "status": "dropped",
+      "detail": "Keycloak asks nobody new for this, and QAuth has no such list."
+    },
+    {
+      "element": "browserFlow",
+      "status": "needs-operator",
+      "value": "browser",
+      "target": "policies.signIn.mfa",
+      "detail": "It asks people for a second factor when they have one, or on another condition. realm.json sets `signIn.mfa` to `off`, so QAuth asks nobody. QAuth cannot ask only some people: set it to `required` if everyone should use one."
+    },
+    {
+      "element": "registrationFlow",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in, which no flow changes."
+    },
+    {
+      "element": "directGrantFlow",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in, which no flow changes."
+    },
+    {
+      "element": "resetCredentialsFlow",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in, which no flow changes."
+    },
+    {
+      "element": "clientAuthenticationFlow",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in, which no flow changes."
+    },
+    {
+      "element": "dockerAuthenticationFlow",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in, which no flow changes."
+    },
+    {
+      "element": "firstBrokerLoginFlow",
+      "status": "dropped",
+      "detail": "Keycloak’s own flow. QAuth has its own sign-in, which no flow changes."
+    },
+    {
+      "element": "attributes[\"cibaBackchannelTokenDeliveryMode\"]",
+      "status": "dropped",
+      "detail": "QAuth has no CIBA for apps. No issue adds it yet: ADR-018 puts it after 1.0."
+    },
+    {
+      "element": "attributes[\"cibaExpiresIn\"]",
+      "status": "dropped",
+      "detail": "QAuth has no CIBA for apps. No issue adds it yet: ADR-018 puts it after 1.0."
+    },
+    {
+      "element": "attributes[\"cibaAuthRequestedUserHint\"]",
+      "status": "dropped",
+      "detail": "QAuth has no CIBA for apps. No issue adds it yet: ADR-018 puts it after 1.0."
+    },
+    {
+      "element": "attributes[\"oauth2DeviceCodeLifespan\"]",
+      "status": "dropped",
+      "detail": "Keycloak writes this setting twice: see the realm’s own member of this name."
+    },
+    {
+      "element": "attributes[\"oauth2DevicePollingInterval\"]",
+      "status": "dropped",
+      "detail": "Keycloak writes this setting twice: see the realm’s own member of this name."
+    },
+    {
+      "element": "attributes[\"parRequestUriLifespan\"]",
+      "status": "dropped",
+      "detail": "QAuth takes no pushed authorization requests yet."
+    },
+    {
+      "element": "attributes[\"cibaInterval\"]",
+      "status": "dropped",
+      "detail": "QAuth has no CIBA for apps. No issue adds it yet: ADR-018 puts it after 1.0."
+    },
+    {
+      "element": "attributes[\"realmReusableOtpCode\"]",
+      "status": "dropped",
+      "detail": "QAuth takes a code once."
+    },
+    {
+      "element": "userManagedAccessAllowed",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "organizationsEnabled",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "verifiableCredentialsEnabled",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "adminPermissionsEnabled",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "scimApiEnabled",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "clientProfiles",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    },
+    {
+      "element": "clientPolicies",
+      "status": "dropped",
+      "detail": "Off or not set: nothing to carry over."
+    }
+  ],
+  "clients": [
+    {
+      "client_id": "account",
+      "converted": false,
+      "lines": [
+        {
+          "element": "clientId",
+          "status": "dropped",
+          "detail": "Keycloak’s own client, with its roles and settings. QAuth has its own consoles."
+        }
+      ]
+    },
+    {
+      "client_id": "account-console",
+      "converted": false,
+      "lines": [
+        {
+          "element": "clientId",
+          "status": "dropped",
+          "detail": "Keycloak’s own client, with its roles and settings. QAuth has its own consoles."
+        }
+      ]
+    },
+    {
+      "client_id": "admin-cli",
+      "converted": false,
+      "lines": [
+        {
+          "element": "clientId",
+          "status": "dropped",
+          "detail": "Keycloak’s own client, with its roles and settings. QAuth has its own consoles."
+        }
+      ]
+    },
+    {
+      "client_id": "broker",
+      "converted": false,
+      "lines": [
+        {
+          "element": "clientId",
+          "status": "dropped",
+          "detail": "Keycloak’s own client, with its roles and settings. QAuth has its own consoles."
+        }
+      ]
+    },
+    {
+      "client_id": "legacy-portal",
+      "converted": false,
+      "lines": [
+        {
+          "element": "id",
+          "status": "dropped",
+          "detail": "Keycloak made this id. QAuth gives the client one of its own."
+        },
+        {
+          "element": "clientId",
+          "status": "needs-operator",
+          "detail": "The client is not in realm.json: it is left with no grant that QAuth has. See `standardFlowEnabled` and its other grants."
+        },
+        {
+          "element": "name",
+          "status": "dropped",
+          "value": "Legacy portal",
+          "detail": "Not carried over: the client is not in realm.json."
+        },
+        {
+          "element": "surrogateAuthRequired",
+          "status": "dropped",
+          "detail": "Keycloak’s own bookkeeping."
+        },
+        {
+          "element": "enabled",
+          "status": "dropped",
+          "detail": "A client of a realm file is on."
+        },
+        {
+          "element": "alwaysDisplayInConsole",
+          "status": "dropped",
+          "detail": "QAuth’s account console lists the apps a person gave access to."
+        },
+        {
+          "element": "clientAuthenticatorType",
+          "status": "dropped",
+          "value": "client-secret",
+          "detail": "Not carried over: the client is not in realm.json."
+        },
+        {
+          "element": "secret",
+          "status": "needs-secret",
+          "detail": "The client’s secret. It stays in the export. The import makes a new one and shows it once: give it to the app."
+        },
+        {
+          "element": "redirectUris[0]",
+          "status": "needs-operator",
+          "value": "https://legacy.acme.example/*",
+          "detail": "A wildcard: QAuth matches a redirect URI exactly. List every URI the app uses. Replace the wildcard in Keycloak and convert again, or add them in realm.json."
+        },
+        {
+          "element": "webOrigins",
+          "status": "needs-operator",
+          "value": "https://legacy.acme.example",
+          "detail": "QAuth takes browser origins for the whole deployment, in `CORS_ORIGIN`. If the app calls QAuth from a browser, add its origins there."
+        },
+        {
+          "element": "notBefore",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "bearerOnly",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "consentRequired",
+          "status": "dropped",
+          "detail": "Not carried over: the client is not in realm.json."
+        },
+        {
+          "element": "standardFlowEnabled",
+          "status": "needs-operator",
+          "value": true,
+          "detail": "None of the client’s redirect URIs could be carried over, and the code flow needs one. Fix them in Keycloak and convert again, or write the client’s entry yourself."
+        },
+        {
+          "element": "implicitFlowEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "directAccessGrantsEnabled",
+          "status": "dropped",
+          "detail": "OAuth 2.1 has no password grant. If the app asks people for their password itself, it must move to the authorization code flow with PKCE."
+        },
+        {
+          "element": "serviceAccountsEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "publicClient",
+          "status": "dropped",
+          "value": false,
+          "detail": "Not carried over: the client is not in realm.json."
+        },
+        {
+          "element": "frontchannelLogout",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "protocol",
+          "status": "dropped",
+          "detail": "Every client of QAuth speaks OpenID Connect."
+        },
+        {
+          "element": "attributes[\"realm_client\"]",
+          "status": "dropped",
+          "detail": "Keycloak’s own bookkeeping."
+        },
+        {
+          "element": "attributes[\"post.logout.redirect.uris\"]",
+          "status": "dropped",
+          "value": "+",
+          "detail": "Not carried over: the client is not in realm.json."
+        },
+        {
+          "element": "attributes[\"pkce.code.challenge.method\"]",
+          "status": "dropped",
+          "detail": "Not carried over: the client is not in realm.json."
+        },
+        {
+          "element": "authenticationFlowBindingOverrides",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "fullScopeAllowed",
+          "status": "dropped",
+          "detail": "It says whether every role of a person may be in the app’s tokens. In QAuth a role is in a token only when a mapper puts it there."
+        },
+        {
+          "element": "nodeReRegistrationTimeout",
+          "status": "dropped",
+          "detail": "For Keycloak’s own app adapters, which QAuth does not call."
+        },
+        {
+          "element": "defaultClientScopes",
+          "status": "dropped",
+          "detail": "Not carried over: the client is not in realm.json."
+        },
+        {
+          "element": "optionalClientScopes",
+          "status": "dropped",
+          "detail": "Not carried over: the client is not in realm.json."
+        }
+      ]
+    },
+    {
+      "client_id": "orders",
+      "converted": true,
+      "lines": [
+        {
+          "element": "id",
+          "status": "dropped",
+          "detail": "Keycloak made this id. QAuth gives the client one of its own."
+        },
+        {
+          "element": "clientId",
+          "status": "mapped",
+          "target": "client_id",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "name",
+          "status": "mapped",
+          "value": "Orders",
+          "target": "name",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "description",
+          "status": "mapped",
+          "target": "description",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "surrogateAuthRequired",
+          "status": "dropped",
+          "detail": "Keycloak’s own bookkeeping."
+        },
+        {
+          "element": "enabled",
+          "status": "dropped",
+          "detail": "A client of a realm file is on."
+        },
+        {
+          "element": "alwaysDisplayInConsole",
+          "status": "dropped",
+          "detail": "QAuth’s account console lists the apps a person gave access to."
+        },
+        {
+          "element": "clientAuthenticatorType",
+          "status": "mapped",
+          "value": "client-secret",
+          "target": "token_endpoint_auth_method",
+          "detail": "The app sends its secret in the `Authorization` header (`client_secret_basic`). One that sends it in the body needs `client_secret_post` in its entry."
+        },
+        {
+          "element": "secret",
+          "status": "needs-secret",
+          "detail": "The client’s secret. It stays in the export. The import makes a new one and shows it once: give it to the app."
+        },
+        {
+          "element": "redirectUris[0]",
+          "status": "mapped",
+          "value": "https://orders.acme.example/oidc/callback",
+          "target": "redirect_uris",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "webOrigins",
+          "status": "needs-operator",
+          "value": "https://orders.acme.example",
+          "detail": "QAuth takes browser origins for the whole deployment, in `CORS_ORIGIN`. If the app calls QAuth from a browser, add its origins there."
+        },
+        {
+          "element": "notBefore",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "bearerOnly",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "consentRequired",
+          "status": "changed",
+          "detail": "QAuth asks each person for consent the first time. Only a client with a `first_party_profile` skips it."
+        },
+        {
+          "element": "standardFlowEnabled",
+          "status": "mapped",
+          "value": true,
+          "target": "grant_types",
+          "detail": "`authorization_code` and `refresh_token`."
+        },
+        {
+          "element": "implicitFlowEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "directAccessGrantsEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "serviceAccountsEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "publicClient",
+          "status": "mapped",
+          "value": false,
+          "target": "token_endpoint_auth_method",
+          "detail": "The client signs in: see `clientAuthenticatorType`."
+        },
+        {
+          "element": "frontchannelLogout",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "protocol",
+          "status": "dropped",
+          "detail": "Every client of QAuth speaks OpenID Connect."
+        },
+        {
+          "element": "attributes[\"realm_client\"]",
+          "status": "dropped",
+          "detail": "Keycloak’s own bookkeeping."
+        },
+        {
+          "element": "attributes[\"post.logout.redirect.uris\"]",
+          "status": "mapped",
+          "value": "+",
+          "target": "post_logout_redirect_uris",
+          "detail": "The redirect URIs that were carried over."
+        },
+        {
+          "element": "attributes[\"pkce.code.challenge.method\"]",
+          "status": "changed",
+          "target": "require_pkce",
+          "detail": "Keycloak does not require PKCE here. QAuth always requires PKCE with `S256`, so the app must send an S256 code challenge."
+        },
+        {
+          "element": "authenticationFlowBindingOverrides",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "fullScopeAllowed",
+          "status": "dropped",
+          "detail": "It says whether every role of a person may be in the app’s tokens. In QAuth a role is in a token only when a mapper puts it there."
+        },
+        {
+          "element": "nodeReRegistrationTimeout",
+          "status": "dropped",
+          "detail": "For Keycloak’s own app adapters, which QAuth does not call."
+        },
+        {
+          "element": "defaultClientScopes",
+          "status": "changed",
+          "value": "profile email",
+          "target": "scopes",
+          "detail": "Keycloak gives the app these scopes without a request, and QAuth gives only what a request names. The app must now ask for them in `scope`, with `openid` for an ID token."
+        },
+        {
+          "element": "optionalClientScopes",
+          "status": "mapped",
+          "value": "address phone offline_access",
+          "target": "scopes",
+          "detail": "The app gets one when it asks for it, as in Keycloak."
+        },
+        {
+          "element": "roles[\"approve\"]",
+          "status": "mapped",
+          "target": "roles",
+          "detail": "The same in QAuth."
+        }
+      ]
+    },
+    {
+      "client_id": "realm-management",
+      "converted": false,
+      "lines": [
+        {
+          "element": "clientId",
+          "status": "dropped",
+          "detail": "Keycloak’s own client, with its roles and settings. QAuth has its own consoles."
+        }
+      ]
+    },
+    {
+      "client_id": "reports",
+      "converted": true,
+      "lines": [
+        {
+          "element": "id",
+          "status": "dropped",
+          "detail": "Keycloak made this id. QAuth gives the client one of its own."
+        },
+        {
+          "element": "clientId",
+          "status": "mapped",
+          "target": "client_id",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "name",
+          "status": "mapped",
+          "value": "Nightly reports",
+          "target": "name",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "description",
+          "status": "mapped",
+          "target": "description",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "surrogateAuthRequired",
+          "status": "dropped",
+          "detail": "Keycloak’s own bookkeeping."
+        },
+        {
+          "element": "enabled",
+          "status": "dropped",
+          "detail": "A client of a realm file is on."
+        },
+        {
+          "element": "alwaysDisplayInConsole",
+          "status": "dropped",
+          "detail": "QAuth’s account console lists the apps a person gave access to."
+        },
+        {
+          "element": "clientAuthenticatorType",
+          "status": "mapped",
+          "value": "client-secret",
+          "target": "token_endpoint_auth_method",
+          "detail": "The app sends its secret in the `Authorization` header (`client_secret_basic`). One that sends it in the body needs `client_secret_post` in its entry."
+        },
+        {
+          "element": "secret",
+          "status": "needs-secret",
+          "detail": "The client’s secret. It stays in the export. The import makes a new one and shows it once: give it to the app."
+        },
+        {
+          "element": "redirectUris",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "webOrigins",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "notBefore",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "bearerOnly",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "consentRequired",
+          "status": "dropped",
+          "detail": "Nobody signs in to this client, so nobody is asked."
+        },
+        {
+          "element": "standardFlowEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "implicitFlowEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "directAccessGrantsEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "serviceAccountsEnabled",
+          "status": "changed",
+          "value": true,
+          "target": "grant_types",
+          "detail": "`client_credentials`. The app must name a scope in its request, and its token names the app alone: no mapper writes a claim to it."
+        },
+        {
+          "element": "publicClient",
+          "status": "mapped",
+          "value": false,
+          "target": "token_endpoint_auth_method",
+          "detail": "The client signs in: see `clientAuthenticatorType`."
+        },
+        {
+          "element": "frontchannelLogout",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "protocol",
+          "status": "dropped",
+          "detail": "Every client of QAuth speaks OpenID Connect."
+        },
+        {
+          "element": "attributes[\"realm_client\"]",
+          "status": "dropped",
+          "detail": "Keycloak’s own bookkeeping."
+        },
+        {
+          "element": "attributes[\"post.logout.redirect.uris\"]",
+          "status": "dropped",
+          "detail": "The client signs nobody in, so nobody logs out from it."
+        },
+        {
+          "element": "authenticationFlowBindingOverrides",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "fullScopeAllowed",
+          "status": "dropped",
+          "detail": "It says whether every role of a person may be in the app’s tokens. In QAuth a role is in a token only when a mapper puts it there."
+        },
+        {
+          "element": "nodeReRegistrationTimeout",
+          "status": "dropped",
+          "detail": "For Keycloak’s own app adapters, which QAuth does not call."
+        },
+        {
+          "element": "defaultClientScopes",
+          "status": "dropped",
+          "value": "web-origins service_account acr profile roles basic email",
+          "detail": "A scope that speaks of a person, such as `profile`, is not among its scopes: nobody signs in to this client. The others are not in realm.json: the realm’s part of the report says why, at `clientScopes`."
+        },
+        {
+          "element": "optionalClientScopes",
+          "status": "mapped",
+          "value": "orders:read",
+          "target": "scopes",
+          "detail": "The app gets one when it asks for it, as in Keycloak."
+        }
+      ]
+    },
+    {
+      "client_id": "security-admin-console",
+      "converted": false,
+      "lines": [
+        {
+          "element": "clientId",
+          "status": "dropped",
+          "detail": "Keycloak’s own client, with its roles and settings. QAuth has its own consoles."
+        }
+      ]
+    },
+    {
+      "client_id": "web-app",
+      "converted": true,
+      "lines": [
+        {
+          "element": "id",
+          "status": "dropped",
+          "detail": "Keycloak made this id. QAuth gives the client one of its own."
+        },
+        {
+          "element": "clientId",
+          "status": "mapped",
+          "target": "client_id",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "name",
+          "status": "mapped",
+          "value": "Acme Web",
+          "target": "name",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "description",
+          "status": "mapped",
+          "target": "description",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "rootUrl",
+          "status": "dropped",
+          "detail": "Used to resolve the client’s relative URIs. QAuth keeps only the resolved ones."
+        },
+        {
+          "element": "baseUrl",
+          "status": "dropped",
+          "detail": "A realm file holds no links of a client."
+        },
+        {
+          "element": "surrogateAuthRequired",
+          "status": "dropped",
+          "detail": "Keycloak’s own bookkeeping."
+        },
+        {
+          "element": "enabled",
+          "status": "dropped",
+          "detail": "A client of a realm file is on."
+        },
+        {
+          "element": "alwaysDisplayInConsole",
+          "status": "dropped",
+          "detail": "QAuth’s account console lists the apps a person gave access to."
+        },
+        {
+          "element": "clientAuthenticatorType",
+          "status": "dropped",
+          "detail": "A public client does not sign in itself."
+        },
+        {
+          "element": "redirectUris[0]",
+          "status": "mapped",
+          "value": "https://app.acme.example/callback",
+          "target": "redirect_uris",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "redirectUris[1]",
+          "status": "mapped",
+          "value": "/silent-renew",
+          "target": "redirect_uris",
+          "detail": "Resolved against `rootUrl`."
+        },
+        {
+          "element": "webOrigins",
+          "status": "needs-operator",
+          "value": "https://app.acme.example",
+          "detail": "QAuth takes browser origins for the whole deployment, in `CORS_ORIGIN`. If the app calls QAuth from a browser, add its origins there."
+        },
+        {
+          "element": "notBefore",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "bearerOnly",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "consentRequired",
+          "status": "changed",
+          "detail": "QAuth asks each person for consent the first time. Only a client with a `first_party_profile` skips it."
+        },
+        {
+          "element": "standardFlowEnabled",
+          "status": "mapped",
+          "value": true,
+          "target": "grant_types",
+          "detail": "`authorization_code` and `refresh_token`."
+        },
+        {
+          "element": "implicitFlowEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "directAccessGrantsEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "serviceAccountsEnabled",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "publicClient",
+          "status": "mapped",
+          "value": true,
+          "target": "token_endpoint_auth_method",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "frontchannelLogout",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "protocol",
+          "status": "dropped",
+          "detail": "Every client of QAuth speaks OpenID Connect."
+        },
+        {
+          "element": "attributes[\"realm_client\"]",
+          "status": "dropped",
+          "detail": "Keycloak’s own bookkeeping."
+        },
+        {
+          "element": "attributes[\"post.logout.redirect.uris\"]",
+          "status": "mapped",
+          "value": "https://app.acme.example/goodbye",
+          "target": "post_logout_redirect_uris",
+          "detail": "The same in QAuth."
+        },
+        {
+          "element": "attributes[\"pkce.code.challenge.method\"]",
+          "status": "mapped",
+          "value": "S256",
+          "target": "require_pkce",
+          "detail": "QAuth always requires it."
+        },
+        {
+          "element": "authenticationFlowBindingOverrides",
+          "status": "dropped",
+          "detail": "Off or not set: nothing to carry over."
+        },
+        {
+          "element": "fullScopeAllowed",
+          "status": "dropped",
+          "detail": "It says whether every role of a person may be in the app’s tokens. In QAuth a role is in a token only when a mapper puts it there."
+        },
+        {
+          "element": "nodeReRegistrationTimeout",
+          "status": "dropped",
+          "detail": "For Keycloak’s own app adapters, which QAuth does not call."
+        },
+        {
+          "element": "protocolMappers[\"groups\"]",
+          "status": "needs-operator",
+          "value": "oidc-group-membership-mapper",
+          "target": "mappers",
+          "detail": "A `group` mapper, which writes each group by its name in QAuth: its path, with `:` for each `/`. Keycloak writes `/staff/admins` here where QAuth writes `staff:admins`, so what reads the claim must learn the new names. Keycloak writes only the groups a person was put in. In QAuth a person in `staff:admins` is in `staff` too, and the claim has both, so what lets in `staff` lets in everybody in a group within it. Check that before the import. The claim also has `default-roles`, the group of the default roles, which Keycloak has not: every new account is in it. QAuth’s answer about a token (introspection) holds no claim of a mapper, so an API that asks there does not get it."
+        },
+        {
+          "element": "protocolMappers[\"tenant\"]",
+          "status": "changed",
+          "value": "oidc-hardcoded-claim-mapper",
+          "target": "mappers",
+          "detail": "A `constant` mapper, with the same value. QAuth’s answer about a token (introspection) holds no claim of a mapper, so an API that asks there does not get it."
+        },
+        {
+          "element": "protocolMappers[\"roles\"]",
+          "status": "changed",
+          "value": "oidc-usermodel-realm-role-mapper",
+          "target": "mappers",
+          "detail": "A `role` mapper, which writes the realm roles of the person, as a list. Keycloak’s own, such as `offline_access`, are no longer among them. QAuth’s answer about a token (introspection) holds no claim of a mapper, so an API that asks there does not get it."
+        },
+        {
+          "element": "defaultClientScopes",
+          "status": "changed",
+          "value": "profile email",
+          "target": "scopes",
+          "detail": "Keycloak gives the app these scopes without a request, and QAuth gives only what a request names. The app must now ask for them in `scope`, with `openid` for an ID token."
+        },
+        {
+          "element": "optionalClientScopes",
+          "status": "mapped",
+          "value": "orders:read address phone offline_access",
+          "target": "scopes",
+          "detail": "The app gets one when it asks for it, as in Keycloak."
+        }
+      ]
+    }
+  ]
+}
