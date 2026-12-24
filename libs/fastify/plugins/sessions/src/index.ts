@@ -20,6 +20,7 @@ export {
   type RevokeSessionInput,
   type RevokeSessionResult,
   type RevokeUserSessionsInput,
+  SESSION_CLOCK_SKEW_ALLOWANCE_MS,
   type SessionActor,
   type SessionAssuranceLevel,
   sessionCacheKey,

@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 
 import type { DbClient, DbTransaction } from '../../types';
 import {
@@ -62,6 +62,14 @@ export interface RealmSessionRevocation {
   readonly finishedAt: number | null;
 }
 
+/** An approval a person gave in a sign-in, as {@link RealmSessionRevocationsRepository.coversSignIn} reads it. */
+export interface SignedInApproval {
+  /** When the person signed in, in epoch ms. */
+  readonly signedInAt: number;
+  /** When the sign-in was used to approve, in epoch ms. */
+  readonly usedAt: number;
+}
+
 /** The repository of the realm-wide sign-outs (#1510). */
 export interface RealmSessionRevocationsRepository {
   /**
@@ -72,6 +80,20 @@ export interface RealmSessionRevocationsRepository {
   start(input: StartRealmSessionRevocationInput, tx?: DbClient): Promise<RealmSessionRevocation>;
   /** One sign-out of the realm; `undefined` when it holds no such one. */
   find(realmId: string, id: string, tx?: DbClient): Promise<RealmSessionRevocation | undefined>;
+  /**
+   * Whether a sign-out of the realm ended the sign-in an approval was given
+   * in: the person signed in by the time the sign-out covers, used it since
+   * the time the sign-out names, and did so before it completed, give or take
+   * `clockSkewMs` between the nodes' clocks. For an approval that is stored
+   * neither with a session nor as a code, so no batch of the sign-out finds
+   * it: a device authorization's (#659).
+   */
+  coversSignIn(
+    realmId: string,
+    approval: SignedInApproval,
+    clockSkewMs: number,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * The running sign-out `id` of the realm, its row locked until `tx` ends:
    * two runs of one sign-out move it one after the other. `undefined` once it
@@ -172,6 +194,30 @@ export function createRealmSessionRevocationsRepository(
         )
         .limit(1);
       return row === undefined ? undefined : revocationOf(row);
+    },
+
+    async coversSignIn(realmId, approval, clockSkewMs, tx) {
+      const [row] = await (tx ?? defaultDb)
+        .select({ id: realmSessionRevocations.id })
+        .from(realmSessionRevocations)
+        .where(
+          and(
+            eq(realmSessionRevocations.realmId, realmId),
+            gte(realmSessionRevocations.createdThrough, approval.signedInAt),
+            or(
+              isNull(realmSessionRevocations.activeSince),
+              lte(realmSessionRevocations.activeSince, approval.usedAt)
+            ),
+            // One that completed ended every session it covers: a sign-in
+            // used after it is one it left.
+            or(
+              isNull(realmSessionRevocations.finishedAt),
+              gte(realmSessionRevocations.finishedAt, approval.usedAt - clockSkewMs)
+            )
+          )
+        )
+        .limit(1);
+      return row !== undefined;
     },
 
     async lockRunning(realmId, id, tx) {

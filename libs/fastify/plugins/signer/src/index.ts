@@ -79,6 +79,7 @@ export {
   plannedKeyRotation,
   realmJwksOf,
   resolveKeyRotationSettings,
+  shareKeyPlace,
 } from '@qauth-labs/server-keys';
 // The manual rotation (#544): the approval it runs under, the canonical
 // record that approval is bound to, and what it returns, for the admin API's

@@ -79,8 +79,9 @@ describe('the grants map (#498)', () => {
     });
   });
 
-  it('gives the realm-wide sign-outs to admin alone, which never deletes one (#1510)', () => {
+  it('has admin write the realm-wide sign-outs, delete none, and the token endpoint read them (#1510)', () => {
     expect(TABLE_GRANTS['realm_session_revocations']).toEqual({
+      api: ['SELECT'],
       admin: ['SELECT', 'INSERT', 'UPDATE'],
     });
   });

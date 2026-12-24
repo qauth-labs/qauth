@@ -112,6 +112,46 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
     };
   }
 
+  describe('the sign-in an approval was given in', () => {
+    const SKEW = 5_000;
+    const at = Date.now() - HOUR;
+
+    it('is ended by a sign-out that covers it, and in its realm alone', async () => {
+      const realm = await seedRealm();
+      const other = await seedRealm();
+      const covers = (signedInAt: number, usedAt: number, realmId = realm) =>
+        revocations().coversSignIn(realmId, { signedInAt, usedAt }, SKEW);
+      expect(await covers(at - HOUR, at)).toBe(false);
+
+      await revocations().start(signOut(realm, { createdThrough: at }));
+      expect(await covers(at - HOUR, at - 60_000)).toBe(true);
+      // Approved in a session the running sign-out had not reached yet.
+      expect(await covers(at - HOUR, at + 60_000)).toBe(true);
+      // Signed in again since.
+      expect(await covers(at + 1, at + 60_000)).toBe(false);
+      expect(await covers(at - HOUR, at - 60_000, other)).toBe(false);
+    });
+
+    it('stays when the sign-out covers only later use, or completed before it was used', async () => {
+      const realm = await seedRealm();
+      const started = await revocations().start(
+        signOut(realm, { createdThrough: at, activeSince: at - 60_000 })
+      );
+      const covers = (usedAt: number) =>
+        revocations().coversSignIn(realm, { signedInAt: at - HOUR, usedAt }, SKEW);
+      expect(await covers(at - 60_001)).toBe(false);
+      expect(await covers(at - 60_000)).toBe(true);
+
+      await database().db.transaction((tx) =>
+        revocations().complete(realm, started.id, { families: 0 }, tx)
+      );
+      const completed = await revocations().find(realm, started.id);
+      const finishedAt = completed?.finishedAt ?? 0;
+      expect(await covers(finishedAt + SKEW)).toBe(true);
+      expect(await covers(finishedAt + SKEW + 1)).toBe(false);
+    });
+  });
+
   describe('the record of a sign-out', () => {
     it('counts the sessions it covers as it starts, in its realm alone', async () => {
       const realm = await seedRealm();

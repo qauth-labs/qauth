@@ -239,9 +239,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   realm_secrets: { web: S, api: S, admin: SIU, signer: SIU },
   // The realm-wide sign-outs of the admin API (#1510), asked for by an admin
   // or by an emergency key retirement: the admin role writes the row, moves
-  // it batch by batch and reads it. Nothing deletes one but the realm's
-  // cascade.
-  realm_session_revocations: { admin: SIU },
+  // it batch by batch and reads it. `api` reads it before it collects a
+  // device authorization's approval, which a sign-out ends and no session
+  // row holds. Nothing deletes one but the realm's cascade.
+  realm_session_revocations: { api: S, admin: SIU },
   // Each realm's generic upstream OIDC providers (#639): `web` lists them on
   // the sign-in pages and loads one at the upstream callback; `admin` adds,
   // changes and removes them (#714). `api` reads what names one, never its
