@@ -41,6 +41,10 @@ import {
 import { createFakeRolesGroups, rolesGroupsTitleOf } from './fake-roles-groups.ts';
 import { createFakeScopes, scopesTitleOf } from './fake-scopes.ts';
 import {
+  createFakeUpstreamProviders,
+  upstreamProvidersTitleOf,
+} from './fake-upstream-providers.ts';
+import {
   ALAN_USER_ID,
   createFakeUsers,
   type FakeInvitationMail,
@@ -305,6 +309,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   serviceAccountId: 'Service account',
   resourceServerId: 'Resource server',
   mapperId: 'Token mapper',
+  provider: 'Identity provider',
 };
 
 /** The administration's state, seeded with fixed dates. */
@@ -558,6 +563,21 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     operatorRealmId,
     adminSubject,
     secondAdminSubject: SECOND_ADMIN_ACCOUNT,
+  });
+  // Every realm's identity providers, with their mappers, and the installed plugins (#714).
+  const upstreamProviders = createFakeUpstreamProviders({
+    operatorRealmId,
+    tenantRealmId,
+    issuerOf: (realmId) =>
+      realmId === operatorRealmId
+        ? issuer
+        : realmId === tenantRealmId
+          ? 'https://acme.example'
+          : 'https://globex.example',
+    profileFields: (realmId) => {
+      const fields = policies.valueOf(realmId, 'userProfile.fields');
+      return Array.isArray(fields) ? (fields as FakeProfileField[]).map((field) => field.name) : [];
+    },
   });
   const users: FakeUsers = createFakeUsers({
     operatorRealmId,
@@ -976,7 +996,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     if (resource === 'secrets' && id === 'seal' && method === 'POST') {
       return read('secrets.seal', () => {
         const request = (body ?? {}) as Record<string, unknown>;
-        const { operation, member, value } = request;
+        const { operation, member, params, value } = request;
         if (
           typeof operation !== 'string' ||
           typeof member !== 'string' ||
@@ -984,6 +1004,11 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
           value === ''
         ) {
           return problem(400, 'invalid_request', 'Bad Request');
+        }
+        // An identity provider's client secret (#714), sealed for its own operation.
+        const clientSecret = upstreamProviders.seal(realmId, operation, member, params);
+        if (clientSecret !== undefined) {
+          return json(200, { operation, member, sealed: clientSecret });
         }
         if (operation !== 'realms.policies.update' || member !== '/mail/smtp/password') {
           return problem(422, 'not_a_secret_member', 'Unprocessable Content');
@@ -1024,14 +1049,15 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     const logo = brandLogos.route(method, rest, realmId, body, headers);
     if (logo !== undefined) return read(logo.operation, logo.run);
     // A realm's realm file (#707), its events (#706), its clients (#701), its scope catalog
-    // (#702), its token mappers (#704), its resource servers (#705), its roles and groups (#683),
-    // then its accounts (#681).
+    // (#702), its token mappers (#704), its identity providers (#714), its resource servers
+    // (#705), its roles and groups (#683), then its accounts (#681).
     return (
       realmFiles.route(method, rest, realmId, body, headers) ??
       events.route(method, rest, realmId, query ?? new URLSearchParams()) ??
       clients.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       scopes.route(method, rest, realmId, body, headers) ??
       mappers.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
+      upstreamProviders.route(method, rest, realmId, body, headers) ??
       resourceServers.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
       users.route(method, rest, realmId, body, headers, query)
@@ -1097,6 +1123,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         : (rolesGroupsTitleOf(operation) ??
           scopesTitleOf(operation) ??
           mappersTitleOf(operation) ??
+          upstreamProvidersTitleOf(operation) ??
           resourceServersTitleOf(operation) ??
           clientsTitleOf(operation) ??
           realmFilesTitleOf(operation)),

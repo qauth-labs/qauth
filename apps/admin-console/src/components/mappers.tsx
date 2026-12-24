@@ -147,7 +147,7 @@ function useTargetName(): (target: string) => string {
 }
 
 /** A transform's name. Each key is written out, so the catalog check reads it. */
-function useTransformName(): (transform: string | undefined) => string {
+export function useTransformName(): (transform: string | undefined) => string {
   const { t } = useTranslator();
   return (transform) => {
     switch (transform) {
@@ -278,7 +278,7 @@ function mapperLineDirection(path: LinePath): DescribedField['direction'] {
 }
 
 /** Whether two documents hold the same, member by member, whatever their members' order. */
-function sameDocument(a: unknown, b: unknown): boolean {
+export function sameDocument(a: unknown, b: unknown): boolean {
   const canonical = (value: unknown): string =>
     JSON.stringify(value, (_key, member: unknown) =>
       member !== null && typeof member === 'object' && !Array.isArray(member)

@@ -16,6 +16,7 @@ export type ConsoleSection =
   | 'clients'
   | 'scopes'
   | 'resource-servers'
+  | 'identity-providers'
   | 'user-events'
   | 'admin-events'
   | 'token-inspector'
@@ -59,6 +60,8 @@ const SECTIONS: ReadonlyArray<{
   { id: 'scopes', path: '/scopes', operatorOnly: false },
   // The realm's resource servers, and the queue of the ones waiting for an admin (#705).
   { id: 'resource-servers', path: '/resource-servers', operatorOnly: false },
+  // The realm's upstream identity providers, and the installed plugins (#714).
+  { id: 'identity-providers', path: '/identity-providers', operatorOnly: false },
   // The realm's user events and admin events (#706).
   { id: 'user-events', path: '/user-events', operatorOnly: false },
   { id: 'admin-events', path: '/admin-events', operatorOnly: false },
@@ -111,6 +114,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.scopes');
     case 'resource-servers':
       return t('admin.nav.resource-servers');
+    case 'identity-providers':
+      return t('admin.nav.identity-providers');
     case 'user-events':
       return t('admin.nav.user-events');
     case 'admin-events':
