@@ -3,7 +3,7 @@ title: Portal guide
 description: The developer portal's session model, required environment variables, and every flow it implements, each traced to its route and server action.
 sidebar:
   order: 1
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 `apps/developer-portal` (Nx project `developer-portal`) is a TanStack Start + React 19
@@ -420,4 +420,4 @@ cannot drift apart on the part that matters. The portal's page is to be removed
 - [Hosted UI](/integrate/hosted-ui/) — the sign-in and consent pages, and the
   `__Host-qauth_session` cookie.
 - [Docker](/operate/docker/#developer-portal) — how the portal is deployed and where
-  `AUTH_SERVER_URL` / `VITE_AUTH_SERVER_URL` point in that setup.
+  `AUTH_SERVER_URL` points in that setup.

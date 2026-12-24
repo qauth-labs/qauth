@@ -45,7 +45,6 @@ most, and end sooner if the realm stops refreshing them.
 | Variable                 | Required | Default  | Description                                                                                     |
 | ------------------------ | -------- | -------- | ----------------------------------------------------------------------------------------------- |
 | `AUTH_SERVER_URL`        | Yes      | —        | Base URL the **server** uses to reach auth-server (e.g. `http://localhost:3000`)                |
-| `VITE_AUTH_SERVER_URL`   | Yes      | —        | Base URL the **browser** uses (e.g. `http://localhost:3000`); build-time inlined                |
 | `PORTAL_ISSUER`          | Sign-in  | —        | The issuer of the realm the system client is in: `https`, or `http` on a loopback host          |
 | `PORTAL_CLIENT_KEY_FILE` | Sign-in  | —        | File holding the system client's private JWK, with its `alg`                                    |
 | `PORTAL_URL`             | Sign-in  | —        | The portal's public origin: callback `<origin>/auth/callback`, sign-out return `<origin>/login` |
@@ -64,13 +63,17 @@ provisions the row (`SYSTEM_CLIENT_REDIRECT_URI` and `SYSTEM_CLIENT_JWKS` or
 API's audience, the scopes the portal signs in with and the `register` hosted
 flow, without which the realm refuses the portal's sign-up.
 
-The portal itself listens on **3001**; auth-server is on **3000**. Both URL
-variables point at auth-server, never at the portal.
+The portal itself listens on **3001**; auth-server is on **3000**.
+`AUTH_SERVER_URL` points at auth-server, never at the portal.
 
-Under Docker Compose these are set indirectly — `PORTAL_AUTH_SERVER_URL` maps to
-`AUTH_SERVER_URL` (defaulting to `http://auth-server:3000` on the Compose
-network) and `PORTAL_PUBLIC_AUTH_SERVER_URL` maps to `VITE_AUTH_SERVER_URL`. See
-the [Docker guide](https://docs.qauth.dev/operate/docker/#environment-variables).
+The server reads every variable when it starts. None is built into the browser's
+code (`src/environment.test.ts`), so one build, and one image, serves any
+deployment. Each release publishes that image
+([Published images](https://docs.qauth.dev/operate/images/)).
+
+Under Docker Compose, `PORTAL_AUTH_SERVER_URL` sets `AUTH_SERVER_URL`, which
+defaults to `http://auth-server:3000` on the Compose network. See the
+[Docker guide](https://docs.qauth.dev/operate/docker/#environment-variables).
 
 See `.env.example` at the repo root for sample values.
 
