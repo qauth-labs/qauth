@@ -225,7 +225,7 @@ states:
       DONE:
         target: atRealm
         say: "the route keeps what the action noted and answers the console's sign-in that asks the realm for the link"
-        source: apps/account-console/src/server/account-actions.ts:545
+        source: apps/account-console/src/server/account-actions.ts:555
       FAIL.unavailable:
         target: linkUnavailable
         say: 'the realm stopped offering the provider, or wallet sign-in, since the page loaded'
@@ -321,7 +321,7 @@ states:
         say: >-
           the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
           removal for the new sign-in
-        source: apps/account-console/src/server/account-actions.ts:503
+        source: apps/account-console/src/server/account-actions.ts:512
       FAIL.gone:
         target: alreadyRemoved
         say: 'the account holds no such link: removed already, or another person’s'
@@ -473,7 +473,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the removal, and the page takes the link off the list and says so.
-    source: apps/account-console/src/server/account-actions.ts:512
+    source: apps/account-console/src/server/account-actions.ts:521
     response:
       body:
         outcome: 'removalSignsInAgain: the browser leaves for the sign-in; back on the page, removed'

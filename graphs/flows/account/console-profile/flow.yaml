@@ -1,0 +1,325 @@
+# The account console's profile details and groups (#698; ADR-020 fork E and §3): the profile section, /profile, as far
+# as the realm's profile schema and the person's groups go.
+#
+# - Written with the console's code, so every state cites it (`source:`): the route and its loader
+#   (apps/account-console/src/routes/_signed-in/profile.tsx, loadProfileSection in
+#   apps/account-console/src/server/profile.ts), the section's page (apps/account-console/src/components/profile.tsx),
+#   its form, the details no person edits and the groups (apps/account-console/src/components/profile-details.tsx), the
+#   check of a form (detailsChangeOf in apps/account-console/src/components/profile-data.ts), and the one action the
+#   page runs (PROFILE_UPDATE in apps/account-console/src/server/profile.ts).
+# - The account API is an `external` effect: account.profile.get for the page, and account.profile.update for a change,
+#   each with the session's token. The schema is the realm's: which fields there are, which the person edits, and what
+#   a value may be. The API answers a field's value and rules, refuses a field the person may not edit and a name the
+#   schema has not (email, sub and every other claim the server sets itself among them), and writes a change whole or
+#   not at all. A change asks for no recent sign-in.
+# - The page checks what was typed with the check the servers run, over the rules the read answered; the API checks it
+#   again and has the last word.
+# - A change names the version of the profile the page read (If-Match), so a change made elsewhere meanwhile is never
+#   overwritten.
+# - The save runs through the console's action route (flows/account/console-fresh-authentication), drawn here as one
+#   `external` effect.
+# - Exits: the loader's answers are HTTP answers, named `profile_page.<what it shows>` and `sign_in_required.<cause>`; a
+#   save's outcome is what the page says, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: account.console-profile
+status: captured
+title: See the account's profile and groups, and change the details that are the person's own
+summary: >-
+  The profile section shows the fields of the realm's profile schema: the ones the person edits as a form, each with
+  the control of its type, its mark when it is required, its help text and its rule, and the ones an administrator
+  edits or the server verified as text. It lists the person's groups, which only an administrator changes. Save details
+  needs JavaScript: a value the realm's rules refuse is said under its field and not sent, and what was changed is
+  otherwise saved, unless the profile changed meanwhile. While a change is not saved the page says so, and the browser
+  asks before the page goes. A person with no such field and no group sees neither block.
+
+scope:
+  shows: 'one opening of the profile section, or one press of Save details, or one way out of the page'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate before the page's own loader runs (flows/account/console-sign-in)"
+    - "the section's email address, read beside the profile, and its change (flows/account/console-address)"
+    - "the language picker's post (flows/account/console-language)"
+    - "the action route's checks (flows/account/console-fresh-authentication)"
+    - "the account API's own checks, the profile schema's administration (flows/admin/user-profile) and the values an
+      administrator edits (flows/admin/user-profile-values)"
+    - 'the same fields asked for at sign-up and sign-in (flows/core/profile-completion)'
+    - "a browser that never asks before a page goes, as Safari on iOS: there the page's line is the only warning"
+    - "the checks' build's previews of each state (?state=), which no production build has"
+
+context:
+  schema:
+    values: [fields, none]
+    initial: any
+    say:
+      fields: "the realm's profile schema has fields, or the person belongs to groups"
+      none: 'it has none, and the person belongs to no group'
+  change:
+    values: [valid, refused, none]
+    initial: any
+    say:
+      valid: "what the person changed passes the realm's rules, as the page read them"
+      refused: 'a changed value breaks a rule, a date is typed in part, or a required field is empty'
+      none: 'the form holds what is saved already'
+  languages:
+    values: [one, several]
+    initial: any
+    say:
+      one: 'the console has one language installed: the section offers no choice'
+      several: 'it has more than one'
+
+guards:
+  nothingOfTheRealm: "schema == 'none'"
+  valueRefused: "change == 'refused'"
+  nothingChanged: "change == 'none'"
+  unsaved: "change != 'none'"
+
+failures:
+  readingProfile:
+    from: accountApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+  savingDetails:
+    from: actionRoute
+    refusedValues: [unprocessable_content]
+    changedMeanwhile: [precondition_failed]
+    notSaved:
+      [
+        validation_error,
+        bad_request,
+        session_ended,
+        unauthorized,
+        forbidden,
+        payload_too_large,
+        too_many_requests,
+        service_unavailable,
+        network,
+        timeout,
+        account_api_unavailable,
+      ]
+
+# The main story: a person changes a detail of theirs, and saves it.
+main:
+  given:
+    schema: fields
+    change: valid
+    languages: one
+  events: [SAVE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the profile section to open, or for a press on it
+    source: apps/account-console/src/routes/_signed-in/profile.tsx:69
+    on:
+      OPEN:
+        target: readingProfile
+        say: "a signed-in person opens the console's /profile"
+        source: apps/account-console/src/routes/_signed-in/profile.tsx:74
+      SAVE:
+        - guard: valueRefused
+          target: valuesRefusedHere
+          say: 'the person presses Save details with a value the rules refuse: the page says why under each field, and sends nothing'
+          source: apps/account-console/src/components/profile-details.tsx:372
+        - guard: nothingChanged
+          target: nothingToSave
+          say: 'the person presses Save details with nothing changed: the page sends nothing'
+          source: apps/account-console/src/components/profile-details.tsx:382
+        - target: savingDetails
+          say: >-
+            the person presses Save details, which the page enables once its script runs: the page posts the
+            profile.update action with the version it read and the changed values alone
+          source: apps/account-console/src/components/profile-details.tsx:387
+      LEAVE:
+        - guard: unsaved
+          target: leavingAsked
+          say: 'the person follows a link, reloads the page or closes it with a change not saved'
+          source: apps/account-console/src/components/profile-details.tsx:81
+        - target: left
+          say: 'the person follows a link, reloads the page or closes it with nothing unsaved'
+          source: apps/account-console/src/components/profile-details.tsx:79
+
+  readingProfile:
+    title: Read the person's profile through the account API
+    description: >-
+      account.profile.get with the session's token, beside the addresses. An answer the console cannot read, or one
+      with no entity tag, fails the page.
+    source: apps/account-console/src/server/profile.ts:63
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        - guard: nothingOfTheRealm
+          target: profile_page.no_details
+          say: 'the account API answers a profile with no field and no group'
+          source: apps/account-console/src/components/profile-details.tsx:300
+        - target: profile_page.shown
+          say: "the account API answers the fields with their values and rules, and the person's groups"
+          source: apps/account-console/src/components/profile.tsx:146
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the account API refused its token with 401'
+        source: apps/account-console/src/server/profile.ts:66
+      FAIL.failed:
+        target: profile_page.failed
+        say: 'any other refusal or failure, or an answer the console cannot read'
+        source: apps/account-console/src/server/profile.ts:70
+
+  savingDetails:
+    title: Save the changed values through the console's action route
+    description: >-
+      account.profile.update with the changed values alone, null for an emptied one, under the version the page read
+      (If-Match). The account API writes them whole or not at all, and answers the profile and its new version.
+    source: apps/account-console/src/server/profile.ts:92
+    invoke: { external: actionRoute }
+    on:
+      DONE:
+        target: saved
+        say: 'the account API saved the values, and answered the profile the page now shows'
+        source: apps/account-console/src/components/profile-details.tsx:393
+      FAIL.refusedValues:
+        target: valuesRefused
+        say: "the account API refused a value, or a field that is no longer the person's to edit: nothing was saved"
+        source: apps/account-console/src/components/profile-details.tsx:399
+      FAIL.changedMeanwhile:
+        target: changedMeanwhile
+        say: 'the profile changed since the page read it, in another browser or by an administrator: nothing was saved'
+        source: apps/account-console/src/components/profile-details.tsx:403
+      FAIL.notSaved:
+        target: notSaved
+        say: 'the session ended, or any other refusal, failure or silence of the account API or the route'
+        source: apps/account-console/src/components/profile-details.tsx:408
+
+  # The outcome of a press of Save details.
+
+  valuesRefusedHere:
+    type: final
+    title: Say what is wrong under each field, and move the focus to the first
+    source: apps/account-console/src/components/profile-details.tsx:347
+    response:
+      body:
+        outcome: 'valuesRefusedHere: under each refused field, what a value there must be; nothing was sent'
+
+  nothingToSave:
+    type: final
+    title: Say there is nothing to save
+    source: apps/account-console/src/components/profile-details.tsx:383
+    response:
+      body:
+        outcome: 'nothingToSave: that the person changed nothing'
+
+  saved:
+    type: final
+    title: Say the details are saved, with nothing unsaved
+    source: apps/account-console/src/components/profile-details.tsx:267
+    response:
+      body:
+        outcome: 'saved: the form holds what is saved now, and its next change names the new version'
+
+  valuesRefused:
+    type: final
+    title: Say what the account API refused under each field, and keep what was typed
+    source: apps/account-console/src/components/profile-details.tsx:400
+    response:
+      body:
+        outcome: 'valuesRefused: under each refused field, what a value there must be; nothing was saved'
+
+  changedMeanwhile:
+    type: final
+    title: Say the profile changed since the page opened, with a link that opens it again
+    description: >-
+      What was typed stays on the page until the person follows the link, which asks nothing before it goes.
+    source: apps/account-console/src/components/profile-details.tsx:278
+    response:
+      body:
+        outcome: 'changedMeanwhile: that nothing was saved, so that no other change is lost, and a link to the current details'
+
+  notSaved:
+    type: final
+    title: Say the change was not made, with what the route answered, and keep what was typed
+    description: "The console's outcome of an action in the form: signed out, refused with its code, or undecided."
+    source: apps/account-console/src/components/profile-details.tsx:286
+    response:
+      body:
+        outcome: 'notSaved: that the person was signed out, or that the change was not made or may have been, with its code'
+
+  # A way out of the page.
+
+  leavingAsked:
+    type: final
+    title: Have the browser ask before the page goes
+    description: >-
+      The browser's own question, in its own words. Staying keeps what was typed; leaving drops it.
+    source: apps/account-console/src/components/profile-details.tsx:83
+    response:
+      body:
+        outcome: "leavingAsked: the browser's question whether to leave a page with changes not saved"
+
+  left:
+    type: final
+    title: Leave with no question
+    source: apps/account-console/src/components/profile-details.tsx:79
+    response:
+      body:
+        outcome: 'left: the page goes at once'
+
+  # The loader's answers.
+
+  profile_page.shown:
+    type: final
+    title: Show the person's details and groups
+    source: apps/account-console/src/components/profile.tsx:146
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: >-
+        the profile section: the fields the person edits as a form, whose Save details is disabled until the page's
+        script runs, the fields an administrator edits and the verified values as text, and the names of the groups,
+        each block only when there is something in it
+
+  profile_page.no_details:
+    type: final
+    title: Show the section with neither details nor groups
+    source: apps/account-console/src/components/profile-details.tsx:531
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: 'the profile section with its email address alone'
+
+  profile_page.failed:
+    type: final
+    title: Say the section could not be read
+    source: apps/account-console/src/routes/_signed-in/profile.tsx:78
+    response:
+      status: 500
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the section's error state in the shell, and the request's trace id to quote"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/account-console/src/server/profile.ts:66
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: no-refused-value-sent
+    never: "state == 'savingDetails' and change == 'refused'"
+    say: "A value the realm's rules refuse, as the page read them, is never sent to the account API"
+    source: apps/account-console/src/components/profile-details.tsx:372
+  - id: nothing-sent-unchanged
+    never: "state == 'savingDetails' and change == 'none'"
+    say: 'A press with nothing changed sends nothing'
+    source: apps/account-console/src/components/profile-details.tsx:382
+  - id: no-unsaved-change-left-behind
+    never: "state == 'left' and change != 'none'"
+    say: 'The page never goes with a change not saved without the browser asking'
+    source: apps/account-console/src/components/profile-details.tsx:81

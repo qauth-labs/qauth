@@ -1,0 +1,426 @@
+# The account console's profile details and groups (#698; ADR-020 fork E and §3), as the console draws them
+# (apps/account-console/src/components/profile.tsx and profile-details.tsx), in the shell of every signed-in page (drawn
+# by flows/account/console-sign-in/ui.yaml).
+#
+# - The section renders on the server and shows every value without JavaScript; a save runs in the page's script
+#   (script: actions), which posts JSON to the console's action route, so no value is ever in a URL. Save details is
+#   rendered disabled until the script runs, and a browser without it reads why.
+# - The fields are the realm's own, so this graph draws one required and one optional line of text as an example; a
+#   field's control follows its type (a line of text, a date, a native list), and its label, help text and choices are
+#   the realm's words, shown as text.
+# - The groups and the details the person does not edit have no control of any kind.
+# - Not drawn, because this flow has no state or variable for them: the reason beside each refused field, which follows
+#   the rule that refused it (one stands here for all), a date field, a list, which the format has no control for yet,
+#   and the line that says only the first 200 groups are listed.
+# - Not drawn: the shell, the section's email address (flows/account/console-address/ui.yaml), and the no-script line.
+schema: delurio-graph/0
+kind: ui
+id: account.console-profile
+flow: account.console-profile
+status: captured
+title: The account console's profile details and groups
+catalog: catalog/en.json
+locales: [en]
+task: { key: Details.task }
+changes: { key: Details.changes }
+samples:
+  requiredLabel: Nickname
+  label: How to say your name
+  helpText: What colleagues see beside your messages.
+  min: '2'
+  max: '60'
+  fixedLabel: Department
+  fixedValue: Analytical engines
+  group: Engineering
+  language: English
+  errorCode: service_unavailable
+
+focus:
+  valuesRefusedHere: requiredField
+  valuesRefused: requiredField
+
+nodes:
+  page:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      - profile_page.shown
+      - profile_page.no_details
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile.tsx:141
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Profile.heading }
+    in:
+      - profile_page.shown
+      - profile_page.no_details
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile.tsx:143
+  intro:
+    type: text
+    component: Text
+    text: { key: Profile.intro }
+    in:
+      - profile_page.shown
+      - profile_page.no_details
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile.tsx:144
+  detailsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Details.heading }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:420
+  requiredField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Details.required, params: { label: requiredLabel } }
+    text: { key: Details.required, params: { label: requiredLabel } }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:200
+  helpText:
+    type: text
+    component: Text
+    text: { key: Details.help, params: { helpText: helpText } }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:244
+  refusalText:
+    type: text
+    component: Text
+    text: { key: Details.refusedRequired }
+    in: [valuesRefusedHere, valuesRefused]
+    source: apps/account-console/src/components/profile-details.tsx:239
+  optionalField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Details.optional, params: { label: label } }
+    text: { key: Details.optional, params: { label: label } }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:200
+  ruleText:
+    type: text
+    component: Text
+    text: { key: Details.rule, params: { min: min, max: max } }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:106
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Details.refusedTitle }
+    in: [valuesRefusedHere, valuesRefused]
+    source: apps/account-console/src/components/profile-details.tsx:272
+  refusedBody:
+    type: text
+    component: Text
+    text: { key: Details.refusedBody }
+    in: [valuesRefusedHere, valuesRefused]
+    source: apps/account-console/src/components/profile-details.tsx:273
+  unchangedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Details.unchanged }
+    in: [nothingToSave]
+    source: apps/account-console/src/components/profile-details.tsx:269
+  savedStatus:
+    type: alert
+    component: Alert
+    role: status
+    tone: success
+    text: { key: Details.saved }
+    in: [saved]
+    source: apps/account-console/src/components/profile-details.tsx:267
+  conflictAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Details.conflictTitle }
+    in: [changedMeanwhile]
+    source: apps/account-console/src/components/profile-details.tsx:278
+  conflictBody:
+    type: text
+    component: Text
+    text: { key: Details.conflictBody }
+    in: [changedMeanwhile]
+    source: apps/account-console/src/components/profile-details.tsx:279
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Details.conflictReload }
+    text: { key: Details.conflictReload }
+    emits: NAVIGATE
+    in: [changedMeanwhile]
+    source: apps/account-console/src/components/profile-details.tsx:281
+  notSavedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Details.notMade, params: { errorCode: errorCode } }
+    in: [notSaved]
+    source: apps/account-console/src/components/profile-details.tsx:286
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Details.save }
+    text: { key: Details.save }
+    emits: SAVE
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:457
+  unsavedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Details.unsaved }
+    in: [valuesRefusedHere, valuesRefused, changedMeanwhile, notSaved, leavingAsked]
+    source: apps/account-console/src/components/profile-details.tsx:462
+  fixedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Fixed.heading }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:498
+  fixedIntro:
+    type: text
+    component: Text
+    text: { key: Fixed.intro }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:500
+  fixedLabel:
+    type: text
+    component: Text
+    text: { key: Fixed.label, params: { fixedLabel: fixedLabel } }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:505
+  fixedValue:
+    type: text
+    component: Text
+    text: { key: Fixed.value, params: { fixedValue: fixedValue } }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:508
+  groupsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.heading }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:539
+  groupsIntro:
+    type: text
+    component: Text
+    text: { key: Groups.intro }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:541
+  groupName:
+    type: text
+    component: Text
+    text: { key: Groups.name, params: { group: group } }
+    in:
+      - profile_page.shown
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile-details.tsx:545
+  languageHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Language.heading }
+    when: "languages == 'several'"
+    in:
+      - profile_page.shown
+      - profile_page.no_details
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile.tsx:107
+  languageIntro:
+    type: text
+    component: Text
+    text: { key: Language.intro }
+    when: "languages == 'several'"
+    in:
+      - profile_page.shown
+      - profile_page.no_details
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile.tsx:109
+  languageButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Language.name, params: { language: language } }
+    text: { key: Language.name, params: { language: language } }
+    emits: NAVIGATE
+    when: "languages == 'several'"
+    in:
+      - profile_page.shown
+      - profile_page.no_details
+      - valuesRefusedHere
+      - nothingToSave
+      - saved
+      - valuesRefused
+      - changedMeanwhile
+      - notSaved
+      - leavingAsked
+    source: apps/account-console/src/components/profile.tsx:110
+
+rules:
+  - id: only-the-persons-own-fields-have-a-control
+    rule: >-
+      A field an administrator edits, a value the server verified and a group are shown as text, with no control and no
+      link; the account API refuses a change of one all the same.
+  - id: what-was-typed-stays
+    rule: >-
+      A refused save, a failed one and a profile that changed meanwhile keep what the person typed on the page.
+  - id: no-block-without-contents
+    rule: >-
+      The details, the fields the person does not edit, the groups and the language each have a block only when there
+      is something in it.
+  - id: no-value-in-a-url
+    rule: >-
+      The values are posted to the action route by the page's script, never put in the page's address or a link.

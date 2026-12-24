@@ -13,7 +13,8 @@
 #   flows/account/console-passkeys (#686), flows/account/console-authenticator-app and
 #   flows/account/console-recovery-codes (#687, ACC-07) and flows/account/console-linked-sign-ins (#1507), and the
 #   profile section and its address page
-#   flows/account/console-address (#690), and the account deletion page under the sign-in and security section
+#   flows/account/console-address (#690), the profile section's details, groups and language
+#   flows/account/console-profile and flows/account/console-language (#698), and the account deletion page under the sign-in and security section
 #   flows/account/console-account-deletion (#692, ACC-12); every other section is an empty state today, and each gets
 #   its own flow as it is built (ACC-05 to ACC-12). Add a passkey on the passkeys page goes through the console's
 #   sign-in to the realm's passkey set-up, and back to the page, and so do Link <provider> and Add a wallet on the linked
@@ -70,7 +71,7 @@ pages:
     title: Nav.profile
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/profile.tsx:46
+    source: apps/account-console/src/routes/_signed-in/profile.tsx:69
   address:
     route: /profile/address
     title: Nav.address
@@ -236,7 +237,7 @@ entries:
     to: address
     how: link
     label: Nav.addressLink
-    source: apps/account-console/src/components/profile.tsx:53
+    source: apps/account-console/src/components/profile.tsx:66
   - from: address
     to: profile
     how: link

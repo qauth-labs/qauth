@@ -182,6 +182,9 @@ operations:
   GET /account/v1-rc.1/addresses: { flow: [console-address] }
   POST /account/v1-rc.1/address-change: { flow: [console-address] }
   POST /account/v1-rc.1/address-change/confirm: { flow: [console-address] }
+  # account.profile.get and account.profile.update, as the account console calls them (#698).
+  GET /account/v1-rc.1/profile: { flow: [console-profile] }
+  PATCH /account/v1-rc.1/profile: { flow: [console-profile] }
   # account.deletion.get, as the account console calls it, and account.deletion.create (#692).
   GET /account/v1-rc.1/deletion: { flow: [console-account-deletion] }
   POST /account/v1-rc.1/deletion: { flow: [delete-own-account, console-account-deletion] }
@@ -346,7 +349,7 @@ routes:
     POST /auth/logout: { flow: [console-sign-in] }
     GET /signed-out: { flow: [console-sign-in] }
     GET /: { flow: [console-sign-in] }
-    GET /profile: { flow: [console-sign-in, console-address] }
+    GET /profile: { flow: [console-sign-in, console-address, console-profile] }
     GET /profile/address: { flow: [console-sign-in, console-address] }
     GET /security: { flow: [console-sign-in, console-security] }
     GET /security/passkeys: { flow: [console-sign-in, console-passkeys] }
@@ -369,10 +372,12 @@ routes:
             console-recovery-codes,
             console-linked-sign-ins,
             console-address,
+            console-profile,
             console-connected-apps,
             console-account-deletion,
           ],
       }
+    POST /actions/language: { flow: [console-language] }
   # The routes of the developer portal (apps/developer-portal, #710), by app, as the consoles' above: its paths are kept
   # apart from the auth server's operations.
   developer-portal:

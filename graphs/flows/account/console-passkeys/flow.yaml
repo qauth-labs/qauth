@@ -441,7 +441,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the max age the rename needs (flows/account/console-sign-in); back on
       the page, the shell resumes the rename, and the page shows the new name and says it.
-    source: apps/account-console/src/server/account-actions.ts:512
+    source: apps/account-console/src/server/account-actions.ts:521
     response:
       body:
         outcome: 'renameSignsInAgain: the browser leaves for the sign-in; back on the page, renamed'
@@ -507,7 +507,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the removal, and the page takes the passkey off the list and says so.
-    source: apps/account-console/src/server/account-actions.ts:512
+    source: apps/account-console/src/server/account-actions.ts:521
     response:
       body:
         outcome: 'removalSignsInAgain: the browser leaves for the sign-in; back on the page, removed'
