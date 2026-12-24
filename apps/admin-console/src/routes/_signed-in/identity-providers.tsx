@@ -343,7 +343,7 @@ function InstalledPlugins({
                       : t('admin.providers.plugins.third-party', { type: plugin.type })}
                   </span>
                 </div>
-                <p className="text-sm sm:max-w-96 sm:text-right">
+                <p className="text-sm sm:max-w-96 sm:text-end">
                   <PluginState plugin={plugin} />
                 </p>
               </li>

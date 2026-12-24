@@ -230,7 +230,7 @@ export function LogoField<Logo extends ShownLogo>({
             aria-describedby={describedBy}
             aria-invalid={state.kind === 'failed' ? true : undefined}
             onChange={chosen}
-            className="text-foreground file:rounded-control file:border-input file:bg-background file:text-foreground max-w-full text-sm file:mr-3 file:min-h-10 file:border file:px-3 file:text-sm disabled:opacity-60"
+            className="text-foreground file:rounded-control file:border-input file:bg-background file:text-foreground max-w-full text-sm file:me-3 file:min-h-10 file:border file:px-3 file:text-sm disabled:opacity-60"
           />
         </div>
         {logo === null ? null : (

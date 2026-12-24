@@ -177,9 +177,9 @@ export function DataTable<Row>({
         <table
           aria-labelledby={captionId}
           aria-busy={loading || undefined}
-          className="w-full table-fixed border-collapse text-left text-sm"
+          className="w-full table-fixed border-collapse text-start text-sm"
         >
-          <caption id={captionId} className="text-foreground pb-2 text-left font-semibold">
+          <caption id={captionId} className="text-foreground pb-2 text-start font-semibold">
             {caption}
           </caption>
           <thead>
@@ -197,7 +197,7 @@ export function DataTable<Row>({
                     key={column.key}
                     scope="col"
                     aria-sort={href ? (sorted ?? 'none') : undefined}
-                    className="text-muted-foreground py-2 pr-3 align-bottom font-medium"
+                    className="text-muted-foreground py-2 pe-3 align-bottom font-medium"
                   >
                     {href ? (
                       <a
@@ -241,12 +241,12 @@ export function DataTable<Row>({
                       <th
                         key={column.key}
                         scope="row"
-                        className="text-foreground py-2 pr-3 align-top font-medium wrap-anywhere"
+                        className="text-foreground py-2 pe-3 align-top font-medium wrap-anywhere"
                       >
                         {cellOf(column, row)}
                       </th>
                     ) : (
-                      <td key={column.key} className="text-body py-2 pr-3 align-top wrap-anywhere">
+                      <td key={column.key} className="text-body py-2 pe-3 align-top wrap-anywhere">
                         {cellOf(column, row)}
                       </td>
                     )

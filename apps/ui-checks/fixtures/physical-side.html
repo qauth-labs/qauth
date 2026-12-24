@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Styles that name a side</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #1a1a1a;
+        --ring: #1d4ed8;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111111;
+          --fg: #f2f2f2;
+          --ring: #93c5fd;
+        }
+      }
+      body {
+        margin: 0;
+        font-family: sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1rem;
+      }
+      a {
+        color: inherit;
+      }
+      button,
+      input {
+        font: inherit;
+        min-height: 2.75rem;
+      }
+      :focus-visible {
+        outline: 0.125rem solid var(--ring);
+        outline-offset: 0.125rem;
+      }
+      ul {
+        margin: 0;
+        padding: 0 0 0 2rem;
+      }
+      .note {
+        align-self: stretch;
+        text-align: left;
+      }
+      .corner {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Styles that name a side</h1>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" />
+      <button type="button">Continue</button>
+      <ul>
+        <li>A list item</li>
+      </ul>
+      <p class="note">A note.</p>
+      <div class="corner">A corner</div>
+    </main>
+  </body>
+</html>

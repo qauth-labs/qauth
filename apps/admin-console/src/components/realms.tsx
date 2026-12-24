@@ -355,7 +355,7 @@ export function RealmForm({
       </Heading>
       <Text>{body}</Text>
       <Alert variant="warning" title={t('admin.realms.before.title')}>
-        <ul className="flex list-disc flex-col gap-1 pl-5">
+        <ul className="flex list-disc flex-col gap-1 ps-5">
           <li>{t('admin.realms.before.permanent')}</li>
           <li>{t('admin.realms.before.dns-tls')}</li>
         </ul>
