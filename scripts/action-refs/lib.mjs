@@ -14,9 +14,10 @@
  *
  * A Docker image (`docker://image:tag`) has no major tags of its own, so it
  * must name a tag that is a version number and nothing else (`:1.2.3`, not a
- * rolling `:1-nightly`), or a sha256 digest. A local action or workflow
- * (`./path`) comes from the same commit as the workflow that calls it and
- * names no ref.
+ * rolling `:1-nightly`), or a sha256 digest. An action or workflow of this
+ * repository names no ref: `$/path` is read at the commit the calling workflow
+ * runs from, `./path` from the job's checkout. The workflows use `$/path`;
+ * zizmor refuses the other (.github/workflows/ci.yml, `actionlint`).
  *
  * The workflow is read line by line, not parsed as YAML: a line whose key is
  * `uses` must carry one reference, plain or quoted, with at most a comment
@@ -34,6 +35,7 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const VERSION_TAG = /^v\d+(\.\d+)+$/;
 const HEX = /^[0-9a-f]{7,40}$/i;
 const DOCKER_PREFIX = 'docker://';
+const SAME_REPOSITORY = /^[.$]\//;
 const DOCKER_DIGEST = /@sha256:[0-9a-f]{64}$/;
 const DOCKER_VERSION = /^v?\d+(\.\d+)*$/;
 
@@ -53,7 +55,7 @@ const UNREADABLE = 'cannot be read as one plain or quoted reference on this line
  * @returns {string | null} the problem, worded to follow the reference
  */
 export function referenceProblem(reference) {
-  if (reference.startsWith('./')) return null;
+  if (SAME_REPOSITORY.test(reference)) return null;
   if (reference.startsWith(DOCKER_PREFIX)) {
     return imageProblem(reference.slice(DOCKER_PREFIX.length));
   }
