@@ -284,11 +284,13 @@
     // - The migrations in libs/infra/db/drizzle, which the global setup
     //   applies to a template database in every run, also in projects that do
     //   not depend on infra-db.
+    // - The Compose file, whose Postgres and Redis images that setup starts.
     "integration": [
       "default",
       "{workspaceRoot}/vitest.integration.config.mts",
       "{workspaceRoot}/libs/shared/testing/**/*",
-      "{workspaceRoot}/libs/infra/db/drizzle/**/*"
+      "{workspaceRoot}/libs/infra/db/drizzle/**/*",
+      "{workspaceRoot}/docker-compose.yml"
     ]
   },
   "sync": {

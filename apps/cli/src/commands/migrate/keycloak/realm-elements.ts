@@ -4,15 +4,15 @@ import { elementOf, type Finding, type ReportLine } from './report';
 import { defaultRoleOf, referencesOf, shownRole } from './role-graph';
 import { isOff, type Ledger, OFF } from './rules';
 import { addressOf, inUserStore, isServiceAccount, type People } from './users';
-import { clearSecrets, elementNamed, SECRET_PLACE, secretState } from './values';
+import { clearSecrets, elementNamed, secretState } from './values';
 
 /**
- * What the export lists (#1337): identity providers, key providers, flows and
- * the like. The converter carries none of them over yet, or by design
- * never, and the report has a line for each. What belongs to one client goes to
- * that client's lines. People are in `users.ts`, roles and groups in
- * `roles-groups.ts`, client scopes in `scopes.ts` and the mappers in
- * `mappers.ts`.
+ * What the export lists (#1337): key providers, flows and the like. The
+ * converter carries none of them over yet, or by design never, and the report
+ * has a line for each. What belongs to one client goes to that client's lines.
+ * People are in `users.ts`, roles and groups in `roles-groups.ts`, client
+ * scopes in `scopes.ts`, the mappers in `mappers.ts` and identity providers in
+ * `identity-providers.ts`.
  */
 
 /** Records lines for the clients they belong to. */
@@ -158,12 +158,6 @@ function eachOf<T>(
   }
 }
 
-const unsupported = (issue: number, detail: string): Finding => ({
-  status: 'unsupported',
-  issue,
-  detail,
-});
-
 /** Which roles reach the tokens of a client, or which people get a client scope. */
 function scopeMappings({ realm, ledger, clients, secrets }: Context): void {
   const scopeMapping = (
@@ -239,38 +233,6 @@ function users(context: Context, count: UserCount, partial: boolean): void {
   }
 }
 
-function identityProviders(context: Context): void {
-  const { realm, ledger } = context;
-  eachOf(context, 'identityProviders', realm.identityProviders, ({ alias, providerId }) => [
-    alias,
-    {
-      ...unsupported(1339, 'Identity providers are not converted yet.'),
-      ...(typeof providerId === 'string' ? { value: providerId } : {}),
-    },
-  ]);
-  for (const { alias, config } of realm.identityProviders ?? []) {
-    const state = secretState(config?.['clientSecret']);
-    if (state === 'absent') continue;
-    ledger.add(
-      'identityProviders',
-      {
-        status: 'needs-secret',
-        detail: `The secret QAuth would sign in to this provider with. ${SECRET_PLACE[state]} Give it when you set the provider up.`,
-      },
-      `${elementOf('identityProviders', alias)}.config.clientSecret`
-    );
-  }
-  eachOf(
-    context,
-    'identityProviderMappers',
-    realm.identityProviderMappers,
-    ({ name, identityProviderAlias }) => [
-      `${identityProviderAlias ?? ''}/${name ?? ''}`,
-      unsupported(1339, 'Mappers of identity providers are not converted yet.'),
-    ]
-  );
-}
-
 /** What becomes of a component, by its type. */
 export const COMPONENTS: Readonly<Record<string, Finding>> = Object.freeze({
   [KEY_PROVIDER]: {
@@ -286,7 +248,7 @@ export const COMPONENTS: Readonly<Record<string, Finding>> = Object.freeze({
   'org.keycloak.userprofile.UserProfileProvider': {
     status: 'needs-operator',
     detail:
-      'The profile of a person does not carry over, but for the fields that a mapper reads: realm.json adds those. Write the others you need in the realm policies’ `userProfile.fields`.',
+      'The profile of a person does not carry over, but for the fields that a mapper reads or writes: realm.json adds those. Write the others you need in the realm policies’ `userProfile.fields`.',
   },
 });
 
@@ -506,7 +468,6 @@ export function accountForElements(
           }
     );
   }
-  identityProviders(context);
   components(context);
   eachOf(context, 'organizations', realm.organizations, ({ name, alias }) => [
     alias ?? name ?? '',

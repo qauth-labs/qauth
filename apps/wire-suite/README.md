@@ -136,7 +136,7 @@ You need Docker and a workspace install (`pnpm install`).
          SMTP_ALLOW_PLAINTEXT: 'true'
          SMTP_ALLOWED_HOSTS: mailpit
      mailpit:
-       image: axllent/mailpit:v1.27.11
+       image: axllent/mailpit:v1.27.11@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
        environment:
          MP_SMTP_AUTH_ACCEPT_ANY: '1'
          MP_SMTP_AUTH_ALLOW_INSECURE: '1'

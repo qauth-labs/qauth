@@ -9,10 +9,10 @@
 # Requires BuildKit (default on Docker 23+) for the `--mount=type=cache`
 # pnpm-store mount.
 #
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 
 # Stage 1: Workspace + install.
-FROM node:26-trixie-slim AS builder
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS builder
 WORKDIR /app
 # pnpm comes from npm at the exact version CI uses. Node 26 no longer ships
 # corepack, and a pinned global install means nothing fetches pnpm later.
@@ -87,7 +87,7 @@ COPY --from=builder /native/ /
 # operators work in the container (`docker compose exec auth-server node
 # keys-create.js`), and an image of their own on top of it, such as one with a
 # KEK adapter, can `RUN` what it needs.
-FROM node:26-trixie-slim AS runner
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runner
 WORKDIR /app
 
 # Non-root user, created before COPY --chown so the layer lands owned correctly.

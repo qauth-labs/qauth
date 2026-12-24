@@ -30,6 +30,7 @@ status: captured
 title: A client's page of the admin console, with its Settings and Access tabs and its key form
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ClientSettings.task }
 changes: { key: ClientSettings.changes }
 samples:

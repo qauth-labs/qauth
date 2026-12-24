@@ -158,7 +158,7 @@ beforeAll(() => {
     samples.set(allowedPath(index), `export const a = '${classes}';\n`)
   );
   Object.values(PLACES).forEach((code, index) =>
-    samples.set(placePath(index), code.replace('%', 'sm:pl-4'))
+    samples.set(placePath(index), code.replaceAll('%', 'sm:pl-4'))
   );
   for (const path of [...GUARDED, ...UNGUARDED]) samples.set(path, REFUSED_CODE);
   for (const [path, code] of samples) {

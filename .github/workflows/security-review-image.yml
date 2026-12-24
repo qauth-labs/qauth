@@ -7,7 +7,7 @@ name: Security-review image
 #
 # Path-filtered, because the image only changes when its own files or the
 # dependency manifests do. The weekly run catches drift the filter cannot see,
-# such as a base-image or apt change.
+# such as an apt change (the base image is pinned by digest).
 on:
   pull_request:
     paths:

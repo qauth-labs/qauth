@@ -27,6 +27,7 @@ status: captured
 title: The admin console's realm settings screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: RealmSettings.task }
 changes: { key: RealmSettings.changes }
 samples:
@@ -203,7 +204,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: libs/ui/src/primitives/setting-row.tsx:103
+    source: libs/ui/src/primitives/setting-row.tsx:117
   docsLink:
     type: action
     component: LinkButton
@@ -223,7 +224,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: libs/ui/src/primitives/setting-row.tsx:131
+    source: libs/ui/src/primitives/setting-row.tsx:145
 
   # The login screen.
   loginSection:
@@ -464,7 +465,7 @@ nodes:
     text: { key: RealmSettings.consoleOrigin }
     when: "edit == 'invalid' and screen == 'login'"
     in: [editing, previewFailed]
-    source: libs/ui/src/primitives/setting-row.tsx:140
+    source: libs/ui/src/primitives/setting-row.tsx:154
 
   # The sessions and tokens screen.
   sessionsSection:
@@ -651,7 +652,7 @@ nodes:
     text: { key: RealmSettings.integer, params: { min: min, max: max } }
     when: "edit == 'invalid' and screen in ['sessions', 'email', 'retention', 'signIn', 'passwordPolicy', 'bruteForce']"
     in: [editing, previewFailed]
-    source: libs/ui/src/primitives/setting-row.tsx:140
+    source: libs/ui/src/primitives/setting-row.tsx:154
 
   # The email screen: every change is a security change.
   emailSecurity:
@@ -1062,7 +1063,7 @@ nodes:
     text: { key: Brand.contrastLow, params: { ratio: lowRatio, min: min } }
     when: "screen == 'brand' and contrast == 'low' and edit == 'invalid'"
     in: [editing, previewFailed]
-    source: libs/ui/src/primitives/setting-row.tsx:140
+    source: libs/ui/src/primitives/setting-row.tsx:154
   fontSelect:
     type: field
     component: Select

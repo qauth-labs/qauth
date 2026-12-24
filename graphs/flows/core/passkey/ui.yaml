@@ -48,6 +48,7 @@ status: proposed
 title: The passkey sign-in and enrolment screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   identifier: alice@example.com
 task: { key: Passkey.task }

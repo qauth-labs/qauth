@@ -2687,7 +2687,7 @@ export interface AdminRealmSession {
   user: {
     /** The user's id: the `sub` of the tokens the client was issued. */
     id: string;
-    /** The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
+    /** The first and last name an admin or an import gave the user, never the display name the user gave themselves; `null` when the account has neither, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
     displayName: string | null;
   };
   /** browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it. */

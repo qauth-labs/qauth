@@ -212,11 +212,15 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     // applies the same rule at every token mint site.
     Object.assign(responseBody, await resolveEmailClaimsForScopes(fastify, user, grantedScopes));
 
-    // OIDC Core §5.1 `name` — the end-user display name, derived from the
-    // stored first/last name parts. Released only under the `profile` scope;
-    // omitted when neither part is set. The ID token resolves it through the
-    // same helper (#755), so the two release the same profile claims.
-    Object.assign(responseBody, resolveProfileClaimsForScopes(user, grantedScopes));
+    // OIDC Core §5.1 `name` — the end-user display name: the person's own, or
+    // the first and last name an admin gave (#1094). Released only under the
+    // `profile` scope; omitted when the account has none. The ID token
+    // resolves it through the same helper (#755), so the two release the same
+    // profile claims.
+    Object.assign(
+      responseBody,
+      await resolveProfileClaimsForScopes(fastify, realm, user, grantedScopes)
+    );
 
     // The claims the realm's token mappers give the userinfo response (#703):
     // the token's client's mappers, and those of each scope it was granted,

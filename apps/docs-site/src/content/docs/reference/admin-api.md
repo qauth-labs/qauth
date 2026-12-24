@@ -273,7 +273,10 @@ account in its own realm. A server without a factor (passkeys off) takes no appr
 approval page, so an admin the rule would let approve gets `no_factor` there, and `view=waiting`
 lists nothing. A page may hold fewer items than
 `limit` and still name a `nextCursor`: one page reads at most 1,000 approvals, and the next goes
-on from where it stopped.
+on from where it stopped. A request that was used, denied, withdrawn or left to expire stays in the
+list for 90 days after it expired, or until the account that filed it or its realm is deleted.
+[Approval retention](/operate/observability/#approval-retention) says what the admin audit log keeps
+after that, and what it does not.
 
 `securityOperations.list` (`realms.read`) lists every security operation of the server's
 registry: its id as `operation`, what it does as `description`, and its `effects`. Those are the
@@ -720,7 +723,8 @@ fields an admin edits: `null` or an empty value clears one, and a field the pers
 the schema does not have, or a value its validators refuse is 422, with a pointer to each field,
 and nothing changes; a name no field could have (a letter, then up to 63 letters and digits) is a
 malformed body, 400. A value is never verified; it reaches a token only through an attribute
-[token mapper](/reference/token-mappers/) the realm attaches (#703). Removing a field from the
+[token mapper](/reference/token-mappers/) the realm attaches (#703), but for the field `name`, the
+person's [display name](/integrate/hosted-ui/#the-display-name), which is the `name` claim (#1094). Removing a field from the
 schema deletes no value: a field added again under the same name shows it.
 
 **Required actions** (#700). An admin requires of an account what it must do at its next sign-in:

@@ -40,6 +40,7 @@ status: proposed
 title: The device code screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   length: '8'
   example: WDJB-MJHT

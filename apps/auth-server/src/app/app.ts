@@ -1471,9 +1471,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // Background jobs (ADR-019 Decision 8): purge-expired and the SSF subject
   // sweep (#540) on `api`, the session expiry and purge (#550) on `web`,
   // which mark lapsed sessions and keep ended ones for
-  // SESSION_RETENTION_DAYS, and event retention (#536) on
-  // `delivery`, which reads the delivery routes' enabled
-  // destinations and falls back to the retention seeds for a realm whose row
+  // SESSION_RETENTION_DAYS, the approval expiry (#901) and purge (#903) on
+  // `admin`, and event retention (#536) on `delivery`, which reads the
+  // delivery routes' enabled destinations and falls back to the retention seeds for a realm whose row
   // is gone, and the key rotation (#542) on `signer`, which runs through the
   // signer plugin's `keyRotation` above. A process builds and runs only the
   // jobs of its roles (#495).
