@@ -816,10 +816,10 @@ The pages themselves are steps of the
 [Interaction API](/reference/interaction-api/#wallet), drawn by the ceremony app
 (#620); see [Wallet sign-in](/integrate/wallet-login/) for the flow.
 
-| Endpoint                             | Method | Purpose                                                                                                                                                                                                                                                                 |
-| ------------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/interaction/v1-rc.0/wallet/return` | GET    | The same-device return leg: `?response_code=` carries the single-use Response Code the wallet received from `POST /oid4vp/response`. Spent first, then bound to the browser and the interaction that started the flow; every refusal renders one identical page (#405). |
-| `/interaction/v1-rc.0/wallet/link`   | GET    | Starts linking a wallet credential to the signed-in account (issue #238) and sends the browser to its page (`303`). A signed-out browser signs in first and comes back. Linking is same-device only.                                                                    |
+| Endpoint                             | Method | Purpose                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/interaction/v1-rc.0/wallet/return` | GET    | The same-device return leg: `?response_code=` carries the single-use Response Code the wallet received from `POST /oid4vp/response`. Spent first, then bound to the browser and the interaction that started the flow; every refusal renders one identical page (#405).                                                                                                            |
+| `/interaction/v1-rc.0/wallet/link`   | GET    | Starts linking a wallet credential to the signed-in account (issue #238) and sends the browser to its page (`303`). A signed-out browser signs in first and comes back. Linking is same-device only. An app that needs the browser back sends an authorization request with [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet) instead. |
 
 ---
 
@@ -1345,8 +1345,11 @@ same `404` as one that does not exist. **`204 No Content`**. Errors: `400`, `401
 ### `GET /account/v1-rc.1/linked-accounts`
 
 The upstream accounts linked to the user (#670), newest first, a page at a time: each with its
-`id`, its `provider` type, the provider's `providerName` while the realm has it on, and
-`createdAt`. Never the identity's subject at the provider. Linking one is no operation here: it is
+`id`, its `provider` type, the provider's `providerName` while the realm has it on, a `label` and
+`createdAt`. The `label` is what the person knows the account by at the provider: the email address
+it gave when the account was linked, else the user name, else the name. It is display text, not
+verified and never updated, and it is left out for an account linked before the server kept it.
+Never the identity's subject at the provider. Linking one is no operation here: it is
 an authorization request with
 [`qauth_link`](/integrate/oauth-flow/#linking-an-upstream-account), which asks the person to sign
 in again. Errors: `400`, `401`, `403`.
@@ -1359,6 +1362,24 @@ refuses an act-chain token, as every change to the ways into the account does. T
 way to sign in is `409` `last_credential`; one of another user is the same `404` as one that does
 not exist. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
 
+### `GET /account/v1-rc.1/wallets`
+
+The wallets the user can sign in with (#1507), newest first, a page at a time: each with its `id`,
+the `credentialType` it presented and that credential's `issuer`, both left out when they cannot be
+shown as text, and `linkedAt`, when it was linked or last linked again. Never a claim of the
+credential. It answers while wallet sign-in is off too, so a link can always be seen and removed.
+Linking one is no operation here: it is an authorization request with
+[`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet).
+Takes an act-chain token. Errors: `400`, `401`, `403`.
+
+### `DELETE /account/v1-rc.1/wallets/{walletId}`
+
+Unlink one of the user's wallets: it no longer signs the account in. The rules are those of a linked
+account above: a fresh sign-in with the account's strongest factor, no act-chain token, `409`
+`last_credential` for the last way to sign in, and the same `404` for another user's wallet as for
+one that does not exist. The security log records it; no email is sent. **`204 No Content`**. Errors:
+`400`, `401`, `403`, `404`, `409`.
+
 ### `GET /account/v1-rc.1/sign-in-methods`
 
 The user's sign-in methods at a glance (#1107): whether a password is set and when it was last
@@ -1366,8 +1387,10 @@ set (`changedAt`, `null` without one and for a password set before the server re
 time), the realm's length rule for a new password (`minLength` and `maxLength`, in characters,
 #685), the number of passkeys and whether the realm offers them (`available`: whether an app can
 add one with `qauth_action=setup_passkey`), whether an authenticator app (TOTP)
-is on, the recovery codes left, the number of linked upstream accounts and wallets, whether the
-account has a contact address, and `freshAuthenticationFactor`, the `amr` value a fresh sign-in
+is on, the recovery codes left, the linked upstream accounts and wallets (`linkedAccounts.count`
+counts both together, `wallets.count` the wallets alone), the providers the realm offers to link
+(`linkedAccounts.providers`, at most 16), whether it offers wallet sign-in (`wallets.available`),
+whether the account has a contact address, and `freshAuthenticationFactor`, the `amr` value a fresh sign-in
 must hold before a change to the account (`pop`, `otp` or `pwd`). Takes an act-chain token. Sent
 with `Cache-Control: no-store`. Errors: `400`, `401`, `403`.
 

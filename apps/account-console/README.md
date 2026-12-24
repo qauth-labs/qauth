@@ -25,7 +25,7 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 | `/profile`                 | Profile (#690): the account's email address, with the link to change it. Its own fields come with #698. See below.                                                                                                          |
 | `/profile/address`         | The email address page (#690): the change of the address, with a code mailed to the new one. See below.                                                                                                                     |
 | `/security`                | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                                                                         |
-| `/security/…`              | The pages of the passkeys (#686), the authenticator app and the recovery codes (#687; `authenticator-app`, `recovery-codes`). See below.                                                                                    |
+| `/security/…`              | The pages of the passkeys (#686), the authenticator app and the recovery codes (#687; `authenticator-app`, `recovery-codes`) and the linked sign-ins (#1507; `linked-sign-ins`). See below.                                 |
 | `/security/delete-account` | Account deletion (#692): what goes with the account, and its deletion. See below.                                                                                                                                           |
 | `/sessions`                | Sessions (#688): where the person is signed in, the end of one session, and sign out everywhere. See below.                                                                                                                 |
 | `/security-log`            | Security log (#689): the account's recent sign-ins and changes, by kind and a page at a time, and "This wasn't me" on a sign-in. See below.                                                                                 |
@@ -269,6 +269,34 @@ new name or drops the passkey, and the page says the outcome. A passkey still ne
 Decision 8) ends the sessions its sign-in opened when it is removed, so removing one from the
 browser that added it may sign the console out.
 
+## Linked sign-ins
+
+`/security/linked-sign-ins` (`src/components/linked-sign-ins.tsx`, #1507) lists the accounts at the
+realm's upstream providers and the wallets that sign the person in. It reads the account API's
+`account.signInMethods.get`, `account.linkedAccounts.list` and, while the realm offers wallet
+sign-in, `account.wallets.list` on the server (`src/server/linked-sign-ins.ts`). Each account shows
+its provider, what the person knows it by there (the account API's `label`) and when it was linked;
+each wallet, the credential it presented, that credential's issuer and when it was linked. A provider
+has no icon yet (#714): the page draws the first letter of its name. The page says in words what a
+link allows: whoever can use the linked account or wallet can sign in to this account.
+
+- **Link an account**, one button for each provider the realm offers and the account has none of,
+  and **Add a wallet** are no account API operations: the realm proves both sides on its own pages.
+  `linkedAccounts.add` and `wallets.add` note what the account has and send the person there
+  (`?link=<type>`, `?action=link_wallet`). Back on the page, a link that was not noted, or a wallet
+  linked again since, is the new one; with none, the page says nothing was linked. A provider the
+  realm does not offer (`provider_unavailable`) or the account already has (`provider_linked`), and a
+  wallet for an account with no password (`password_required`), are refused before the person leaves.
+- **Remove** asks first in an alert dialog. The account API asks for the recent sign-in with the
+  account's strongest factor itself and refuses the account's last way to sign in
+  (`last_credential`), which the dialog says with what to add first. An account with no password, no
+  passkey and no authenticator app cannot give that sign-in, so it has no Remove: the page says to
+  add a passkey first.
+- **While the realm offers no wallet sign-in** the page says nothing about wallets, asks for none,
+  and `/security` leaves them out of its count. The account API still lists and removes them.
+
+The realm and the account API write each link and removal to the security log.
+
 ## Authenticator app and recovery codes
 
 `/security/authenticator-app` (`src/components/authenticator-app.tsx`) reads
@@ -356,12 +384,17 @@ an app was given, and the access an app already holds until it runs out.
   a path of the console only. `?maxAge=<seconds>` (a whole number up to 86400; anything else is
   ignored) asks the realm for a sign-in at most that old (`max_age`), which the account API asks
   of a change. `?action=setup_passkey` adds `qauth_action=setup_passkey`, the realm's passkey
-  set-up, which always signs the person in afresh; any other `action` is ignored.
+  set-up, `?action=link_wallet` adds `qauth_action=link_wallet`, its wallet link, and `?link=<type>`
+  adds `qauth_link=<type>`, the link of an account at that provider; each always signs the person in
+  afresh. Any other `action`, and a `link` that is no provider type, is ignored.
 - `GET /auth/callback` redeems the code with a client assertion of the console's key, checks the
   ID token, and keeps the session in the store. The browser gets `__Host-qauth-session`
   (`HttpOnly`, `Secure`, `SameSite=Lax`; plain `qauth-session` on a loopback `http` origin)
   holding the session's id. A sign-in that replaces a session of the same browser revokes the old
-  session's refresh token. A sign-in that fails lands on `/signed-out?failed=true`.
+  session's refresh token. A sign-in that fails lands on `/signed-out?failed=true`, except one of
+  the three above that the person gave up or the realm refused, once its `state` and `iss` are
+  checked: the console's session is untouched, so the browser goes back to the page it left, which
+  says that nothing was added.
 - `POST /auth/logout`, from the console's own pages with the session's check value
   (`csrf`, an HMAC of the session id under the session secret), revokes the refresh token, drops
   the session and sends the browser to the realm's end-session endpoint, which sends it back to
@@ -380,8 +413,8 @@ process's memory, so several instances of the console need sticky sessions.
 `POST /actions/account` (`src/server/account-actions.ts`) runs a change of a section for the
 signed-in person, and only the changes the sections register (`src/server/actions.ts`:
 `password.change`, `sessions.end`, `sessions.endOthers`, `sessions.endAll`, `passkeys.add`,
-`passkeys.rename`, `passkeys.remove`, `totp.enrol`, `totp.confirm`, `totp.remove`,
-`recoveryCodes.regenerate`, `securityLog.report`, `addressChange.start`, `addressChange.confirm`,
+`passkeys.rename`, `passkeys.remove`, `linkedAccounts.add`, `linkedAccounts.remove`, `wallets.add`,
+`wallets.remove`, `totp.enrol`, `totp.confirm`, `totp.remove`, `recoveryCodes.regenerate`, `securityLog.report`, `addressChange.start`, `addressChange.confirm`,
 `connectedApps.remove` and `account.delete` so far): it is no
 proxy to the account API. It takes JSON of 64 KiB at most, from the
 console's own pages, with the check value:
@@ -411,10 +444,10 @@ as it keeps a challenged one and answers `renewSignIn` with `?resume=<id>`, the 
 with no `maxAge`, and the resume runs it. A resumed run that needs one again is refused
 (`409 sign_in_not_renewed`), never sent round again.
 
-An action that sends the person to the realm's passkey set-up (`setsUpPasskey`, `passkeys.add`)
-changes nothing itself: the console keeps its result as below and answers
-`{ "kind": "setUpPasskey", "url": … }`, the console's sign-in with `?action=setup_passkey`, coming
-back to the page with `?renewed=<id>`, where the page reads it. An action may refuse with a status
+An action that sends the person to a set-up on the realm (`setUp`: `passkeys.add`,
+`linkedAccounts.add` and `wallets.add`) changes nothing itself: the console keeps its result as below
+and answers `{ "kind": "setUpPasskey", "url": … }`, or `link` for a link, the console's sign-in with
+the set-up's parameter, coming back to the page with `?renewed=<id>`, where the page reads it. An action may refuse with a status
 and code of its own (`ActionRefused`), answered as the API's refusals are.
 
 An action whose input would go stale over a new sign-in (`refusedOnChallenge`, `totp.confirm`: an

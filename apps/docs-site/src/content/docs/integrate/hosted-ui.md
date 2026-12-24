@@ -695,10 +695,11 @@ says how it does each of these.
 
 The account console (`apps/account-console`) and the
 [account API](/integrate/api-reference/#account-api-account-family-v1-rc1) behind it: the password,
-passkeys, the authenticator app, recovery codes, sessions, addresses, connected
-apps and the security log. An upstream account is linked with
-[`qauth_link`](/integrate/oauth-flow/#linking-an-upstream-account) and a wallet
-at `/interaction/v1-rc.0/wallet/link`; the console has no screen for either.
+passkeys, the authenticator app, recovery codes, linked sign-ins, sessions,
+addresses, connected apps and the security log. To link an upstream account or a
+wallet, the console sends the person through an authorization request with
+[`qauth_link`](/integrate/oauth-flow/#linking-an-upstream-account) or
+[`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet).
 
 ## Cookies
 

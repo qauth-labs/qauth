@@ -433,7 +433,8 @@ import's apply needs one also where the set lists
 account (`user.setup_link_issued`, `user.identifier_changed`,
 `user.credential_removed`, `user.recovery_codes_removed`,
 `user.upstream_unlinked`, `user.wallet_unlinked`) with the admin as the
-actor. An account that holds an admin grant is refused with `409`: an admin's
+actor; the last two also record what a person removes in the account console,
+with the person as the actor. An account that holds an admin grant is refused with `409`: an admin's
 credentials change through `admins.credentials.update`.
 
 A change of an account but a send answers `428` without `If-Match` and `412`

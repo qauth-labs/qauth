@@ -138,6 +138,27 @@ GET /oauth/authorize?response_type=code&client_id=account-console
   password is new for the realm's window (ADR-017 Decision 8): until the window ends, a fresh
   sign-in with the password alone may remove it.
 
+## Linking an upstream account or a wallet
+
+A link is an authorization request too, for the same reason: the realm's own pages prove both the
+account and what is linked to it.
+
+| To link                                                                     | Send                       | Offer it while `GET /sign-in-methods` says                                                                                       |
+| --------------------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| [An upstream account](/integrate/oauth-flow/#linking-an-upstream-account)   | `qauth_link=<type>`        | `linkedAccounts.providers` lists the provider. Only a first-party client may link one; from any other the parameter is ignored   |
+| [A wallet](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet) | `qauth_action=link_wallet` | `wallets.available` is `true`. The account needs a password; the client needs the account API's audience, as for a passkey above |
+
+Either way the person signs in again. What the passkey rules above say of the answer holds here:
+
+- A code does not mean something was linked. Read
+  [`GET /linked-accounts`](/integrate/api-reference/#get-accountv1-rc1linked-accounts) or
+  [`GET /wallets`](/integrate/api-reference/#get-accountv1-rc1wallets) with the new token and compare
+  the list with the one you had. A wallet that was linked before keeps its `id` and gets a new
+  `linkedAt`.
+- Check that the new token's `sub` is the user you started the link for.
+- A person who cancels comes back with `error=access_denied`. Their session at your console is
+  untouched: show the page they left, not a signed-out one.
+
 Renaming a passkey (`account.passkeys.update`, a JSON Merge Patch with `If-Match`) needs no fresh
 sign-in, since a name is no credential, but refuses an act-chain token. Removing one
 (`account.passkeys.delete`) needs a fresh sign-in with the strongest factor or a recovery code, and

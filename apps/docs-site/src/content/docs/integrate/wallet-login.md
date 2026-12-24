@@ -550,12 +550,24 @@ never creates one (ADR-009 §1, amended 2026-10-19), so a person who has only a
 wallet first creates an account, signs in, and links the wallet here. Wallet-first
 sign-up arrives with the hosted sign-up pages (ADR-017).
 
-Two entry points, both requiring a session: the hosted pages, started at
-`/interaction/v1-rc.0/wallet/link` (confirmation → open the wallet → outcome,
-then a page that says you are done), and the JSON API at `POST /auth/link/wallet` for
-a first-party settings UI. The account console links to neither, so a
-deployment links to `/interaction/v1-rc.0/wallet/link` from its own account
-screen.
+Three entry points:
+
+- an authorization request with
+  [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet)
+  (#1507), which signs the person in again, runs the hosted pages (confirmation →
+  open the wallet → outcome) and returns the browser to the app. The account
+  console's **Add a wallet** uses it;
+- the hosted pages alone, started at `/interaction/v1-rc.0/wallet/link` from the
+  browser's session, which end on a page that says you are done;
+- the JSON API at `POST /auth/link/wallet` for a first-party settings UI, from
+  the browser's session too.
+
+The account console lists the linked wallets and removes one, on the account
+API's [`/wallets`](/integrate/api-reference/#get-accountv1-rc1wallets). It shows
+nothing about wallets while the account API says wallet sign-in is off. **With
+[service roles](/operate/topology/), give the process that serves the account
+API the same `WALLET_FEDERATION_ENABLED` and `OID4VP_*` settings as `web`**: it
+answers from its own configuration.
 
 ### Same device only
 

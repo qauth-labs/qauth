@@ -155,7 +155,7 @@ http://localhost:3000/oauth/authorize
 | `prompt`                | no          | `none`, `login`, `consent`, `select_account`, or `create` to register. See below.                                                  |
 | `qauth_upstream`        | no          | An upstream provider's type; starts the sign-in there. See below.                                                                  |
 | `qauth_link`            | no          | An upstream provider's type; links an account of it. See below.                                                                    |
-| `qauth_action`          | no          | `setup_passkey` asks the person to add a passkey. See below.                                                                       |
+| `qauth_action`          | no          | `setup_passkey` asks the person to add a passkey, `link_wallet` to link a wallet. See below.                                       |
 
 #### Several accounts on one browser
 
@@ -314,6 +314,27 @@ Only an operator gives a client the account API's audience. Any other value of
 the parameter is refused with `400`, never redirected. QAuth-defined, so other
 authorization servers ignore it. [Account API from a backend](/integrate/account-api-backend/#adding-a-passkey)
 shows the request a console sends.
+
+#### Linking a wallet: `qauth_action=link_wallet`
+
+`qauth_action=link_wallet` asks the person to link a wallet to their account
+(#1507), so that they can sign in with it. The person signs in again, with the
+account's strongest factor, whatever session the browser already has. Then the
+hosted pages run the [wallet link](/integrate/wallet-login/#account-linking-238)
+on the realm's own origin, for a wallet on the same device alone, and the
+request goes on to the consent or the code as after any sign-in.
+
+The code comes back whether or not a wallet was linked: one that was refused, or
+that another account already has, is said on the hosted page, which then goes
+on. Read the account's wallets with the account API
+([`/account/v1-rc.1/wallets`](/integrate/api-reference/#get-accountv1-rc1wallets))
+to learn what happened. A person who cancels sends `access_denied`.
+
+The request is refused as one with `setup_passkey` is, by the table above, with
+wallet sign-in in the place of passkeys: while the realm cannot serve it
+(`WALLET_FEDERATION_ENABLED` and the
+[wallet settings](/integrate/wallet-login/#fail-closed-gating)), the
+request gets `invalid_request`. An account with no password links no wallet.
 
 #### Registration: `prompt=create`
 

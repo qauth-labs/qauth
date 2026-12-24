@@ -3355,15 +3355,15 @@ time:
 
 `/ui/account` and every page under it are gone. What replaces each part:
 
-| It did                                                                     | Use instead                                                                                                                                                                  |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Change the password; passkeys, authenticator app, recovery codes; sessions | The account console, or the [account API](/integrate/api-reference/#account-api-account-family-v1-rc1) behind it                                                             |
-| Add a passkey                                                              | The account console, which sends the person through [`qauth_action=setup_passkey`](/integrate/oauth-flow/#adding-a-passkey-qauth_actionsetup_passkey)                        |
-| Link an upstream account                                                   | An authorization request with [`qauth_link=<type>`](/integrate/oauth-flow/#linking-an-upstream-account), from a first-party client. The account console has no screen for it |
-| List and unlink upstream accounts                                          | `GET` and `DELETE` on [`/account/v1-rc.1/linked-accounts`](/integrate/api-reference/#get-accountv1-rc1linked-accounts). The account console has no screen for it             |
+| It did                                                                     | Use instead                                                                                                                                           |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Change the password; passkeys, authenticator app, recovery codes; sessions | The account console, or the [account API](/integrate/api-reference/#account-api-account-family-v1-rc1) behind it                                      |
+| Add a passkey                                                              | The account console, which sends the person through [`qauth_action=setup_passkey`](/integrate/oauth-flow/#adding-a-passkey-qauth_actionsetup_passkey) |
+| Link an upstream account                                                   | The account console, which sends the person through [`qauth_link=<type>`](/integrate/oauth-flow/#linking-an-upstream-account)                         |
+| List and unlink upstream accounts                                          | The account console, or `GET` and `DELETE` on [`/account/v1-rc.1/linked-accounts`](/integrate/api-reference/#get-accountv1-rc1linked-accounts)        |
 
-A wallet is linked as before, at `/interaction/v1-rc.0/wallet/link`; the account console has no screen
-for that either. The environment policy's `t3SecurityEnforced` is gone with the consent page it
+A wallet is linked in the account console, or as before at `/interaction/v1-rc.0/wallet/link`. The
+environment policy's `t3SecurityEnforced` is gone with the consent page it
 relaxed: no client changes a page's security headers. There is no migration.
 
 ### The password routes under `/auth/` are gone
@@ -3526,6 +3526,23 @@ server's own ([#1342](https://github.com/qauth-labs/qauth/issues/1342),
   `EXECUTE` on it is revoked from `PUBLIC`. In a deployment with one
   [user per role](/operate/topology/#one-user-per-role), the migration runner
   grants it to `admin` after its migrations. The migration changes no table.
+
+### The account console manages linked sign-ins: upgrade the auth server first
+
+The account console lists, links and removes upstream accounts and wallets
+([#1507](https://github.com/qauth-labs/qauth/issues/1507)).
+
+- **Upgrade every auth server node that serves the account API before the
+  console.** The console reads two new members of `GET /sign-in-methods`,
+  `linkedAccounts.providers` and `wallets`. With an older node its **Sign-in and
+  security** pages show an error.
+- **With service roles and wallet sign-in on**, give the process that serves the
+  account API the wallet settings `web` has, or the console shows nothing about
+  wallets ([Wallet sign-in](/integrate/wallet-login/#account-linking-238)).
+- An upstream account linked before this release shows the provider and the date
+  alone: the server did not keep what identifies it there. Removing and linking it
+  again adds that.
+- There is no migration.
 
 ## Upgrading within 1.x
 

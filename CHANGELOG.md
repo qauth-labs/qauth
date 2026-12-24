@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Linked sign-ins in the account console** ([#1507], ADR-020 §1 and §3). A
+  page under Sign-in and security, `/security/linked-sign-ins`, lists the
+  accounts at the realm's upstream providers and the wallets that sign the
+  person in, links another and removes one. A link runs on the realm's pages
+  after a fresh sign-in and comes back to the console with the result; a removal
+  asks first, needs a recent sign-in with the account's strongest factor, and is
+  refused for the account's last way to sign in, with what to add first. While
+  wallet sign-in is off, nothing about wallets shows. New on the server: an
+  authorization request with `qauth_action=link_wallet` links a wallet and
+  returns to the client, for a client of the account API's audience alone; the
+  account API lists and removes wallets (`GET /account/v1-rc.1/wallets`,
+  `DELETE /account/v1-rc.1/wallets/{walletId}`), gives each linked account a
+  `label` (what identifies it at the provider, kept from the next link on), and
+  says in `GET /account/v1-rc.1/sign-in-methods` which providers can be linked
+  and whether wallets can (`linkedAccounts.providers`, `wallets`).
+  `user.wallet_unlinked` is recorded for a person's own removal too. **Upgrade
+  the auth server before the console**, which needs the new members.
 - **Realm screens in the admin console** ([#1505], ADR-019 Decisions 1 and 11,
   ADR-020 §3). An operator-realm admin manages the deployment's realms without
   calling the admin API: `/realms` lists them, with a search and a state
@@ -9526,6 +9543,7 @@ It adds migrations 0068 and 0069.
 [#696]: https://github.com/qauth-labs/qauth/issues/696
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
 [#1505]: https://github.com/qauth-labs/qauth/issues/1505
+[#1507]: https://github.com/qauth-labs/qauth/issues/1507
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
