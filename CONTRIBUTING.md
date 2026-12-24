@@ -122,12 +122,14 @@ branch first, or run the same command afterwards.
 - A PR that adds, renames or removes an environment key registers it in the
   configuration key registry in the same PR, with its tier, role, default and
   one sentence (see [`libs/server/config`](./libs/server/config/README.md#configuration-key-registry)).
-- `pnpm audit --audit-level high` must pass. CI's `audit` job runs it on every PR, on main and
-  once a day, fails on any high or critical advisory on any path, development tooling included,
-  and lists moderate and low ones in its job summary. Fix an advisory with a floor in
-  `overrides` in `pnpm-workspace.yaml`: a direct update can leave a second, vulnerable copy
-  that a transitive dependent pins. Accept one under `auditConfig.ignoreGhsas` only when no
-  release fixes it, with a comment that says why and until when.
+- A PR may bring no high or critical advisory, on any path, development tooling included. The
+  `Dependency audit` workflow compares `pnpm audit` on the PR with the same on its base branch,
+  fails on an advisory only the PR has, and lists every advisory in its job summary. An advisory
+  already on `main` fails no PR: once a day the workflow audits `main` and keeps one issue of
+  every advisory open there, whatever its severity. Fix an advisory with a floor in `overrides`
+  in `pnpm-workspace.yaml`: a direct update can leave a second, vulnerable copy that a transitive
+  dependent pins. Accept one under `auditConfig.ignoreGhsas` only when no release fixes it, with
+  a comment that says why and until when.
 - A container image in a Dockerfile, a Compose file or a workflow is written with its tag and its
   digest, `node:26-alpine@sha256:…` (`docker buildx imagetools inspect node:26-alpine` prints the
   digest). Dependabot opens a pull request when a tag's digest moves; `.github/dependabot.yml` lists

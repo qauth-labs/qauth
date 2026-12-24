@@ -1,44 +1,71 @@
 name: Dependency audit
 
-# The dependency audit (#795): `pnpm audit --audit-level high` fails on any
-# high or critical advisory against the lockfile, on every path, development
-# tooling included; moderate and low ones go to the job summary and fail
-# nothing. An advisory that no release fixes is accepted in one place,
+# The dependency audit (#795, #1552), in three jobs:
+#
+# - `change`, on every pull request and every push to main, fails on the high
+#   and critical advisories the change brings, on every path, development
+#   tooling included, and on no other. An advisory published for a version
+#   already on main is main's to fix, not the open pull requests'.
+# - `main`, once a day and by hand, keeps one issue of every advisory open on
+#   main, whatever its severity.
+# - `actions`, once a day and by hand too, audits the actions the workflows use
+#   (#1553). Each is pinned to a commit, so no fix arrives on its own, and an
+#   advisory against one would otherwise go unseen.
+#
+# An npm advisory that no release fixes is accepted in one place,
 # `auditConfig.ignoreGhsas` in pnpm-workspace.yaml, each entry with why and
-# until when.
+# until when, and neither of the first two jobs reports it.
 #
-# The CI workflow calls this on every pull request and every push to main, so
-# a change that brings in a vulnerable version fails there. The daily run
-# audits main's unchanged lockfile, so an advisory published after the last
-# push is seen without waiting for a pull request; GitHub tells the workflow's
-# owner when a scheduled run fails. The schedule lives here and not in the CI
-# workflow, whose every other job would otherwise run daily too, and whose
-# concurrency group a run on main shares, so a scheduled run would cancel a
-# push's.
-#
-# The daily run also audits the actions the workflows use (#1553). Each is
-# pinned to a commit, so no fix arrives on its own, and an advisory against one
-# would otherwise go unseen.
+# This is not a job of the CI workflow because the verdict depends on the base
+# branch: a pull request moved to another base is audited again (`edited`), and
+# the rest of CI need not run again for that.
 #
 # No install: `pnpm audit` reads the lockfile and the workspace file, and the
-# summary script uses Node's standard library only.
+# scripts use Node's standard library only.
+#
+# Every action is pinned to a commit, as in the release workflows: the `main`
+# job's token can write issues.
 on:
-  workflow_call:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
   schedule:
     - cron: '23 5 * * *'
   workflow_dispatch:
 
 permissions: {}
 
+# A newer run for a pull request cancels the one it supersedes, and every push
+# to main keeps its own. The runs of the `main` job wait for each other: two at
+# once could each open the issue.
+concurrency:
+  group: dependency-audit-${{ github.event.pull_request.number || github.event_name == 'push' && github.sha || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  audit:
+  # Every advisory of the change's tree goes to the job summary, those that do
+  # not fail it included.
+  change:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
+      # The pull request merged into its base branch, and that branch, its
+      # first parent. On a push to main, the merge and main before it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # For a stacked pull request, whose base may lack what main has.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        with:
+          ref: main
+          path: main-tree
           filter: tree:0
           persist-credentials: false
 
@@ -52,26 +79,55 @@ jobs:
         with:
           node-version: 26
 
-      # The gate. The registry's advisory database answers at the moment of
-      # the run, so a red run on an unchanged lockfile means a new advisory,
-      # not a new dependency. A registry error fails it too: no answer is not
-      # a clean audit.
-      - name: No high or critical advisory
-        run: pnpm audit --audit-level high
-
-      # Every advisory, whatever its severity, in the job summary. It runs
-      # after a red gate too, which is when the list matters most. A finding
-      # does not fail this step (the gate above decides); a report it cannot
-      # read does.
-      - name: Every advisory in the job summary
-        if: ${{ !cancelled() }}
+      - name: No high or critical advisory the change brings
         run: |
-          pnpm audit --json > "$RUNNER_TEMP/audit.json" || true
-          node scripts/dependency-audit/summary.mjs "$RUNNER_TEMP/audit.json" >> "$GITHUB_STEP_SUMMARY"
+          mkdir "$RUNNER_TEMP/audit"
+          scripts/dependency-audit/audit-change.sh "$RUNNER_TEMP/audit" main-tree >> "$GITHUB_STEP_SUMMARY"
+
+  # The first run that finds an advisory opens the issue, the next ones rewrite
+  # it and name in a comment what is new, and the first run that finds nothing
+  # closes it. A run that finds advisories is green: the issue is what tells. A
+  # red run means that the audit did not run or that the issue could not be
+  # written, and GitHub tells the workflow's owner about it.
+  main:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # main, whichever branch a run by hand is started on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      # `--audit-level info` asks for every severity, whatever `auditLevel` in
+      # pnpm-workspace.yaml says. `pnpm audit` exits 1 for an advisory and for
+      # an error alike; the next step tells them apart by the report, and
+      # refuses one it cannot read.
+      - name: Audit main
+        run: pnpm audit --json --audit-level info > "$RUNNER_TEMP/audit.json" || true
+
+      - name: Every advisory in the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/dependency-audit/issue.mjs "$RUNNER_TEMP/audit.json" >> "$GITHUB_STEP_SUMMARY"
 
   # The zizmor step of ci.yml's `actionlint` job, the same image, with the
-  # audits that ask GitHub always on. Called from the CI workflow the event is
-  # the caller's, and the job is skipped: that step has run there.
+  # audits that ask GitHub always on, over main.
   actions:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
@@ -79,8 +135,10 @@ jobs:
     permissions:
       contents: read
     steps:
+      # main, whichever branch a run by hand is started on.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           filter: tree:0
           persist-credentials: false
 

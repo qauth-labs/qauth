@@ -256,17 +256,6 @@ jobs:
         if: always()
         run: node scripts/release-images/check.mjs .github/workflows/release-images.yml apps/docs-site/src/content/docs/operate/images.md
 
-  # Dependency audit (#795): `pnpm audit --audit-level high` fails on a high or
-  # critical advisory against the lockfile, and every advisory goes to the job
-  # summary. The job lives in dependency-audit.yml, which also runs it daily
-  # against main, so this call and the scheduled run are the same steps. Not
-  # affected-scoped: an advisory can be published against a lockfile no pull
-  # request changed, and the audit takes seconds.
-  audit:
-    uses: $/.github/workflows/dependency-audit.yml
-    permissions:
-      contents: read
-
   # Secret scan (#1544): gitleaks over every commit a pull request adds,
   # because the commit hook (lefthook.yml) scans only where it and gitleaks are
   # installed. scripts/secret-scan.sh says what it reads and why. Pull requests
@@ -278,10 +267,12 @@ jobs:
   # workspace.
   gitleaks:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -1913,16 +1904,19 @@ jobs:
   other-workflows:
     needs: [integration, ui-checks]
     if: ${{ !cancelled() && needs.integration.result == 'success' && needs.ui-checks.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # Above the hour the script waits.
     timeout-minutes: 70
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
@@ -1963,7 +1957,6 @@ jobs:
       - affected
       - format
       - actionlint
-      - audit
       - gitleaks
       - ui-checks-plan
       - ui-checks-project
@@ -1981,15 +1974,17 @@ jobs:
       - console-smoke
       - other-workflows
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: tree:0
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
