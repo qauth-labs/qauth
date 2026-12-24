@@ -340,7 +340,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     tone: danger
     name: { key: RealmKeys.retireOpen }
     text: { key: RealmKeys.retireOpen }

@@ -305,7 +305,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     name: { key: RequiredActions.review }
     text: { key: RequiredActions.review }
     emits: REQUIRE

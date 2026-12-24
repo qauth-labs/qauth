@@ -277,7 +277,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     tone: danger
     name: { key: RealmSessions.open }
     text: { key: RealmSessions.open }
