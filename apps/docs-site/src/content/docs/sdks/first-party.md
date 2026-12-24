@@ -119,12 +119,17 @@ Results are values:
   `unavailable`, `invalid_input` (the address or the password cannot be one as written; nothing was
   sent) or `web_refused` (the browser came back without a code). For `throttled` and `unavailable`,
   `resumable` says whether the same call may be made again. When it is `false`, start a new sign-in
-  and keep what the user typed on screen.
+  and keep what the user typed on screen. A sign-in goes on after a throttle, never after an outage.
+  `tokens.refresh` keeps the tokens through an outage, but the next call may still answer
+  `session_expired`: when QAuth had replaced the refresh token and its answer was lost, it takes the
+  old one for a replay and ends the session.
 
 Only a mistake in your code, a client that is set up wrongly or an answer that must not be trusted
 throws a `FirstPartyError`, with a stable `code`: `round_in_flight`, `invalid_end_user`,
 `invalid_answer`, `state_mismatch`, `iss_mismatch`, `request_refused` (with the server's
-`oauthError`) and others. Its message never holds a password, a token or an address.
+`oauthError`), `store_unavailable` and others. Its message never holds a password, a token or an
+address. A failure of your store is not passed on, because a store's own error may hold the record
+it was writing: log it in the store's client.
 
 **One round at a time.** Two calls that overlap for one `sessionKey` are refused, on every instance
 that shares the store: a handle sent twice ends the sign-in at QAuth. **Nothing is retried.** After a
@@ -198,8 +203,9 @@ stops one person's sign-in from landing in another's app. `iss` is compared befo
 `dpopProof` makes the proof an API call needs. Keep both on the backend.
 
 `signOut({ sessionKey })` revokes the refresh token and drops the session, also when the server
-cannot be reached (`revoked` says which). To end the session at QAuth too, send the ID token to
-[RP-initiated logout](/integrate/first-party-login/#signing-out).
+cannot be reached (`revoked` says which). A sign-in that completes while the session has tokens
+takes their place, and the SDK revokes the old ones. To end the session at QAuth too, send the ID
+token to [RP-initiated logout](/integrate/first-party-login/#signing-out).
 
 ## Over raw HTTP, from another language
 
@@ -231,13 +237,18 @@ A sign-in, in order:
    On `insufficient_authorization`, keep the new `auth_session` on the server, under the app's
    session, and send the app only what the step's screen needs.
 5. **Answer** with `auth_session`, `qauth_interaction_type` and the step's fields, and no parameter
-   of step 3. Send each handle once, one request at a time, and never again after a network failure.
-6. **Redeem the code** at the token endpoint within 60 seconds, with the `code_verifier` and no
-   `redirect_uri`, and check the ID token as [Raw HTTP](/sdks/raw-http/#sign-users-in-from-a-server)
-   describes.
+   of step 3. Send each handle once, one request at a time, and never again after a network failure
+   or a `5xx`. Check what the user typed first, as `challenge-request` does: a malformed answer, a
+   mistyped address included, ends the sign-in.
+6. **Redeem the code** of the endpoint at the token endpoint within 60 seconds, with the
+   `code_verifier` and no `redirect_uri`, and check the ID token as
+   [Raw HTTP](/sdks/raw-http/#sign-users-in-from-a-server) describes.
 7. **On `redirect_to_web`**, start a new authorization request in the system browser, with a new
-   verifier, `state` and `nonce` and `prompt=login`. Redeem its code only when the `state` came back
-   over the app session that started it.
+   verifier, `state` and `nonce`, `prompt=login` and your `redirect_uri`, and keep them under the
+   app's session. The app sends back the `code`, `state`, `iss` and `error` it got. Take the
+   request you kept out of that same app session, so it is used once; compare `state` with it,
+   then `iss` with the issuer, on an `error` too, as the `client/redirect-response` vectors do.
+   Only then redeem the code, this time with the `redirect_uri` you sent.
 
 With DPoP on, every request to both endpoints carries a proof under one key, with the nonce of the
 last `DPoP-Nonce` header. On `use_dpop_nonce`, send the request again with a new proof and a new
