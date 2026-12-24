@@ -19,7 +19,7 @@ import { realmUpstreamProviders } from './upstream-providers';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
 const MIGRATION_TAG = '0124_upstream_provider_administration';
-const MIGRATION_IDX = 123;
+const MIGRATION_IDX = 124;
 const END_LINKS = '"upstream_provider_end_links"(uuid, text)';
 
 interface JournalEntry {
@@ -54,11 +54,11 @@ describe('migration 0124 (the administration of upstream providers)', () => {
       statement.startsWith('CREATE FUNCTION "upstream_provider_end_links"')
     ) ?? '';
 
-  it('is in the journal, after 0122, and chains its snapshot from it', () => {
+  it('is in the journal, after 0123, and chains its snapshot from it', () => {
     const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
-      '0122_user_credentials_imported_hash_formats'
+      '0123_user_attributes_imported_profile_values'
     );
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(

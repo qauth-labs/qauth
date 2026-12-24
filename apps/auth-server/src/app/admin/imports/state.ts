@@ -402,13 +402,16 @@ async function identityProviders(
   realmId: string,
   tx: ImportReadTransaction
 ): Promise<Pick<ImportState, 'identityProviders' | 'unmanagedIdentityProviders'>> {
-  const { realmUpstreamProviders, upstreamProviderMappers } = server.repositories;
   const providers: ImportIdentityProvider[] = [];
   const unmanagedIdentityProviders = new Map<string, string>();
-  for (const row of await realmUpstreamProviders.listByRealm(realmId, tx)) {
+  for (const row of await server.repositories.realmUpstreamProviders.listByRealm(realmId, tx)) {
     const provider = identityProviderOfRow(row, {
-      linkedCredentials: await realmUpstreamProviders.countLinks(realmId, row.type, tx),
-      mappers: await upstreamProviderMappers.listByProvider(
+      linkedCredentials: await server.repositories.realmUpstreamProviders.countLinks(
+        realmId,
+        row.type,
+        tx
+      ),
+      mappers: await server.repositories.upstreamProviderMappers.listByProvider(
         realmId,
         { providerType: row.type },
         tx

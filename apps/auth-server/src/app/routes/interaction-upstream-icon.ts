@@ -54,7 +54,7 @@ export default async function (fastify: FastifyInstance) {
         description:
           'The icon of the upstream identity provider `type` (#714), a PNG, as the `upstream` step names it for the provider’s button. `digest` is the SHA-256 of the image in hex, so the answer never changes and is cached for good; one the provider no longer has is 404. Unauthenticated.',
         tags: ['Interaction'],
-        'x-qauth-stability': 'experimental',
+        'x-qauth-stability': 'stable',
         'x-qauth-errors': [400, 404],
         params: z.object({
           type: z.string().max(64),
@@ -72,8 +72,9 @@ export default async function (fastify: FastifyInstance) {
         },
       },
       config: {
-        // Neither reads nor sets a cookie, as the pages' stylesheet and fonts.
-        surface: 'meta',
+        // Reads no cookie, but only the sign-in page shows it: on that page's
+        // host alone, and in the role that serves the sign-in.
+        surface: 'browser',
         // As for the pages' stylesheet and fonts: a cold sign-in page fetches
         // one icon per provider, apart from the bucket the sign-in spends.
         rateLimit: {

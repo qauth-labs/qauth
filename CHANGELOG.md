@@ -111,8 +111,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or its key set or token endpoint set by hand) is refused while accounts are
   linked unless the same change unlinks them, and a deletion always does; each
   account records `user.upstream_unlinked`. Since the accounts may be admins',
-  both need a second admin where the realm makes any operation a two-admin one. `upstreamProviders.test` runs
-  discovery through the egress client and says what failed, and signs nobody in.
+  both need a second admin where the realm makes any operation a two-admin one.
+  `upstreamProviders.test` runs discovery through the egress client and says
+  what failed, and signs nobody in.
   A provider's button has a name, a place, and an icon: a built-in one, or a PNG
   the server re-encodes and the realm origin serves
   (`GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}`), which the

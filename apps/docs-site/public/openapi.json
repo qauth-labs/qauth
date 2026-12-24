@@ -2137,7 +2137,7 @@
             "required": true
           }
         ],
-        "x-qauth-stability": "experimental",
+        "x-qauth-stability": "stable",
         "responses": {
           "200": {
             "description": "The image.",

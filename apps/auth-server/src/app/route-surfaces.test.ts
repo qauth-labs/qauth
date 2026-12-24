@@ -108,7 +108,8 @@ function maximalEnvironment(): Record<string, string> {
  * beside its own. So are the start of a wallet link and the wallet's return
  * leg (#620), which read the session, flow and wallet binder cookies, the
  * start of an upstream provider (#639), which reads the flow cookie, and the
- * page an account ceremony ends on (#709). No route is under `/ui/`.
+ * page an account ceremony ends on (#709). The icon of a provider's button
+ * (#714) reads no cookie, and only the sign-in page shows it. No route is under `/ui/`.
  */
 function isBrowserSessionRoute(route: RouteOptions): boolean {
   const { url } = route;

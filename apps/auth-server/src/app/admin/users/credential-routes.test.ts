@@ -15,8 +15,12 @@ import { removedCredentialMail } from './credential-routes';
 const REALM = '0190f0a0-0000-7000-8000-0000000000aa';
 
 const listByRealm = vi.fn();
+const listPluginStates = vi.fn();
 const server = {
-  repositories: { realmUpstreamProviders: { listByRealm } },
+  repositories: {
+    realmUpstreamProviders: { listByRealm },
+    realmAuthMethodPlugins: { listByRealm: listPluginStates },
+  },
   authMethodPluginDescriptions: authMethodPluginDescriptions([
     {
       package: '@example/qauth-plugin-corp-sso',
@@ -39,6 +43,7 @@ const mailOf = (providerType: string, upstream = true) =>
 describe('the notice of a removed credential (#681, #950)', () => {
   beforeEach(() => {
     listByRealm.mockReset().mockResolvedValue([{ type: 'oidc_corp', displayName: 'Corp ID' }]);
+    listPluginStates.mockReset().mockResolvedValue([]);
   });
 
   it("names an upstream identity by the plugin's manifest or by the realm's provider", async () => {
@@ -48,6 +53,20 @@ describe('the notice of a removed credential (#681, #950)', () => {
       by: 'admin',
     });
     expect(await mailOf('oidc_corp')).toMatchObject({ providerName: 'Corp ID' });
+  });
+
+  it('names a plugin as the realm named it, when an admin did (#714)', async () => {
+    const state = {
+      pluginId: 'corp',
+      pluginPackage: '@example/qauth-plugin-corp-sso',
+      pluginType: 'corp_sso',
+      displayName: 'Staff sign-in',
+    };
+    listPluginStates.mockResolvedValue([state]);
+    expect(await mailOf('corp_sso')).toMatchObject({ providerName: 'Staff sign-in' });
+    // The state another package of the same id left names nothing.
+    listPluginStates.mockResolvedValue([{ ...state, pluginPackage: '@example/another' }]);
+    expect(await mailOf('corp_sso')).toMatchObject({ providerName: 'Corp SSO' });
   });
 
   it('names it by its type when no provider has one, or the names cannot be read', async () => {
