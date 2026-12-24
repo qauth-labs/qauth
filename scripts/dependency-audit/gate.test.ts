@@ -91,6 +91,12 @@ describe('dependency-audit gate on a change and its base', () => {
     );
   });
 
+  it('passes an advisory that any of the compared reports has', () => {
+    const result = run([advisoriesFile(HIGH), advisoriesFile(), advisoriesFile(HIGH)]);
+
+    expect(result.status).toBe(EXIT_OK);
+  });
+
   // No answer is not a clean audit, on either side.
   it.each([
     ["the change's", () => [reportFile(REGISTRY_ERROR), advisoriesFile()]],
@@ -152,7 +158,6 @@ describe('dependency-audit gate on a change that touches no audited file', () =>
 describe('dependency-audit gate arguments', () => {
   it.each([
     ['no argument', []],
-    ['three arguments', ['a.json', 'b.json', 'c.json']],
     ['an option', ['--json']],
   ])('exits 2 with the usage on %s', (_label, args) => {
     const result = run(args);
@@ -160,7 +165,7 @@ describe('dependency-audit gate arguments', () => {
     expect(result.status).toBe(EXIT_INPUT);
     expect(result.stdout).toBe('');
     expect(result.stderr).toBe(
-      'dependency-audit: usage: node scripts/dependency-audit/gate.mjs <change.json> [<base.json>]\n'
+      'dependency-audit: usage: node scripts/dependency-audit/gate.mjs <change.json> [<base.json>...]\n'
     );
   });
 });

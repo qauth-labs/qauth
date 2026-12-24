@@ -215,15 +215,6 @@ jobs:
         if: always()
         run: node scripts/release-images/check.mjs .github/workflows/release-images.yml apps/docs-site/src/content/docs/operate/images.md
 
-  # Dependency audit (#795): `pnpm audit --audit-level high` fails on a high or
-  # critical advisory against the lockfile, and every advisory goes to the job
-  # summary. The job lives in dependency-audit.yml, which also runs it daily
-  # against main, so this call and the scheduled run are the same steps. Not
-  # affected-scoped: an advisory can be published against a lockfile no pull
-  # request changed, and the audit takes seconds.
-  audit:
-    uses: ./.github/workflows/dependency-audit.yml
-
   # UI checks (#557, ADR-020 §5 criteria 6, 7 and 8): on every page a UI
   # project registers in apps/ui-checks/pages.json, axe-core's WCAG 2.2 A and
   # AA rules in light and dark, a keyboard pass, the phone layout at 360 and

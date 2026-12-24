@@ -5,9 +5,10 @@
  * `lib.mjs` and are unit-tested there; this file reads the reports and reports.
  *
  * It is given the `pnpm audit --json` report of the tree with the change and,
- * when the change touches a file the audit reads, the one of its base. Without
- * a base report the change can bring no advisory, so it passes, even when its
- * own report cannot be read: the registry being down says nothing about it.
+ * when the change touches a file the audit reads, those of the trees it is
+ * compared with: its base and, for a stacked change, main. Without one the
+ * change can bring no advisory, so it passes, even when its own report cannot
+ * be read: the registry being down says nothing about it.
  *
  * It prints the job summary on stdout, every advisory of the change's report in
  * it, and an error annotation per advisory that fails the change on stderr.
@@ -15,12 +16,12 @@
  * Exit codes:
  *   0  the change brings no high or critical advisory
  *   1  it brings one
- *   2  the arguments are wrong, or one of the two reports cannot be read or is
- *      not an audit report (a registry error, say): no answer is not a clean
+ *   2  the arguments are wrong, or one of the compared reports cannot be read or
+ *      is not an audit report (a registry error, say): no answer is not a clean
  *      audit
  *
  * Usage:
- *   node scripts/dependency-audit/gate.mjs <change.json> [<base.json>]
+ *   node scripts/dependency-audit/gate.mjs <change.json> [<base.json>...]
  */
 
 import { readFileSync } from 'node:fs';
@@ -31,18 +32,18 @@ const EXIT_OK = 0;
 const EXIT_BROUGHT = 1;
 const EXIT_INPUT = 2;
 
-const USAGE = 'usage: node scripts/dependency-audit/gate.mjs <change.json> [<base.json>]';
+const USAGE = 'usage: node scripts/dependency-audit/gate.mjs <change.json> [<base.json>...]';
 
 /** A value from the registry as the message of a workflow command, which ends at a line break. */
 const commandData = (value) =>
   value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 
 function main(args) {
-  if (args.length < 1 || args.length > 2 || args.some((arg) => arg.startsWith('-'))) {
+  if (args.length === 0 || args.some((arg) => arg.startsWith('-'))) {
     console.error(`dependency-audit: ${USAGE}`);
     return EXIT_INPUT;
   }
-  const compared = args.length === 2;
+  const compared = args.length > 1;
 
   const reports = [];
   for (const path of args) {
@@ -57,8 +58,8 @@ function main(args) {
     }
   }
 
-  const [change, base] = reports;
-  const brought = compared ? broughtAdvisories(change, base) : null;
+  const [change, ...bases] = reports;
+  const brought = compared ? broughtAdvisories(change, bases.flat()) : null;
   process.stdout.write(renderChange(change, brought));
   for (const { severity, packageName, id, title } of brought ?? []) {
     console.error(

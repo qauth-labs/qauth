@@ -1,21 +1,32 @@
 name: Dependency audit
 
-# The dependency audit of main (#795, #1552), once a day and by hand: every
-# advisory `pnpm audit` reports against main's lockfile, whatever its severity,
-# goes to one issue. The first run that finds one opens it, the next ones
-# rewrite it and name in a comment what is new, and the first run that finds
-# nothing closes it. An advisory that no release fixes is accepted in one place,
+# The dependency audit (#795, #1552), in two jobs:
+#
+# - `change`, on every pull request and every push to main, fails on the high
+#   and critical advisories the change brings, on every path, development
+#   tooling included, and on no other. An advisory published for a version
+#   already on main is main's to fix, not the open pull requests'.
+# - `main`, once a day and by hand, keeps one issue of every advisory open on
+#   main, whatever its severity.
+#
+# An advisory that no release fixes is accepted in one place,
 # `auditConfig.ignoreGhsas` in pnpm-workspace.yaml, each entry with why and
-# until when, and is not reported.
+# until when, and neither job reports it.
 #
-# A run that finds advisories is green: the issue is what tells. A red run means
-# that the audit did not run or that the issue could not be written, and GitHub
-# tells the workflow's owner about it.
+# This is not a job of the CI workflow because the verdict depends on the base
+# branch: a pull request moved to another base is audited again (`edited`), and
+# the rest of CI need not run again for that.
 #
-# The CI workflow's `audit` job is the gate for a pull request: it fails only on
-# the advisories the pull request brings. It is not this workflow, because the
-# one here may write issues, which no job of a pull request may.
+# No install: `pnpm audit` reads the lockfile and the workspace file, and the
+# scripts use Node's standard library only.
+#
+# Every action is pinned to a commit, as in the release workflows: the `main`
+# job's token can write issues.
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
   schedule:
     - cron: '23 5 * * *'
   workflow_dispatch:
@@ -23,13 +34,59 @@ on:
 permissions:
   contents: read
 
-# Two runs at once could each open the issue.
+# A newer run for a pull request cancels the one it supersedes, and every push
+# to main keeps its own. The runs of the `main` job wait for each other: two at
+# once could each open the issue.
 concurrency:
-  group: dependency-audit
-  cancel-in-progress: false
+  group: dependency-audit-${{ github.event.pull_request.number || github.event_name == 'push' && github.sha || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  audit:
+  # Every advisory of the change's tree goes to the job summary, those that do
+  # not fail it included.
+  change:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The pull request merged into its base branch, and that branch, its
+      # first parent. On a push to main, the merge and main before it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # For a stacked pull request, whose base may lack what main has.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        with:
+          ref: main
+          path: main-tree
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - name: No high or critical advisory the change brings
+        run: |
+          mkdir "$RUNNER_TEMP/audit"
+          scripts/dependency-audit/audit-change.sh "$RUNNER_TEMP/audit" main-tree >> "$GITHUB_STEP_SUMMARY"
+
+  # The first run that finds an advisory opens the issue, the next ones rewrite
+  # it and name in a comment what is new, and the first run that finds nothing
+  # closes it. A run that finds advisories is green: the issue is what tells. A
+  # red run means that the audit did not run or that the issue could not be
+  # written, and GitHub tells the workflow's owner about it.
+  main:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -37,27 +94,28 @@ jobs:
       issues: write
     steps:
       # main, whichever branch a run by hand is started on.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           filter: tree:0
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         name: Install pnpm
         with:
           version: 12.14.0
           run_install: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
 
-      # No install: `pnpm audit` reads the lockfile and the workspace file. It
-      # exits 1 for an advisory and for an error alike; the next step tells them
-      # apart by the report, and refuses one it cannot read.
+      # `--audit-level info` asks for every severity, whatever `auditLevel` in
+      # pnpm-workspace.yaml says. `pnpm audit` exits 1 for an advisory and for
+      # an error alike; the next step tells them apart by the report, and
+      # refuses one it cannot read.
       - name: Audit main
-        run: pnpm audit --json > "$RUNNER_TEMP/audit.json" || true
+        run: pnpm audit --json --audit-level info > "$RUNNER_TEMP/audit.json" || true
 
       - name: Every advisory in the issue
         env:
