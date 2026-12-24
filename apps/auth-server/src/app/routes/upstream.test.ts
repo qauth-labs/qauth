@@ -18,8 +18,8 @@ const NO_PROVIDERS = {
 /**
  * Which AuthMethods `routes/upstream.ts` mounts (#600): the installed
  * plugins' only. A built-in AuthMethod in the registry has no plugin row,
- * and behind the plugin gate would answer 404 forever; #714 mounts it with
- * its own context.
+ * and behind the plugin gate would answer 404 forever. A realm's generic
+ * providers (#714) come back to the sign-in flow's own callback (#639).
  */
 describe('the plugin route mount (#600)', () => {
   it("mounts the installed plugins' routes, and no built-in AuthMethod's", async () => {

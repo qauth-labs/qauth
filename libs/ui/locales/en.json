@@ -12168,7 +12168,7 @@
     "description": "What changing an identity provider does, above its diff."
   },
   "admin.providers.unlink.body": {
-    "message": "{count, plural, one {# account is} other {# accounts are}} linked to this provider as it is now. With this change it becomes another provider, so every link ends. Those accounts are not deleted, but one with no other way to sign in needs a sign-in link from an admin.",
+    "message": "{count, plural, one {# account is} other {# accounts are}} linked to this provider as it is now. With this change it becomes another provider, so every link ends. Those accounts are not deleted, but one with no other way to sign in needs a set-up link from an admin.",
     "description": "The warning of a change that ends the links of an identity provider. {count} is how many accounts are linked."
   },
   "admin.providers.unlink.confirm": {
@@ -12216,7 +12216,7 @@
     "description": "The button that opens the deletion of an identity provider."
   },
   "admin.providers.delete.effect": {
-    "message": "{count, plural, =0 {No account is linked to it.} one {The # account linked to it is unlinked, not deleted. With no other way to sign in, it needs a sign-in link from an admin.} other {The # accounts linked to it are unlinked, not deleted. One with no other way to sign in needs a sign-in link from an admin.}} Its settings, its secret and its mappers go with it. This cannot be undone.",
+    "message": "{count, plural, =0 {No account is linked to it.} one {The # account linked to it is unlinked, not deleted. With no other way to sign in, it needs a set-up link from an admin.} other {The # accounts linked to it are unlinked, not deleted. One with no other way to sign in needs a set-up link from an admin.}} Its settings, its secret and its mappers go with it. This cannot be undone.",
     "description": "What deleting an identity provider does. {count} is how many accounts are linked to it."
   },
   "admin.providers.delete.confirm-title": {

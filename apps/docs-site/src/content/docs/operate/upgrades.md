@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -3472,6 +3472,31 @@ that names every `native_backend` client, since none of them is DPoP-bound.
   signer of the previous release refuses to.
 
 There is no migration.
+
+### Identity providers are managed through the admin API: migration 0122
+
+The admin API and the admin console now add, change, test and delete a realm's upstream identity
+providers ([#714](https://github.com/qauth-labs/qauth/issues/714),
+[Identity providers](/reference/admin-api/#identity-providers)). A provider whose row was written by
+hand until now keeps working, and the admin API manages it like any other.
+
+Migration 0122 adds the table `upstream_provider_icons`, columns to `realm_upstream_providers` and
+`realm_auth_method_plugins`, and the function `upstream_provider_end_links`, which runs as its owner
+and which only the `admin` role executes. It rewrites no row. A deployment whose migration runner
+grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT SELECT ON "upstream_provider_icons" TO <web_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "upstream_provider_icons" TO <admin_role>;
+GRANT DELETE ON "realm_auth_method_plugins" TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "upstream_provider_end_links"(uuid, text) TO <admin_role>;
+```
+
+Without them deleting a provider, a change that ends its links and an uploaded icon answer `500`,
+log `permission denied` and change nothing.
 
 ### Provider plugins ship a manifest
 

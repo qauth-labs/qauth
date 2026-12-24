@@ -432,7 +432,11 @@ import's apply needs one also where the set lists
 account (`user.setup_link_issued`, `user.identifier_changed`,
 `user.credential_removed`, `user.recovery_codes_removed`,
 `user.upstream_unlinked`, `user.wallet_unlinked`) with the admin as the
-actor. An account that holds an admin grant is refused with `409`: an admin's
+actor. Deleting an identity provider, or pointing it at another issuer or key set,
+unlinks every account linked to it and records `user.upstream_unlinked` on
+each ([Identity providers](/reference/admin-api/#identity-providers)). That
+mails nobody and ends no session, and an account left with no way to sign in
+needs a set-up link. An account that holds an admin grant is refused with `409`: an admin's
 credentials change through `admins.credentials.update`.
 
 A change of an account but a send answers `428` without `If-Match` and `412`
