@@ -339,6 +339,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: a-deletion-is-typed

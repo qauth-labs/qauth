@@ -263,6 +263,10 @@ nodes:
     in: [confirmingRemoval]
     source: apps/admin-console/src/components/user-credentials.tsx:960
 
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, removeButton] }
+
 rules:
   - id: checks-the-file-first
     rule: >-

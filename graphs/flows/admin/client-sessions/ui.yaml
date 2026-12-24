@@ -449,6 +449,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, [endButton, revokeButton]] }
 
 rules:
   - id: one-at-a-time-asks-first

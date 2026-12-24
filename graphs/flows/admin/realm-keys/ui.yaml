@@ -468,6 +468,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, retireButton] }
 
 rules:
   - id: impact-before-the-button

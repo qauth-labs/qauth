@@ -337,6 +337,7 @@ nodes:
 
 edges:
   - { labelledBy: [revealDialog, revealTitle] }
+  - { returnsFocus: [revealDialog, doneNotice] }
 
 rules:
   - id: a-secret-is-shown-once

@@ -773,6 +773,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: every-change-through-the-step-up
