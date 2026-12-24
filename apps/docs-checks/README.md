@@ -15,9 +15,9 @@ The checks that compare the docs with the code of the libraries (#1044):
   registry and event types of the event registry, every identifier in its inline code and every
   guard mode it names is defined in the file `pqc-runbook-page.test.ts` lists for it, and the log
   lines that test lists are quoted as the code writes them (#1202);
-- no project but the docs site and this one names a docs file in its Nx inputs, beyond the seven
-  generated or checked reference pages a project writes or checks itself, which
-  `docs-inputs.test.ts` lists with the reason for each.
+- no project but the docs site and this one names a docs file in its Nx inputs, beyond the eight
+  pages a project generates or checks itself, which `docs-inputs.test.ts` lists with the reason
+  for each.
 
 ```bash
 pnpm nx test docs-checks        # run the checks

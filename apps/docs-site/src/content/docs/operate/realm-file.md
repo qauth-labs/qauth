@@ -295,7 +295,9 @@ qauth cimd validate https://app.example.com/oauth/client.json --realm 018f2d6e-8
 
 `qauth migrate keycloak <export>` turns an export of a Keycloak 24, 25 or 26
 realm into a realm file, a file of its people and a report. It works offline: it
-calls neither Keycloak nor QAuth.
+calls neither Keycloak nor QAuth. For the whole move, step by step, see
+[Migrating from Keycloak](/operate/keycloak-migration/), which also has
+[a table of what becomes of each setting](/operate/keycloak-migration/#what-becomes-of-each-setting).
 
 ```console
 kc.sh export --dir export --realm acme --users same_file

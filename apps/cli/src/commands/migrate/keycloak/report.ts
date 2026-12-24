@@ -26,7 +26,8 @@ export const STATUSES = Object.freeze({
 
 export type Status = keyof typeof STATUSES;
 
-const STATUS_ORDER = Object.keys(STATUSES) as Status[];
+/** The statuses, what needs a hand first. */
+export const STATUS_ORDER = Object.keys(STATUSES) as readonly Status[];
 
 /** What became of an element. */
 export interface Finding {
@@ -136,6 +137,10 @@ export function codeSpan(text: string): string {
 
 const ISSUES_URL = 'https://github.com/qauth-labs/qauth/issues';
 
+/** What a finding means, as Markdown, with a link to its issue. */
+export const meaningOf = ({ detail, issue }: Finding): string =>
+  issue === undefined ? detail : `${detail} ([#${issue}](${ISSUES_URL}/${issue}))`;
+
 function table(lines: readonly ReportLine[]): string {
   const sorted = STATUS_ORDER.flatMap((status) => lines.filter((line) => line.status === status));
   return [
@@ -144,9 +149,7 @@ function table(lines: readonly ReportLine[]): string {
     ...sorted.map((line) => {
       const value = line.value === undefined ? '' : codeSpan(String(line.value));
       const target = line.target === undefined ? '' : codeSpan(line.target);
-      const issue =
-        line.issue === undefined ? '' : ` ([#${line.issue}](${ISSUES_URL}/${line.issue}))`;
-      return `| ${line.status} | ${codeSpan(line.element)} | ${value} | ${target} | ${line.detail}${issue} |`;
+      return `| ${line.status} | ${codeSpan(line.element)} | ${value} | ${target} | ${meaningOf(line)} |`;
     }),
   ].join('\n');
 }

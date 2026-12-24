@@ -16,7 +16,8 @@ that holds the database credentials, and it writes to the database directly
 ([ADR-017](/reference/records/adr/017-first-party-login/), Decision 12).
 
 From Keycloak, [`qauth migrate keycloak`](/operate/realm-file/#people) writes
-the file for you.
+the file for you, and [Migrating from Keycloak](/operate/keycloak-migration/) has
+every step.
 
 ## Who can be imported
 

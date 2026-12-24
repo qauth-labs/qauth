@@ -9,7 +9,11 @@ import type { Finding, ReportLine } from './report';
  */
 
 /** What becomes of a member, by its value. */
-export type MemberRule = (value: unknown) => Finding;
+export interface MemberRule {
+  (value: unknown): Finding;
+  /** The values with which QAuth works as Keycloak does, for a rule that has some. */
+  readonly same?: readonly unknown[];
+}
 
 /** The rule for a member by its name; `undefined` for a name no table holds. */
 export type RuleLookup = (member: string) => MemberRule | undefined;
@@ -19,6 +23,17 @@ export type RuleTable = Readonly<Record<string, MemberRule>>;
 /** The rule of `table` for `member`: an own entry only, since the name is the export's. */
 export const ruleIn = (table: RuleTable, member: string): MemberRule | undefined =>
   Object.hasOwn(table, member) ? table[member] : undefined;
+
+/**
+ * The first rule of `table` that `member` fits. Its keys stand for many names:
+ * each has a `*` at its start or its end, such as `saml.*`.
+ */
+export function ruleByPattern(table: RuleTable, member: string): MemberRule | undefined {
+  const pattern = Object.keys(table).find((key) =>
+    key.startsWith('*') ? member.endsWith(key.slice(1)) : member.startsWith(key.slice(0, -1))
+  );
+  return pattern === undefined ? undefined : table[pattern];
+}
 
 /** Whether `value` is how Keycloak writes a setting that is off or not set. */
 export function isOff(value: unknown): boolean {
@@ -42,10 +57,12 @@ export const whenSet =
     isOff(value) ? OFF : finding;
 
 /** Dropped with `same` while the value is one of `values`, `finding` otherwise. */
-export const unless =
-  (values: readonly unknown[], same: string, finding: Finding): MemberRule =>
-  (value) =>
-    values.includes(value) ? { status: 'dropped', detail: same } : finding;
+export const unless = (values: readonly unknown[], same: string, finding: Finding): MemberRule =>
+  Object.assign(
+    (value: unknown): Finding =>
+      values.includes(value) ? { status: 'dropped', detail: same } : finding,
+    { same: values }
+  );
 
 /** A member no table names: the reader learns its name, never its value, which may be a secret. */
 export const UNKNOWN_MEMBER: Finding = {

@@ -271,7 +271,8 @@ function identityProviders(context: Context): void {
   );
 }
 
-const COMPONENTS: Readonly<Record<string, Finding>> = Object.freeze({
+/** What becomes of a component, by its type. */
+export const COMPONENTS: Readonly<Record<string, Finding>> = Object.freeze({
   [KEY_PROVIDER]: {
     status: 'dropped',
     detail:
@@ -289,7 +290,7 @@ const COMPONENTS: Readonly<Record<string, Finding>> = Object.freeze({
   },
 });
 
-const REGISTRATION_POLICY =
+export const REGISTRATION_POLICY =
   'org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy';
 
 /**
@@ -400,7 +401,7 @@ function browserFlow({ realm, ledger }: Context): void {
       detail = `It asks everyone for a second factor. ${off}, so a password alone would sign a person in: set it to \`required\` before the import.`;
       break;
     case 'some':
-      detail = `It asks people for a second factor when they have one, or on another condition. ${off}, so QAuth asks nobody. QAuth cannot ask only some people: set it to \`required\` if everyone should use one.`;
+      detail = `It asks people for a second factor when they have one, or on another condition. ${off}, so QAuth asks only those who have one there, such as an authenticator app that carries over. Set it to \`required\` if everyone should use one, or to \`required_for_admins\`.`;
       break;
     case 'nobody':
       detail = `It has none of Keycloak’s own second factors, but a step of another provider may be one. If so, set \`signIn.mfa\` to \`required\` before the import: ${off}.`;
