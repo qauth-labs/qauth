@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 
-import { createTestEgressClient } from '@qauth-labs/fastify-plugin-egress';
 import {
   type LocalHttpsFixture,
   startLocalHttpsFixture,
@@ -29,6 +28,7 @@ import type { TestApprovalFactor } from '../testing/approval-factor';
 import {
   baseEnvironment,
   bootAuthServer,
+  type BootAuthServerOptions,
   type BootedAuthServer,
   CookieJar,
   decodeHtmlEntities,
@@ -192,6 +192,9 @@ describe('upstream providers through the admin API (#714, real containers)', () 
           }
         );
     };
+    // The boot resets the module registry, and the app tells a refused address by
+    // the class of the error: the client comes from the module the app loaded.
+    let createClient: BootAuthServerOptions['egressClientFactory'];
     booted = await bootAuthServer(
       {
         ...baseEnvironment(infra, await generateJwtPem()),
@@ -200,8 +203,18 @@ describe('upstream providers through the admin API (#714, real containers)', () 
         AUTHORIZE_RATE_LIMIT: '10000',
         AUTHORIZE_RATE_LIMIT_LENIENT: '10000',
       },
-      // The server's own operation registry and admin routes.
-      { adminListener: async () => ({}), egressClientFactory: createTestEgressClient }
+      {
+        // The server's own operation registry and admin routes.
+        adminListener: async () => {
+          ({ createTestEgressClient: createClient } =
+            await import('../testing/test-egress-client'));
+          return {};
+        },
+        egressClientFactory: (options) => {
+          if (createClient === undefined) throw new Error('the admin listener was not built');
+          return createClient(options);
+        },
+      }
     );
   }, 240_000);
 
@@ -595,7 +608,7 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       [realm.id]
     );
     const { rows: audit } = await app().dbPool.query(
-      'SELECT operation_id, diff FROM admin_audit_log WHERE realm_id = $1',
+      'SELECT operation_id, masked_diff FROM admin_audit_log WHERE realm_id = $1',
       [realm.id]
     );
     return JSON.stringify({ events, audit });
