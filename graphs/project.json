@@ -4,7 +4,7 @@
   "projectType": "library",
   "tags": [],
   "metadata": {
-    "description": "QAuth's flow, UI, domain and navigation graphs in delurio-graph/0 (ADR-021, graphs/README.md). It holds no code: nothing can import it, so it needs no scope tag and no lint boundary, nothing in apps/ or libs/ depends on delurio, and no shipped image carries it. Its targets only run delurio's pinned CLI (@delurio/cli, a root devDependency) over this directory."
+    "description": "QAuth's flow, UI, domain and navigation graphs in delurio-graph/0 (ADR-021, graphs/README.md). It holds no code: nothing can import it, so it needs no scope tag and no lint boundary, nothing in apps/ or libs/ depends on delurio, and no shipped image carries it. Its targets only run delurio's pinned checker and its kit check (@delurio/cli, a root devDependency) over this directory."
   },
   "targets": {
     "check": {
@@ -28,7 +28,26 @@
         "cwd": "{workspaceRoot}"
       },
       "metadata": {
-        "description": "Run delurio's `check --strict` over every graph directory under graphs/ (each directory that holds a flow.yaml or a nav.yaml), and check every flow.yaml, ui.yaml, nav.yaml and catalog file against its kind's JSON Schema. Under --strict it fails each of the five structural rules of graphs/README.md: a state no situation reaches (`state-unreachable`), a transition no situation takes (`transition-never-taken`), a state that is not final with no way out (`state-no-way-out`), a step with no failure path (`effect-needs-failure`) and two exits that answer alike (`duplicate-exit-response`). Every finding under --strict fails: there is no baseline. It reads no server, no database and no network, but it resolves every `source:` anchor against the repository (`source-unresolved`), so the trees the anchors name (apps/auth-server/, apps/ceremony-app/src/, apps/developer-portal/src/, apps/admin-console/src/, apps/account-console/src/ and libs/) are inputs beside graphs/** and the pinned delurio version: a change that moves an anchored line runs it again instead of replaying a cached pass. They are named by tree, not as all of apps/, which would make every docs page an input (apps/docs-checks/src/docs-inputs.test.ts); apps/docs-checks/src/graph-anchor-inputs.test.ts fails when an anchor names a file outside them. Findings are GNU error lines, `<file>:<line>:<column>: error: <message> [<rule id>]`, with `note:` lines for a path. Exit 0 clean, 1 a graph cannot be loaded or needs a newer delurio, 2 a finding under --strict. CI does not run it yet; #568 will."
+        "description": "Run delurio's `check --strict` over every graph directory under graphs/ (each directory that holds a flow.yaml or a nav.yaml), and check every flow.yaml, ui.yaml, nav.yaml and catalog file against its kind's JSON Schema. Under --strict it fails each of the five structural rules of graphs/README.md: a state no situation reaches (`state-unreachable`), a transition no situation takes (`transition-never-taken`), a state that is not final with no way out (`state-no-way-out`), a step with no failure path (`effect-needs-failure`) and two exits that answer alike (`duplicate-exit-response`). Of the UI rules (#561; graphs/README.md lists them all, with those delurio does not check yet) it fails an event that a state showing its node enabled does not handle (`event-unhandled`), a focus given to a node that is not shown (`focus-not-shown`), a focus return that does not start at a dialog (`returns-focus-not-dialog`), and a component, an intent or a tone the kit kits/libs-ui has no answer for (`kit-uncovered`). Every finding under --strict fails: there is no baseline. It reads no server, no database and no network, but it resolves every `source:` anchor against the repository (`source-unresolved`), so the trees the anchors name (apps/auth-server/, apps/ceremony-app/src/, apps/developer-portal/src/, apps/admin-console/src/, apps/account-console/src/ and libs/) are inputs beside graphs/** and the pinned delurio version: a change that moves an anchored line runs it again instead of replaying a cached pass. They are named by tree, not as all of apps/, which would make every docs page an input (apps/docs-checks/src/docs-inputs.test.ts); apps/docs-checks/src/graph-anchor-inputs.test.ts fails when an anchor names a file outside them. Findings are GNU error lines, `<file>:<line>:<column>: error: <message> [<rule id>]`, with `note:` lines for a path. Exit 0 clean, 1 a graph cannot be loaded or needs a newer delurio, 2 a finding under --strict. CI does not run it yet; #568 will."
+      }
+    },
+    "kit-check": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/scripts/graph-kit/**/*",
+        {
+          "externalDependencies": ["@delurio/cli", "@playwright/test"]
+        }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node scripts/graph-kit/check.mjs",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "Hold the kit for libs/ui (kits/libs-ui) to what the UI graphs expect of it (#561): every state of every ui.yaml is drawn with the kit and opened in Chromium, and each node must expose the role (`kit-role`), the accessible name (`kit-name`), the words (`kit-text`) and the disabled state (`kit-disabled`) the graph gives it. delurio's module draws the screens and says what to expect (`renderCheckScreens` of @delurio/cli); scripts/graph-kit opens them and compares, until delurio publishes its own `kit check`. Findings are GNU error lines like graphs:check's; exit 0 clean, 2 a finding, 1 the check could not run. Needs the browser of the pinned Playwright (`pnpm --dir apps/ui-checks exec playwright install chromium-headless-shell`). Never cached: the result depends on the browser, which Nx does not hash. CI does not run it yet; #568 will."
       }
     }
   }

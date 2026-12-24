@@ -14,6 +14,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { dockerfileImages } from './image-refs/lib.mjs';
+
 const ROOT = join(import.meta.dirname, '..');
 
 /** What the images are built with, and what the auth server, which keeps a shell, runs on. */
@@ -54,15 +56,8 @@ function stagesOf(dockerfile: string): readonly Stage[] {
   return stages;
 }
 
-/** Every image a Dockerfile takes files from: its bases, and what `--from=` names. */
-function imagesOf(dockerfile: string): readonly string[] {
-  return stagesOf(dockerfile).flatMap(({ base, instructions }) => [
-    base,
-    ...instructions.flatMap((line) =>
-      [...line.matchAll(/\bfrom=([^\s,]+)/g)].map(([, name]) => name ?? '')
-    ),
-  ]);
-}
+/** An image's name and tag, without the digest `scripts/image-refs` requires. */
+const tagOf = (image: string | undefined) => image?.replace(/@.*$/, '');
 
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
@@ -74,14 +69,6 @@ const DOCKERFILES = execFileSync('git', ['ls-files', '*Dockerfile', '*Dockerfile
   .filter((path) => path !== '' && !path.endsWith('.dockerignore'));
 
 describe('the bases of the images (#1550)', () => {
-  it('reads every stage and every image a Dockerfile copies from', () => {
-    expect(
-      imagesOf(
-        'FROM --platform=linux/amd64 node:26-alpine AS a\n# FROM x\nRUN a \\\n  b\nFROM scratch\nCOPY --from=a /a /\nRUN --mount=type=bind,from=alpine:3,target=/x true\n'
-      )
-    ).toEqual(['node:26-alpine', 'scratch', 'a', 'alpine:3']);
-  });
-
   it('covers the Dockerfile of every published image', () => {
     expect(DOCKERFILES).toEqual(
       expect.arrayContaining(Object.keys(RUNS_ON).map((app) => `apps/${app}/Dockerfile`))
@@ -89,13 +76,15 @@ describe('the bases of the images (#1550)', () => {
   });
 
   it.each(DOCKERFILES)('%s takes nothing from Alpine', (path) => {
-    expect(imagesOf(read(path)).filter((image) => /alpine|musl/i.test(image))).toEqual([]);
+    const images = dockerfileImages(read(path)).map(({ image }) => image);
+    expect(images).not.toEqual([]);
+    expect(images.filter((image) => /alpine|musl/i.test(image))).toEqual([]);
   });
 
   it.each(Object.entries(RUNS_ON))('%s is built on Debian 13 and runs on %s', (app, base) => {
     const stages = stagesOf(read(`apps/${app}/Dockerfile`));
-    expect(stages.at(0)?.base).toBe(NODE);
-    expect(stages.at(-1)?.base).toBe(base);
+    expect(tagOf(stages.at(0)?.base)).toBe(NODE);
+    expect(tagOf(stages.at(-1)?.base)).toBe(base);
   });
 
   it.each(Object.keys(RUNS_ON))('%s runs as its unprivileged user', (app) => {

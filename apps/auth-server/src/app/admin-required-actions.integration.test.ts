@@ -29,6 +29,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
@@ -269,6 +270,7 @@ describe('required actions, one account’s and a group’s (#700, real containe
     }
     codes.clear();
     await resetE2eState(booted.app);
+    await withoutProfileFields(booted.app);
   });
 
   function app(): FastifyInstance {

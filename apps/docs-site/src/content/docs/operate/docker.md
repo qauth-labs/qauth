@@ -27,6 +27,13 @@ publishes every one of them, signed and attested, and the account and admin
 consoles' images too, so a deployment can pin their digests instead of
 building them: see [Published images](/operate/images/).
 
+The Compose files and the Dockerfiles name every other image by its tag and its
+digest, `postgres:18-alpine@sha256:…`, so a checkout always runs and builds on the
+same bytes. `docker compose pull` therefore brings no newer PostgreSQL, Redis or
+nginx build: updating the checkout does, since its digests are moved as the images
+are built again. To run a newer build before that, name it for the service in an
+override file (`docker-compose.override.yml`).
+
 ### Production vs development
 
 | Use case        | Compose file(s)                                 | Service image                                | Watch                |

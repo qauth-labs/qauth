@@ -25,6 +25,7 @@ status: captured
 title: The admin console's users page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Users.task }
 changes: { key: Users.changes }
 samples:

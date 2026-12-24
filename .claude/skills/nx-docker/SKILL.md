@@ -39,9 +39,12 @@ docker build -t qauth/auth-server:latest -f apps/auth-server/Dockerfile .
 
 ## Multi-Stage Build Pattern
 
+Every image carries its tag and its digest (`scripts/image-refs` fails otherwise); a directory with a
+new Dockerfile or Compose image is listed in `.github/dependabot.yml`, which moves the digests.
+
 ```dockerfile
 # Stage 1: Build
-FROM node:26-trixie-slim AS builder
+FROM node:26-trixie-slim@sha256:<digest> AS builder
 WORKDIR /app
 RUN npm install --global pnpm@12.14.0
 COPY . .
@@ -49,7 +52,7 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm nx build auth-server
 
 # Stage 2: Run. The build output is a bundle: no install, no package manager.
-FROM node:26-trixie-slim AS runner
+FROM node:26-trixie-slim@sha256:<digest> AS runner
 WORKDIR /app
 COPY --from=builder /app/dist/apps/auth-server/ ./
 ENTRYPOINT ["node", "/app/main.js"]

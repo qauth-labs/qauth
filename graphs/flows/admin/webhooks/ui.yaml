@@ -12,6 +12,7 @@ status: captured
 title: The webhook list of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Webhooks.task }
 samples:
   realm: Acme

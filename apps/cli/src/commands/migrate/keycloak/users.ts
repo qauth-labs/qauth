@@ -232,7 +232,7 @@ const REQUIRED_ACTIONS: ReadonlyMap<string, { action?: RequiredAction; finding: 
           ...inUsersFile,
           status: 'changed',
           detail:
-            'The next sign-in asks for the profile fields that the person edits. An admin edits those of `realm.json`, so give a field to the person first: while the realm has none of theirs, nobody is asked and the account keeps the action.',
+            'The next sign-in asks for the profile fields that the person edits: their name, in the field `name` of `realm.json`. An admin edits the others there; give one to the person first to ask for it too.',
         },
       },
     ],

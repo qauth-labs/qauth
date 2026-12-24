@@ -20,6 +20,7 @@ status: captured
 title: The Roles and Groups tabs of an account's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: UserAccess.task }
 changes: { key: UserAccess.changes }
 samples:

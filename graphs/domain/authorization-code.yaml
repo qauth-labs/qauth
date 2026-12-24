@@ -178,7 +178,7 @@ actions:
   AuthorizationCode.consume:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the code is spent, and the refresh token it starts is stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1811
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1818
     body:
       type: object
       required: [id]

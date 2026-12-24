@@ -15,7 +15,6 @@ import {
 } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
-import { isPublicAddress } from '../../cimd/public-address';
 import type { KeycloakRealm } from './export-model';
 import { elementOf } from './report';
 import {
@@ -28,7 +27,14 @@ import {
   UNKNOWN_MEMBER,
   whenSet,
 } from './rules';
-import { clearSecrets, filled, holdsSecret, SECRET_PLACE, secretState } from './values';
+import {
+  clearSecrets,
+  filled,
+  holdsSecret,
+  needsAllowedHost,
+  SECRET_PLACE,
+  secretState,
+} from './values';
 
 /**
  * The realm policies an export sets (#1337): token lifetimes, sign-up and
@@ -358,17 +364,6 @@ const senderNameSchema = z
   .string()
   .max(100)
   .regex(/^[^\r\n]+$/);
-
-/** Whether QAuth refuses `host` as a mail server unless the deployment allows it. */
-function needsAllowedHost(host: string): boolean {
-  const name = host
-    .toLowerCase()
-    .replace(/\.$/, '')
-    .replace(/^\[(.*)\]$/, '$1');
-  if (name === 'localhost' || name.endsWith('.localhost')) return true;
-  // A name is resolved, and its addresses checked, when QAuth connects.
-  return (/^[\d.]+$/.test(name) || name.includes(':')) && !isPublicAddress(name);
-}
 
 /** The settings of `smtpServer` QAuth's transport is made of. */
 const TRANSPORT_MEMBERS = ['host', 'port', 'from', 'fromDisplayName', 'user', 'ssl', 'starttls'];

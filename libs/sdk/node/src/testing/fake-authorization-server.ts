@@ -346,7 +346,7 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
     if (
       code === undefined ||
       code.used ||
-      code.redirectUri !== body.get('redirect_uri') ||
+      code.redirectUri !== (body.get('redirect_uri') ?? '') ||
       (await codeChallengeS256(verifier).catch(() => '')) !== code.challenge
     ) {
       return Response.json({ error: 'invalid_grant' }, { status: 400 });

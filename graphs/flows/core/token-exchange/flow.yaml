@@ -378,7 +378,7 @@ states:
     description: >-
       isAgentClient, which reads a client that does not say it is an agent as none, and then the grants the client is
       registered for.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3236
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3249
     always:
       - guard: clientNotAgent
         target: unauthorized_client.not_agent
@@ -387,36 +387,36 @@ states:
       - guard: grantNotAllowed
         target: unauthorized_client.token_exchange
         say: 'the agent is not registered for the grant'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3240
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3253
       - target: checkingTokenTypes
         say: 'the client is an agent with the grant'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3269
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3282
 
   checkingTokenTypes:
     title: Check the types the request names
     description: >-
       An access token is the only type taken and the only type given. A requested_token_type may be left out.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3269
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3282
     always:
       - guard: subjectTypeUnsupported
         target: invalid_request.subject_token_type
         say: 'the subject token is sent as another type'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3269
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3282
       - guard: requestedTypeUnsupported
         target: invalid_request.requested_token_type
         say: 'another type is asked for'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3274
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3287
       - guard: actorTypeMissing
         target: invalid_request.actor_token_type_missing
         say: 'an actor token comes with no type'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3282
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3295
       - guard: actorTypeUnsupported
         target: invalid_request.actor_token_type
         say: 'the actor token is sent as another type'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3286
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3299
       - target: verifyingSubjectToken
         say: 'every token named is an access token'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3302
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3315
 
   verifyingSubjectToken:
     title: Verify the subject token
@@ -424,29 +424,29 @@ states:
       verifyOwnAccessToken: the signature with the keys of the realm of the request, the issuer and the end of the
       token, to the second; a typ other than at+jwt is refused, and a token with none passes. With hybrid signing on,
       its stored ML-DSA signature too. A store that cannot be read fails the exchange, and never passes the token.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3305
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3318
     invoke: { external: accessTokenVerifier }
     on:
       DONE:
         - guard: subjectInvalid
           target: invalid_request.subject_token_invalid
           say: 'the subject token does not verify'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3310
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3323
         - guard: subjectNoSubject
           target: invalid_request.subject_token_no_subject
           say: 'the subject token names no subject'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3314
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3327
         - guard: subjectNotAccessToken
           target: invalid_request.subject_token_use
           say: 'the subject token is for another use'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3333
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3346
         - guard: actorSent
           target: verifyingActorToken
           say: 'the subject token verifies, and an actor token comes with it'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3343
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3356
         - target: readingDenylist
           say: 'the subject token verifies, and comes alone'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3343
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3356
       FAIL.unavailable:
         target: temporarily_unavailable.signature_store
         say: 'the store of the ML-DSA signatures cannot be read'
@@ -454,7 +454,7 @@ states:
       FAIL.server:
         target: server_error.store
         say: 'the keys of the realm cannot be read'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3310
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3323
 
   verifyingActorToken:
     title: Verify the actor token
@@ -462,17 +462,17 @@ states:
       As the subject token. Its user, its audience and its DPoP key are not looked at, and it need not be the agent's
       own, as nothing of it reaches the new token: the act claim names the agent that authenticated, not what this token
       says.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3345
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3358
     invoke: { external: accessTokenVerifier }
     on:
       DONE:
         - guard: actorInvalid
           target: invalid_request.actor_token_invalid
           say: 'the actor token does not verify'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3347
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3360
         - target: readingDenylist
           say: 'the actor token verifies'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3360
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3373
       FAIL.unavailable:
         target: temporarily_unavailable.signature_store
         say: 'the store of the ML-DSA signatures cannot be read'
@@ -480,7 +480,7 @@ states:
       FAIL.server:
         target: server_error.store
         say: 'the keys of the realm cannot be read'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3347
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3360
 
   readingDenylist:
     title: Look for the tokens on the denylist
@@ -488,7 +488,7 @@ states:
       The jti of the subject token and then that of the actor token. The verifier does not read the denylist, so without
       this step a revoked token would give a new one that is not revoked. Withdrawing the user's consent or revoking the
       refresh token puts no access token on it, so a subject token stays good for an exchange until it ends.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3360
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3373
     invoke: { external: accessTokenDenylist }
     on:
       DONE:
@@ -496,16 +496,16 @@ states:
           target: invalid_request.subject_token_revoked
           effect: [readDenylist]
           say: 'the subject token is revoked'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3360
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3373
         - guard: actorRevoked
           target: invalid_request.actor_token_revoked
           effect: [readDenylist]
           say: 'the actor token is revoked'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3364
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3377
         - target: checkingSubjectBinding
           effect: [readDenylist]
           say: 'neither token is revoked'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3376
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3389
       FAIL.server:
         target: server_error.denylist
         say: 'the denylist cannot be read, so the tokens cannot be shown to be good'
@@ -516,43 +516,43 @@ states:
     description: >-
       The aud of the subject token must hold the client_id of the agent, or anyone's token would do. One bound to a
       DPoP key is exchanged by the holder of that key alone.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3376
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3389
     always:
       - guard: subjectOtherAudience
         target: invalid_request.subject_token_audience
         say: 'the subject token was not issued for the agent'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3377
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3390
       - guard: subjectDpopOff
         target: invalid_request.subject_token_dpop_disabled
         say: 'the subject token is bound to a key no request can prove now'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3391
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3404
       - guard: subjectProofMissing
         target: invalid_dpop_proof.subject_token_proof_missing
         say: 'the subject token is bound to a key, and the request proves none'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3395
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3408
       - guard: subjectKeyMismatch
         target: invalid_request.subject_token_key_mismatch
         say: 'the request proves another key'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3399
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3412
       - target: checkingSubjectUser
         say: 'the subject token is for the agent'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3410
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3423
 
   checkingSubjectUser:
     title: Check the user behind the subject token
     description: >-
       The user must still exist, be enabled, and not have been disabled since the token was issued. The four refusals
       are one answer.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3410
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3423
     always:
       - guard: subjectNotAUser
         target: invalid_request.subject_not_a_user
         say: 'the subject token names a client, and there is nobody to act for'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3410
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3423
       - guard: subjectUserMissing
         target: invalid_request.subject_user_missing
         say: 'the user is gone'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3420
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3433
       - guard: subjectUserDisabled
         target: invalid_request.subject_user_disabled
         say: 'the user is disabled'
@@ -563,7 +563,7 @@ states:
         source: apps/auth-server/src/app/helpers/account-validity.ts:65
       - target: checkingTokenClients
         say: 'the user is in good standing'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3433
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3446
 
   checkingTokenClients:
     title: Check the clients the tokens were issued to
@@ -583,14 +583,14 @@ states:
       - guard: actorBeforeSuspension
         target: invalid_request.actor_before_suspension
         say: 'the client of the actor token was suspended since'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3450
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3463
       - guard: actorClientSuspended
         target: invalid_request.actor_client_suspended
         say: 'the client of the actor token is suspended'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3450
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3463
       - target: checkingScope
         say: 'the clients of the tokens are in good standing'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3458
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3471
 
   checkingScope:
     title: Narrow the scopes
@@ -598,19 +598,19 @@ states:
       The scopes of the subject token, or those of them the request names; a blank scope names none. An agent scope
       must be within the mode of the agent (enforceAgentScopeCap), even where the request names no scope and the
       subject token has one above it: the agent then names the scopes it wants.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3458
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3471
     always:
       - guard: widerScope
         target: invalid_scope.wider_scope
         say: 'the request asks for more than the subject token has'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3465
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3478
       - guard: aboveAgentMode
         target: invalid_scope.agent_scope_mode
         say: "an agent scope is above the agent's mode"
         source: apps/auth-server/src/app/helpers/client-auth.ts:442
       - target: checkingTarget
         say: 'the scopes are ones the subject token has'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3529
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3542
 
   checkingTarget:
     title: Narrow the audience, and add the actor
@@ -618,19 +618,19 @@ states:
       The audience of the subject token, or the resources and audiences of it the request names. The agent becomes the
       outermost actor of the act claim, and those of the subject token stay beneath it, MAX_DELEGATION_DEPTH (4) in
       all.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3529
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3542
     always:
       - guard: otherTarget
         target: invalid_target.outside_subject_token
         say: 'the request names an audience the subject token does not have'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3533
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3546
       - guard: tooDeep
         target: invalid_request.delegation_too_deep
         say: 'the token would name five actors'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3557
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3570
       - target: checkingAudience
         say: 'the token has its audience and its actors'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3562
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3575
 
   checkingAudience:
     title: Check the audience of the token, and its key
@@ -640,7 +640,7 @@ states:
       signed with (accessTokenSigningFor). It is the agent that must list an API of QAuth, or a resource with an
       algorithm of its own, whatever client the subject token was issued to. It need not list any other resource, and
       the clients a registered resource is open to (#1087) are not asked about: the subject token's audience decides.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3568
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3581
     always:
       - guard: adminAudienceWithoutKey
         target: invalid_target.admin_audience_requires_private_key_jwt
@@ -668,7 +668,7 @@ states:
         source: apps/auth-server/src/app/routes/oauth/token.ts:1181
       - target: checkingAgentScopes
         say: 'the token has its audience and its key'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3588
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3601
 
   checkingAgentScopes:
     title: Leave out the scopes the agent may not have
@@ -678,19 +678,19 @@ states:
       refused. The allowlist of the agent is asked about no other scope. A scope a registered resource defines (#1087)
       stays too, even where the token no longer names that resource or the resource is not open to the agent: the code
       and refresh token grants leave it out (withoutUngrantedResourceScopes), and this one does not.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3592
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3605
     always:
       - guard: familyScopes
         target: invalid_scope.family_scope_not_allowed
         say: 'nothing is left, and the agent is not registered for a scope of the account or the developer API'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3599
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3612
       - guard: closedScopes
         target: invalid_scope.scope_not_open
         say: 'nothing is left, as the scope catalog opens no scope to the agent'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3599
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3612
       - target: checkingAdminRules
         say: 'a scope is left, or the subject token had none'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3605
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3618
 
   checkingAdminRules:
     title: Withhold the admin API and its scopes
@@ -721,15 +721,15 @@ states:
     description: >-
       The token lives as long as a token of the agent's own, or as long as the subject token has left, whichever is
       shorter.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3625
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3638
     always:
       - guard: subjectOver
         target: invalid_request.subject_token_expired
         say: 'the subject token has no time left'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3626
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3639
       - target: delegatingToken
         say: 'the subject token has time left'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3645
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3658
 
   delegatingToken:
     title: Sign the delegated token
@@ -737,14 +737,14 @@ states:
       Its sub is the user, its client_id and the outermost sub of its act the agent. The signer reads the clock again
       and signs no end after the subject token's (expiresNotAfter). With hybrid signing on, a detached ML-DSA
       signature is made and stored beside it (ADR-022).
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3645
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3658
     invoke: { action: AccessToken.delegate }
     on:
       DONE:
         target: recordingDelegation
         effect: [signToken]
         say: 'the token is signed'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3675
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3688
       FAIL.busy:
         target: temporarily_unavailable.signer_busy
         say: 'the queue of the SLH-DSA signer is full'
@@ -764,7 +764,7 @@ states:
       The event token.issued: the user is its subject, the agent its actor, with the actors before it, the scopes, the
       audience and the depth (#186). A failed write fails the request, so the agent gets no token that is not on
       record; the one that was signed is thrown away.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3675
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3688
     invoke: { external: eventStore }
     on:
       DONE:
@@ -772,11 +772,11 @@ states:
           target: token_delegated.clamped
           effect: [recordEvent]
           say: 'the event is recorded, and the token ends with the subject token'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3625
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3638
         - target: token_delegated
           effect: [recordEvent]
           say: "the event is recorded, and the token has the lifetime of the agent's own"
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3625
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3638
       FAIL.server:
         target: server_error.store
         say: 'the event cannot be recorded'
@@ -788,7 +788,7 @@ states:
     type: final
     title: Answer with the delegated token
     description: 'No refresh token: the agent exchanges a subject token again when it needs another.'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3694
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3707
     response:
       status: 200
       headers:
@@ -806,7 +806,7 @@ states:
   token_delegated.clamped:
     type: final
     title: Answer with a delegated token that ends with the subject token
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3694
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3707
     response:
       status: 200
       headers:
@@ -855,7 +855,7 @@ states:
     title: Refuse a client that is no agent
     description: The event says client_not_agent.
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3238
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3251
     response:
       status: 400
       headers:
@@ -870,7 +870,7 @@ states:
     title: Refuse an agent without the token exchange grant
     description: The event says grant_type_not_allowed.
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3242
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3255
     response:
       status: 400
       headers:
@@ -884,7 +884,7 @@ states:
     type: final
     title: Refuse a subject token of another type
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3271
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3284
     response:
       status: 400
       headers:
@@ -899,7 +899,7 @@ states:
     type: final
     title: Refuse to issue another type of token
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3279
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3292
     response:
       status: 400
       headers:
@@ -914,7 +914,7 @@ states:
     type: final
     title: Refuse an actor token with no type
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3284
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3297
     response:
       status: 400
       headers:
@@ -929,7 +929,7 @@ states:
     type: final
     title: Refuse an actor token of another type
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3288
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3301
     response:
       status: 400
       headers:
@@ -946,7 +946,7 @@ states:
     type: final
     title: Refuse a subject token that does not verify
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3312
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3325
     response:
       status: 400
       headers:
@@ -962,7 +962,7 @@ states:
     title: Refuse a subject token that names no subject
     description: The event says subject_token_missing_sub.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3316
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3329
     response:
       status: 400
       headers:
@@ -977,7 +977,7 @@ states:
     type: final
     title: Refuse a subject token for another use
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3335
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3348
     response:
       status: 400
       headers:
@@ -993,7 +993,7 @@ states:
     title: Refuse an actor token that does not verify
     description: The event says actor_token_invalid.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3349
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3362
     response:
       status: 400
       headers:
@@ -1008,7 +1008,7 @@ states:
     type: final
     title: Refuse a revoked subject token
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3362
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3375
     response:
       status: 400
       headers:
@@ -1023,7 +1023,7 @@ states:
     type: final
     title: Refuse a revoked actor token
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3366
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3379
     response:
       status: 400
       headers:
@@ -1038,7 +1038,7 @@ states:
     type: final
     title: Refuse a subject token issued for another
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3379
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3392
     response:
       status: 400
       headers:
@@ -1053,7 +1053,7 @@ states:
     type: final
     title: Refuse a bound subject token while DPoP is off
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3393
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3406
     response:
       status: 400
       headers:
@@ -1068,7 +1068,7 @@ states:
     type: final
     title: Refuse a bound subject token without a proof
     code: invalid_dpop_proof
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3397
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3410
     response:
       status: 400
       headers:
@@ -1082,7 +1082,7 @@ states:
     type: final
     title: Refuse a subject token bound to another key
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3401
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3414
     response:
       status: 400
       headers:
@@ -1098,7 +1098,7 @@ states:
     title: Refuse a client's token for itself
     description: The event says subject_not_a_user.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3412
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3425
     response:
       status: 400
       headers:
@@ -1114,7 +1114,7 @@ states:
     title: Refuse a subject token of a user who is gone
     description: The event says user_not_found.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3422
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3435
     response:
       status: 400
       headers:
@@ -1130,7 +1130,7 @@ states:
     title: Refuse a subject token of a disabled user
     description: The event says user_disabled.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3427
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3440
     response:
       status: 400
       headers:
@@ -1146,7 +1146,7 @@ states:
     title: Refuse a subject token from before the user was disabled
     description: The event says issued_before_disablement.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3427
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3440
     response:
       status: 400
       headers:
@@ -1162,7 +1162,7 @@ states:
     title: Refuse a subject token from before its client was suspended
     description: The event says issued_before_client_suspension.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3441
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3454
     response:
       status: 400
       headers:
@@ -1178,7 +1178,7 @@ states:
     title: Refuse a subject token of a suspended client
     description: The event says client_suspended.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3441
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3454
     response:
       status: 400
       headers:
@@ -1194,7 +1194,7 @@ states:
     title: Refuse an actor token from before its client was suspended
     description: The event says actor_issued_before_client_suspension.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3452
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3465
     response:
       status: 400
       headers:
@@ -1210,7 +1210,7 @@ states:
     title: Refuse an actor token of a suspended client
     description: The event says actor_client_suspended.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3452
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3465
     response:
       status: 400
       headers:
@@ -1227,7 +1227,7 @@ states:
     type: final
     title: Refuse a scope the subject token does not have
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3467
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3480
     response:
       status: 400
       headers:
@@ -1242,7 +1242,7 @@ states:
     type: final
     title: Refuse an agent scope above the agent's mode
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3486
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3499
     response:
       status: 400
       headers:
@@ -1257,7 +1257,7 @@ states:
     type: final
     title: Refuse an audience the subject token does not have
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3535
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3548
     response:
       status: 400
       headers:
@@ -1272,7 +1272,7 @@ states:
     type: final
     title: Refuse a fifth actor
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3559
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3572
     response:
       status: 400
       headers:
@@ -1287,7 +1287,7 @@ states:
     type: final
     title: Refuse a subject token that ended while it was checked
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3628
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3641
     response:
       status: 400
       headers:
@@ -1381,7 +1381,7 @@ states:
     title: Refuse scopes of the account or the developer API the agent is not registered for
     description: The event says reserved_scope_not_issued.
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3603
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3616
     response:
       status: 400
       headers:
@@ -1397,7 +1397,7 @@ states:
     title: Refuse scopes the catalog does not open to the agent
     description: The event says scope_not_allowed_for_client.
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3603
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3616
     response:
       status: 400
       headers:
@@ -1564,33 +1564,33 @@ assertions:
     never: "tokenIssued and (credential != 'accepted' or client != 'agent')"
     say: >-
       A client that sends no credential, is no agent or does not hold the grant gets no delegated token
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3236
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3249
   - id: only-a-good-subject-token-is-exchanged
     never: "tokenIssued and subject != 'good'"
     say: >-
       A subject token that does not verify, is revoked, was issued for another or is bound to a key the request does not
       prove gives nothing, and neither does one whose user or client was cut off since
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3305
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3318
   - id: only-access-tokens-are-exchanged
     never: "tokenIssued and types != 'supported'"
     say: 'An access token is all that is taken and all that is given: no ID token, no refresh token'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3269
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3282
   - id: a-bad-actor-token-ends-the-exchange
     never: "tokenIssued and actor not in ['absent', 'good']"
     say: 'An actor token may be left out; one that is sent must be good'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3343
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3356
   - id: no-token-without-an-answer-of-the-denylist
     never: '(tokenSigned or tokenIssued) and not denylistRead'
     say: 'When the denylist cannot be read, no token is signed: a revoked token is never taken for a good one'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3360
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3373
   - id: no-more-than-the-subject-token-gives
     never: "tokenIssued and delegation in ['widerScope', 'otherTarget']"
     say: 'The delegated token has no scope and no audience the subject token does not have'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3465
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3478
   - id: no-agent-scope-above-the-mode-of-the-agent
     never: "tokenIssued and delegation == 'aboveAgentMode'"
     say: 'An agent gets no agent scope above its own mode, even from a subject token that has one'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3483
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3496
   - id: a-delegation-chain-ends-at-four-actors
     never: "tokenIssued and delegation == 'tooDeep'"
     say: 'No delegated token names more than four actors (MAX_DELEGATION_DEPTH)'
@@ -1599,26 +1599,26 @@ assertions:
     never: "tokenIssued and issuance in ['adminAudienceWithoutKey', 'adminAudience', 'adminScopes']"
     say: >-
       No delegated token is for the admin API, and none is issued for admin scopes alone, whatever grants the user holds
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3605
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3618
   - id: only-for-an-audience-and-scopes-that-may-be-issued
     never: "tokenIssued and issuance != 'issuable'"
     say: >-
       An agent gets no token for a resource that is not approved or that it does not list where it must, or for scopes
       of which it may have none
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3568
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3581
   - id: a-delegated-token-never-outlives-its-subject-token
     never: >-
       (tokenIssued and lifetime == 'over') or (state == 'token_delegated' and lifetime != 'longer') or (state ==
       'token_delegated.clamped' and lifetime != 'shorter')
     say: 'A delegated token has the lifetime of the agent, and never more than the subject token has left'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3625
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3638
   - id: a-refusal-signs-nothing
     never: >-
       tokenSigned and state not in ['recordingDelegation', 'token_delegated', 'token_delegated.clamped',
       'server_error.store']
     say: 'Every check comes before the signer, so a refused exchange leaves no signed token behind'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3645
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3658
   - id: no-delegated-token-off-the-record
     never: 'tokenIssued and not eventRecorded'
     say: 'The agent gets a token only once the event that names the user, the agent and the actors before it is stored'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3675
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3688

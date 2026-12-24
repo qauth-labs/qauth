@@ -47,8 +47,8 @@ the three images from the checkout).
 
 - **The `admin` and `delivery` roles.** They arrive in this deployment with the admin API's
   operations (#437) and the event delivery routes (#441). Until then their jobs do not run here:
-  `approval-expiry` (admin) and `event-retention` (delivery), and no SSF stream, webhook or
-  back-channel logout is sent. The migration runner still grants their users.
+  `approval-expiry` and `approval-purge` (admin) and `event-retention` (delivery), and no SSF
+  stream, webhook or back-channel logout is sent. The migration runner still grants their users.
 - **Production secrets handling.** The scripts make a test CA, test certificates and random
   passwords. Issue the role certificates from your own CA, mesh or SPIFFE agent, the realm
   host's from a public CA, and keep the KEK in a KMS adapter or a secret store
