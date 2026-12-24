@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Time limits on the database's work** ([#1548]). Postgres now ends a
+  statement of the auth server after 30 seconds, a wait for a lock after 10 and
+  a transaction left idle after 60, so a stuck query no longer holds a pool
+  connection for good: `DB_STATEMENT_TIMEOUT`, `DB_LOCK_TIMEOUT` and
+  `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`, in milliseconds, `0` for none. The
+  purge of expired rows, a realm's deletion and the revocation of all of a
+  realm's or a client's refresh tokens get five minutes a statement. A
+  connection lost inside a transaction is now logged; before, it ended the
+  process. The migration runner has longer limits of its own: an hour for a
+  statement, two minutes for a lock and ten for an idle transaction
+  (`DB_MIGRATION_STATEMENT_TIMEOUT`, `DB_MIGRATION_LOCK_TIMEOUT`,
+  `DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`). `DB_APPLICATION_NAME`
+  names the server's connections in `pg_stat_activity`, `qauth-auth-server`
+  unless set. **Upgrading:** a connection pooler such as PgBouncer may refuse
+  the new settings, and limits set on the database or its user no longer apply
+  to the server; see
+  [Database time limits](https://docs.qauth.dev/operate/database-limits/).
 - **Every image a deployment runs, and the `qauth` command, with each release**
   ([#1513], ADR-018 §2, ADR-019 Decision 5). A release publishes the images
   `ceremony-app`, `account-console`, `admin-console` and `developer-portal`
@@ -10658,6 +10675,7 @@ token carries; see Changed.
 [#1466]: https://github.com/qauth-labs/qauth/issues/1466
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
+[#1548]: https://github.com/qauth-labs/qauth/issues/1548
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

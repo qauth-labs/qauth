@@ -48,6 +48,11 @@ services:
     container_name: qauth-migration-runner
     environment:
       DATABASE_URL: postgresql://qauth:${DB_PASSWORD:-qauth_dev_password}@postgres:5432/qauth
+      # The migrations' own, longer time limits; unset, the runner's defaults
+      # apply.
+      DB_MIGRATION_STATEMENT_TIMEOUT:
+      DB_MIGRATION_LOCK_TIMEOUT:
+      DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT:
       # The system client (ADR-017 phase F0): with the developer portal's
       # callback set, the runner provisions it after the migrations as a
       # private_key_jwt client with the first-party profile web_redirect. Blank
@@ -96,6 +101,12 @@ services:
       DB_POOL_MIN: ${DB_POOL_MIN:-2}
       DB_POOL_IDLE_TIMEOUT: ${DB_POOL_IDLE_TIMEOUT:-30000}
       DB_POOL_CONNECTION_TIMEOUT: ${DB_POOL_CONNECTION_TIMEOUT:-2000}
+      # Time limits on a statement, a lock wait and an idle transaction, and
+      # the connections' name in Postgres; unset, the server's defaults apply.
+      DB_STATEMENT_TIMEOUT:
+      DB_LOCK_TIMEOUT:
+      DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT:
+      DB_APPLICATION_NAME:
 
       # Redis
       REDIS_URL: redis://redis:6379/0

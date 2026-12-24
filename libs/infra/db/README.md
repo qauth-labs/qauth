@@ -36,7 +36,19 @@ DB_POOL_MAX=20
 DB_POOL_MIN=2
 DB_POOL_IDLE_TIMEOUT=10000
 DB_POOL_CONNECTION_TIMEOUT=2000
+DB_STATEMENT_TIMEOUT=30000
+DB_LOCK_TIMEOUT=10000
+DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT=60000
+DB_APPLICATION_NAME=qauth-auth-server
 ```
+
+The last four are the auth server's time limits and its connections' name
+([Database time limits](https://docs.qauth.dev/operate/database-limits/)).
+`createDatabase` reads no environment: it sets the limits its caller passes as
+`statementTimeoutMillis`, `lockTimeoutMillis` and
+`idleInTransactionSessionTimeoutMillis`, and none by default. A repository
+method whose statement may touch every row of a table or a realm runs it through
+`withLongStatement`, which raises the statement limit for that transaction.
 
 ### 2. Database Setup
 
