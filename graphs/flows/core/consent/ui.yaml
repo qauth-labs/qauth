@@ -6,8 +6,9 @@
 #   straight to the Interaction API with the step's CSRF value and "Remember this decision". The page's script only
 #   names the signed-in account, from the personal-data read (showingPersonal), which the page cannot read without it.
 # - The client block comes first, and its first text says who the client is: the verified domain, in its ASCII
-#   (xn--) form with the registrable part highlighted, or "Unverified app". Where the code goes follows it, then the
-#   name the client declared, marked as given by the app: never first, never alone, never in the heading. No logo:
+#   (xn--) form with the registrable part highlighted, or "Unverified app". Under the domain of a CIMD client whose
+#   host the realm's allowlist does not hold comes its whole client id URL, as text and never as a link (#917): other
+#   people may publish on that host. Where the code goes follows, then the name the client declared, marked as given by the app: never first, never alone, never in the heading. No logo:
 #   none is loaded from a URL a client supplied. Every value from the read is drawn as text.
 # - Drawn per item of the step's data (repeat), each where the data holds it: a scope's sensitive and dangerous
 #   marks, the note under a list that holds a dangerous scope, the resources the request named or else the audience
@@ -34,6 +35,7 @@ catalog: catalog/en.json
 locales: [en]
 samples:
   domain: notes.example.com
+  url: https://notes.example.com/oauth/client.json
   host: notes.example.com
   scheme: com.example.notes
   name: Example Notes
@@ -72,7 +74,7 @@ nodes:
   verifiedBy:
     type: text
     component: Text
-    text: { oneOf: [Consent.verified.cimd, Consent.verified.admin] }
+    text: { oneOf: [Consent.verified.cimd, Consent.verified.cimdUrl, Consent.verified.admin] }
     in: [showingStep, showingStepForAgent, showingPersonal]
     when: verifiedClient
     source: apps/ceremony-app/src/screens/consent/client-block.tsx

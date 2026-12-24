@@ -692,17 +692,25 @@ and `CIMD_TRUSTED_DOMAINS` seed it for a new realm; set an existing realm's as i
 
 #### What the consent screen shows for a CIMD client
 
-The consent screen names a CIMD client by the host of its `client_id` URL and
-nothing else: that host is all the server verified, by fetching the document
-from it. Under `accept-any-https`, a host that serves anyone's files (a code
-hosting service, a shared static site, an object store bucket on a provider's
-domain) lets anyone publish a document there, and the screen shows that
-client under the provider's host. The registrable domain is in bold and a host
-under a shared-hosting suffix of the Public Suffix List is flagged, but a
-provider's own domain that is not on that list is not. A deployment that
-accepts third-party agents or MCP clients should give each realm the
-`allowlist` trust policy and list in its trusted domains only hosts whose every
-document comes from the party the user expects.
+The consent screen names a CIMD client by the host of its `client_id` URL,
+which the server verified by fetching the document from it. Under
+`accept-any-https`, a host that serves anyone's files (a code hosting service,
+a shared static site, an object store bucket on a provider's domain) lets
+anyone publish a document there, and the screen shows that client under the
+provider's host. So under the host of a client that no allowlist vouches for,
+the screen also shows the whole `client_id` URL, with its port, path and query,
+as text and not as a link: `https://files.example.com/alice/client.json` and
+`https://files.example.com/mallory/client.json` differ only there. In a realm
+whose `allowlist` trust policy accepts the host, the screen shows the host
+alone. Domains left in `trustedDomains` under `accept-any-https` change
+nothing, on this screen as elsewhere: that policy never reads them.
+
+The registrable domain is in bold and a host under a shared-hosting suffix of
+the Public Suffix List is flagged, but a provider's own domain that is not on
+that list is not, and only a person who looks at the path sees whose document
+it is. A deployment that accepts third-party agents or MCP clients should give
+each realm the `allowlist` trust policy and list in its trusted domains only
+hosts whose every document comes from the party the user expects.
 
 #### Registering a protected resource's scopes
 

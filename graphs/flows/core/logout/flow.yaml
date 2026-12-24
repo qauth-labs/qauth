@@ -954,7 +954,7 @@ states:
     description: >-
       The status page would say only that the browser is still signed in, as after a decision to stay (#708): the
       ceremony app's page says this account is signed out and the browser's other accounts are not.
-    source: apps/auth-server/src/app/helpers/end-session.ts:765
+    source: apps/auth-server/src/app/helpers/end-session.ts:769
     redirect: never
     response:
       status: '303 for a form post; 200 for a JSON answer'

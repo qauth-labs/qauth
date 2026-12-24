@@ -202,7 +202,7 @@ initial: idle
 states:
   idle:
     title: Wait for a person who chooses an upstream provider
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:116
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:117
     on:
       PICK:
         target: resolvingProvider
