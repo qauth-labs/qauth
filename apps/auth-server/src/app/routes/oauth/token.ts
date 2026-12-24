@@ -116,6 +116,7 @@ import {
   withClientTokenLifetimes,
 } from '../../helpers/realm-policy-readers';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
+import { signedOutSinceApproval } from '../../helpers/realm-sign-out';
 import { realmIssuer, tokenRealm } from '../../helpers/realm-url';
 import {
   isBrowserBasedClient,
@@ -2077,6 +2078,21 @@ async function issueDeviceCodeTokens(
     await emitRequestFailed(ctx, 'invalid_grant', clientRefusal, user.id);
     throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
   }
+  // A device approved in a sign-in that a realm-wide sign-out ended since
+  // (#1510): the approval is stored with neither the session nor a code, so
+  // the sign-out finds it only here.
+  const signedOut = (tx?: EventTransaction) =>
+    signedOutSinceApproval(
+      fastify,
+      ctx.realmId,
+      { signedInAt: Math.min(decidedAt, approval.authTime ?? decidedAt), usedAt: decidedAt },
+      tx
+    );
+  if (await signedOut()) {
+    await burn();
+    await emitRequestFailed(ctx, 'invalid_grant', 'realm_signed_out', user.id);
+    throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+  }
   // The agent's mode as it stands now (ADR-007 §2, #184).
   try {
     enforceAgentScopeCap(record.scopes, toAgentScopeContext(client));
@@ -2239,6 +2255,10 @@ async function issueDeviceCodeTokens(
         },
         tx
       );
+      // Read again under the realm's token lock, which the new family holds: a
+      // sign-out that committed since the check above is seen here, and one
+      // that starts now waits for this family and revokes it.
+      if (await signedOut(tx)) throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
     }
     // Recorded against the device authorization and the family, before the
     // commit, so a second redemption can revoke it.
