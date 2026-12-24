@@ -19,7 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refused field comes back with its `reason`. A field an admin edits, a value the
   server verified, an identifier, a contact address and every claim the server
   sets itself, such as `sub` and `email`, are refused; values are stored as
-  `self_reported`, never verified. The console's profile page builds its form
+  `self_reported`, never verified. A change records the new event
+  `user.profile_changed`: the fields that changed, never their values, and the
+  app or agent that acted. The console's profile page builds its form
   from the schema: each field's control by its type, its required mark, its help
   text and its rule, with what is wrong said under the field; it says what is
   saved and what is not, keeps what was typed when a save fails, and has the

@@ -186,6 +186,15 @@ describe('the account API’s profile (#698, real containers)', () => {
       .map((row) => `${row.key} ${row.source} ${row.value} ${row.verified}`);
   }
 
+  /** The recorded changes of the account's profile, oldest first: who acted, and the fields. */
+  async function profileEvents(userId: string): Promise<Record<string, unknown>[]> {
+    const { rows } = await app().dbPool.query<Record<string, unknown>>(
+      'SELECT actor_type, actor_id, actor_delegation_chain, client_id, data FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
+      ['urn:qauth:event:user.profile_changed:v1-rc.0', userId]
+    );
+    return rows;
+  }
+
   /** What each refused field says: its pointer and its reason. */
   function refusalsOf(response: LightMyRequestResponse): [string, string | undefined][] {
     return response
@@ -276,6 +285,17 @@ describe('the account API’s profile (#698, real containers)', () => {
     const required = await change(bearer, { nickname: null });
     expect(required.statusCode, required.body).toBe(422);
     expect(refusalsOf(required)).toEqual([['/fields/nickname', 'required']]);
+    // Each change is recorded by the person's account and its fields, a refused one not at all.
+    const bySelf = {
+      actor_type: 'user',
+      actor_id: userId,
+      actor_delegation_chain: null,
+      client_id: 'account-console',
+    };
+    expect(await profileEvents(userId)).toEqual([
+      { ...bySelf, data: { fields: ['nickname', 'birthdate'] } },
+      { ...bySelf, data: { fields: ['birthdate'] } },
+    ]);
   });
 
   it('refuses a change to a field an admin edits, and keeps its value', async () => {
@@ -362,6 +382,11 @@ describe('the account API’s profile (#698, real containers)', () => {
       expect(invalid.statusCode, `${name}: ${invalid.body}`).toBe(400);
       expect(invalid.json()).toMatchObject({ code: 'validation_error' });
     }
+    // More members than a schema has fields are refused as one, before any is read.
+    const many = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`${i}`, 'x']));
+    const tooMany = await change(bearer, many);
+    expect(tooMany.statusCode, tooMany.body).toBe(400);
+    expect(refusalsOf(tooMany)).toHaveLength(1);
     // Nor is there a member beside `fields`.
     const beside = await patch(bearer, { email: 'x@example.com' }, { 'if-match': '*' });
     expect(beside.statusCode, beside.body).toBe(400);
@@ -445,6 +470,16 @@ describe('the account API’s profile (#698, real containers)', () => {
 
     const delegated = await token(userId, { act: { sub: 'support-agent' } });
     expect((await change(delegated, { nickname: 'Countess' })).statusCode).toBe(200);
+    // The event says who acted, and which field: never the value.
+    expect(await profileEvents(userId)).toEqual([
+      {
+        actor_type: 'client',
+        actor_id: 'support-agent',
+        actor_delegation_chain: ['support-agent'],
+        client_id: 'account-console',
+        data: { fields: ['nickname'] },
+      },
+    ]);
     expect(await storedRows(userId)).toEqual(['nickname self_reported Countess false']);
     expect(await storedRows(other)).toEqual([]);
     expect((await read(await token(other))).json<ProfileBody>().fields[0]?.value).toBeNull();

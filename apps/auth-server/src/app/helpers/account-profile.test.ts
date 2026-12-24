@@ -1,10 +1,11 @@
 import type { ProfileField } from '@qauth-labs/shared-user-profile';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Which verified row QAuth stands behind is `email-claims.test.ts`'s subject;
 // here it is a lever.
 vi.mock('./trusted-attributes', () => ({ trustedAttributeOf: vi.fn() }));
+vi.mock('./user-events', () => ({ emitUserEvent: vi.fn() }));
 
 import {
   profileEntityTag,
@@ -13,6 +14,7 @@ import {
   updateAccountProfile,
 } from './account-profile';
 import { trustedAttributeOf } from './trusted-attributes';
+import { emitUserEvent } from './user-events';
 
 /**
  * A person's own profile (#698) against fakes of the policy store and the
@@ -24,6 +26,7 @@ import { trustedAttributeOf } from './trusted-attributes';
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const USER = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e71';
 const OWNER = { realmId: REALM, userId: USER };
+const REQUEST = { jwtPayload: { clientId: 'account-console' } } as unknown as FastifyRequest;
 
 const FIELDS: ProfileField[] = [
   {
@@ -128,6 +131,7 @@ const always = () => true;
 
 beforeEach(() => {
   vi.mocked(trustedAttributeOf).mockReset().mockResolvedValue(undefined);
+  vi.mocked(emitUserEvent).mockReset();
 });
 
 describe('a field of the profile (#698)', () => {
@@ -212,7 +216,7 @@ describe('a field of the profile (#698)', () => {
 describe('a change of the profile (#698)', () => {
   it('writes the person’s fields as self-reported, under the account’s lock, and answers the new profile', async () => {
     const { server, writes, locks } = serverWith([row('nickname', 'imported', 'Ada')]);
-    const result = await updateAccountProfile(server, OWNER, {
+    const result = await updateAccountProfile(server, REQUEST, OWNER, {
       change: { nickname: 'Countess', website: null },
       precondition: always,
     });
@@ -229,7 +233,7 @@ describe('a change of the profile (#698)', () => {
     vi.mocked(trustedAttributeOf).mockResolvedValue('1815-12-10');
     const { server, writes } = serverWith([row('birthdate', 'wallet', '1815-12-10', true)]);
     await expect(
-      updateAccountProfile(server, OWNER, {
+      updateAccountProfile(server, REQUEST, OWNER, {
         change: {
           nickname: 'Countess',
           email: 'ada@example.com',
@@ -260,7 +264,10 @@ describe('a change of the profile (#698)', () => {
   it('refuses to empty a required field', async () => {
     const { server, writes } = serverWith([row('nickname', 'self_reported', 'Ada')]);
     await expect(
-      updateAccountProfile(server, OWNER, { change: { nickname: null }, precondition: always })
+      updateAccountProfile(server, REQUEST, OWNER, {
+        change: { nickname: null },
+        precondition: always,
+      })
     ).rejects.toMatchObject({
       fields: [expect.objectContaining({ pointer: '/fields/nickname', reason: 'required' })],
     });
@@ -271,7 +278,7 @@ describe('a change of the profile (#698)', () => {
     const { server, writes } = serverWith([row('nickname', 'self_reported', 'Ada')]);
     const seen: unknown[] = [];
     expect(
-      await updateAccountProfile(server, OWNER, {
+      await updateAccountProfile(server, REQUEST, OWNER, {
         change: { nickname: 'Countess' },
         precondition: (current) => {
           seen.push(current.fields[0]?.value);
@@ -282,12 +289,57 @@ describe('a change of the profile (#698)', () => {
     expect(seen).toEqual(['Ada']);
     const gone = serverWith([], { account: false });
     expect(
-      await updateAccountProfile(gone.server, OWNER, {
+      await updateAccountProfile(gone.server, REQUEST, OWNER, {
         change: { nickname: 'Countess' },
         precondition: always,
       })
     ).toEqual({ kind: 'gone' });
     expect([...writes, ...gone.writes]).toEqual([]);
+  });
+});
+
+describe('the event of a change of the profile (#698)', () => {
+  const change = { nickname: 'Countess', website: null };
+
+  it('names the changed fields, the app and the person, in the change’s transaction, with no value', async () => {
+    const { server } = serverWith([row('nickname', 'self_reported', 'Ada')]);
+    await updateAccountProfile(server, REQUEST, OWNER, { change, precondition: always });
+    // The website was empty already, so it did not change.
+    expect(vi.mocked(emitUserEvent).mock.calls).toEqual([
+      [
+        REQUEST,
+        'urn:qauth:event:user.profile_changed:v1-rc.0',
+        { fields: ['nickname'] },
+        {
+          tx: { name: 'tx' },
+          realmId: REALM,
+          userId: USER,
+          clientId: 'account-console',
+          actor: 'user',
+        },
+      ],
+    ]);
+  });
+
+  it('carries the act chain of a delegated token', async () => {
+    const act = { sub: 'support-agent' };
+    const delegated = { jwtPayload: { clientId: 'agent', act } } as unknown as FastifyRequest;
+    const { server } = serverWith([]);
+    await updateAccountProfile(server, delegated, OWNER, { change, precondition: always });
+    expect(vi.mocked(emitUserEvent).mock.calls[0]?.[3]).toMatchObject({ clientId: 'agent', act });
+  });
+
+  it('is not recorded when nothing changed, or the change was refused', async () => {
+    const { server } = serverWith([row('nickname', 'self_reported', 'Countess')]);
+    await updateAccountProfile(server, REQUEST, OWNER, { change, precondition: always });
+    await updateAccountProfile(server, REQUEST, OWNER, { change, precondition: () => false });
+    await expect(
+      updateAccountProfile(server, REQUEST, OWNER, {
+        change: { nickname: 'C' },
+        precondition: always,
+      })
+    ).rejects.toMatchObject({ statusCode: 422 });
+    expect(emitUserEvent).not.toHaveBeenCalled();
   });
 });
 

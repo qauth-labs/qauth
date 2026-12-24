@@ -25,6 +25,7 @@ import {
   updateAccountProfile,
 } from '../../helpers/account-profile';
 import { requestRealm } from '../../helpers/request-realm';
+import { boundedRecord } from '../../schemas/common';
 import { tokenUserIdOf } from './token-subject';
 
 /**
@@ -92,18 +93,17 @@ const profileSchema = z.object({
  * characters are at most 510 UTF-16 code units.
  */
 const profilePatchSchema = z.strictObject({
-  fields: z
-    .record(
+  fields: boundedRecord(
+    z.record(
       z.string().regex(PROFILE_FIELD_NAME_PATTERN),
       z
         .string()
         .min(1)
         .max(2 * PROFILE_VALUE_MAX_LENGTH)
         .nullable()
-    )
-    .refine((fields) => Object.keys(fields).length <= PROFILE_MAX_FIELDS, {
-      message: `At most ${PROFILE_MAX_FIELDS} fields`,
-    })
+    ),
+    PROFILE_MAX_FIELDS
+  )
     .optional()
     .meta({
       maxProperties: PROFILE_MAX_FIELDS,
@@ -174,7 +174,7 @@ export function registerAccountProfileRoutes(fastify: FastifyInstance): void {
     },
     config: { surface: 'api' },
     handler: async (request, reply) => {
-      const result = await updateAccountProfile(fastify, ownerOf(request), {
+      const result = await updateAccountProfile(fastify, request, ownerOf(request), {
         change: request.body.fields ?? {},
         precondition: (current) =>
           ifMatchAllows(request.headers['if-match'], entityTagValue(profileEntityTag(current))),

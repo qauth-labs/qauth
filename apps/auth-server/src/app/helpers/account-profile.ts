@@ -5,10 +5,11 @@ import {
   profileValueOf,
   validateProfileChange,
 } from '@qauth-labs/shared-user-profile';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { entityTagOf } from '../api-conventions/conditional-requests';
 import { trustedAttributeOf } from './trusted-attributes';
+import { emitUserEvent } from './user-events';
 import { profileChangeRefusal, profileFieldsOf, writeProfileValues } from './user-profile';
 
 /**
@@ -34,6 +35,9 @@ import { profileChangeRefusal, profileFieldsOf, writeProfileValues } from './use
  * A changed value is the person's own word: a `self_reported` row, unverified
  * (`writeProfileValues`). It matches no account and is no identifier; it
  * reaches a token only through an attribute mapper the realm attaches (#703).
+ * The change is recorded as `user.profile_changed`, in its transaction: which
+ * fields, through which app, and who acted for the person when a delegated
+ * token made it. Never a value.
  */
 
 type ProfileServer = FastifyInstance;
@@ -188,14 +192,18 @@ export type ProfileUpdateResult =
  * value, `null` empties it, an absent field keeps its own. The account's row
  * is locked first, as for an admin's edit, so no other change lands between
  * the version `precondition` compares and the write. Every member is checked
- * before anything is written, and one refused member refuses them all.
+ * before anything is written, and one refused member refuses them all. A
+ * change that changes a value records its event with it.
  *
+ * @param request - the request that asks for the change, whose client and act
+ *   chain the event names
  * @throws UnprocessableContentError naming each refused member at
  *   `/fields/<name>`: a field the schema does not hold, one the person does not
  *   edit, one the server verified, or a value the field refuses
  */
 export async function updateAccountProfile(
   server: ProfileServer,
+  request: FastifyRequest,
   owner: ProfileOwner,
   input: {
     readonly change: Readonly<Record<string, string | null>>;
@@ -228,6 +236,22 @@ export async function updateAccountProfile(
       tx,
     });
     if (changed === null) return { kind: 'gone' };
+    if (changed.length > 0) {
+      const token = request.jwtPayload;
+      await emitUserEvent(
+        request,
+        'urn:qauth:event:user.profile_changed:v1-rc.0',
+        { fields: [...changed] },
+        {
+          tx,
+          realmId,
+          userId,
+          clientId: token?.clientId ?? null,
+          actor: 'user',
+          ...(token?.act === undefined ? {} : { act: token.act }),
+        }
+      );
+    }
     return { kind: 'updated', profile: await readAccountProfile(server, owner, tx) };
   });
 }

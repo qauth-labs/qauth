@@ -739,6 +739,28 @@ export const userPasskeyRenamed = defineEventType({
   }),
 });
 
+export const userProfileChanged = defineEventType({
+  name: 'user.profile_changed',
+  version: 1,
+  rc: 0,
+  title: 'Profile details changed',
+  description:
+    'A person, or an app or agent acting for them, changed values of their own profile through the account API (`account.profile.update`): fields of the realm’s user profile schema that the person edits. The event names the fields and holds no value. No sign-in address, contact address or verified attribute changes this way.',
+  category: 'user',
+  severity: 'info',
+  since: 'v0.3.2',
+  subject: 'user',
+  data: z.strictObject({
+    fields: z
+      .array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,63}$/))
+      .min(1)
+      .max(64)
+      .describe(
+        'The names of the changed fields, as the realm’s user profile schema names them. Never their values.'
+      ),
+  }),
+});
+
 export const userRecoveryCodesRegenerated = defineEventType({
   name: 'user.recovery_codes_regenerated',
   version: 1,
@@ -1155,6 +1177,7 @@ export const USER_EVENT_TYPES = [
   userCredentialAdded,
   userCredentialRemoved,
   userPasskeyRenamed,
+  userProfileChanged,
   userRecoveryCodesRegenerated,
   userRecoveryCodesRemoved,
   userIdentifierChanged,
