@@ -698,7 +698,7 @@ states:
       The uniform first response of a realm that turned passkey-first off, with no login_hint: the identifier step,
       and webauthn_get beside it with the same params, since an account with no address has no other way in. The
       password follows the identifier (flows/core/sign-in) while the realm allows it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3844
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3853
     response:
       kind: step
       body:
@@ -859,7 +859,7 @@ states:
     description: >-
       The realm allows no password, and the transport does not serve webauthn_get. The FiPA endpoint answers
       redirect_to_web, the same for every account; the transaction ends with it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3871
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3880
     response:
       kind: redirect
       body: { reason: step_not_available, transaction: null }

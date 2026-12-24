@@ -98,7 +98,8 @@ a new realm and the operator-realm split act on the deployment, so they sit unde
 realm's path: their
 `{realmId}` is the operator realm's id, and under another realm's path they answer `404`. The list
 shows a realm only when one of the caller's grants covers it and gives `realms.read`: a grant on
-every realm lists them all, and the list confirms no realm the caller could not read.
+every realm lists them all, and the list confirms no realm the caller could not read. The admin
+console's `/realms` pages run these operations but the split, which `qauth realm split` runs.
 
 | Operation                                             | `operationId`           | What it does                                                                                                                                           |
 | ----------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |

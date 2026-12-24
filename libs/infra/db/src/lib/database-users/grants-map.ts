@@ -564,6 +564,11 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"users_remove_credential"(uuid, uuid, uuid)': ['admin'],
   '"users_delete_recovery_codes"(uuid, uuid)': ['admin'],
   '"users_change_password_identifier"(uuid, uuid, varchar)': ['admin'],
+  // Which of the listed accounts' passwords still hold the PBKDF2 hash an
+  // import gave them (migration 0122, #1342): the user list and read show the
+  // format's name, and nothing else of the hash. `admin` reads no
+  // `credential_data`.
+  '"user_credentials_imported_hash_formats"(uuid, uuid[])': ['admin'],
   // A person's own change of the address their password signs in with,
   // through the account API (migration 0119, #690): the new address
   // verified, and the old one's verification tokens and the account's set-up
@@ -584,7 +589,7 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"users_link_id_jag_subject"(uuid, uuid, text, text)': ['admin'],
   '"users_unlink_id_jag_subject"(uuid, uuid, uuid)': ['admin'],
   // The end of every link to an upstream provider the admin API deletes or
-  // points at another issuer or key set (migration 0122, #714): upstream
+  // points at another issuer or key set (migration 0123, #714): upstream
   // identities of that provider alone. `admin` still holds no write on
   // `user_credentials`.
   '"upstream_provider_end_links"(uuid, text)': ['admin'],

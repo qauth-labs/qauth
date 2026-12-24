@@ -134,6 +134,8 @@ export interface FakeAdministration {
   brandLogoOf(realmId: string, scheme: 'light' | 'dark'): Record<string, unknown> | null;
   /** The realm's ETag, which a policy update names in `If-Match`. */
   etagOf(realmId: string): string;
+  /** Raise the realm's version, as a change of the realm itself does (#1505). */
+  raiseVersion(realmId: string): void;
   /** The admin accounts of a realm, as the admin API holds them. */
   accounts(realmId: string): readonly unknown[];
   /** The accounts of a realm (`users.*`, #681), as `users.get` answers them. */
@@ -593,6 +595,9 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
   });
 
   const etagOf = (realmId: string): string => `"realm-${realmId}-${etags.get(realmId) ?? 0}"`;
+  const raiseVersion = (realmId: string): void => {
+    etags.set(realmId, (etags.get(realmId) ?? 0) + 1);
+  };
 
   /** Whether the role a grant names lets its holder approve. */
   function approves(role: FakeRoleReference): boolean {
@@ -975,7 +980,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
           const refused = refusal();
           if (refused !== undefined) return refused;
           if (diff.kind === 'diff') diff.apply();
-          etags.set(realmId, (etags.get(realmId) ?? 0) + 1);
+          raiseVersion(realmId);
           return json(
             200,
             { id: realmId, policies: policiesOf(realmId) },
@@ -1108,6 +1113,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     createClient: clients.create,
     brandLogoOf: brandLogos.logoOf,
     etagOf,
+    raiseVersion,
     accounts: (realmId) =>
       accounts
         .filter((account) => account.realmId === realmId)

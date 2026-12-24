@@ -142,7 +142,7 @@ and one line in `createConfiguredProviders`, and the routes are untouched.
 
 ## Worked example — `PasswordProvider`
 
-`libs/server/federation/src/providers/password.provider.ts:93`. Stateless, dependency-free, safe
+`libs/server/federation/src/providers/password.provider.ts:94`. Stateless, dependency-free, safe
 to construct once at bootstrap.
 
 ### The precondition that surprises everyone
@@ -152,7 +152,7 @@ the caller — it must have already argon2-verified the presented plaintext agai
 `credential_data.password_hash` and may only call `verify()` after that succeeded. The module
 JSDoc states it, and the input schema enforces it structurally: the contract is
 `verify({ email, passwordHash, emailVerified })`
-(`libs/server/federation/src/providers/password.provider.ts:51`), which **carries no plaintext at
+(`libs/server/federation/src/providers/password.provider.ts:52`), which **carries no plaintext at
 all**, so there is nothing for the provider to compare even if it wanted to.
 
 This is deliberate — it keeps `libs/server/federation` framework-free — and password is the one
@@ -166,7 +166,7 @@ spends the same Argon2id work on an address no account holds.
 ### What it actually does
 
 ```ts
-// libs/server/federation/src/providers/password.provider.ts:107
+// libs/server/federation/src/providers/password.provider.ts:108
 async verify(input: unknown): Promise<VerifiedIdentity> {
   const parsed = passwordVerifyInputSchema.safeParse(input);
   // …
@@ -177,22 +177,22 @@ async verify(input: unknown): Promise<VerifiedIdentity> {
   unknown key is a programming error, not forward-compatible data. A shape violation throws a plain
   `Error`; it is an internal invariant breach and is never mapped to a wire error.
 - **Normalizes `externalSub` itself**
-  (`libs/server/federation/src/providers/password.provider.ts:118`). `normalizeEmail` is
+  (`libs/server/federation/src/providers/password.provider.ts:119`). `normalizeEmail` is
   idempotent, which guarantees `externalSub === user_credentials.external_sub` regardless of caller
   discipline.
 - **Returns `assuranceLevel: 'low'`**
-  (`libs/server/federation/src/providers/password.provider.ts:121`) — self-asserted email and
+  (`libs/server/federation/src/providers/password.provider.ts:122`) — self-asserted email and
   password is the lowest eIDAS LoA, and `'low'` emits no `acr`.
 - **`extractAttributes` throws rather than returning `[]`** when `rawClaims.email` is missing
-  (`libs/server/federation/src/providers/password.provider.ts:132`). An empty array would be
+  (`libs/server/federation/src/providers/password.provider.ts:133`). An empty array would be
   indistinguishable from a credential that legitimately carries no claims.
 
 ### Shape ownership
 
 The module is the **single owner** of the `credential_data` JSONB shape for
 `provider_type='password'`: `passwordCredentialDataSchema`
-(`libs/server/federation/src/providers/password.provider.ts:66`) and
-`buildPasswordCredentialData` (`libs/server/federation/src/providers/password.provider.ts:77`),
+(`libs/server/federation/src/providers/password.provider.ts:67`) and
+`buildPasswordCredentialData` (`libs/server/federation/src/providers/password.provider.ts:78`),
 `{ password_hash, email_verified }` with snake_case keys. Nothing else may hand-roll that object —
 a camelCase drift would pass every database constraint and strand every login. Note the asymmetry
 with the input schema: this one is deliberately **not** `.strict()`, because later work may add

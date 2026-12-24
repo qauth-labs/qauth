@@ -3473,31 +3473,6 @@ that names every `native_backend` client, since none of them is DPoP-bound.
 
 There is no migration.
 
-### Identity providers are managed through the admin API: migration 0122
-
-The admin API and the admin console now add, change, test and delete a realm's upstream identity
-providers ([#714](https://github.com/qauth-labs/qauth/issues/714),
-[Identity providers](/reference/admin-api/#identity-providers)). A provider whose row was written by
-hand until now keeps working, and the admin API manages it like any other.
-
-Migration 0122 adds the table `upstream_provider_icons`, columns to `realm_upstream_providers` and
-`realm_auth_method_plugins`, and the function `upstream_provider_end_links`, which runs as its owner
-and which only the `admin` role executes. It rewrites no row. A deployment whose migration runner
-grants the roles' database users
-([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
-user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
-new version starts:
-
-```sql
-GRANT SELECT ON "upstream_provider_icons" TO <web_role>;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "upstream_provider_icons" TO <admin_role>;
-GRANT DELETE ON "realm_auth_method_plugins" TO <admin_role>;
-GRANT EXECUTE ON FUNCTION "upstream_provider_end_links"(uuid, text) TO <admin_role>;
-```
-
-Without them deleting a provider, a change that ends its links and an uploaded icon answer `500`,
-log `permission denied` and change nothing.
-
 ### Provider plugins ship a manifest
 
 _Only for a deployment that lists packages in `AUTH_METHOD_PLUGINS`._
@@ -3531,6 +3506,51 @@ process: "it ships no qauth-plugin.json", with the contract version to install a
 If you write a plugin, see [The manifest](/extend/auth-method-contract/#the-manifest):
 `secretDestinationMembers` replaces the `secretDestination()` hook, and a preset whose client signs
 with the signer's key adds `clientAssertions`.
+
+### A weaker password hash is replaced at sign-in: migration 0122
+
+A sign-in with the right password now replaces a stored hash weaker than the
+server's own ([#1342](https://github.com/qauth-labs/qauth/issues/1342),
+[Importing users](/operate/importing-users/#the-first-sign-in-replaces-a-weaker-hash)).
+
+- **If you ever raised `PASSWORD_MEMORY_COST`, `PASSWORD_TIME_COST` or
+  `PASSWORD_PARALLELISM`**, or imported lighter Argon2id hashes, those accounts
+  move to today's cost at their next sign-in. That sign-in computes one more
+  hash, and the event store gets one `user.password_rehashed` event for it.
+  Lowering a setting replaces nothing.
+- **Import PBKDF2 hashes only once every node runs this release.** A node of the
+  previous one cannot check such a hash, so it does not sign these people in.
+- **Migration 0122** adds `user_credentials_imported_hash_formats`, a
+  `SECURITY DEFINER` function that tells the admin API which accounts still hold
+  an imported PBKDF2 hash, without giving the `admin` role's user the hashes.
+  `EXECUTE` on it is revoked from `PUBLIC`. In a deployment with one
+  [user per role](/operate/topology/#one-user-per-role), the migration runner
+  grants it to `admin` after its migrations. The migration changes no table.
+
+### Identity providers are managed through the admin API: migration 0123
+
+The admin API and the admin console now add, change, test and delete a realm's upstream identity
+providers ([#714](https://github.com/qauth-labs/qauth/issues/714),
+[Identity providers](/reference/admin-api/#identity-providers)). A provider whose row was written by
+hand until now keeps working, and the admin API manages it like any other.
+
+Migration 0123 adds the table `upstream_provider_icons`, columns to `realm_upstream_providers` and
+`realm_auth_method_plugins`, and the function `upstream_provider_end_links`, which runs as its owner
+and which only the `admin` role executes. It rewrites no row. A deployment whose migration runner
+grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT SELECT ON "upstream_provider_icons" TO <web_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "upstream_provider_icons" TO <admin_role>;
+GRANT DELETE ON "realm_auth_method_plugins" TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "upstream_provider_end_links"(uuid, text) TO <admin_role>;
+```
+
+Without them deleting a provider, a change that ends its links and an uploaded icon answer `500`,
+log `permission denied` and change nothing.
 
 ## Upgrading within 1.x
 

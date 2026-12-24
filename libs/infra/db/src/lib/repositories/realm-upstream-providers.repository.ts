@@ -125,7 +125,7 @@ export interface RealmUpstreamProvidersRepository {
   countLinks(realmId: string, type: string, tx?: DbClient): Promise<number>;
   /**
    * Delete every link to the realm's provider of the type (#714), through
-   * `upstream_provider_end_links` (migration 0122): the admin role holds no
+   * `upstream_provider_end_links` (migration 0123): the admin role holds no
    * `DELETE` on `user_credentials`. Upstream identities alone, and only of a
    * provider, generic or a plugin, the realm still has.
    *

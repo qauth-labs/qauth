@@ -15,9 +15,9 @@ const LINE_OF_JANE = `users["${JANE}"]`;
 
 const SALT = 'BwcHBwcHBwcHBwcHBwcHBw';
 const HASH = 'CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk';
-const credential = (algorithm: string) => ({
+const credential = (algorithm: string, hashIterations = 27_500) => ({
   type: 'password',
-  credentialData: JSON.stringify({ algorithm, hashIterations: 27_500, additionalParameters: {} }),
+  credentialData: JSON.stringify({ algorithm, hashIterations, additionalParameters: {} }),
   secretData: JSON.stringify({ value: `${HASH}=`, salt: `${SALT}==`, additionalParameters: {} }),
 });
 const PASSWORD = credential('pbkdf2-sha256');
@@ -144,6 +144,11 @@ describe('a person who cannot be imported (#1341)', () => {
       { status: 'unsupported', detail: expect.stringContaining('10 iterations') },
     ],
     [
+      'has a PBKDF2 hash of fewer iterations than the import takes',
+      { credentials: [credential('pbkdf2-sha256', 9_999)] },
+      { status: 'unsupported', detail: expect.stringContaining('at least 10000 iterations') },
+    ],
+    [
       'has a credential nobody can read',
       { credentials: [{ ...PASSWORD, secretData: '{' }] },
       { status: 'needs-operator' },
@@ -209,7 +214,7 @@ describe('what the report says of the people (#1341)', () => {
     );
     expect(lines).toEqual({
       users: ['mapped', 2],
-      'users.credentials["password"].pbkdf2-sha256': ['unsupported', 2, 1342],
+      'users.credentials["password"].pbkdf2-sha256': ['mapped', 2],
       'users.attributes': ['unsupported', 2, 1343],
       'users.realmRoles': ['unsupported', 2, 1343],
       'users.groups': ['unsupported', 2, 1343],

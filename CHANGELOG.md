@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Realm screens in the admin console** ([#1505], ADR-019 Decisions 1 and 11,
+  ADR-020 §3). An operator-realm admin manages the deployment's realms without
+  calling the admin API: `/realms` lists them, with a search and a state
+  filter; `/realms/new` creates one, and says before anything is saved that the
+  issuer host is permanent and that its DNS and TLS are the operator's to set
+  up; a realm's page adds and removes endpoint hosts, creates the paired
+  sandbox and links the two realms to each other, disables and enables the
+  realm, and deletes it once its name is typed. Creating a realm or a sandbox
+  and deleting a realm go through the step-up and an approval; the rest is
+  saved at once after its review. A host the admin API refuses, a wildcard or
+  one another realm has, comes back to its field with the reason. The operator
+  realm's page offers no sandbox, no disable and no delete. In simple mode the
+  pages explain the operator-realm split and show the `qauth realm split`
+  command. A realm-local admin does not see the section.
+- **Import of PBKDF2 password hashes, replaced at the first sign-in** ([#1342],
+  ADR-017 F1d and question 5). `db:import-users` takes over `pbkdf2-sha1`,
+  `pbkdf2-sha256` and `pbkdf2-sha512` hashes of 10,000 to 2,000,000 iterations
+  beside Argon2id ones, as `$pbkdf2-sha256$i=<iterations>[,pad=<n>]$<salt>$<hash>`,
+  so the old provider need not stay up for everyone who has not signed in since
+  it changed its hash. A sign-in whose password was right replaces a hash weaker
+  than the server's own with Argon2id: every PBKDF2 one, and an Argon2id one with
+  less memory, fewer passes or fewer lanes than `PASSWORD_MEMORY_COST`,
+  `PASSWORD_TIME_COST` and `PASSWORD_PARALLELISM`. **Raising one of the three now
+  also moves every account to the new cost at its next sign-in.** The new hash is
+  of the password's NFC form and is written only while the old one is still
+  stored; the new event `user.password_rehashed` names the old format and holds
+  no hash. QAuth never writes a PBKDF2 hash. The admin API names an imported
+  format in a credential's new `importedHashFormat`. With
+  `db:import-users --retire-imported-hashes` an operator replaces the PBKDF2
+  hashes that are left with ones no password matches, so those people reset
+  their password; each is recorded as `user.imported_password_retired`. Until one
+  is replaced or retired, a wrong password for its account takes that hash's
+  time, which shows that the account exists. Migration 0122 adds a function the
+  admin role reads the format through.
 - **The realm's sign-in methods, passkey-first and step-up window are applied**
   ([#1504], ADR-020 §2 B, ADR-017 Decision 4). The sign-in reads the realm's
   whole `signIn` policy on every step, on the hosted pages, at
@@ -52,7 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without the client secrets; a promotion leaves a provider's issuer, client id
   and endpoints as the live realm has them until they are chosen. A provider
   that authenticates with `private_key_jwt` signs nobody in yet: no operation
-  makes its key. Migration 0122.
+  makes its key. Migration 0123.
 - **Identity-provider mappers** ([#713], ADR-020 §2 E, ADR-019 Decision
   7). A realm copies the claims an upstream provider sends into the
   attributes of the accounts that sign in through it, with the language
@@ -80,9 +114,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   QAuth can import: the address and whether it was verified, the names, the
   hash of the password and whether the account is disabled. Each keeps the id
   they have in Keycloak as their `sub`, so an app changes the issuer alone;
-  `--new-ids` gives them new ones. Argon2id hashes are imported. PBKDF2 hashes
-  are written too, with the padding of `--keycloak-max-padding-length`, and
-  the import refuses them until [#1342]. The report has a line for everyone who
+  `--new-ids` gives them new ones. Argon2id and PBKDF2 hashes carry over,
+  a PBKDF2 one with the padding of `--keycloak-max-padding-length` ([#1342]). The report has a line for everyone who
   is not in the file: no address, a shared one, a directory's account, no
   password, or a hash QAuth does not take. It also names, by id, who had a second
   factor in Keycloak and so signs in with the password alone until an admin
@@ -9516,6 +9549,7 @@ It adds migrations 0068 and 0069.
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#696]: https://github.com/qauth-labs/qauth/issues/696
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
+[#1505]: https://github.com/qauth-labs/qauth/issues/1505
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702

@@ -759,6 +759,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     expect(
       await createUserCredentialsRepository(adminDb).listSummariesByUserIds(realmId, [person.id])
     ).toHaveLength(1);
+    // Which accounts hold an imported hash, through a function: the role reads no hash (#1342).
+    expect(
+      await createUserCredentialsRepository(adminDb).findImportedHashFormats(realmId, [person.id])
+    ).toEqual(new Map());
     // The approval factor's reads in the approval list (#623).
     expect(
       await createUserCredentialsRepository(adminDb).listIdentifiersByUserIdAndType(

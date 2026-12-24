@@ -329,7 +329,7 @@ built from the repository
 
 The operator realm is the realm whose admins administer the deployment: its
 admins manage every realm, by grant, its service accounts automate the admin
-API, and the admin console, once it ships, will be its client.
+API, and the admin console is its client.
 
 In **simple mode**, one realm on one host, the default realm is also the
 operator realm. Its first boot marks it so (`realms.is_operator`), and a
@@ -338,7 +338,7 @@ one-host deployment needs no second realm, host or issuer for administration.
 Adding a second realm splits the two, in the **operator-realm split**. The
 default realm keeps its host and its issuer, which are permanent. The operator
 realm becomes a realm of its own, on a host of its own, and the operator's
-admins sign in there, as the admin console will.
+admins sign in there, to the admin console too.
 
 The split is one security operation of the admin API,
 `realms.operator.split`, which the operator CLI runs as `qauth realm split`.
@@ -347,7 +347,8 @@ moves the operator flag to it, revokes the grants on every realm the default
 realm's admins held and enrols the operator realm's first admin. It comes
 before any other realm: until it has run, `realms.create` answers `409`. It
 runs once: from then on `realms.delete` keeps a realm beside the operator
-realm. After it, an operator-realm admin adds realms through the admin API
+realm. After it, an operator-realm admin adds realms on the admin console's
+Realms page, or through the admin API
 (`realms.create`, [Admin API](/reference/admin-api/#realms)). The
 [upgrade guide](/operate/upgrades/#the-operator-realm) gives the steps.
 

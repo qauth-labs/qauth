@@ -8,7 +8,8 @@
  *   the token endpoint (PKCE S256, `private_key_jwt` with the console's key,
  *   DPoP-bound tokens, refresh rotation), revocation and end-session.
  * - The admin API: `realms.get`, `realms.list`, `serverInfo.get`,
- *   `search.run` and `tokens.inspect` (`fake-search.ts`, #607), the
+ *   `search.run` and `tokens.inspect` (`fake-search.ts`, #607), the realm
+ *   lifecycle (`fake-realms.ts`, #1505), the
  *   security operation `clients.create`, which answers `403
  *   approval_required` until an approval it names is approved, and
  *   `approvals.create`, `approvals.get`, `approvals.list` (each request with
@@ -46,7 +47,7 @@ import {
 
 import { createFakeAdministration } from './fake-administration.ts';
 import { ADVERTISED_GRANT_TYPES } from './fake-clients.ts';
-import { ACME_SANDBOX_REALM_ID, GLOBEX_SANDBOX_REALM_ID } from './fake-realm-files.ts';
+import { createFakeRealms, type FakeRealm, realmsTitleOf } from './fake-realms.ts';
 import type { FakeReviewNotice } from './fake-resource-servers.ts';
 import { inspectionOf, searchOf } from './fake-search.ts';
 import type { FakeInvitationMail } from './fake-users.ts';
@@ -63,7 +64,11 @@ export const FAKE_CLIENT_ID = 'admin-console';
 export const ADMIN_SUBJECT = '5a2b3c4d-1e2f-4a3b-8c4d-5e6f7a8b9c0d';
 /** The admin's name in the ID token. */
 export const ADMIN_NAME = 'Ada Operator';
-/** A second security admin of the operator realm, granted a week before 2030: it approves nothing yet. */
+/**
+ * A second security admin of the operator realm, granted a week before 2030: it approves nothing
+ * yet. Its grant names the operator realm alone, so the admin API lists it no other realm, as it
+ * does to any admin in simple mode (#1505).
+ */
 export const SECOND_ADMIN_SUBJECT = '6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f';
 /** An operator-realm security admin whose grant names the tenant realm alone. */
 export const ACME_ADMIN_SUBJECT = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
@@ -153,6 +158,8 @@ interface IssuedCode {
 interface IssuedToken {
   /** The admin it was issued to. */
   readonly subject: string;
+  /** The sign-in it was issued in, which a refresh keeps. */
+  readonly session: string;
   readonly jkt: string;
   readonly authTime: number;
   readonly expiresAt: number;
@@ -185,6 +192,13 @@ export interface FakeOperatorRealmOptions {
    * leaves the paired sandboxes past the first page (#707). Default: every realm.
    */
   readonly realmPageSize?: number;
+  /** Simple mode (#1505): the operator realm is the deployment's only realm. Default `false`. */
+  readonly simpleMode?: boolean;
+  /**
+   * Whether a realm is seen by the sign-in that created it alone (`fake-realms.ts`, #1505), as the
+   * browser checks need, which share the fake and run in parallel. Default `false`.
+   */
+  readonly privateRealms?: boolean;
 }
 
 export interface FakeOperatorRealm {
@@ -316,7 +330,7 @@ export async function createFakeOperatorRealm(
   const accessTokens = new Map<string, IssuedToken>();
   const refreshTokens = new Map<
     string,
-    { subject: string; jkt: string; authTime: number; used: boolean }
+    { subject: string; session: string; jkt: string; authTime: number; used: boolean }
   >();
   const usedProofs = new Set<string>();
   const usedAssertions = new Set<string>();
@@ -336,81 +350,30 @@ export async function createFakeOperatorRealm(
   });
   for (const seeded of seededApprovals()) approvals.set(seeded.id, seeded);
 
-  const realms = [
-    {
-      id: OPERATOR_REALM_ID,
-      name: 'Operator',
-      operator: true,
-      issuer: operator ? issuer : 'https://operator.example',
-    },
-    {
-      id: TENANT_REALM_ID,
-      name: 'Acme',
-      operator: false,
-      issuer: operator ? 'https://acme.example' : issuer,
-      sandbox: ACME_SANDBOX_REALM_ID,
-    },
-    // A realm with no account yet (#681): the users page's empty state.
-    ...(operator
-      ? [
-          {
-            id: EMPTY_REALM_ID,
-            name: 'Globex',
-            operator: false,
-            issuer: 'https://globex.example',
-            sandbox: GLOBEX_SANDBOX_REALM_ID,
-          },
-          // The paired sandboxes of Acme and Globex (#707): the Sandbox/Live switch and the
-          // promotion read them.
-          {
-            id: ACME_SANDBOX_REALM_ID,
-            name: 'Acme sandbox',
-            operator: false,
-            issuer: 'https://acme-sandbox.example',
-            sandboxOf: TENANT_REALM_ID,
-          },
-          {
-            id: GLOBEX_SANDBOX_REALM_ID,
-            name: 'Globex sandbox',
-            operator: false,
-            issuer: 'https://globex-sandbox.example',
-            sandboxOf: EMPTY_REALM_ID,
-          },
-        ]
-      : []),
-  ].map(
-    ({
-      sandbox,
-      sandboxOf,
-      ...realm
-    }: {
-      id: string;
-      name: string;
-      operator: boolean;
-      issuer: string;
-      sandbox?: string;
-      sandboxOf?: string;
-    }) => ({
-      ...realm,
-      enabled: true,
-      createdAt: '2026-11-01T00:00:00.000Z',
-      updatedAt: '2026-11-01T00:00:00.000Z',
-      hosts: [],
-      sandboxOf: sandboxOf ?? null,
-      sandbox: sandbox ?? null,
-      // Read-only facts the sign-in screens show (#696): the RP ID is the
-      // issuer's host, which no passkey has locked yet.
-      passkeyRelyingParty: {
-        domain: realm.issuer === null ? null : new URL(realm.issuer).hostname,
-        lockedAt: null,
-        userVerification: 'required',
-      },
-      botChallenge: { provider: 'pow', hostedName: null },
-      policySchemaVersion: '1',
-    })
-  );
+  // The deployment's realms (#707, #1505): the operator realm, Acme, Globex and their sandboxes.
+  const realms = createFakeRealms({
+    operatorRealmId: OPERATOR_REALM_ID,
+    tenantRealmId: TENANT_REALM_ID,
+    emptyRealmId: EMPTY_REALM_ID,
+    issuer,
+    operator,
+    simpleMode: options.simpleMode === true,
+    privateToSession: options.privateRealms === true,
+    etagOf: administration.etagOf,
+    raiseVersion: administration.raiseVersion,
+  });
+  /** The realms the admin of `held` reaches: every realm, or those their grant names. */
+  function reachedBy(held: IssuedToken): readonly FakeRealm[] {
+    const seen = realms.seenBy(held.session);
+    if (!operator) return seen.filter((realm) => realm.id === realmId);
+    if (options.tenantGrantOnly === true) {
+      return seen.filter((realm) => realm.id === TENANT_REALM_ID);
+    }
+    // The second admin's grant names the operator realm alone.
+    return held.subject === SECOND_ADMIN_SUBJECT ? seen.filter((realm) => realm.operator) : seen;
+  }
   /** A realm as the admin API represents it, its policies as they stand. */
-  const realmOf = (realm: (typeof realms)[number]) => ({
+  const realmOf = (realm: FakeRealm) => ({
     ...realm,
     policies: administration.policiesOf(realm.id),
   });
@@ -473,17 +436,22 @@ export async function createFakeOperatorRealm(
     }
   }
 
-  function issueTokens(subject: string, jkt: string, authTime: number): Record<string, unknown> {
+  function issueTokens(
+    { subject, session }: Pick<IssuedToken, 'subject' | 'session'>,
+    jkt: string,
+    authTime: number
+  ): Record<string, unknown> {
     counter += 1;
     const accessToken = `fake-access-token-${counter}-${crypto.randomUUID()}`;
     const refreshToken = `fake-refresh-token-${counter}-${crypto.randomUUID()}`;
     accessTokens.set(accessToken, {
       subject,
+      session,
       jkt,
       authTime,
       expiresAt: Math.floor(Date.now() / 1000) + 900,
     });
-    refreshTokens.set(refreshToken, { subject, jkt, authTime, used: false });
+    refreshTokens.set(refreshToken, { subject, session, jkt, authTime, used: false });
     issued.push(accessToken, refreshToken);
     return {
       access_token: accessToken,
@@ -505,7 +473,7 @@ export async function createFakeOperatorRealm(
         return json(400, { error: 'invalid_grant' });
       }
       presented.used = true;
-      return json(200, issueTokens(presented.subject, jkt, presented.authTime));
+      return json(200, issueTokens(presented, jkt, presented.authTime));
     }
     const code = codes.get(body.get('code') ?? '');
     const verifier = body.get('code_verifier') ?? '';
@@ -523,10 +491,11 @@ export async function createFakeOperatorRealm(
     code.used = true;
     const now = Math.floor(Date.now() / 1000);
     const authTime = now - signInAge;
+    const session = `fake-session-${counter}`;
     const idToken = await new SignJWT({
       nonce: code.nonce,
       auth_time: authTime,
-      sid: `fake-session-${counter}`,
+      sid: session,
       name: ADMIN_NAMES[code.subject] ?? ADMIN_NAME,
       amr: ['hwk', 'user'],
     })
@@ -538,7 +507,10 @@ export async function createFakeOperatorRealm(
       .setExpirationTime(now + 900)
       .sign(privateKey);
     issued.push(idToken);
-    return json(200, { ...issueTokens(code.subject, jkt, authTime), id_token: idToken });
+    return json(200, {
+      ...issueTokens({ subject: code.subject, session }, jkt, authTime),
+      id_token: idToken,
+    });
   }
 
   function authorize(authorizationUrl: string): string {
@@ -600,27 +572,26 @@ export async function createFakeOperatorRealm(
     }
     if (!url.pathname.startsWith(ADMIN_PREFIX)) return problem(404, 'not_found', 'Not Found');
     const [pathRealm, ...rest] = url.pathname.slice(ADMIN_PREFIX.length).split('/');
-    // A realm-local admin reaches their realm alone; the operator realm's admin, every realm.
-    if (pathRealm !== realmId && !(operator && realms.some((realm) => realm.id === pathRealm))) {
-      return problem(404, 'not_found', 'Not Found');
-    }
-    if (options.tenantGrantOnly === true && pathRealm !== TENANT_REALM_ID) {
-      return problem(404, 'realm_not_found', 'Not Found');
-    }
+    // A realm-local admin reaches their realm alone; the operator realm's admin, those their
+    // grants cover.
+    const reached = reachedBy(held);
+    const realm = reached.find((candidate) => candidate.id === pathRealm);
+    if (realm === undefined) return problem(404, 'not_found', 'Not Found');
     const route = `${request.method} ${rest.join('/')}`;
     if (adminFailure !== undefined && adminFailure.route === route) return failed(adminFailure);
     if (route === 'GET ') {
-      const realm = realms.find((candidate) => candidate.id === pathRealm);
-      return json(200, realm === undefined ? undefined : realmOf(realm), {
+      return json(200, realmOf(realm), {
         etag: administration.etagOf(pathRealm as string),
       });
     }
     if (route === 'GET realms') {
-      const items = operator ? realms : realms.filter((realm) => realm.id === realmId);
-      const page = items.slice(0, options.realmPageSize ?? items.length);
+      // A page of `limit` realms at most, from where the cursor names.
+      const from = Number(url.searchParams.get('cursor') ?? 0);
+      const limit = Number(url.searchParams.get('limit') ?? 50);
+      const to = from + Math.min(limit, options.realmPageSize ?? limit);
       return json(200, {
-        items: page.map(realmOf),
-        nextCursor: page.length < items.length ? 'next' : null,
+        items: reached.slice(from, to).map(realmOf),
+        nextCursor: to < reached.length ? String(to) : null,
       });
     }
     if (route === 'GET server-info') {
@@ -697,14 +668,23 @@ export async function createFakeOperatorRealm(
     } catch {
       return problem(400, 'invalid_request', 'Bad Request');
     }
-    const handled = administration.route(
-      request.method,
-      rest,
-      pathRealm as string,
-      body,
-      request.headers,
-      url.searchParams
-    );
+    const handled =
+      realms.route(
+        request.method,
+        rest,
+        pathRealm as string,
+        body,
+        request.headers,
+        held.session
+      ) ??
+      administration.route(
+        request.method,
+        rest,
+        pathRealm as string,
+        body,
+        request.headers,
+        url.searchParams
+      );
     if (handled === undefined) return problem(404, 'not_found', 'Not Found');
     if (!handled.security) return handled.run();
     return securityOperation(
@@ -1076,7 +1056,11 @@ export async function createFakeOperatorRealm(
 
   /** What the approval page calls the approval's operation. */
   function titleOf(approval: FakeApproval): string {
-    return administration.titleOf(approval.operation) ?? 'Create a client';
+    return (
+      realmsTitleOf(approval.operation) ??
+      administration.titleOf(approval.operation) ??
+      'Create a client'
+    );
   }
 
   /**

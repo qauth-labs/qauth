@@ -272,8 +272,9 @@ password signs in with, the address an invitation went to, and the account id;
 narrow it. The search finds accounts for an admin: QAuth never matches,
 merges or looks up an account by an address, and two accounts may hold one.
 An account shows its credentials (each one's type, whether it is the primary
-identity or disabled, and a password's address, never a hash, a key or a
-secret), its live set-up or reset link (never the link itself) and, read
+identity or disabled, a password's address, and, in `importedHashFormat`, the
+format of a PBKDF2 hash [an import](/operate/importing-users/) took over and no
+sign-in has replaced yet; never a hash, a key or a secret), its live set-up or reset link (never the link itself) and, read
 alone, its recovery codes (when issued and how many are unused, never a code)
 and its attributes. Its
 `ETag` is the version a change names in `If-Match`; a sign-in does not move
@@ -540,8 +541,8 @@ comes back when it is switched on again differs:
   client's row, so deleting the client deletes it too: QAuth then accepts the
   client's access tokens until they expire, as it did before. Delete a
   suspended client only once they have.
-- **A disabled realm** (`UPDATE realms SET enabled = false …`; no tool or API
-  disables one) is paused, not cut off, and records no time. While it is off,
+- **A disabled realm** (`realms.disable`, or **Disable realm** on the realm's
+  page of the admin console) is paused, not cut off, and records no time. While it is off,
   every request to its hosts is refused with `421`, so nothing of it is used.
   Enabling it again brings back every browser session and token of the realm
   that has not expired meanwhile, and no signal is sent either way. That is

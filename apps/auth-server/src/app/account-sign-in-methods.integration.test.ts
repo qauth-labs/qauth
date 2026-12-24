@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -620,6 +620,28 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       });
       expect(again.statusCode, again.body).toBe(400);
       expect(again.json()).toMatchObject({ code: 'invalid_current_password' });
+    });
+
+    it('checks an imported PBKDF2 hash as the current password, and writes Argon2id (#1342)', async () => {
+      const { userId } = await passwordAccount();
+      const unpadded = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
+      const salt = randomBytes(16);
+      const derived = pbkdf2Sync(E2E_PASSWORD, salt, 10_000, 32, 'sha256');
+      await query(
+        `UPDATE user_credentials
+            SET credential_data = jsonb_build_object('password_hash', $2::text, 'email_verified', true)
+          WHERE user_id = $1 AND provider_type = 'password'`,
+        [userId, `$pbkdf2-sha256$i=10000$${unpadded(salt)}$${unpadded(derived)}`]
+      );
+
+      const changed = await change(await freshPasswordToken(userId), {
+        currentPassword: E2E_PASSWORD,
+        newPassword: NEW_PASSWORD,
+      });
+      expect(changed.statusCode, changed.body).toBe(204);
+      const hash = await passwordHashOf(userId);
+      expect(hash).toMatch(/^\$argon2id\$/);
+      expect(await app().passwordHasher.verifyPassword(hash ?? '', NEW_PASSWORD)).toBe(true);
     });
 
     it('writes no change over a reset that committed while it was made', async () => {

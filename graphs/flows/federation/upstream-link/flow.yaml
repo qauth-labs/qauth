@@ -451,7 +451,7 @@ states:
         guard: "signInWay == 'heldProvider'"
         target: checkingProviderProof
         say: "the provider picked on the first step sends the interaction's browser back to its callback"
-        source: apps/auth-server/src/app/helpers/interaction-engines.ts:526
+        source: apps/auth-server/src/app/helpers/interaction-engines.ts:531
       ABANDON:
         target: abandoned
         say: 'the person gives up, or the interaction expires'
