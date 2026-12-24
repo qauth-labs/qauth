@@ -109,11 +109,13 @@ to protect and another trusted publisher to keep.
      attested. The run summary lists the digests. Then, with no approval, the
      run verifies every digest with the commands of the
      [Published images](https://docs.qauth.dev/operate/images/) page, starts
-     each browser app's image for two realm hosts, and signs people in on the
-     reference distributed deployment made of the published images alone. Only
-     when all of that is green does it set the tags. If a job fails, use "Re-run
-     failed jobs": running every job again builds other digests, and a version
-     that is already tagged is refused.
+     each browser app's image for two realm hosts, signs people in on the
+     reference distributed deployment made of the published images alone, and
+     scans every digest for known vulnerabilities. Only when all of that is
+     green does it set the tags. If a job fails, use "Re-run failed jobs":
+     running every job again builds other digests, and a version that is already
+     tagged is refused. For a failed `scan` job, see
+     [below](#when-the-image-scan-stops-a-release).
    - `release-npm`: every SDK is packed at `X.Y.Z`, checked, installed into an
      empty project, and staged on npm with provenance. The `qauth` command is
      built at `X.Y.Z`, run in a job with no checkout, and attested. The run
@@ -154,6 +156,39 @@ Every pull request runs the npm workflow as a dry run: it stamps the newest
 version `CHANGELOG.md` names into each SDK, packs, checks and installs it,
 builds and runs the `qauth` command, builds that version's release body, notes
 file and status feed, and publishes nothing.
+
+## When the image scan stops a release
+
+The `scan` job of `release-images` fails when an image has a critical finding
+that a newer version fixes, and then no image of the release gets its tag. The
+job's summary names the package, the version that fixes it, and whether the
+base image or QAuth's own layers brought it. Approve none of the release's
+staged npm packages while it is red.
+
+- **The base image brought it, and `node:26-alpine` now has the fix:** use
+  "Re-run all jobs". It builds every image again on the new base, which is
+  allowed because no image has the version's tag yet.
+- **Anything else that has to be fixed:** fix it on `main` and release the next
+  version. A package the image adds takes a floor in `overrides` in
+  `pnpm-workspace.yaml`; one the base image is slow to update is upgraded in
+  the Dockerfile (`apk upgrade <package>`). Reject the stopped version's staged
+  npm packages and delete its draft release, as under Rollback.
+- **It does not reach QAuth:** accept it on `main` in `.grype.yaml` at the
+  repository's root, with why and until when, and release the next version: the
+  scan reads the file at the release's tag.
+
+  ```yaml
+  ignore:
+    # Why it does not reach QAuth. Until 2027-01-31.
+    - vulnerability: GHSA-xxxx-xxxx-xxxx
+      package:
+        name: example
+  ```
+
+The same scan runs every Monday on the images of the latest release, by the
+rules of `main`. When it fails, the fix is a patch release. A scan that fails
+with no finding could not read an image or the vulnerability database: its log
+says which, and "Re-run failed jobs" is enough once that is over.
 
 ## Rollback
 
