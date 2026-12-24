@@ -68,7 +68,7 @@ The portal itself listens on **3001**; auth-server is on **3000**.
 
 The server reads every variable when it starts. None is built into the browser's
 code (`src/environment.test.ts`), so one build, and one image, serves any
-deployment. Each release publishes that image
+deployment. Each release from 0.4.0 on publishes that image
 ([Published images](https://docs.qauth.dev/operate/images/)).
 
 Under Docker Compose, `PORTAL_AUTH_SERVER_URL` sets `AUTH_SERVER_URL`, which

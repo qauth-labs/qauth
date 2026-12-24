@@ -81,9 +81,10 @@ SMTP_PASSWORD=…
 EMAIL_FROM_ADDRESS=no-reply@example.com
 ```
 
-Take the three digests of one release, and verify each before you run it
-([Published images](https://docs.qauth.dev/operate/images/#verify-before-you-run)). Every release
-starts this deployment from its own published digests and signs people in on it. Then start it:
+Take the three digests of one release, 0.4.0 or later, and verify each before you run it
+([Published images](https://docs.qauth.dev/operate/images/#verify-before-you-run)). Each of those
+releases starts this deployment from its own published digests and signs people in on it. Then start
+it:
 
 ```bash
 docker compose up -d

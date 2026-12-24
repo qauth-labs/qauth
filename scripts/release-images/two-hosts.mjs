@@ -16,8 +16,10 @@
  * - the ceremony app: the sign-in page shows its own realm's name, which the
  *   app read from its own Interaction API.
  *
- * A value baked in at build time is the same in both copies, so one of them
- * fails.
+ * Where one of those values was baked in at build time, both copies give the
+ * same one, and one of them fails. What a page's script holds is not read here:
+ * each app that hydrates refuses a build-time variable in its own
+ * `src/environment.test.ts`.
  *
  *   node scripts/release-images/two-hosts.mjs <app> --image <reference>
  *   node scripts/release-images/two-hosts.mjs <app> --server <index.mjs>

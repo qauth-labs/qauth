@@ -55,8 +55,9 @@ const oneLine = (text) =>
     .replace(/^ /gm, '');
 
 /**
- * The commands of the docs page that verify an image, with the image's
- * reference as the workflow writes it, `"$REF"`.
+ * The commands of the docs page that verify an image, with the workflow's
+ * variables for its placeholders: `$REF` for the image's reference and
+ * `$VERSION` for the version.
  */
 export function documentedCommands(page) {
   return [...page.matchAll(/^```bash\n([\s\S]*?)^```$/gm)]
@@ -64,7 +65,8 @@ export function documentedCommands(page) {
     .filter((line) => /^(cosign verify|gh attestation verify oci:\/\/)/.test(line))
     .map((line) =>
       line
-        .replace(/(oci:\/\/)?ghcr\.io\/qauth-labs\/qauth\/[\w.-]+@sha256:<digest>/, '"$1$REF"')
+        .replace(/ghcr\.io\/qauth-labs\/qauth\/[\w.-]+@sha256:<digest>/, () => '$REF')
+        .replaceAll('<version>', () => '$VERSION')
         .trim()
     );
 }
@@ -111,7 +113,10 @@ export function releaseImageProblems(workflow, page) {
   }
 
   const commands = documentedCommands(page);
-  const run = oneLine(jobOf(workflow, 'verify') ?? '').split('\n');
+  // Without the quotes the workflow puts around its variables.
+  const run = oneLine(jobOf(workflow, 'verify') ?? '')
+    .replaceAll('"', '')
+    .split('\n');
   if (commands.length === 0) problems.push('the docs page has no command that verifies an image');
   for (const command of commands) {
     if (!run.some((line) => line.trim() === command)) {

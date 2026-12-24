@@ -324,7 +324,7 @@ and ships a reference nginx configuration. In short:
 
 The auth server serves nothing under `/ui/`, so every browser sign-in needs a
 ceremony app behind the proxy ([Hosted UI](/integrate/hosted-ui/)). Each release
-publishes the reference app's image
+from 0.4.0 on publishes the reference app's image
 ([Published images](/operate/images/#one-image-any-host)).
 
 ## The operator realm

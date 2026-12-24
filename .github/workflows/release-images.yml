@@ -10,7 +10,8 @@
 #
 # Tags: X.Y.Z always, and X.Y for a stable X.Y.Z. A release candidate gets
 # only its own X.Y.Z-rc.N, so it never moves a stable tag. There is no
-# `latest` before 1.0.
+# `latest` before 1.0. The tag job sets them last, once every digest is signed,
+# attested and verified, so no tag names an image that failed a check.
 #
 # No image is built for a host: each app reads every address at run time. The
 # verify job proves it on the published digests, after it has checked each one
@@ -182,22 +183,18 @@ jobs:
       NAME: ${{ matrix.image }}
       IMAGE: ghcr.io/qauth-labs/qauth/${{ matrix.image }}
       VERSION: ${{ needs.plan.outputs.version }}
-      TAGS: ${{ needs.plan.outputs.tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: meta
-        name: Image tags and OCI labels
+        name: OCI labels
         env:
           REVISION: ${{ github.sha }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
           {
-            echo 'tags<<EOF'
-            for tag in $TAGS; do echo "$IMAGE:$tag"; done
-            echo 'EOF'
             echo 'labels<<EOF'
             echo "org.opencontainers.image.title=qauth-$NAME"
             echo "org.opencontainers.image.version=$VERSION"
@@ -224,7 +221,8 @@ jobs:
           context: .
           file: apps/${{ matrix.image }}/Dockerfile
           platforms: linux/amd64
-          push: true
+          # By digest alone: the tag job names the image once it has verified.
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           # The auth server's OpenAPI `info.version`, and the commit time its
           # native ML-DSA binding is built with, the value the crypto-native
           # workflow builds and attests the release's musl bindings with
@@ -232,7 +230,6 @@ jobs:
           build-args: |
             QAUTH_VERSION=${{ env.VERSION }}
             NATIVE_SOURCE_DATE_EPOCH=${{ steps.meta.outputs.native-epoch }}
-          tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.labels }}
           provenance: false
@@ -276,13 +273,16 @@ jobs:
             echo "### qauth/$NAME $VERSION"
             echo
             echo "- Image: \`$IMAGE@$DIGEST\`"
-            echo "- Tags: $TAGS"
             echo
             echo '```sh'
             echo "cosign verify $IMAGE@$DIGEST \\"
-            echo "  --certificate-identity-regexp '^https://github.com/qauth-labs/qauth/.github/workflows/release-images.yml@refs/tags/v' \\"
+            echo "  --certificate-identity https://github.com/qauth-labs/qauth/.github/workflows/release-images.yml@refs/tags/v$VERSION \\"
             echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
-            echo "gh attestation verify oci://$IMAGE@$DIGEST --repo qauth-labs/qauth"
+            echo "gh attestation verify oci://$IMAGE@$DIGEST \\"
+            echo "  --repo qauth-labs/qauth \\"
+            echo "  --signer-workflow qauth-labs/qauth/.github/workflows/release-images.yml \\"
+            echo "  --source-ref refs/tags/v$VERSION \\"
+            echo "  --deny-self-hosted-runners"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -312,6 +312,7 @@ jobs:
     env:
       NAME: ${{ matrix.image }}
       IMAGE: ghcr.io/qauth-labs/qauth/${{ matrix.image }}
+      VERSION: ${{ needs.plan.outputs.version }}
       DIGESTS: ${{ toJSON(needs.publish.outputs) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -339,20 +340,27 @@ jobs:
       - name: Verify the signature
         run: |
           cosign verify "$REF" \
-            --certificate-identity-regexp '^https://github.com/qauth-labs/qauth/.github/workflows/release-images.yml@refs/tags/v' \
+            --certificate-identity "https://github.com/qauth-labs/qauth/.github/workflows/release-images.yml@refs/tags/v$VERSION" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
       - name: Verify the provenance
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh attestation verify "oci://$REF" \
-            --repo qauth-labs/qauth
+            --repo qauth-labs/qauth \
+            --signer-workflow qauth-labs/qauth/.github/workflows/release-images.yml \
+            --source-ref "refs/tags/v$VERSION" \
+            --deny-self-hosted-runners
       - name: Verify the SBOM
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh attestation verify "oci://$REF" \
-            --repo qauth-labs/qauth --predicate-type https://spdx.dev/Document/v2.3
+            --repo qauth-labs/qauth \
+            --signer-workflow qauth-labs/qauth/.github/workflows/release-images.yml \
+            --source-ref "refs/tags/v$VERSION" \
+            --deny-self-hosted-runners \
+            --predicate-type https://spdx.dev/Document/v2.3
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: matrix.image != 'auth-server' && matrix.image != 'migration-runner'
         with:
@@ -396,3 +404,58 @@ jobs:
           node-version: 26
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec nx run distributed-e2e:test-integration
+
+  # The tags, on the digests that passed every check above. X.Y.Z never moves:
+  # where one exists with other content (every job of a finished release was
+  # run again), this fails before it has set a tag on any image.
+  tag:
+    needs: [plan, publish, verify, deployment]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    env:
+      REGISTRY: ghcr.io/qauth-labs/qauth
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAGS: ${{ needs.plan.outputs.tags }}
+      DIGESTS: ${{ toJSON(needs.publish.outputs) }}
+    steps:
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag every image, or none
+        run: |
+          set -euo pipefail
+          digest_of() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
+          images="$(jq -er 'to_entries[] | "\(.key)@\(.value)"' <<< "$DIGESTS")"
+
+          for image in $images; do
+            name="${image%@*}" digest="${image#*@}"
+            if published="$(digest_of "$REGISTRY/$name:$VERSION" 2> "$RUNNER_TEMP/error")"; then
+              if [ "$published" != "$digest" ]; then
+                echo "::error::$name:$VERSION is already published as $published; a published version never moves"
+                exit 1
+              fi
+            elif ! grep -q ': not found$' "$RUNNER_TEMP/error"; then
+              echo "::error::cannot tell whether $name:$VERSION exists: $(cat "$RUNNER_TEMP/error")"
+              exit 1
+            fi
+          done
+
+          for image in $images; do
+            name="${image%@*}" digest="${image#*@}"
+            for tag in $TAGS; do
+              # A copy of the one manifest, so the tag has the digest verified above.
+              docker buildx imagetools create --prefer-index=false \
+                --tag "$REGISTRY/$name:$tag" "$REGISTRY/$image"
+              published="$(digest_of "$REGISTRY/$name:$tag")"
+              if [ "$published" != "$digest" ]; then
+                echo "::error::$name:$tag is $published, expected $digest"
+                exit 1
+              fi
+              echo "- \`$name:$tag\` is \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+            done
+          done

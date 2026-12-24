@@ -110,13 +110,15 @@ to protect and another trusted publisher to keep.
      run verifies every digest with the commands of the
      [Published images](https://docs.qauth.dev/operate/images/) page, starts
      each browser app's image for two realm hosts, and signs people in on the
-     reference distributed deployment made of the published images alone. Do not
-     announce a release while one of these jobs is red.
+     reference distributed deployment made of the published images alone. Only
+     when all of that is green does it set the tags. If a job fails, use "Re-run
+     failed jobs": running every job again builds other digests, and a version
+     that is already tagged is refused.
    - `release-npm`: every SDK is packed at `X.Y.Z`, checked, installed into an
      empty project, and staged on npm with provenance. The `qauth` command is
      built at `X.Y.Z`, run in a job with no checkout, and attested. The run
      then leaves a draft release holding the SDK tarballs, their `.sha256`
-     checksums, `qauth.js` with its `qauth.js.sha256`,
+     checksums, `qauth.cjs` with its `qauth.cjs.sha256`,
      `release-notes-X.Y.Z.md`: the CHANGELOG section in full (for a release
      candidate, the `Unreleased` section), and `qauth-status.json`: every
      feature of `apps/docs-site/src/lib/status.ts` by its stable id, with its
@@ -127,15 +129,15 @@ to protect and another trusted publisher to keep.
 4. Approve each staged package on npmjs.com (the package's Staged Packages tab,
    or `npm stage approve <id>` with 2FA). Only now is it installable.
 5. Verify, then publish the draft release:
-   - the `verify` and `deployment` jobs of `release-images` are green, and each
-     image can be pulled without signing in to the registry (the visibility of
-     a new package, above);
+   - the `tag` job of `release-images` is green, and each image can be pulled
+     without signing in to the registry (the visibility of a new package,
+     above);
    - each package from a clean directory:
      ```sh
      npm view @qauth-labs/resource-guard@X.Y.Z dist.attestations
      npm install @qauth-labs/resource-guard@X.Y.Z && npm audit signatures
      ```
-   - the `qauth.js` of the draft, with the command of
+   - the `qauth.cjs` of the draft, with the command of
      [Install it](https://docs.qauth.dev/operate/realm-file/#install-it).
 
    Publishing a release `X.Y.Z` (not a release candidate) starts

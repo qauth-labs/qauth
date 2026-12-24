@@ -15,9 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   beside `auth-server` and `migration-runner`, each pushed by digest, signed,
   and attested with its provenance and an SBOM. Each reads every address when it
   starts, so one image serves any realm host. The release verifies every digest
-  with the documented commands, and signs people in on the reference
-  distributed deployment made of the published images alone. The `qauth`
-  command is `qauth.js` on the release's page, one file that Node.js 26 runs
+  with the documented commands, signs people in on the reference distributed
+  deployment made of the published images alone, and only then tags them; it
+  never moves a version that is already tagged. The documented commands now
+  name the version, so they refuse an image of another release, workflow or
+  branch. The `qauth`
+  command is `qauth.cjs` on the release's page, one file that Node.js 26 runs
   alone, with its SHA-256 and provenance, and `qauth --version` says which
   release it is. See
   [Published images](https://docs.qauth.dev/operate/images/) and

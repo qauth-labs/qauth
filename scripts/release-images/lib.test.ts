@@ -47,7 +47,7 @@ function workflow({
     `          ${signature}`,
     '      - run: |',
     '          gh attestation verify "oci://$REF" \\',
-    '            --repo qauth-labs/qauth',
+    '            --source-ref "refs/tags/v$VERSION"',
     '',
   ].join('\n');
 }
@@ -65,7 +65,7 @@ const PAGE = [
   '',
   '```bash',
   'gh attestation verify oci://ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> \\',
-  '  --repo qauth-labs/qauth',
+  '  --source-ref refs/tags/v<version>',
   '```',
   '',
   '```bash',
@@ -83,8 +83,8 @@ describe('what is read of the workflow and the page', () => {
     expect(publishedOutputs(text).map(({ name }) => name)).toEqual(['auth-server', 'ceremony-app']);
     expect(documentedImages(PAGE)).toEqual(['auth-server', 'ceremony-app']);
     expect(documentedCommands(PAGE)).toEqual([
-      'cosign verify "$REF" --certificate-oidc-issuer https://issuer.example.com',
-      'gh attestation verify "oci://$REF" --repo qauth-labs/qauth',
+      'cosign verify $REF --certificate-oidc-issuer https://issuer.example.com',
+      'gh attestation verify oci://$REF --source-ref refs/tags/v$VERSION',
     ]);
   });
 });
@@ -122,7 +122,14 @@ describe('the workflow against the page', () => {
   it('fails a command of the page the release does not run as it is written', () => {
     const text = workflow({ signature: 'cosign verify "$REF"' });
     expect(releaseImageProblems(text, PAGE)).toEqual([
-      'the verify job does not run the docs page\'s command: cosign verify "$REF" --certificate-oidc-issuer https://issuer.example.com',
+      "the verify job does not run the docs page's command: cosign verify $REF --certificate-oidc-issuer https://issuer.example.com",
+    ]);
+  });
+
+  it('fails a command the release runs for any version, where the page names one', () => {
+    const text = workflow().replace(' \\\n            --source-ref "refs/tags/v$VERSION"', '');
+    expect(releaseImageProblems(text, PAGE)).toEqual([
+      expect.stringContaining('command: gh attestation verify oci://$REF --source-ref'),
     ]);
   });
 

@@ -6,8 +6,8 @@ sidebar:
 lastVerified: '2026-12-24'
 ---
 
-Each QAuth release publishes six container images, built once from the
-release tag by the repository's `release-images` workflow
+Each QAuth release from 0.4.0 on publishes six container images, built once
+from the release tag by the repository's `release-images` workflow
 (`release-images.yml` in the workflows directory). Together they are every
 QAuth program a deployment runs:
 
@@ -22,6 +22,14 @@ QAuth program a deployment runs:
 
 All are `linux/amd64` only for now. The `qauth` command line is not an image:
 it is [a file attached to the release](/operate/realm-file/#install-it).
+
+Releases before 0.4.0 publish `auth-server` and `migration-runner` alone.
+Build the others from that release's own source, for example the ceremony app:
+
+```bash
+git checkout v0.3.1
+docker build -f apps/ceremony-app/Dockerfile -t registry.example.com/qauth-ceremony-app:0.3.1 .
+```
 
 A deployment needs the first three where people sign in with a browser: the
 auth server draws no sign-in page. In place of the ceremony app you can run a
@@ -53,7 +61,9 @@ A release `vX.Y.Z` is tagged `X.Y.Z` and `X.Y`. A release candidate
 `vX.Y.Z-rc.N` is tagged only `X.Y.Z-rc.N`, so it never moves a stable tag.
 There is no `latest` tag before 1.0.
 
-Tags can move; a digest cannot. Pin the digest that the release's workflow run
+The release sets the tags last, once every digest is signed, attested and
+verified, and never moves an `X.Y.Z` that exists. `X.Y` moves with each patch
+release; a digest cannot move. Pin the digest that the release's workflow run
 lists in its summary, and keep the tag only as a readable comment:
 
 ```yaml
@@ -77,7 +87,9 @@ the keys and the order (the migration runner first, then the server). See
 
 Every image digest is signed with cosign, keyless, by the release workflow's
 own identity. Two attestations are attached to the same digest: build
-provenance (SLSA) and an SPDX SBOM. Check all three before you deploy a digest.
+provenance (SLSA) and an SPDX SBOM. Check all three before you deploy a digest,
+with the version you mean to run, for example `0.4.0`, in place of `<version>`:
+each command then refuses an image of any other release, workflow or branch.
 
 The signature, with [cosign](https://docs.sigstore.dev/cosign/) 3.0 or later. The release
 workflow signs with cosign 3, which stores the signature in the newer Sigstore bundle format;
@@ -85,20 +97,27 @@ cosign 2.x does not look there and reports `no signatures found` for a signed im
 
 ```bash
 cosign verify ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> \
-  --certificate-identity-regexp '^https://github.com/qauth-labs/qauth/.github/workflows/release-images.yml@refs/tags/v' \
+  --certificate-identity https://github.com/qauth-labs/qauth/.github/workflows/release-images.yml@refs/tags/v<version> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The provenance and the SBOM, with the `gh` command-line tool. These need no cosign, and they
-check the same signing identity (the release workflow at a tag), so they also serve as the
-alternative when cosign 3 is not at hand:
+The provenance and the SBOM, with the `gh` command-line tool, 2.97.0 or later: older versions
+have flaws in this check. These need no cosign, and they check the same signing identity (the
+release workflow at that tag), so they also serve as the alternative when cosign 3 is not at hand:
 
 ```bash
 gh attestation verify oci://ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> \
-  --repo qauth-labs/qauth
+  --repo qauth-labs/qauth \
+  --signer-workflow qauth-labs/qauth/.github/workflows/release-images.yml \
+  --source-ref refs/tags/v<version> \
+  --deny-self-hosted-runners
 
 gh attestation verify oci://ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> \
-  --repo qauth-labs/qauth --predicate-type https://spdx.dev/Document/v2.3
+  --repo qauth-labs/qauth \
+  --signer-workflow qauth-labs/qauth/.github/workflows/release-images.yml \
+  --source-ref refs/tags/v<version> \
+  --deny-self-hosted-runners \
+  --predicate-type https://spdx.dev/Document/v2.3
 ```
 
 The first command proves which workflow run, commit and tag built the image.
@@ -279,6 +298,8 @@ client secret is signed with the key Apple issues, which the operator imports
 5. The run starts the [reference distributed deployment](https://github.com/qauth-labs/qauth/tree/main/deploy/reference/distributed)
    from the published digests alone, and signs people in through its proxy
    with the whole authorization code flow.
+6. Only then does the run tag the images. A run that fails before this leaves
+   digests that no tag names.
 
 A manual run of the workflow, and a pull request that changes it, build every
 image and push nothing.

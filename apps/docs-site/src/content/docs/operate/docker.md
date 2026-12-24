@@ -22,10 +22,10 @@ QAuth uses Docker Compose to orchestrate the following services:
 | **realm-origin**     | `nginx:1.30-alpine`  | `http://localhost:3000`: `/ui/*` to the ceremony app, the rest to the auth server |
 | **developer-portal** | Custom               | TanStack Start web UI for registration/sign-in/consents                           |
 
-Compose builds the custom images from source. Each release also publishes
-every one of them, signed and attested, and the account and admin consoles'
-images too, so a deployment can pin their digests instead of building them:
-see [Published images](/operate/images/).
+Compose builds the custom images from source. Each release from 0.4.0 on also
+publishes every one of them, signed and attested, and the account and admin
+consoles' images too, so a deployment can pin their digests instead of
+building them: see [Published images](/operate/images/).
 
 ### Production vs development
 
