@@ -4015,6 +4015,10 @@
     "message": "This is your only way to sign in. Add a passkey or another sign-in before you remove it.",
     "description": "Under a linked sign-in that is the only way the account signs in. Removing it is refused."
   },
+  "account.linked-sign-ins.only-way.no-passkeys": {
+    "message": "This is your only way to sign in. Link another sign-in before you remove it.",
+    "description": "The same line where passkeys are not offered."
+  },
   "account.linked-sign-ins.not-removable": {
     "message": "Removing one asks you to sign in with a passkey, an authenticator app or a password, and your account has none of them yet.",
     "description": "Above the list, when the account signs in with linked sign-ins alone, so none can be removed yet. A link to add a passkey may follow."
@@ -4063,6 +4067,10 @@
     "message": "This is your only way to sign in, so it was not removed. Add a passkey or link another sign-in first.",
     "description": "What the page says when removing a linked sign-in was refused because the account could no longer sign in without it. A link to add a passkey follows."
   },
+  "account.linked-sign-ins.last-credential.no-passkeys": {
+    "message": "This is your only way to sign in, so it was not removed. Link another sign-in first.",
+    "description": "The same refusal where passkeys are not offered."
+  },
   "account.linked-sign-ins.provider-unavailable": {
     "message": "An account there cannot be linked at the moment.",
     "description": "What the page says when the person chose a service that is no longer offered."
@@ -4107,6 +4115,10 @@
     "message": "You sign in again first, then present a credential from a wallet on this device. If your wallet is on another device, open this page there.",
     "description": "Under the same heading: what adding a wallet takes. A wallet can only be linked on the device it is on."
   },
+  "account.linked-sign-ins.wallet.add.replaces": {
+    "message": "The credential you present may take the place of the one you have linked.",
+    "description": "Under the same lead, when a wallet is linked already. A service may keep one wallet credential for each account, so linking another one can replace it."
+  },
   "account.linked-sign-ins.wallet.add.button": {
     "message": "Add a wallet",
     "description": "The button of the same block."
@@ -4122,6 +4134,10 @@
   "account.linked-sign-ins.wallet.linked": {
     "message": "Your wallet is linked. You can now sign in to this account with it.",
     "description": "What the page says when the person comes back and their wallet is linked."
+  },
+  "account.linked-sign-ins.wallet.replaced": {
+    "message": "Your wallet is linked. The credential you presented now takes the place of the one linked before.",
+    "description": "What the page says when the person comes back and the credential they presented replaced the one that was linked."
   },
   "account.linked-sign-ins.wallet.none-linked": {
     "message": "No wallet was linked. You may have stopped before the end, or the credential could not be accepted.",

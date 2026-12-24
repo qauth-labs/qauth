@@ -6,6 +6,7 @@ import { csrfValue } from './server/csrf';
 import {
   DEFAULT_SIGN_IN_METHODS,
   FAKE_LINK_LABEL,
+  FAKE_LINKED_AT,
   type FakeLinkedAccount,
   type FakeWallet,
   OTHER_SUBJECT,
@@ -275,7 +276,10 @@ describe('linking', () => {
     expect(authorization.searchParams.has('qauth_link')).toBe(false);
 
     await browser.signIn(urlOf(asked));
-    expect(realm.walletsOf(PERSON_SUBJECT)).toHaveLength(2);
+    // As QAuth links by default: the credential takes the place of the one there was.
+    expect(realm.walletsOf(PERSON_SUBJECT)).toMatchObject([
+      { id: WALLET.id, linkedAt: FAKE_LINKED_AT },
+    ]);
     expect(await post({ action: 'resume', id: idOf(urlOf(asked)) })).toEqual({
       kind: 'done',
       name: 'wallets.add',

@@ -138,6 +138,12 @@ GET /oauth/authorize?response_type=code&client_id=account-console
   password is new for the realm's window (ADR-017 Decision 8): until the window ends, a fresh
   sign-in with the password alone may remove it.
 
+Renaming a passkey (`account.passkeys.update`, a JSON Merge Patch with `If-Match`) needs no fresh
+sign-in, since a name is no credential, but refuses an act-chain token. Removing one
+(`account.passkeys.delete`) needs a fresh sign-in with the strongest factor or a recovery code, and
+answers 409 `last_credential` for the account's last way to sign in and 409
+`second_factor_required` for the last second factor the realm requires of the account.
+
 ## Linking an upstream account or a wallet
 
 A link is an authorization request too, for the same reason: the realm's own pages prove both the
@@ -153,17 +159,12 @@ Either way the person signs in again. What the passkey rules above say of the an
 - A code does not mean something was linked. Read
   [`GET /linked-accounts`](/integrate/api-reference/#get-accountv1-rc1linked-accounts) or
   [`GET /wallets`](/integrate/api-reference/#get-accountv1-rc1wallets) with the new token and compare
-  the list with the one you had. A wallet that was linked before keeps its `id` and gets a new
-  `linkedAt`.
+  the list with the one you had. By default an account keeps one wallet: a credential linked later
+  takes the place of the one before it, under the same `id` with a new `linkedAt`, so compare both,
+  and tell the person before they start.
 - Check that the new token's `sub` is the user you started the link for.
-- A person who cancels comes back with `error=access_denied`. Their session at your console is
-  untouched: show the page they left, not a signed-out one.
-
-Renaming a passkey (`account.passkeys.update`, a JSON Merge Patch with `If-Match`) needs no fresh
-sign-in, since a name is no credential, but refuses an act-chain token. Removing one
-(`account.passkeys.delete`) needs a fresh sign-in with the strongest factor or a recovery code, and
-answers 409 `last_credential` for the account's last way to sign in and 409
-`second_factor_required` for the last second factor the realm requires of the account.
+- A person who cancels comes back with `error=access_denied`. Cancelling ends no session at your
+  console: show the page they left, not a signed-out one.
 
 ## Adding an authenticator app
 

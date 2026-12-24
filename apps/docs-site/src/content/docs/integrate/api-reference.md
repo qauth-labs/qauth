@@ -1367,7 +1367,8 @@ not exist. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
 The wallets the user can sign in with (#1507), newest first, a page at a time: each with its `id`,
 the `credentialType` it presented and that credential's `issuer`, both left out when they cannot be
 shown as text, and `linkedAt`, when it was linked or last linked again. Never a claim of the
-credential. It answers while wallet sign-in is off too, so a link can always be seen and removed.
+credential. By default an account keeps one wallet: a credential linked later takes its place and
+keeps its `id`. It answers while wallet sign-in is off too, so a link can always be seen and removed.
 Linking one is no operation here: it is an authorization request with
 [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet).
 Takes an act-chain token. Errors: `400`, `401`, `403`.
@@ -1377,8 +1378,8 @@ Takes an act-chain token. Errors: `400`, `401`, `403`.
 Unlink one of the user's wallets: it no longer signs the account in. The rules are those of a linked
 account above: a fresh sign-in with the account's strongest factor, no act-chain token, `409`
 `last_credential` for the last way to sign in, and the same `404` for another user's wallet as for
-one that does not exist. The security log records it; no email is sent. **`204 No Content`**. Errors:
-`400`, `401`, `403`, `404`, `409`.
+one that does not exist. The security log records it, and the owner gets an email notice.
+**`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
 
 ### `GET /account/v1-rc.1/sign-in-methods`
 

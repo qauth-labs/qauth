@@ -9887,7 +9887,7 @@
             "format": "date-time",
             "maxLength": 30,
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$",
-            "description": "When it was linked, or last linked again: linking the same credential again keeps its `id` and moves this time."
+            "description": "When it was linked, or last linked again. By default an account keeps one wallet: a credential linked later takes its place, keeps its `id` and moves this time, as linking the same one again does."
           }
         },
         "required": [

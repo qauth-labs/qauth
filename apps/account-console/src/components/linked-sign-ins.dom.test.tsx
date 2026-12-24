@@ -175,6 +175,21 @@ describe('linking', () => {
     });
     expect(outcomeText()).toBe(en.t('account.linked-sign-ins.wallet.none-linked'));
   });
+
+  it('says before that another wallet may replace the linked one, and after that it did', async () => {
+    const warning = () => container.querySelector('[data-wallet-replaces]');
+    await renderPage({ ...LINKED, wallets: { items: [], linkable: true } });
+    expect(warning()).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    await renderResumed('renewed', {
+      kind: 'done',
+      name: 'wallets.add',
+      data: { kind: 'wallet', known: [{ id: WALLET.id, linkedAt: '2026-10-01T00:00:00Z' }] },
+    });
+    expect(warning()?.textContent).toBe(en.t('account.linked-sign-ins.wallet.add.replaces'));
+    expect(outcomeText()).toBe(en.t('account.linked-sign-ins.wallet.replaced'));
+  });
 });
 
 describe('removing', () => {
@@ -226,6 +241,41 @@ describe('removing', () => {
     expect(dialogOf()?.textContent).toContain(en.t('account.linked-sign-ins.last-credential'));
     expect(dialogOf()?.querySelector('a')?.getAttribute('href')).toBe('/security/passkeys');
     expect(entry(WORK.id)).not.toBeNull();
+  });
+
+  it('names no passkey to add where the realm offers none', async () => {
+    answering({
+      kind: 'refused',
+      status: 409,
+      code: 'last_credential',
+      name: 'linkedAccounts.remove',
+    });
+    await renderPage({
+      ...LINKED_SIGN_INS_PREVIEWS['only-way-in'],
+      removable: true,
+      passkeysOffered: false,
+    });
+    expect(entry(WORK.id)?.querySelector('[data-only-way-in]')?.textContent).toBe(
+      en.t('account.linked-sign-ins.only-way.no-passkeys')
+    );
+    await press(removeOf(WORK.id));
+    await press(button(en.t('account.linked-sign-ins.remove.confirm'), dialogOf() ?? document));
+    expect(dialogOf()?.textContent).toContain(
+      en.t('account.linked-sign-ins.last-credential.no-passkeys')
+    );
+    expect(dialogOf()?.querySelector('a')).toBeNull();
+  });
+
+  it('offers the provider again, and marks the way in that is left, once an account is removed', async () => {
+    answering({ kind: 'done', name: 'linkedAccounts.remove', data: { removed: WORK.id } });
+    await renderPage({ ...LINKED, ownWayIn: false });
+    expect(container.querySelector('[data-link-provider="oidc_work"]')).toBeNull();
+    expect(container.querySelector('[data-only-way-in]')).toBeNull();
+    await press(removeOf(WORK.id));
+    await press(button(en.t('account.linked-sign-ins.remove.confirm'), dialogOf() ?? document));
+    await vi.waitFor(() => expect(entry(WORK.id)).toBeNull());
+    expect(container.querySelector('[data-link-provider="oidc_work"] button')).not.toBeNull();
+    expect(entry(WALLET.id)?.querySelector('[data-only-way-in]')).not.toBeNull();
   });
 
   it('takes one that was already removed off the list, and says so', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  linkableOf,
   linkAccountInputOf,
   LINKED_SIGN_INS_PREVIEWS,
   linkedAccountOf,
@@ -8,7 +9,9 @@ import {
   linkedSince,
   linkedWalletOf,
   linkStartOf,
+  onlyWayInOf,
   removeLinkInputOf,
+  withoutLinks,
 } from './linked-sign-ins-data';
 import { ACCOUNT_PREVIEWS, type SignInMethods, signInMethodsOf } from './sign-in-methods-data';
 
@@ -63,15 +66,27 @@ describe('the linked sign-ins the page reads', () => {
           linkedAt: ACCOUNT.createdAt,
         },
       ],
-      offersProviders: true,
-      providers: [{ provider: 'oidc_school', name: 'Example School' }],
+      offered: [
+        { provider: 'oidc_work', name: 'Example Work' },
+        { provider: 'oidc_school', name: 'Example School' },
+      ],
       wallets: { items: [WALLET], linkable: true },
       more: false,
       removable: true,
-      onlyWayIn: false,
+      ownWayIn: true,
       passkeysOffered: true,
     });
     expect(linkedSignInsOf(list(), METHODS, { items: [], nextCursor: 'next' })?.more).toBe(true);
+  });
+
+  it('offers the providers not linked yet, and one again once its account is removed', () => {
+    const links = linkedSignInsOf(list(ACCOUNT), METHODS, list(WALLET));
+    if (links === undefined) throw new Error('nothing read');
+    const school = { provider: 'oidc_school', name: 'Example School' };
+    expect(linkableOf(links)).toEqual([school]);
+    const without = withoutLinks(links, new Set([ACCOUNT.id, WALLET.id]));
+    expect(linkableOf(without)).toEqual([{ provider: 'oidc_work', name: 'Example Work' }, school]);
+    expect(without).toMatchObject({ accounts: [], wallets: { items: [], linkable: true } });
   });
 
   it('reads no wallets, and has none to show, while the realm offers no wallet sign-in', () => {
@@ -82,22 +97,24 @@ describe('the linked sign-ins the page reads', () => {
   });
 
   it('says whether one can be removed, and whether it is the only way in', () => {
-    const one = { ...NO_PASSWORD, linkedAccounts: { ...METHODS.linkedAccounts, count: 1 } };
-    const read = (methods: SignInMethods) => {
-      const links = linkedSignInsOf(list(ACCOUNT), methods, list());
-      return { removable: links?.removable, onlyWayIn: links?.onlyWayIn };
+    const read = (methods: SignInMethods, wallets = list(), accounts = list(ACCOUNT)) => {
+      const links = linkedSignInsOf(accounts, methods, wallets);
+      if (links === undefined) throw new Error('nothing read');
+      return { removable: links.removable, onlyWayIn: onlyWayInOf(links) };
     };
-    expect(read(one)).toEqual({ removable: false, onlyWayIn: true });
+    expect(read(NO_PASSWORD)).toEqual({ removable: false, onlyWayIn: ACCOUNT.id });
     // An authenticator app confirms a removal, and signs in to nothing on its own.
-    expect(read({ ...one, totp: { enabled: true } })).toEqual({
-      removable: true,
-      onlyWayIn: true,
-    });
-    expect(read({ ...one, passkeys: { count: 1, available: true } })).toEqual({
-      removable: true,
-      onlyWayIn: false,
-    });
-    expect(read(NO_PASSWORD)).toEqual({ removable: false, onlyWayIn: false });
+    const app = { ...NO_PASSWORD, totp: { enabled: true } };
+    expect(read(app)).toEqual({ removable: true, onlyWayIn: ACCOUNT.id });
+    expect(read(app, list(WALLET))).toEqual({ removable: true, onlyWayIn: undefined });
+    // An account at a provider the realm has off signs in to nothing.
+    const { providerName: _off, ...off } = ACCOUNT;
+    expect(read(app, list(WALLET), list(off)).onlyWayIn).toBe(WALLET.id);
+    expect(read(METHODS).onlyWayIn).toBeUndefined();
+    // A passkey is a way in while the realm takes one.
+    const passkey = (available: boolean) => ({ ...app, passkeys: { count: 1, available } });
+    expect(read(passkey(true)).onlyWayIn).toBeUndefined();
+    expect(read(passkey(false)).onlyWayIn).toBe(ACCOUNT.id);
   });
 
   it('reads nothing that is not what the contract states', () => {
@@ -136,22 +153,22 @@ describe('what a link’s action noted', () => {
 
   it('tells a new account of the provider from the ones the person had', () => {
     const start = { kind: 'account', provider: account.provider, name: 'Example Work' } as const;
-    expect(linkedSince({ ...start, known: [] }, links)).toBe(true);
-    expect(linkedSince({ ...start, known: [account.id] }, links)).toBe(false);
+    expect(linkedSince({ ...start, known: [] }, links)).toBe('new');
+    expect(linkedSince({ ...start, known: [account.id] }, links)).toBeUndefined();
     // Another provider's account is not the one that was asked for.
-    expect(linkedSince({ ...start, provider: 'oidc_school', known: [] }, links)).toBe(false);
+    expect(linkedSince({ ...start, provider: 'oidc_school', known: [] }, links)).toBeUndefined();
   });
 
-  it('counts a wallet linked again, which keeps its id and moves its time', () => {
+  it('tells a new wallet from one that took the place of the one the person had', () => {
     const known = { id: wallet.id, linkedAt: wallet.linkedAt };
-    expect(linkedSince({ kind: 'wallet', known: [] }, links)).toBe(true);
-    expect(linkedSince({ kind: 'wallet', known: [known] }, links)).toBe(false);
+    expect(linkedSince({ kind: 'wallet', known: [] }, links)).toBe('new');
+    expect(linkedSince({ kind: 'wallet', known: [known] }, links)).toBeUndefined();
     expect(
       linkedSince(
         { kind: 'wallet', known: [{ ...known, linkedAt: '2026-10-01T00:00:00Z' }] },
         links
       )
-    ).toBe(true);
+    ).toBe('replaced');
   });
 
   it('is read back only as the action wrote it', () => {

@@ -1234,15 +1234,18 @@ export async function createFakeAccountRealm(
   /**
    * Link `target` to `subject`'s account, as the realm's pages do once the
    * person proved both: an account at a provider they have none of yet, or a
-   * wallet when they have a password; nothing while a test has links decline.
+   * wallet when they have a password, in place of the one they have, as QAuth
+   * links one by default (one wallet for each account, ADR-009); nothing while
+   * a test has links decline.
    */
   function link(subject: string, target: FakeProvider | 'wallet'): void {
     if (linksDeclined) return;
-    const id = crypto.randomUUID();
     if (target === 'wallet') {
       if (!signInMethods(subject).password.set) return;
+      const [replaced, ...others] = walletsHeld(subject);
+      const id = replaced?.id ?? crypto.randomUUID();
       wallets.set(subject, [
-        ...walletsHeld(subject),
+        ...others,
         {
           id,
           credentialType: 'urn:eudi:pid:1',
@@ -1253,6 +1256,7 @@ export async function createFakeAccountRealm(
       changes.push({ subject, method: 'LINK', path: `/wallets/${id}`, body: undefined });
       return;
     }
+    const id = crypto.randomUUID();
     const { provider } = target;
     const held = linkedHeld(subject);
     if (held.some((account) => account.provider === provider)) return;

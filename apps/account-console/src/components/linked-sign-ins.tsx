@@ -8,6 +8,7 @@ import type { ActionResult } from '../server/account-actions';
 import { ActionOutcome, useAccountAction, useResumedResult } from './account-action';
 import { afterFocusReturns } from './after-focus-returns';
 import {
+  linkableOf,
   LINKED_ACCOUNT_ADD_ACTION,
   LINKED_ACCOUNT_REMOVE_ACTION,
   LINKED_SHOWN,
@@ -16,8 +17,10 @@ import {
   linkedSince,
   type LinkedWallet,
   linkStartOf,
+  onlyWayInOf,
   WALLET_ADD_ACTION,
   WALLET_REMOVE_ACTION,
+  withoutLinks,
 } from './linked-sign-ins-data';
 import { METHOD_PATHS, MethodPage, useHydrated } from './sign-in-methods';
 
@@ -64,6 +67,7 @@ const idOf = (item: LinkedItem): string =>
 export type LinkOutcome =
   | { readonly kind: 'linked'; readonly provider: string }
   | { readonly kind: 'wallet-linked' }
+  | { readonly kind: 'wallet-replaced' }
   | { readonly kind: 'none-linked'; readonly provider: string }
   | { readonly kind: 'no-wallet-linked' }
   | { readonly kind: 'removed'; readonly provider: string }
@@ -111,7 +115,7 @@ function Mark({ children }: { readonly children: ReactNode }) {
 
 /** A provider's mark: the first letter of its name. */
 function ProviderMark({ name }: { readonly name: string }) {
-  return <Mark>{([...name][0] ?? '').toLocaleUpperCase()}</Mark>;
+  return <Mark>{([...name][0] ?? '').toUpperCase()}</Mark>;
 }
 
 /** A wallet's mark. */
@@ -126,16 +130,25 @@ function WalletMark() {
 }
 
 /** A refusal of one of the page's actions, in the page's words where it has them. */
-function RefusalMessage({ result }: { readonly result: ActionResult }) {
+function RefusalMessage({
+  result,
+  passkeysOffered,
+}: {
+  readonly result: ActionResult;
+  /** Whether the realm offers passkeys: what the page says to add first. */
+  readonly passkeysOffered: boolean;
+}) {
   const { t } = useTranslator();
   if (result.kind === 'refused') {
     switch (result.code) {
       case 'last_credential':
-        return (
+        return passkeysOffered ? (
           <Alert variant="error">
             {t('account.linked-sign-ins.last-credential')}{' '}
             <Link href={METHOD_PATHS.passkeys}>{t('account.security.passkeys.add')}</Link>
           </Alert>
+        ) : (
+          <Alert variant="error">{t('account.linked-sign-ins.last-credential.no-passkeys')}</Alert>
         );
       case 'not_found':
         return <Alert variant="info">{t('account.linked-sign-ins.already-removed')}</Alert>;
@@ -155,7 +168,13 @@ function RefusalMessage({ result }: { readonly result: ActionResult }) {
 }
 
 /** What the page says after a change. */
-function OutcomeMessage({ outcome }: { readonly outcome: LinkOutcome }) {
+function OutcomeMessage({
+  outcome,
+  passkeysOffered,
+}: {
+  readonly outcome: LinkOutcome;
+  readonly passkeysOffered: boolean;
+}) {
   const { t } = useTranslator();
   switch (outcome.kind) {
     case 'linked':
@@ -166,6 +185,8 @@ function OutcomeMessage({ outcome }: { readonly outcome: LinkOutcome }) {
       );
     case 'wallet-linked':
       return <Alert variant="success">{t('account.linked-sign-ins.wallet.linked')}</Alert>;
+    case 'wallet-replaced':
+      return <Alert variant="success">{t('account.linked-sign-ins.wallet.replaced')}</Alert>;
     case 'none-linked':
       return (
         <Alert variant="info">
@@ -183,7 +204,7 @@ function OutcomeMessage({ outcome }: { readonly outcome: LinkOutcome }) {
     case 'wallet-removed':
       return <Alert variant="success">{t('account.linked-sign-ins.wallet.removed')}</Alert>;
     case 'result':
-      return <RefusalMessage result={outcome.result} />;
+      return <RefusalMessage result={outcome.result} passkeysOffered={passkeysOffered} />;
   }
 }
 
@@ -219,9 +240,12 @@ function resumedOutcome(
     if (noted === undefined) return {};
     const linked = linkedSince(noted, links);
     if (noted.kind === 'wallet') {
-      return { outcome: { kind: linked ? 'wallet-linked' : 'no-wallet-linked' } };
+      if (linked === 'replaced') return { outcome: { kind: 'wallet-replaced' } };
+      return { outcome: { kind: linked === 'new' ? 'wallet-linked' : 'no-wallet-linked' } };
     }
-    return { outcome: { kind: linked ? 'linked' : 'none-linked', provider: noted.name } };
+    return {
+      outcome: { kind: linked === undefined ? 'none-linked' : 'linked', provider: noted.name },
+    };
   }
   const removal = removed.find((result) => result?.kind === 'done');
   if (removal?.kind === 'done' && isRecord(removal.data)) {
@@ -244,11 +268,13 @@ function LinkedEntry({
   item,
   removable,
   onlyWayIn,
+  passkeysOffered,
   onRemove,
 }: {
   readonly item: LinkedItem;
   readonly removable: boolean;
   readonly onlyWayIn: boolean;
+  readonly passkeysOffered: boolean;
   readonly onRemove: (item: LinkedItem) => void;
 }) {
   const { t } = useTranslator();
@@ -324,7 +350,11 @@ function LinkedEntry({
       </div>
       {onlyWayIn ? (
         <Text size="sm" tone="muted" data-only-way-in="">
-          {t('account.linked-sign-ins.only-way')}
+          {t(
+            passkeysOffered
+              ? 'account.linked-sign-ins.only-way'
+              : 'account.linked-sign-ins.only-way.no-passkeys'
+          )}
         </Text>
       ) : null}
       {removable ? (
@@ -353,11 +383,13 @@ function LinkedEntry({
 function RemoveDialog({
   item,
   csrf,
+  passkeysOffered,
   onClose,
   onRemoved,
 }: {
   readonly item: LinkedItem;
   readonly csrf: string;
+  readonly passkeysOffered: boolean;
   readonly onClose: () => void;
   /** The link is gone from the account: removed now (`true`), or before (`false`). */
   readonly onRemoved: (now: boolean) => void;
@@ -405,7 +437,9 @@ function RemoveDialog({
           ? t('account.linked-sign-ins.remove.body', { provider: providerNameOf(item.account) })
           : t('account.linked-sign-ins.wallet.remove.body')}
       </p>
-      {result === undefined || result.kind === 'done' ? null : <RefusalMessage result={result} />}
+      {result === undefined || result.kind === 'done' ? null : (
+        <RefusalMessage result={result} passkeysOffered={passkeysOffered} />
+      )}
     </Dialog>
   );
 }
@@ -416,12 +450,14 @@ function RemoveDialog({
  */
 function LinkButton({
   csrf,
+  passkeysOffered,
   action,
   input,
   mark,
   children,
 }: {
   readonly csrf: string;
+  readonly passkeysOffered: boolean;
   readonly action: string;
   readonly input?: unknown;
   /** The mark of what it links, before the button. */
@@ -446,7 +482,9 @@ function LinkButton({
           {children}
         </Button>
       </div>
-      {result === undefined ? null : <RefusalMessage result={result} />}
+      {result === undefined ? null : (
+        <RefusalMessage result={result} passkeysOffered={passkeysOffered} />
+      )}
     </>
   );
 }
@@ -465,23 +503,25 @@ function NeedsScript() {
 function LinkAccounts({ links, csrf }: { readonly links: LinkedSignIns; readonly csrf: string }) {
   const { t } = useTranslator();
   const headingId = useId();
-  if (!links.offersProviders) return null;
+  if (links.offered.length === 0) return null;
+  const providers = linkableOf(links);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3" data-link-account="">
       <Heading level={2} id={headingId}>
         {t('account.linked-sign-ins.add.heading')}
       </Heading>
-      {links.providers.length === 0 ? (
+      {providers.length === 0 ? (
         <Text tone="muted">{t('account.linked-sign-ins.add.none-left')}</Text>
       ) : (
         <>
           <Text tone="muted">{t('account.linked-sign-ins.add.lead')}</Text>
           <NeedsScript />
           <ul className="flex flex-col gap-3">
-            {links.providers.map(({ provider, name }) => (
+            {providers.map(({ provider, name }) => (
               <li key={provider} data-link-provider={provider} className="flex flex-col gap-3">
                 <LinkButton
                   csrf={csrf}
+                  passkeysOffered={links.passkeysOffered}
                   action={LINKED_ACCOUNT_ADD_ACTION}
                   input={{ provider }}
                   mark={<ProviderMark name={name} />}
@@ -498,9 +538,11 @@ function LinkAccounts({ links, csrf }: { readonly links: LinkedSignIns; readonly
 }
 
 /** "Add a wallet", or what the account needs first, while the realm offers wallet sign-in. */
-function AddWallet({ linkable, csrf }: { readonly linkable: boolean; readonly csrf: string }) {
+function AddWallet({ links, csrf }: { readonly links: LinkedSignIns; readonly csrf: string }) {
   const { t } = useTranslator();
   const headingId = useId();
+  if (links.wallets === undefined) return null;
+  const { linkable, items } = links.wallets;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3" data-add-wallet="">
       <Heading level={2} id={headingId}>
@@ -509,8 +551,18 @@ function AddWallet({ linkable, csrf }: { readonly linkable: boolean; readonly cs
       {linkable ? (
         <>
           <Text tone="muted">{t('account.linked-sign-ins.wallet.add.lead')}</Text>
+          {items.length === 0 ? null : (
+            <Text tone="muted" data-wallet-replaces="">
+              {t('account.linked-sign-ins.wallet.add.replaces')}
+            </Text>
+          )}
           <NeedsScript />
-          <LinkButton csrf={csrf} action={WALLET_ADD_ACTION} mark={<WalletMark />}>
+          <LinkButton
+            csrf={csrf}
+            passkeysOffered={links.passkeysOffered}
+            action={WALLET_ADD_ACTION}
+            mark={<WalletMark />}
+          >
             {t('account.linked-sign-ins.wallet.add.button')}
           </LinkButton>
         </>
@@ -525,21 +577,20 @@ function AddWallet({ linkable, csrf }: { readonly linkable: boolean; readonly cs
 function LinkedList({
   links,
   csrf,
-  preview,
+  before,
+  onRemoved,
 }: {
+  /** The links the account has now: what was removed on the page is not among them. */
   readonly links: LinkedSignIns;
   readonly csrf: string;
-  readonly preview?: LinkOutcome;
+  /** What the page says before anything is removed on it: a resumed change's outcome, or a preview's. */
+  readonly before: LinkOutcome | undefined;
+  /** The link of this id is gone from the account. */
+  readonly onRemoved: (id: string) => void;
 }) {
   const { t } = useTranslator();
   const headingId = useId();
-  const resumed = resumedOutcome(
-    links,
-    [useResumedResult(LINKED_ACCOUNT_ADD_ACTION), useResumedResult(WALLET_ADD_ACTION)],
-    [useResumedResult(LINKED_ACCOUNT_REMOVE_ACTION), useResumedResult(WALLET_REMOVE_ACTION)]
-  );
   const [asked, setAsked] = useState<LinkedItem | undefined>(undefined);
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set());
   const [outcome, setOutcome] = useState<LinkOutcome | undefined>(undefined);
   const outcomeRef = useRef<HTMLDivElement>(null);
   const focusOutcome = useRef(false);
@@ -552,16 +603,15 @@ function LinkedList({
     }
   }, [outcome]);
 
-  const shownOutcome = outcome ?? resumed.outcome ?? preview;
-  const shown = itemsOf(links).filter(
-    (item) => !removed.has(idOf(item)) && idOf(item) !== resumed.removedId
-  );
+  const shownOutcome = outcome ?? before;
+  const shown = itemsOf(links);
+  const onlyWayIn = links.removable ? onlyWayInOf(links) : undefined;
   const close = () => setAsked(undefined);
   return (
     <>
       {shownOutcome === undefined ? null : (
         <div ref={outcomeRef} tabIndex={-1} data-link-outcome="" className="outline-none">
-          <OutcomeMessage outcome={shownOutcome} />
+          <OutcomeMessage outcome={shownOutcome} passkeysOffered={links.passkeysOffered} />
         </div>
       )}
       <section aria-labelledby={headingId} className="flex flex-col gap-3" data-linked-list="">
@@ -586,7 +636,8 @@ function LinkedList({
                   key={idOf(item)}
                   item={item}
                   removable={links.removable}
-                  onlyWayIn={links.removable && links.onlyWayIn}
+                  onlyWayIn={idOf(item) === onlyWayIn}
+                  passkeysOffered={links.passkeysOffered}
                   onRemove={setAsked}
                 />
               ))}
@@ -603,6 +654,7 @@ function LinkedList({
         <RemoveDialog
           item={asked}
           csrf={csrf}
+          passkeysOffered={links.passkeysOffered}
           onClose={close}
           onRemoved={(now) => {
             // Closed first, so the focus returns to Remove before the link
@@ -610,7 +662,7 @@ function LinkedList({
             flushSync(close);
             afterFocusReturns(() => {
               focusOutcome.current = true;
-              setRemoved((ids) => new Set([...ids, idOf(asked)]));
+              onRemoved(idOf(asked));
               setOutcome(
                 now
                   ? removedOutcome(asked)
@@ -644,15 +696,30 @@ export function LinkedSignInsPage({
   readonly preview?: LinkOutcome;
 }) {
   const { t } = useTranslator();
+  const resumed = resumedOutcome(
+    links,
+    [useResumedResult(LINKED_ACCOUNT_ADD_ACTION), useResumedResult(WALLET_ADD_ACTION)],
+    [useResumedResult(LINKED_ACCOUNT_REMOVE_ACTION), useResumedResult(WALLET_REMOVE_ACTION)]
+  );
+  // The page is not read again after a removal: what it offers to link, and
+  // what is left to sign in with, follow from the links that remain.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set());
+  const current = withoutLinks(
+    links,
+    resumed.removedId === undefined ? removed : new Set([...removed, resumed.removedId])
+  );
   return (
     <MethodPage method="linked-sign-ins">
       <div className="flex flex-col gap-6" data-linked-sign-ins="">
         <Text>{t('account.linked-sign-ins.what')}</Text>
-        <LinkedList links={links} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
-        <LinkAccounts links={links} csrf={csrf} />
-        {links.wallets === undefined ? null : (
-          <AddWallet linkable={links.wallets.linkable} csrf={csrf} />
-        )}
+        <LinkedList
+          links={current}
+          csrf={csrf}
+          before={resumed.outcome ?? preview}
+          onRemoved={(id) => setRemoved((ids) => new Set([...ids, id]))}
+        />
+        <LinkAccounts links={current} csrf={csrf} />
+        <AddWallet links={current} csrf={csrf} />
       </div>
     </MethodPage>
   );

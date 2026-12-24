@@ -307,7 +307,7 @@ export interface Wallet {
   credentialType?: string;
   /** The issuer of that credential, as the server validated it. Absent when it cannot be shown as text. */
   issuer?: string;
-  /** When it was linked, or last linked again: linking the same credential again keeps its `id` and moves this time. */
+  /** When it was linked, or last linked again. By default an account keeps one wallet: a credential linked later takes its place, keeps its `id` and moves this time, as linking the same one again does. */
   linkedAt: string;
 }
 

@@ -314,7 +314,7 @@ entries:
     to: passkeys
     how: link
     label: Nav.addPasskey
-    source: apps/account-console/src/components/linked-sign-ins.tsx:579
+    source: apps/account-console/src/components/linked-sign-ins.tsx:629
   - from: signOut
     to: realmEndSession
     how: auto
@@ -338,7 +338,7 @@ entries:
     to: signIn
     how: button
     label: Nav.linkSignIn
-    source: apps/account-console/src/components/linked-sign-ins.tsx:438
+    source: apps/account-console/src/components/linked-sign-ins.tsx:474
   - from: signIn
     to: realmSignIn
     how: auto

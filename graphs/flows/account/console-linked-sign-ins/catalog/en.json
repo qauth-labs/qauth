@@ -6,6 +6,7 @@
   "LinkedSignIns.what": "Anyone who can use a linked sign-in can sign in to this account, so link only what is yours. Linking does not let this service act for you anywhere else.",
   "LinkedSignIns.linked": "{provider} is linked. You can now sign in to this account with it.",
   "LinkedSignIns.wallet.linked": "Your wallet is linked. You can now sign in to this account with it.",
+  "LinkedSignIns.wallet.replaced": "Your wallet is linked. The credential you presented now takes the place of the one linked before.",
   "LinkedSignIns.noneLinked": "{provider} was not linked. You may have stopped before the end, or your account there may already be linked to another account here.",
   "LinkedSignIns.wallet.noneLinked": "No wallet was linked. You may have stopped before the end, or the credential could not be accepted.",
   "LinkedSignIns.removed": "{provider} is removed and no longer signs you in. Your account there has not changed.",
@@ -24,6 +25,7 @@
   "LinkedSignIns.wallet.credential": "Credential",
   "LinkedSignIns.wallet.issuer": "Issued by",
   "LinkedSignIns.onlyWay": "This is your only way to sign in. Add a passkey or another sign-in before you remove it.",
+  "LinkedSignIns.onlyWayNoPasskeys": "This is your only way to sign in. Link another sign-in before you remove it.",
   "LinkedSignIns.remove": "Remove",
   "LinkedSignIns.add.heading": "Link another account",
   "LinkedSignIns.add.lead": "You sign in there first, then here again, and you come back to this page.",
@@ -31,6 +33,7 @@
   "LinkedSignIns.add.noneLeft": "You have linked an account at every service offered here.",
   "LinkedSignIns.wallet.add.heading": "Add a wallet",
   "LinkedSignIns.wallet.add.lead": "You sign in again first, then present a credential from a wallet on this device. If your wallet is on another device, open this page there.",
+  "LinkedSignIns.wallet.add.replaces": "The credential you present may take the place of the one you have linked.",
   "LinkedSignIns.wallet.add.button": "Add a wallet",
   "LinkedSignIns.wallet.needsPassword": "A wallet can be added only to an account with a password, and yours has none.",
   "LinkedSignIns.providerUnavailable": "An account there cannot be linked at the moment.",
@@ -45,6 +48,7 @@
   "LinkedSignIns.removeDialog.cancel": "Keep it",
   "LinkedSignIns.removeDialog.confirm": "Remove",
   "LinkedSignIns.lastCredential": "This is your only way to sign in, so it was not removed. Add a passkey or link another sign-in first.",
+  "LinkedSignIns.lastCredentialNoPasskeys": "This is your only way to sign in, so it was not removed. Link another sign-in first.",
   "LinkedSignIns.undecided": "We could not tell whether your change was made ({errorCode}). Reload this page and check it before you make the change again.",
   "LinkedSignIns.signingIn": "For this change, sign in again: it needs a recent sign-in."
 }

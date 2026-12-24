@@ -283,13 +283,16 @@ link allows: whoever can use the linked account or wallet can sign in to this ac
 - **Link an account**, one button for each provider the realm offers and the account has none of,
   and **Add a wallet** are no account API operations: the realm proves both sides on its own pages.
   `linkedAccounts.add` and `wallets.add` note what the account has and send the person there
-  (`?link=<type>`, `?action=link_wallet`). Back on the page, a link that was not noted, or a wallet
-  linked again since, is the new one; with none, the page says nothing was linked. A provider the
+  (`?link=<type>`, `?action=link_wallet`). Back on the page, a link that was not noted is
+  the new one, and a wallet linked since at another time took the place of the one before it: an
+  account keeps one wallet by default, which the page says beside **Add a wallet** too. With neither,
+  the page says nothing was linked. A provider the
   realm does not offer (`provider_unavailable`) or the account already has (`provider_linked`), and a
   wallet for an account with no password (`password_required`), are refused before the person leaves.
 - **Remove** asks first in an alert dialog. The account API asks for the recent sign-in with the
   account's strongest factor itself and refuses the account's last way to sign in
-  (`last_credential`), which the dialog says with what to add first. An account with no password, no
+  (`last_credential`), which the dialog says with what to add first. What is left can be linked and
+  removed at once, with no reload. An account with no password, no
   passkey and no authenticator app cannot give that sign-in, so it has no Remove: the page says to
   add a passkey first.
 - **While the realm offers no wallet sign-in** the page says nothing about wallets, asks for none,

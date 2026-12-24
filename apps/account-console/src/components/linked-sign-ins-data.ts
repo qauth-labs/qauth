@@ -43,10 +43,8 @@ export interface LinkedWallet {
 export interface LinkedSignIns {
   /** The newest first, as the account API lists them. */
   readonly accounts: readonly LinkedAccount[];
-  /** Whether the realm offers any provider: only then does the page speak of linking an account. */
-  readonly offersProviders: boolean;
-  /** The providers the realm offers that the account holds no account of yet, in the realm's order. */
-  readonly providers: readonly LinkableProvider[];
+  /** The providers the realm offers, linked or not, in its order: `linkableOf` says which are left. */
+  readonly offered: readonly LinkableProvider[];
   /**
    * The wallets, the newest first; absent while the realm offers no wallet
    * sign-in, when the page shows nothing about wallets.
@@ -64,8 +62,8 @@ export interface LinkedSignIns {
    * one of them.
    */
   readonly removable: boolean;
-  /** Whether the one linked sign-in is all the account signs in with: no password and no passkey. */
-  readonly onlyWayIn: boolean;
+  /** Whether the account also signs in with a password, or with a passkey while the realm takes one. */
+  readonly ownWayIn: boolean;
   /** Whether the realm offers passkeys: what the page tells such an account to add first. */
   readonly passkeysOffered: boolean;
 }
@@ -160,20 +158,51 @@ export function linkedSignInsOf(
   const linked = linksOf(accounts, linkedAccountOf);
   const held = methods.wallets.available ? linksOf(wallets, linkedWalletOf) : undefined;
   if (linked === undefined || (methods.wallets.available && held === undefined)) return undefined;
-  const providers = new Set(linked.items.map((account) => account.provider));
-  const ownWayIn = methods.password.set || methods.passkeys.count > 0;
   return {
     accounts: linked.items,
-    offersProviders: methods.linkedAccounts.providers.length > 0,
-    // An account holds at most one account of each provider.
-    providers: methods.linkedAccounts.providers.filter(({ provider }) => !providers.has(provider)),
+    offered: methods.linkedAccounts.providers,
     ...(held === undefined
       ? {}
       : { wallets: { items: held.items, linkable: methods.password.set } }),
     more: linked.more || held?.more === true,
-    removable: ownWayIn || methods.totp.enabled,
-    onlyWayIn: !ownWayIn && methods.linkedAccounts.count === 1,
+    removable: methods.password.set || methods.passkeys.count > 0 || methods.totp.enabled,
+    ownWayIn: methods.password.set || (methods.passkeys.available && methods.passkeys.count > 0),
     passkeysOffered: methods.passkeys.available,
+  };
+}
+
+/** The providers left to link: the ones the realm offers that the account holds no account of. */
+export function linkableOf(links: LinkedSignIns): readonly LinkableProvider[] {
+  // An account holds at most one account of each provider.
+  const held = new Set(links.accounts.map((account) => account.provider));
+  return links.offered.filter(({ provider }) => !held.has(provider));
+}
+
+/**
+ * The id of the one link the account signs in with, when nothing else signs
+ * it in: neither a password, a passkey nor another link. An account at a
+ * provider the realm has off signs in to nothing. The account API decides:
+ * this only says beforehand what it would refuse.
+ */
+export function onlyWayInOf(links: LinkedSignIns): string | undefined {
+  if (links.ownWayIn || links.more) return undefined;
+  const live = [
+    ...links.accounts.filter((account) => account.providerName !== undefined),
+    ...(links.wallets?.items ?? []),
+  ];
+  return live.length === 1 ? live[0]?.id : undefined;
+}
+
+/** The page's data once the links of `ids` are removed, with nothing read again. */
+export function withoutLinks(links: LinkedSignIns, ids: ReadonlySet<string>): LinkedSignIns {
+  if (ids.size === 0) return links;
+  const kept = (link: { readonly id: string }) => !ids.has(link.id);
+  return {
+    ...links,
+    accounts: links.accounts.filter(kept),
+    ...(links.wallets === undefined
+      ? {}
+      : { wallets: { ...links.wallets, items: links.wallets.items.filter(kept) } }),
   };
 }
 
@@ -211,8 +240,8 @@ export function removeLinkInputOf(value: unknown): { readonly id: string } | und
  * What a link's action keeps for the page the realm sends the person back
  * to: the links the account had before, so the page can tell which one is
  * new. A code from the realm does not mean anything was linked, and a person
- * who cancels there comes back too. A wallet linked again keeps its id and
- * moves its time, so both are noted.
+ * who cancels there comes back too. A wallet linked in place of an earlier
+ * one, or again, keeps its id and moves its time, so both are noted.
  */
 export type LinkStart =
   | {
@@ -246,17 +275,32 @@ export function linkStartOf(value: unknown): LinkStart | undefined {
   return { kind: 'wallet', known: wallets };
 }
 
-/** Whether the page's lists hold a link that `start` did not note: the realm linked it since. */
-export function linkedSince(start: LinkStart, links: LinkedSignIns): boolean {
+/**
+ * What the realm did since `start` was noted, by the page's lists: a link it
+ * did not hold is `new`; a wallet it did, linked at another time, was
+ * `replaced`: a deployment may keep one wallet for each account (the default,
+ * ADR-009), whose credential the next link then takes the place of. Nothing
+ * otherwise.
+ */
+export function linkedSince(
+  start: LinkStart,
+  links: LinkedSignIns
+): 'new' | 'replaced' | undefined {
   if (start.kind === 'account') {
     return links.accounts.some(
       ({ id, provider }) => provider === start.provider && !start.known.includes(id)
-    );
+    )
+      ? 'new'
+      : undefined;
   }
-  return (links.wallets?.items ?? []).some(
+  const wallets = links.wallets?.items ?? [];
+  if (wallets.some(({ id }) => !start.known.some((known) => known.id === id))) return 'new';
+  return wallets.some(
     ({ id, linkedAt }) =>
       !start.known.some((known) => known.id === id && known.linkedAt === linkedAt)
-  );
+  )
+    ? 'replaced'
+    : undefined;
 }
 
 const WORK_ACCOUNT: LinkedAccount = {
@@ -281,6 +325,8 @@ const WALLET: LinkedWallet = {
   linkedAt: '2026-12-01T10:00:00Z',
 };
 
+const WORK: LinkableProvider = { provider: 'oidc_work', name: 'Example Work' };
+
 const SCHOOL: LinkableProvider = { provider: 'oidc_school', name: 'Example School' };
 
 /**
@@ -295,31 +341,28 @@ const SCHOOL: LinkableProvider = { provider: 'oidc_school', name: 'Example Schoo
 export const LINKED_SIGN_INS_PREVIEWS = {
   linked: {
     accounts: [WORK_ACCOUNT, FORMER_ACCOUNT],
-    offersProviders: true,
-    providers: [SCHOOL],
+    offered: [WORK, SCHOOL],
     wallets: { items: [WALLET], linkable: true },
     more: false,
     removable: true,
-    onlyWayIn: false,
+    ownWayIn: true,
     passkeysOffered: true,
   },
   'no-wallets': {
     accounts: [WORK_ACCOUNT],
-    offersProviders: true,
-    providers: [],
+    offered: [WORK],
     more: false,
     removable: true,
-    onlyWayIn: false,
+    ownWayIn: true,
     passkeysOffered: true,
   },
   'only-way-in': {
     accounts: [WORK_ACCOUNT],
-    offersProviders: true,
-    providers: [SCHOOL],
+    offered: [WORK, SCHOOL],
     wallets: { items: [], linkable: false },
     more: false,
     removable: false,
-    onlyWayIn: true,
+    ownWayIn: false,
     passkeysOffered: true,
   },
 } as const satisfies Record<string, LinkedSignIns>;
