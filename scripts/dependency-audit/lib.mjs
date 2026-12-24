@@ -145,7 +145,7 @@ export function broughtAdvisories(change, base) {
 const oneLine = (value) => value.replace(/\s+/g, ' ').trim();
 
 /** Plain text in a table cell: every character Markdown or HTML reads escaped. */
-export const text = (value) => oneLine(value).replace(/[\\`*_[\]()<>|~!#&]/g, '\\$&');
+const text = (value) => oneLine(value).replace(/[\\`*_[\]()<>|~!#&]/g, '\\$&');
 
 /**
  * A code span in a table cell. A backtick would end the span, so it is
@@ -153,16 +153,17 @@ export const text = (value) => oneLine(value).replace(/[\\`*_[\]()<>|~!#&]/g, '\
  * A backslash is escaped first: the table reads `\\|` as an escaped backslash
  * and then a pipe that ends the cell.
  */
-export const code = (value) =>
+const code = (value) =>
   `\`${oneLine(value).replace(/`/g, "'").replace(/\\/g, '\\\\').replace(/\|/g, '\\|')}\``;
 
 const GHSA_ID = /^GHSA(-[a-z0-9]{4}){3}$/;
 
-/** `label`, already escaped, linked to `address` when that is an https URL. */
-export function link(label, address) {
+/** The advisory's id, linked to its page when the report gives an https URL. */
+function advisoryLink(advisory) {
+  const label = GHSA_ID.test(advisory.id) ? advisory.id : text(advisory.id);
   let url;
   try {
-    url = new URL(address);
+    url = new URL(advisory.url);
   } catch {
     return label;
   }
@@ -171,10 +172,6 @@ export function link(label, address) {
   const href = url.href.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\|/g, '%7C');
   return `[${label}](${href})`;
 }
-
-/** The advisory's id, linked to its page. */
-const advisoryLink = (advisory) =>
-  link(GHSA_ID.test(advisory.id) ? advisory.id : text(advisory.id), advisory.url);
 
 function pathsCell(paths) {
   const shown = paths.length === 0 ? '' : `, e.g. ${code(paths[0])}`;
