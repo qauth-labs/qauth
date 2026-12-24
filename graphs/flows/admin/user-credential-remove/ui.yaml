@@ -132,7 +132,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     name: { key: UserCredentialRemove.removePasskeyLabel, params: { time: time } }
     text: { key: UserCredentialRemove.remove }
     emits: REMOVE_PASSKEY
@@ -145,7 +145,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     name: { key: UserCredentialRemove.removeTotpLabel }
     text: { key: UserCredentialRemove.remove }
     emits: REMOVE_TOTP
@@ -158,7 +158,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     name: { key: UserCredentialRemove.unlinkLinkedLabel, params: { label: label } }
     text: { key: UserCredentialRemove.unlink }
     emits: UNLINK_ACCOUNT
@@ -180,7 +180,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     name: { key: UserCredentialRemove.removeCodes }
     text: { key: UserCredentialRemove.removeCodes }
     emits: REMOVE_CODES
@@ -202,7 +202,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     name:
       { key: UserCredentialRemove.unlinkSubjectLabel, params: { subject: subject, issuer: issuer } }
     text: { key: UserCredentialRemove.unlink }

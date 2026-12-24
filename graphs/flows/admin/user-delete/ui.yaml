@@ -82,7 +82,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     tone: danger
     name: { key: UserDelete.open }
     text: { key: UserDelete.open }

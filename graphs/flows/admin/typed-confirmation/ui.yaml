@@ -29,7 +29,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     name: { key: TypedConfirmation.open }
     text: { key: TypedConfirmation.open }
     emits: OPEN
