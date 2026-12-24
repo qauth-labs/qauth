@@ -33,8 +33,9 @@
  *   code goes to the host it names, asking for no scope, whose declared name
  *   holds markup and a bidirectional override (which the auth server strips:
  *   the screen must show it as plain text all the same); `CONSENT_SHARED_ID`,
- *   a homograph host under a shared-hosting suffix, with a native app's
- *   redirect, the operator's audience and the remember box unchecked;
+ *   a homograph host under a shared-hosting suffix and on no allowlist, so
+ *   with its whole client id URL (#917), a native app's redirect, the
+ *   operator's audience and the remember box unchecked;
  *   `CONSENT_AGENT_ID`, an AI agent an admin registered, whose code goes to
  *   this device, with a lifespan; and `CONSENT_FEDERATION_ID`, a federation
  *   client with a trust mark.
@@ -1024,6 +1025,7 @@ const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
           registrableDomain: 'xn--pple-43d.pages.dev',
           sharedHosting: true,
         },
+        clientIdUrl: 'https://notes.xn--pple-43d.pages.dev/~notes/oauth/client.json',
         redirect: { target: 'app', scheme: 'com.example.notes' },
         declaredName: 'Apple Notes',
         newClient: false,
