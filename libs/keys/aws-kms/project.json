@@ -5,6 +5,27 @@
   "projectType": "library",
   "tags": ["scope:server", "type:kek-adapter"],
   "targets": {
+    "bundle": {
+      "executor": "@nx/esbuild:esbuild",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "platform": "node",
+        "outputPath": "dist/libs/keys/aws-kms",
+        "outputFileName": "index.js",
+        "format": ["cjs"],
+        "bundle": true,
+        "thirdParty": true,
+        "declaration": false,
+        "skipTypeCheck": true,
+        "main": "libs/keys/aws-kms/src/index.ts",
+        "tsConfig": "libs/keys/aws-kms/tsconfig.lib.json",
+        "assets": [],
+        "esbuildConfig": "libs/keys/esbuild.config.cjs"
+      },
+      "metadata": {
+        "description": "Compile the adapter into the package folder an operator installs beside the auth server's bundle, dist/libs/keys/aws-kms (#1549, the README's \"Installing\"). Node strips no types under node_modules, so the sources cannot run there. The type check is `typecheck`'s."
+      }
+    },
     "test": {
       "inputs": [
         "default",
