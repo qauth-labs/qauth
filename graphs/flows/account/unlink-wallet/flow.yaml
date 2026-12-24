@@ -1,0 +1,287 @@
+# Unlinking a wallet through the account API (#1507; ADR-009, ADR-020 Appendix "Wallets", ADR-017 Decision 8): DELETE
+# /account/v1-rc.1/wallets/{walletId}, the account console's removal of a wallet linked to the account.
+#
+# - It is the removal of an upstream identity (flows/account/unlink-upstream) for a wallet's credential: the same guard
+#   (a sign-in at most five minutes old with the account's strongest bound factor, no act-chain token,
+#   helpers/account-operation-guard.ts) and the same transaction (helpers/credential-removal.ts). Its record is
+#   user.wallet_unlinked, and the owner is told by email after it (helpers/link-notice.ts).
+# - It does not ask whether the realm still offers wallet sign-in: a wallet linked before it was turned off can be
+#   removed. One of a provider or a method switched off counts as no way in.
+# - Each exit is a final state named <error>.<cause>, one per distinct cause, with the response the caller gets.
+schema: delurio-graph/0
+kind: flow
+id: account.unlink-wallet
+status: captured
+domain: qauth
+title: Unlink a wallet from the account
+summary: >-
+  The account API checks the token's sign-in, then, under the user's row lock, finds the wallet among the account's own
+  and refuses to remove the last way to sign in: a password, a passkey, another wallet or an upstream identity must
+  remain; an authenticator app is a second factor, never a way in on its own. The delete and user.wallet_unlinked commit
+  together, and the owner is mailed at the account's password address.
+
+scope:
+  shows: the unlink, from the guarded request to the response
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the account API's token guard, which answers a missing, invalid or foreign token and a missing scope before this
+      flow runs"
+    - "the admin's removal (admin.user-credential-remove)"
+    - 'the link: federation.wallet-link and account.wallet-set-up'
+    - 'the list, GET /account/v1-rc.1/wallets: the type and the issuer of the credential each wallet presented and when
+      it was linked, never a claim of it, drawn by the page that reads it (account.console-linked-sign-ins)'
+    - 'the per-address and per-realm rate limits, which answer 429 before the flow runs'
+
+context:
+  token:
+    values: [own, delegated]
+    initial: any
+    say:
+      own: "the person's own token"
+      delegated: 'a token with an act chain (RFC 8693): an agent acting for the person'
+  signIn:
+    values: [fresh, stale]
+    initial: any
+    say:
+      fresh: "the token's sign-in (auth_time) is at most five minutes old"
+      stale: 'it is older, or the token does not say when it signed in'
+  factor:
+    values: [strongest, weaker]
+    initial: any
+    say:
+      strongest: "the sign-in's amr holds the account's strongest bound factor: a passkey, else TOTP, else the password"
+      weaker: 'it does not'
+  target:
+    values: [own, missing]
+    initial: any
+    say:
+      own: 'the id names a wallet of the account'
+      missing: "it names nothing, another account's wallet, or a credential that is no wallet"
+  otherWayIn:
+    values: [remains, none]
+    initial: any
+    say:
+      remains: 'a password, a passkey, an upstream identity or another wallet remains that signs in now'
+      none: 'nothing remains but, at most, an authenticator app'
+  unlinked: { values: [false, true], initial: false }
+
+guards:
+  delegated: "token == 'delegated'"
+  stale: "signIn == 'stale'"
+  weakerFactor: "factor == 'weaker'"
+  missingTarget: "target == 'missing'"
+  lastWayIn: "otherWayIn == 'none'"
+
+effects:
+  unlink: { set: { unlinked: true } }
+
+failures:
+  readingFactors: { from: UserCredential.findAllByUserId, unavailable: [5xx] }
+  unlinking: { from: walletLinkStore, server: [server_error] }
+
+main:
+  given:
+    token: own
+    signIn: fresh
+    factor: strongest
+    target: own
+    otherWayIn: remains
+  events: [UNLINK, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for an unlink request with a valid account API token
+    source: apps/auth-server/src/app/routes/account/wallets.ts:97
+    on:
+      UNLINK:
+        target: checkingToken
+        say: 'DELETE /account/v1-rc.1/wallets/:walletId, past the token guard'
+        source: apps/auth-server/src/app/routes/account/wallets.ts:98
+
+  checkingToken:
+    title: Refuse an act-chain token and a stale sign-in
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:374
+    always:
+      - guard: delegated
+        target: delegated_token_refused.act_chain
+        say: 'a token with an act chain'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:375
+      - guard: stale
+        target: insufficient_user_authentication.too_old
+        say: 'a sign-in older than five minutes'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:389
+      - target: readingFactors
+        say: 'a fresh sign-in'
+
+  readingFactors:
+    title: Read the account's bound factors
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:402
+    invoke: { action: UserCredential.findAllByUserId }
+    on:
+      DONE:
+        target: checkingFactor
+        say: "the account's credentials"
+      FAIL.unavailable:
+        target: temporarily_unavailable.factors
+        say: 'the database cannot answer'
+
+  checkingFactor:
+    title: Ask for the account's strongest factor
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:425
+    always:
+      - guard: weakerFactor
+        target: insufficient_user_authentication.strongest_factor
+        say: "the sign-in did not use the account's strongest factor"
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:458
+      - target: unlinking
+        say: 'the guard lets the request through'
+
+  unlinking:
+    title: Unlink the wallet under the account's row lock
+    description: >-
+      In one transaction: the user's row locked, the account's credentials read, the target found among its wallets of
+      the request's realm, the last-way-in check, then the delete and user.wallet_unlinked. A credential marked
+      disabled, one of a method the realm turned off and the identity of a provider switched off are no way in.
+    source: apps/auth-server/src/app/helpers/wallet-links.ts:123
+    invoke: { external: walletLinkStore }
+    on:
+      DONE:
+        target: decidingUnlink
+        say: 'the transaction answers: unlinked, or refused and rolled back'
+      FAIL.server:
+        target: server_error.store
+        say: 'the database fails; nothing is unlinked'
+
+  decidingUnlink:
+    title: Answer as the unlink's transaction did
+    source: apps/auth-server/src/app/routes/account/wallets.ts:112
+    always:
+      - guard: missingTarget
+        target: not_found.wallet
+        say: "no wallet of the account has that id: another account's reads the same"
+        source: apps/auth-server/src/app/routes/account/wallets.ts:118
+      - guard: lastWayIn
+        target: last_credential
+        say: "the wallet is the account's last way to sign in"
+        source: apps/auth-server/src/app/routes/account/wallets.ts:121
+      - target: unlinked
+        effect: [unlink]
+        say: 'the wallet is removed, and the owner is mailed'
+        source: apps/auth-server/src/app/routes/account/wallets.ts:122
+
+  # Exits
+
+  unlinked:
+    type: final
+    title: Unlink the wallet
+    description: >-
+      user.wallet_unlinked is recorded, which the security log shows as account_unlinked; the owner is mailed at the
+      address of the account's password. The wallet's credential no longer signs the account in.
+    response:
+      status: 204
+
+  delegated_token_refused.act_chain:
+    type: final
+    title: Refuse an act-chain token
+    description: request.account_operation_refused is recorded with the reason delegated_token.
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#delegated-token-refused
+        status: 403
+        code: delegated_token_refused
+        trace_id: the request id
+
+  insufficient_user_authentication.too_old:
+    type: final
+    title: Ask for a fresh sign-in
+    description: request.account_operation_refused is recorded with the reason authentication_too_old.
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="insufficient_user_authentication", max_age="300"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#insufficient-user-authentication
+        status: 401
+        code: insufficient_user_authentication
+        max_age: 300
+        trace_id: the request id
+
+  insufficient_user_authentication.strongest_factor:
+    type: final
+    title: Ask for a sign-in with the account's strongest factor
+    description: request.account_operation_refused is recorded with the reason strongest_factor_missing.
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="insufficient_user_authentication", max_age="0"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#insufficient-user-authentication
+        status: 401
+        code: insufficient_user_authentication
+        max_age: 0
+        trace_id: the request id
+
+  not_found.wallet:
+    type: final
+    title: Answer an id that names no wallet of the account
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  last_credential:
+    type: final
+    title: Refuse to remove the account's last way to sign in
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#last-credential
+        status: 409
+        code: last_credential
+        trace_id: the request id
+
+  temporarily_unavailable.factors:
+    type: final
+    title: Answer a guard that cannot read the account's factors
+    response:
+      status: 503
+      headers:
+        Retry-After: the seconds to wait
+      body:
+        status: 503
+        code: temporarily_unavailable
+        trace_id: the request id
+
+  server_error.store:
+    type: final
+    title: Fail on a database error
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+assertions:
+  - id: no-unlink-on-a-stale-sign-in
+    never: 'unlinked and stale'
+    say: 'A sign-in older than five minutes never unlinks'
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:389
+  - id: no-unlink-by-an-agent
+    never: 'unlinked and delegated'
+    say: 'An act-chain token never unlinks'
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:375
+  - id: no-unlink-without-the-strongest-factor
+    never: 'unlinked and weakerFactor'
+    say: "Only a sign-in with the account's strongest factor unlinks"
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:458
+  - id: the-last-way-in-stays
+    never: 'unlinked and lastWayIn'
+    say: 'An unlink never leaves the account without a way to sign in'
+    source: apps/auth-server/src/app/helpers/credential-removal.ts:259
+  - id: only-the-accounts-own-wallet
+    never: 'unlinked and missingTarget'
+    say: "An unlink removes only a wallet of the token's own account"
+    source: apps/auth-server/src/app/helpers/credential-removal.ts:251

@@ -19,6 +19,8 @@ const PASSWORD_ONLY: SignInMethods = {
   passkeys: { count: 0, available: true },
   totp: { enabled: false },
   recoveryCodes: { remaining: 0 },
+  linkedAccounts: { count: 0, providers: [] },
+  wallets: { count: 0, available: false },
 };
 
 let container: HTMLDivElement;

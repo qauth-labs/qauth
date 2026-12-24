@@ -338,7 +338,7 @@ states:
         say: >-
           the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
           removal for the new sign-in
-        source: apps/account-console/src/server/account-actions.ts:477
+        source: apps/account-console/src/server/account-actions.ts:503
       FAIL.gone:
         target: alreadyRemoved
         effect: [turnOff]
@@ -369,7 +369,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the max age the start needs (flows/account/console-sign-in); back
       on the page, the shell resumes the start, and the page shows the set-up.
-    source: apps/account-console/src/server/account-actions.ts:486
+    source: apps/account-console/src/server/account-actions.ts:512
     response:
       body:
         outcome: 'startSignsInAgain: the browser leaves for the sign-in; back on the page, the set-up is open'
@@ -533,7 +533,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the removal, and the page says the app is removed.
-    source: apps/account-console/src/server/account-actions.ts:486
+    source: apps/account-console/src/server/account-actions.ts:512
     response:
       body:
         outcome: 'removalSignsInAgain: the browser leaves for the sign-in; back on the page, removed'

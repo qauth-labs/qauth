@@ -601,6 +601,30 @@ describe('each service role on a database user of its own (#498)', () => {
     const removed = await call('DELETE', `${ACCOUNT}/passkeys/${passkey.id}`, freshlySignedIn);
     expect(removed.statusCode, removed.body).toBe(204);
 
+    // The wallets (#1507): the list, and the removal of one, on api alone.
+    const wallet = await fixture.app.repositories.userCredentials.create({
+      userId,
+      realmId: realm.id,
+      providerType: 'wallet',
+      externalSub: 'roles-wallet@example.com',
+      credentialData: {
+        credential_format: 'dc+sd-jwt',
+        credential_type: 'urn:eudi:pid:1',
+        issuer: 'https://issuer.example.com',
+        wallet_binding: null,
+        subject_resolution: 'asserted-lookup',
+        enrolled_at: Date.now(),
+        credential_expires_at: null,
+      },
+    });
+    const wallets = await call('GET', `${ACCOUNT}/wallets`, account);
+    expect(wallets.statusCode, wallets.body).toBe(200);
+    expect(json<{ items: { id: string }[] }>(wallets).items.map((item) => item.id)).toEqual([
+      wallet.id,
+    ]);
+    const unlinked = await call('DELETE', `${ACCOUNT}/wallets/${wallet.id}`, freshlySignedIn);
+    expect(unlinked.statusCode, unlinked.body).toBe(204);
+
     // The deletion and its preview (#692), last: the api role's user may
     // delete an account only through the functions of migration 0120, which
     // take the client it owns with it.

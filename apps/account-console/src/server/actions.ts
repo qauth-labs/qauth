@@ -16,6 +16,16 @@ import {
 } from './authenticator-app';
 import { CONNECTED_APP_REMOVE, CONNECTED_APP_REMOVE_ACTION } from './connected-apps';
 import {
+  LINKED_ACCOUNT_ADD,
+  LINKED_ACCOUNT_ADD_ACTION,
+  LINKED_ACCOUNT_REMOVE,
+  LINKED_ACCOUNT_REMOVE_ACTION,
+  WALLET_ADD,
+  WALLET_ADD_ACTION,
+  WALLET_REMOVE,
+  WALLET_REMOVE_ACTION,
+} from './linked-sign-ins';
+import {
   PASSKEY_ADD,
   PASSKEY_ADD_ACTION,
   PASSKEY_REMOVE,
@@ -63,6 +73,10 @@ import { PASSWORD_CHANGE, PASSWORD_CHANGE_ACTION } from './sign-in-methods';
  *   completion with that code (`addresses.ts`).
  * - `connectedApps.remove` (#691): the connected apps section's removal of an
  *   app's access (`connected-apps.ts`).
+ * - `linkedAccounts.add`, `linkedAccounts.remove`, `wallets.add` and
+ *   `wallets.remove` (#1507): the linked sign-ins page's link of an account at
+ *   another provider or of a wallet, on the realm, and the removal of one
+ *   (`linked-sign-ins.ts`).
  * - `account.delete` (#692): the account deletion page's deletion, which ends
  *   the console's sign-in with the account (`account-deletion.ts`).
  */
@@ -82,5 +96,9 @@ export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [ADDRESS_CHANGE_START_ACTION]: ADDRESS_CHANGE_START,
   [ADDRESS_CHANGE_CONFIRM_ACTION]: ADDRESS_CHANGE_CONFIRM,
   [CONNECTED_APP_REMOVE_ACTION]: CONNECTED_APP_REMOVE,
+  [LINKED_ACCOUNT_ADD_ACTION]: LINKED_ACCOUNT_ADD,
+  [LINKED_ACCOUNT_REMOVE_ACTION]: LINKED_ACCOUNT_REMOVE,
+  [WALLET_ADD_ACTION]: WALLET_ADD,
+  [WALLET_REMOVE_ACTION]: WALLET_REMOVE,
   [ACCOUNT_DELETE_ACTION]: ACCOUNT_DELETE,
 });

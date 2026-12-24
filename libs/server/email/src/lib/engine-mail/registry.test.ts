@@ -54,6 +54,8 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'second_factor_failed' },
   { template: 'upstream_linked', providerName: 'Example Corp' },
   { template: 'upstream_unlinked', providerName: 'Example Corp' },
+  { template: 'wallet_linked' },
+  { template: 'wallet_unlinked' },
   { template: 'invitation', setupToken: PASS, expiresInSeconds: 86_400 },
   { template: 'passkey_removed', by: 'admin' },
   { template: 'totp_removed', by: 'admin' },
@@ -504,6 +506,23 @@ describe('the engine mail registry (#637)', () => {
       expect(rendered.subject).toBe(subject);
       expect(rendered.text.replace(/\s+/g, ' ')).toContain(says);
       expect(engineMailCarriesCode({ template, providerName: 'Example Corp' })).toBe(false);
+      expect(isSwitchedOffByRealm(template, new Set(ENGINE_MAIL_NAMES))).toBe(false);
+    }
+  );
+
+  it.each([
+    ['wallet_linked', 'A wallet was linked to your account', 'also signs in to this account'],
+    ['wallet_unlinked', 'A wallet was removed from your account', 'no longer signs in'],
+  ] as const)(
+    'sends the wallet notice %s, with no link and no switch (#1507)',
+    async (template, subject, says) => {
+      const rendered = await renderEngineMail(
+        { template },
+        { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+      );
+      expect(rendered.subject).toBe(subject);
+      expect(rendered.text.replace(/\s+/g, ' ')).toContain(says);
+      expect(engineMailCarriesCode({ template })).toBe(false);
       expect(isSwitchedOffByRealm(template, new Set(ENGINE_MAIL_NAMES))).toBe(false);
     }
   );

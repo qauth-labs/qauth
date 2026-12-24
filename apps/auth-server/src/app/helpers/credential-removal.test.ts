@@ -134,6 +134,11 @@ describe('what a removal names', () => {
     expect(isRemovalTarget(WALLET, { type: 'upstream', id: 'wallet-1' })).toBe(false);
     expect(isRemovalTarget(WALLET, { type: 'linked', id: 'wallet-1' })).toBe(true);
     expect(isRemovalTarget(UPSTREAM, { type: 'linked', id: 'upstream-1' })).toBe(true);
+    // A wallet by its own operation (#1507), which removes nothing else.
+    expect(isRemovalTarget(WALLET, { type: 'wallet', id: 'wallet-1' })).toBe(true);
+    expect(isRemovalTarget(WALLET, { type: 'wallet', id: 'wallet-2' })).toBe(false);
+    expect(isRemovalTarget(UPSTREAM, { type: 'wallet', id: 'upstream-1' })).toBe(false);
+    expect(isRemovalTarget(PASSWORD, { type: 'wallet', id: 'password-1' })).toBe(false);
     // A password or a passkey is no linked account, whatever its id.
     expect(isRemovalTarget(PASSWORD, { type: 'linked', id: 'password-1' })).toBe(false);
     expect(isRemovalTarget(PASSKEY, { type: 'linked', id: 'passkey-1' })).toBe(false);

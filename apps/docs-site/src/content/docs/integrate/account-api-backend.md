@@ -144,6 +144,28 @@ sign-in, since a name is no credential, but refuses an act-chain token. Removing
 answers 409 `last_credential` for the account's last way to sign in and 409
 `second_factor_required` for the last second factor the realm requires of the account.
 
+## Linking an upstream account or a wallet
+
+A link is an authorization request too, for the same reason: the realm's own pages prove both the
+account and what is linked to it.
+
+| To link                                                                     | Send                       | Offer it while `GET /sign-in-methods` says                                                                                       |
+| --------------------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| [An upstream account](/integrate/oauth-flow/#linking-an-upstream-account)   | `qauth_link=<type>`        | `linkedAccounts.providers` lists the provider. Only a first-party client may link one; from any other the parameter is ignored   |
+| [A wallet](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet) | `qauth_action=link_wallet` | `wallets.available` is `true`. The account needs a password; the client needs the account API's audience, as for a passkey above |
+
+Either way the person signs in again. What the passkey rules above say of the answer holds here:
+
+- A code does not mean something was linked. Read
+  [`GET /linked-accounts`](/integrate/api-reference/#get-accountv1-rc1linked-accounts) or
+  [`GET /wallets`](/integrate/api-reference/#get-accountv1-rc1wallets) with the new token and compare
+  the list with the one you had. By default an account keeps one wallet: a credential linked later
+  takes the place of the one before it, under the same `id` with a new `linkedAt`, so compare both,
+  and tell the person before they start.
+- Check that the new token's `sub` is the user you started the link for.
+- A person who cancels comes back with `error=access_denied`. Cancelling ends no session at your
+  console: show the page they left, not a signed-out one.
+
 ## Adding an authenticator app
 
 An authenticator app needs no browser ceremony on the realm's host, so the account API binds one

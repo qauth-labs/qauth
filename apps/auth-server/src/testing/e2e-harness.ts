@@ -1529,6 +1529,21 @@ export async function startWalletLink(
     headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
   });
   const browser = { jar, interactionId: interactionIdOf(opened, 'the wallet link') };
+  return { ...(await confirmWalletLink(app, browser, send)), responses };
+}
+
+/**
+ * Confirm a link on its page (`wallet_link`), however the interaction came to
+ * it: the start above, or an app's request with `qauth_action=link_wallet`
+ * (#1507), which shows it after its sign-in.
+ *
+ * @throws Error when the interaction is not at the page, or refuses the answer.
+ */
+export async function confirmWalletLink(
+  app: FastifyInstance,
+  browser: InteractionInBrowser,
+  send: SendAsBrowser = browserOf(app)
+): Promise<Omit<StartedWalletFlow, 'responses'>> {
   const { step } = await readInteractionStep(app, browser.interactionId, send);
   if (step !== WALLET_LINK_STEP) throw new Error(`the wallet link started at ${step}`);
   assertStatus(
@@ -1536,7 +1551,7 @@ export async function startWalletLink(
     200,
     'the wallet link step'
   );
-  return { ...(await startedFlow(app, browser, true, send)), responses };
+  return startedFlow(app, browser, true, send);
 }
 
 /** What the linking API gives an application's own page. */

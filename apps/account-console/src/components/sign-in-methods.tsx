@@ -38,6 +38,10 @@ import {
  *   its own page: the passkeys' lists and changes them (#686), the others
  *   set up or remove the app and make new codes (#687). With no passkey, the
  *   passkeys' entry, where the realm offers them, suggests adding one.
+ * - The linked sign-ins, accounts at other providers and wallets, linking to
+ *   the page that lists, links and removes them (#1507): shown while the
+ *   account has one or the realm offers one to link. Wallets count only
+ *   while the realm offers wallet sign-in.
  * - The way to the account's deletion (#692), last: its own page says what goes
  *   and whether the person can delete the account (`account-deletion.tsx`).
  *
@@ -49,13 +53,14 @@ import {
  */
 
 /** A method's own page, under the section. */
-export type MethodPageId = 'passkeys' | 'authenticator-app' | 'recovery-codes';
+export type MethodPageId = 'passkeys' | 'authenticator-app' | 'recovery-codes' | 'linked-sign-ins';
 
 /** Where each method's own page is. */
 export const METHOD_PATHS: Readonly<Record<MethodPageId, string>> = {
   passkeys: '/security/passkeys',
   'authenticator-app': '/security/authenticator-app',
   'recovery-codes': '/security/recovery-codes',
+  'linked-sign-ins': '/security/linked-sign-ins',
 };
 
 /** The id of the password change's block, which the password's entry links to. */
@@ -72,6 +77,8 @@ export function methodName(t: Translator['t'], method: MethodPageId | 'password'
       return t('account.security.totp.name');
     case 'recovery-codes':
       return t('account.security.recovery-codes.name');
+    case 'linked-sign-ins':
+      return t('account.security.linked-sign-ins.name');
   }
 }
 
@@ -92,6 +99,8 @@ function methodIntro(t: Translator['t'], method: MethodPageId): string {
       return t('account.security.totp.intro');
     case 'recovery-codes':
       return t('account.security.recovery-codes.intro');
+    case 'linked-sign-ins':
+      return t('account.security.linked-sign-ins.intro');
   }
 }
 
@@ -160,11 +169,13 @@ function MethodEntry({
 function MethodList({ methods }: { readonly methods: SignInMethods }) {
   const { t } = useTranslator();
   const headingId = useId();
-  const { password, passkeys, totp, recoveryCodes } = methods;
+  const { password, passkeys, totp, recoveryCodes, linkedAccounts, wallets } = methods;
   const suggestPasskey = passkeys.count === 0 && passkeys.available;
   // A recovery code stands in for a lost passkey or authenticator app: the
   // codes come with the first of those, and mean nothing before.
   const showCodes = passkeys.count > 0 || totp.enabled || recoveryCodes.remaining > 0;
+  const linked = linkedAccounts.count - (wallets.available ? 0 : wallets.count);
+  const showLinked = linked > 0 || linkedAccounts.providers.length > 0 || wallets.available;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <Heading level={2} id={headingId}>
@@ -217,6 +228,18 @@ function MethodList({ methods }: { readonly methods: SignInMethods }) {
           >
             <Link href={METHOD_PATHS['recovery-codes']}>
               {t('account.security.recovery-codes.manage')}
+            </Link>
+          </MethodEntry>
+        ) : null}
+        {showLinked ? (
+          <MethodEntry
+            method="linked-sign-ins"
+            status={t('account.security.linked-sign-ins.status', { count: linked })}
+          >
+            <Link href={METHOD_PATHS['linked-sign-ins']}>
+              {linked > 0
+                ? t('account.security.linked-sign-ins.manage')
+                : t('account.security.linked-sign-ins.add')}
             </Link>
           </MethodEntry>
         ) : null}
@@ -466,9 +489,10 @@ export function SecurityPage({
 
 /**
  * A method's own page (`/security/passkeys`, `/security/authenticator-app`,
- * `/security/recovery-codes`): its heading, its line, the way back to the
- * section, and its body: the passkeys' list (#686), the app's set-up or
- * removal, or the codes left and a new set (#687).
+ * `/security/recovery-codes`, `/security/linked-sign-ins`): its heading, its
+ * line, the way back to the section, and its body: the passkeys' list (#686),
+ * the app's set-up or removal, the codes left and a new set (#687), or the
+ * linked accounts and wallets (#1507).
  */
 export function MethodPage({
   method,

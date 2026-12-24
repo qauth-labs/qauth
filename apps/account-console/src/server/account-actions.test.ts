@@ -481,7 +481,7 @@ describe('the passkeys page’s actions (#686)', () => {
   it('sends the person to the realm’s passkey set-up, and keeps the result for them alone, once', async () => {
     const runner = createActionRunner({
       actions: {
-        'test.add': { run: async () => ({ known: [] }), setsUpPasskey: true },
+        'test.add': { run: async () => ({ known: [] }), setUp: () => ({ kind: 'passkey' }) },
       },
     });
     const run = await runner.run(
@@ -508,6 +508,63 @@ describe('the passkeys page’s actions (#686)', () => {
     expect(await runner.run(quietApi, PERSON, { action: 'resume', id }, '/')).toEqual({
       kind: 'closed',
     });
+  });
+});
+
+describe('a set-up the realm’s pages do (#1507)', () => {
+  const quietApi: AccountApi = { call: async () => ({ status: 200, data: null }) };
+  const run = (name: string) => ({ action: 'run', name, input: undefined }) as const;
+  const linking = (options: { readonly now?: () => number } = {}) =>
+    createActionRunner({
+      ...options,
+      actions: {
+        'test.link': {
+          run: async () => ({ provider: 'oidc_work' }),
+          setUp: (data) => ({
+            kind: 'provider',
+            provider: (data as { readonly provider: string }).provider,
+          }),
+        },
+        'test.wallet': { run: async () => ({}), setUp: () => ({ kind: 'wallet' }) },
+        'test.plain': { run: async () => ({}) },
+      },
+    });
+
+  it('links from what the action returned, through the console’s sign-in', async () => {
+    const runner = linking();
+    for (const [name, parameter, value] of [
+      ['test.link', 'link', 'oidc_work'],
+      ['test.wallet', 'action', 'link_wallet'],
+    ] as const) {
+      const asked = await runner.run(quietApi, PERSON, run(name), '/security/linked-sign-ins');
+      expect(asked.kind).toBe('link');
+      const url = new URL((asked as { url: string }).url, 'https://account.example');
+      expect(url.pathname).toBe('/auth/login');
+      expect(url.searchParams.get(parameter)).toBe(value);
+      expect(url.searchParams.get('returnTo')).toMatch(/^\/security\/linked-sign-ins\?renewed=/);
+    }
+  });
+
+  it('names the page the session’s last one left, while it is kept, and to that session alone', async () => {
+    let now = 1_000;
+    const runner = linking({ now: () => now });
+    expect(runner.setUpReturn(PERSON.session)).toBeUndefined();
+    await runner.run(quietApi, PERSON, run('test.plain'), '/profile');
+    expect(runner.setUpReturn(PERSON.session)).toBeUndefined();
+    await runner.run(quietApi, PERSON, run('test.link'), '/security/linked-sign-ins');
+    const last = await runner.run(quietApi, PERSON, run('test.wallet'), '/security?from=wallet');
+    const path = new URL((last as { url: string }).url, 'https://account.example').searchParams.get(
+      'returnTo'
+    );
+    expect(path).toMatch(/^\/security\?from=wallet&renewed=/);
+    expect(runner.setUpReturn(PERSON.session)).toBe(path);
+    expect(runner.setUpReturn('another-session')).toBeUndefined();
+    now += 24 * 3_600_000;
+    expect(runner.setUpReturn(PERSON.session)).toBeUndefined();
+  });
+
+  it('never comes back to another host, however the path is written', () => {
+    expect(resumePath('/.//evil.example/x', 'id', 'renewed')).toBe('/evil.example/x?renewed=id');
   });
 });
 

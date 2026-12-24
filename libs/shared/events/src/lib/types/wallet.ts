@@ -15,7 +15,8 @@ export const walletLinked = defineEventType({
   version: 1,
   rc: 0,
   title: 'Wallet linked',
-  description: 'A signed-in user linked a wallet credential to their account.',
+  description:
+    'A signed-in user linked a wallet credential to their account. The person is told by email.',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,

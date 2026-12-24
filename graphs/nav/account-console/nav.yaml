@@ -9,13 +9,15 @@
 #   flows/account/console-fresh-authentication. The sign-in and security section is flows/account/console-security
 #   (#685, ACC-04), the sessions section flows/account/console-sessions (#688, ACC-06), the security log section
 #   flows/account/console-security-log (#689), and the pages of the passkeys,
-#   the authenticator app and the recovery codes under the sign-in and security section
+#   the authenticator app, the recovery codes and the linked sign-ins under the sign-in and security section
 #   flows/account/console-passkeys (#686), flows/account/console-authenticator-app and
-#   flows/account/console-recovery-codes (#687, ACC-07), and the profile section and its address page
+#   flows/account/console-recovery-codes (#687, ACC-07) and flows/account/console-linked-sign-ins (#1507), and the
+#   profile section and its address page
 #   flows/account/console-address (#690), and the account deletion page under the sign-in and security section
 #   flows/account/console-account-deletion (#692, ACC-12); every other section is an empty state today, and each gets
 #   its own flow as it is built (ACC-05 to ACC-12). Add a passkey on the passkeys page goes through the console's
-#   sign-in to the realm's passkey set-up, and back to the page. The recovery codes page of an account with no passkey
+#   sign-in to the realm's passkey set-up, and back to the page, and so do Link <provider> and Add a wallet on the linked
+#   sign-ins page. The recovery codes page of an account with no passkey
 #   and no authenticator app links to the pages that add one, since its first codes come with it.
 # - The persona is signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
@@ -30,8 +32,8 @@ summary: >-
   The pages a person manages their own account in: the overview, which lists the sections, and the sections of their
   profile, their sign-in and security, their sessions, their security log and the apps connected to their account,
   each one click from any page by the navigation of the shell. The sign-in and security section links to the pages of
-  the passkeys, the authenticator app and the recovery codes, and to the page that deletes the account, each of which
-  links back to it. The Authority Tree section joins the list in its beta.
+  the passkeys, the authenticator app, the recovery codes and the linked sign-ins, and to the page that deletes the
+  account, each of which links back to it. The Authority Tree section joins the list in its beta.
   The sign-in and the sign-out go through the realm's own pages.
 
 source:
@@ -99,6 +101,12 @@ pages:
     kind: screen
     frame: shell
     source: apps/account-console/src/routes/_signed-in/security_.recovery-codes.tsx:82
+  linkedSignIns:
+    route: /security/linked-sign-ins
+    title: Nav.linkedSignIns
+    kind: screen
+    frame: shell
+    source: apps/account-console/src/routes/_signed-in/security_.linked-sign-ins.tsx:89
   deleteAccount:
     route: /security/delete-account
     title: Nav.deleteAccount
@@ -135,7 +143,7 @@ pages:
     title: Nav.signInRoute
     kind: redirect
     frame: bare
-    source: apps/account-console/src/server/console-auth.ts:207
+    source: apps/account-console/src/server/console-auth.ts:289
   realmSignIn:
     route: "the realm's /oauth/authorize and its sign-in page"
     title: Nav.realmSignIn
@@ -146,7 +154,7 @@ pages:
     title: Nav.signOutRoute
     kind: redirect
     frame: bare
-    source: apps/account-console/src/server/console-auth.ts:262
+    source: apps/account-console/src/server/console-auth.ts:345
   realmEndSession:
     route: "the realm's end-session endpoint"
     title: Nav.realmEndSession
@@ -239,38 +247,48 @@ entries:
     to: passkeys
     how: link
     label: Nav.passkeysLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:193
+    source: apps/account-console/src/components/sign-in-methods.tsx:204
   - from: security # "Set up an authenticator app" without one, "Manage the authenticator app" with one
     to: authenticatorApp
     how: link
     label: Nav.authenticatorAppLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:207
+    source: apps/account-console/src/components/sign-in-methods.tsx:218
   - from: security # once the account has a passkey, an app or codes left
     to: recoveryCodes
     how: link
     label: Nav.recoveryCodesLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:218
+    source: apps/account-console/src/components/sign-in-methods.tsx:229
+  - from: security # once something is linked, or the realm offers a provider or wallet sign-in (#1507)
+    to: linkedSignIns
+    how: link
+    label: Nav.linkedSignInsLink
+    source: apps/account-console/src/components/sign-in-methods.tsx:239
   - from: passkeys
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:483
+    source: apps/account-console/src/components/sign-in-methods.tsx:507
   - from: authenticatorApp
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:483
+    source: apps/account-console/src/components/sign-in-methods.tsx:507
   - from: recoveryCodes
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:483
+    source: apps/account-console/src/components/sign-in-methods.tsx:507
+  - from: linkedSignIns
+    to: security
+    how: link
+    label: Nav.backToSecurity
+    source: apps/account-console/src/components/sign-in-methods.tsx:507
   # The sign-in and security section's way to the account deletion page, and back (#692).
   - from: security
     to: deleteAccount
     how: link
     label: Nav.deleteAccountLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:426
+    source: apps/account-console/src/components/sign-in-methods.tsx:449
   - from: deleteAccount
     to: security
     how: link
@@ -291,14 +309,20 @@ entries:
     how: link
     label: Nav.setUpAuthenticatorApp
     source: apps/account-console/src/components/recovery-codes.tsx:168
+  # An account that signs in with linked sign-ins alone is told to add a passkey first (#1507).
+  - from: linkedSignIns
+    to: passkeys
+    how: link
+    label: Nav.addPasskey
+    source: apps/account-console/src/components/linked-sign-ins.tsx:627
   - from: signOut
     to: realmEndSession
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:267
+    source: apps/account-console/src/server/console-auth.ts:350
   - from: signOut # a realm with no end-session endpoint
     to: signedOut
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:267
+    source: apps/account-console/src/server/console-auth.ts:350
   - { from: realmEndSession, to: signedOut, how: auto } # its post_logout_redirect_uri
   - from: signedOut
     to: signIn
@@ -310,14 +334,19 @@ entries:
     how: button
     label: Nav.addPasskey
     source: apps/account-console/src/components/passkeys.tsx:479
+  - from: linkedSignIns # the console's sign-in that asks the realm for the link, back to the page
+    to: signIn
+    how: button
+    label: Nav.linkSignIn
+    source: apps/account-console/src/components/linked-sign-ins.tsx:472
   - from: signIn
     to: realmSignIn
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:212
+    source: apps/account-console/src/server/console-auth.ts:294
   - from: realmSignIn # back to returnTo, / by default
     to: start
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:259
+    source: apps/account-console/src/server/console-auth.ts:342
 
 goals:
   - id: person-reaches-the-security
@@ -328,6 +357,11 @@ goals:
   - id: person-reaches-their-address
     say: 'A signed-in person reaches the page that changes their email address in two clicks'
     page: address
+    for: [signedInPerson]
+    within: 2
+  - id: person-reaches-their-linked-sign-ins
+    say: 'A signed-in person reaches the page of their linked sign-ins in two clicks'
+    page: linkedSignIns
     for: [signedInPerson]
     within: 2
   - id: person-reaches-the-account-deletion

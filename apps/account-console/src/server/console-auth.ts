@@ -38,7 +38,9 @@ export const CALLBACK_PATH = '/auth/callback';
  * Where a sign-in starts. `?maxAge=<seconds>` asks the realm for a sign-in
  * that recent (OpenID Connect's `max_age`): the answer to the account API's
  * fresh-authentication challenge (ACC-02, `account-actions.ts`).
- * `?action=setup_passkey` asks the realm for a passkey set-up (#686).
+ * `?action=setup_passkey` asks the realm for a passkey set-up (#686),
+ * `?action=link_wallet` for a wallet link and `?link=<provider>` for a link of
+ * an account at that provider (#1507): {@link RealmSetUp}.
  */
 export const LOGIN_PATH = '/auth/login';
 
@@ -52,6 +54,28 @@ export const LOGIN_PATH = '/auth/login';
  * (`docs/integrate/account-api-backend`, "Adding a passkey").
  */
 export const SETUP_PASSKEY_ACTION = 'setup_passkey';
+
+/**
+ * The wallet link a sign-in may ask the realm for (#1507): the authorization
+ * request's `qauth_action=link_wallet`. The realm signs the person in afresh,
+ * then its own page links the wallet on the person's device; the code comes
+ * back once the link succeeded or could not.
+ */
+export const LINK_WALLET_ACTION = 'link_wallet';
+
+/**
+ * What a sign-in may ask the realm to set up on its own pages (ADR-020 §1):
+ * a passkey, a wallet, or a link to the person's account at one of the
+ * realm's identity providers (`qauth_link=<type>`, #1507), named by its type.
+ * Each signs the person in afresh, whatever session the browser has.
+ */
+export type RealmSetUp =
+  | { readonly kind: 'passkey' }
+  | { readonly kind: 'wallet' }
+  | { readonly kind: 'provider'; readonly provider: string };
+
+/** A provider's type, as the account contract states it: the value `qauth_link` takes. */
+export const PROVIDER_TYPE = /^[a-z][a-z0-9_]{0,62}$/;
 
 /** Where the sign-out form posts. */
 export const LOGOUT_PATH = '/auth/logout';
@@ -97,19 +121,30 @@ export interface SignedInPerson {
   readonly displayName: string | null;
 }
 
+/** What the console's own state makes of a callback (`handler.ts` hands it the action runner's). */
+export interface CallbackHooks {
+  /** The new sign-in replaced a session of this browser: its id, and the new one's. */
+  readonly replaced?: (previousSession: string, nextSession: string) => void;
+  /**
+   * The page a set-up that session left for comes back to, a path of the
+   * console, when the realm ended the sign-in with an error, such as the
+   * `access_denied` of a person who cancelled; `undefined` when it left for none.
+   */
+  readonly refused?: (session: string) => string | undefined;
+}
+
 export interface ConsoleAuth {
   readonly settings: ConsoleSettings;
   /** `GET /auth/login`: the redirect to the realm's authorization endpoint, with the login cookie. */
   login(request: Request): Promise<Response>;
   /**
    * `GET /auth/callback`: the code redeemed, the session started, the browser
-   * sent on. A session the browser had is replaced, and `replaced` told its id
-   * and the new one's.
+   * sent on. A session the browser had is replaced, and `hooks.replaced` told
+   * its id and the new one's. A sign-in the realm ended with an error leaves
+   * that session as it was: one that asked for a set-up goes back to the page
+   * it left (`hooks.refused`), any other to the signed-out page.
    */
-  callback(
-    request: Request,
-    replaced?: (previousSession: string, nextSession: string) => void
-  ): Promise<Response>;
+  callback(request: Request, hooks?: CallbackHooks): Promise<Response>;
   /** `POST /auth/logout`: the refresh token revoked, the session dropped, the browser sent to the realm's end-session endpoint. */
   logout(signedIn: SignedInPerson): Promise<Response>;
   /**
@@ -159,9 +194,40 @@ function displayNameOf(claims: Readonly<Record<string, unknown>> | undefined): s
   return null;
 }
 
-/** Whether `?action=` asks for the realm's passkey set-up: any other value is ignored. */
-export function asksPasskeySetUp(url: URL): boolean {
-  return url.searchParams.get('action') === SETUP_PASSKEY_ACTION;
+/** Where the console's sign-in that asks the realm for `setUp` starts, coming back to `returnTo`. */
+export function setUpLoginPath(setUp: RealmSetUp, returnTo: string): string {
+  const back = `returnTo=${encodeURIComponent(returnTo)}`;
+  switch (setUp.kind) {
+    case 'passkey':
+      return `${LOGIN_PATH}?action=${SETUP_PASSKEY_ACTION}&${back}`;
+    case 'wallet':
+      return `${LOGIN_PATH}?action=${LINK_WALLET_ACTION}&${back}`;
+    case 'provider':
+      return `${LOGIN_PATH}?link=${encodeURIComponent(setUp.provider)}&${back}`;
+  }
+}
+
+/** The set-up `?action=` or `?link=` asks the realm for: any other value is ignored. */
+export function realmSetUpOf(url: URL): RealmSetUp | undefined {
+  const action = url.searchParams.get('action');
+  if (action === SETUP_PASSKEY_ACTION) return { kind: 'passkey' };
+  if (action === LINK_WALLET_ACTION) return { kind: 'wallet' };
+  const provider = url.searchParams.get('link');
+  return provider !== null && PROVIDER_TYPE.test(provider)
+    ? { kind: 'provider', provider }
+    : undefined;
+}
+
+/** The parameter of the authorization request that asks the realm for `setUp`, and its value. */
+function setUpParameter(setUp: RealmSetUp): readonly [name: string, value: string] {
+  switch (setUp.kind) {
+    case 'passkey':
+      return ['qauth_action', SETUP_PASSKEY_ACTION];
+    case 'wallet':
+      return ['qauth_action', LINK_WALLET_ACTION];
+    case 'provider':
+      return ['qauth_link', setUp.provider];
+  }
 }
 
 /**
@@ -201,6 +267,22 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     logger: { warn: (message, fields) => log('warn', message, plainFields(fields)) },
   });
 
+  /**
+   * Where a refused sign-in leads. The realm's own error answer, whose state
+   * and issuer the SDK has checked, ended nothing here: a browser still
+   * signed in to the console that left for a set-up goes back to its page,
+   * which says nothing was set up. Any other goes to the signed-out page.
+   */
+  async function afterRefusal(
+    request: Request,
+    error: LoginError,
+    hooks: CallbackHooks
+  ): Promise<string> {
+    if (error.code !== 'authorization_error') return FAILED_SIGN_IN_PATH;
+    const session = await sessions.get(request).catch(() => undefined);
+    return (session && hooks.refused?.(session.id)) ?? FAILED_SIGN_IN_PATH;
+  }
+
   return {
     settings,
 
@@ -213,11 +295,12 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
           resource: ACCOUNT_AUDIENCE,
           ...(maxAge === undefined ? {} : { maxAge }),
         });
-        if (!asksPasskeySetUp(url)) return started.response;
+        const setUp = realmSetUpOf(url);
+        if (setUp === undefined) return started.response;
         // The SDK names no QAuth set-up: the request it built, with the
         // parameter added, and the same login cookie.
         const authorization = new URL(started.url);
-        authorization.searchParams.set('qauth_action', SETUP_PASSKEY_ACTION);
+        authorization.searchParams.set(...setUpParameter(setUp));
         return new Response(null, {
           status: 302,
           headers: {
@@ -233,7 +316,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
       }
     },
 
-    async callback(request, replaced) {
+    async callback(request, hooks = {}) {
       let result;
       try {
         result = await client.login.callback(request);
@@ -242,7 +325,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         // The code, the state and the tokens stay out of the log: the code
         // names why, and the error carries none of them.
         log('warn', 'a sign-in was refused', { code: error.code, status: error.status });
-        return seeOther(FAILED_SIGN_IN_PATH, [client.login.clearCookie()]);
+        return seeOther(await afterRefusal(request, error, hooks), [client.login.clearCookie()]);
       }
       // A sign-in the browser makes while signed in (the answer to a
       // fresh-authentication challenge) replaces its session: the old one's
@@ -255,7 +338,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
       }
       const { session, cookie } = await sessions.create(result, request);
       // What the old session kept (an action waiting for this sign-in) is the new one's.
-      if (previous !== undefined) replaced?.(previous.id, session.id);
+      if (previous !== undefined) hooks.replaced?.(previous.id, session.id);
       return seeOther(result.returnTo, [result.clearCookie, cookie]);
     },
 
