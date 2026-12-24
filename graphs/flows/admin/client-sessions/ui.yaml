@@ -22,6 +22,7 @@ status: captured
 title: The Sessions tab of a client's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ClientSessions.task }
 changes: { key: ClientSessions.changes }
 samples:

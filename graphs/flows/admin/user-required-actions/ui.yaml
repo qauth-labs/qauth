@@ -25,6 +25,7 @@ status: captured
 title: The Required actions tab of an account's page and a group's required actions in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: RequiredActions.task }
 changes: { key: RequiredActions.changes }
 samples:

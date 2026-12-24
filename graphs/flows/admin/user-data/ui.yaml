@@ -26,6 +26,7 @@ status: captured
 title: The Sessions, Consents and Linked accounts tabs and the export of an account's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: UserData.task }
 changes: { key: UserData.changes }
 samples:

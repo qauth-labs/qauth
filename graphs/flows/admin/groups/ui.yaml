@@ -28,6 +28,7 @@ status: captured
 title: The groups page and a group's page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Groups.task }
 changes: { key: Groups.changes }
 samples:

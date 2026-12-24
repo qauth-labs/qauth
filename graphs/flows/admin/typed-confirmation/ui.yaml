@@ -13,6 +13,7 @@ status: captured
 title: The typed confirmation of a destructive action
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: TypedConfirmation.task }
 changes: { key: TypedConfirmation.changes }
 samples:

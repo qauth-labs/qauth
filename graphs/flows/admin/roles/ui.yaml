@@ -25,6 +25,7 @@ status: captured
 title: The roles page and a role's page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Roles.task }
 changes: { key: Roles.changes }
 samples:

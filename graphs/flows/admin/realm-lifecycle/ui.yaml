@@ -19,6 +19,7 @@ status: captured
 title: A realm's page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Realm.task }
 changes: { key: Realm.changes }
 samples:

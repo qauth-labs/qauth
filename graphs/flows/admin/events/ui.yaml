@@ -30,6 +30,7 @@ status: captured
 title: The admin console's user events and admin events pages
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Events.task }
 samples:
   realm: Acme

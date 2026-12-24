@@ -28,6 +28,7 @@ status: captured
 title: The Mappers tab of a client's page and of a scope's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Mappers.task }
 changes: { key: Mappers.changes }
 samples:
