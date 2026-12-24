@@ -3,7 +3,7 @@ title: First-party login (FiPA)
 description: The experimental authorization challenge endpoint, POST /oauth/authorize-challenge, for a native app's backend — who may call it, the checks every request passes, a sign-in round by round, what each answer means and the settings that govern it.
 sidebar:
   order: 11
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 experimental: true
 ---
 
@@ -26,6 +26,10 @@ request: a sign-in, a registration (`prompt=create`) or a password reset. A
 step only a browser can serve, or a request the endpoint does not take, is
 answered `redirect_to_web`, and the app continues on the
 [redirect flow](/integrate/oauth-flow/) in the system browser.
+
+A backend on Node.js uses [`@qauth-labs/node/first-party`](/sdks/first-party/), which does what this
+page asks of the caller. In another language, start from the same page: it lists the steps, the
+[JSON Schema of the wire](/first-party/v1-rc.0/wire.json) and the test vectors.
 
 ## Who may call it
 
