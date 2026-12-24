@@ -352,6 +352,9 @@ export function resolveWalletVerificationSetup(
   };
 }
 
+/** The transaction a caller that holds one reads the realm in. */
+type RealmTransaction = Parameters<FastifyInstance['repositories']['realms']['findById']>[1];
+
 /**
  * Resolve the issuer allowlist in force for a realm (#236).
  *
@@ -361,17 +364,21 @@ export function resolveWalletVerificationSetup(
  *
  * @param fastify - server instance, for its repositories.
  * @param realmId - the realm the presentation request was created in.
+ * @param tx - the transaction to read the realm in, when the caller holds one.
  * @returns the realm's registry. NEVER `undefined` and never permissive: a realm
  * that cannot be read at all resolves to trusting nobody, which refuses every
  * presentation rather than accepting one from an unknown policy.
  */
 export async function resolveRealmTrustRegistry(
   fastify: FastifyInstance,
-  realmId: string
+  realmId: string,
+  tx?: RealmTransaction
 ): Promise<TrustRegistry> {
   let realmName: string | null = null;
   try {
-    const realm = await fastify.repositories.realms.findById(realmId);
+    const realm = await (tx === undefined
+      ? fastify.repositories.realms.findById(realmId)
+      : fastify.repositories.realms.findById(realmId, tx));
     realmName = realm?.name ?? null;
   } catch (error) {
     // Contained: an unreadable realm must land on deny-all, not on a 500 that
@@ -407,17 +414,19 @@ export async function resolveRealmTrustRegistry(
  * @param account - the account the attribute belongs to, as the caller read it
  *   in the request's realm (#489): its realm decides the trust registry.
  * @param provenance - the row's raw `provenance` value.
+ * @param tx - the transaction to read the realm in, when the caller holds one.
  */
 export async function isWalletAttributeIssuerStillTrusted(
   fastify: FastifyInstance,
   account: { readonly realmId: string },
-  provenance: unknown
+  provenance: unknown,
+  tx?: RealmTransaction
 ): Promise<boolean> {
   if (!env.WALLET_FEDERATION_ENABLED) return false;
   if (readWalletAttributeProvenance(provenance) === undefined) return false;
 
   return isWalletAttributeIssuerTrusted(
     provenance,
-    await resolveRealmTrustRegistry(fastify, account.realmId)
+    await resolveRealmTrustRegistry(fastify, account.realmId, tx)
   );
 }

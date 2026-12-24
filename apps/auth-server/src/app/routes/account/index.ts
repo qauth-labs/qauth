@@ -9,6 +9,7 @@ import { registerAccountConsentRoutes } from './consents';
 import { registerAccountDeletionRoutes } from './deletion';
 import { registerAccountLinkedAccountRoutes } from './linked-accounts';
 import { registerAccountPasskeyRoutes } from './passkeys';
+import { registerAccountProfileRoutes } from './profile';
 import { registerAccountRecoveryCodeRoutes } from './recovery-codes';
 import { registerAccountSecurityLogRoutes } from './security-log';
 import { registerAccountSessionRoutes } from './sessions';
@@ -29,7 +30,8 @@ import { registerAccountWalletRoutes } from './wallets';
  * signing out everywhere (#1110); then the security log and "this wasn't
  * me" (#689); then the addresses and their change (#690); then the account's
  * deletion by its person, and the preview of what goes with it (#692); then
- * the linked wallets and their removal (#1507).
+ * the linked wallets and their removal (#1507); then the profile and its
+ * change (#698).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -67,6 +69,7 @@ export default async function (fastify: FastifyInstance) {
     { parseAs: 'string' },
     fastify.getDefaultJsonParser('error', 'error')
   );
+  registerAccountProfileRoutes(fastify);
   registerAccountConsentRoutes(fastify);
   registerAccountLinkedAccountRoutes(fastify);
   registerAccountWalletRoutes(fastify);

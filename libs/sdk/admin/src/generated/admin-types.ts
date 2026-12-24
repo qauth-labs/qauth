@@ -1096,6 +1096,16 @@ export interface Problem {
   errors?: Array<{
     pointer: string;
     message: string;
+    /** Why the field was refused, for a program: sent for a value the realm’s user profile schema refuses. A later release may add reasons, and send one for other fields. */
+    reason?:
+      | 'required'
+      | 'unknown'
+      | 'read_only'
+      | 'too_short'
+      | 'too_long'
+      | 'invalid_format'
+      | 'not_allowed'
+      | (string & {});
   }>;
   /** For `weak_password`: why the new password was refused, in the order checked. A later release may add reasons. */
   reasons?: Array<

@@ -1,11 +1,7 @@
-import {
-  EMAIL_ATTR_KEY,
-  selectTrustedAttribute,
-  WALLET_SOURCE,
-} from '@qauth-labs/fastify-plugin-federation';
+import { EMAIL_ATTR_KEY } from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance } from 'fastify';
 
-import { isWalletAttributeIssuerStillTrusted } from './wallet-verification';
+import { trustedAttributeOf } from './trusted-attributes';
 
 /**
  * Trust-ordered OIDC email claim resolution (ADR-002, issue #229).
@@ -13,7 +9,7 @@ import { isWalletAttributeIssuerStillTrusted } from './wallet-verification';
  * The BREAKING #229 semantics in one place: `email`/`email_verified` resolve
  * exclusively from VERIFIED `user_attributes` rows using the ADR-002 trust
  * order (`wallet > oidc_* > self_reported`, expiry-aware — see
- * `selectTrustedAttribute`), where a row a method the plugin loader built
+ * `trustedAttributeOf`), where a row a method the plugin loader built
  * from an upstream OpenID Connect preset wrote ranks with `oidc_*` by its
  * recorded provenance (#671), on every role alike. When no verified email
  * attribute exists, BOTH claims are OMITTED entirely — never null, never
@@ -82,23 +78,6 @@ export async function resolveEmailClaims(
   fastify: FastifyInstance,
   user: EmailClaimsSubject
 ): Promise<EmailClaims> {
-  const rows = await fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(
-    user.id,
-    EMAIL_ATTR_KEY
-  );
-  const now = Date.now();
-  let winner = selectTrustedAttribute(rows, now);
-  if (
-    winner?.source === WALLET_SOURCE &&
-    !(await isWalletAttributeIssuerStillTrusted(fastify, user, winner.provenance))
-  ) {
-    winner = selectTrustedAttribute(
-      rows.filter((row) => row.source !== WALLET_SOURCE),
-      now
-    );
-  }
-  if (!winner) {
-    return {};
-  }
-  return { email: winner.attrValue, email_verified: true };
+  const email = await trustedAttributeOf(fastify, user, EMAIL_ATTR_KEY);
+  return email === undefined ? {} : { email, email_verified: true };
 }
