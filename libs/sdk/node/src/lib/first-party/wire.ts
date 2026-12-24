@@ -26,6 +26,7 @@ export type ChallengeAnswer =
   | { readonly kind: 'session_expired' }
   /** `authSession` is there when this round used the handle up and the sign-in may go on. */
   | { readonly kind: 'throttled'; readonly retryAfter: number; readonly authSession?: string }
+  /** An outage. A later round's handle is spent or its sign-in over, so there is none to present next. */
   | { readonly kind: 'unavailable'; readonly retryAfter?: number }
   /** Nothing that an authorization challenge endpoint answers, such as a gateway's error page. */
   | { readonly kind: 'unreadable' }
@@ -78,9 +79,10 @@ export function readChallengeAnswer(response: JsonResponse, issuer: string): Cha
       return { kind: 'redirect_to_web' };
     case 'invalid_session':
       return { kind: 'session_expired' };
+    case 'server_error':
     case 'temporarily_unavailable': {
       const retryAfter = retryAfterOf(response.headers);
-      if (response.status === 429) {
+      if (error === 'temporarily_unavailable' && response.status === 429) {
         return {
           kind: 'throttled',
           retryAfter: retryAfter ?? DEFAULT_RETRY_SECONDS,

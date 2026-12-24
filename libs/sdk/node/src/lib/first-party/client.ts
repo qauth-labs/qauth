@@ -297,7 +297,13 @@ export type FailedResult =
       readonly retryAfter: number;
       readonly resumable: boolean;
     }
-  /** The server could not be reached, or cannot answer now. `resumable` as for `throttled`. */
+  /**
+   * The server could not be reached, or cannot answer now. A round that was
+   * sent is over, as the server may have used its handle: start again. When
+   * `resumable`, the same call may be made again. A repeated `tokens.refresh`
+   * may answer `session_expired`: the server ends a session whose refresh
+   * token it had already replaced.
+   */
   | {
       readonly kind: 'failed';
       readonly reason: 'unavailable';
@@ -574,7 +580,7 @@ export async function createFirstPartyClient(
   const timeoutMs = bounded(config.httpTimeoutMs, 'httpTimeoutMs', 100, 120_000, 10_000);
   const lockMs = LOCKED_CALLS * timeoutMs + LOCK_STORE_MS;
 
-  const store = config.store ?? createMemoryFirstPartyStore();
+  const given = config.store ?? createMemoryFirstPartyStore();
   const limits: HttpLimits = {
     fetch: config.fetch ?? ((input, init) => globalThis.fetch(input, init)),
     timeoutMs,
@@ -628,6 +634,28 @@ export async function createFirstPartyClient(
     throw error;
   };
 
+  /** `call` with a failure as a fault of fixed text: a store's own error may hold the record. */
+  const guarded =
+    <Args extends unknown[], Result>(call: (...args: Args) => Promise<Result> | Result) =>
+    async (...args: Args): Promise<Result> => {
+      try {
+        return await call(...args);
+      } catch {
+        return refuse(new FirstPartyError('store_unavailable'));
+      }
+    };
+  const store = {
+    get: guarded((key: string) => given.get(key)),
+    set: guarded((key: string, record: FirstPartyRecord, ttl: number) =>
+      given.set(key, record, ttl)
+    ),
+    replace: guarded((key: string, record: FirstPartyRecord, ttl: number) =>
+      given.replace(key, record, ttl)
+    ),
+    delete: guarded((key: string) => given.delete(key)),
+    lock: guarded((key: string, ttlMs: number) => given.lock(key, ttlMs)),
+  };
+
   /** The store's key of `sessionKey`: a hash, so the store never holds the app's session ids. */
   async function keyOf(options: SessionOptions): Promise<string> {
     const sessionKey = (options as SessionOptions | undefined)?.sessionKey;
@@ -659,13 +687,29 @@ export async function createFirstPartyClient(
   const replace = async (key: string, record: FirstPartyRecord): Promise<boolean> =>
     store.replace(key, record, ttlOf(record));
 
+  /**
+   * What a new sign-in or browser leg of `key` starts from, written before
+   * anything goes out: a sign-out from here on removes it, and the call finds
+   * it gone. One that came first, since the read, leaves no token to keep.
+   */
+  async function begin(key: string): Promise<FirstPartyRecord> {
+    const record = await read(key);
+    if (record !== undefined) {
+      const base = settled(record);
+      if (await replace(key, base)) return base;
+    }
+    const base = settled(undefined);
+    await store.set(key, base, ttlOf(base));
+    return base;
+  }
+
   /** Run `body` as the only one holding `token`, the lock of `key`. */
   async function holding<T>(key: string, token: string, body: () => Promise<T>): Promise<T> {
     try {
       return await body();
     } finally {
       try {
-        await store.unlock(key, token);
+        await given.unlock(key, token);
       } catch {
         // The lock ends by itself; the result stands.
         logger?.warn('qauth first-party lock not released');
@@ -869,7 +913,11 @@ export async function createFirstPartyClient(
           resumable: false,
         };
       }
-      if (oauthError === undefined || oauthError === 'temporarily_unavailable') {
+      if (
+        oauthError === undefined ||
+        oauthError === 'temporarily_unavailable' ||
+        oauthError === 'server_error'
+      ) {
         return unavailable(false, retryAfter);
       }
       return refuse(new FirstPartyError('request_refused', { oauthError }));
@@ -877,6 +925,7 @@ export async function createFirstPartyClient(
     const set = answer === undefined ? undefined : tokenSetOf(answer, keepIdToken);
     if (set === undefined) return refuse(new FirstPartyError('invalid_response'));
     if (isDpopTokenType(set.tokenType) !== (dpop !== undefined)) {
+      await revokeTokens(set);
       return refuse(
         new FirstPartyError(dpop === undefined ? 'invalid_response' : 'dpop_unsupported')
       );
@@ -924,8 +973,9 @@ export async function createFirstPartyClient(
   }
 
   /**
-   * Redeem `code` for the request `pending` and keep the tokens under `key`.
-   * `redirectUri` is sent for a browser leg's code alone.
+   * Redeem `code` for the request `pending` and keep the tokens under `key`,
+   * in place of the `previous` ones. `redirectUri` is sent for a browser leg's
+   * code alone.
    */
   async function redeem(
     key: string,
@@ -933,7 +983,11 @@ export async function createFirstPartyClient(
     code: string,
     pending: PendingRequest,
     dpop: DpopKey | undefined,
-    rest: { readonly redirectUri?: string; readonly lastAuthSession?: string }
+    rest: {
+      readonly previous: FirstPartyTokens | undefined;
+      readonly redirectUri?: string;
+      readonly lastAuthSession?: string;
+    }
   ): Promise<TokensResult | FailedResult> {
     const params = new URLSearchParams({
       grant_type: 'authorization_code',
@@ -945,21 +999,26 @@ export async function createFirstPartyClient(
     const answer = await requestTokens(metadata, params, dpop, pending.nonce !== undefined);
     if ('kind' in answer) return answer;
     let claims: IdTokenClaims | undefined;
-    if (pending.nonce !== undefined) {
-      const verified = await verifiedClaims(metadata, answer.idToken, pending.nonce);
-      if ('kind' in verified) return verified as FailedResult;
-      claims = verified;
-    }
-    const kept = await replace(key, {
-      ...settled(undefined),
-      tokens: answer.tokens,
-      ...(rest.lastAuthSession === undefined ? {} : { lastAuthSession: rest.lastAuthSession }),
-    });
-    if (!kept) {
+    let kept = false;
+    try {
+      if (pending.nonce !== undefined) {
+        const verified = await verifiedClaims(metadata, answer.idToken, pending.nonce);
+        if ('kind' in verified) return verified as FailedResult;
+        claims = verified;
+      }
+      kept = await replace(key, {
+        ...settled(undefined),
+        tokens: answer.tokens,
+        ...(rest.lastAuthSession === undefined ? {} : { lastAuthSession: rest.lastAuthSession }),
+      });
       // Signed out while the code was redeemed: the sign-out wins.
-      await revokeTokens(answer.tokens);
-      return EXPIRED;
+      if (!kept) return EXPIRED;
+    } finally {
+      // Whatever went wrong, tokens nobody holds do not stay live.
+      if (!kept) await revokeTokens(answer.tokens);
     }
+    // Nor do those of the sign-in this one takes the place of.
+    if (rest.previous !== undefined) await revokeTokens(rest.previous);
     return signedIn(answer.tokens, answer.idToken, claims);
   }
 
@@ -1004,6 +1063,7 @@ export async function createFirstPartyClient(
       }
       case 'code':
         return redeem(key, metadata, answer.code, pending, pending.dpop, {
+          previous: base.tokens,
           ...(before === undefined ? {} : { lastAuthSession: before.authSession }),
         });
       case 'redirect_to_web': {
@@ -1029,12 +1089,10 @@ export async function createFirstPartyClient(
         }
         return { kind: 'failed', reason: 'throttled', retryAfter, resumable };
       }
-      case 'unavailable': {
-        // The server answered, so the handle is good or the sign-in is over;
-        // presenting it again finds out, and replays nothing.
-        if (before !== undefined && !(await keep(before))) return EXPIRED;
-        return unavailable(before !== undefined, answer.retryAfter);
-      }
+      case 'unavailable':
+        // The server ends a sign-in whose round it could not finish, so its
+        // handle is not presented again.
+        return unavailable(false, answer.retryAfter);
       case 'unreadable':
         return unavailable(false);
       case 'fault':
@@ -1095,10 +1153,7 @@ export async function createFirstPartyClient(
       const found = await metadataFor(false);
       if ('kind' in found) return found;
       const { metadata, challengeEndpoint } = found;
-      const base = settled(await read(key));
-      // Written before the request goes out, so a sign-out in the meantime
-      // removes it and the round finds it gone.
-      await store.set(key, base, ttlOf(base));
+      const base = await begin(key);
       const dpop = usesDpop(metadata) ? await generateDpopKey(dpopAlgorithm) : undefined;
       const { pending, params } = await newRequest(request);
       params.set('interaction_types_supported', listing);
@@ -1210,11 +1265,13 @@ export async function createFirstPartyClient(
         ...(tokens.scope === undefined ? {} : { scope: tokens.scope }),
         ...answer.tokens,
       };
-      if (!(await replace(key, { ...record, tokens: next }))) {
-        await revokeTokens(next);
-        return EXPIRED;
+      let kept = false;
+      try {
+        kept = await replace(key, { ...record, tokens: next });
+      } finally {
+        if (!kept) await revokeTokens(next);
       }
-      return signedIn(next);
+      return kept ? signedIn(next) : EXPIRED;
     });
   }
 
@@ -1236,11 +1293,11 @@ export async function createFirstPartyClient(
     const tokens = (await read(key))?.tokens;
     let revoked = tokens === undefined ? false : await revokeTokens(tokens);
     // A round or a refresh may have stored newer tokens while the revocation
-    // was out; one still out finds the record gone and revokes its own.
-    const newer = (await read(key))?.tokens;
-    await store.delete(key);
-    if (newer !== undefined && newer.accessToken !== tokens?.accessToken) {
-      revoked = await revokeTokens(newer);
+    // was out: what is removed says so. One that is still out finds the record
+    // gone, and revokes its own.
+    const last = asFirstPartyRecord(await store.delete(key), issuer, clientId)?.tokens;
+    if (last !== undefined && last.accessToken !== tokens?.accessToken) {
+      revoked = await revokeTokens(last);
     }
     return { revoked };
   }
@@ -1265,8 +1322,7 @@ export async function createFirstPartyClient(
     return exclusively(key, async () => {
       const found = await metadataFor(false);
       if ('kind' in found) return found;
-      const base = settled(await read(key));
-      await store.set(key, base, ttlOf(base));
+      const base = await begin(key);
       return startWebLeg(key, base, found.metadata, request, prompt, identifier);
     });
   }
@@ -1311,7 +1367,10 @@ export async function createFirstPartyClient(
       }
       if (!isTokenValue(code)) return refuse(new FirstPartyError('invalid_response'));
       const dpop = usesDpop(metadata) ? await generateDpopKey(dpopAlgorithm) : undefined;
-      return redeem(key, metadata, code, leg, dpop, { redirectUri: leg.redirectUri });
+      return redeem(key, metadata, code, leg, dpop, {
+        previous: record?.tokens,
+        redirectUri: leg.redirectUri,
+      });
     });
   }
 

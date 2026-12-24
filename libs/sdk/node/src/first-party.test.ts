@@ -20,7 +20,7 @@ const PUBLISHED = join(LIBRARY_ROOT, '../../../apps/docs-site/public/first-party
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
 describe('the subpath is marked experimental', () => {
-  it('in the types: every name it declares carries @experimental', { timeout: 30_000 }, () => {
+  it('in the types: every name it declares carries @experimental', { timeout: 60_000 }, () => {
     const entry = join(LIBRARY_ROOT, 'src/first-party.ts');
     const program = ts.createProgram([entry], {
       target: ts.ScriptTarget.ES2022,

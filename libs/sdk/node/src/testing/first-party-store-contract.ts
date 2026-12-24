@@ -90,8 +90,8 @@ export const firstPartyStoreContract: readonly FirstPartyStoreContractCase[] = [
       const store = await makeStore();
       const key = newKey();
       await store.set(key, record(), 60);
-      await store.delete(key);
-      await store.delete(key);
+      assert(same(await store.delete(key), record()), 'delete returns what it removed');
+      assert((await store.delete(key)) === undefined, 'and nothing the second time');
       assert((await store.get(key)) === undefined, 'the record is gone');
       assert(!(await store.replace(key, record(), 60)), 'replace does not revive it');
     },

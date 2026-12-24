@@ -465,7 +465,13 @@ export type EncodedAnswer =
   /** The answer has not its step's shape: the app's mistake. */
   | { readonly refused: 'invalid_answer' };
 
-const IDENTIFIER = /^[^@\s]+@[^@\s]+$/;
+/**
+ * The email syntax the server reads an identifier with. The shared vectors
+ * hold the two together: a looser one here would send a mistyped address,
+ * which ends the sign-in.
+ */
+const IDENTIFIER =
+  /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
 
 /**
  * `value` as an address the server takes (ADR-017 Decision 3): an email
@@ -474,9 +480,8 @@ const IDENTIFIER = /^[^@\s]+@[^@\s]+$/;
 export function readIdentifierInput(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
-  return IDENTIFIER.test(trimmed) && new TextEncoder().encode(trimmed).length <= 254
-    ? trimmed
-    : undefined;
+  // All of it is ASCII, so its length is its bytes.
+  return trimmed.length <= 254 && IDENTIFIER.test(trimmed) ? trimmed : undefined;
 }
 
 /** The longest password the server reads, in UTF-16 code units. */
@@ -490,30 +495,52 @@ const NOT_AN_ANSWER: EncodedAnswer = { refused: 'invalid_answer' };
 const BAD_FORMAT: EncodedAnswer = { refused: 'invalid_format' };
 
 /**
+ * `value` without the `optional` members that are `null`, as some platform
+ * libraries write an absent one: the server takes a member of its type or none.
+ */
+function withoutNulls(
+  value: Record<string, unknown>,
+  optional: readonly string[]
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(value).filter(([name, member]) => member !== null || !optional.includes(name))
+  );
+}
+
+const isAbsentOrString = (value: unknown): boolean =>
+  value === undefined || typeof value === 'string';
+
+/**
  * A WebAuthn response as the one form field that carries it: JSON of at most
- * `max` characters, with the members the server's schema requires.
+ * `max` characters, with the members the server's schema requires, and the
+ * optional ones of their type or left out.
  */
 function webauthnField(
   response: unknown,
   required: readonly string[],
   max: number
 ): string | undefined {
-  let json: string;
-  let value: unknown;
+  let parsed: unknown;
   try {
-    json = typeof response === 'string' ? response : JSON.stringify(response);
-    value = JSON.parse(json);
+    parsed = JSON.parse(typeof response === 'string' ? response : JSON.stringify(response));
   } catch {
     return undefined;
   }
-  if (json.length > max || !isObject(value)) return undefined;
-  const inner = value['response'];
-  return typeof value['id'] === 'string' &&
+  if (!isObject(parsed) || !isObject(parsed['response'])) return undefined;
+  const inner = withoutNulls(parsed['response'], ['userHandle', 'transports']);
+  const value = withoutNulls({ ...parsed, response: inner }, ['authenticatorAttachment']);
+  const { transports } = inner;
+  const json = JSON.stringify(value);
+  return json.length <= max &&
+    typeof value['id'] === 'string' &&
     typeof value['rawId'] === 'string' &&
     value['type'] === 'public-key' &&
     isObject(value['clientExtensionResults']) &&
-    isObject(inner) &&
-    required.every((member) => typeof inner[member] === 'string')
+    required.every((member) => typeof inner[member] === 'string') &&
+    isAbsentOrString(value['authenticatorAttachment']) &&
+    isAbsentOrString(inner['userHandle']) &&
+    (transports === undefined ||
+      (Array.isArray(transports) && transports.every((entry) => typeof entry === 'string')))
     ? json
     : undefined;
 }

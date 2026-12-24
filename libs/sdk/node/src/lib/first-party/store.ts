@@ -118,8 +118,11 @@ export interface FirstPartyStore {
    * with it, so it never brings back a session that was signed out meanwhile.
    */
   replace(key: string, record: FirstPartyRecord, ttlSeconds: number): Promise<boolean> | boolean;
-  /** Remove the record under `key`. Removing nothing is no error. */
-  delete(key: string): Promise<void> | void;
+  /**
+   * Remove the record under `key` and return it, in one step, so a sign-out
+   * sees every token it drops; `undefined` when there was none.
+   */
+  delete(key: string): Promise<FirstPartyRecord | undefined> | FirstPartyRecord | undefined;
   /**
    * Take the lock of `key` for `ttlMs`, unless another holder has it: a token
    * to release it with, or `undefined`. A round holds it, so one round at a
@@ -294,7 +297,9 @@ export function createMemoryFirstPartyStore(
       return true;
     },
     delete(key) {
+      const record = live(key)?.record;
       entries.delete(key);
+      return record;
     },
     lock(key, ttlMs) {
       const now = Date.now();
@@ -322,7 +327,17 @@ export interface RedisFirstPartyStoreOptions {
 
 const SET_SCRIPT = `return redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])`;
 const REPLACE_SCRIPT = `return redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2], 'XX')`;
-const DELETE_SCRIPT = `return redis.call('DEL', KEYS[1])`;
+const DELETE_SCRIPT = `local record = redis.call('GET', KEYS[1]) redis.call('DEL', KEYS[1]) return record`;
+
+/** What Redis holds as a record; its shape is the caller's to check, as with any store. */
+function parsed(stored: unknown): FirstPartyRecord | undefined {
+  if (typeof stored !== 'string') return undefined;
+  try {
+    return JSON.parse(stored) as FirstPartyRecord;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * A store on Redis: `<prefix>first-party:<key>` holds the record as JSON with
@@ -344,14 +359,7 @@ export function createRedisFirstPartyStore(
   const whole = (value: number) => String(Math.max(1, Math.ceil(value)));
   return {
     async get(key) {
-      const stored = await client.get(recordKey(key));
-      if (stored === null) return undefined;
-      try {
-        // Its shape is the caller's to check, as with any store.
-        return JSON.parse(stored) as FirstPartyRecord;
-      } catch {
-        return undefined;
-      }
+      return parsed(await client.get(recordKey(key)));
     },
     async set(key, record, ttlSeconds) {
       await client.eval(SET_SCRIPT, 1, recordKey(key), JSON.stringify(record), whole(ttlSeconds));
@@ -367,7 +375,7 @@ export function createRedisFirstPartyStore(
       return reply === 'OK';
     },
     async delete(key) {
-      await client.eval(DELETE_SCRIPT, 1, recordKey(key));
+      return parsed(await client.eval(DELETE_SCRIPT, 1, recordKey(key)));
     },
     async lock(key, ttlMs) {
       const token = randomToken(16);

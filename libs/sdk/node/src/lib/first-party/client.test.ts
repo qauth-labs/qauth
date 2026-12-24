@@ -85,6 +85,9 @@ async function browser(
   return Object.fromEntries(callback.searchParams) as Record<string, string>;
 }
 
+const revocations = (server: FakeFirstPartyServer) =>
+  server.calls.filter(({ url }) => url === `${ISSUER}/oauth/revoke`);
+
 const lastRound = (server: FakeFirstPartyServer) =>
   server.rounds.at(-1) as FakeFirstPartyServer['rounds'][number];
 
@@ -490,18 +493,33 @@ describe('errors', () => {
     });
   });
 
-  it('keeps the sign-in through a 503', async () => {
-    const { server, next } = await secondRound((fake) =>
-      fake.answer(503, { error: 'temporarily_unavailable' }, { headers: { 'retry-after': '30' } })
-    );
-    expect(await next()).toEqual({
-      kind: 'failed',
-      reason: 'unavailable',
-      retryAfter: 30,
-      resumable: true,
-    });
-    server.script(server.code());
-    expect(await next()).toMatchObject({ kind: 'tokens' });
+  it('ends the sign-in on an outage, which may have used its handle', async () => {
+    for (const [status, error] of [
+      [503, 'temporarily_unavailable'],
+      [500, 'server_error'],
+    ] as const) {
+      const { server, store, next } = await secondRound((fake) =>
+        fake.answer(status, { error }, { headers: { 'retry-after': '30' } })
+      );
+      expect(await next()).toEqual({
+        kind: 'failed',
+        reason: 'unavailable',
+        retryAfter: 30,
+        resumable: false,
+      });
+      expect(store.records()[0]?.signIn).toBeUndefined();
+      expect(await next()).toEqual({ kind: 'failed', reason: 'session_expired' });
+      expect(server.rounds).toHaveLength(2);
+    }
+  });
+
+  it('answers a mistyped address without a request', async () => {
+    const { server, client } = await setUp();
+    const mistyped = { sessionKey, identifier: 'user@example', endUser };
+    const refused = { kind: 'failed', reason: 'invalid_input', field: 'identifier' };
+    expect(await client.signIn.start(mistyped)).toEqual(refused);
+    expect(await client.signInWithPassword({ ...mistyped, password })).toEqual(refused);
+    expect(server.rounds).toHaveLength(0);
   });
 
   it('throws what the client or its operator has to fix, with the server’s code', async () => {
@@ -532,13 +550,37 @@ describe('errors', () => {
     }
   });
 
-  it('refuses an ID token of another sign-in, and keeps no tokens of it', async () => {
+  it('refuses an ID token of another sign-in, and keeps and leaves no tokens of it', async () => {
     const { server, client, store } = await setUp({ idTokenClaims: { nonce: 'another' } });
     server.script(server.code());
     expect(
       await faultOf(client.signInWithPassword({ sessionKey, identifier, password, endUser }))
     ).toBe('id_token_invalid');
     expect(store.records()[0]?.tokens).toBeUndefined();
+    expect(revocations(server)).toHaveLength(1);
+  });
+
+  it('passes on nothing a store’s own error holds', async () => {
+    const reveal = (_key: string, record: FirstPartyRecord) =>
+      Promise.reject(new Error(`SET ${JSON.stringify(record)}`));
+    for (const failing of ['set', 'replace'] as const) {
+      const memory = createMemoryFirstPartyStore();
+      const { server, client, warn } = await setUp(
+        {},
+        { store: { ...memory, [failing]: reveal } as FirstPartyStore }
+      );
+      server.script(server.code());
+      const error = await client
+        .signInWithPassword({ sessionKey, identifier, password, endUser })
+        .catch((reason: unknown) => reason);
+      expect(error).toMatchObject({ name: 'FirstPartyError', code: 'store_unavailable' });
+      expect((error as Error).cause).toBeUndefined();
+      expect(warn).toHaveBeenCalledWith('qauth first-party call refused', {
+        code: 'store_unavailable',
+      });
+      // The tokens that could not be kept are revoked.
+      expect(revocations(server)).toHaveLength(failing === 'replace' ? 1 : 0);
+    }
   });
 
   it('puts no password, code, handle or token in an error, a log or the store’s keys', async () => {
@@ -715,12 +757,17 @@ describe('tokens.refresh and signOut', () => {
 
   it('keeps the tokens when the server cannot answer now', async () => {
     const { server, client } = await signedIn();
-    server.failNextToken(503, { error: 'temporarily_unavailable' });
-    expect(await client.tokens.refresh({ sessionKey })).toEqual({
-      kind: 'failed',
-      reason: 'unavailable',
-      resumable: true,
-    });
+    for (const [status, error] of [
+      [503, 'temporarily_unavailable'],
+      [500, 'server_error'],
+    ] as const) {
+      server.failNextToken(status, { error });
+      expect(await client.tokens.refresh({ sessionKey })).toEqual({
+        kind: 'failed',
+        reason: 'unavailable',
+        resumable: true,
+      });
+    }
     expect(await client.tokens.refresh({ sessionKey })).toMatchObject({ kind: 'tokens' });
   });
 
@@ -761,11 +808,51 @@ describe('tokens.refresh and signOut', () => {
     release();
     expect(await round).toEqual({ kind: 'failed', reason: 'session_expired' });
     expect(store.records()).toEqual([]);
-    expect(server.calls.filter(({ url }) => url === `${ISSUER}/oauth/revoke`)).toHaveLength(1);
+    expect(revocations(server)).toHaveLength(1);
+  });
+
+  it('is not undone by a sign-in or a browser leg that read the session before it', async () => {
+    for (const start of ['signIn', 'redirectToWeb'] as const) {
+      const { server, client, store } = await signedIn();
+      if (start === 'signIn') server.script(server.step({ password: {} }));
+      const read = store.get.bind(store);
+      let signedOut: unknown;
+      // The sign-out runs whole between the start's read and its first write.
+      store.get = async (key) => {
+        const record = await read(key);
+        store.get = read;
+        signedOut = await client.signOut({ sessionKey });
+        return record;
+      };
+      await client[start].start({ sessionKey, identifier, endUser });
+      expect(signedOut).toEqual({ revoked: true });
+      expect(store.records()).toHaveLength(1);
+      expect(store.records()[0]?.tokens).toBeUndefined();
+    }
+  });
+
+  it('revokes the tokens a round stored while the first revocation was out', async () => {
+    const { server, client, store, refreshToken } = await signedIn();
+    const first = refreshToken();
+    const remove = store.delete.bind(store);
+    let second = '';
+    store.delete = async (key) => {
+      store.delete = remove;
+      server.script(server.code());
+      await client.signInWithPassword({ sessionKey, identifier, password, endUser });
+      second = refreshToken();
+      return remove(key);
+    };
+    expect(await client.signOut({ sessionKey })).toEqual({ revoked: true });
+    expect(second).not.toBe(first);
+    expect(server.familyRevoked(first)).toBe(true);
+    expect(server.familyRevoked(second)).toBe(true);
+    expect(store.records()).toEqual([]);
   });
 
   it('keeps the tokens of a session while the user signs in again, until that ends', async () => {
-    const { server, client, store } = await signedIn();
+    const { server, client, store, refreshToken } = await signedIn();
+    const replaced = refreshToken();
     server.script(server.step({ password: {} }), server.code());
     await client.signIn.start({ sessionKey, identifier, endUser });
     expect(store.records()[0]).toMatchObject({
@@ -773,8 +860,11 @@ describe('tokens.refresh and signOut', () => {
       signIn: { step: { type: 'password' } },
     });
     const answer = { type: 'password', password } as const;
+    expect(server.familyRevoked(replaced)).toBe(false);
     await client.signIn.continue({ sessionKey, answer, endUser });
     expect(store.records()[0]?.tokens?.accessToken).toBe('access-token-2');
+    expect(server.familyRevoked(replaced)).toBe(true);
+    expect(server.familyRevoked(refreshToken())).toBe(false);
   });
 });
 
@@ -835,5 +925,6 @@ describe('DPoP', () => {
     expect(
       await faultOf(client.signInWithPassword({ sessionKey, identifier, password, endUser }))
     ).toBe('dpop_unsupported');
+    expect(revocations(server)).toHaveLength(1);
   });
 });

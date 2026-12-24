@@ -26,6 +26,8 @@ export type FirstPartyErrorCode =
   | 'invalid_answer'
   /** Another call for the same `sessionKey` has not finished. */
   | 'round_in_flight'
+  /** The store failed. Its own error is not passed on: a store's error may hold the record, tokens and keys included. */
+  | 'store_unavailable'
   /** The `state` is not the one the browser leg of this `sessionKey` was started with. */
   | 'state_mismatch'
   /** An answer does not name the pinned issuer in `iss`: nothing was redeemed. */
@@ -63,6 +65,7 @@ const MESSAGES: Record<FirstPartyErrorCode, string> = {
   invalid_request: 'an option of the call is not valid',
   invalid_answer: 'the answer does not fit a step that was offered',
   round_in_flight: 'another call for this sessionKey has not finished',
+  store_unavailable: 'the first-party store could not be used',
   state_mismatch: 'the state does not belong to the browser leg of this sessionKey',
   iss_mismatch: 'the answer does not name the configured issuer',
   invalid_response: "the authorization server's answer is not valid",
