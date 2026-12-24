@@ -161,7 +161,7 @@ export function fipaWireSchema(): JsonSchema {
     startRequest: {
       type: 'object',
       description:
-        'Round 0: the authorization request, and the steps the app can show. `prompt=create` starts a registration, and `qauth_interaction_type` with the step `password_reset` a reset. It may answer the first step at once: `qauth_interaction_type` names the step, and the members of its answer stand beside it. A parameter is sent once, and never empty.',
+        'Round 0: the authorization request, and the steps the app can show. This is what a client sends; the endpoint also takes a request without PKCE from a client an operator freed from it. `prompt=create` starts a registration, and `qauth_interaction_type` with the step `password_reset` a reset. It may answer the first step at once: `qauth_interaction_type` names the step, and the members of its answer stand beside it. A parameter is sent once, and never empty.',
       properties: {
         ...CLIENT_AUTHENTICATION,
         response_type: { const: 'code' },
@@ -204,7 +204,7 @@ export function fipaWireSchema(): JsonSchema {
     },
     continueRequest: {
       description:
-        'Every later round: the handle, the step and its answer. No parameter of the authorization request is sent again.',
+        'Every later round: the handle, the step and its answer. Always name the step, though the endpoint can tell it when it offered one alone. No parameter of the authorization request is sent again.',
       oneOf: FIPA_STEP_NAMES.map(continueRequest),
     },
     request: {
@@ -258,9 +258,13 @@ export function fipaWireSchema(): JsonSchema {
       iss,
     }),
     temporarilyUnavailable: closed(
-      '`429` for a throttle, `503` for an outage, both with `Retry-After` in seconds. A `429` that used the handle up carries the next one; a later round’s `429` without one leaves the handle good.',
+      '`429` for a throttle, `503` for an outage, both with `Retry-After` in seconds. A `429` that used the handle up carries the next one; a later round’s `429` without one leaves the handle good. A `503` never carries one, and may have ended the sign-in: start another one.',
       { error: { const: 'temporarily_unavailable' }, iss, auth_session: AUTH_SESSION },
       ['auth_session']
+    ),
+    serverError: closed(
+      '`500`: the server failed. It may have ended the sign-in: start another one.',
+      { error: { const: 'server_error' }, iss }
     ),
     refusal: closed(
       '`401` for `invalid_client`, `413` for a body over 16 KiB, `400` for the rest: the request or the client’s set-up is wrong. `use_dpop_nonce` comes with a `DPoP-Nonce` header, and is the one answer after which the same request goes again, with a new proof and a new assertion.',
@@ -275,6 +279,7 @@ export function fipaWireSchema(): JsonSchema {
         'redirectToWeb',
         'invalidSession',
         'temporarilyUnavailable',
+        'serverError',
         'refusal',
       ].map(ref),
     },

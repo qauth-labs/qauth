@@ -80,7 +80,7 @@
     },
     "startRequest": {
       "type": "object",
-      "description": "Round 0: the authorization request, and the steps the app can show. `prompt=create` starts a registration, and `qauth_interaction_type` with the step `password_reset` a reset. It may answer the first step at once: `qauth_interaction_type` names the step, and the members of its answer stand beside it. A parameter is sent once, and never empty.",
+      "description": "Round 0: the authorization request, and the steps the app can show. This is what a client sends; the endpoint also takes a request without PKCE from a client an operator freed from it. `prompt=create` starts a registration, and `qauth_interaction_type` with the step `password_reset` a reset. It may answer the first step at once: `qauth_interaction_type` names the step, and the members of its answer stand beside it. A parameter is sent once, and never empty.",
       "properties": {
         "client_id": {
           "type": "string",
@@ -209,7 +209,7 @@
       }
     },
     "continueRequest": {
-      "description": "Every later round: the handle, the step and its answer. No parameter of the authorization request is sent again.",
+      "description": "Every later round: the handle, the step and its answer. Always name the step, though the endpoint can tell it when it offered one alone. No parameter of the authorization request is sent again.",
       "oneOf": [
         {
           "type": "object",
@@ -1341,7 +1341,7 @@
     },
     "temporarilyUnavailable": {
       "type": "object",
-      "description": "`429` for a throttle, `503` for an outage, both with `Retry-After` in seconds. A `429` that used the handle up carries the next one; a later round’s `429` without one leaves the handle good.",
+      "description": "`429` for a throttle, `503` for an outage, both with `Retry-After` in seconds. A `429` that used the handle up carries the next one; a later round’s `429` without one leaves the handle good. A `503` never carries one, and may have ended the sign-in: start another one.",
       "properties": {
         "error": {
           "const": "temporarily_unavailable"
@@ -1355,6 +1355,25 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{43}$",
           "description": "The handle of the next round. It is good for one request."
+        }
+      },
+      "required": [
+        "error",
+        "iss"
+      ],
+      "additionalProperties": false
+    },
+    "serverError": {
+      "type": "object",
+      "description": "`500`: the server failed. It may have ended the sign-in: start another one.",
+      "properties": {
+        "error": {
+          "const": "server_error"
+        },
+        "iss": {
+          "type": "string",
+          "format": "uri",
+          "description": "The realm’s issuer. Compare it with the issuer you configured before anything else in the answer is used."
         }
       },
       "required": [
@@ -1410,6 +1429,9 @@
         },
         {
           "$ref": "#/$defs/temporarilyUnavailable"
+        },
+        {
+          "$ref": "#/$defs/serverError"
         },
         {
           "$ref": "#/$defs/refusal"
