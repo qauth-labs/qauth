@@ -55,7 +55,8 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  *   its realm's default groups through the trigger of migration 0099, as the
  *   table's owner, so no other role writes `group_members`. `api` reads them,
  *   for the role and group mappers of the token and userinfo endpoints'
- *   claim step (#703), and nothing more.
+ *   claim step (#703) and for the groups an account's profile shows (#698),
+ *   and nothing more.
  * - No role holds `TRUNCATE`, `REFERENCES` or `TRIGGER`, owns a table, or can
  *   create one: only the migration runner's user, the owner, changes the
  *   schema.
@@ -566,9 +567,13 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // provider, a wallet or the person's registered address is reached; it
   // refuses a service account's account. `admin` holds no write on
   // `user_attributes`. `web` runs it for the person's own values at a sign-in
-  // or a registration (the `profile` step, #1506). The account API's edit
-  // (#698) grants its role with its route.
-  '"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)': ['admin', 'web'],
+  // or a registration (the `profile` step, #1506), and `api` for the person's
+  // own edit through the account API (#698).
+  '"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)': [
+    'admin',
+    'web',
+    'api',
+  ],
   // The admin API's operations on a user's credentials (migration 0100,
   // #1323): the account's one set-up or reset link replaced, its credentials
   // read as a removal reads them (never a secret), one passkey, authenticator
