@@ -493,7 +493,7 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     class: 'read',
     resource: 'roles',
     description:
-      'List and read the roles of a realm, realm roles and client roles, and read what an account holds, directly and through its groups (#1324).',
+      'List and read the roles of a realm, realm roles and client roles, and read what an account holds, directly and through its groups (#1324), and what a client’s service account holds (#1511).',
   }),
   definePermission({
     id: 'roles.write',
@@ -507,7 +507,7 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     class: 'security',
     resource: 'roles',
     description:
-      'Change and delete a role, and assign a role to an account or take it away: a role an account holds reaches its tokens as a claim (#1324).',
+      'Change and delete a role, and assign a role to an account (#1324) or to a client’s service account (#1511) or take it away: a role either holds reaches its tokens as a claim.',
   }),
   definePermission({
     id: 'groups.read',

@@ -5,6 +5,7 @@ import { mappedAudiencesFor } from './mapped-audiences';
 import {
   applyMappersFor,
   NO_MAPPED_CLAIMS,
+  resolveClientRoleClaims,
   resolveMappedClaims,
   withMappedAudiences,
 } from './token-claims';
@@ -19,6 +20,8 @@ interface StubOptions {
   readonly resources?: readonly Record<string, unknown>[];
   readonly fields?: readonly { name: string; editor: 'user' | 'admin' }[];
   readonly attributes?: readonly { key: string; source: string; value: string }[];
+  /** The roles the client's service account holds (#1511). */
+  readonly clientRoles?: readonly { id: string; name: string; clientId: string | null }[];
 }
 
 /** A server whose repositories answer from the options, each a spy. */
@@ -39,6 +42,7 @@ function stub(options: StubOptions) {
         listForAccount: vi.fn().mockResolvedValue(options.attributes ?? []),
       },
       roles: {
+        listOfClient: vi.fn().mockResolvedValue(options.clientRoles ?? []),
         effectiveAccessOf: vi.fn().mockResolvedValue({
           groups: [
             { id: 'g1', name: 'staff', attributes: {} },
@@ -308,5 +312,76 @@ describe('withMappedAudiences (#703)', () => {
       'x',
       'urn:qauth:aud:admin',
     ]);
+  });
+});
+
+describe('resolveClientRoleClaims (#1511)', () => {
+  const asItself = { realmId: REALM, client: CLIENT, scopes: ['orders'] };
+  const HELD = [
+    { id: 'r1', name: 'reader', clientId: null },
+    { id: 'r2', name: 'order-editor', clientId: 'orders-app' },
+    { id: 'r3', name: 'billing-admin', clientId: 'billing-app' },
+  ];
+  const role = (definition: Record<string, unknown>) => ({
+    type: 'role',
+    tokens: ['access_token'],
+    ...definition,
+  });
+
+  it('writes the roles the client holds through the role mappers, realm roles and one client’s', async () => {
+    const { server, fastify } = stub({
+      clientRoles: HELD,
+      mappers: [
+        role({ claim: ['roles'] }),
+        role({ claim: ['resource_access', 'orders-app', 'roles'], client: 'orders-app' }),
+      ],
+    });
+    expect(await resolveClientRoleClaims(fastify, asItself)).toEqual({
+      accessToken: {
+        roles: ['reader'],
+        resource_access: { 'orders-app': { roles: ['order-editor'] } },
+      },
+    });
+    expect(server.repositories.roles.listOfClient).toHaveBeenCalledWith(REALM, CLIENT.id);
+    expect(server.repositories.tokenMappers.listForToken).toHaveBeenCalledWith(REALM, {
+      oauthClientId: CLIENT.id,
+      scopes: ['orders'],
+    });
+    // No account's data is read.
+    expect(server.repositories.roles.effectiveAccessOf).not.toHaveBeenCalled();
+    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
+  });
+
+  it('applies no other mapper: an attribute, a group and a constant are for people’s tokens', async () => {
+    const { fastify } = stub({
+      clientRoles: HELD,
+      mappers: [
+        { type: 'group', claim: ['groups'], tokens: ['access_token'] },
+        { type: 'constant', claim: ['tenant'], value: 'acme', tokens: ['access_token'] },
+        { type: 'attribute', claim: ['city'], attribute: 'city', tokens: ['access_token'] },
+        { type: 'audience', resource: RESOURCE },
+        role({ claim: ['roles'] }),
+      ],
+    });
+    expect(await resolveClientRoleClaims(fastify, asItself)).toEqual({
+      accessToken: { roles: ['reader'] },
+    });
+  });
+
+  it('reads no mapper for a client that holds no role', async () => {
+    const { server, fastify } = stub({ mappers: [role({ claim: ['roles'] })] });
+    expect(await resolveClientRoleClaims(fastify, asItself)).toBe(NO_MAPPED_CLAIMS);
+    expect(server.repositories.tokenMappers.listForToken).not.toHaveBeenCalled();
+  });
+
+  it('skips a role mapper that fails its check, and logs it', async () => {
+    const { server, fastify } = stub({
+      clientRoles: HELD,
+      mappers: [role({ claim: ['sub'] }), role({ claim: ['roles'] })],
+    });
+    expect(await resolveClientRoleClaims(fastify, asItself)).toEqual({
+      accessToken: { roles: ['reader'] },
+    });
+    expect(server.log.warn).toHaveBeenCalledOnce();
   });
 });

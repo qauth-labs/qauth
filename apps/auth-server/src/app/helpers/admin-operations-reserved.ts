@@ -919,6 +919,18 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     'Remove a role from an account.'
   ),
   reserve(
+    'clients.serviceAccountRoles.assign',
+    ['token-content'],
+    `${ADR_019}, #1511`,
+    "Assign a role to a client's service account, whose client_credentials tokens then carry it."
+  ),
+  reserve(
+    'clients.serviceAccountRoles.remove',
+    ['token-content'],
+    `${ADR_019}, #1511`,
+    "Remove a role from a client's service account."
+  ),
+  reserve(
     'groups.members.add',
     ['token-content'],
     `${ADR_019}, #683`,

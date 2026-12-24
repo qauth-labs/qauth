@@ -52,6 +52,7 @@ const APPLYING = new Set([
   'mappedAttributeRows',
   'storeMappedAttributes',
   'resolveMappedClaims',
+  'resolveClientRoleClaims',
   'withMappedAudiences',
   'mappedAudiencesFor',
   'consentAudienceOf',
@@ -83,6 +84,7 @@ const ALLOWED_IMPORTERS: Readonly<Record<string, readonly string[]>> = {
     'apps/auth-server/src/app/routes/oauth/token.ts',
     'apps/auth-server/src/app/routes/oauth/userinfo.ts',
   ],
+  resolveClientRoleClaims: ['apps/auth-server/src/app/routes/oauth/token.ts'],
   withMappedAudiences: ['apps/auth-server/src/app/routes/oauth/token.ts'],
   // The audience mappers' resources, which only the consent step shows.
   mappedAudiencesFor: [],
@@ -94,6 +96,22 @@ const ALLOWED_IMPORTERS: Readonly<Record<string, readonly string[]>> = {
 
 /** The claim step's result, as a token builder or the userinfo response may read it. */
 const MAPPED_MEMBERS = new Set(['accessToken', 'idToken', 'userinfo']);
+
+/** The claim steps, whose results are followed: a person's token, and a client's own (#1511). */
+const CLAIM_STEPS = new Set(['resolveMappedClaims', 'resolveClientRoleClaims']);
+
+/** Whether `node` is a call of a claim step, awaited or in one branch of a condition. */
+function callsClaimStep(node: ts.Expression): boolean {
+  if (ts.isAwaitExpression(node)) return callsClaimStep(node.expression);
+  if (ts.isConditionalExpression(node)) {
+    return callsClaimStep(node.whenTrue) || callsClaimStep(node.whenFalse);
+  }
+  return (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    CLAIM_STEPS.has(node.expression.text)
+  );
+}
 
 function productionFiles(dir: string, found: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -198,19 +216,11 @@ function scanSource(file: string, text: string, scan: Scan): void {
     if (
       ts.isVariableDeclaration(node) &&
       ts.isIdentifier(node.name) &&
-      node.initializer !== undefined
+      node.initializer !== undefined &&
+      callsClaimStep(node.initializer)
     ) {
-      const call = ts.isAwaitExpression(node.initializer)
-        ? node.initializer.expression
-        : node.initializer;
-      if (
-        ts.isCallExpression(call) &&
-        ts.isIdentifier(call.expression) &&
-        call.expression.text === 'resolveMappedClaims'
-      ) {
-        bound.add(node.name.text);
-        scan.bindings.push({ file, name: node.name.text });
-      }
+      bound.add(node.name.text);
+      scan.bindings.push({ file, name: node.name.text });
     }
     ts.forEachChild(node, visitImports);
   };
@@ -259,7 +269,9 @@ describe('no mapper output is an account identifier (#703)', () => {
 
   it('is read only as claims of a token or a userinfo response, and as audiences', () => {
     expect(scan.bindings.map((binding) => binding.file).sort()).toEqual([
-      // The code, device code, refresh, token exchange and JWT bearer grants.
+      // The code, device code, client credentials, refresh, token exchange and
+      // JWT bearer grants.
+      'apps/auth-server/src/app/routes/oauth/token.ts',
       'apps/auth-server/src/app/routes/oauth/token.ts',
       'apps/auth-server/src/app/routes/oauth/token.ts',
       'apps/auth-server/src/app/routes/oauth/token.ts',
@@ -337,14 +349,19 @@ describe('no mapper output is an account identifier (#703)', () => {
           lookup(found);
           const { userinfo } = found;
         }
+        async function machine(app) {
+          const own = held ? await resolveClientRoleClaims(app, {}) : undefined;
+          lookup(own.accessToken);
+        }
       `,
       sample
     );
-    expect(sample.bindings.map((binding) => binding.name)).toEqual(['mapped', 'found']);
+    expect(sample.bindings.map((binding) => binding.name)).toEqual(['mapped', 'found', 'own']);
     expect(sample.strayReads.map((read) => read.text)).toEqual([
       'found.accessToken',
       'lookup(found)',
       '{ userinfo } = found',
+      'own.accessToken',
     ]);
   });
 });

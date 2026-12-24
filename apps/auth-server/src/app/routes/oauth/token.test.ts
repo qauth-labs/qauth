@@ -349,6 +349,8 @@ function createFastifyStub() {
       realmScopes: { listByRealm: async () => [] },
       // No token mapper (#703): the claim step adds nothing.
       tokenMappers: { listForToken: vi.fn().mockResolvedValue([]) },
+      // The service account of no client holds a role (#1511).
+      roles: { listOfClient: vi.fn().mockResolvedValue([]) },
       oauthConsents: {
         // Deny-by-default: no stored consent means no refresh token on the
         // authorization_code grant, so those tests opt IN by overriding this.
@@ -596,6 +598,57 @@ describe('POST /oauth/token route — client_credentials grant', () => {
     expect(fastify.policyStore.ofRealm).toHaveBeenCalledExactlyOnceWith(REALM_WITH_POLICIES);
     expect(realmReads).toEqual([]);
     expect(fastify.jwtUtils.getAccessTokenLifespan).not.toHaveBeenCalled();
+  });
+
+  it("carries the roles the client's service account holds, through its role mapper (#1511)", async () => {
+    const { fastify, ctx } = createFastifyStub();
+    await tokenRoute(fastify);
+    const client = {
+      id: 'client-uuid-1',
+      clientId: 'reports-worker',
+      clientSecretHash: 'hash',
+      enabled: true,
+      grantTypes: ['client_credentials'],
+      scopes: ['reports:read'],
+      audience: null,
+    };
+    const { oauthClients, roles, tokenMappers } = fastify.repositories;
+    (oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+    (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue('signed.jwt.token');
+    (roles.listOfClient as unknown as Mock).mockResolvedValue([
+      { id: 'r1', name: 'report-reader', clientId: null },
+    ]);
+    (tokenMappers.listForToken as unknown as Mock).mockResolvedValue([
+      { id: 'm1', definition: { type: 'role', claim: ['roles'], tokens: ['access_token'] } },
+    ]);
+
+    if (!ctx.handler) throw new Error('Handler missing');
+    await ctx.handler(
+      {
+        body: {
+          grant_type: 'client_credentials',
+          client_id: client.clientId,
+          client_secret: 'secret',
+          scope: 'reports:read',
+        },
+        ip: '127.0.0.1',
+        headers: { 'user-agent': 'vitest' },
+      },
+      createReply(() => undefined)
+    );
+
+    expect(tokenMappers.listForToken).toHaveBeenCalledWith(expect.any(String), {
+      oauthClientId: client.id,
+      scopes: ['reports:read'],
+    });
+    expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
+      IN_REQUEST_REALM,
+      expect.objectContaining({
+        sub: client.clientId,
+        additionalClaims: { roles: ['report-reader'] },
+      })
+    );
   });
 
   it('issues an access token for a valid client_credentials request (client_secret_post)', async () => {
@@ -11137,6 +11190,8 @@ describe('POST /oauth/token — a service account (#522)', () => {
         expiresInOverride: 120,
       })
     );
+    // Its token is an admin token: no role of the client is read for it (#1511).
+    expect(fastify.repositories.roles.listOfClient).not.toHaveBeenCalled();
     expect(fastify.repositories.serviceAccounts.findByClient).toHaveBeenCalledWith(
       REALM.id,
       'client-uuid-sa-1'

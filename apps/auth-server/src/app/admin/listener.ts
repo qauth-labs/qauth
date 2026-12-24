@@ -38,6 +38,7 @@ import { administrationRoutes } from './administration/routes';
 import { approvalRoutes } from './approvals/routes';
 import { cimdRoutes } from './cimd/routes';
 import { clientRoutes } from './clients/routes';
+import { clientRoleRoutes } from './clients/service-account-role-routes';
 import { eventRoutes } from './events/routes';
 import { exportRoutes } from './exports/routes';
 import { adminHandlerRepositories } from './handler-scope';
@@ -96,7 +97,8 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * client-assertion key routes (#1073), the account routes (#1052), the
  * client routes (#632), the resource server routes (#1087), the
  * upstream provider routes (#714) and their mapper routes (#713), the role and
- * group routes (#1324), the realm-file
+ * group routes (#1324) and those of the roles a client's service account
+ * holds (#1511), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
  * subscription routes (#537), the event read (#539), the realm lifecycle
  * routes (#694), the administration of admins (#1320), the server info
@@ -122,6 +124,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   upstreamProviderMapperRoutes,
   roleRoutes,
   groupRoutes,
+  clientRoleRoutes,
   importRoutes,
   exportRoutes,
   webhookRoutes,
