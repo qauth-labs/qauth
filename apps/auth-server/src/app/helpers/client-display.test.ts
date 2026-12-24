@@ -5,6 +5,9 @@ import {
   describeErrors,
 } from '@qauth-labs/shared-interaction-contract/src/testing/schema-validator';
 import {
+  CIMD_CLIENT_ID_MAX_LENGTH,
+  cimdClientIdProblem,
+  type CimdTrustPolicy,
   DISPLAY_HOST_MAX_LENGTH,
   DISPLAY_HOST_PATTERN,
   DISPLAY_SCHEME_MAX_LENGTH,
@@ -21,6 +24,7 @@ vi.mock('../../config/env', () => ({
 
 import {
   clientDisplay,
+  type ClientDisplayOptions,
   type ClientDisplaySource,
   clientNameClaim,
   DECLARED_NAME_MAX_LENGTH,
@@ -80,8 +84,15 @@ const adminClient = (extra: Partial<ClientDisplaySource> = {}): ClientDisplaySou
 });
 
 /** `clientDisplay`, checked against the contract on every call. */
-function display(client: ClientDisplaySource, redirectUri?: string) {
-  const result = clientDisplay(client, redirectUri === undefined ? {} : { redirectUri });
+function display(
+  client: ClientDisplaySource,
+  redirectUri?: string,
+  cimdPolicy?: ClientDisplayOptions['cimdPolicy']
+) {
+  const result = clientDisplay(client, {
+    ...(redirectUri === undefined ? {} : { redirectUri }),
+    ...(cimdPolicy === undefined ? {} : { cimdPolicy }),
+  });
   expect(validateClientDisplay(result), describeErrors(validateClientDisplay)).toBe(true);
   return result;
 }
@@ -163,6 +174,100 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
         const result = display(cimdClient(clientId));
         expect(result.kind, clientId).toBe('unverified');
         expect(result.verifiedDomain, clientId).toBeUndefined();
+      }
+    });
+  });
+
+  describe('a CIMD client on a host that is not on the allowlist: its whole client id URL (#917)', () => {
+    const URL = 'https://files.example.com/alice/client.json';
+
+    const policy = (overrides: Partial<CimdTrustPolicy> = {}): CimdTrustPolicy => ({
+      trustPolicy: 'allowlist',
+      trustedDomains: ['files.example.com', '*.apps.example.com'],
+      deniedDomains: [],
+      ...overrides,
+    });
+
+    it('returns the URL, after the verified domain and before where the code goes', () => {
+      const result = display(
+        cimdClient(URL),
+        'https://files.example.com/cb',
+        policy({ trustPolicy: 'accept-any-https', trustedDomains: [] })
+      );
+      expect(result.clientIdUrl).toBe(URL);
+      expect(Object.keys(result)).toEqual([
+        'kind',
+        'verifiedDomain',
+        'clientIdUrl',
+        'redirect',
+        'declaredName',
+        'newClient',
+      ]);
+    });
+
+    it('tells two clients of one host apart', () => {
+      const [alice, mallory] = ['alice', 'mallory'].map((name) =>
+        display(cimdClient(`https://files.example.com/${name}/client.json`))
+      );
+      expect(alice?.verifiedDomain).toEqual(mallory?.verifiedDomain);
+      expect(alice?.clientIdUrl).not.toBe(mallory?.clientIdUrl);
+    });
+
+    it('returns none for a host the allowlist policy accepts, by name or by wildcard', () => {
+      for (const url of [URL, 'https://files.example.com./c', 'https://notes.apps.example.com/c']) {
+        const result = display(cimdClient(url), undefined, policy());
+        expect(result.kind, url).toBe('cimd');
+        expect(result, url).not.toHaveProperty('clientIdUrl');
+      }
+    });
+
+    it.each([
+      ['the list does not name the host', policy({ trustedDomains: ['example.com'] })],
+      [
+        'a wildcard does not cover its own domain',
+        policy({ trustedDomains: ['*.files.example.com'] }),
+      ],
+      ['the list is empty', policy({ trustedDomains: [] })],
+      ['the deny list names the host too', policy({ deniedDomains: ['files.example.com'] })],
+      // `accept-any-https` never reads the list, so what it still holds vouches for nothing.
+      [
+        'the policy takes any host, whatever the list holds',
+        policy({ trustPolicy: 'accept-any-https' }),
+      ],
+      ['the caller names no policy', undefined],
+    ])('returns it when %s', (_case, cimdPolicy) => {
+      expect(display(cimdClient(URL), undefined, cimdPolicy).clientIdUrl).toBe(URL);
+    });
+
+    // A publisher must not choose a URL that the screen would leave out.
+    it.each([
+      'https://files.example.com:8443/client.json',
+      'https://files.example.com/raw?file=alice/client.json',
+      'https://files.example.com/raw?file=a\\b|c^{d}`e',
+      'https://files.example.com/raw?',
+      'https://files.example.com/%E2%80%AE/%3Cb%3E/client.json',
+      'https://files.example.com/https://bank.example/client.json',
+      `https://files.example.com/${'a'.repeat(CIMD_CLIENT_ID_MAX_LENGTH - 26)}`,
+    ])('returns %s as it is, as every client_id the server accepts', (clientId) => {
+      expect(cimdClientIdProblem(clientId)).toBeUndefined();
+      expect(display(cimdClient(clientId)).clientIdUrl).toBe(clientId);
+    });
+
+    it('never puts another name before the host, whatever an older row holds', () => {
+      const result = display(cimdClient('https://bank.example:x@files.example.com/c#bank.example'));
+      expect(result.verifiedDomain?.host).toBe('files.example.com');
+      expect(result.clientIdUrl).toBe('https://files.example.com/c');
+    });
+
+    it('is unverified when the contract cannot carry the URL', () => {
+      const result = display(cimdClient(`https://files.example.com/${'é'.repeat(1000)}`));
+      expect(result.kind).toBe('unverified');
+      expect(result).not.toHaveProperty('clientIdUrl');
+    });
+
+    it('is returned for no other class of client', () => {
+      for (const client of [adminClient(), dynamicClient(), developerClient()]) {
+        expect(display({ ...client, clientId: URL })).not.toHaveProperty('clientIdUrl');
       }
     });
   });
@@ -421,6 +526,7 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     expect(redirect.properties['scheme'].pattern).toBe(DISPLAY_SCHEME_PATTERN);
     expect(redirect.properties['host']['maxLength']).toBe(DISPLAY_HOST_MAX_LENGTH);
     expect(redirect.properties['scheme']['maxLength']).toBe(DISPLAY_SCHEME_MAX_LENGTH);
+    expect(properties['clientIdUrl']['maxLength']).toBe(CIMD_CLIENT_ID_MAX_LENGTH);
   });
 });
 
