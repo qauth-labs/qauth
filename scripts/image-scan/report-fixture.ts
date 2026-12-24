@@ -57,8 +57,17 @@ export function finding(options: FindingOptions = {}) {
 
 /** The report on an image with these findings, as Grype prints it. */
 export function report(...findings: ReturnType<typeof finding>[]): string {
+  return reportIgnoring([], ...findings);
+}
+
+/** The same, with findings that an ignore rule took out of the list. */
+export function reportIgnoring(
+  ignored: ReturnType<typeof finding>[],
+  ...findings: ReturnType<typeof finding>[]
+): string {
   return JSON.stringify({
     matches: findings,
+    ...(ignored.length > 0 && { ignoredMatches: ignored }),
     source: {
       type: 'image',
       target: {

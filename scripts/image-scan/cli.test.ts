@@ -14,8 +14,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { finding, report } from './report-fixture';
 
 const EXIT_OK = 0;
-const EXIT_BLOCKED = 1;
 const EXIT_INPUT = 2;
+const EXIT_BLOCKED = 3;
 
 const workspaces: string[] = [];
 
@@ -63,7 +63,7 @@ describe('report.mjs', () => {
     expect(result.stdout).toContain('2 findings: 1 critical, 1 high.');
   });
 
-  // Exit 2 and not 1: on a pull request the workflow forgives a finding, never this.
+  // On a pull request the workflow forgives a finding (3), never this.
   it('refuses a report it cannot read, and says so in the summary', () => {
     const path = file('');
     const result = run('report.mjs', path);

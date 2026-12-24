@@ -35,7 +35,11 @@ on:
   pull_request:
     paths:
       - '.github/workflows/image-scan.yml'
+      - '.grype.yaml'
       - 'scripts/image-scan/**'
+      # What the scripts above import.
+      - 'scripts/dependency-audit/lib.mjs'
+      - 'scripts/release-images/lib.mjs'
 
 permissions:
   contents: read
@@ -125,7 +129,8 @@ jobs:
         run: |
           status=0
           node scripts/image-scan/report.mjs "$REPORT" >> "$GITHUB_STEP_SUMMARY" || status=$?
-          if [ "$status" -eq 1 ] && [ "$EVENT" = pull_request ]; then
+          # 3 is a critical finding with a fix, and nothing else is.
+          if [ "$status" -eq 3 ] && [ "$EVENT" = pull_request ]; then
             echo "::warning::The latest release has critical findings with a fix. They are not this change's, so they do not fail it."
             exit 0
           fi

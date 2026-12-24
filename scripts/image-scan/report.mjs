@@ -7,10 +7,11 @@
  *
  * Exit codes:
  *   0  no critical finding has a fix
- *   1  one does
  *   2  the arguments are wrong, or the file cannot be read or is not a report
  *      on an image; a short note saying so is printed on stdout too, so the
  *      job summary does not stay silent
+ *   3  a critical finding has a fix; not 1, which Node also exits with when a
+ *      script crashes, since image-scan.yml forgives this code on a pull request
  *
  * Usage:
  *   node scripts/image-scan/report.mjs <report.json>
@@ -21,8 +22,8 @@ import { readFileSync } from 'node:fs';
 import { isBlocking, parseReport, renderSummary, ReportError } from './lib.mjs';
 
 const EXIT_OK = 0;
-const EXIT_BLOCKED = 1;
 const EXIT_INPUT = 2;
+const EXIT_BLOCKED = 3;
 
 const USAGE = 'usage: node scripts/image-scan/report.mjs <report.json>';
 

@@ -31,14 +31,21 @@ export const SEVERITIES = Object.freeze([
   'Unknown',
 ]);
 
-/** Every state of a fix Grype gives; only `fixed` names a version to move to. */
-const FIX_STATES = Object.freeze(['fixed', 'not-fixed', 'wont-fix', 'unknown']);
+/**
+ * Every state of a fix Grype gives; only `fixed` names a version to move to.
+ * It leaves the state empty where a source says nothing of a fix, which its
+ * own rules read as `unknown`.
+ */
+const FIX_STATES = Object.freeze(['fixed', 'not-fixed', 'wont-fix', 'unknown', '']);
 
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isString = (value) => typeof value === 'string' && value.length > 0;
+
+/** Grype is written in Go, whose JSON gives an empty list as `null` too. */
+const listOf = (value) => (value === null ? [] : value);
 
 /** The images of a docs page's table; a page that lists none is refused. */
 function imagesOf(page) {
@@ -157,14 +164,15 @@ function readFinding(match, base) {
   if (!isRecord(vulnerability.fix) || !FIX_STATES.includes(vulnerability.fix.state)) {
     throw new ReportError(`has an unknown state of the fix for ${vulnerability.id}`);
   }
-  const { state, versions } = vulnerability.fix;
-  if (!Array.isArray(versions) || !versions.every(isString)) {
+  const versions = listOf(vulnerability.fix.versions);
+  if (!Array.isArray(versions) || !versions.every((version) => typeof version === 'string')) {
     throw new ReportError(`has no list of fixed versions for ${vulnerability.id}`);
   }
   if (!isString(artifact.name) || typeof artifact.version !== 'string') {
     throw new ReportError(`has no package name and version for ${vulnerability.id}`);
   }
-  if (!Array.isArray(artifact.locations) || !artifact.locations.every(isRecord)) {
+  const locations = listOf(artifact.locations);
+  if (!Array.isArray(locations) || !locations.every(isRecord)) {
     throw new ReportError(`has no package locations for ${vulnerability.id}`);
   }
 
@@ -174,12 +182,11 @@ function readFinding(match, base) {
     severity: severityOf(match),
     packageName: artifact.name,
     version: artifact.version,
-    path: isString(artifact.locations[0]?.path) ? artifact.locations[0].path : '',
-    isFixable: state === 'fixed',
-    fixedIn: versions,
+    path: isString(locations[0]?.path) ? locations[0].path : '',
+    isFixable: vulnerability.fix.state === 'fixed',
+    fixedIn: versions.filter(isString),
     // A package seen anywhere outside the base image is one the image adds.
-    isInBase:
-      artifact.locations.length > 0 && artifact.locations.every(({ layerID }) => base.has(layerID)),
+    isInBase: locations.length > 0 && locations.every(({ layerID }) => base.has(layerID)),
   };
 }
 
@@ -187,8 +194,12 @@ function readFinding(match, base) {
  * Read the JSON Grype printed for an image.
  *
  * @param {string} json
- * @returns {{ image: string, digest: string, findings: Finding[] }} the
- *   findings most severe first
+ * @returns {{
+ *   image: string,
+ *   digest: string,
+ *   findings: Finding[],
+ *   ignored: Finding[],
+ * }} the findings, and those an ignore rule took out, most severe first
  * @throws {ReportError} when it is not a report on an image
  *
  * @typedef {{
@@ -227,11 +238,17 @@ export function parseReport(json) {
     throw new ReportError('has no list of image layers');
   }
 
+  // Grype leaves the member out when no rule applied.
+  const ignoredMatches = report.ignoredMatches ?? [];
+  if (!Array.isArray(ignoredMatches)) throw new ReportError('has no list of ignored matches');
+
   const base = baseLayers(target);
+  const read = (matches) => matches.map((match) => readFinding(match, base)).sort(compareFindings);
   return {
     image: target.userInput,
     digest: target.manifestDigest,
-    findings: report.matches.map((match) => readFinding(match, base)).sort(compareFindings),
+    findings: read(report.matches),
+    ignored: read(ignoredMatches),
   };
 }
 
@@ -262,13 +279,13 @@ function fixCell(finding) {
  * @param {ReturnType<typeof parseReport>} report
  * @returns {string} Markdown, ending in a newline
  */
-export function renderSummary({ image, digest, findings }) {
+export function renderSummary({ image, digest, findings, ignored }) {
   const reported = findings.filter(isReported);
   const blocking = findings.filter(isBlocking);
   const lines = [`## Image scan: ${code(image)}`, '', `Digest: ${code(digest)}`, ''];
 
   if (reported.length === 0) {
-    lines.push('No known vulnerability in what the image adds, and none that a version fixes.');
+    lines.push('Nothing to report.');
   } else {
     const counts = SEVERITIES.map((severity) => [
       severity.toLowerCase(),
@@ -295,6 +312,20 @@ export function renderSummary({ image, digest, findings }) {
       ];
       lines.push(`| ${cells.join(' | ')} |`);
     }
+  }
+
+  // By name, so that a rule that takes out more than it was written for shows.
+  const accepted = ignored.filter(isReported);
+  if (accepted.length > 0) {
+    lines.push(
+      '',
+      `Left out by an ignore rule, of \`.grype.yaml\` or of Grype itself: ${count(accepted.length, 'finding')}.`,
+      '',
+      ...accepted.map(
+        (finding) =>
+          `- ${finding.severity.toLowerCase()}, ${code(finding.packageName)}: ${link(text(finding.id), finding.url)}`
+      )
+    );
   }
 
   const left = findings.length - reported.length;

@@ -15,7 +15,15 @@ import {
   renderSummary,
   ReportError,
 } from './lib.mjs';
-import { ADDED_LAYER, BASE_LAYER, finding, HISTORY, IMAGE_DIGEST, report } from './report-fixture';
+import {
+  ADDED_LAYER,
+  BASE_LAYER,
+  finding,
+  HISTORY,
+  IMAGE_DIGEST,
+  report,
+  reportIgnoring,
+} from './report-fixture';
 
 const PAGE = [
   '| Image                                   | What it is |',
@@ -133,6 +141,8 @@ describe('what of a report counts', () => {
     ['of the base image, with no fix', { layers: [BASE_LAYER], state: 'not-fixed' }, false],
     ['of the base image, never to be fixed', { layers: [BASE_LAYER], state: 'wont-fix' }, false],
     ['of the base image, its fix not known', { layers: [BASE_LAYER], state: 'unknown' }, false],
+    ['of the base image, nothing said of a fix', { layers: [BASE_LAYER], state: '' }, false],
+    ['added, nothing said of a fix', { layers: [ADDED_LAYER], state: '' }, true],
     ['in both, with no fix', { layers: [BASE_LAYER, ADDED_LAYER], state: 'not-fixed' }, true],
     ['with no location, and no fix', { layers: [], state: 'not-fixed' }, true],
   ])('reports a finding %s: %#', (_label, options, expected) => {
@@ -159,6 +169,24 @@ describe('what of a report counts', () => {
     expect(read({ severity: 'High', related }).severity).toBe('High');
   });
 
+  // Go prints an empty list as `null`, and a record may name a fix with no version.
+  it('reads an empty list and a blank version as nothing', () => {
+    const match = finding({ state: 'fixed', fixedIn: [''] });
+    const withNull = {
+      ...finding({ state: '' }),
+      artifact: { ...match.artifact, locations: null },
+    } as unknown as typeof match;
+    withNull.vulnerability.fix = { versions: null as unknown as string[], state: '' };
+
+    const { findings } = parseReport(report(match, withNull));
+
+    expect(findings).toMatchObject([
+      { isFixable: true, fixedIn: [] },
+      { isFixable: false, fixedIn: [], path: '', isInBase: false },
+    ]);
+    expect(renderSummary(parseReport(report(match)))).toContain('| `1.0.0` | a newer version |');
+  });
+
   it('orders by severity, then what has a fix, then by package', () => {
     const { findings } = parseReport(
       report(
@@ -176,6 +204,7 @@ describe('what of a report counts', () => {
 describe('a report that cannot be read', () => {
   type Report = {
     matches: unknown;
+    ignoredMatches?: unknown;
     source: { type: string; target: Record<string, unknown> };
   };
   const edited = (edit: (value: Report) => void) => {
@@ -193,6 +222,7 @@ describe('a report that cannot be read', () => {
     ['a report on a directory', edited((r) => (r.source.type = 'directory')), /not a report on/],
     ['no image name', edited((r) => (r.source.target.userInput = '')), /image and digest/],
     ['no digest', edited((r) => (r.source.target.manifestDigest = '')), /image and digest/],
+    ['no list of what is ignored', edited((r) => (r.ignoredMatches = {})), /ignored matches/],
     ['no layers', edited((r) => (r.source.target.layers = [])), /no list of image layers/],
     ['no configuration', edited((r) => delete r.source.target.config), /that is not JSON/],
     ['no history', edited((r) => (r.source.target.config = config({}))), /no history/],
@@ -227,7 +257,7 @@ describe('renderSummary', () => {
       '',
       `Digest: \`${IMAGE_DIGEST}\``,
       '',
-      'No known vulnerability in what the image adds, and none that a version fixes.',
+      'Nothing to report.',
       '',
     ]);
   });
@@ -254,6 +284,23 @@ describe('renderSummary', () => {
 
     expect(lines).toContain('1 finding: 1 high.');
     expect(lines).toContain('None is critical with a fix, so none fails this job.');
+  });
+
+  // A rule that takes out more than it was written for has to show.
+  it('names what an ignore rule took out, less what would not count anyway', () => {
+    const lines = renderSummary(
+      parseReport(
+        reportIgnoring([
+          finding({ severity: 'Critical', id: 'GHSA-1', name: 'accepted' }),
+          finding({ layers: [BASE_LAYER], state: 'not-fixed', name: 'uncounted' }),
+        ])
+      )
+    );
+
+    expect(lines).toContain('Nothing to report.');
+    expect(lines).toContain('or of Grype itself: 1 finding.');
+    expect(lines).toContain('- critical, `accepted`: [GHSA-1](https://example.test/GHSA-1)');
+    expect(lines).not.toContain('uncounted');
   });
 
   // The names come from the packages in the image, and the summary renders as HTML.
