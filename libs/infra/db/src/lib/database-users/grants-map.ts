@@ -696,6 +696,10 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea)':
     ['delivery'],
   '"event_deliveries_redeliver"(uuid, uuid, uuid, bigint)': ['admin'],
+  // A page of a webhook subscription's deliveries with each event's type,
+  // filtered by result and type (migration 0125, #1509): `admin`, which
+  // holds no SELECT on `events`.
+  '"event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[])': ['admin'],
   // The admin audit log's prune and the admin chain's trigger function stay
   // with the owner: no role runs them.
 });

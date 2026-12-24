@@ -233,6 +233,12 @@ describe('the grants map (#498)', () => {
     expect(FUNCTION_GRANTS['"event_deliveries_redeliver"(uuid, uuid, uuid, bigint)']).toEqual([
       'admin',
     ]);
+    // The delivery history with each event's type (0125, #1509): no SELECT on `events`.
+    expect(
+      FUNCTION_GRANTS[
+        '"event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[])'
+      ]
+    ).toEqual(['admin']);
     expect(privilegesOf('admin', 'event_delivery_attempts')).toEqual(['SELECT']);
     expect(privilegesOf('delivery', 'event_delivery_attempts')).toEqual(['INSERT']);
     for (const role of ['web', 'api', 'signer'] as const) {
