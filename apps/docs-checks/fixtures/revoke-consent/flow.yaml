@@ -1,0 +1,41 @@
+# ADR-021's worked example, removing an app's access, in delurio-graph/0: the valid copy the UI rules
+# are tried on (src/graph-ui-rules.test.ts makes the invalid copies from it, one edit each). It is a
+# fixture, not a specification: the real page is graphs/flows/account/console-connected-apps.
+schema: delurio-graph/0
+kind: flow
+id: fixture.revoke-consent
+title: Remove an app's access
+status: proposed
+
+context:
+  tried: { values: [false, true], initial: false }
+
+effects:
+  markTried: { set: { tried: true } }
+  forget: { set: { tried: false } }
+
+failures:
+  pending: { from: accountApi, server: [server_error] }
+
+main: [REVOKE, CONFIRM, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Show the app and Remove access
+    on:
+      REVOKE: asking
+  asking:
+    title: Ask before the access is removed
+    on:
+      CONFIRM: pending
+      CANCEL: { target: idle, effect: [forget] }
+  pending:
+    title: Remove the access
+    invoke: { external: accountApi }
+    on:
+      DONE: revoked
+      FAIL.server: { target: asking, effect: [markTried] }
+  revoked:
+    type: final
+    title: Say that the access is removed

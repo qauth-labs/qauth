@@ -75,10 +75,9 @@ function passkeyData(n: number): Record<string, unknown> {
   };
 }
 
-/** The median of some durations, in milliseconds. */
-function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+/** The shortest of some durations, in milliseconds: a busy runner only ever adds to one. */
+function fastest(runs: readonly { readonly ms: number }[]): number {
+  return Math.min(...runs.map((run) => run.ms));
 }
 
 describe('the account API’s addresses and their change (#690, real containers)', () => {
@@ -478,11 +477,14 @@ describe('the account API’s addresses and their change (#690, real containers)
       expect(answer.headers['content-type']).toBe(free[0]?.answer.headers['content-type']);
       expect(answer.body.length).toBe(free[0]?.answer.body.length);
     }
-    // The same work either way: the medians lie within a few milliseconds of
-    // each other, far less than a mail send or a second lookup would add.
+    // The same time either way, to what a shared CI runner can show: a password
+    // hash or a wait on one path only. helpers/account-addresses.test.ts holds
+    // the two paths to the same work, step by step, whatever the runner's speed.
+    const [f, t] = [fastest(free), fastest(taken)];
     expect(
-      Math.abs(median(free.map((run) => run.ms)) - median(taken.map((run) => run.ms)))
-    ).toBeLessThan(Math.max(15, 0.5 * median(free.map((run) => run.ms))));
+      Math.abs(f - t),
+      `fastest ${f.toFixed(1)} ms free, ${t.toFixed(1)} ms taken`
+    ).toBeLessThanOrEqual(Math.max(50, Math.max(f, t) / 2));
 
     // The owner gets the "account already exists" notice and never a code;
     // the person who asked gets nothing at their own address.

@@ -3,7 +3,7 @@ title: Accounts
 description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, what ends an unclaimed account, how an admin deletes an account, and what goes when a person deletes their own.
 sidebar:
   order: 13
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
@@ -334,6 +334,9 @@ reset either: they sign in with the new password next.
 **Edit** (`users.update`; `users.write`). A JSON Merge Patch of the first and
 last name, with `Content-Type: application/merge-patch+json` and the
 account's `ETag` in `If-Match`: a member sets the name, `null` clears it.
+Apps receive the two, joined, as the [`name` claim](/integrate/oauth-flow/#the-name-claim)
+until the person gives a [display name](/integrate/hosted-ui/#the-display-name) of
+their own, which then takes their place.
 
 **Disable** (`users.disable`; `users.write`). It only takes away, so it needs
 no approval. Send it with the account's `ETag` in `If-Match` and no body. In
@@ -762,7 +765,7 @@ sees the account's id, when it was created, whether it is enabled, what the
 deletion ends and each credential with the proof it holds. A credential's
 identifier is shown masked, only its first and last character
 (`identifier d***m, proved`), and the approval keeps only that: it outlives
-the account. An account with no identifier, such as one that signs in with a
+the account, for [90 days](/operate/observability/#approval-retention). An account with no identifier, such as one that signs in with a
 passkey alone, is told by its id, its creation time and its credentials:
 
 ```http

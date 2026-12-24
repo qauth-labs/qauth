@@ -21,6 +21,7 @@ status: captured
 title: The admin console's two-admin rule page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: TwoAdmin.task }
 changes: { key: TwoAdmin.changes }
 samples:
@@ -214,7 +215,7 @@ nodes:
     component: Text
     text: { key: TwoAdmin.setting }
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
-    source: libs/ui/src/primitives/setting-row.tsx:99
+    source: libs/ui/src/primitives/setting-row.tsx:113
   settingValue:
     type: text
     component: Text
@@ -226,7 +227,7 @@ nodes:
     component: Text
     text: { key: TwoAdmin.summary }
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
-    source: libs/ui/src/primitives/setting-row.tsx:119
+    source: libs/ui/src/primitives/setting-row.tsx:133
   docsLink:
     type: action
     component: LinkButton
@@ -235,7 +236,7 @@ nodes:
     text: { key: TwoAdmin.docs }
     emits: NAVIGATE
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
-    source: libs/ui/src/primitives/setting-row.tsx:131
+    source: libs/ui/src/primitives/setting-row.tsx:145
 
   # The operations to pick.
   editorHeading:

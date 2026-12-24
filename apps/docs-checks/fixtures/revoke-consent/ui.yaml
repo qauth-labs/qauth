@@ -1,0 +1,85 @@
+# The screens of flow.yaml: a destructive control, the alert dialog that asks first, and what is said once it is done.
+schema: delurio-graph/0
+kind: ui
+id: fixture.revoke-consent
+flow: fixture.revoke-consent
+status: proposed
+title: Remove an app's access
+catalog: catalog/en.json
+locales: [en]
+samples: { app: Example Notes }
+
+focus:
+  revoked: done
+
+nodes:
+  page:
+    type: page
+    component: Page
+    initialFocus: revoke
+    in: [idle, asking, pending, revoked]
+  revoke:
+    type: action
+    component: Button
+    role: button
+    text: { key: Revoke.open }
+    in: [idle]
+    emits: REVOKE
+    tone: danger
+  ask:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: title }
+    initialFocus: cancel
+    in: [asking, pending]
+  title:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Revoke.title, params: { app: app } }
+    in: [asking, pending]
+  failure:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Revoke.failure }
+    in: [asking]
+    when: tried
+    tone: danger
+  cancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    text: { key: Revoke.cancel }
+    in: [asking, pending]
+    disabledIn: [pending]
+    emits: CANCEL
+  confirm:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    text: { key: Revoke.confirm }
+    in: [asking, pending]
+    disabledIn: [pending]
+    emits: CONFIRM
+    tone: danger
+  busy:
+    type: status
+    component: Status
+    role: status
+    text: { key: Revoke.busy }
+    in: [pending]
+  done:
+    type: status
+    component: Status
+    role: status
+    text: { key: Revoke.done }
+    in: [revoked]
+
+edges:
+  - { labelledBy: [ask, title] }
+  - { triggers: [revoke, asking] }
+  - { returnsFocus: [ask, revoke], whenGone: done }

@@ -1687,6 +1687,15 @@ async function handleAuthorizationCode(
   // scope, in BOTH tokens. The access token is a JWT the client reads in the
   // same response as the ID token, so gating only the ID token gated nothing.
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  // BREAKING (#755): `name` is released only under the `profile` scope, in the
+  // ID token alone, through the same helper userinfo uses, so the two cannot
+  // drift.
+  const profileClaims = await resolveProfileClaimsForScopes(
+    fastify,
+    requestRealm(request),
+    user,
+    codeScopes
+  );
   // The realm's token mappers (#703): the client's, and those of each
   // granted scope of the catalog, resolved once for both tokens, so the two
   // can never disagree about what a mapper said. A registered resource an
@@ -1753,9 +1762,7 @@ async function handleAuthorizationCode(
           // §5.4). `emailClaims` is already empty without it, and the shared
           // resolution keeps the access token and ID token consistent.
           ...emailClaims,
-          // BREAKING (#755): `name` is released only under the `profile` scope,
-          // through the same helper userinfo uses, so the two cannot drift.
-          ...resolveProfileClaimsForScopes(user, codeScopes),
+          ...profileClaims,
           nonce: authCode.nonce ?? undefined,
           // OIDC Core §2 `auth_time`: the real end-user authentication time
           // (session establishment), captured on the auth code at mint time. In
@@ -2168,6 +2175,12 @@ async function issueDeviceCodeTokens(
   });
   const scopeString = issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  const profileClaims = await resolveProfileClaimsForScopes(
+    fastify,
+    requestRealm(request),
+    user,
+    grantScopes
+  );
   // The realm's token mappers (#703): the client's, and those of each
   // granted scope of the catalog, resolved once for both tokens, so the two
   // can never disagree about what a mapper said. A registered resource an
@@ -2212,7 +2225,7 @@ async function issueDeviceCodeTokens(
           sub: user.id,
           audience: client.clientId,
           ...emailClaims,
-          ...resolveProfileClaimsForScopes(user, grantScopes),
+          ...profileClaims,
           authTime: signIn.authTime,
           amr: signIn.amr,
           upstream: signIn.upstream,

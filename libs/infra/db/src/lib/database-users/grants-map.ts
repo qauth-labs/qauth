@@ -111,10 +111,11 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // every call made with one. Written once: no role updates or deletes it.
   admin_act_sessions: { api: S, admin: SI },
   // Approval requests for security operations (#512): filed, approved,
-  // consumed and expired on the admin listener. The approval page (#617),
+  // consumed and expired on the admin listener, and deleted by its purge job,
+  // 90 days after they expired (#903). The approval page (#617),
   // on `web`, reads and decides them through the functions of migration 0093
   // alone (FUNCTION_GRANTS below), and holds nothing here.
-  admin_approvals: { admin: SIU },
+  admin_approvals: { admin: SIUD },
   // The admin audit log (#448): appended in the admin pipeline's
   // transaction; its trigger reads the chain head and the checkpoints. The
   // account API (`api`) appends the row of each call an admin makes with an

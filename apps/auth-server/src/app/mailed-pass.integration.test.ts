@@ -24,6 +24,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { NOT_VALID_BEFORE_MARGIN_MS } from './helpers/account-validity';
 import { createServerDigests } from './helpers/password-attempts';
@@ -173,6 +174,7 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     }
     const app = booted.app;
     await resetE2eState(app);
+    await withoutProfileFields(app);
     sent.length = 0;
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');

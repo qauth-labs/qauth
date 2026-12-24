@@ -47,6 +47,7 @@ status: proposed
 title: The identifier and password screens of a sign-in
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   providers:
     - { name: Example Workforce }

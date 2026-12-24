@@ -20,6 +20,7 @@ status: captured
 title: The admin console's brand logo section
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: BrandLogo.task }
 changes: { key: BrandLogo.changes }
 samples:
@@ -262,6 +263,11 @@ nodes:
     emits: CONFIRM
     in: [confirmingRemoval]
     source: apps/admin-console/src/components/user-credentials.tsx:960
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm disables the button while the logo is removed, and names no other node.
+  - { returnsFocus: [confirmDialog, removeButton] }
 
 rules:
   - id: checks-the-file-first
