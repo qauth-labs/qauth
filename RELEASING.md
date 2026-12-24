@@ -125,11 +125,13 @@ to protect and another trusted publisher to keep.
      attested. The run summary lists the digests. Then, with no approval, the
      run verifies every digest with the commands of the
      [Published images](https://docs.qauth.dev/operate/images/) page, starts
-     each browser app's image for two realm hosts, and signs people in on the
-     reference distributed deployment made of the published images alone. Only
-     when all of that is green does it set the tags. If a job fails, use "Re-run
-     failed jobs": running every job again builds other digests, and a version
-     that is already tagged is refused.
+     each browser app's image for two realm hosts, signs people in on the
+     reference distributed deployment made of the published images alone, and
+     scans every digest for known vulnerabilities. Only when all of that is
+     green does it set the tags. If a job fails, use "Re-run failed jobs":
+     running every job again builds other digests, and a version that is already
+     tagged is refused. For a failed `scan` job, see
+     [below](#when-the-image-scan-stops-a-release).
    - `release-npm`: every SDK is packed at `X.Y.Z`, checked, installed into an
      empty project, and staged on npm with provenance. The `qauth` command is
      built at `X.Y.Z`, run in a job with no checkout, and attested. The run
@@ -142,8 +144,10 @@ to protect and another trusted publisher to keep.
      the repository host refuses one over 125,000 characters: it names the
      version and the kind of release, links the section in `CHANGELOG.md` at
      the tag and the upgrade guide, and says how the packages are staged.
-4. Approve each staged package on npmjs.com (the package's Staged Packages tab,
-   or `npm stage approve <id>` with 2FA). Only now is it installable.
+4. Once the `tag` job of `release-images` is green, approve each staged package
+   on npmjs.com (the package's Staged Packages tab, or `npm stage approve <id>`
+   with 2FA). Only now is it installable, and a published version cannot be
+   taken back.
 5. Verify, then publish the draft release:
    - the `tag` job of `release-images` is green, and each image can be pulled
      without signing in to the registry (the visibility of a new package,
@@ -170,6 +174,50 @@ Every pull request runs the npm workflow as a dry run: it stamps the newest
 version `CHANGELOG.md` names into each SDK, packs, checks and installs it,
 builds and runs the `qauth` command, builds that version's release body, notes
 file and status feed, and publishes nothing.
+
+## When the image scan stops a release
+
+The `scan` job of `release-images` fails when an image has a critical finding
+that a newer version fixes, and then no image of the release gets its tag. The
+job's summary names the package, the version that fixes it, and whether the
+base image or QAuth's own layers brought it.
+
+- **It reaches QAuth:** fix it on `main` and release the next version. Running
+  the release again does not help, since every image is built on the base image
+  its Dockerfile pins. Where the fix goes depends on what brought the package:
+  - the base image, and a newer `node:26-trixie-slim` (the auth server) or
+    `gcr.io/distroless/nodejs26-debian13:nonroot` (the other images) has the
+    fix: the digest in each image's Dockerfile, by Dependabot's pull request,
+    or by hand while the new digest is younger than the 7 days Dependabot waits;
+  - an npm package under `/app`: a floor in `overrides` in
+    `pnpm-workspace.yaml`;
+  - `tsx` or a package it installs, in the auth server's image: `TSX_VERSION`
+    in `apps/auth-server/Dockerfile`, with the lockfile's version;
+  - a Debian package that no newer base image has the fix of yet: in the auth
+    server's image, `apt-get update && apt-get install -y --only-upgrade
+    <package>` in the final stage of its Dockerfile. The other images have no
+    package manager, so they wait for the next digest of their base.
+
+  Node.js itself, and the packages inside the base image's own npm, move only
+  with the base image. Reject the stopped version's staged npm packages and
+  delete its draft release, as under Rollback.
+
+- **It does not reach QAuth:** accept it on `main` in `.grype.yaml` at the
+  repository's root, with why and until when, and release the next version: the
+  scan reads the file at the release's tag.
+
+  ```yaml
+  ignore:
+    # Why it does not reach QAuth. Until 2027-01-31.
+    - vulnerability: GHSA-xxxx-xxxx-xxxx
+      package:
+        name: example
+  ```
+
+The same scan runs every Monday on the images of the latest release, by the
+rules of `main`. When it fails, the fix is a patch release. A scan that fails
+with no finding could not read an image or the vulnerability database: its log
+says which, and "Re-run failed jobs" is enough once that is over.
 
 ## Rollback
 

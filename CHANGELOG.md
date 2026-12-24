@@ -53,6 +53,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release it is. See
   [Published images](https://docs.qauth.dev/operate/images/) and
   [Install it](https://docs.qauth.dev/operate/realm-file/#install-it).
+- **The published images are scanned for known vulnerabilities** ([#1546]). A
+  release scans every digest with Grype before it sets a tag, and a critical
+  finding that a newer version fixes stops it. The images of the latest release
+  are scanned again every week. The scan reports what an image adds to its base
+  image and what a newer version fixes, and only counts the base image's
+  findings that nobody has fixed. See
+  [Published images](https://docs.qauth.dev/operate/images/#known-vulnerabilities).
 - **A realm's keys, and a realm-wide sign-out, in the admin API and the admin
   console** ([#1510], ADR-019 Decisions 7 and 9, ADR-020 Appendix). The **Keys**
   page, `keys.list` and `keys.get` show a realm's keys by purpose, each with its
@@ -1179,6 +1186,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The images are built on Debian 13, not Alpine** ([#1550]). The auth server
+  runs on `node:26-trixie-slim`. The migration runner, the ceremony app, the
+  consoles and the developer portal run on distroless Node, with no shell and no
+  package manager. Native addons are built and tested mostly for glibc, which
+  every image now has. The user stays uid 1001; its group is 1001 (`nodejs`),
+  and was 65533. The native ML-DSA binding of the auth server's image is
+  `linux-x64-gnu` or `linux-arm64-gnu`, and the `crypto-native` workflow builds
+  and attests those two through the image, and none for musl any more.
+  **Upgrading:** a healthcheck or script of your own that calls `wget` in any of
+  the images, or a shell in one of the five, calls `node` instead, and an image
+  of your own on `auth-server` uses `apt-get` and builds its native addons
+  again. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-images-are-built-on-debian-not-alpine).
 - **One check says whether a pull request may merge** ([#1543]). CI's new `ci-ok`
   job passes when every CI job did, and every other workflow that ran on the pull
   request's head commit; the ruleset of `main` requires it. The new
@@ -9906,7 +9926,9 @@ It adds migrations 0068 and 0069.
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
+[#1546]: https://github.com/qauth-labs/qauth/issues/1546
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1550]: https://github.com/qauth-labs/qauth/issues/1550
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702

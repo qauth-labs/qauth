@@ -13,8 +13,12 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 
 # Stage 1: build the bundle with the workspace's own tools.
-FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS builder
 WORKDIR /app
+# The runner's user. The runner has no shell to add one with, so it takes these
+# accounts from here.
+RUN groupadd --gid 1001 nodejs && \
+    useradd --uid 1001 --gid nodejs --no-create-home --shell /usr/sbin/nologin nodejs
 # pnpm comes from npm at the exact version CI uses. Node 26 no longer ships
 # corepack. It stays in this stage.
 ARG PNPM_VERSION=12.14.0
@@ -35,33 +39,35 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 RUN NX_DAEMON=false NX_NO_CLOUD=true \
     pnpm nx run migration-runner:build --skip-nx-cache
 
-# Stage 2: Node and the bundle, nothing else.
-FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runner
-WORKDIR /app
+# The image must stay free of development tools (#474). The runner's base
+# holds Node alone, so a tool could only come in with the build's output: this
+# fails the build when that holds an installed package. It also fails without
+# the program or its migrations.
+RUN set -eu; \
+    found="$(find dist/apps/migration-runner -type d -name node_modules)"; \
+    if [ -n "$found" ]; then \
+      echo "The migration runner image must not contain installed packages:" >&2; \
+      echo "$found" >&2; exit 1; \
+    fi; \
+    test -f dist/apps/migration-runner/main.js; \
+    test -f dist/apps/migration-runner/drizzle/meta/_journal.json
 
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+# Stage 2: Node on Debian 13, the builder's Debian, and the bundle, nothing
+# else (#1550): no shell, no package manager and no npm.
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661 AS runner
+# The base's user is `nonroot`, who would own /app and could write to it.
+USER root
+WORKDIR /app
+# The base keeps node in /nodejs/bin, off the PATH: a job that names its own
+# command calls it `node`.
+ENV PATH=/nodejs/bin:${PATH}
+
+COPY --from=builder /etc/passwd /etc/group /etc/
 
 # Owned by root and only readable by the runtime user: the program cannot
 # change itself or the migrations it applies.
 COPY --from=builder /app/dist/apps/migration-runner/main.js ./main.js
 COPY --from=builder /app/dist/apps/migration-runner/drizzle ./drizzle
-
-# The image must stay free of development tools (#474). This fails the build
-# when one of them reaches it, by command or as an installed package.
-RUN set -eu; \
-    for tool in pnpm nx tsx drizzle-kit; do \
-      if command -v "$tool" >/dev/null 2>&1; then \
-        echo "The migration runner image must not contain $tool" >&2; exit 1; \
-      fi; \
-    done; \
-    found="$(find / -xdev -type d \( -name pnpm -o -name nx -o -name tsx -o -name drizzle-kit \) \
-      -path '*/node_modules/*' 2>/dev/null)"; \
-    if [ -n "$found" ]; then \
-      echo "The migration runner image must not contain these packages:" >&2; \
-      echo "$found" >&2; exit 1; \
-    fi; \
-    test -f /app/drizzle/meta/_journal.json
 
 USER nodejs
 

@@ -18,8 +18,12 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 
 # Stage 1: Workspace install + Nx build.
-FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS builder
 WORKDIR /app
+# The runner's user. The runner has no shell to add one with, so it takes these
+# accounts from here.
+RUN groupadd --gid 1001 nodejs && \
+    useradd --uid 1001 --gid nodejs --no-create-home --shell /usr/sbin/nologin nodejs
 # pnpm comes from npm at the exact version CI uses. Node 26 no longer ships
 # corepack, and a pinned global install means nothing fetches pnpm later.
 ARG PNPM_VERSION=12.14.0
@@ -38,14 +42,19 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 # lands in dist/apps/account-console.
 RUN pnpm nx build account-console
 
-# Stage 2: Runner.
-FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runner
+# Stage 2: Runner. Node on Debian 13, the builder's Debian, and nothing else
+# (#1550): no shell, no package manager and no npm.
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661 AS runner
+# The base's user is `nonroot`, who would own /app and could write to it.
+USER root
 WORKDIR /app
+# The base keeps node in /nodejs/bin, off the PATH. The healthcheck below, and
+# the Compose files' own, name it `node`.
+ENV PATH=/nodejs/bin:${PATH}
 ENV NODE_ENV=production
 
-# Non-root user, created before COPY --chown so layers land owned correctly.
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+# Non-root user, copied before COPY --chown so layers land owned correctly.
+COPY --from=builder /etc/passwd /etc/group /etc/
 
 # Self-contained build output: the Node server (with its bundled
 # dependencies) and the client build it serves under /assets/.
@@ -61,6 +70,7 @@ EXPOSE 3000
 # or reading a session. The probe follows PORT, which the README lists as a
 # setting, so a container moved to another port is not marked unhealthy.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || '3000') + '/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || '3000') + '/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
-CMD ["node", "server/index.mjs"]
+# The script alone: the base's entrypoint is node.
+CMD ["server/index.mjs"]

@@ -20,5 +20,8 @@ export const NGINX_IMAGE = imageIn(
   /^ {2}proxy:\n(?: {4}.*\n)*? {4}image: (\S+)$/m
 );
 
-/** Node for the stubs: the base the ceremony-app image runs on. */
-export const NODE_IMAGE = imageIn('apps/ceremony-app/Dockerfile', /^FROM (\S+) AS runner$/m);
+/**
+ * Node for the stubs: the base the ceremony-app image is built on. The one it
+ * runs on is distroless, whose entrypoint is node already.
+ */
+export const NODE_IMAGE = imageIn('apps/ceremony-app/Dockerfile', /^FROM (\S+) AS builder$/m);

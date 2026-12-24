@@ -47,7 +47,7 @@ new Dockerfile or Compose image is listed in `.github/dependabot.yml`, which mov
 
 ```dockerfile
 # Stage 1: Build
-FROM node:26-alpine@sha256:<digest> AS builder
+FROM node:26-trixie-slim@sha256:<digest> AS builder
 WORKDIR /app
 RUN npm install --global pnpm@12.14.0
 COPY . .
@@ -56,7 +56,7 @@ RUN pnpm nx build auth-server --configuration=production
 RUN pnpm nx run auth-server:prune
 
 # Stage 2: Run
-FROM node:26-alpine@sha256:<digest> AS runner
+FROM node:26-trixie-slim@sha256:<digest> AS runner
 WORKDIR /app
 RUN npm install --global pnpm@12.14.0
 COPY --from=builder /app/dist/apps/auth-server .

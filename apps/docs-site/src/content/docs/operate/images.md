@@ -55,16 +55,42 @@ same image again with that realm's values. Every release checks this on the
 digests it published: it starts each of these images twice at once, for two
 realm hosts.
 
+## What the images are built on
+
+| Image                                                                                         | Base                                          | Shell |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------- | ----- |
+| `auth-server`                                                                                 | `node:26-trixie-slim`                         | Yes   |
+| `migration-runner`, `ceremony-app`, `account-console`, `admin-console` and `developer-portal` | `gcr.io/distroless/nodejs26-debian13:nonroot` | No    |
+
+Both are Debian 13 with glibc, and every image runs as uid 1001 and gid 1001,
+named `nodejs`. The auth server keeps a shell because its entrypoint is a shell
+script and operators run its commands in the container.
+
+The others hold Node, the program and the C library, with no shell and no
+package manager. In one of them:
+
+- `docker exec` runs `node`, not `sh`:
+  `docker compose exec developer-portal node -p process.version`.
+- A healthcheck of your own takes the exec form, `["CMD", "node", "-e", "…"]`.
+  `CMD-SHELL` cannot run.
+- A web app's `command:` names the script alone, `server/index.mjs`: `node` is
+  the image's entrypoint. The migration runner's is its arguments, such as
+  `--check`.
+- An image built on top of one can `COPY` files in, and cannot `RUN` anything.
+
+Releases up to 0.3.1 are built on Alpine:
+[what changes for a deployment](/operate/upgrades/#the-images-are-built-on-debian-not-alpine).
+
 ## Tags and digests
 
 A release `vX.Y.Z` is tagged `X.Y.Z` and `X.Y`. A release candidate
 `vX.Y.Z-rc.N` is tagged only `X.Y.Z-rc.N`, so it never moves a stable tag.
 There is no `latest` tag before 1.0.
 
-The release sets the tags last, once every digest is signed, attested and
-verified, and never moves an `X.Y.Z` that exists. `X.Y` moves with each patch
-release; a digest cannot move. Pin the digest that the release's workflow run
-lists in its summary, and keep the tag only as a readable comment:
+The release sets the tags last, once every digest is signed, attested,
+verified and scanned, and never moves an `X.Y.Z` that exists. `X.Y` moves with
+each patch release; a digest cannot move. Pin the digest that the release's
+workflow run lists in its summary, and keep the tag only as a readable comment:
 
 ```yaml
 services:
@@ -131,16 +157,37 @@ consoles and the portal are each bundled into a program with no
 `node_modules`, so their SBOM does not list the libraries inside the bundle.
 `pnpm-lock.yaml` at the release's tag names those.
 
+## Known vulnerabilities
+
+From 0.4.0 on, a release scans each digest for known vulnerabilities with
+[Grype](https://github.com/anchore/grype) before it sets a tag. A critical
+finding that a newer version fixes stops the release. The images of the latest
+release are scanned again every week, because an advisory can be published
+after the image.
+
+The scan reports a finding when a newer version fixes it, or when it is in
+what the image adds to its [base image](#what-the-images-are-built-on). A
+finding of the base image that no version fixes is left out of the list, and
+only counted. To see all of them, scan the digest yourself:
+
+```bash
+grype registry:ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest>
+```
+
+The scan sees what the SBOM lists, so not the libraries inside a bundled
+program. The repository's daily dependency audit checks those, against
+`pnpm-lock.yaml` on `main`.
+
 ## The native ML-DSA-65 binding
 
 The auth-server image builds QAuth's native ML-DSA-65 binding for its own
-platform (`qauth-crypto-native.linux-x64-musl.node` on `linux/amd64`) and ships
+platform (`qauth-crypto-native.linux-x64-gnu.node` on `linux/amd64`) and ships
 it beside a SHA-256 sidecar. At boot the server hashes the binding, compares
 the digest with the sidecar, and only then loads it. One line of the boot log
 says which backend signs and verifies ML-DSA-65:
 
 ```text
-{..., "mlDsaBackend":"native", "binding":"qauth-crypto-native.linux-x64-musl.node",
+{..., "mlDsaBackend":"native", "binding":"qauth-crypto-native.linux-x64-gnu.node",
  "sha256":"<digest>", "integrity":"verified", "mlDsaEnabled":false,
  "msg":"ML-DSA-65 backend: native"}
 ```
@@ -169,16 +216,17 @@ read the digest from the image, then download and verify the attested build:
 docker run --rm --entrypoint sh ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> \
   -c 'find /app/node_modules -name "qauth-crypto-native.*.node.sha256" -exec cat {} +'
 
-gh run download <run id> --repo qauth-labs/qauth --name crypto-native-linux-x64-musl
-gh attestation verify qauth-crypto-native.linux-x64-musl.node \
+gh run download <run id> --repo qauth-labs/qauth --name crypto-native-linux-x64-gnu
+gh attestation verify qauth-crypto-native.linux-x64-gnu.node \
   --repo qauth-labs/qauth \
   --signer-workflow qauth-labs/qauth/.github/workflows/crypto-native.yml \
   --source-ref refs/tags/v<version> \
   --deny-self-hosted-runners
-sha256sum qauth-crypto-native.linux-x64-musl.node
+sha256sum qauth-crypto-native.linux-x64-gnu.node
 ```
 
-The run id is the `crypto-native` run of the release tag. The two digests are
+On releases up to 0.3.1, built on Alpine, the binding and the artifact are named
+`linux-x64-musl`. The run id is the `crypto-native` run of the release tag. The two digests are
 equal when both builds used the same base image and toolchain, which a
 release's two workflows do when they run from the same tag at the same time.
 
@@ -219,7 +267,7 @@ npm install --package-lock-only --save-exact --omit=dev --omit=peer \
 ARG QAUTH_IMAGE=ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest>
 
 # The build stage writes the files the server will run: pin it by digest too.
-FROM node:26-alpine@sha256:<digest> AS plugin
+FROM node:26-trixie-slim@sha256:<digest> AS plugin
 WORKDIR /plugin
 COPY plugins/package.json plugins/package-lock.json ./
 RUN npm ci --omit=dev --omit=peer --install-strategy=nested --ignore-scripts
@@ -229,6 +277,9 @@ COPY --from=plugin --chown=nodejs:nodejs \
   /plugin/node_modules/@example/qauth-plugin-corp-sso \
   /app/node_modules/@example/qauth-plugin-corp-sso
 ```
+
+The build stage is Debian 13 with glibc, as the server's image is. Keep it so: a dependency with a
+native addon installed on Alpine does not load in the server.
 
 Copy one directory per plugin, at the same path below `/app/node_modules` as its package name.
 Then list the package and, unless it is on QAuth's first-party list, turn on the plugin API:
@@ -297,7 +348,9 @@ client secret is signed with the key Apple issues, which the operator imports
 5. The run starts the [reference distributed deployment](https://github.com/qauth-labs/qauth/tree/main/deploy/reference/distributed)
    from the published digests alone, and signs people in through its proxy
    with the whole authorization code flow.
-6. Only then does the run tag the images. A run that fails before this leaves
+6. The run scans each digest for known vulnerabilities, and stops at a critical
+   one that a newer version fixes.
+7. Only then does the run tag the images. A run that fails before this leaves
    digests that no tag names.
 
 A manual run of the workflow, and a pull request that changes it, build every

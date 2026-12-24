@@ -1407,11 +1407,12 @@ jobs:
 
       # The stub Interaction API (apps/ceremony-app/checks/interaction-stub.mts)
       # holds the contract's example interaction; the app reads it over a
-      # network of their own. It runs on the app image's own base.
+      # network of their own. It runs on the base the app image is built on:
+      # the one it runs on is distroless, whose entrypoint is node already.
       - name: Start the stub Interaction API and the ceremony app
         run: |
           set -euo pipefail
-          base="$(sed -n 's/^FROM \([^ ]*\) AS runner$/\1/p' apps/ceremony-app/Dockerfile)"
+          base="$(sed -n 's/^FROM \([^ ]*\) AS builder$/\1/p' apps/ceremony-app/Dockerfile)"
           test -n "$base"
           docker network create "$NETWORK"
           docker run -d \

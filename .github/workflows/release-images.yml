@@ -11,7 +11,7 @@
 # Tags: X.Y.Z always, and X.Y for a stable X.Y.Z. A release candidate gets
 # only its own X.Y.Z-rc.N, so it never moves a stable tag. There is no
 # `latest` before 1.0. The tag job sets them last, once every digest is signed,
-# attested and verified, so no tag names an image that failed a check.
+# attested, verified and scanned, so no tag names an image that failed a check.
 #
 # No image is built for a host: each app reads every address at run time. The
 # verify job proves it on the published digests, after it has checked each one
@@ -234,7 +234,7 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           # The auth server's OpenAPI `info.version`, and the commit time its
           # native ML-DSA binding is built with, the value the crypto-native
-          # workflow builds and attests the release's musl bindings with
+          # workflow builds and attests the release's Linux bindings with
           # (#1196); the other images have no use for either.
           build-args: |
             QAUTH_VERSION=${{ env.VERSION }}
@@ -416,11 +416,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec nx run distributed-e2e:test-integration
 
+  # Known vulnerabilities in each published digest: a critical one with a fix
+  # fails this job, and the tag job waits for it, so the release stops with no
+  # tag set (#1546).
+  scan:
+    needs: [plan, publish]
+    if: needs.plan.outputs.publish == 'true'
+    permissions:
+      contents: read
+      packages: read
+    uses: $/.github/workflows/image-scan.yml
+    with:
+      digests: ${{ toJSON(needs.publish.outputs) }}
+
   # The tags, on the digests that passed every check above. X.Y.Z never moves:
   # where one exists with other content (every job of a finished release was
   # run again), this fails before it has set a tag on any image.
   tag:
-    needs: [plan, publish, verify, deployment]
+    needs: [plan, publish, verify, deployment, scan]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

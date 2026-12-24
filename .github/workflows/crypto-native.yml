@@ -27,7 +27,7 @@ on:
     tags: ['v*']
     paths:
       - 'libs/core/crypto-native/**'
-      # The musl legs build through the auth-server image's builder stage.
+      # The Linux legs build through the auth-server image's builder stage.
       - 'apps/auth-server/Dockerfile'
       - '.dockerignore'
       - 'test-vectors/pqc/**'
@@ -152,14 +152,14 @@ jobs:
   #    provenance attestation of the exact bytes.
   #
   #    Every leg runs the one recipe, libs/core/crypto-native/scripts/
-  #    build-addon.mjs. The two musl legs run it through the auth-server
+  #    build-addon.mjs. The two Linux legs run it through the auth-server
   #    image's builder stage (`--target native-binding`): the bytes attested
   #    here are built the way the image builds its own, on the image's base.
   #    Every leg waits for the pin and supply-chain gates above, and both
   #    gates read the whole Cargo.lock, so they hold for every target.
   #
   #    Determinism: each leg rebuilds into another target directory. On the
-  #    four Linux targets a difference fails the leg; on macOS and Windows it
+  #    two Linux targets a difference fails the leg; on macOS and Windows it
   #    is reported in the run's summary (README, "Supply chain").
   # ---------------------------------------------------------------------------
   build:
@@ -178,14 +178,8 @@ jobs:
           - target: linux-x64-gnu
             os: ubuntu-26.04
             reproducible: require
-          - target: linux-arm64-gnu
-            os: ubuntu-24.04-arm
-            reproducible: require
-          - target: linux-x64-musl
-            os: ubuntu-26.04
-            reproducible: require
             image: true
-          - target: linux-arm64-musl
+          - target: linux-arm64-gnu
             os: ubuntu-24.04-arm
             reproducible: require
             image: true
@@ -207,20 +201,7 @@ jobs:
         shell: bash
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
 
-      # --- Host legs: glibc Linux, macOS, Windows -----------------------------
-
-      # The arm64 runner image is the one most likely to lack rustup; take it
-      # from the distribution's signed packages rather than a piped script.
-      - name: Install rustup where the runner image has none
-        if: ${{ !matrix.image && runner.os == 'Linux' }}
-        shell: bash
-        run: |
-          if command -v rustup >/dev/null 2>&1; then
-            rustup --version
-          else
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq rustup
-          fi
+      # --- Host legs: macOS, Windows ------------------------------------------
 
       # rust-toolchain.toml pins the exact compiler; rustup honours it here.
       - name: Show pinned toolchain
@@ -262,7 +243,7 @@ jobs:
         shell: bash
         run: node scripts/smoke-addon.mjs "qauth-crypto-native.${TARGET}.node"
 
-      # --- musl legs: the auth-server image's builder stage -------------------
+      # --- Linux legs: the auth-server image's builder stage ------------------
 
       - name: Build addon through the image's builder stage
         if: ${{ matrix.image }}
