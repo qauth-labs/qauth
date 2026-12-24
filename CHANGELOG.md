@@ -1130,9 +1130,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/developer/v1-rc.1/openapi.json`. Nothing is served at `/developer/v1-rc.0`
   any more, and its other operations are the same. **Upgrading:** a script calls
   the new path and asks for the new audience, and the operator lists
-  `urn:qauth:aud:developer:v1-rc.1` in its client's `audience` in place of the
-  old value; no migration rewrites it. The developer portal's own client gets it
-  at boot, and a developer signed in to the portal then signs in again
+  `urn:qauth:aud:developer:v1-rc.1` in its client's `audience`, beside the old
+  value until the upgrade is done; no migration rewrites it. The developer
+  portal's own client gets it from the migration runner or as the auth server
+  starts, so run the two back to back, and a developer signed in to the portal
+  then signs in again
   ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-developer-api-moves-to-v1-rc1)).
 - **The developer portal's first pages lead somewhere** ([#1512], ADR-020 §1).
   The portal's address, `/`, sends a signed-in developer to the dashboard and

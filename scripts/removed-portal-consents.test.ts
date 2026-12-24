@@ -6,8 +6,8 @@
  *
  * No tracked file of `apps/developer-portal` may name either, by path, by
  * module or by what only they used, and no source of `apps/`, `libs/`,
- * `scripts/`, `deploy/`, `examples/` or `tools/` may name the developer API's
- * consents. Nor may a page of the portal say a feature is "coming soon": the
+ * `scripts/`, `deploy/`, `examples/` or `tools/`, nor a file at the root, may
+ * name the developer API's consents. Nor may a page of the portal say a feature is "coming soon": the
  * dashboard said so of the API keys long after they shipped.
  *
  * `account-developer-apis.integration.test.ts` of the auth server holds the
@@ -42,7 +42,16 @@ const DEVELOPER_CONSENTS = [
   String.raw`\bregisterDeveloperConsentRoutes\b`,
 ].join('|');
 
-const SEARCHED = ['apps', 'libs', 'scripts', 'deploy', 'examples', 'tools'];
+const SEARCHED = [
+  'apps',
+  'libs',
+  'scripts',
+  'deploy',
+  'examples',
+  'tools',
+  // The files at the root: Compose, the example environment.
+  ':(glob)*',
+];
 
 /**
  * What may name the developer API's consents as gone: the changelogs, the docs

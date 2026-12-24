@@ -3745,26 +3745,35 @@ is `urn:qauth:aud:developer:v1-rc.1`, and nothing is served at
 `/developer/v1-rc.0` any more. Its other operations are the same.
 
 - **A script or a CLI** calls `/developer/v1-rc.1` and asks for the resource
-  `urn:qauth:aud:developer:v1-rc.1`. This holds for the deprecated
-  `/api/clients` routes too: they keep their path, and take only a token for
-  the new audience.
-- **Its client** lists `urn:qauth:aud:developer:v1-rc.1` in its `audience` in
-  place of `urn:qauth:aud:developer:v1-rc.0`, through the admin API or the seed
-  manifest. No migration rewrites a client's `audience`: until the operator
-  changes it, the client gets no token for the new audience, and the developer
-  API refuses a token for the old one with `401`. The seed script refuses a
-  manifest whose `management_api_access` client does not list the new audience.
+  `urn:qauth:aud:developer:v1-rc.1`, in a new sign-in. This holds for the
+  deprecated `/api/clients` routes too, and for a dynamic registration
+  (`POST /oauth/register`) that names its developer with a token: they keep
+  their path, and take only a token for the new audience.
+- **Its client** lists `urn:qauth:aud:developer:v1-rc.1` in its `audience`,
+  through the admin API or the seed manifest. No migration rewrites a client's
+  `audience`: until the operator adds the value, the client gets no token for
+  the new audience, and the developer API refuses a token for the old one with
+  `401`. Add it beside `urn:qauth:aud:developer:v1-rc.0` before the upgrade, so
+  the old nodes and the new ones both serve the client, and take the old value
+  out afterwards. A token still carries one of them, the one the script names as
+  its `resource`. From this release the seed script refuses a manifest whose
+  `management_api_access` client does not list the new audience.
 - **The developer portal** needs nothing from the operator but the same
-  release: an auth server of this release gives the portal's client, `system`,
-  the new audience at boot. A portal session begun before the upgrade holds an
-  access token for the old audience, which the new auth server refuses, so a
-  developer signs in again; the portal's next refresh of the token
-  (`ACCESS_TOKEN_LIFESPAN`, 15 minutes by default) gets one for the new
-  audience too. During a rolling upgrade a node of either version refuses the
-  other's tokens and serves only its own path, and a node of the previous
-  release gives `system` the old audience back when it starts, and at a request
-  with a token that it serves on `/api/clients` or `/oauth/register`: finish the
-  upgrade of the auth server, then upgrade the portal. If the portal returns a
+  release, and its sign-in fails while the auth server is between the two. The
+  portal's client, `system`, gets the new audience from this release's
+  migration runner, when the runner provisions that client
+  (`SYSTEM_CLIENT_REDIRECT_URI`), and from each auth server node with the `api`
+  role as it starts. A node of the previous release refuses the portal's new
+  tokens from then on, so run the runner and replace the auth server nodes back
+  to back, then upgrade the portal. A portal session begun before the upgrade
+  holds an access token for the old audience, which the new auth server refuses,
+  so a developer signs in again; the portal's next refresh of the token
+  (`ACCESS_TOKEN_LIFESPAN`, 15 minutes by default) gets one for the new audience
+  too.
+- **A rolling upgrade:** a node of either version refuses the other's tokens and
+  serves only its own path. A node of the previous release also gives `system`
+  the old audience back when it starts, and at a request with a token that it
+  serves on `/api/clients` or `/oauth/register`. If the portal returns a
   developer to its sign-in page after every sign-in once the last old node has
   stopped, that node wrote the old audience last: restart one auth server node
   of this release that has the `api` role, which writes the new one.

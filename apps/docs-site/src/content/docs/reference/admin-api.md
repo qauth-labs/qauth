@@ -37,7 +37,7 @@ the family:
 A document lists the operations of its family that the server serves. An operation whose switch is
 off is not in it. The docs site publishes the documents of a server with every experimental switch
 on, so they list every operation and tag each experimental one. Each document has its own `info`,
-with the contract version (`v1-rc.0`) as `info.version`, a server entry, and the security schemes
+with its contract version (`v1-rc.0` here) as `info.version`, a server entry, and the security schemes
 its operations take: `bearerAuth` and `dpopAuth` on the account and developer APIs, and `dpopAuth`
 alone on the admin API. The documents are unauthenticated and cacheable.
 

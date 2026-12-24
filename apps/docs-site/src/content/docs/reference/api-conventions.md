@@ -716,7 +716,7 @@ Each family is published as OpenAPI 3.1, in a document of its own (#525). The li
 the family serves it at `<prefix>/openapi.json`: `/admin/v1-rc.0/openapi.json` on the admin
 listener, `/account/v1-rc.1/openapi.json` and `/developer/v1-rc.1/openapi.json` on the public one.
 It is the family's operations cut from the listener's document, so an operation whose switch is off
-is not in it (ADR-018 §5). It has its own `info`, with the contract version (`v1-rc.0`) as
+is not in it (ADR-018 §5). It has its own `info`, with its contract version (`v1-rc.<M>`) as
 `info.version`, a server entry, and the security schemes its operations take: `bearerAuth` and
 `dpopAuth` (RFC 9449) on the account and developer APIs, `dpopAuth` alone on the admin API. The
 docs site publishes each with every experimental switch on, as `openapi-<family>.json`
