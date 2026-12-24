@@ -1,6 +1,8 @@
 import type { Redis } from 'ioredis';
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 
+import { composeImage } from './compose-image';
+
 /**
  * A running throwaway Redis instance for integration tests (issue #240).
  *
@@ -40,9 +42,6 @@ export interface StartRedisOptions {
   readonly privateContainer?: boolean;
 }
 
-/** Redis image — pinned to match docker-compose (`redis:7-alpine`). */
-export const REDIS_IMAGE = 'redis:7-alpine';
-
 /**
  * The environment variable that names the run's shared Redis server
  * (`redis://host:port`, no database). The integration global setup sets it;
@@ -81,7 +80,7 @@ export async function startSharedRedis(): Promise<{
 }
 
 async function startServer(args: readonly string[] = []): Promise<StartedTestContainer> {
-  let builder = new GenericContainer(REDIS_IMAGE)
+  let builder = new GenericContainer(composeImage('redis'))
     .withExposedPorts(6379)
     .withWaitStrategy(Wait.forLogMessage(/Ready to accept connections/))
     .withStartupTimeout(120_000);

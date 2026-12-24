@@ -240,17 +240,19 @@ them. `accent` is the hover and selected fill; the brand
 accent is `highlight`.
 
 **Modes.** Each colour's `$value` is its light value, and `$extensions.mode` holds `light` and
-`dark`: the form [Terrazzo](https://terrazzo.app/) reads, so a Terrazzo build (delurio's kit for
-`libs/ui`, #561) compiles the same file. A test parses the file with `@terrazzo/parser` and checks
-it sees both modes. `libs/ui` generates its own CSS: `applyBrand` builds a realm's stylesheet at
-run time with the same code that builds `theme.css`, so the two cannot drift.
+`dark`: the form [Terrazzo](https://terrazzo.app/) reads, so a Terrazzo build compiles the same
+file. A test parses the file with `@terrazzo/parser` and checks it sees both modes. delurio's kit
+for `libs/ui` (`graphs/kits/libs-ui`, #561) holds a copy of the file, and the dark values beside
+it. `libs/ui` generates its own CSS: `applyBrand` builds a realm's stylesheet at run time with the
+same code that builds `theme.css`, so the two cannot drift.
 
 **Contrast.** Each text colour declares, under `$extensions["dev.qauth.ui"].contrast`, the
 backgrounds it is drawn on and its floor: 4.5:1 for text, 3:1 for a control's edge and the focus
 ring (WCAG 2.2, 1.4.3 and 1.4.11). A test checks every pair in light and dark.
 
 **Changing a token.** Edit `tokens.json`, then run `pnpm nx test ui -u` to regenerate
-`theme.css` and `tailwind-theme.css`. CI fails when the checked-in files differ from the tokens.
+`theme.css` and `tailwind-theme.css`, and `pnpm nx test docs-checks -- -u` for the copy in
+delurio's kit. CI fails when the checked-in files differ from the tokens.
 
 ## Brand settings
 

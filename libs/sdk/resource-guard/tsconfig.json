@@ -9,6 +9,10 @@
   "references": [
     {
       "path": "./tsconfig.lib.json"
+    },
+    // Named so that the lint rules that read types find this config.
+    {
+      "path": "./tsconfig.vectors.json"
     }
   ]
 }

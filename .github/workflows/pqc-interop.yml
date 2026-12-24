@@ -74,8 +74,7 @@ on:
       - '.github/workflows/pqc-interop.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: pqc-interop-${{ github.ref }}
@@ -84,8 +83,10 @@ concurrency:
 jobs:
   independent-verifier:
     name: independent ML-DSA-65 verifier
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
+    permissions:
+      contents: read
     env:
       SERVER_IMAGE: qauth/auth-server:pqc-interop
       MIGRATION_IMAGE: qauth/migration-runner:pqc-interop
@@ -96,7 +97,7 @@ jobs:
       # docker-smoke's services; the containers below join the runner's
       # network with `--network host` and reach both over localhost.
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_DB: qauth
           POSTGRES_USER: qauth
@@ -109,7 +110,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports:
           - 6379:6379
         options: >-
@@ -118,14 +119,14 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       # The Go release go.mod names; crypto/mldsa is in the standard library
       # from Go 1.27. The module has no dependency, so there is nothing to
       # cache, and GOTOOLCHAIN=local below keeps go from fetching a toolchain.
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/pqc-interop/go.mod
           check-latest: true
@@ -185,9 +186,11 @@ jobs:
       # and handed to the verifier in a file.
       - name: Seed the realm and the verifier's client
         id: seed
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
+          docker exec "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
             -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING"
           seed_output="$(docker run --rm --network host -e DATABASE_URL \
             -v "$PWD/tools/pqc-interop/clients.json:/tmp/clients.json:ro" \

@@ -14,11 +14,15 @@
 # pnpm-store mount. A sibling `Dockerfile.dockerignore` lifts the root
 # `.dockerignore`'s exclusion of `apps/ceremony-app` for this build only.
 #
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 
 # Stage 1: Workspace install + Nx build.
-FROM node:26-alpine AS builder
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS builder
 WORKDIR /app
+# The runner's user. The runner has no shell to add one with, so it takes these
+# accounts from here.
+RUN groupadd --gid 1001 nodejs && \
+    useradd --uid 1001 --gid nodejs --no-create-home --shell /usr/sbin/nologin nodejs
 # pnpm comes from npm at the exact version CI uses. Node 26 no longer ships
 # corepack, and a pinned global install means nothing fetches pnpm later.
 ARG PNPM_VERSION=12.14.0
@@ -37,14 +41,19 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 # lands in dist/apps/ceremony-app.
 RUN pnpm nx build ceremony-app
 
-# Stage 2: Runner.
-FROM node:26-alpine AS runner
+# Stage 2: Runner. Node on Debian 13, the builder's Debian, and nothing else
+# (#1550): no shell, no package manager and no npm.
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661 AS runner
+# The base's user is `nonroot`, who would own /app and could write to it.
+USER root
 WORKDIR /app
+# The base keeps node in /nodejs/bin, off the PATH. The healthcheck below, and
+# the Compose files' own, name it `node`.
+ENV PATH=/nodejs/bin:${PATH}
 ENV NODE_ENV=production
 
-# Non-root user, created before COPY --chown so layers land owned correctly.
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+# Non-root user, copied before COPY --chown so layers land owned correctly.
+COPY --from=builder /etc/passwd /etc/group /etc/
 
 # Self-contained build output: the Node server (with its bundled
 # dependencies) and the client build it serves under /ui/assets/.
@@ -61,6 +70,7 @@ EXPOSE 3000
 # GET /health answers 200 once the server listens, without rendering a page
 # or reaching the Interaction API.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+  CMD ["node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
-CMD ["node", "server/index.mjs"]
+# The script alone: the base's entrypoint is node.
+CMD ["server/index.mjs"]

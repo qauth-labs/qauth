@@ -25,6 +25,7 @@ import {
   resetE2eState,
   signInWithPassword,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
 
@@ -143,6 +144,7 @@ describe('user events go to the event store (real containers)', () => {
     try {
       booted = await bootAuthServer(baseEnvironment(infra, jwt));
       await resetE2eState(booted.app);
+      await withoutProfileFields(booted.app);
       const secrets = new Set<string>([E2E_PASSWORD, REGISTERED_PASSWORD, AGENT_SECRET]);
       await body(booted.app, secrets);
       await expectNoSecretInAnyEvent(booted.app, secrets);

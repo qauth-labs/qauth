@@ -21,6 +21,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
 
@@ -110,6 +111,7 @@ describe('account policies read from the realm row (#528, real containers)', () 
     }
     // The boot step puts the default realm back, seeded from the environment.
     await resetE2eState(booted.app);
+    await withoutProfileFields(booted.app);
   });
 
   function server(): FastifyInstance {
@@ -130,6 +132,7 @@ describe('account policies read from the realm row (#528, real containers)', () 
       HOST_B
     );
     await provisionRealmKeys(app, 'beta');
+    await withoutProfileFields(app, 'beta');
     return realm.id;
   }
 

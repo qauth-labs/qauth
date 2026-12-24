@@ -19,6 +19,7 @@ status: captured
 title: The realm list and the new-realm page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Realms.task }
 changes: { key: Realms.changes }
 samples:

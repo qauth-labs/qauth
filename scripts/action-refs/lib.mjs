@@ -1,22 +1,26 @@
 /**
- * Pinned action references (#796): every `uses:` in a workflow names a major
- * tag or a full commit SHA. `check.mjs` is the CLI that reads the workflow
- * directory and reports; this module holds the rules, so the tests drive them
- * on strings.
+ * Pinned action references (#796, #1553): every `uses:` in a workflow names an
+ * exact release or a full commit SHA. `check.mjs` is the CLI that reads the
+ * workflow directory and reports; this module holds the rules, so the tests
+ * drive them on strings.
  *
- * A major tag (`actions/checkout@v7`) follows its publisher's fixes within one
- * major; a full commit SHA does not move at all. A branch moves with every
- * push, and `latest` or no ref at all is whatever was published last, so
- * neither says which code runs. A minor or patch tag (`@v7.0.1`) is refused
- * too: its publisher can move it like any tag, so it pins nothing a major tag
- * does not. A workflow that needs one exact version pins the commit SHA and
- * names the version in a comment, as the release workflows do.
+ * What pins the code is `actions.lock`, beside the workflows: it holds the
+ * commit of every action a workflow uses, the runner runs that commit, and the
+ * `actionlint` job of ci.yml refuses a workflow the file does not match. The
+ * reference says which release that is, so it has to be one that does not move:
+ * an exact version (`actions/checkout@v7.0.1`), with a path before it where the
+ * publisher tags so (`@verify/v0.5.1`). A major or minor tag (`@v7`, `@v7.1`)
+ * moves with every release, a branch with every push, and `latest` or no ref at
+ * all is whatever was published last, so none of them says which code the
+ * lockfile holds. A publisher without version tags is named by the full commit
+ * SHA, with a comment that says what it is.
  *
  * A Docker image (`docker://image:tag`) has no major tags of its own, so it
  * must name a tag that is a version number and nothing else (`:1.2.3`, not a
- * rolling `:1-nightly`), or a sha256 digest. A local action or workflow
- * (`./path`) comes from the same commit as the workflow that calls it and
- * names no ref.
+ * rolling `:1-nightly`), or a sha256 digest. An action or workflow of this
+ * repository names no ref: `$/path` is read at the commit the calling workflow
+ * runs from, `./path` from the job's checkout. The workflows use `$/path`;
+ * zizmor refuses the other (.github/workflows/ci.yml, `actionlint`).
  *
  * The workflow is read line by line, not parsed as YAML: a line whose key is
  * `uses` must carry one reference, plain or quoted, with at most a comment
@@ -29,11 +33,12 @@
  * Zero runtime dependencies — no imports at all.
  */
 
-const MAJOR_TAG = /^v\d+$/;
+const EXACT_RELEASE = /^(?:[\w.-]+\/)*v\d+\.\d+\.\d+$/;
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
-const VERSION_TAG = /^v\d+(\.\d+)+$/;
+const MOVING_TAG = /^v\d+(?:\.\d+)?$/;
 const HEX = /^[0-9a-f]{7,40}$/i;
 const DOCKER_PREFIX = 'docker://';
+const SAME_REPOSITORY = /^[.$]\//;
 const DOCKER_DIGEST = /@sha256:[0-9a-f]{64}$/;
 const DOCKER_VERSION = /^v?\d+(\.\d+)*$/;
 
@@ -42,7 +47,7 @@ const USES_KEY = /^\s*(?:-\s+)?uses\s*:(\s.*)?$/;
 /** A `uses` key anywhere else on a line: in a flow mapping, quoted, or after an anchor or tag. */
 const USES_ELSEWHERE = /(?:^|[\s{,?])["']?uses["']?\s*:(?:\s|$)/;
 
-const PIN = 'pin a major tag (@v1) or a full commit SHA';
+const PIN = 'name an exact release (@v1.2.3) or a full commit SHA';
 const PIN_IMAGE = 'pin a version tag (:1.2.3) or a sha256 digest';
 const UNREADABLE = 'cannot be read as one plain or quoted reference on this line';
 
@@ -53,23 +58,23 @@ const UNREADABLE = 'cannot be read as one plain or quoted reference on this line
  * @returns {string | null} the problem, worded to follow the reference
  */
 export function referenceProblem(reference) {
-  if (reference.startsWith('./')) return null;
+  if (SAME_REPOSITORY.test(reference)) return null;
   if (reference.startsWith(DOCKER_PREFIX)) {
     return imageProblem(reference.slice(DOCKER_PREFIX.length));
   }
 
   const at = reference.lastIndexOf('@');
   const ref = at === -1 ? '' : reference.slice(at + 1);
-  if (MAJOR_TAG.test(ref) || COMMIT_SHA.test(ref)) return null;
+  if (EXACT_RELEASE.test(ref) || COMMIT_SHA.test(ref)) return null;
   if (ref === '') return `names no ref; ${PIN}`;
   if (ref === 'latest') return `names "latest", which moves with every release; ${PIN}`;
-  if (VERSION_TAG.test(ref)) {
-    return `names the version tag ${ref}; pin its major tag (@${ref.split('.')[0]}) or its full commit SHA`;
+  if (MOVING_TAG.test(ref)) {
+    return `names ${ref}, which moves with every release under it; ${PIN}`;
   }
   if (HEX.test(ref)) {
     return 'names an abbreviated or upper-case commit SHA; pin the full 40-character lower-case SHA';
   }
-  return `names "${ref}", which is neither a major tag nor a full commit SHA (a branch moves with every push); ${PIN}`;
+  return `names "${ref}", which is neither an exact release nor a full commit SHA (a branch moves with every push); ${PIN}`;
 }
 
 /** What is wrong with a `docker://` image, or `null` when it is pinned. */
