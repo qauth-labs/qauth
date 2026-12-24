@@ -4417,7 +4417,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       current: SignInAccount,
       subject: string,
       requested: boolean,
-      required = false
+      required = false,
+      replacing = false
     ): Promise<RoundResult | null> => {
       const enrolment = state.transaction.passkeyEnrolment;
       // A passkey the person or an admin asked for (#844, #700) is no offer.
@@ -4564,6 +4565,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           clientId,
           userId: subject,
           registration: held,
+          ...(replacing ? { replacing: true } : {}),
           ...(isNew ? { isNew: true } : {}),
         })
       );
@@ -4981,7 +4983,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           if (provedPassword()) {
             if (tookRecoveryCode() || !holdsTotp(current)) setUp = 'totp';
           } else if (provedUpstream(state.transaction.verified) !== undefined) {
-            if (tookRecoveryCode() || !holdsPasskey(current)) setUp = 'passkey';
+            const unproved =
+              holdsPasskey(current) || (holdsTotp(current) && !verifiedSteps.has('totp'));
+            if (tookRecoveryCode() || !unproved) setUp = 'passkey';
           }
         }
       } else if (
@@ -5048,7 +5052,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
           if (result !== null) return result;
         }
-        const result = await enrolPasskey(deps.passkeys, current, subject, false, true);
+        // A passkey the account holds is one a recovery code stood in for: the
+        // new one takes its place, as at the rebind of a code alone (#655), so
+        // the lost one signs in no more.
+        const result = await enrolPasskey(
+          deps.passkeys,
+          current,
+          subject,
+          false,
+          true,
+          holdsPasskey(current)
+        );
         if (result !== null) return result;
       } else {
         // No step can meet the rule yet, or the transport cannot serve one.

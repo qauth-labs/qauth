@@ -884,25 +884,38 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
     expect(passkeys.bindings).toEqual([]);
   });
 
-  it('sets up none in place of a disabled passkey', async () => {
-    const { built, passkeys } = buildMfa(
-      upstreamAccount({ others: [{ type: 'passkey', disabled: true }] })
-    );
-    const ctx = context(built);
-    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
-    expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
-    expect(passkeys.calls).not.toContain('startRegistration');
-  });
+  it.each([
+    ['a disabled passkey', { others: [{ type: 'passkey', disabled: true }] }],
+    ['a disabled authenticator app', { others: [{ type: 'totp', disabled: true }] }],
+    [
+      // The rules that read settled factors alone pass it by (#1064).
+      'a disabled authenticator app that is still new',
+      {
+        password: { hash: null, disabled: false },
+        others: [{ type: 'totp', disabled: true, newUntil: T0 + 86_400_000 }],
+      },
+    ],
+  ] satisfies [string, Partial<FakeAccount>][])(
+    'sets up none in place of %s',
+    async (_name, held) => {
+      const { built, passkeys } = buildMfa(upstreamAccount(held));
+      built.policy.policy = signInPolicy({ mfa: 'required', methods: ['passkey', 'upstream'] });
+      const ctx = context(built);
+      const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+      expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+      expect(passkeys.calls).not.toContain('startRegistration');
+    }
+  );
 
   it('binds a new passkey once a recovery code stood in for the lost one, and takes no second code for it', async () => {
-    const { built, recoveryCodes } = buildMfa(
-      upstreamAccount({ others: [{ type: 'passkey', disabled: true }] })
+    const { built, passkeys, recoveryCodes } = buildMfa(
+      upstreamAccount({ others: [{ type: 'passkey', disabled: false }] })
     );
     const set = await recoveryCodes.replace({ realmId: REALM, userId: USER });
     await recoveryCodes.confirm({ realmId: REALM, userId: USER, setId: set.setId });
     const ctx = context(built);
     const owed = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
-    paramsOf(owed, 'recovery_code');
+    paramsOf(owed, 'webauthn_get');
     const asked = await built.engine.advance(
       kept(owed),
       answer('recovery_code', { recovery_code: set.codes[0] }),
@@ -915,6 +928,9 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
     );
     const request = paramsOf(bound, 'webauthn_get');
     expect(bound).toMatchObject({ offer: { alternatives: [] } });
+    // The lost one signs in no more, here or anywhere.
+    expect(passkeys.passkeys.get('credential-old')).toMatchObject({ disabled: true });
+    expect(passkeys.passkeys.get('credential-new')).toMatchObject({ disabled: false });
     const done = await built.engine.advance(kept(bound), assert(request), ctx);
     expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pop', 'mfa'] } });
   });

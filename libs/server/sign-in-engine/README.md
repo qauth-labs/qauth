@@ -489,7 +489,8 @@ its `serves`) never sees them, and a round that needs one answers `redirect` (Fi
   It stands in for that factor and adds no `amr` value, never `mfa`, and leaves `auth_time` as the
   first factor set it. So an MFA policy is never met by a code: the person binds a new second
   factor before the sign-in completes (ADR-017 Decision 8), with `totp` on the `totp_setup` step
-  (see [TOTP](#totp)), and without it the round is `redirect`. A wrong code is refused with `invalid_credentials`, the same for a wrong code, a
+  (see [TOTP](#totp)), or after an upstream sign-in a passkey on `webauthn_create` (see
+  [Passkeys](#passkeys)), and without it the round is `redirect`. A wrong code is refused with `invalid_credentials`, the same for a wrong code, a
   used one and one of another set.
 - **The ladder.** Wrong codes count on the `recovery_code` counter of the failure ladder, keyed on
   the account rather than an identifier, so every transaction and every end-user IP share it, and
@@ -629,6 +630,16 @@ With `passkeys` (a `PasskeyCeremonies` port, #651; ADR-017 Decisions 4, 8 and 10
   (ADR-017 Decision 8); then, while the password is still that fresh, the port binds the passkey,
   queues the binding notice and writes its event. The new passkey adds no `amr` value, meets the
   downgrade rule for the rest of the transaction, and owes the first set of recovery codes.
+- **`webauthn_create` as the MFA policy's set-up** (#1466), with `optional: false`: where the policy
+  needs a second factor the account lacks after an upstream sign-in, which adds no `amr` value, so a
+  TOTP could not make `mfa`. It runs on a transport that serves it, `webauthn_get` and
+  `recovery_codes`, in a realm that allows passkeys; any other gets a `redirect`, with no ceremony
+  started. An unverified address is verified inline first, and an account that stays unverified binds
+  none. The binding needs the provider's proof at most 5 minutes old; past it the transaction ends
+  (`authentication_stale`). The new passkey then answers `webauthn_get`, with no recovery code beside
+  it, and the sign-in completes with `["pop","mfa"]`. A bound factor is asked for first, a disabled
+  one counting as bound; after a recovery code stood in for a passkey, the new one replaces the
+  account's others.
 
 A ceremony's params, and a registration's personal data, are held in the transaction
 (`ceremony`) under a key from a CSPRNG that names the ceremony to the port: a round that offers the
@@ -668,7 +679,7 @@ notices; the auth server's keeps the secret in `user_credentials`, sealed under 
   in for a TOTP the hard action disabled (else every later sign-in would spend another code), on a
   transport that serves it and `recovery_codes`; any other gets a `redirect`, with no secret drawn
   and no code mailed. After an upstream sign-in under an MFA policy the set-up is not offered: a
-  TOTP could not make `mfa` there. An unclaimed account's address is verified
+  TOTP could not make `mfa` there, and the set-up is a passkey ([Passkeys](#passkeys)). An unclaimed account's address is verified
   inline first. The port draws and seals the secret at once: the transaction keeps the ciphertext
   (`totpEnrolment`), and every round that offers the step shows the same secret. A wrong first
   code shows it again and binds nothing; a right one holds its time step. The first second factor
@@ -709,7 +720,7 @@ authenticator.
 - A recovery code stands in only after the first factor. A passkey-only account (PRO-30) has none
   before its passkey, so a code in place of that passkey waits for #655; such an account gets its
   set when it first proves the passkey, as every account with a factor beyond the password does.
-- The passkey enrolment is offered only after a password sign-in, on the hosted pages, to an account
+- The optional passkey enrolment is offered only after a password sign-in, on the hosted pages, to an account
   whose only factor is the password. After an upstream sign-in, on the FiPA endpoint, and for a
   second passkey, the account page (ACC-02) adds one. A registration that ends in the sign-in of a
   new account is offered none yet.
@@ -717,4 +728,4 @@ authenticator.
   after a recovery code under that policy, or after one that stood in for a disabled TOTP. Binding, replacing or removing a TOTP by choice is the
   account page's (ACC-02).
 - An upstream sign-in adds no `amr` value, so after one a TOTP proves `["otp"]` alone, never
-  `mfa`: under an MFA policy such a sign-in is a `redirect`.
+  `mfa`: under an MFA policy such a sign-in also sets up a passkey (#1466).
