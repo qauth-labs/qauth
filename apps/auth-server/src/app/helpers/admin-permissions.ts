@@ -297,6 +297,34 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
       'Change a realm policy whose change is a security operation, such as loosening the sign-in methods or the password policy.',
   }),
   definePermission({
+    id: 'realms.sessions.read',
+    class: 'read',
+    resource: 'realms.sessions',
+    description:
+      "List every session of a realm, live and ended, with the clients it signed in to and where each client's back-channel logout stands, and read how far a realm-wide sign-out is (#1510).",
+  }),
+  definePermission({
+    id: 'realms.sessions.security',
+    class: 'security',
+    resource: 'realms.sessions',
+    description:
+      'Sign a whole realm out: end every session of it, or those used since a time, and revoke the refresh tokens with them (#1510).',
+  }),
+  definePermission({
+    id: 'keys.read',
+    class: 'read',
+    resource: 'keys',
+    description:
+      "List a realm's keys by purpose, with each one's state, algorithm, dates and next planned rotation, the JWKS the realm serves, and what retiring a key would end; never a private key (#1510).",
+  }),
+  definePermission({
+    id: 'keys.security',
+    class: 'security',
+    resource: 'keys',
+    description:
+      'Start the rotation of a key of a realm before it is due, and retire a token-signing key at once in an emergency, which ends the sessions it served (#1510).',
+  }),
+  definePermission({
     id: 'plugins.read',
     class: 'read',
     resource: 'plugins',

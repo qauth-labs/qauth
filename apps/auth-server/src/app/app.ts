@@ -1489,6 +1489,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     },
     sessionRetentionDays: env.SESSION_RETENTION_DAYS,
     sessionCookieTtlSeconds: env.SESSION_COOKIE_TTL,
+    sessionLastSeenIntervalSeconds: env.SESSION_LAST_SEEN_INTERVAL,
     ...(rotationTestDayMs === undefined
       ? {}
       : { keyRotationIntervalMs: keyRotationIntervalMs(rotationTestDayMs) }),

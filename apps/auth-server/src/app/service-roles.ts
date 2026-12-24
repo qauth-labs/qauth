@@ -124,9 +124,11 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     summary:
       'token, introspection, revocation, userinfo, registration, discovery, JWKS, the OID4VP endpoints, the account and developer APIs and SSF',
     // Its mail sender (the engine's codes and notices) reads a
-    // realm transport's secret through the realm secret store (#529).
+    // realm transport's secret through the realm secret store (#529). The
+    // token endpoint reads the realm-wide sign-outs (#1510) before it
+    // collects a device's approval.
     plugins: [],
-    repositories: ['realmSecrets'],
+    repositories: ['realmSecrets', 'realmSessionRevocations'],
   },
   admin: {
     // The admin API's internal listener (#511): its token guard verifies with

@@ -450,9 +450,14 @@ function runAfterCommit(request: FastifyRequest, state: AdminPipelineState): voi
  * The effects whose writes take an {@link AuthorizedOperation}: an approved
  * security operation that names one is issued the capability.
  * `issue-for-other`: an act-chain token for an admin who acts for a user
- * (`mintActChainToken`, #523).
+ * (`mintActChainToken`, #523). `key-custody`: a rotation or a retirement of a
+ * realm's key, which the key library runs only under an approval of exactly
+ * that change (`approvedKeyRotation`, `approvedKeyRetirement`, #1510).
  */
-const CAPABILITY_EFFECTS: readonly SecurityEffect[] = Object.freeze(['issue-for-other']);
+const CAPABILITY_EFFECTS: readonly SecurityEffect[] = Object.freeze([
+  'issue-for-other',
+  'key-custody',
+]);
 
 /**
  * The capability of the approved security operation whose handler runs

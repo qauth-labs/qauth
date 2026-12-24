@@ -179,6 +179,8 @@ describe('what each role loads (the boot-time list)', () => {
       'adminApprovals',
       'realmPublicKeys',
       'realmSecrets',
+      // The realm-wide sign-outs an admin or a key retirement starts (#1510).
+      'realmSessionRevocations',
       // The plugin operations (#600).
       'realmAuthMethodPlugins',
       // A realm's brand logos (#695).
@@ -294,12 +296,13 @@ describe('what each role loads (the boot-time list)', () => {
 });
 
 describe('the jobs of each role', () => {
-  it('places purge-expired and the SSF subject sweep on api, event retention on delivery, the approval expiry on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
+  it('places purge-expired and the SSF subject sweep on api, event retention on delivery, the approval expiry and the realm sign-out on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
     expect(Object.fromEntries(SERVER_JOBS.map((job) => [job.name, job.role]))).toEqual({
       'purge-expired': 'api',
       'event-retention': 'delivery',
       'ssf-subject-sweep': 'api',
       'approval-expiry': 'admin',
+      'realm-sign-out': 'admin',
       'interaction-expiry': 'web',
       'session-expiry': 'web',
       'session-purge': 'web',
@@ -328,7 +331,10 @@ describe('the jobs of each role', () => {
     } as unknown as FastifyInstance;
     expect(serverJobs(fastify, {}, [])).toEqual([]);
     // The approval expiry reads its repository only when it runs.
-    expect(serverJobs(fastify, {}, ['admin']).map((job) => job.name)).toEqual(['approval-expiry']);
+    expect(serverJobs(fastify, {}, ['admin']).map((job) => job.name)).toEqual([
+      'approval-expiry',
+      'realm-sign-out',
+    ]);
     // The key rotation writes its audit events, and runs through the signer
     // plugin's scheduled rotation, which a process without it lacks (#542).
     expect(() => serverJobs(fastify, {}, ['signer'])).toThrow('read events');

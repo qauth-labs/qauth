@@ -6,9 +6,13 @@ import { PERMISSION_REGISTRY } from '../../helpers/admin-permissions';
 import { effectivePermissions } from '../../helpers/admin-roles';
 import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import type { RealmRow } from '../../helpers/request-realm';
+import { CLIENT_OPERATION_IDS } from '../clients/operations';
+import { KEY_OPERATION_IDS } from '../keys/operations';
 import { REALM_LIFECYCLE_OPERATION_DEFINITIONS } from '../realms/lifecycle-operations';
 import { REALM_OPERATION_IDS } from '../realms/operations';
+import { REALM_SESSION_OPERATION_IDS } from '../sessions/operations';
 import { UPSTREAM_PROVIDER_OPERATION_IDS } from '../upstream-providers/provider-operations';
+import { ACCOUNT_DATA_OPERATION_IDS } from '../users/account-data-operations';
 import { ID_JAG_SUBJECT_OPERATION_IDS } from '../users/id-jag-subject-operations';
 import type { ApprovalFactorReadOptions } from './factor';
 import type { ApprovalAccount } from './standing';
@@ -125,9 +129,24 @@ export interface ApprovalsRequiredInput {
  * a second admin wherever the realm's mandatory set lists one of them, as
  * ADR-019's import rule asks ("the second admin wherever the realm requires
  * one for any change in it"), so an import is no way around the set.
+ *
+ * Signing a whole realm out signs each of its accounts and clients out, so it
+ * is one of them, and an emergency key retirement signs the realm out and puts
+ * a new key in place as a rotation does (#1510): a realm that wants two admins
+ * for any of these gets two for the one that does more.
  */
 const BULK_OPERATIONS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   [ID_JAG_SUBJECT_OPERATION_IDS.applyImport]: Object.freeze([ID_JAG_SUBJECT_OPERATION_IDS.create]),
+  [REALM_SESSION_OPERATION_IDS.revokeAll]: Object.freeze([
+    ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll,
+    CLIENT_OPERATION_IDS.sessionsRevokeAll,
+  ]),
+  [KEY_OPERATION_IDS.retire]: Object.freeze([
+    KEY_OPERATION_IDS.rotate,
+    REALM_SESSION_OPERATION_IDS.revokeAll,
+    ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll,
+    CLIENT_OPERATION_IDS.sessionsRevokeAll,
+  ]),
 });
 
 /**

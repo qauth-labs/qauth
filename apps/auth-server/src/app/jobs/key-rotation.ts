@@ -91,17 +91,27 @@ function eventKeys(list: readonly RotatedKey[]) {
   return list.map((key) => ({ keyId: key.kid, algorithm: key.algorithm as RotatingKeyAlgorithm }));
 }
 
-/** The `key.next_created` event of a step. */
+/** The event a created `next` key records, by the job or by an admin's `keys.rotate` (#1510). */
+export const KEY_NEXT_CREATED_EVENT = 'urn:qauth:event:key.next_created:v1-rc.0' as const;
+
+/** What the `key.next_created` event of a step says. */
+export function nextCreatedData(
+  step: Pick<NextKeyCreatedStep, 'purpose' | 'keys' | 'activatesAt'>
+) {
+  return {
+    purpose: step.purpose as RotatingKeyPurpose,
+    created: eventKeys(step.keys),
+    activatesAt: isoTime(step.activatesAt),
+  };
+}
+
+/** The `key.next_created` event of a step of the job. */
 function nextCreatedEvent(step: NextKeyCreatedStep) {
   return {
-    type: 'urn:qauth:event:key.next_created:v1-rc.0' as const,
+    type: KEY_NEXT_CREATED_EVENT,
     realm: step.realmId,
     actor: { type: 'system' as const },
-    data: {
-      purpose: step.purpose as RotatingKeyPurpose,
-      created: eventKeys(step.keys),
-      activatesAt: isoTime(step.activatesAt),
-    },
+    data: nextCreatedData(step),
   };
 }
 

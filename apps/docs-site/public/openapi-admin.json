@@ -111,6 +111,10 @@
           "realms.import.plan",
           "realms.policies.write",
           "realms.policies.security",
+          "realms.sessions.read",
+          "realms.sessions.security",
+          "keys.read",
+          "keys.security",
           "plugins.read",
           "plugins.security",
           "secrets.seal",
@@ -1592,6 +1596,10 @@
           "realms.import.plan",
           "realms.policies.write",
           "realms.policies.security",
+          "realms.sessions.read",
+          "realms.sessions.security",
+          "keys.read",
+          "keys.security",
           "plugins.read",
           "plugins.security",
           "secrets.seal",
@@ -27099,6 +27107,1000 @@
           }
         }
       }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/keys": {
+      "get": {
+        "operationId": "keys.list",
+        "summary": "List a realm's keys",
+        "description": "The realm's keys by purpose (#1510): each one's kid, algorithm, state and dates, the hybrid set it belongs to, and for each purpose that rotates on a schedule the next planned rotation, when its next key is published and when it signs at the earliest. With them the JWKS the realm's jwks_uri serves, read now, the deployment's hybrid-signing state and its rotation windows, both read only. It answers metadata alone: never a private key, a wrapped data key or the reference of the KEK. The KEK itself is rotated on a host that holds both KEKs, with auth-server:keys:rewrap, and by no route.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "keys.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRealmKeys"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/keys/{kid}": {
+      "get": {
+        "operationId": "keys.get",
+        "summary": "Read one key of a realm",
+        "description": "One key of the realm (#1510), as keys.list shows it, with its next planned rotation, whether keys.rotate takes it, and what keys.retire would end now: the keys that go with it, since when they signed, and the live sessions and refresh-token families used since then. The ETag is the version keys.rotate and keys.retire take in If-Match; it moves when the key or another of its purpose changes state. A key the realm does not hold, another realm's included, is 404.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[\\x21-\\x7e]+$"
+            },
+            "in": "path",
+            "name": "kid",
+            "required": true,
+            "description": "The key id, as keys.list names it."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "keys.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRealmKeyDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/keys/{kid}/rotate": {
+      "post": {
+        "operationId": "keys.rotate",
+        "summary": "Rotate a key before it is due",
+        "description": "Starts the rotation of an active key before its schedule does (#1510, ADR-019 Decision 9). Every active key of its purpose rotates with it, both keys of a hybrid set and each algorithm. The next key is created and published at once and signs nothing until it has been published for KEY_PREPUBLISH_DAYS; the active key signs until then, and no token or session ends. A next key that waits already is answered with created false, and no second one is made, so calling again is safe. Recorded as key.next_created with the admin as its actor. A security operation with the effect key-custody (ADR-019 Decision 7): it needs keys.security and an approval, filed with approvals.create for exactly this key; where the realm's mandatory set lists it, two admins approve. If-Match names the key's ETag, as keys.get answers it (428 without it, 412 when it moved). 409 for a key that is not active, or of a purpose no schedule rotates. 503 on a process of the admin role that does not run the signer, which alone holds the KEK a new key is sealed under; the approval stays unused. It takes no body, or an empty object.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminKeyRotateRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[\\x21-\\x7e]+$"
+            },
+            "in": "path",
+            "name": "kid",
+            "required": true,
+            "description": "The key id, as keys.list names it."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "keys.security",
+        "x-qauth-effects": [
+          "key-custody"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminKeyRotation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/keys/{kid}/retire": {
+      "post": {
+        "operationId": "keys.retire",
+        "summary": "Retire a key in an emergency",
+        "description": "Retires a token-signing key that may be compromised, at once (#1510, #551, ADR-019 Decision 9), with the rest of its hybrid set. In the call's transaction the keys leave the realm's JWKS, a new key signs in place of an active one with no pre-publication, every refresh token of the realm created or used since the key began to sign is revoked and the unredeemed codes minted since then are spent. Once it committed, every node refuses every token the keys signed within seconds, whatever its expiry, and the sessions used since then end in batches, each client with a backchannel_logout_uri told: sessionRevocation is that sign-out, whose progress realms.sessionRevocations.get reads. keys.get says before what a retirement would end. Recorded as key.emergency_retired, once per key, which every event route sends. It cannot be undone. A security operation with the effect key-custody (ADR-019 Decision 7): it needs keys.security and an approval, filed with approvals.create for exactly this key; where the realm's mandatory set lists it, or keys.rotate or a bulk sign-out, two admins approve. If-Match names the key's ETag, as keys.get answers it (428 without it, 412 when it moved). 409 for a key of another purpose and for one retired so already. 503 on a process of the admin role that does not run the signer, which alone holds the KEK a new key is sealed under; the approval stays unused, and auth-server:keys:retire on the signer's host retires the key. It takes no body, or an empty object.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminKeyRetireRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[\\x21-\\x7e]+$"
+            },
+            "in": "path",
+            "name": "kid",
+            "required": true,
+            "description": "The key id, as keys.list names it."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "keys.security",
+        "x-qauth-effects": [
+          "key-custody"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminKeyRetirement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/sessions": {
+      "get": {
+        "operationId": "realms.sessions.list",
+        "summary": "List a realm's sessions",
+        "description": "Every session of the realm, one page at a time (#1510): the live ones, the newest first, or with state=ended those that ended, the last to end first, until their retention removes them. Each with its sid, its user (an id and the profile's display name, never an address), when the user signed in, when it was last used and when it ends at the latest. A live one names the clients it signed in to, by the client display rules. An ended one says when and why it ended, and which clients its end was told to by back-channel logout, with the state of each delivery. Where a session was used from is in users.sessions.list. Read from Postgres, the sessions' source of truth.",
+        "parameters": [
+          {
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": "live",
+              "type": "string",
+              "enum": [
+                "live",
+                "ended"
+              ]
+            },
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "description": "live: the sessions someone is signed in with, the newest first. ended: those that ended, the last to end first, until SESSION_RETENTION_DAYS removes them."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "realms.sessions.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRealmSessionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/sessions/revoke-all": {
+      "post": {
+        "operationId": "realms.sessions.revokeAll",
+        "summary": "Sign a whole realm out",
+        "description": "Signs the realm out (#1510), or, with activeSince, everything used in it since that time. In the call's transaction every refresh token it covers is revoked and every unredeemed authorization code spent. The sessions end after it, in batches, each client a session signed in to with a backchannel_logout_uri queued a logout token as the session ends; a device approved in one of them collects no tokens. Each session ended is recorded as user.session_revoked with the reason realm_signed_out. The call answers 202 with the sign-out and its address in Location, where realms.sessionRevocations.get reads how far it is. A run whose server stops is taken over by another. A session created more than a few seconds after the call is not ended. Access tokens issued before stay valid until they expire. The admin who calls is signed out too when their account is in the realm. A security operation with the effect bulk-revocation (ADR-019 Decision 7): it needs realms.sessions.security and an approval, filed with approvals.create for exactly this bound; where the realm's mandatory set lists it, or lists users.sessions.revokeAll or clients.sessions.revokeAll, two admins approve.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminRealmSessionsRevokeAllRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "realms.sessions.security",
+        "x-qauth-effects": [
+          "bulk-revocation"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRealmSessionRevocation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/session-revocations/{revocationId}": {
+      "get": {
+        "operationId": "realms.sessionRevocations.get",
+        "summary": "Read a realm-wide sign-out",
+        "description": "How far a sign-out of the realm is (#1510), started by realms.sessions.revokeAll or by keys.retire: whether it runs or completed, the sessions it covered when it started and has ended so far, the refresh-token families it revoked, its bound, and who asked for it. A sign-out the realm does not hold, another realm’s included, is 404.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "revocationId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "realms.sessions.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRealmSessionRevocation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -28355,6 +29357,16 @@
         "additionalProperties": false,
         "description": "Exactly one of file and source: the realm file, or the sandbox to promote."
       },
+      "AdminRequiredActionNameInput": {
+        "type": "string",
+        "enum": [
+          "update_password",
+          "setup_mfa",
+          "setup_passkey",
+          "complete_profile"
+        ],
+        "description": "update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field."
+      },
       "AdminTokenMapperCreateRequestInput": {
         "type": "object",
         "properties": {
@@ -29141,6 +30153,26 @@
         ],
         "additionalProperties": false
       },
+      "AdminRealmSessionsRevokeAllRequestInput": {
+        "description": "The bound of the sign-out; no body or an empty object signs everyone out.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "activeSince": {
+                "description": "End only the sessions, refresh tokens and codes used at or after this time. Without it, every one.",
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "AdminUpstreamProviderOrderInput": {
         "type": "object",
         "properties": {
@@ -29341,16 +30373,6 @@
           "links"
         ],
         "additionalProperties": false
-      },
-      "AdminRequiredActionNameInput": {
-        "type": "string",
-        "enum": [
-          "update_password",
-          "setup_mfa",
-          "setup_passkey",
-          "complete_profile"
-        ],
-        "description": "update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field."
       },
       "AdminUserRequiredActionAddRequestInput": {
         "type": "object",
@@ -31119,6 +32141,32 @@
         ]
       },
       "AdminServiceAccountEnableRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AdminKeyRotateRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AdminKeyRetireRequestInput": {
         "description": "No body, or an empty object.",
         "anyOf": [
           {
@@ -35757,6 +36805,1651 @@
           "changes",
           "withheld",
           "createdClientSecrets"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserClient": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cimd",
+              "admin_registered",
+              "federation",
+              "unverified"
+            ]
+          },
+          "verifiedDomain": {
+            "type": "object",
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "registrableDomain": {
+                "type": "string"
+              },
+              "sharedHosting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "host",
+              "registrableDomain",
+              "sharedHosting"
+            ],
+            "additionalProperties": false
+          },
+          "declaredName": {
+            "type": "string"
+          },
+          "newClient": {
+            "type": "boolean"
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The client's public OAuth client_id: a URL for a client whose metadata document the server fetched."
+          }
+        },
+        "required": [
+          "kind",
+          "newClient",
+          "client_id"
+        ],
+        "additionalProperties": false,
+        "description": "A client, named by the client display rules: what the server verified comes first (kind, and the verifiedDomain of a cimd or admin_registered client); declaredName is only what the client says of itself, stripped and capped, and is never shown as its identity."
+      },
+      "AdminUserSessionClient": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cimd",
+              "admin_registered",
+              "federation",
+              "unverified"
+            ]
+          },
+          "verifiedDomain": {
+            "type": "object",
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "registrableDomain": {
+                "type": "string"
+              },
+              "sharedHosting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "host",
+              "registrableDomain",
+              "sharedHosting"
+            ],
+            "additionalProperties": false
+          },
+          "declaredName": {
+            "type": "string"
+          },
+          "newClient": {
+            "type": "boolean"
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The client's public OAuth client_id: a URL for a client whose metadata document the server fetched."
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the session first signed the account in to the client."
+          }
+        },
+        "required": [
+          "kind",
+          "newClient",
+          "client_id",
+          "firstSeenAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserSession": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The session: the sid its ID tokens carry."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "registration",
+              "reset",
+              "app_sign_in"
+            ],
+            "description": "browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it."
+          },
+          "signedInAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the account authenticated (auth_time)."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the session ends at the latest."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "How the account authenticated: the amr its ID tokens carry."
+          },
+          "assuranceLevel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "substantial",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The assurance level the sign-in reached; null when none was asked for."
+          },
+          "ipAddress": {
+            "description": "The client address of the sign-in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userAgent": {
+            "description": "The User-Agent of the sign-in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserSessionClient"
+            },
+            "description": "The clients the session signed the account in to, oldest first."
+          }
+        },
+        "required": [
+          "sessionId",
+          "kind",
+          "signedInAt",
+          "createdAt",
+          "lastSeenAt",
+          "expiresAt",
+          "methods",
+          "assuranceLevel",
+          "ipAddress",
+          "userAgent",
+          "clients"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserConsent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "client": {
+            "$ref": "#/components/schemas/AdminUserClient"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The scopes the account granted the client."
+          },
+          "resourceScopes": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The scopes granted for each resource (RFC 8707) the consent named, by resource URI."
+          },
+          "grantedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the consent was last given: a new grant to the same client moves it, and keeps its place in the list."
+          }
+        },
+        "required": [
+          "id",
+          "client",
+          "scopes",
+          "resourceScopes",
+          "grantedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserLinkedAccount": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The credential of the link, which users.linkedAccounts.delete names."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "upstream",
+              "wallet"
+            ],
+            "description": "upstream: an identity at an upstream OpenID Connect provider or an AuthMethod plugin. wallet: a wallet binding."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The provider's type, such as oidc_example."
+          },
+          "providerName": {
+            "description": "The provider's name, as the sign-in page shows it; null for a wallet, and for a provider the realm no longer holds.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "primary": {
+            "type": "boolean",
+            "description": "Whether it is the account's primary identity: the one that created it."
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the account was linked."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "provider",
+          "providerName",
+          "primary",
+          "disabled",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserSessionsRevocation": {
+        "type": "object",
+        "properties": {
+          "endedSessions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many sessions it ended. Every refresh token and unredeemed authorization code of the account was revoked with them."
+          }
+        },
+        "required": [
+          "endedSessions"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserExport": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "qauth-user-export/1-rc.0",
+            "description": "The format of this document, a release candidate until QAuth 1.0.0."
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "realmId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AdminUserDetail"
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserConsent"
+            },
+            "description": "Newest first."
+          },
+          "linkedAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserLinkedAccount"
+            },
+            "description": "By id."
+          }
+        },
+        "required": [
+          "format",
+          "exportedAt",
+          "realmId",
+          "account",
+          "consents",
+          "linkedAccounts"
+        ],
+        "additionalProperties": false,
+        "description": "One account's data: its profile and attributes, its credentials, its invitation and its recovery codes as users.get shows them, its active consents and its linked accounts. It holds no secret value: no password hash, no one-time password secret, no key, no recovery code and no link."
+      },
+      "AdminRequiredActionName": {
+        "type": "string",
+        "enum": [
+          "update_password",
+          "setup_mfa",
+          "setup_passkey",
+          "complete_profile"
+        ],
+        "description": "update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field."
+      },
+      "AdminRequiredActionRequester": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "user",
+                "description": "A person's admin account."
+              },
+              "userId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "type",
+              "userId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "client",
+                "description": "A service account, by its client."
+              },
+              "client_id": {
+                "type": "string",
+                "description": "The OAuth client_id of the service account's client."
+              }
+            },
+            "required": [
+              "type",
+              "client_id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AdminUserRequiredAction": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/AdminRequiredActionName"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "user_report"
+            ],
+            "description": "Who asked for it first. admin: an admin, through the admin API. user_report: the person, reporting a sign-in that was not theirs; only a new password clears it."
+          },
+          "requestedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminRequiredActionRequester"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The admin who asked for it first; null when no admin did, or when a release before this one recorded it."
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it was first asked for."
+          }
+        },
+        "required": [
+          "action",
+          "source",
+          "requestedBy",
+          "requestedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserRequiredActionList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserRequiredAction"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserRequiredActionAdded": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/AdminRequiredActionName"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "user_report"
+            ],
+            "description": "Who asked for it first. admin: an admin, through the admin API. user_report: the person, reporting a sign-in that was not theirs; only a new password clears it."
+          },
+          "requestedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminRequiredActionRequester"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The admin who asked for it first; null when no admin did, or when a release before this one recorded it."
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it was first asked for."
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "Whether the call asked for it: false when the account owed it already, whose first request stands."
+          }
+        },
+        "required": [
+          "action",
+          "source",
+          "requestedBy",
+          "requestedAt",
+          "userId",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRequiredActionJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "action": {
+            "$ref": "#/components/schemas/AdminRequiredActionName"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed",
+              "failed"
+            ],
+            "description": "running: members are still being read. completed: every member was read once, and the counts are final. failed: a batch failed and the job stopped; asking again starts a new job, which adds only what is missing."
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/AdminRequiredActionRequester"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The members of the group when the job started; once it completed, the members it read."
+          },
+          "processed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The members read so far."
+          },
+          "added": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The members it asked the action of."
+          },
+          "alreadyPending": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The members who owed the action already."
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The members no admin asks an action of: a service account's account, or an admin's."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When a batch last moved it. A running job that has not moved for a minute stopped with its process: asking again takes it over from where it stopped."
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "groupId",
+          "action",
+          "state",
+          "requestedBy",
+          "total",
+          "processed",
+          "added",
+          "alreadyPending",
+          "skipped",
+          "createdAt",
+          "updatedAt",
+          "finishedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminSessionLogoutDelivery": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/AdminUserClient"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "pending",
+              "delivered",
+              "failed"
+            ],
+            "description": "queued: the logout token is written, and no delivery node took it up yet; it stays so for a client that has no back-channel logout URI any more. pending: it is being delivered, and tried again after a failure. delivered: the client accepted it. failed: given up after the last attempt."
+          },
+          "queuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "nextAttemptAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the next attempt is due; null while it is queued and once it is over."
+          },
+          "lastStatusCode": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HTTP status the client last answered; null when it answered none."
+          },
+          "lastError": {
+            "description": "Why the last attempt failed, as a short class such as timeout.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was delivered or given up."
+          }
+        },
+        "required": [
+          "client",
+          "status",
+          "queuedAt",
+          "attempts",
+          "nextAttemptAt",
+          "lastStatusCode",
+          "lastError",
+          "finishedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmSessionEnd": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "sign_out",
+              "sign_out_everywhere",
+              "admin",
+              "reset",
+              "key_retired",
+              "browser_limit",
+              "idle",
+              "expired",
+              "account_disabled"
+            ],
+            "description": "sign_out: the person signed out. sign_out_everywhere: they signed out of every device. admin: an admin ended it, alone, with the account’s others or with the whole realm’s. reset: the password was reset. key_retired: the key its tokens were signed with was retired in an emergency. browser_limit: a newer sign-in in the browser took its place. idle: it was not used for the realm’s idle limit. expired: it reached its longest lifespan. account_disabled: the account was disabled."
+          },
+          "logoutDeliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSessionLogoutDelivery"
+            },
+            "description": "The clients the end was told to by back-channel logout, and where each delivery stands. A client without a backchannel_logout_uri is told nothing and is not here."
+          }
+        },
+        "required": [
+          "at",
+          "reason",
+          "logoutDeliveries"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmSession": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The session: the sid its ID tokens carry."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "live",
+              "ended"
+            ]
+          },
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "description": "The user's id: the `sub` of the tokens the client was issued."
+              },
+              "displayName": {
+                "description": "The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "displayName"
+            ],
+            "additionalProperties": false
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "registration",
+              "reset",
+              "app_sign_in"
+            ],
+            "description": "browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it."
+          },
+          "signedInAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the account authenticated (auth_time)."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the session ends at the latest."
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserSessionClient"
+            },
+            "description": "The clients a live session signed the user in to, oldest first; empty for an ended one, whose record of them goes with it."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminRealmSessionEnd"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When and why it ended; null while it is live."
+          }
+        },
+        "required": [
+          "sessionId",
+          "state",
+          "user",
+          "kind",
+          "signedInAt",
+          "createdAt",
+          "lastSeenAt",
+          "expiresAt",
+          "clients",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmSessionList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRealmSession"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmSessionRevocation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "key_retired"
+            ],
+            "description": "admin: realms.sessions.revokeAll started it. key_retired: keys.retire did, for the sessions the key served."
+          },
+          "retiredKid": {
+            "description": "The kid of the retired key, for key_retired; null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "activeSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the sessions, refresh tokens and codes used since this time end; null for every one."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed"
+            ],
+            "description": "running: sessions are still being ended. completed: no session it covers is left. A run whose server stops is taken over by another within two minutes; it never ends half way."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The sessions it covered when it started."
+          },
+          "ended": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The sessions it ended so far. It may stay below total, when a session ended some other way first."
+          },
+          "refreshFamilies": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The sign-ins whose refresh tokens it revoked: all of them at once when it started, and those a session opened before it was reached, as it completes."
+          },
+          "requestedBy": {
+            "description": "The admin who asked for it.",
+            "$ref": "#/components/schemas/AdminRequiredActionRequester"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it last ended sessions."
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "retiredKid",
+          "activeSince",
+          "state",
+          "total",
+          "ended",
+          "refreshFamilies",
+          "requestedBy",
+          "startedAt",
+          "updatedAt",
+          "finishedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmKey": {
+        "type": "object",
+        "properties": {
+          "kid": {
+            "type": "string",
+            "description": "The key id: the kid of the tokens it signs."
+          },
+          "algorithm": {
+            "type": "string",
+            "description": "The key's algorithm, such as ES384 or ML-DSA-87."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "next",
+              "active",
+              "retired",
+              "compromised"
+            ],
+            "description": "next: published and waiting, it signs nothing yet. active: it signs or encrypts. retired: it signs no more, and still verifies or decrypts until unpublishAt. compromised: retired in an emergency, out of the JWKS, and nothing it signed is accepted."
+          },
+          "setId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hybrid set the key belongs to: keys of one set sign together and rotate together. null for a key outside any set."
+          },
+          "owner": {
+            "description": "What a key that is not the whole realm’s belongs to: one webhook subscription, sign-in provider or upstream app; null for a key of the realm.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "publishAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its public half is published; null for a key that never is."
+          },
+          "activateAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it started, or starts, to sign or encrypt; null for a next key whose moment is not fixed yet."
+          },
+          "retireAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it stopped, or stops, signing."
+          },
+          "unpublishAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a retired key leaves the JWKS and stops verifying or decrypting; null while it is not retired, and for one that is kept with no end."
+          },
+          "compromisedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was retired in an emergency."
+          }
+        },
+        "required": [
+          "kid",
+          "algorithm",
+          "status",
+          "setId",
+          "owner",
+          "createdAt",
+          "publishAt",
+          "activateAt",
+          "retireAt",
+          "unpublishAt",
+          "compromisedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminKeyRotationPlan": {
+        "type": "object",
+        "properties": {
+          "activeKids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys that sign now and are replaced: one key, or a whole hybrid set."
+          },
+          "nextKids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The next keys that wait already; empty while the rotation has not begun."
+          },
+          "publishAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the next keys were, or are to be, created and published."
+          },
+          "signsAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "The earliest moment the next keys sign in place of the active ones. The rotation job makes the switch at its first run after it."
+          }
+        },
+        "required": [
+          "activeKids",
+          "nextKids",
+          "publishAt",
+          "signsAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminKeyPurpose": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "description": "What the keys are for, such as token_signing."
+          },
+          "description": {
+            "type": "string"
+          },
+          "published": {
+            "type": "boolean",
+            "description": "Whether the public halves are published, so a verifier outside QAuth has them."
+          },
+          "automaticRotation": {
+            "type": "boolean",
+            "description": "Whether the keys are replaced on the rotation schedule, and so whether keys.rotate takes one."
+          },
+          "rotations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminKeyRotationPlan"
+            },
+            "description": "The next planned rotation of each active key; empty for a purpose nothing rotates on a schedule."
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRealmKey"
+            },
+            "description": "active first, then next, retired and compromised, the newest first in each."
+          }
+        },
+        "required": [
+          "purpose",
+          "description",
+          "published",
+          "automaticRotation",
+          "rotations",
+          "keys"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmJwks": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kty": {
+                  "type": "string"
+                },
+                "kid": {
+                  "type": "string"
+                },
+                "alg": {
+                  "type": "string"
+                },
+                "use": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kty"
+              ],
+              "additionalProperties": {}
+            }
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "additionalProperties": false,
+        "description": "The realm's JWK Set as its jwks_uri serves it: public keys only."
+      },
+      "AdminHybridSigning": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "HYBRID_SIGNING_ENABLED: whether tokens carry a post-quantum signature too."
+          },
+          "algorithmMode": {
+            "type": "string",
+            "description": "SIGNING_ALGORITHM_MODE: the key set a realm’s new token keys get."
+          },
+          "tokenAlgorithms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The algorithms of the realm's active token_signing keys."
+          }
+        },
+        "required": [
+          "enabled",
+          "algorithmMode",
+          "tokenAlgorithms"
+        ],
+        "additionalProperties": false,
+        "description": "The hybrid-signing state. Read only: both switches are deployment settings, set in the environment."
+      },
+      "AdminKeyRotationSettings": {
+        "type": "object",
+        "properties": {
+          "periodDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "KEY_ROTATION_PERIOD_DAYS."
+          },
+          "prepublishDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "KEY_PREPUBLISH_DAYS."
+          },
+          "retiredRetentionDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "KEY_RETIRED_RETENTION_DAYS."
+          }
+        },
+        "required": [
+          "periodDays",
+          "prepublishDays",
+          "retiredRetentionDays"
+        ],
+        "additionalProperties": false,
+        "description": "The windows of the rotation schedule, which the deployment sets."
+      },
+      "AdminRealmKeys": {
+        "type": "object",
+        "properties": {
+          "purposes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminKeyPurpose"
+            },
+            "description": "Every purpose the realm holds a key for."
+          },
+          "jwks": {
+            "$ref": "#/components/schemas/AdminRealmJwks"
+          },
+          "hybridSigning": {
+            "$ref": "#/components/schemas/AdminHybridSigning"
+          },
+          "rotationSettings": {
+            "$ref": "#/components/schemas/AdminKeyRotationSettings"
+          }
+        },
+        "required": [
+          "purposes",
+          "jwks",
+          "hybridSigning",
+          "rotationSettings"
+        ],
+        "additionalProperties": false
+      },
+      "AdminKeyRetirementImpact": {
+        "type": "object",
+        "properties": {
+          "kids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys that go: the one named, and the rest of its hybrid set."
+          },
+          "replaced": {
+            "type": "boolean",
+            "description": "Whether a new key signs in their place at once: true when one of them is the active key."
+          },
+          "signedSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The earliest moment one of them may have signed. null when none ever signed: then no session ends."
+          },
+          "sessions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The live sessions used since then, which end."
+          },
+          "refreshFamilies": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The sign-ins whose refresh tokens were created or used since then, which are revoked."
+          }
+        },
+        "required": [
+          "kids",
+          "replaced",
+          "signedSince",
+          "sessions",
+          "refreshFamilies"
+        ],
+        "additionalProperties": false,
+        "description": "What retiring the key would end now: every token it signed is refused, whatever its expiry, and the sessions and refresh tokens used since it began to sign end. The counts move while people sign in."
+      },
+      "AdminRealmKeyDetail": {
+        "type": "object",
+        "properties": {
+          "kid": {
+            "type": "string",
+            "description": "The key id: the kid of the tokens it signs."
+          },
+          "algorithm": {
+            "type": "string",
+            "description": "The key's algorithm, such as ES384 or ML-DSA-87."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "next",
+              "active",
+              "retired",
+              "compromised"
+            ],
+            "description": "next: published and waiting, it signs nothing yet. active: it signs or encrypts. retired: it signs no more, and still verifies or decrypts until unpublishAt. compromised: retired in an emergency, out of the JWKS, and nothing it signed is accepted."
+          },
+          "setId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hybrid set the key belongs to: keys of one set sign together and rotate together. null for a key outside any set."
+          },
+          "owner": {
+            "description": "What a key that is not the whole realm’s belongs to: one webhook subscription, sign-in provider or upstream app; null for a key of the realm.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "publishAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its public half is published; null for a key that never is."
+          },
+          "activateAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it started, or starts, to sign or encrypt; null for a next key whose moment is not fixed yet."
+          },
+          "retireAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it stopped, or stops, signing."
+          },
+          "unpublishAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a retired key leaves the JWKS and stops verifying or decrypting; null while it is not retired, and for one that is kept with no end."
+          },
+          "compromisedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was retired in an emergency."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "rotation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminKeyRotationPlan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next planned rotation the key takes part in; null for a key that signs no more and for one nothing rotates on a schedule."
+          },
+          "rotatable": {
+            "type": "boolean",
+            "description": "Whether keys.rotate takes the key as it stands."
+          },
+          "retirement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminKeyRetirementImpact"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What keys.retire would end; null for a key it does not take: one of another purpose than token_signing, or one compromised already."
+          }
+        },
+        "required": [
+          "kid",
+          "algorithm",
+          "status",
+          "setId",
+          "owner",
+          "createdAt",
+          "publishAt",
+          "activateAt",
+          "retireAt",
+          "unpublishAt",
+          "compromisedAt",
+          "purpose",
+          "rotation",
+          "rotatable",
+          "retirement"
+        ],
+        "additionalProperties": false
+      },
+      "AdminNamedKey": {
+        "type": "object",
+        "properties": {
+          "kid": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kid",
+          "algorithm"
+        ],
+        "additionalProperties": false
+      },
+      "AdminKeyRotation": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "rotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "keys": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminNamedKey"
+                  },
+                  "description": "The next key, or every key of the next hybrid set."
+                },
+                "created": {
+                  "type": "boolean",
+                  "description": "Whether this call created it: false when it waited already."
+                },
+                "signsAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "description": "The earliest moment it signs: once it has been published long enough."
+                }
+              },
+              "required": [
+                "keys",
+                "created",
+                "signsAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "One entry per key, or hybrid set, that rotates."
+          }
+        },
+        "required": [
+          "purpose",
+          "rotations"
+        ],
+        "additionalProperties": false
+      },
+      "AdminKeyRetirement": {
+        "type": "object",
+        "properties": {
+          "retired": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminNamedKey"
+            },
+            "description": "The keys that went: the one named, and the rest of its hybrid set."
+          },
+          "retiredAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "replacements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminNamedKey"
+            },
+            "description": "The keys that sign in their place; empty when none of them signed."
+          },
+          "signedSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sessionRevocation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminRealmSessionRevocation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sign-out of the sessions used since then, which goes on after the answer: realms.sessionRevocations.get reads how far it is. null when the keys never signed."
+          }
+        },
+        "required": [
+          "retired",
+          "retiredAt",
+          "replacements",
+          "signedSince",
+          "sessionRevocation"
         ],
         "additionalProperties": false
       },
@@ -40557,377 +43250,6 @@
         ],
         "additionalProperties": false
       },
-      "AdminUserClient": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "cimd",
-              "admin_registered",
-              "federation",
-              "unverified"
-            ]
-          },
-          "verifiedDomain": {
-            "type": "object",
-            "properties": {
-              "host": {
-                "type": "string"
-              },
-              "registrableDomain": {
-                "type": "string"
-              },
-              "sharedHosting": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "host",
-              "registrableDomain",
-              "sharedHosting"
-            ],
-            "additionalProperties": false
-          },
-          "declaredName": {
-            "type": "string"
-          },
-          "newClient": {
-            "type": "boolean"
-          },
-          "client_id": {
-            "type": "string",
-            "description": "The client's public OAuth client_id: a URL for a client whose metadata document the server fetched."
-          }
-        },
-        "required": [
-          "kind",
-          "newClient",
-          "client_id"
-        ],
-        "additionalProperties": false,
-        "description": "A client, named by the client display rules: what the server verified comes first (kind, and the verifiedDomain of a cimd or admin_registered client); declaredName is only what the client says of itself, stripped and capped, and is never shown as its identity."
-      },
-      "AdminUserSessionClient": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "cimd",
-              "admin_registered",
-              "federation",
-              "unverified"
-            ]
-          },
-          "verifiedDomain": {
-            "type": "object",
-            "properties": {
-              "host": {
-                "type": "string"
-              },
-              "registrableDomain": {
-                "type": "string"
-              },
-              "sharedHosting": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "host",
-              "registrableDomain",
-              "sharedHosting"
-            ],
-            "additionalProperties": false
-          },
-          "declaredName": {
-            "type": "string"
-          },
-          "newClient": {
-            "type": "boolean"
-          },
-          "client_id": {
-            "type": "string",
-            "description": "The client's public OAuth client_id: a URL for a client whose metadata document the server fetched."
-          },
-          "firstSeenAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the session first signed the account in to the client."
-          }
-        },
-        "required": [
-          "kind",
-          "newClient",
-          "client_id",
-          "firstSeenAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserSession": {
-        "type": "object",
-        "properties": {
-          "sessionId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The session: the sid its ID tokens carry."
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "browser",
-              "registration",
-              "reset",
-              "app_sign_in"
-            ],
-            "description": "browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it."
-          },
-          "signedInAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the account authenticated (auth_time)."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "lastSeenAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the session ends at the latest."
-          },
-          "methods": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "How the account authenticated: the amr its ID tokens carry."
-          },
-          "assuranceLevel": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "substantial",
-                  "high"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The assurance level the sign-in reached; null when none was asked for."
-          },
-          "ipAddress": {
-            "description": "The client address of the sign-in.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "userAgent": {
-            "description": "The User-Agent of the sign-in.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "clients": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserSessionClient"
-            },
-            "description": "The clients the session signed the account in to, oldest first."
-          }
-        },
-        "required": [
-          "sessionId",
-          "kind",
-          "signedInAt",
-          "createdAt",
-          "lastSeenAt",
-          "expiresAt",
-          "methods",
-          "assuranceLevel",
-          "ipAddress",
-          "userAgent",
-          "clients"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserConsent": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "client": {
-            "$ref": "#/components/schemas/AdminUserClient"
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The scopes the account granted the client."
-          },
-          "resourceScopes": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "description": "The scopes granted for each resource (RFC 8707) the consent named, by resource URI."
-          },
-          "grantedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the consent was last given: a new grant to the same client moves it, and keeps its place in the list."
-          }
-        },
-        "required": [
-          "id",
-          "client",
-          "scopes",
-          "resourceScopes",
-          "grantedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserLinkedAccount": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The credential of the link, which users.linkedAccounts.delete names."
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "upstream",
-              "wallet"
-            ],
-            "description": "upstream: an identity at an upstream OpenID Connect provider or an AuthMethod plugin. wallet: a wallet binding."
-          },
-          "provider": {
-            "type": "string",
-            "description": "The provider's type, such as oidc_example."
-          },
-          "providerName": {
-            "description": "The provider's name, as the sign-in page shows it; null for a wallet, and for a provider the realm no longer holds.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "primary": {
-            "type": "boolean",
-            "description": "Whether it is the account's primary identity: the one that created it."
-          },
-          "disabled": {
-            "type": "boolean"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the account was linked."
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "provider",
-          "providerName",
-          "primary",
-          "disabled",
-          "createdAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserSessionsRevocation": {
-        "type": "object",
-        "properties": {
-          "endedSessions": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "How many sessions it ended. Every refresh token and unredeemed authorization code of the account was revoked with them."
-          }
-        },
-        "required": [
-          "endedSessions"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserExport": {
-        "type": "object",
-        "properties": {
-          "format": {
-            "type": "string",
-            "const": "qauth-user-export/1-rc.0",
-            "description": "The format of this document, a release candidate until QAuth 1.0.0."
-          },
-          "exportedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "realmId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "account": {
-            "$ref": "#/components/schemas/AdminUserDetail"
-          },
-          "consents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserConsent"
-            },
-            "description": "Newest first."
-          },
-          "linkedAccounts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserLinkedAccount"
-            },
-            "description": "By id."
-          }
-        },
-        "required": [
-          "format",
-          "exportedAt",
-          "realmId",
-          "account",
-          "consents",
-          "linkedAccounts"
-        ],
-        "additionalProperties": false,
-        "description": "One account's data: its profile and attributes, its credentials, its invitation and its recovery codes as users.get shows them, its active consents and its linked accounts. It holds no secret value: no password hash, no one-time password secret, no key, no recovery code and no link."
-      },
       "AdminIdJagSubjectPlannedLink": {
         "type": "object",
         "properties": {
@@ -41100,271 +43422,6 @@
           "digest",
           "linked",
           "unchanged"
-        ],
-        "additionalProperties": false
-      },
-      "AdminRequiredActionName": {
-        "type": "string",
-        "enum": [
-          "update_password",
-          "setup_mfa",
-          "setup_passkey",
-          "complete_profile"
-        ],
-        "description": "update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field."
-      },
-      "AdminRequiredActionRequester": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "const": "user",
-                "description": "A person's admin account."
-              },
-              "userId": {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-              }
-            },
-            "required": [
-              "type",
-              "userId"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "const": "client",
-                "description": "A service account, by its client."
-              },
-              "client_id": {
-                "type": "string",
-                "description": "The OAuth client_id of the service account's client."
-              }
-            },
-            "required": [
-              "type",
-              "client_id"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      },
-      "AdminUserRequiredAction": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "$ref": "#/components/schemas/AdminRequiredActionName"
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "admin",
-              "user_report"
-            ],
-            "description": "Who asked for it first. admin: an admin, through the admin API. user_report: the person, reporting a sign-in that was not theirs; only a new password clears it."
-          },
-          "requestedBy": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdminRequiredActionRequester"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The admin who asked for it first; null when no admin did, or when a release before this one recorded it."
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When it was first asked for."
-          }
-        },
-        "required": [
-          "action",
-          "source",
-          "requestedBy",
-          "requestedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserRequiredActionList": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserRequiredAction"
-            }
-          },
-          "nextCursor": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserRequiredActionAdded": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "$ref": "#/components/schemas/AdminRequiredActionName"
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "admin",
-              "user_report"
-            ],
-            "description": "Who asked for it first. admin: an admin, through the admin API. user_report: the person, reporting a sign-in that was not theirs; only a new password clears it."
-          },
-          "requestedBy": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdminRequiredActionRequester"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The admin who asked for it first; null when no admin did, or when a release before this one recorded it."
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When it was first asked for."
-          },
-          "userId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "changed": {
-            "type": "boolean",
-            "description": "Whether the call asked for it: false when the account owed it already, whose first request stands."
-          }
-        },
-        "required": [
-          "action",
-          "source",
-          "requestedBy",
-          "requestedAt",
-          "userId",
-          "changed"
-        ],
-        "additionalProperties": false
-      },
-      "AdminRequiredActionJob": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "groupId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "action": {
-            "$ref": "#/components/schemas/AdminRequiredActionName"
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "running",
-              "completed",
-              "failed"
-            ],
-            "description": "running: members are still being read. completed: every member was read once, and the counts are final. failed: a batch failed and the job stopped; asking again starts a new job, which adds only what is missing."
-          },
-          "requestedBy": {
-            "$ref": "#/components/schemas/AdminRequiredActionRequester"
-          },
-          "total": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "The members of the group when the job started; once it completed, the members it read."
-          },
-          "processed": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "The members read so far."
-          },
-          "added": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "The members it asked the action of."
-          },
-          "alreadyPending": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "The members who owed the action already."
-          },
-          "skipped": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "The members no admin asks an action of: a service account's account, or an admin's."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When a batch last moved it. A running job that has not moved for a minute stopped with its process: asking again takes it over from where it stopped."
-          },
-          "finishedAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "groupId",
-          "action",
-          "state",
-          "requestedBy",
-          "total",
-          "processed",
-          "added",
-          "alreadyPending",
-          "skipped",
-          "createdAt",
-          "updatedAt",
-          "finishedAt"
         ],
         "additionalProperties": false
       },
