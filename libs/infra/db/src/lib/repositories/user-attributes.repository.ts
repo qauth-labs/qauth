@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import type {
   AccountAttributeRow,
@@ -45,6 +45,31 @@ export function createUserAttributesRepository(defaultDb: DbClient): UserAttribu
         .innerJoin(users, eq(users.id, userAttributes.userId))
         .where(and(eq(userAttributes.userId, userId), eq(users.realmId, realmId)))
         .orderBy(asc(userAttributes.attrKey), asc(userAttributes.source));
+    },
+
+    /**
+     * The rows of one key for several accounts of the realm (#1094). The join
+     * on `users` keeps another realm's accounts out, as in `listForAccount`.
+     */
+    async listOfKey(realmId: string, userIds: readonly string[], attrKey: string, tx?: DbClient) {
+      const shaped = [...new Set(userIds.filter((id) => UUID_SHAPE.test(id)))];
+      if (shaped.length === 0) return [];
+      return (tx ?? defaultDb)
+        .select({
+          userId: userAttributes.userId,
+          key: userAttributes.attrKey,
+          source: userAttributes.source,
+          value: userAttributes.attrValue,
+        })
+        .from(userAttributes)
+        .innerJoin(users, eq(users.id, userAttributes.userId))
+        .where(
+          and(
+            inArray(userAttributes.userId, shaped),
+            eq(userAttributes.attrKey, attrKey),
+            eq(users.realmId, realmId)
+          )
+        );
     },
 
     /**

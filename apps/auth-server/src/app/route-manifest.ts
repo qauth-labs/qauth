@@ -554,6 +554,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'refreshTokens',
       // A client's sessions (#625), which its developer lists and ends.
       'sessions',
+      // The display names of a client's users (#1094).
+      'userAttributes',
       // Reached through the search helper the admin API shares (#607); the
       // developer's search reads no account.
       'userCredentials',

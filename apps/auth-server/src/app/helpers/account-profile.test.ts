@@ -1,4 +1,4 @@
-import type { ProfileField } from '@qauth-labs/shared-user-profile';
+import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -92,13 +92,25 @@ const row = (key: string, source: string, value: string, verified = false): Row 
 });
 
 /** A server whose account holds `rows`; `writes` lists what was written, in order. */
-function serverWith(rows: Row[], options: { readonly account?: boolean } = {}) {
+function serverWith(
+  rows: Row[],
+  options: {
+    readonly account?: boolean;
+    readonly fields?: readonly ProfileField[];
+    readonly names?: { firstName: string | null; lastName: string | null };
+  } = {}
+) {
   const writes: string[] = [];
   const locks: string[] = [];
   const server = {
     db: { transaction: (run: (tx: unknown) => unknown) => run({ name: 'tx' }) },
-    policyStore: { get: async () => ({ policies: { userProfile: { fields: FIELDS } } }) },
+    policyStore: {
+      get: async () => ({ policies: { userProfile: { fields: options.fields ?? FIELDS } } }),
+    },
     repositories: {
+      users: {
+        findById: async () => options.names ?? { firstName: null, lastName: null },
+      },
       userCredentials: {
         lockUser: async (realmId: string, userId: string) => {
           locks.push(`${realmId} ${userId}`);
@@ -295,6 +307,71 @@ describe('a change of the profile (#698)', () => {
       })
     ).toEqual({ kind: 'gone' });
     expect([...writes, ...gone.writes]).toEqual([]);
+  });
+});
+
+describe('the display name (#1094)', () => {
+  const fields = [DEFAULT_DISPLAY_NAME_FIELD];
+  const ADA = { firstName: 'Ada', lastName: 'Lovelace' };
+  const change = (at: ReturnType<typeof serverWith>, name: string | null) =>
+    updateAccountProfile(at.server, REQUEST, OWNER, { change: { name }, precondition: always });
+
+  it('is the person’s to change, and the event names it', async () => {
+    const at = serverWith([], { fields });
+    expect((await readAccountProfile(at.server, OWNER)).fields).toEqual([
+      {
+        name: 'name',
+        label: 'Name',
+        help: 'The apps you sign in to may show it to other people.',
+        type: 'text',
+        required: false,
+        editable: true,
+        verified: false,
+        minLength: 1,
+        maxLength: 100,
+        value: null,
+      },
+    ]);
+    // Stored in NFC, whatever form it was typed in.
+    expect(await change(at, 'Zoe\u0308')).toMatchObject({
+      profile: { fields: [{ value: 'Zo\u00eb' }] },
+    });
+    expect(at.writes).toEqual(['name self_reported Zo\u00eb']);
+    expect(vi.mocked(emitUserEvent).mock.calls[0]?.[2]).toEqual({ fields: ['name'] });
+  });
+
+  it('shows the first and last name an admin gave until the person gives their own', async () => {
+    const at = serverWith([], { fields, names: ADA });
+    expect((await readAccountProfile(at.server, OWNER)).fields[0]?.value).toBe('Ada Lovelace');
+    await change(at, 'Countess Ada');
+    expect((await readAccountProfile(at.server, OWNER)).fields[0]?.value).toBe('Countess Ada');
+    // Emptied, it is the admin's word again: what the apps are told.
+    await change(at, null);
+    expect((await readAccountProfile(at.server, OWNER)).fields[0]?.value).toBe('Ada Lovelace');
+    expect(at.writes).toEqual(['name self_reported Countess Ada', 'name self_reported null']);
+  });
+
+  it.each([
+    ['a blank one', '   ', 'invalid_format'],
+    ['one of 101 characters', 'é'.repeat(101), 'too_long'],
+    ['one with a control character', 'Ada\u0000Lovelace', 'invalid_format'],
+  ])('is refused as %s, and nothing is written', async (_label, name, reason) => {
+    const at = serverWith([row('name', 'self_reported', 'Ada')], { fields });
+    await expect(change(at, name)).rejects.toMatchObject({
+      statusCode: 422,
+      fields: [expect.objectContaining({ pointer: '/fields/name', reason })],
+    });
+    expect(at.writes).toEqual([]);
+  });
+
+  it('is not emptied while the realm requires it', async () => {
+    const at = serverWith([row('name', 'self_reported', 'Ada')], {
+      fields: [{ ...DEFAULT_DISPLAY_NAME_FIELD, required: true }],
+    });
+    await expect(change(at, null)).rejects.toMatchObject({
+      fields: [expect.objectContaining({ pointer: '/fields/name', reason: 'required' })],
+    });
+    expect(at.writes).toEqual([]);
   });
 });
 

@@ -394,6 +394,13 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     ]);
     const other = await realm('read-2');
     expect(await attributes.listForAccount(other, person.id)).toEqual([]);
+    // One key of several accounts (#1094): of the realm alone, and an id that is no UUID names none.
+    expect(await attributes.listOfKey(realmId, [person.id, person.id, 'x'], 'locale')).toEqual([
+      { userId: person.id, key: 'locale', source: 'idp', value: 'tr-TR' },
+    ]);
+    expect(await attributes.listOfKey(realmId, [person.id], 'name')).toEqual([]);
+    expect(await attributes.listOfKey(realmId, [], 'locale')).toEqual([]);
+    expect(await attributes.listOfKey(other, [person.id], 'locale')).toEqual([]);
     expect(
       await createUserCredentialsRepository(db()).listSummariesByUserIds(other, [person.id])
     ).toEqual([]);

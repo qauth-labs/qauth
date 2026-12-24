@@ -1,4 +1,4 @@
-import type { ProfileField } from '@qauth-labs/shared-user-profile';
+import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -42,11 +42,14 @@ const FIELDS: ProfileField[] = [
   },
 ];
 
-function serverWith(rows: { key: string; source: string; value: string }[] = []) {
+function serverWith(
+  rows: { key: string; source: string; value: string }[] = [],
+  fields: readonly ProfileField[] = FIELDS
+) {
   const writes: string[] = [];
   const server = {
     policyStore: {
-      get: async () => ({ policies: { userProfile: { fields: FIELDS } } }),
+      get: async () => ({ policies: { userProfile: { fields } } }),
     },
     repositories: {
       userAttributes: {
@@ -164,6 +167,33 @@ describe('a change of profile values (#697)', () => {
       ).rejects.toMatchObject({ statusCode: 422 });
     }
     expect(writes).toEqual([]);
+  });
+
+  it('refuses an admin a name the display name field refuses, where an admin edits it (#1094)', async () => {
+    const field: ProfileField = { ...DEFAULT_DISPLAY_NAME_FIELD, required: true, editor: 'admin' };
+    const { server, writes } = serverWith([], [field]);
+    const change = (name: string) =>
+      changeProfile(server, {
+        realmId: REALM,
+        userId: USER,
+        editor: 'admin',
+        change: { name },
+        tx: TX,
+      });
+    for (const [name, reason] of [
+      ['', 'required'],
+      ['  ', 'invalid_format'],
+      ['x'.repeat(101), 'too_long'],
+      ['Ada\u0000Lovelace', 'invalid_format'],
+    ] as const) {
+      await expect(change(name), JSON.stringify(name)).rejects.toMatchObject({
+        statusCode: 422,
+        fields: [expect.objectContaining({ pointer: '/profile/name', reason })],
+      });
+    }
+    expect(writes).toEqual([]);
+    expect(await change('Zoe\u0308')).toEqual(['name']);
+    expect(writes).toEqual(['realm name admin_reported Zo\u00eb']);
   });
 
   it('answers 404 for an account the function does not find', async () => {

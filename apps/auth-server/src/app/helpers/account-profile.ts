@@ -2,7 +2,6 @@ import {
   maxLengthOf,
   optionsOf,
   type ProfileField,
-  profileValueOf,
   validateProfileChange,
 } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -10,7 +9,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { entityTagOf } from '../api-conventions/conditional-requests';
 import { trustedAttributeOf } from './trusted-attributes';
 import { emitUserEvent } from './user-events';
-import { profileChangeRefusal, profileFieldsOf, writeProfileValues } from './user-profile';
+import {
+  personalValuesOf,
+  profileChangeRefusal,
+  profileFieldsOf,
+  writeProfileValues,
+} from './user-profile';
 
 /**
  * A PERSON'S OWN PROFILE THROUGH THE ACCOUNT API (#698; ADR-020 fork E and §3,
@@ -34,7 +38,9 @@ import { profileChangeRefusal, profileFieldsOf, writeProfileValues } from './use
  *
  * A changed value is the person's own word: a `self_reported` row, unverified
  * (`writeProfileValues`). It matches no account and is no identifier; it
- * reaches a token only through an attribute mapper the realm attaches (#703).
+ * reaches a token only through an attribute mapper the realm attaches (#703),
+ * but for the person's display name, the field `name`, which the next ID token
+ * and userinfo response carry as the `name` claim (#1094).
  * The change is recorded as `user.profile_changed`, in its transaction: which
  * fields, through which app, and who acted for the person when a delegated
  * token made it. Never a value.
@@ -146,13 +152,16 @@ async function readFields(
     fields.length === 0
       ? []
       : await server.repositories.userAttributes.listForAccount(realmId, userId, tx);
+  const values = await personalValuesOf(server, { realmId, userId }, fields, rows, tx);
   const view: AccountProfileFieldView[] = [];
   for (const field of fields) {
     // Asked only where a verified row is there: few accounts hold one.
     const verified = rows.some((row) => row.key === field.name && row.verified)
       ? await trustedAttributeOf(server, { id: userId, realmId }, field.name, tx)
       : undefined;
-    view.push(profileFieldView(field, profileValueOf(field, rows).value, verified));
+    // Own members only: a field may be named `constructor`.
+    const value = Object.hasOwn(values, field.name) ? values[field.name] : null;
+    view.push(profileFieldView(field, value, verified));
   }
   return { fields, rows, view };
 }

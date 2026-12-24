@@ -6,7 +6,7 @@ import {
   readsAccess,
   type StoredTokenMapper,
 } from '@qauth-labs/shared-claim-mappers';
-import { IMPORTED_PROFILE_SOURCE, profileSourceOf } from '@qauth-labs/shared-user-profile';
+import { assertedProfileValue } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 
 import { fittingAudiences } from './mapped-audiences';
@@ -233,19 +233,9 @@ export async function applyMappersFor(
   const subject: MapperSubject = {
     attribute: (name) => {
       const field = fields.find((candidate) => candidate.name === name);
-      if (field === undefined) return undefined;
-      // Only the row of the field's editor now. A value the person wrote
-      // before an admin took the field over is not the admin's, and a token
-      // never says it is: the profile screens still show it until an admin
-      // writes one (`profileValueOf`), the mapper does not. A value an
-      // operator imported (#1343) is the provider's the realm moved from,
-      // whose tokens said it: it counts until the field is edited here, which
-      // deletes its row.
-      const rowOf = (source: string) =>
-        attributeRows.find(
-          (candidate) => candidate.key === field.name && candidate.source === source
-        );
-      return (rowOf(profileSourceOf(field.editor)) ?? rowOf(IMPORTED_PROFILE_SOURCE))?.value;
+      // Only the word of the field's editor now, or an import's nobody has
+      // edited since (`assertedProfileValue`), as the `name` claim reads it.
+      return field === undefined ? undefined : assertedProfileValue(field, attributeRows);
     },
     realmRoles: () =>
       access.roles.filter((role) => role.clientId === null).map((role) => role.name),

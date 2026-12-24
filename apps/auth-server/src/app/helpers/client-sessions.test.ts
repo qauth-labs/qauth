@@ -1,4 +1,5 @@
 import { BadRequestError, NotFoundError } from '@qauth-labs/shared-errors';
+import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -32,7 +33,14 @@ const T0 = Date.UTC(2026, 11, 1, 12, 0, 0);
 
 const TX = { tx: true };
 
-function harness(options: { developerId?: string | null; clientRealm?: string } = {}) {
+function harness(
+  options: {
+    developerId?: string | null;
+    clientRealm?: string;
+    /** The realm's user profile fields: none, unless a case says otherwise. */
+    fields?: readonly ProfileField[];
+  } = {}
+) {
   const client = {
     id: CLIENT,
     realmId: options.clientRealm ?? REALM,
@@ -52,6 +60,12 @@ function harness(options: { developerId?: string | null; clientRealm?: string } 
       findProfileNames: vi.fn(async (_realmId: string, ids: readonly string[]) =>
         ids.includes(USER) ? [{ id: USER, firstName: 'Ada', lastName: 'Lovelace' }] : []
       ),
+    },
+    // The display name the user gave (#1094), which only a realm with the field reads.
+    userAttributes: {
+      listOfKey: vi.fn(async (_realmId: string, _ids: readonly string[], key: string) => [
+        { userId: USER, key, source: 'self_reported', value: 'Countess Ada' },
+      ]),
     },
     // The user shared their profile with the client: their consent holds `profile`.
     oauthConsents: {
@@ -116,6 +130,9 @@ function harness(options: { developerId?: string | null; clientRealm?: string } 
   };
   const fastify = {
     repositories,
+    policyStore: {
+      get: async () => ({ policies: { userProfile: { fields: options.fields ?? [] } } }),
+    },
     db: { transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work(TX)) },
   } as unknown as FastifyInstance;
   const request = {
@@ -260,7 +277,7 @@ describe('what the lists show', () => {
       undefined
     );
     // The names of the others are never read.
-    expect(repositories.users.findProfileNames).toHaveBeenCalledWith(REALM, [], undefined);
+    expect(repositories.users.findProfileNames).not.toHaveBeenCalled();
   });
 
   it('shows an admin every user’s name, whatever they shared with the client', async () => {
@@ -271,6 +288,20 @@ describe('what the lists show', () => {
 
     expect(page.items[0].user).toEqual({ id: USER, displayName: 'Ada Lovelace' });
     expect(repositories.oauthConsents.listUsersGranting).not.toHaveBeenCalled();
+  });
+
+  it('shows the name the person gave, as their name claim says it (#1094)', async () => {
+    const { fastify, repositories } = harness({ fields: [DEFAULT_DISPLAY_NAME_FIELD] });
+
+    const page = await pageClientSessions(fastify, developer(), PAGE);
+
+    expect(page.items[0].user).toEqual({ id: USER, displayName: 'Countess Ada' });
+    expect(repositories.userAttributes.listOfKey).toHaveBeenCalledWith(
+      REALM,
+      [USER],
+      'name',
+      undefined
+    );
   });
 
   it('shows no display name for an account without one', async () => {

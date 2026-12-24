@@ -1,6 +1,7 @@
 import type { RealmPolicies } from '@qauth-labs/fastify-plugin-realm-policy';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import {
+  DISPLAY_NAME_FIELD,
   isProfileSource,
   isServerSetClaim,
   type ProfileAttributeRow,
@@ -10,12 +11,14 @@ import {
   profileSourceOf,
   type ProfileValue,
   profileValueOf,
+  profileValueProblem,
   type ProfileValueReason,
   validateProfileChange,
 } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 
 import { UnprocessableContentError, type UnprocessableField } from './api-request-errors';
+import { joinedNameOf } from './profile-claims';
 
 /**
  * AN ACCOUNT'S PROFILE VALUES (ADR-020 fork E, issue #697): the values of the
@@ -33,7 +36,9 @@ import { UnprocessableContentError, type UnprocessableField } from './api-reques
  * edits. A write keeps one row of the three sources per field
  * (`user_attributes_set_profile_value`, migration 0123), and claim resolution
  * reads only verified rows: a value reaches a token only through an
- * attribute mapper the realm attaches (#703, `token-claims.ts`). Removing a field
+ * attribute mapper the realm attaches (#703, `token-claims.ts`), but for the
+ * person's display name, the field `name`, which is the `name` claim (#1094,
+ * `profile-claims.ts`). Removing a field
  * from the schema deletes nothing: its rows stay, unread, and a field added
  * again under the name reads them.
  *
@@ -99,6 +104,38 @@ export function accountProfileOf<F extends ProfileField>(
   rows: readonly ProfileAttributeRow[]
 ): AccountProfileField<F>[] {
   return fields.map((field) => ({ ...field, ...profileValueOf(field, rows) }));
+}
+
+/**
+ * The value of each of `fields` the person has, by name, as their own screens
+ * show it (the `profile` step, the account API's profile): the field's own
+ * value ({@link profileValueOf}). A display name the person has not given is
+ * the first and last name an admin or an import gave the account (#1094),
+ * where the field takes it: apps are told that one as their name, so the
+ * person sees it, may replace it, and is not asked for a name they have. A
+ * field with no value is absent.
+ */
+export async function personalValuesOf(
+  server: Pick<FastifyInstance, 'repositories'>,
+  account: { readonly realmId: string; readonly userId: string },
+  fields: readonly ProfileField[],
+  rows: readonly ProfileAttributeRow[],
+  tx?: Transaction
+): Promise<Readonly<Record<string, string>>> {
+  const values: [string, string][] = [];
+  for (const field of fields) {
+    const { value } = profileValueOf(field, rows);
+    if (value !== null) {
+      values.push([field.name, value]);
+    } else if (field.name === DISPLAY_NAME_FIELD) {
+      const user = await server.repositories.users.findById(account.realmId, account.userId, tx);
+      const given = user === undefined ? undefined : joinedNameOf(user);
+      if (given !== undefined && profileValueProblem(field, given) === undefined) {
+        values.push([field.name, given]);
+      }
+    }
+  }
+  return Object.fromEntries(values);
 }
 
 /** A JSON Pointer segment (RFC 6901). */
