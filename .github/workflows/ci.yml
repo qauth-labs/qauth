@@ -640,11 +640,13 @@ jobs:
       MIGRATION_IMAGE: qauth/migration-runner:smoke
       CONTAINER: qauth-auth-server-smoke
     services:
-      # Mirrors docker-compose.yml. GitHub publishes service ports on the
+      # Mirrors docker-compose.yml, but Dependabot does not read a workflow's
+      # service images: their digests, here and below, are moved by hand
+      # (.github/dependabot.yml). GitHub publishes service ports on the
       # runner's network namespace, which is why the container below joins it
       # with `--network host` and talks to both over localhost.
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_DB: qauth
           POSTGRES_USER: qauth
@@ -657,7 +659,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports:
           - 6379:6379
         options: >-
@@ -836,7 +838,7 @@ jobs:
       # docker-smoke's services, plus Mailpit; the containers below join the
       # runner's network with `--network host` and reach each over localhost.
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_DB: qauth
           POSTGRES_USER: qauth
@@ -849,7 +851,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports:
           - 6379:6379
         options: >-
@@ -863,7 +865,7 @@ jobs:
       # accounts (REQUIRE_VERIFIED_ACCOUNT, on by default), and that flow is
       # under test too. The same image as scripts/upgrade-test.
       mailpit:
-        image: axllent/mailpit:v1.27.11
+        image: axllent/mailpit:v1.27.11@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
         env:
           MP_SMTP_AUTH_ACCEPT_ANY: '1'
           MP_SMTP_AUTH_ALLOW_INSECURE: '1'
@@ -1285,10 +1287,12 @@ jobs:
 
       # The stub Interaction API (apps/ceremony-app/checks/interaction-stub.mts)
       # holds the contract's example interaction; the app reads it over a
-      # network of their own.
+      # network of their own. It runs on the app image's own base.
       - name: Start the stub Interaction API and the ceremony app
         run: |
           set -euo pipefail
+          base="$(sed -n 's/^FROM \([^ ]*\) AS runner$/\1/p' apps/ceremony-app/Dockerfile)"
+          test -n "$base"
           docker network create "$NETWORK"
           docker run -d \
             --name "$STUB" \
@@ -1296,7 +1300,7 @@ jobs:
             -v "$GITHUB_WORKSPACE/apps/ceremony-app/checks:/checks:ro" \
             -e HOST=0.0.0.0 \
             -e PORT=4431 \
-            node:26-alpine node /checks/interaction-stub.mts
+            "$base" node /checks/interaction-stub.mts
           docker run -d \
             --name "$CONTAINER" \
             --network "$NETWORK" \

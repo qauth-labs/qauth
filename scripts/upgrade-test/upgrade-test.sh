@@ -73,8 +73,11 @@ NETWORK="$PREFIX"
 POSTGRES="$PREFIX-postgres"
 REDIS="$PREFIX-redis"
 MAIL="$PREFIX-mail"
-# Pinned: the mail API the test reads is Mailpit's.
-MAILPIT_IMAGE=axllent/mailpit:v1.27.11
+# Pinned by digest, and moved by hand (.github/dependabot.yml). The mail API
+# the test reads is Mailpit's.
+POSTGRES_IMAGE=postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+REDIS_IMAGE=redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+MAILPIT_IMAGE=axllent/mailpit:v1.27.11@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
 DB_PASSWORD=qauth_upgrade_password
 # Inside the network, and from this host for the test and the seed command.
 NETWORK_DATABASE_URL="postgresql://qauth:$DB_PASSWORD@postgres:5432/qauth"
@@ -131,8 +134,8 @@ services() {
   run docker run -d --name "$POSTGRES" --network "$NETWORK" --network-alias postgres \
     -p "127.0.0.1:$PG_PORT:5432" \
     -e POSTGRES_DB=qauth -e POSTGRES_USER=qauth -e POSTGRES_PASSWORD="$DB_PASSWORD" \
-    postgres:18-alpine >/dev/null
-  run docker run -d --name "$REDIS" --network "$NETWORK" --network-alias redis redis:7-alpine >/dev/null
+    "$POSTGRES_IMAGE" >/dev/null
+  run docker run -d --name "$REDIS" --network "$NETWORK" --network-alias redis "$REDIS_IMAGE" >/dev/null
   # Any SMTP credentials over plain SMTP: the servers need a user and password
   # set, and nothing leaves the network.
   run docker run -d --name "$MAIL" --network "$NETWORK" --network-alias mail \
