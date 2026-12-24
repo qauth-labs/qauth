@@ -57,7 +57,8 @@ import { emitUserEvent } from './user-events';
  * request of the console's, not one of these.
  *
  * The engine binds an account interaction's transaction to
- * {@link ACCOUNT_PAGES_ENGINE_CLIENT_ID}, which no client can hold, and every
+ * {@link ACCOUNT_PAGES_ENGINE_CLIENT_ID}, which no client can hold, or to the
+ * client of the device code entry it carries (#1511), and every
  * round asks for a fresh sign-in: no password reset stands in for one, and
  * nobody registers. Each finishes at the fixed path its record names, the
  * start of the wallet link, or else at the page that says how it ended
@@ -67,7 +68,10 @@ import { emitUserEvent } from './user-events';
 
 /**
  * The engine client id of an interaction's rounds: the request's client, or
- * none for an account interaction and for the start a mailed pass carries (#637).
+ * none for an account interaction and for the start a mailed pass carries
+ * (#637). A sign-in a device code entry asks for because the device's client
+ * has a sign-in policy of its own (#1511) runs under that client's id, which
+ * is how the engine reads that policy.
  */
 export function engineClientIdOf(
   state: Extract<
@@ -75,7 +79,9 @@ export function engineClientIdOf(
     { readonly purpose: 'authorization' | 'account' | 'mailed_pass' }
   >
 ): string {
-  if (state.purpose === 'account') return ACCOUNT_PAGES_ENGINE_CLIENT_ID;
+  if (state.purpose === 'account') {
+    return state.request.device?.clientId ?? ACCOUNT_PAGES_ENGINE_CLIENT_ID;
+  }
   if (state.purpose === 'mailed_pass') return MAILED_PASS_ENGINE_CLIENT_ID;
   return state.request.client_id;
 }
@@ -143,28 +149,34 @@ export function accountCeremonies(
    * beside it, as the realm's sign-in policy allows (#1504); otherwise, or
    * with a `loginHint` (#1388) in a realm that allows passwords, the
    * identifier step, the hint as its prefill, with the providers beside it.
+   * `clientId` is the client whose own policy the sign-in must meet too
+   * (#1511): the device's, on the way back to its code entry.
    */
   const firstStep = async (
     request: FastifyRequest,
     reply: FastifyReply,
     realm: RealmRow,
-    loginHint?: string
+    loginHint?: string,
+    clientId?: string
   ): Promise<{
     readonly step: InteractionStep;
     readonly personal: InteractionPersonalData;
     readonly signInTransaction?: StartAccountInteractionInput['signInTransaction'];
   }> => {
+    const scope = { realmId: realm.id, clientId };
     if (
       fastify.passkeySignIn === true &&
-      (loginHint === undefined || !(await signInMethodAllowed(fastify, realm.id, 'password')))
+      (loginHint === undefined || !(await signInMethodAllowed(fastify, scope, 'password')))
     ) {
       const engine = engines();
-      // The round limits' environment is the realm's: the page is no client.
-      const environment = await roundEnvironment(fastify, realm, ACCOUNT_PAGES_ENGINE_CLIENT_ID);
+      // The round limits' environment is the realm's, unless the sign-in is
+      // under a client's policy: the page itself is no client.
+      const engineClientId = clientId ?? ACCOUNT_PAGES_ENGINE_CLIENT_ID;
+      const environment = await roundEnvironment(fastify, realm, engineClientId);
       const result = await engine.forRequest(request, () =>
         engine.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount).advance(null, null, {
           realm: { id: realm.id },
-          client: { id: ACCOUNT_PAGES_ENGINE_CLIENT_ID },
+          client: { id: engineClientId },
           ...accountRoundOf(),
           receivedAt: Date.now(),
           ...ladderEndUserIp(request),
@@ -200,7 +212,7 @@ export function accountCeremonies(
         'the first account sign-in round offered no step: the interaction starts at the identifier'
       );
     }
-    const providers = await offeredUpstreamProviders(fastify, realm.id);
+    const providers = await offeredUpstreamProviders(fastify, scope);
     return {
       step: identifierStep(providers),
       personal: identifierPrefill(loginHint),
@@ -217,7 +229,7 @@ export function accountCeremonies(
       };
       const started = await startAccountInteraction(request, reply, {
         request: account,
-        ...(await firstStep(request, reply, realm, ceremony.loginHint)),
+        ...(await firstStep(request, reply, realm, ceremony.loginHint, ceremony.device?.clientId)),
         ...(ceremony.secrets === undefined ? {} : { secrets: ceremony.secrets }),
       });
       return buildRealmUrl(realm, ceremonyPagePath(started.id));

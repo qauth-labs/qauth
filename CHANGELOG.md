@@ -9,6 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A client's own sign-in policy, logo and service-account roles** ([#1511],
+  ADR-020 §2 B, §2 D and Appendix "Clients").
+  - _Sign-in policy._ `signInPolicy` on a client holds the realm's four
+    `signIn` settings (the allowed methods, MFA, passkey first and the step-up
+    window), each left at the realm's or stricter. A looser one is a 422 that
+    names the member. The sign-in applies the stricter of the two on every step,
+    on the hosted pages, at `POST /oauth/authorize-challenge` and in the device
+    flow. A browser session made for another client goes on to this one only when
+    it proved a method the client allows, and MFA where the client requires it;
+    refresh tokens keep working. Asking for more is a write; asking for less, or
+    giving a member back to the realm, needs `qauth:admin:security` and an
+    approval. A client that may ask for an admin scope keeps `passkey`.
+  - _Service-account roles._ `clients.serviceAccountRoles.list`, `.assign` and
+    `.remove` read and change the roles a client holds as itself. A
+    `client_credentials` token carries them where a role mapper of the client or
+    of a granted scope puts them. Assigning and removing are security operations
+    with `roles.security`; a client without the grant, one registered from its
+    metadata document and an admin service account take none (409). The
+    approval of a role's deletion says how many clients hold it.
+  - _Logo._ `clients.logo.get`, `.put` and `.delete` keep one PNG for a client,
+    at most 256 KiB and 1024 by 1024 pixels, re-encoded by the server and served
+    from the realm's host at
+    `GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}`. It shows on the
+    client's page of the admin console alone: no sign-in or consent page shows
+    a client's logo.
+
+  The admin console has all three on a client's page. The realm file carries the
+  policy as `sign_in_policy` and the roles as `service_account_roles`, and
+  leaves the logo out, as it does the realm's. A client's web origins leave
+  ADR-020's list and the console: no endpoint reads any, since browser apps use a
+  BFF. Migration 0126 adds two tables and one nullable column. With per-service
+  database users, run the migration runner's grants again: the roles read and
+  write the new tables. During a rolling upgrade, nodes of the previous release
+  apply the realm's policy alone, so set a client's own once every node runs
+  this one.
+
 - **Webhook screens in the admin console** ([#1509], ADR-020 §4 and Appendix,
   ADR-019 Decision 8). `/webhooks` lists a realm's webhooks with the event types,
   the state and the last result of each. An admin adds one, picks its event types
@@ -9634,6 +9670,7 @@ It adds migrations 0068 and 0069.
 [#1505]: https://github.com/qauth-labs/qauth/issues/1505
 [#1509]: https://github.com/qauth-labs/qauth/issues/1509
 [#1507]: https://github.com/qauth-labs/qauth/issues/1507
+[#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702

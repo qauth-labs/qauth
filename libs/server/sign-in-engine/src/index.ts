@@ -12,6 +12,7 @@ export {
   type ProofOfWorkProviderOptions,
   solvesProofOfWork,
 } from './lib/bot-challenge';
+export { effectiveSignInPolicy } from './lib/effective-policy';
 export {
   answerEmailCode,
   countWrongEmailCode,
@@ -108,6 +109,7 @@ export {
   type BreachCheckFailure,
   type BreachCheckVerdict,
   type BreachedPasswordCheck,
+  type ClientSignInPolicy,
   type Clock,
   DEFAULT_SIGN_IN_POLICY,
   type EmailCodeDigest,

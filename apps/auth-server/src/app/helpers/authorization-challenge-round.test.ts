@@ -708,6 +708,56 @@ describe('the other outcomes', () => {
     );
   });
 
+  it.each([
+    ['a registration', { registered: true }, { prompt: 'create' }, 'register'],
+    ['a reset', { recovered: true, epoch: 1 }, { qauth_interaction_type: PASSWORD_RESET }, 'reset'],
+  ] as const)(
+    'sends %s on to a browser, with no code, for a client that asks for MFA of its own (#1511)',
+    async (_, members, parameters, flow) => {
+      const run = async (mfa: string | null) => {
+        const { engines } = fakeEngines(
+          () =>
+            ({
+              kind: 'complete',
+              transaction: null,
+              signIn: { subject: USER, ...members },
+            }) as RoundResult
+        );
+        return createChallengeRounds(stub(), { engines }).run(request, {
+          realm: REALM,
+          client: {
+            ...CLIENT,
+            signInPolicy: {
+              methods: null,
+              mfa,
+              passkeyFirst: null,
+              stepUp: { freshSignInSeconds: null },
+            },
+          } as unknown as ChallengeClient,
+          body: { ...ROUND_0, ...parameters },
+          endUserIp: END_USER_IP,
+          peerIp: '198.51.100.7',
+          environment: 'production',
+          receivedAt: Date.now(),
+          taken: null,
+          dpopJkt: null,
+        });
+      };
+
+      expect(await run('required')).toMatchObject({
+        status: 403,
+        body: { error: 'redirect_to_web' },
+      });
+      expect(mintMock).not.toHaveBeenCalled();
+      expect(
+        lastEvent('urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0')
+      ).toMatchObject({ flow, reason: 'step_not_available' });
+
+      expect(await run('optional')).toMatchObject({ status: 200 });
+      expect(mintMock).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it("records on an app sign-in's session the recovery code and new credentials its sign-in took (#665, #1064)", async () => {
     const fastify = stub();
     const authTime = Date.now() - 1000;

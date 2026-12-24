@@ -35,6 +35,7 @@ import {
   type SignInEngineDependencies,
 } from './engine';
 import {
+  type ClientSignInPolicy,
   type RealmSignInPolicy,
   SIGN_IN_METHODS,
   type SignInMethod,
@@ -231,6 +232,77 @@ describe('a policy the engine cannot read whole', () => {
     const result = await built.engine.advance(null, passwordAnswer(PASSWORD, KNOWN), hosted(built));
     expect(result).toMatchObject({ kind: 'refused', reason: 'unavailable' });
     expect(built.passwords.verifications).toBe(0);
+  });
+});
+
+describe('a client’s own policy the engine cannot read whole (#1511)', () => {
+  it.each([
+    ['no methods', { methods: [] }],
+    ['a method it does not know', { methods: ['sms'] }],
+    ['an MFA mode it does not know', { mfa: 'always' }],
+    ['a member left out', { passkeyFirst: undefined }],
+    ['a step-up window that is no number of seconds', { stepUp: { freshSignInSeconds: '60' } }],
+  ])('refuses the round for %s, with no credential checked', async (_, members) => {
+    const built = build();
+    built.policy.policy = signInPolicy({}, members as unknown as Partial<ClientSignInPolicy>);
+    const result = await built.engine.advance(null, passwordAnswer(PASSWORD, KNOWN), hosted(built));
+    expect(result).toMatchObject({ kind: 'refused', reason: 'unavailable' });
+    expect(built.passwords.verifications).toBe(0);
+  });
+});
+
+describe('a client stricter than its realm (#1511)', () => {
+  it('offers only the methods both allow, and refuses the rest unverified', async () => {
+    const built = build();
+    built.policy.policy = signInPolicy({}, { methods: ['passkey', 'upstream'] });
+    const ctx = hosted(built);
+    const first = await built.engine.advance(null, null, ctx);
+    expect(stepsOf(first)).toEqual(['webauthn_get', 'upstream', 'recovery_code']);
+
+    const refused = await built.engine.advance(
+      kept(first),
+      passwordAnswer(PASSWORD, KNOWN),
+      hosted(built)
+    );
+    expect(stepsOf(refused)).not.toContain('password');
+    expect(built.passwords.verifications).toBe(0);
+  });
+
+  it('does not bring back a method the realm turned off', async () => {
+    const built = build();
+    built.policy.policy = signInPolicy({ methods: ['password'] }, { methods: ['passkey'] });
+    const first = await built.engine.advance(null, null, hosted(built));
+    expect(stepsOf(first)).not.toContain('webauthn_get');
+    expect(stepsOf(first)).not.toContain('password');
+    // The challenge endpoint has nothing to offer: it sends the person to the pages.
+    expect(await built.engine.advance(null, null, fipa(built))).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
+  });
+
+  it('starts at a passkey where the client asks for one first and the realm does not', async () => {
+    const built = build();
+    built.policy.policy = signInPolicy({ passkeyFirst: false }, { passkeyFirst: true });
+    expect(offerOf(await built.engine.advance(null, null, hosted(built))).current.step).toBe(
+      'webauthn_get'
+    );
+  });
+
+  it('is read on every round: a password proved before the client turned it off signs no one in', async () => {
+    const built = build(
+      passwordAccount(USER, PASSWORD, { others: [{ type: 'passkey', disabled: false }] })
+    );
+    const ctx = hosted(built, { loginHint: KNOWN });
+    const first = await built.engine.advance(null, null, ctx);
+    const proved = await built.engine.advance(kept(first), passwordAnswer(PASSWORD), ctx);
+    expect(offerOf(proved).current.step).toBe('webauthn_get');
+
+    built.policy.policy = signInPolicy({}, { methods: ['passkey'] });
+    const ended = await built.engine.advance(kept(proved), assertion(proved), ctx);
+    expect(ended.kind).toBe('refused');
+    expect(ended.transaction).toBeNull();
+    expect(ctx.records.at(-1)).toMatchObject({ reason: 'method_not_allowed' });
   });
 });
 

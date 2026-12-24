@@ -250,6 +250,14 @@ async function optional<T>(read: () => Promise<T>, what: string): Promise<T | nu
   }
 }
 
+/** The realm's roles a picker offers ({@link allRoles}), or `null` when the admin cannot read them. */
+export function offeredRoles(
+  admin: Admin,
+  realmId: string
+): Promise<readonly AdminSchemas.AdminRealmRole[] | null> {
+  return optional(() => allRoles(admin, realmId), 'the console could not read the roles');
+}
+
 /** Every role of the realm, page by page, up to {@link OPTION_PAGES} pages. */
 async function allRoles(
   admin: Admin,
@@ -499,7 +507,7 @@ export async function loadGroup(groupId: string): Promise<GroupView> {
         () => membersOf(admin, realmId, id, cursor),
         'the console could not read the members'
       ),
-      optional(() => allRoles(admin, realmId), 'the console could not read the roles'),
+      offeredRoles(admin, realmId),
       q === null
         ? Promise.resolve(null)
         : optional(
@@ -544,9 +552,7 @@ export async function loadAccess(
   try {
     const [access, roles, groups] = await Promise.all([
       admin.users.roles.list({ path: { realmId, userId } }),
-      tab === 'roles'
-        ? optional(() => allRoles(admin, realmId), 'the console could not read the roles')
-        : Promise.resolve(null),
+      tab === 'roles' ? offeredRoles(admin, realmId) : Promise.resolve(null),
       tab === 'groups'
         ? optional(() => allGroups(admin, realmId), 'the console could not read the groups')
         : Promise.resolve(null),

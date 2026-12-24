@@ -1,0 +1,548 @@
+# The logo section of a client's Settings tab in the admin console (#1511; ADR-020 Appendix "Clients"): the one picture a
+# client holds, shown, uploaded and removed through the admin API's logo operations (clients.logo.*), and the stored
+# PNG at its two addresses: the console's own origin, /clients/<id>/logo, which the page loads, and the realm's,
+# /interaction/v1-rc.0/client/<id>/logo/<sha256>, the path the admin API answers with the logo.
+#
+# - Written with the code, so every state cites it (`source:`): the page's loader (loadClientLogo in
+#   apps/admin-console/src/server/client-logo.ts), the section (apps/admin-console/src/components/client-logo.tsx) and the
+#   row it shares with the brand screen (apps/admin-console/src/components/logo-field.tsx), the console's client logo
+#   route and picture (runClientLogoAction and answerClientLogoImage in apps/admin-console/src/server/client-logo.ts, on
+#   the parts apps/admin-console/src/server/logo-store.ts shares, routed by apps/admin-console/src/server/handler.ts),
+#   the removal's confirmation (ConfirmRemoval in apps/admin-console/src/components/user-credentials.tsx), and the
+#   auth server's route (apps/auth-server/src/app/routes/interaction-client-logo.ts).
+# - The logo is no field of the client's forms: it is not previewed, reviewed nor stepped up (flows/admin/client-settings
+#   draws the forms of the same tab). An upload or a removal is a write the page saves at once, with no passkey.
+# - It shows on the client's page of the console alone: no sign-in or consent page loads it, and the logo a client
+#   names itself (logo_uri) is never loaded or served.
+# - The page checks a file before it sends it: a PNG, by its type and its signature, of at most 256 KiB. The admin
+#   API checks it again (its size, its structure, 1 to 1024 pixels a side), re-encodes it and stores only what it
+#   re-encoded; an upload names the logo it replaces in If-Match ("none" for none), so a logo stored meanwhile is
+#   refused (412), never overwritten.
+# - The admin API and the console's client logo route are `external` effects: clients.logo.* and their checks are the
+#   API's.
+# - Exits: the page's loader answers and the pictures' answers are HTTP answers, named `client_logo_section.<what it
+#   shows>`, `logo_picture.<what the console answers>`, `served_logo.<what the realm answers>`, `forbidden.<cause>` and
+#   `sign_in_required.<cause>`; a change's outcome is what the page says, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: admin.client-logo
+status: captured
+title: Show, upload and remove a client's logo from the admin console, and serve it
+summary: >-
+  The Settings tab of a client's page shows the client's logo: its picture, loaded from the console's own origin, its
+  width, height and size, or that there is none, with what it is for and a link to its docs. A file field uploads a new
+  one: the page refuses at once a file that is not a PNG or is over 256 KiB, and saves a PNG at once, naming the logo
+  it replaces. Remove asks for a confirmation, then removes it. What the admin API answered shows under the field: the
+  logo saved or removed, its reason for refusing an image, or that the logo changed meanwhile. The realm's origin
+  serves the stored PNG too, at the path that names its SHA-256.
+
+scope:
+  shows:
+    "one opening of a client's logo section and one change of the logo made on it, or one load of the stored logo's
+    picture, from the console's origin or the realm's"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
+    - "the client itself and the tab's forms, which the same page loads and saves through their review
+      (flows/admin/client-settings); the field and Remove wait while one of their reviews is open"
+    - 'a client registered from its Client ID Metadata Document: it takes no logo (409), and its page has no such section'
+    - "the admin API's own checks of an image: its size once decoded, its structure and CRCs, its pixels, and the
+      re-encoding, which it shares with the realm's logos (#695)"
+    - "the realm's resolver and the rate limiter, which run before the realm's address of a logo is read"
+
+context:
+  stored:
+    values: [none, some]
+    initial: any
+    say:
+      none: 'the client has no logo'
+      some: 'it has one, which the page shows'
+  file:
+    values: [png, notPng, tooLarge]
+    initial: any
+    say:
+      png: 'the admin chooses a PNG of at most 256 KiB'
+      notPng: 'they choose a file that is not a PNG: its type, or its first bytes, say otherwise'
+      tooLarge: 'they choose a PNG over 256 KiB'
+  site:
+    values: [own, other]
+    initial: any
+    say:
+      own: "the picture is asked for from the console's own pages, or typed by the admin"
+      other: 'another site asks for it, or the browser says neither'
+  address:
+    values: [current, replaced, malformed]
+    initial: any
+    say:
+      current: "the realm's address names the client and the SHA-256 of the logo it holds"
+      replaced: 'it names a digest an upload replaced or a removal took away, or no client of the realm'
+      malformed: 'its client is no UUID, or its digest no 64 hexadecimal digits'
+
+guards:
+  notPng: "file == 'notPng'"
+  tooLarge: "file == 'tooLarge'"
+  hasLogo: "stored == 'some'"
+  ownSite: "site == 'own'"
+  addressMalformed: "address == 'malformed'"
+  addressCurrent: "address == 'current'"
+
+effects:
+  chooseAgain: { havoc: [file] }
+  logoStored: { set: { stored: some } }
+  logoRemoved: { set: { stored: none } }
+
+failures:
+  readingLogo:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden]
+    failed: [server_error, network, timeout, undeclared_answer]
+  uploading:
+    from: clientLogoRoute
+    imageRefused: [unprocessable_content]
+    changed: [precondition_failed]
+    tooLarge: [content_too_large]
+    refused: [forbidden, not_found, bad_request, bad_response, admin_api_unavailable, session_ended]
+    unanswered: [network, timeout]
+  removing:
+    from: clientLogoRoute
+    refused: [forbidden, not_found, bad_request, bad_response, admin_api_unavailable, session_ended]
+    unanswered: [network, timeout]
+  readingPicture:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    absent: [not_found, forbidden]
+    failed: [server_error, network, timeout, undeclared_answer, not_a_png]
+  readingServedLogo: { from: clientLogoStore, server: [server_error] }
+
+# The main story: an admin opens a client's page, which has no logo yet, and uploads a PNG.
+main:
+  given:
+    stored: none
+    file: png
+  events: [OPEN_PAGE, DONE, CHOOSE_FILE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the client's page to open, or for a picture of its logo to load
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:86
+    on:
+      OPEN_PAGE:
+        target: readingLogo
+        say: "a signed-in admin opens the console's /clients/<id>, on its Settings tab"
+        source: apps/admin-console/src/server/clients.ts:518
+      LOAD_PICTURE:
+        target: checkingSite
+        say: "the page's picture of a stored logo loads /clients/<id>/logo"
+        source: apps/admin-console/src/server/handler.ts:384
+      LOAD_SERVED:
+        target: checkingAddress
+        say: "a request loads the realm's address of a logo, /interaction/v1-rc.0/client/<id>/logo/<sha256>"
+        source: apps/auth-server/src/app/routes/interaction-client-logo.ts:39
+
+  readingLogo:
+    title: Read the client's logo through the admin API, as the admin
+    description: >-
+      clients.logo.get, beside the client: its width, height, size and SHA-256. The console drops the picture's bytes,
+      which the page loads apart. A 404 is a client with no logo.
+    source: apps/admin-console/src/server/client-logo.ts:49
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: showing
+        say: 'the admin API answers the logo, or that the client has none'
+        source: apps/admin-console/src/server/client-logo.ts:51
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/administration.ts:155
+      FAIL.refused:
+        target: client_logo_section.refused
+        say: "it refuses the logo with 403 for the admin's role or token"
+        source: apps/admin-console/src/server/administration.ts:157
+      FAIL.failed:
+        target: client_logo_section.failed
+        say: 'any other refusal or failure, logged by what it is'
+        source: apps/admin-console/src/server/administration.ts:158
+
+  showing:
+    title: Show the client's logo, and let the admin upload or remove it
+    description: >-
+      Under Logo, that the picture is for the admins of the console and that no sign-in or consent page shows it; then
+      the row: the picture, loaded from the console's own origin with the logo's SHA-256 in its address, and its size,
+      or that there is none; the file field; Remove, when there is a logo; the explanation and the docs link.
+    source: apps/admin-console/src/components/logo-field.tsx:185
+    on:
+      CHOOSE_FILE:
+        target: checkingFile
+        say: 'the admin chooses a file in the field'
+        source: apps/admin-console/src/components/logo-field.tsx:232
+      REMOVE:
+        target: confirmingRemoval
+        guard: hasLogo
+        say: 'the admin presses Remove'
+        source: apps/admin-console/src/components/logo-field.tsx:241
+
+  checkingFile:
+    title: Check the file in the browser before anything is sent
+    source: apps/admin-console/src/components/logo-field.tsx:152
+    always:
+      - guard: notPng
+        target: fileRefused
+        say: 'it is not image/png, or its first bytes are no PNG signature: nothing is sent'
+        source: apps/admin-console/src/components/logo-field.tsx:154
+      - guard: tooLarge
+        target: fileRefused
+        say: 'it is over 256 KiB: nothing is sent'
+        source: apps/admin-console/src/components/logo-field.tsx:155
+      - target: uploading
+        say: 'a PNG of at most 256 KiB: the page sends it as base64'
+        source: apps/admin-console/src/components/logo-field.tsx:164
+
+  fileRefused:
+    title: Say why the file cannot be a logo
+    description: 'An error alert under the field, which the field names as its description. Nothing was sent.'
+    source: apps/admin-console/src/components/logo-field.tsx:254
+    on:
+      CHOOSE_FILE:
+        target: checkingFile
+        effect: [chooseAgain]
+        say: 'the admin chooses another file'
+        source: apps/admin-console/src/components/logo-field.tsx:232
+      REMOVE:
+        target: confirmingRemoval
+        guard: hasLogo
+        say: 'the admin presses Remove'
+        source: apps/admin-console/src/components/logo-field.tsx:241
+
+  uploading:
+    title: Upload the logo through the console's client logo route
+    description: >-
+      POST /actions/client-logo with the session's check value: the route runs clients.logo.put, a write the
+      admin API answers at once, with If-Match naming the logo the page shows ("none" for none). The field and Remove
+      wait, and a status says the logo is being saved.
+    source: apps/admin-console/src/components/logo-field.tsx:139
+    invoke: { external: clientLogoRoute }
+    on:
+      DONE:
+        target: saved
+        effect: [logoStored]
+        say: 'the admin API stored the logo it re-encoded, and answers it'
+        source: apps/admin-console/src/components/logo-field.tsx:144
+      FAIL.imageRefused:
+        target: notMade
+        say: 'the admin API refuses the image (422), and says why: not a PNG, malformed, or too large in pixels'
+        source: apps/admin-console/src/components/logo-field.tsx:54
+      FAIL.changed:
+        target: notMade
+        say: 'another logo was stored or removed after the page loaded (412)'
+        source: apps/admin-console/src/components/logo-field.tsx:57
+      FAIL.tooLarge:
+        target: notMade
+        say: 'the admin API finds the image over 256 KiB (413)'
+        source: apps/admin-console/src/components/logo-field.tsx:58
+      FAIL.refused:
+        target: notMade
+        say: "the route or the admin API refuses it otherwise, with its code, or the admin's session ended"
+        source: apps/admin-console/src/components/logo-field.tsx:59
+      FAIL.unanswered:
+        target: notMade
+        say: 'the console stops answering: the logo may have been stored or not'
+        source: apps/admin-console/src/components/logo-field.tsx:141
+
+  confirmingRemoval:
+    title: Ask the admin to confirm the removal
+    description: 'An alert dialog: the console stops showing the logo at once.'
+    source: apps/admin-console/src/components/logo-field.tsx:269
+    on:
+      CONFIRM:
+        target: removing
+        say: 'the admin presses Remove logo'
+        source: apps/admin-console/src/components/user-credentials.tsx:960
+      CANCEL:
+        target: showing
+        say: 'the admin presses Cancel: nothing is sent'
+        source: apps/admin-console/src/components/user-credentials.tsx:957
+
+  removing:
+    title: Remove the logo through the console's client logo route
+    description: 'POST /actions/client-logo: the route runs clients.logo.delete, a write the admin API answers at once.'
+    source: apps/admin-console/src/components/logo-field.tsx:275
+    invoke: { external: clientLogoRoute }
+    on:
+      DONE:
+        target: removed
+        effect: [logoRemoved]
+        say: 'the admin API removed the logo'
+        source: apps/admin-console/src/components/logo-field.tsx:144
+      FAIL.refused:
+        target: notMade
+        say: 'the route or the admin API refuses it, such as a logo another admin removed already (404)'
+        source: apps/admin-console/src/components/logo-field.tsx:59
+      FAIL.unanswered:
+        target: notMade
+        say: 'the console stops answering: the logo may have been removed or not'
+        source: apps/admin-console/src/components/logo-field.tsx:141
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      An error alert under the field: the admin API's reason for refusing the image, a logo changed meanwhile (reload),
+      an image too large, a refusal with its code, a session that ended, or a console that stopped answering.
+    source: apps/admin-console/src/components/logo-field.tsx:254
+    on:
+      CHOOSE_FILE:
+        target: checkingFile
+        effect: [chooseAgain]
+        say: 'the admin chooses a file again'
+        source: apps/admin-console/src/components/logo-field.tsx:232
+      REMOVE:
+        target: confirmingRemoval
+        guard: hasLogo
+        say: 'the admin presses Remove'
+        source: apps/admin-console/src/components/logo-field.tsx:241
+
+  # The outcome of a change.
+
+  saved:
+    type: final
+    title: Say the logo was saved
+    description: 'The row shows the new picture, at its new address, and its size.'
+    source: apps/admin-console/src/components/logo-field.tsx:249
+    response:
+      body:
+        outcome: 'saved: the row shows the logo as the admin API stored it'
+
+  removed:
+    type: final
+    title: Say the logo was removed
+    description: 'The row says there is no logo, and Remove goes.'
+    source: apps/admin-console/src/components/logo-field.tsx:249
+    response:
+      body:
+        outcome: 'removed: the row says the client has no logo'
+
+  # The loader's answers.
+
+  client_logo_section.refused:
+    type: final
+    title: Tell an admin their role does not let them read the client's logo
+    source: apps/admin-console/src/components/client-logo.tsx:79
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the client's page with the notice, in the logo section, that their role does not let them read its logo"
+
+  client_logo_section.failed:
+    type: final
+    title: Say the client's logo could not be read
+    source: apps/admin-console/src/components/client-logo.tsx:79
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body:
+        "the client's page with an error alert in the logo section, and the admin API's trace id to quote when it gave
+        one"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/administration.ts:155
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+  # The picture of a stored logo on the console's origin, GET /clients/<id>/logo.
+
+  checkingSite:
+    title: Serve the picture only to the console's own pages, or to the admin's own hand
+    source: apps/admin-console/src/server/logo-store.ts:140
+    always:
+      - guard: ownSite
+        target: readingPicture
+        say: 'Sec-Fetch-Site is same-origin, or none for an address the admin typed'
+        source: apps/admin-console/src/server/logo-store.ts:119
+      - target: forbidden.other_site
+        say: 'another site asks for it, or the browser names no site: nothing is read'
+        source: apps/admin-console/src/server/logo-store.ts:140
+
+  readingPicture:
+    title: Read the stored logo through the admin API, as the signed-in admin
+    description: >-
+      clients.logo.get on the realm the pages act on (?realm=): the stored PNG, as base64, which the console
+      decodes and checks for the PNG signature.
+    source: apps/admin-console/src/server/client-logo.ts:76
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: logo_picture.served
+        say: 'the admin API answers the stored PNG'
+        source: apps/admin-console/src/server/logo-store.ts:148
+      FAIL.signedOut:
+        target: sign_in_required.no_session
+        say: 'the request has no session, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/logo-store.ts:160
+      FAIL.absent:
+        target: logo_picture.none
+        say: 'the client has no logo (404), or the admin may not read it (403)'
+        source: apps/admin-console/src/server/logo-store.ts:162
+      FAIL.failed:
+        target: logo_picture.failed
+        say: 'any other refusal or failure, or an answer that is no PNG, logged by what it is'
+        source: apps/admin-console/src/server/logo-store.ts:166
+
+  logo_picture.served:
+    type: final
+    title: Answer the stored PNG from the console's origin
+    source: apps/admin-console/src/server/logo-store.ts:148
+    response:
+      status: 200
+      headers:
+        Content-Type: image/png
+        Content-Disposition: inline
+        Cache-Control: private, no-store
+        X-Content-Type-Options: nosniff
+      body: 'the PNG the admin API stored, as it stored it'
+
+  logo_picture.none:
+    type: final
+    title: Answer the not-found page for a client with no logo
+    source: apps/admin-console/src/server/logo-store.ts:163
+    response:
+      status: 404
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the console's not-found page"
+
+  logo_picture.failed:
+    type: final
+    title: Answer the unavailable page when the logo could not be read
+    source: apps/admin-console/src/server/logo-store.ts:166
+    response:
+      status: 502
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the console's unavailable page, with the request's trace id"
+
+  forbidden.other_site:
+    type: final
+    title: Refuse a picture another site asks for
+    source: apps/admin-console/src/server/logo-store.ts:140
+    response:
+      status: 403
+      headers:
+        Content-Type: text/plain
+        Cache-Control: no-store
+      body: 'Forbidden.'
+
+  sign_in_required.no_session:
+    type: final
+    title: Refuse the picture to a request with no session
+    source: apps/admin-console/src/server/logo-store.ts:160
+    response:
+      status: 401
+      headers:
+        Content-Type: text/plain
+        Cache-Control: no-store
+      body: 'Sign in to see the logo.'
+
+  # The picture on the realm's origin, GET /interaction/v1-rc.0/client/<id>/logo/<sha256>.
+
+  checkingAddress:
+    title: Check the realm's address of a logo
+    description: 'The client is a UUID and the digest 64 hexadecimal digits. No session is read: the route is public.'
+    source: apps/auth-server/src/app/routes/interaction-client-logo.ts:47
+    always:
+      - guard: addressMalformed
+        target: served_logo.malformed
+        say: 'the client or the digest is malformed: nothing is read'
+        source: apps/auth-server/src/app/routes/interaction-client-logo.ts:47
+      - target: readingServedLogo
+        say: 'both are well formed'
+
+  readingServedLogo:
+    title: Read the logo by its client and its digest, in the realm of the host
+    source: apps/auth-server/src/app/routes/interaction-client-logo.ts:77
+    invoke: { external: clientLogoStore }
+    on:
+      DONE:
+        - guard: addressCurrent
+          target: served_logo.found
+          say: 'the client holds the logo the digest names'
+          source: apps/auth-server/src/app/routes/interaction-client-logo.ts:83
+        - target: served_logo.not_found
+          say: 'the client holds another logo or none, or the realm holds no such client'
+          source: apps/auth-server/src/app/routes/interaction-client-logo.ts:82
+      FAIL.server:
+        target: server_error.logo_read
+        say: 'the database fails'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:521
+
+  served_logo.found:
+    type: final
+    title: Answer the stored PNG from the realm's origin, cached for good
+    source: apps/auth-server/src/app/routes/interaction-client-logo.ts:83
+    response:
+      status: 200
+      headers:
+        Content-Type: image/png
+        Cache-Control: public, max-age=31536000, immutable
+        Content-Security-Policy: "default-src 'none'; frame-ancestors 'none'; sandbox"
+        X-Content-Type-Options: nosniff
+      body: 'the PNG the admin API stored, as it re-encoded it'
+
+  served_logo.not_found:
+    type: final
+    title: Answer not found for a logo the client does not hold
+    source: apps/auth-server/src/app/routes/interaction-client-logo.ts:82
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json
+      body: { code: not_found }
+
+  served_logo.malformed:
+    type: final
+    title: Refuse an address that names no logo
+    source: apps/auth-server/src/app/routes/interaction-client-logo.ts:47
+    response:
+      status: 400
+      headers:
+        Content-Type: application/problem+json
+      body: { code: validation_error }
+
+  server_error.logo_read:
+    type: final
+    title: Fail the read of a logo on a store error
+    source: apps/auth-server/src/app/plugins/error-handler.ts:521
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+      body: { code: internal_error }
+
+assertions:
+  - id: refused-file-never-sent
+    never: "state in ['uploading'] and file != 'png'"
+    say: 'A file that is not a PNG, or is over 256 KiB, is never sent'
+    source: apps/admin-console/src/components/logo-field.tsx:154
+  - id: nothing-removed-unconfirmed
+    never: "state == 'removing' and stored == 'none'"
+    say: 'Only a stored logo can be removed, and only once its removal is confirmed'
+  - id: picture-only-to-own-pages
+    never: "state == 'readingPicture' and site == 'other'"
+    say: 'No logo is read for a request another site made'
+    source: apps/admin-console/src/server/logo-store.ts:140
+  - id: only-the-logo-the-digest-names
+    never: "state == 'served_logo.found' and address != 'current'"
+    say: "The realm's address of a logo answers the one its digest names and no other, so its answer never changes"
+    source: apps/auth-server/src/app/routes/interaction-client-logo.ts:82

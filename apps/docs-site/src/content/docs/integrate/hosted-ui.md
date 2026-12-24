@@ -152,6 +152,12 @@ change reaches the sign-ins that are under way.
 Turning a method off ends no session and no token: a person who signed in with
 it stays signed in until the session ends.
 
+An app may ask for more than the realm: an admin gives its client a
+[sign-in policy of its own](/operate/clients/#a-clients-own-sign-in-policy) (#1511),
+with fewer methods, a second factor, passkey first or a shorter step-up window.
+The hosted pages then follow the stricter of the two at every step, and a
+browser session that does not meet it leads to a sign-in, not to a code.
+
 ### The session
 
 The sign-in sets the session cookie `__Host-qauth_session` with a new session

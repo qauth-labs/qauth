@@ -86,10 +86,12 @@ export default async function (fastify: FastifyInstance) {
       const receivedAt = Date.now();
       const realm = requestRealm(request);
       const interactionId = request.query.interaction;
+      // As the realm allows it. The round below holds it to the client's own
+      // policy too (#1511), once the interaction says which client it is for.
       const provider = await allowedUpstreamProvider(
         fastify,
         catalog,
-        realm.id,
+        { realmId: realm.id },
         request.params.type
       );
       if (provider === undefined) {

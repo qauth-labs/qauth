@@ -1,6 +1,12 @@
-import type { RealmPolicyStoreOfRealms } from '@qauth-labs/fastify-plugin-realm-policy';
+import {
+  CLIENT_SIGN_IN_POLICY_SCHEMA,
+  type ClientSignInPolicy,
+  NO_CLIENT_SIGN_IN_POLICY,
+  type RealmPolicyStoreOfRealms,
+} from '@qauth-labs/fastify-plugin-realm-policy';
 import {
   DEFAULT_SIGN_IN_POLICY,
+  effectiveSignInPolicy,
   type RealmSignInPolicy,
   type SignInMethod,
   type SignInPolicy,
@@ -8,23 +14,37 @@ import {
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance } from 'fastify';
 
+import type { AccountRequest, InteractionRecord, InteractionRequest } from './interaction-record';
+
 /** The transaction a policy read may join. */
 type PolicyTransaction = Parameters<RealmPolicyStoreOfRealms['get']>[1];
 
 /**
- * Where the auth server reads a realm's sign-in policy: the sign-in engines
- * on every round (`read`), and the steps no engine runs (`ofRealm`): a wallet
- * sign-in, an upstream provider's callback, the set-up links and the step-up
- * gates.
+ * Whose sign-in a policy is asked about: one in the realm, named by its id,
+ * or one to a client of it, whose own policy then counts too (#1511). A
+ * `clientId` left out asks about the realm alone.
+ */
+export type SignInScope =
+  | string
+  | { readonly realmId: string; readonly clientId?: string | undefined };
+
+/**
+ * Where the auth server reads the sign-in policy: the sign-in engines on
+ * every round (`read`), and the steps no engine runs: what stands in the realm
+ * alone (`ofRealm`), such as the set-up links, and what is for a client
+ * (`ofScope`), such as a wallet sign-in, an upstream provider's callback and
+ * the step-up gates.
  */
 export interface ServerSignInPolicyReader extends SignInPolicyReader {
+  /** The stricter of the realm's policy and, for a client's sign-in, the client's (#1511). */
+  ofScope(scope: SignInScope, tx?: PolicyTransaction): Promise<RealmSignInPolicy>;
   /** The realm's own policy, read now, in `tx` when one is given. */
   ofRealm(realmId: string, tx?: PolicyTransaction): Promise<RealmSignInPolicy>;
 }
 
 /**
  * TEST SUPPORT: the MFA modes a suite sets in place of the realm's
- * `signIn.mfa` and of the client's own, which no client stores yet.
+ * `signIn.mfa` and of the client's own.
  */
 export interface MfaPolicySource {
   read(input: { readonly realmId: string; readonly clientId: string }): Promise<{
@@ -34,21 +54,37 @@ export interface MfaPolicySource {
 }
 
 /**
+ * The client's own sign-in policy, as its row holds it (#1511); one that sets
+ * nothing when the row holds none.
+ *
+ * @throws when the stored value is no policy: the caller refuses the sign-in,
+ *   and never reads a policy it cannot read as one that asks for nothing
+ */
+export function signInPolicyOfClient(client: {
+  readonly signInPolicy: unknown;
+}): ClientSignInPolicy {
+  const stored = client.signInPolicy ?? null;
+  return stored === null ? NO_CLIENT_SIGN_IN_POLICY : CLIENT_SIGN_IN_POLICY_SCHEMA.parse(stored);
+}
+
+/**
  * The realm's sign-in policy (ADR-020 §2 B, ADR-017 Decision 4; #696,
- * #1504): its whole `signIn` group, read from the realm row every time, never
- * from the transaction or a cache, so a change an admin saves reaches the
- * next round of every live transaction, on every node.
+ * #1504), its whole `signIn` group, and the client's own (#1511): both read
+ * from their rows every time, never from the transaction or a cache, so a
+ * change an admin saves reaches the next round of every live transaction, on
+ * every node.
  *
- * The client's own policy is `off` until a client can hold one (the client
- * screens, ADM-15 and ADM-16): the engine applies the stricter of the two,
- * so the realm's alone decides.
+ * A client id the realm has no client of sets nothing of its own: the
+ * account's pages and a mailed pass run rounds under an id no client can
+ * hold, and a client deleted meanwhile is refused when its request is decided.
  *
- * A realm the store cannot find, or a read that fails, throws: the engine
- * refuses the round, as for a store outage (ADR-017 Decision 7), and never
- * reads a missing policy as one that allows everything.
+ * A realm the store cannot find, a client policy that is none, or a read that
+ * fails, throws: the engine refuses the round, as for a store outage (ADR-017
+ * Decision 7), and never reads a missing policy as one that allows everything.
  */
 export function realmSignInPolicyReader(sources: {
   readonly policyStore: Pick<RealmPolicyStoreOfRealms, 'get'>;
+  readonly clients: Pick<FastifyInstance['repositories']['oauthClients'], 'findByClientId'>;
   readonly mfa?: MfaPolicySource;
 }): ServerSignInPolicyReader {
   const ofRealm = async (realmId: string, tx?: PolicyTransaction): Promise<RealmSignInPolicy> => {
@@ -60,31 +96,50 @@ export function realmSignInPolicyReader(sources: {
     }
     return snapshot.policies.signIn;
   };
+  const read = async (
+    { realmId, clientId }: { readonly realmId: string; readonly clientId: string },
+    tx?: PolicyTransaction
+  ): Promise<SignInPolicy> => {
+    const [realm, row, mfa] = await Promise.all([
+      ofRealm(realmId, tx),
+      tx === undefined
+        ? sources.clients.findByClientId(realmId, clientId)
+        : sources.clients.findByClientId(realmId, clientId, tx),
+      sources.mfa?.read({ realmId, clientId }),
+    ]);
+    const client = row === undefined ? NO_CLIENT_SIGN_IN_POLICY : signInPolicyOfClient(row);
+    return Object.freeze({
+      realm: mfa === undefined ? realm : { ...realm, mfa: mfa.realm },
+      client: mfa === undefined ? client : { ...client, mfa: mfa.client },
+    });
+  };
   return Object.freeze({
     ofRealm,
-    async read({
-      realmId,
-      clientId,
-    }: {
-      readonly realmId: string;
-      readonly clientId: string;
-    }): Promise<SignInPolicy> {
-      const [realm, mfa] = await Promise.all([
-        ofRealm(realmId),
-        sources.mfa?.read({ realmId, clientId }),
-      ]);
-      return Object.freeze({
-        realm: mfa === undefined ? realm : { ...realm, mfa: mfa.realm },
-        client: { mfa: mfa?.client ?? 'off' },
-      });
-    },
+    ofScope: scopedReader(ofRealm, read),
+    read: (input: { readonly realmId: string; readonly clientId: string }) => read(input),
   });
+}
+
+/** {@link ServerSignInPolicyReader.ofScope} over the two reads a reader makes. */
+export function scopedReader(
+  ofRealm: ServerSignInPolicyReader['ofRealm'],
+  read: (
+    input: { readonly realmId: string; readonly clientId: string },
+    tx?: PolicyTransaction
+  ) => Promise<SignInPolicy>
+): ServerSignInPolicyReader['ofScope'] {
+  return async (scope, tx) => {
+    const { realmId, clientId } = typeof scope === 'string' ? { realmId: scope } : scope;
+    if (clientId === undefined) return ofRealm(realmId, tx);
+    return effectiveSignInPolicy(await read({ realmId, clientId }, tx));
+  };
 }
 
 /** The defaults, for a test's bare instance: `app.ts` always decorates the server with a reader. */
 const DEFAULT_READER: ServerSignInPolicyReader = Object.freeze({
   read: async () => DEFAULT_SIGN_IN_POLICY,
   ofRealm: async () => DEFAULT_SIGN_IN_POLICY.realm,
+  ofScope: async () => DEFAULT_SIGN_IN_POLICY.realm,
 });
 
 /** The server's sign-in policy reader (`fastify.signInPolicy`). */
@@ -95,51 +150,96 @@ export function signInPolicyReaderOf(
 }
 
 /**
- * Whether the realm allows `method` now (`signIn.methods`, #1504), for the
- * places no engine round decides. A read that fails throws.
+ * The client an interaction signs the person in to (#1511), whose own policy
+ * the sign-in must meet: the one of its authorization request, or of the
+ * device code entry an account sign-in carries (#660). `undefined` for every
+ * other interaction, which only the realm's policy decides.
  */
-export async function signInMethodAllowed(
-  fastify: Pick<FastifyInstance, 'signInPolicy'>,
-  realmId: string,
-  method: SignInMethod,
-  tx?: PolicyTransaction
-): Promise<boolean> {
-  return (await signInPolicyReaderOf(fastify).ofRealm(realmId, tx)).methods.includes(method);
+export function signInClientOf(
+  state: Pick<InteractionRecord, 'purpose' | 'request'>
+): string | undefined {
+  switch (state.purpose) {
+    case 'authorization':
+      return (state.request as InteractionRequest).client_id;
+    case 'account':
+      return (state.request as AccountRequest).device?.clientId;
+    default:
+      return undefined;
+  }
 }
 
 /**
- * Whether the realm signs people in with passkeys: the server does
- * (`WEBAUTHN_ENABLED`) and the realm allows them (#1504). What every place
- * that would bind one asks first. A server that has them off reads no policy.
+ * Whether `method` signs people in now (`signIn.methods`, #1504), in the
+ * realm or, in a client's scope, to that client too (#1511): for the places
+ * no engine round decides. A read that fails throws.
  */
-export async function passkeysAllowed(
-  fastify: Pick<FastifyInstance, 'signInPolicy' | 'passkeySignIn'>,
-  realmId: string,
+export async function signInMethodAllowed(
+  fastify: Pick<FastifyInstance, 'signInPolicy'>,
+  scope: SignInScope,
+  method: SignInMethod,
   tx?: PolicyTransaction
 ): Promise<boolean> {
+  return (await signInPolicyReaderOf(fastify).ofScope(scope, tx)).methods.includes(method);
+}
+
+/**
+ * Whether a wallet signs people in now, as {@link signInMethodAllowed}, for
+ * the client of `scope` when it names one. A wallet proves no second factor
+ * this server can name (its sign-in carries no `amr`), so a client that asks
+ * MFA of everyone (#1511) takes none: the session it made would not meet the
+ * client's policy, and the person would be sent to sign in again.
+ */
+export async function walletSignInAllowed(
+  fastify: Pick<FastifyInstance, 'signInPolicy'>,
+  scope: SignInScope
+): Promise<boolean> {
+  const reader = signInPolicyReaderOf(fastify);
+  if (typeof scope === 'string' || scope.clientId === undefined) {
+    return signInMethodAllowed(fastify, scope, 'wallet');
+  }
+  const { realmId, clientId } = scope;
+  const policy = await reader.read({ realmId, clientId });
   return (
-    fastify.passkeySignIn === true && (await signInMethodAllowed(fastify, realmId, 'passkey', tx))
+    policy.client.mfa !== 'required' && effectiveSignInPolicy(policy).methods.includes('wallet')
   );
 }
 
 /**
- * Whether the realm allows a first factor the sign-in engine asks for: a
- * password, or a passkey on a server that signs in with them. Where it allows
- * neither, only an upstream provider or a wallet signs anyone in (#1504).
+ * Whether passkeys sign people in: the server signs in with them
+ * (`WEBAUTHN_ENABLED`) and the policy of `scope` allows them (#1504). What
+ * every place that would bind one asks first. A server that has them off
+ * reads no policy.
+ */
+export async function passkeysAllowed(
+  fastify: Pick<FastifyInstance, 'signInPolicy' | 'passkeySignIn'>,
+  scope: SignInScope,
+  tx?: PolicyTransaction
+): Promise<boolean> {
+  return (
+    fastify.passkeySignIn === true && (await signInMethodAllowed(fastify, scope, 'passkey', tx))
+  );
+}
+
+/**
+ * Whether the policy of `scope` allows a first factor the sign-in engine asks
+ * for: a password, or a passkey on a server that signs in with them. Where it
+ * allows neither, only an upstream provider or a wallet signs anyone in
+ * (#1504).
  */
 export async function firstFactorAllowed(
   fastify: Pick<FastifyInstance, 'signInPolicy' | 'passkeySignIn'>,
-  realmId: string
+  scope: SignInScope
 ): Promise<boolean> {
-  const { methods } = await signInPolicyReaderOf(fastify).ofRealm(realmId);
+  const { methods } = await signInPolicyReaderOf(fastify).ofScope(scope);
   return (
     methods.includes('password') || (fastify.passkeySignIn === true && methods.includes('passkey'))
   );
 }
 
 /**
- * How long a sign-in counts as fresh for a step-up in the realm, in
- * milliseconds (`signIn.stepUp.freshSignInSeconds`, #1504; ADR-007 §2).
+ * How long a sign-in counts as fresh for a step-up, in milliseconds
+ * (`signIn.stepUp.freshSignInSeconds`, #1504; ADR-007 §2): the realm's
+ * window, or the client's own when it is shorter (#1511).
  *
  * When a request asks for a fresh sign-in (`prompt=login`, a dangerous scope,
  * or a client that forces one), one made within this window is accepted. That
@@ -153,9 +253,22 @@ export async function firstFactorAllowed(
  */
 export async function stepUpWindowMs(
   fastify: Pick<FastifyInstance, 'signInPolicy'>,
-  realmId: string
+  scope: SignInScope
 ): Promise<number> {
-  return (await signInPolicyReaderOf(fastify).ofRealm(realmId)).stepUp.freshSignInSeconds * 1000;
+  return (await signInPolicyReaderOf(fastify).ofScope(scope)).stepUp.freshSignInSeconds * 1000;
+}
+
+/** Whether `mode` asks a second factor of the account: `required_for_admins` of one with a live admin grant. */
+export async function asksSecondFactor(
+  fastify: Pick<FastifyInstance, 'repositories'>,
+  mode: RealmSignInPolicy['mfa'],
+  account: { readonly realmId: string; readonly userId: string }
+): Promise<boolean> {
+  if (mode === 'required') return true;
+  if (mode !== 'required_for_admins') return false;
+  return (
+    (await fastify.repositories.adminGrants.listLive(account.realmId, account.userId)).length > 0
+  );
 }
 
 /**
@@ -169,12 +282,9 @@ export async function secondFactorRequiredOf(
   fastify: FastifyInstance,
   input: { readonly realmId: string; readonly userId: string; readonly clientId: string }
 ): Promise<boolean> {
-  const policy = await signInPolicyReaderOf(fastify).read({
+  const { mfa } = await signInPolicyReaderOf(fastify).ofScope({
     realmId: input.realmId,
     clientId: input.clientId,
   });
-  const modes = [policy.realm.mfa, policy.client.mfa];
-  if (modes.includes('required')) return true;
-  if (!modes.includes('required_for_admins')) return false;
-  return (await fastify.repositories.adminGrants.listLive(input.realmId, input.userId)).length > 0;
+  return asksSecondFactor(fastify, mfa, input);
 }

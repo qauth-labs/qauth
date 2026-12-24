@@ -35,10 +35,15 @@ import { EPOCH_MS_NOW } from './sql-helpers';
  *   group holds another: there is no group hierarchy.
  * - `group_members` and `group_roles`: a group's accounts and the roles it
  *   carries, each of the group's realm (composite foreign keys).
+ * - `oauth_client_roles`: the roles a client's service account holds (#1511),
+ *   the client acting as itself through the `client_credentials` grant: each
+ *   of the client's realm (composite foreign keys).
  *
  * Roles and groups reach tokens only through mappers (#703). The admin API
- * manages them (`apps/auth-server/src/app/admin/roles-groups`), and the realm file
- * describes the roles and groups, never which account holds or joins one.
+ * manages them (`apps/auth-server/src/app/admin/roles-groups`, and for a
+ * client's service account `admin/clients`), and the realm file describes the
+ * roles and groups and the roles a client's service account holds, never
+ * which account holds or joins one.
  * `enabled` and `metadata` of `roles` predate #1324: no operation reads or
  * writes them.
  */
@@ -189,6 +194,37 @@ export const groupRoles = pgTable(
       name: 'group_roles_role_realm_fk',
     }).onDelete('cascade'),
     index('idx_group_roles_role_id').on(t.roleId),
+  ]
+);
+
+/**
+ * The roles a client's service account holds (ADR-020 Appendix "Clients",
+ * issue #1511). A token of the client's `client_credentials` grant names no
+ * user, so the claim step reads these in an account's place, through the
+ * realm's role mappers. Deleting the client or the role takes its rows with it.
+ */
+export const oauthClientRoles = pgTable(
+  'oauth_client_roles',
+  {
+    realmId: uuid('realm_id').notNull(),
+    /** The client whose service account holds the role. */
+    oauthClientId: uuid('oauth_client_id').notNull(),
+    roleId: uuid('role_id').notNull(),
+    assignedAt: bigint('assigned_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+  },
+  (t) => [
+    primaryKey({ columns: [t.oauthClientId, t.roleId], name: 'oauth_client_roles_pk' }),
+    foreignKey({
+      columns: [t.oauthClientId, t.realmId],
+      foreignColumns: [oauthClients.id, oauthClients.realmId],
+      name: 'oauth_client_roles_client_realm_fk',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.roleId, t.realmId],
+      foreignColumns: [roles.id, roles.realmId],
+      name: 'oauth_client_roles_role_realm_fk',
+    }).onDelete('cascade'),
+    index('idx_oauth_client_roles_role_id').on(t.roleId),
   ]
 );
 

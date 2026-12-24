@@ -3628,6 +3628,34 @@ Without it the delivery history answers `500` and logs `permission denied`; no o
 Upgrade the auth server before the admin console: the console's webhook pages read the members the
 new release adds.
 
+### A client has a logo, roles and a sign-in policy of its own: migration 0126
+
+The admin API and the admin console now set a client's
+[own sign-in policy](/operate/clients/#a-clients-own-sign-in-policy), its
+[logo](/operate/clients/#a-clients-logo) and the roles its service account holds
+([#1511](https://github.com/qauth-labs/qauth/issues/1511)). A client that sets none of them works as
+before.
+
+Migration 0126 adds the tables `oauth_client_logos` and `oauth_client_roles` and the nullable column
+`oauth_clients.sign_in_policy`. It rewrites no row. A deployment whose migration runner grants the
+roles' database users ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+connect as the one user that owns the tables, needs nothing. One that applies the grants by hand
+applies, before the new version starts:
+
+```sql
+GRANT SELECT ON "oauth_client_logos" TO <web_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "oauth_client_logos" TO <admin_role>;
+GRANT SELECT ON "oauth_client_roles" TO <api_role>;
+GRANT SELECT, INSERT, DELETE ON "oauth_client_roles" TO <admin_role>;
+```
+
+Without the third, **every `client_credentials` token request answers `500`** and logs
+`permission denied`, whether the client holds a role or not. Without the others, a logo and the
+roles of a client's service account cannot be read or changed, and no realm file is exported.
+
+Set a client's own sign-in policy once every node runs the new release: during a rolling upgrade, a
+node of the previous one applies the realm's policy alone.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

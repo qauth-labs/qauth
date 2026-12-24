@@ -3324,7 +3324,9 @@ test.describe('the admin console’s webhook screens', () => {
 // type-first wizard (a security change: its diff, the step-up dialog and the approval page), adds
 // a second secret to it and retires the first, then revokes one of Acme portal's refresh tokens,
 // which only takes access away and runs at once. A redirect URI added to Acme's mobile app shows
-// in the admin API's preview, and the save asks for a passkey approval. The operator realm's
+// in the admin API's preview, and the save asks for a passkey approval. Acme portal's own sign-in
+// policy asks for MFA and stops, and Acme's machine client is given a role and loses it (#1511),
+// so each is left as it was. The operator realm's
 // client registered from its metadata document is read-only. Each run creates a client of its
 // own name, so a retry finds none taken.
 const CONSOLE_CLIENT = TARGETS.find((target) => target.id === 'admin-console/client');
@@ -3334,6 +3336,7 @@ test.describe('the admin console’s client screens', () => {
   const client = CONSOLE_CLIENT as NonNullable<typeof CONSOLE_CLIENT>;
   const ACME_PORTAL = 'c1000000-0000-4000-8000-000000000011';
   const ACME_MOBILE = 'c1000000-0000-4000-8000-000000000012';
+  const ACME_SYNC = 'c1000000-0000-4000-8000-000000000013';
   const CIMD_CLIENT = 'c1000000-0000-4000-8000-000000000004';
 
   /** Save the change under review and open its step-up dialog: Continue starts it. */
@@ -3467,6 +3470,78 @@ test.describe('the admin console’s client screens', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 
+  // #1511: the client's own sign-in policy asks for MFA at once, a write; back to the realm's is a
+  // security change, which a passkey approves. A retry may find the first already stored.
+  test('asks more of one client’s sign-ins at once, and less only once approved', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(client.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const row = page
+      .getByRole('table', { name: 'The changes this save makes' })
+      .locator('tr[data-path="signInPolicy"]');
+    const form = page.getByRole('form', { name: 'Sign-in to this client' });
+    const mfa = form.getByRole('combobox', { name: 'MFA for this client', exact: true });
+    const review = form.getByRole('button', { name: 'Review the change' });
+
+    await page.goto(`${origin}/clients/${ACME_PORTAL}?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    if ((await mfa.inputValue()) !== 'required') {
+      await mfa.selectOption('required');
+      await review.click();
+      await expect(row).toContainText('MFA: Required');
+      await expect(row).toHaveAttribute('data-class', 'write');
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await settled(page, 'updated');
+      await expect(mfa).toHaveValue('required');
+    }
+
+    await mfa.selectOption('');
+    await review.click();
+    await expect(row).toHaveAttribute('data-class', 'security');
+    await expect(row).toHaveAttribute('data-direction', 'loosening');
+    await saveAndContinue(page);
+    await approveWithPasskey(page, context);
+    await expect(mfa).toHaveValue('', { timeout: 30_000 });
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  // #1511: a role given to a machine client's own service account, then taken away, each approved
+  // with a passkey. A retry may find it held already.
+  test('gives a client’s service account a role, and takes it away', async ({ page, context }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(client.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const section = page.getByRole('region', { name: 'Service account roles' });
+    const remove = section.getByRole('button', { name: 'Remove analyst' });
+
+    await page.goto(`${origin}/clients/${ACME_SYNC}?realm=${ACME_REALM_ID}&tab=roles`, {
+      waitUntil: 'networkidle',
+    });
+    if ((await remove.count()) === 0) {
+      await section.getByRole('combobox', { name: 'Role to assign' }).selectOption('analyst');
+      await section.getByRole('button', { name: 'Review the change' }).click();
+      await saveAndContinue(page);
+      await approveWithPasskey(page, context);
+      await settled(page, 'service-role-assigned');
+    }
+    await remove.click();
+    await saveAndContinue(page);
+    await approveWithPasskey(page, context);
+    await settled(page, 'service-role-removed');
+    await expect(remove).toHaveCount(0);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
   test('keeps a client registered from its metadata document read-only', async ({ page }) => {
     const origin = new URL(client.url).origin;
     expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
@@ -3477,7 +3552,9 @@ test.describe('the admin console’s client screens', () => {
         'href',
         'https://agent.example.com/client.json'
       );
-      await expect(page.getByRole('button', { name: 'Review the change' })).toBeDisabled();
+      for (const review of await page.getByRole('button', { name: 'Review the change' }).all()) {
+        await expect(review).toBeDisabled();
+      }
       for (const field of await page.locator('main form input, main form textarea').all()) {
         await expect(field).toBeDisabled();
       }

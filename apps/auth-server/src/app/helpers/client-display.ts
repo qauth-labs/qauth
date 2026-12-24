@@ -42,8 +42,9 @@ import { isDynamicClientWithinBadgeWindow } from './consent';
  * carried as `declaredName` after the verified members, and the contract marks
  * it as declared. A client's link and description are not
  * display data at all, and no logo ever comes from a URL a client supplied: a
- * logo appears only when an admin uploaded one, and no such upload exists
- * yet, so none is returned.
+ * logo appears only when an admin uploaded one (#1511). None is returned here
+ * yet: showing one to a person who signs in needs a decision of its own, and
+ * the admin console alone shows it.
  */
 
 /** A client row, as much of it as the display rules read. */

@@ -11687,13 +11687,121 @@
     "message": "Settings",
     "description": "The heading of the Settings tab of a client."
   },
-  "admin.clients.settings.not-yet": {
-    "message": "Not on this page yet",
-    "description": "The heading of the note on what a client tab does not set yet."
+  "admin.clients.sign-in.heading": {
+    "message": "Sign-in to this client",
+    "description": "The heading of the form of a client's own sign-in policy, on its Settings tab."
   },
-  "admin.clients.settings.missing": {
-    "message": "A logo, web origins and sign-in policy overrides for one client are not in the admin API yet. The realm's sign-in policy applies to every client.",
-    "description": "What the Settings tab of a client does not set yet."
+  "admin.clients.sign-in.body": {
+    "message": "Ask more of the people who sign in to this client than the realm does. It can never ask for less: the server applies the stricter of the two on every step. Asking for more is saved at once; asking for less is a security change, which your passkey approves.",
+    "description": "Under the heading of a client's own sign-in policy."
+  },
+  "admin.clients.sign-in.follows": {
+    "message": "The realm's policy",
+    "description": "In the review of a change of a client's own sign-in policy: the client sets nothing of its own."
+  },
+  "admin.clients.sign-in.default": {
+    "message": "the realm's",
+    "description": "The default of a client's sign-in setting, in the sentence that names a setting's default: The default is the realm's."
+  },
+  "admin.clients.sign-in.realm-value": {
+    "message": "The realm's ({value})",
+    "description": "The choice that leaves a client's sign-in setting to the realm. {value} is the realm's value, such as Optional."
+  },
+  "admin.clients.sign-in.realm-unknown": {
+    "message": "The realm's",
+    "description": "The choice that leaves a client's sign-in setting to the realm, when the realm's value is unknown."
+  },
+  "admin.clients.sign-in.every-method": {
+    "message": "Every method the realm allows",
+    "description": "The checkbox that leaves a client's sign-in methods to the realm, when the realm's are unknown."
+  },
+  "admin.clients.sign-in.every-method-of": {
+    "message": "Every method the realm allows ({methods})",
+    "description": "The checkbox that leaves a client's sign-in methods to the realm. {methods} is the list of the methods the realm allows."
+  },
+  "admin.clients.sign-in.only-methods": {
+    "message": "The only methods that sign in to this client",
+    "description": "The name, for a screen reader, of the group of checkboxes of a client's own sign-in methods."
+  },
+  "admin.clients.sign-in.passkey-first.yes": {
+    "message": "Ask for a passkey first",
+    "description": "A value of a client's passkey-first setting: a sign-in starts at a passkey."
+  },
+  "admin.clients.sign-in.passkey-first.no": {
+    "message": "No passkey first",
+    "description": "A value of the passkey-first setting: a sign-in does not start at a passkey."
+  },
+  "admin.clients.sign-in.fresh-realm": {
+    "message": "The realm's window is {seconds} seconds. Leave empty to use it.",
+    "description": "Under a client's fresh sign-in window. {seconds} is the realm's window."
+  },
+  "admin.clients.sign-in.fresh-unknown": {
+    "message": "Leave empty to use the realm's window.",
+    "description": "Under a client's fresh sign-in window when the realm's is unknown."
+  },
+  "admin.clients.sign-in.problem.not-allowed": {
+    "message": "The realm does not allow {methods}. A client can only allow fewer methods than its realm.",
+    "description": "The error of a client's sign-in methods. {methods} is the list of the methods chosen that the realm does not allow."
+  },
+  "admin.clients.sign-in.problem.looser": {
+    "message": "This asks for less than the realm does. Choose the realm's value or a stricter one.",
+    "description": "The error of a client's sign-in setting that is looser than the realm's."
+  },
+  "admin.clients.sign-in.diff.methods": {
+    "message": "Methods: {methods}",
+    "description": "In the review of a change of a client's own sign-in policy: its methods. {methods} is their list."
+  },
+  "admin.clients.sign-in.diff.mfa": {
+    "message": "MFA: {mode}",
+    "description": "In the review of a change of a client's own sign-in policy: its MFA policy. {mode} is its name, such as Required."
+  },
+  "admin.clients.sign-in.diff.passkey-first": {
+    "message": "Start: {value}",
+    "description": "In the review of a change of a client's own sign-in policy: whether a sign-in starts at a passkey. {value} says so, such as Ask for a passkey first."
+  },
+  "admin.clients.sign-in.diff.fresh": {
+    "message": "Fresh sign-in: {seconds} seconds",
+    "description": "In the review of a change of a client's own sign-in policy: how long a sign-in counts as fresh. {seconds} is a number."
+  },
+  "admin.clients.logo.heading": {
+    "message": "Logo",
+    "description": "The heading of the logo section of a client's Settings tab."
+  },
+  "admin.clients.logo.body": {
+    "message": "A picture of the client for the admins of this console. No sign-in or consent page shows it. A logo is saved as soon as you upload it, and removed as soon as you confirm: it needs no review and no passkey.",
+    "description": "Under the heading of a client's logo section: where the logo shows, and what a change needs."
+  },
+  "admin.clients.logo.label": {
+    "message": "Client logo",
+    "description": "The name of a client's logo on its Settings tab."
+  },
+  "admin.clients.logo.alt": {
+    "message": "Logo of {name}",
+    "description": "The text alternative of a client's logo. {name} is the client's name."
+  },
+  "admin.clients.logo.upload": {
+    "message": "Upload a client logo (PNG)",
+    "description": "The label of the file field that uploads a client's logo."
+  },
+  "admin.clients.logo.remove": {
+    "message": "Remove the client logo",
+    "description": "The button that removes a client's logo, after a confirmation."
+  },
+  "admin.clients.logo.confirm-title": {
+    "message": "Remove the client logo?",
+    "description": "The title of the dialog that confirms the removal of a client's logo."
+  },
+  "admin.clients.logo.confirm-body": {
+    "message": "The console stops showing it at once. You can upload another at any time.",
+    "description": "The body of the dialog that confirms the removal of a client's logo."
+  },
+  "admin.clients.logo.summary": {
+    "message": "A PNG of at most 256 KiB and 1024 by 1024 pixels, which QAuth checks and re-encodes before it stores it.",
+    "description": "The one-sentence explanation of a client's logo, before its docs link."
+  },
+  "admin.clients.logo.refused-read": {
+    "message": "Your role does not let you read this client's logo.",
+    "description": "In a client's logo section when the admin API refuses the logo to this admin."
   },
   "admin.clients.lifetime.realm": {
     "message": "The realm's lifetime is {seconds} seconds. Leave empty to use it.",
@@ -11907,13 +12015,61 @@
     "message": "Only a client an operator manages holds client roles: a developer's, a self-registered or a metadata document client does not.",
     "description": "Shown on the Roles tab of a client that cannot hold client roles."
   },
-  "admin.clients.roles.not-yet": {
-    "message": "Not on this page yet",
-    "description": "The heading of the note on what the Roles tab does not show yet."
+  "admin.clients.service-roles.heading": {
+    "message": "Service account roles",
+    "description": "The heading of the roles a client holds as itself, on its Roles tab, and the name of that list in a review."
   },
-  "admin.clients.roles.service-account": {
-    "message": "The roles of a client's service account are not in the admin API yet.",
-    "description": "What the Roles tab of a client does not show yet."
+  "admin.clients.service-roles.body": {
+    "message": "The roles this client holds as itself, not the people who sign in to it. A token it obtains with client credentials carries them once a role mapper puts them into a claim.",
+    "description": "Under the heading of a client's service account roles. Client credentials is the grant's name in the list of flows."
+  },
+  "admin.clients.service-roles.refused": {
+    "message": "Your role does not let you see what this client's service account holds.",
+    "description": "Shown when the admin API refuses a client's service account roles to the signed-in admin."
+  },
+  "admin.clients.service-roles.none": {
+    "message": "It holds no roles.",
+    "description": "Shown when a client's service account holds no role."
+  },
+  "admin.clients.service-roles.no-grant": {
+    "message": "Only a client with the client credentials flow can be given a role: no other client obtains a token as itself. Turn the flow on under Access first.",
+    "description": "Shown in place of the role picker for a client without the client_credentials grant."
+  },
+  "admin.clients.service-roles.dormant": {
+    "message": "This client no longer has the client credentials flow, so no token carries these roles. They apply again if the flow is turned back on.",
+    "description": "Shown under the roles of a client that lost the client_credentials grant."
+  },
+  "admin.clients.service-roles.cimd": {
+    "message": "A client registered from its metadata document cannot be given a role: whoever hosts the document decides its keys and its flows.",
+    "description": "Shown in place of the role picker for a client registered from its Client ID Metadata Document."
+  },
+  "admin.clients.service-roles.all-held": {
+    "message": "It holds every role of the realm.",
+    "description": "Shown when a client's service account holds every role of the realm."
+  },
+  "admin.clients.service-roles.assign": {
+    "message": "Role to assign",
+    "description": "The label of the role picker of a client's service account."
+  },
+  "admin.clients.service-roles.assign-help": {
+    "message": "A realm role or a client role of this realm. A service account of the admin API takes none.",
+    "description": "The help of the role picker of a client's service account."
+  },
+  "admin.clients.service-roles.assign-review": {
+    "message": "Review the role assigned",
+    "description": "The heading of the review of a role assigned to a client's service account."
+  },
+  "admin.clients.service-roles.assign-effect": {
+    "message": "The client holds the role from its next client credentials token on. A mapper may carry it into the token as a claim.",
+    "description": "What assigning a role to a client's service account does, in its review."
+  },
+  "admin.clients.service-roles.remove-review": {
+    "message": "Review the role removed",
+    "description": "The heading of the review of a role taken from a client's service account."
+  },
+  "admin.clients.service-roles.remove-effect": {
+    "message": "The client's next client credentials token no longer carries the role. A token it already holds keeps it until it expires.",
+    "description": "What taking a role from a client's service account does, in its review."
   },
   "admin.clients.danger.heading": {
     "message": "Danger zone",
@@ -12022,6 +12178,14 @@
   "admin.clients.done.role-created": {
     "message": "The client role was added.",
     "description": "Shown on a client's page once a client role was added."
+  },
+  "admin.clients.done.service-role-assigned": {
+    "message": "The role was assigned to the client's service account.",
+    "description": "Shown on a client's page once its service account was given a role."
+  },
+  "admin.clients.done.service-role-removed": {
+    "message": "The role was removed from the client's service account.",
+    "description": "Shown on a client's page once a role was taken from its service account."
   },
   "admin.clients.update.review": {
     "message": "Review the change",
@@ -12174,6 +12338,42 @@
   "admin.clients.summary.introspection": {
     "message": "The most token introspection requests the client may make in each of the deployment's rate windows. Empty uses the deployment's budget.",
     "description": "The explanation of a client's field Introspection budget."
+  },
+  "admin.clients.field.sign-in": {
+    "message": "Sign-in policy",
+    "description": "The name of a client's own sign-in policy, in the review of a change."
+  },
+  "admin.clients.field.sign-in-methods": {
+    "message": "Methods for this client",
+    "description": "The name of a client's field: Methods for this client."
+  },
+  "admin.clients.summary.sign-in-methods": {
+    "message": "The only methods that sign a person in to this client. An account with none of them cannot sign in to it. A client that obtains admin tokens keeps passkey.",
+    "description": "The explanation of a client's field Methods for this client."
+  },
+  "admin.clients.field.sign-in-mfa": {
+    "message": "MFA for this client",
+    "description": "The name of a client's field: MFA for this client."
+  },
+  "admin.clients.summary.sign-in-mfa": {
+    "message": "Who needs a second factor to sign in to this client.",
+    "description": "The explanation of a client's field MFA for this client."
+  },
+  "admin.clients.field.sign-in-passkey-first": {
+    "message": "Passkey first for this client",
+    "description": "The name of a client's field: Passkey first for this client."
+  },
+  "admin.clients.summary.sign-in-passkey-first": {
+    "message": "Whether a sign-in to this client starts at a passkey.",
+    "description": "The explanation of a client's field Passkey first for this client."
+  },
+  "admin.clients.field.sign-in-fresh": {
+    "message": "Fresh sign-in window for this client (seconds)",
+    "description": "The name of a client's field: Fresh sign-in window for this client (seconds)."
+  },
+  "admin.clients.summary.sign-in-fresh": {
+    "message": "How long a sign-in counts as fresh when this client asks for a sensitive scope or a new sign-in: 60 seconds or more, and at most the realm's window.",
+    "description": "The explanation of a client's field Fresh sign-in window for this client (seconds)."
   },
   "admin.clients.field.redirect-uris": {
     "message": "Redirect URIs",

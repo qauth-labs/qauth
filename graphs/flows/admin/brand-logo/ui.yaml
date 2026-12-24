@@ -1,5 +1,6 @@
 # The logo section of the admin console's brand screen (#695; ADR-020 fork C), as the console draws it
-# (BrandLogoSection in apps/admin-console/src/components/brand-logo.tsx), first on the brand page
+# (BrandLogoSection in apps/admin-console/src/components/brand-logo.tsx, with the row of one logo,
+# apps/admin-console/src/components/logo-field.tsx), first on the brand page
 # (apps/admin-console/src/routes/_signed-in/settings/brand.tsx, whose policies flows/admin/realm-settings/ui.yaml
 # draws), with the removal's confirmation (ConfirmRemoval, apps/admin-console/src/components/user-credentials.tsx).
 #
@@ -62,7 +63,7 @@ nodes:
       - removed
       - brand_logo_section.refused
       - brand_logo_section.failed
-    source: apps/admin-console/src/components/brand-logo.tsx:97
+    source: apps/admin-console/src/components/brand-logo.tsx:40
   sectionBody:
     type: text
     component: Text
@@ -78,7 +79,7 @@ nodes:
       - removed
       - brand_logo_section.refused
       - brand_logo_section.failed
-    source: apps/admin-console/src/components/brand-logo.tsx:97
+    source: apps/admin-console/src/components/brand-logo.tsx:40
   refusedNotice:
     type: status
     component: Status
@@ -103,7 +104,7 @@ nodes:
     component: Text
     text: { key: BrandLogo.light }
     in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
-    source: apps/admin-console/src/components/brand-logo.tsx:204
+    source: apps/admin-console/src/components/logo-field.tsx:191
   picture:
     type: text
     component: Text
@@ -111,21 +112,21 @@ nodes:
     name: { key: BrandLogo.altLight }
     when: "stored == 'some'"
     in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
-    source: apps/admin-console/src/components/brand-logo.tsx:213
+    source: apps/admin-console/src/components/logo-field.tsx:200
   details:
     type: text
     component: Text
     text: { key: BrandLogo.details, params: { width: width, height: height, kibibytes: kibibytes } }
     when: "stored == 'some'"
     in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
-    source: apps/admin-console/src/components/brand-logo.tsx:224
+    source: apps/admin-console/src/components/logo-field.tsx:211
   noneText:
     type: text
     component: Text
     text: { key: BrandLogo.none }
     when: "stored == 'none'"
     in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
-    source: apps/admin-console/src/components/brand-logo.tsx:208
+    source: apps/admin-console/src/components/logo-field.tsx:195
   # A native file field (`accept="image/png"`), described by the explanation and by the error under it.
   fileField:
     type: field
@@ -136,7 +137,7 @@ nodes:
     emits: CHOOSE_FILE
     in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
     disabledIn: [uploading, removing]
-    source: apps/admin-console/src/components/brand-logo.tsx:238
+    source: apps/admin-console/src/components/logo-field.tsx:225
   removeButton:
     type: action
     component: Button
@@ -148,7 +149,7 @@ nodes:
     when: "stored == 'some'"
     in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
     disabledIn: [uploading, removing]
-    source: apps/admin-console/src/components/brand-logo.tsx:250
+    source: apps/admin-console/src/components/logo-field.tsx:237
   savingStatus:
     type: status
     component: Status
@@ -156,7 +157,7 @@ nodes:
     tone: info
     text: { key: BrandLogo.saving }
     in: [uploading, removing]
-    source: apps/admin-console/src/components/brand-logo.tsx:260
+    source: apps/admin-console/src/components/logo-field.tsx:247
   savedStatus:
     type: status
     component: Status
@@ -164,7 +165,7 @@ nodes:
     tone: success
     text: { key: BrandLogo.saved }
     in: [saved]
-    source: apps/admin-console/src/components/brand-logo.tsx:262
+    source: apps/admin-console/src/components/logo-field.tsx:249
   removedStatus:
     type: status
     component: Status
@@ -172,7 +173,7 @@ nodes:
     tone: success
     text: { key: BrandLogo.removed }
     in: [removed]
-    source: apps/admin-console/src/components/brand-logo.tsx:262
+    source: apps/admin-console/src/components/logo-field.tsx:249
   # Why the browser refused the file: nothing was sent.
   fileAlert:
     type: alert
@@ -181,7 +182,7 @@ nodes:
     tone: danger
     text: { oneOf: [BrandLogo.notPng, BrandLogo.tooLarge, BrandLogo.unreadable] }
     in: [fileRefused]
-    source: apps/admin-console/src/components/brand-logo.tsx:267
+    source: apps/admin-console/src/components/logo-field.tsx:254
   # Why the change was not made: the admin API's reason for an image, a logo changed meanwhile, an image too large, a
   # refusal with its code, a console that stopped answering, or a session that ended.
   notMadeAlert:
@@ -202,13 +203,13 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/brand-logo.tsx:267
+    source: apps/admin-console/src/components/logo-field.tsx:254
   summary:
     type: text
     component: Text
     text: { key: BrandLogo.summary }
     in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
-    source: apps/admin-console/src/components/brand-logo.tsx:271
+    source: apps/admin-console/src/components/logo-field.tsx:258
   docsLink:
     type: action
     component: LinkButton
@@ -217,7 +218,7 @@ nodes:
     text: { key: BrandLogo.docs }
     emits: NAVIGATE
     in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
-    source: apps/admin-console/src/components/brand-logo.tsx:274
+    source: apps/admin-console/src/components/logo-field.tsx:261
 
   # The confirmation.
   confirmDialog:

@@ -220,7 +220,7 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
   });
 
   it('refuses a provider while the realm does not allow upstream sign-in (#1504)', async () => {
-    signInPolicy.ofRealm = testSignInPolicy({ methods: ['password', 'passkey'] }).ofRealm;
+    Object.assign(signInPolicy, testSignInPolicy({ methods: ['password', 'passkey'] }));
 
     expectRefused(await open(), 'upstream_unavailable');
     expect(answerInteraction).not.toHaveBeenCalled();

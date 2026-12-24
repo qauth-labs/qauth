@@ -238,12 +238,13 @@ export default async function (fastify: FastifyInstance) {
         }
         if (outcome.kind === 'sign_in' && query.qauth_upstream !== undefined) {
           // The request routes to an upstream provider (#639): one the realm
-          // has on, hidden or not, starts at once, while the realm allows
-          // upstream sign-in (#1504); any other value is ignored.
+          // has on, hidden or not, starts at once, while the realm and the
+          // client allow upstream sign-in (#1504, #1511); any other value is
+          // ignored.
           const routed = await allowedUpstreamProvider(
             fastify,
             upstreamProviders,
-            target.realm.id,
+            { realmId: target.realm.id, clientId: target.client.clientId },
             query.qauth_upstream
           );
           if (routed !== undefined) {
@@ -292,7 +293,9 @@ export default async function (fastify: FastifyInstance) {
   /**
    * Whether the realm offers what `action` sets up (`qauth_action`): passkey
    * sign-in (#1108), or wallet sign-in with the key its requests are signed
-   * with (#1507), as the account API's sign-in methods say.
+   * with (#1507), as the account API's sign-in methods say. A passkey is set
+   * up in the client's own sign-in, so its policy must allow one too (#1511);
+   * a wallet link follows the sign-in and is the realm's alone.
    */
   const actionOffered = async (
     target: AuthorizationTarget,
@@ -300,7 +303,10 @@ export default async function (fastify: FastifyInstance) {
   ): Promise<boolean> => {
     switch (action) {
       case 'setup_passkey':
-        return passkeysAllowed(fastify, target.realm.id);
+        return passkeysAllowed(fastify, {
+          realmId: target.realm.id,
+          clientId: target.client.clientId,
+        });
       case 'link_wallet':
         return (await resolveWalletLoginCapabilityIn(fastify, target.realm)) !== undefined;
     }
@@ -310,8 +316,8 @@ export default async function (fastify: FastifyInstance) {
    * The provider `qauth_link` names (#670), when the request may link one:
    * the client is an operator-flagged first-party one (ADR-017 Decision 2),
    * as the account console is, and the realm has the provider on, hidden or
-   * not, and allows upstream sign-in (#1504). Otherwise the parameter is
-   * ignored.
+   * not, and it and the client allow upstream sign-in (#1504, #1511).
+   * Otherwise the parameter is ignored.
    */
   const linkedProviderOf = async (
     target: AuthorizationTarget,
@@ -319,7 +325,12 @@ export default async function (fastify: FastifyInstance) {
   ): Promise<RealmUpstreamProviderOf | undefined> => {
     if (query.qauth_link === undefined) return undefined;
     if (resolveFirstPartyProfile(target.client) === null) return undefined;
-    return allowedUpstreamProvider(fastify, upstreamProviders, target.realm.id, query.qauth_link);
+    return allowedUpstreamProvider(
+      fastify,
+      upstreamProviders,
+      { realmId: target.realm.id, clientId: target.client.clientId },
+      query.qauth_link
+    );
   };
 
   /**

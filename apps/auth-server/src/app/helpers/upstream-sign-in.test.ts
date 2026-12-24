@@ -185,7 +185,12 @@ describe('upstreamRouteHost (#639)', () => {
     // An interaction still live: it is decided at the step the provider was picked at.
     answerInteraction.mockReset();
     answerInteraction.mockImplementation(async (_request, _reply, _answer, decide) => {
-      const decision = await decide({ purpose: 'authorization', step: PICKED_AT, personal: {} });
+      const decision = await decide({
+        purpose: 'authorization',
+        request: { client_id: 'app' },
+        step: PICKED_AT,
+        personal: {},
+      });
       decided.push(decision);
       return decision;
     });
@@ -779,6 +784,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
           },
           state: {
             purpose: 'authorization',
+            request: { client_id: 'app' },
             step: { name: stepUrn('upstream_link'), params: {}, alternatives: [] },
             upstreamLink: {
               state: 'choosing',
@@ -827,6 +833,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
         engine: { advance: async () => FIRST_STEP },
         state: {
           purpose: 'authorization',
+          request: { client_id: 'app' },
           step: { name: stepUrn('upstream_link'), params: {}, alternatives: [] },
           upstreamLink: {
             state: 'choosing',
