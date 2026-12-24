@@ -62,12 +62,12 @@ developer portal and this library's gallery. Each app compiles `libs/ui` with it
 library ships no compiled output. Only the client build is compiled, since the server renders a
 page once and never again.
 
-| Project                                     | Compiler | Why                                                                                                                                                        |
-| ------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The consoles, the developer portal, gallery | On       | They hydrate, so a state change re-renders.                                                                                                                |
-| `apps/ceremony-app`                         | Off      | It renders on the server only (ADR-020 §6, "Spike result"): no page loads its React bundle, so nothing re-renders. Compiling it would only slow the build. |
-| `apps/ceremony-spike`                       | Off      | The fixture that measured the stack for the ceremony app, built as that app is.                                                                            |
-| `apps/docs-site`                            | —        | Astro, with no React.                                                                                                                                      |
+| Project                                     | Compiler | Why                                                                                                                                                                   |
+| ------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The consoles, the developer portal, gallery | On       | React runs in the browser, so a state change re-renders.                                                                                                              |
+| `apps/ceremony-app`                         | Off      | It renders on the server only (ADR-020 §6, "Spike result"): no page loads its React bundle, so nothing re-renders. Compiling it would only slow the build.            |
+| `apps/ceremony-spike`                       | Off      | The fixture that measured the stack for the ceremony app (ADR-020 §6); it ships nowhere. It hydrates in one of the set-ups it measured, and stays as it was measured. |
+| `apps/docs-site`                            | —        | Astro, with no React.                                                                                                                                                 |
 
 If the ceremony app ever hydrates a page, turn the compiler on there too.
 
@@ -78,6 +78,8 @@ If the ceremony app ever hydrates a page, turn the compiler on there too.
 - The compiler skips a component it cannot compile and leaves it as written, with no message: one
   that reads a ref while rendering, or uses syntax it does not support yet, such as
   `try … finally`. A component it skips is correct, only not memoized.
+- Read no clock and no random value while rendering. The compiler does not notice it, and keeps
+  the first result until another input changes. Take the time as a prop or from state.
 - The unit tests run the source as written. The browser checks (`apps/ui-checks`) run the compiled
   build.
 

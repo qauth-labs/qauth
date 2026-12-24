@@ -17,8 +17,8 @@ const outDir = path.join(__dirname, '../../dist/apps/ceremony-spike');
  * router's basepath and the server-function path from it, and the client
  * build names every file `assets/[name]-[hash][extname]`, so assets are served
  * at `/ui/assets/…`: the prefix the proxy may cache (ADR-019 Decision 5,
- * "What may be cached"). It has no React Compiler, as the ceremony app has
- * none (libs/ui/README.md, "React Compiler").
+ * "What may be cached"). No React Compiler: the fixture stays as it was
+ * measured (libs/ui/README.md, "React Compiler").
  */
 export default defineConfig(({ command }) => ({
   base: '/ui/',
