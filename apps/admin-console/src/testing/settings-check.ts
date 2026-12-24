@@ -19,7 +19,8 @@ import { relative } from 'node:path';
 
 import type { RealmPolicySettingsFile } from '@qauth-labs/shared-admin-settings';
 import { sourceFiles } from '@qauth-labs/ui/i18n/testing';
-import * as ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
 
 /** The components a screen renders a setting with: their `path` names it. */
 const SETTING_COMPONENTS = new Set(['RealmSettingRow']);
@@ -119,14 +120,9 @@ export function extractRenderedSettings(
   const paths: SettingUse[] = [];
   const dynamic: SettingUse[] = [];
   const bare: SettingUse[] = [];
+  using compiler = new API();
   for (const file of directories.flatMap(sourceFiles)) {
-    const source = ts.createSourceFile(
-      file,
-      readFileSync(file, 'utf8'),
-      ts.ScriptTarget.Latest,
-      true,
-      file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-    );
+    const source = compiler.createSourceFile(file, readFileSync(file, 'utf8')).sourceFile;
     const names = trackedNames(source);
     const isGlue = glue.includes(relative(root, file));
     const at = (node: ts.Node) =>
@@ -170,7 +166,7 @@ export function extractRenderedSettings(
           record(node, literalOf(first), first?.getText(source) ?? node.getText(source));
         }
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(source);
   }

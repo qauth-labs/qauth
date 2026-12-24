@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-import * as ts from 'typescript';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestApprovalFactor } from './testing/approval-factor';
 
@@ -21,6 +22,10 @@ import { createTestApprovalFactor } from './testing/approval-factor';
  *   refuses it as an option unless `NODE_ENV` is `test`.
  */
 
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const SRC_DIR = __dirname;
 const TESTING_DIR = join(SRC_DIR, 'testing');
 const MAIN = join(SRC_DIR, 'main.ts');
@@ -34,12 +39,7 @@ function resolveImport(from: string, specifier: string): string | undefined {
 
 /** Every relative module `file` names: imports, re-exports, `import()` and `require()`. */
 function importsOf(file: string): string[] {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(file, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true
-  );
+  const source = compiler.createSourceFile(file, readFileSync(file, 'utf8')).sourceFile;
   const specifiers: string[] = [];
   const visit = (node: ts.Node): void => {
     if (
@@ -55,11 +55,11 @@ function importsOf(file: string): string[] {
         (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
     ) {
       const [argument] = node.arguments;
-      if (argument !== undefined && ts.isStringLiteralLike(argument)) {
+      if (argument !== undefined && ts.isStringLiteralLikeNode(argument)) {
         specifiers.push(argument.text);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return specifiers.flatMap((specifier) => {

@@ -2,8 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 import { CONFIG_KEY_REGISTRY } from '@qauth-labs/server-config';
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import {
   POLICIES_READ_FROM_REALM_ROW,
@@ -26,6 +27,10 @@ import {
  * a message or an object literal that sets it (the OpenAPI export's
  * environment) is not a read.
  */
+
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
 
 const SOURCE_ROOT = resolve(__dirname, '..');
 
@@ -63,7 +68,7 @@ function readsIn(source: string, keys: ReadonlySet<string>, fileName = 'sample.t
   // A file that names no key cannot read one: parse only the others, which
   // keeps the walk of the whole source tree to a few files.
   if (![...keys].some((key) => source.includes(key))) return reads;
-  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const file = compiler.createSourceFile(fileName, source).sourceFile;
   const found = (key: string, node: ts.Node) => {
     if (keys.has(key)) {
       reads.push({ key, line: file.getLineAndCharacterOfPosition(node.getStart()).line + 1 });
@@ -74,14 +79,16 @@ function readsIn(source: string, keys: ReadonlySet<string>, fileName = 'sample.t
       found(node.name.text, node.name);
     } else if (
       ts.isElementAccessExpression(node) &&
-      ts.isStringLiteralLike(node.argumentExpression)
+      ts.isStringLiteralLikeNode(node.argumentExpression)
     ) {
       found(node.argumentExpression.text, node.argumentExpression);
     } else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
       const name = node.propertyName ?? node.name;
-      if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) found(name.text, name);
+      if (name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteralLikeNode(name))) {
+        found(name.text, name);
+      }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
   return reads;

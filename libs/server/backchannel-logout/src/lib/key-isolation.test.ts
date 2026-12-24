@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API, ModuleKind, ModuleResolutionKind, ScriptTarget } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 /**
  * The back-channel logout route holds no private key (OpenID Connect
@@ -14,6 +15,10 @@ import { describe, expect, it } from 'vitest';
  * `libs/shared` library or an external package other than a key library.
  * Key-loading code is named in the failure.
  */
+
+/** The TypeScript compiler, a process of its own: it parses the sources and resolves their imports. */
+const compiler = new API();
+afterAll(() => compiler.close());
 
 const WORKSPACE_ROOT = resolve(__dirname, '../../../../..');
 const LIBRARY_ROOT = resolve(__dirname, '../..');
@@ -39,12 +44,12 @@ const ALLOWED_PROJECTS: ReadonlySet<string> = new Set([
 /** External packages that import or use private keys. */
 const KEY_LIBRARIES: ReadonlySet<string> = new Set(['jose']);
 
-const COMPILER_OPTIONS: ts.CompilerOptions = {
-  module: ts.ModuleKind.CommonJS,
-  moduleResolution: ts.ModuleResolutionKind.Node10,
-  target: ts.ScriptTarget.ES2022,
+const resolver = compiler.createModuleResolver({
+  module: ModuleKind.ESNext,
+  moduleResolution: ModuleResolutionKind.Bundler,
+  target: ScriptTarget.ES2022,
   resolveJsonModule: true,
-};
+});
 
 /** Every workspace package, by name: its directory and package.json. */
 function workspacePackages(): Map<string, { dir: string; manifest: Record<string, unknown> }> {
@@ -118,6 +123,25 @@ interface Violation {
   readonly reason: string;
 }
 
+/** Every module `text` names: imports, re-exports, `import()`, types, `declare module` and `require()`. */
+function importedModules(file: string, text: string): string[] {
+  const { sourceFile } = compiler.createSourceFile(file, text);
+  const named: ts.Node[] = [...sourceFile.imports, ...sourceFile.moduleAugmentations];
+  // `imports` leaves out the `require()` calls of a TypeScript file.
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const { expression } = node;
+      const callee = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+      if (ts.isIdentifier(callee) && callee.text === 'require') {
+        named.push(...node.arguments.slice(0, 1));
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(sourceFile);
+  return named.filter(ts.isStringLiteralLikeNode).map((node) => node.text);
+}
+
 /**
  * Walk the imports reachable from `entries`, each a file name and its text,
  * and return what reaches key-loading code or leaves the allowed layers.
@@ -136,9 +160,7 @@ function violations(entries: ReadonlyArray<{ file: string; text: string }>): Vio
     if (seen.has(file)) continue;
     seen.add(file);
     const source = text ?? readFileSync(file, 'utf8');
-    const { importedFiles } = ts.preProcessFile(source, true, true);
-
-    for (const { fileName: specifier } of importedFiles) {
+    for (const specifier of importedModules(file, source)) {
       const link = [...chain, specifier];
       if (/^(node:|[a-z_]+$)/.test(specifier) && !specifier.startsWith('@')) {
         // A Node built-in, or an external package without a scope.
@@ -149,8 +171,7 @@ function violations(entries: ReadonlyArray<{ file: string; text: string }>): Vio
       }
       const target =
         resolveWorkspaceImport(specifier) ??
-        ts.resolveModuleName(specifier, file, COMPILER_OPTIONS, ts.sys).resolvedModule
-          ?.resolvedFileName;
+        resolver.resolveModuleName(specifier, dirname(file)).resolvedModule?.resolvedFileName;
       if (target === undefined) {
         found.push({
           chain: link,

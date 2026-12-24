@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import * as ts from 'typescript';
-import { describe, expect, it, vi } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 /**
  * The root entry is the framework-agnostic core (#595): a host that does not
@@ -11,7 +12,30 @@ import { describe, expect, it, vi } from 'vitest';
  * peer dependency that only `@qauth-labs/resource-guard/fastify` needs.
  */
 
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const LIBRARY_ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+/** Every module `text` names: imports, re-exports, `import()`, types, `declare module` and `require()`. */
+function importedModules(file: string, text: string): string[] {
+  const { sourceFile } = compiler.createSourceFile(file, text);
+  const named: ts.Node[] = [...sourceFile.imports, ...sourceFile.moduleAugmentations];
+  // `imports` leaves out the `require()` calls of a TypeScript file.
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const { expression } = node;
+      const callee = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+      if (ts.isIdentifier(callee) && callee.text === 'require') {
+        named.push(...node.arguments.slice(0, 1));
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(sourceFile);
+  return named.filter(ts.isStringLiteralLikeNode).map((node) => node.text);
+}
 
 /** Every bare import of the modules reachable from `entry`, with the file that makes it. */
 function bareImports(entry: string): Array<{ file: string; specifier: string }> {
@@ -22,8 +46,7 @@ function bareImports(entry: string): Array<{ file: string; specifier: string }> 
     const file = queue.shift() as string;
     if (seen.has(file)) continue;
     seen.add(file);
-    const { importedFiles } = ts.preProcessFile(readFileSync(file, 'utf8'), true, true);
-    for (const { fileName: specifier } of importedFiles) {
+    for (const specifier of importedModules(file, readFileSync(file, 'utf8'))) {
       if (!specifier.startsWith('.')) {
         found.push({ file: relative(LIBRARY_ROOT, file), specifier });
         continue;

@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
-import * as ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { API, flattenDiagnosticMessage } from 'typescript/sync';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The Nx constraints of `.oxlintrc.json` for a KEK adapter (ADR-019
@@ -16,6 +16,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
  * - No project depends on one: `KEK_PROVIDER` loads it by name at run time,
  *   so the auth server and the signer's wiring ship without it.
  */
+
+/** The TypeScript compiler, a process of its own: it reads `.oxlintrc.json`, which has comments. */
+const compiler = new API();
+afterAll(() => compiler.close());
 
 const WORKSPACE_ROOT = resolve(__dirname, '../../../../..');
 const IN_ADAPTER = join(WORKSPACE_ROOT, 'libs/keys/aws-kms/src/lib/sample.ts');
@@ -69,8 +73,8 @@ function nxCachesPresent(): boolean {
  */
 function boundaryOptions(): unknown {
   const path = join(WORKSPACE_ROOT, '.oxlintrc.json');
-  const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
-  if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+  const { config, error } = compiler.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
+  if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
   const overrides = (config as { overrides: Array<{ files: string[]; rules?: object }> }).overrides;
   const [block] = overrides.filter(
     (override) => override.rules && '@nx/enforce-module-boundaries' in override.rules
