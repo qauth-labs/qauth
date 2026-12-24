@@ -1,15 +1,12 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import SOURCE from './sign-out.js?raw';
 
 /**
  * The sign-out screen's script (`sign-out.js`), run on a page shaped as the
  * screen renders it, with `fetch` stubbed.
  */
 
-const SOURCE = readFileSync(join(import.meta.dirname, 'sign-out.js'), 'utf8');
 const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 const ANSWER = `/interaction/v1-rc.0/${ID}/answer`;
 const PERSONAL = `/interaction/v1-rc.0/${ID}/personal`;
@@ -26,19 +23,35 @@ const PAGE = `
   </form>`;
 
 let calls: Request[];
+/** Resolves once the script has read the personal data's answer. */
+let read: Promise<void>;
 
 function run(personal: unknown): void {
   document.body.innerHTML = PAGE;
   calls = [];
-  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
-    const request = new Request(new URL(input, 'http://realm.test'), init);
-    calls.push(request);
-    return personal === undefined ? new Response('{}', { status: 403 }) : Response.json(personal);
+  read = new Promise((done) => {
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      const request = new Request(new URL(input, 'http://realm.test'), init);
+      calls.push(request);
+      const response =
+        personal === undefined ? new Response('{}', { status: 403 }) : Response.json(personal);
+      const json = response.json.bind(response);
+      response.json = () => {
+        const body = json();
+        void body.then(() => done());
+        return body;
+      };
+      return response;
+    });
   });
   new Function(SOURCE)();
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Until the script has done what follows from the answer. */
+const settle = async () => {
+  await read;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
 const line = () => document.querySelector('[data-personal-line]') as HTMLElement;
 const allAccounts = () => document.querySelector('[data-all-accounts]') as HTMLElement;
 
@@ -47,7 +60,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 

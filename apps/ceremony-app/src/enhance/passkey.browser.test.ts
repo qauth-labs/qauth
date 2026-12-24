@@ -1,20 +1,23 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { holdNavigations } from '@qauth-labs/ui/testing';
+import { afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import SOURCE from './passkey.js?raw';
 
 /**
  * The passkey screens' script (`passkey.js`), run on a page shaped as the
  * passkey controls render it, with `navigator.credentials` and
- * `PublicKeyCredential` stubbed: no browser here has an authenticator.
+ * `PublicKeyCredential`'s answers stubbed: no browser here has an authenticator.
  */
 
-const SOURCE = readFileSync(join(import.meta.dirname, 'passkey.js'), 'utf8');
 const ANSWER = '/interaction/v1-rc.0/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU/answer';
 
 /** base64url of `text`, as the engine sends a challenge. */
-const b64 = (text: string) => Buffer.from(text).toString('base64url');
+const b64 = (text: string) =>
+  btoa(String.fromCharCode(...new TextEncoder().encode(text)))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
 const CHALLENGE = b64('challenge-of-32-random-bytes-----');
 const GET_OPTIONS = {
   challenge: CHALLENGE,
@@ -85,8 +88,14 @@ const registration = {
   },
 };
 
-let posted: Record<string, FormDataEntryValue>[];
-let credentials: { get: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
+let held: ReturnType<typeof holdNavigations>;
+/** The fields of each form the browser sent. */
+const posted = () =>
+  held.map(({ url, formData }) => {
+    expect(url).toBe(ANSWER);
+    return Object.fromEntries(formData as FormData);
+  });
+let credentials: { get: Mock; create: Mock };
 
 /** The user entity and the passkeys to exclude, as the personal read holds them. */
 const PERSONAL = {
@@ -108,32 +117,34 @@ function run(
 ) {
   document.body.innerHTML = html;
   vi.stubGlobal('qauthPersonal', personal);
-  posted = [];
-  for (const form of document.querySelectorAll('form')) {
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      posted.push(Object.fromEntries(new FormData(form)));
-    });
+  const spy = (method: 'get' | 'create') =>
+    (vi.spyOn(navigator.credentials, method) as unknown as Mock)
+      .mockClear()
+      .mockResolvedValue(undefined);
+  credentials = { get: spy('get'), create: spy('create') };
+  if (webauthn) {
+    vi.spyOn(PublicKeyCredential, 'isConditionalMediationAvailable').mockResolvedValue(conditional);
+  } else {
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('PublicKeyCredential', undefined);
   }
-  credentials = { get: vi.fn(), create: vi.fn() };
-  vi.stubGlobal('navigator', { ...navigator, credentials: webauthn ? credentials : undefined });
-  vi.stubGlobal(
-    'PublicKeyCredential',
-    webauthn ? { isConditionalMediationAvailable: async () => conditional } : undefined
-  );
   new Function(SOURCE)();
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const press = () => (document.querySelector('[data-passkey-start]') as HTMLButtonElement).click();
+const press = () => userEvent.click(page.getByRole('button', { name: 'Go' }));
+const nickname = () => document.querySelector('[name=nickname]') as HTMLInputElement;
 const shown = () =>
   [...document.querySelectorAll<HTMLElement>('[data-passkey-state]')]
     .filter((el) => !el.hidden)
     .map((el) => el.dataset['passkeyState']);
 const decoded = (value: unknown) => new TextDecoder().decode(value as Uint8Array);
 
+beforeEach(() => {
+  held = holdNavigations();
+});
+
 afterEach(() => {
-  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 
@@ -156,7 +167,7 @@ describe('the passkey script', () => {
     run(control('get', GET_OPTIONS));
     let resolve: (value: unknown) => void = () => undefined;
     credentials.get.mockReturnValue(new Promise((done) => (resolve = done)));
-    press();
+    await press();
     expect(shown()).toEqual(['waiting']);
     const [{ publicKey, signal }] = credentials.get.mock.calls[0] as [
       { publicKey: Record<string, unknown>; signal: AbortSignal },
@@ -169,10 +180,9 @@ describe('the passkey script', () => {
     });
     expect(signal).toBeInstanceOf(AbortSignal);
     resolve(assertion);
-    await settle();
+    await expect.poll(posted).toHaveLength(1);
     expect(shown()).toEqual([]);
-    expect(posted).toHaveLength(1);
-    expect(JSON.parse(posted[0]?.['webauthn_response'] as string)).toEqual({
+    expect(JSON.parse(posted()[0]?.['webauthn_response'] as string)).toEqual({
       id: b64('credential-1'),
       rawId: b64('credential-1'),
       type: 'public-key',
@@ -196,19 +206,18 @@ describe('the passkey script', () => {
     ] as const) {
       run(control('get', GET_OPTIONS));
       credentials.get.mockRejectedValue(error);
-      press();
+      await press();
+      await expect.poll(shown).toEqual([state]);
       await settle();
-      expect(shown()).toEqual([state]);
-      expect(posted).toEqual([]);
+      expect(posted()).toEqual([]);
     }
   });
 
   it('counts a refusal at the end of the timeout as timed out', async () => {
     run(control('get', { ...GET_OPTIONS, timeout: 1000 }));
     credentials.get.mockRejectedValue(new DOMException('gone', 'NotAllowedError'));
-    press();
-    await settle();
-    expect(shown()).toEqual(['timeout']);
+    await press();
+    await expect.poll(shown).toEqual(['timeout']);
   });
 
   it('creates a passkey only once the personal data is in, for its user and without its passkeys', async () => {
@@ -225,10 +234,10 @@ describe('the passkey script', () => {
     expect(button.disabled).toBe(false);
     expect(shown()).toEqual([]);
     credentials.create.mockResolvedValue(registration);
-    (document.querySelector('[name=nickname]') as HTMLInputElement).value =
-      '  Work <b>laptop</b>\u0007 ';
-    press();
-    await settle();
+    await userEvent.fill(nickname(), '  Work <b>laptop</b>\u0007 ');
+    expect(nickname().value).toBe('  Work <b>laptop</b>\u0007 ');
+    await press();
+    await expect.poll(posted).toHaveLength(1);
     const [{ publicKey }] = credentials.create.mock.calls[0] as [
       {
         publicKey: {
@@ -242,9 +251,8 @@ describe('the passkey script', () => {
     expect(publicKey.user.name).toBe('alice@example.com');
     expect(decoded(publicKey.excludeCredentials[0]?.id)).toBe('old-passkey');
     expect(publicKey.rp).toEqual({ id: 'localhost', name: 'Example' });
-    expect(posted).toHaveLength(1);
-    expect(posted[0]?.['nickname']).toBe('Work blaptop/b');
-    expect(JSON.parse(posted[0]?.['webauthn_response'] as string)).toEqual({
+    expect(posted()[0]?.['nickname']).toBe('Work blaptop/b');
+    expect(JSON.parse(posted()[0]?.['webauthn_response'] as string)).toEqual({
       id: b64('credential-2'),
       rawId: b64('credential-2'),
       type: 'public-key',
@@ -266,17 +274,19 @@ describe('the passkey script', () => {
   });
 
   it('sends no name when none is given, and keeps a long one to 64 units', async () => {
-    for (const [typed, sent] of [
-      ['   ', undefined],
-      ['😀'.repeat(40), '😀'.repeat(32)],
-    ] as const) {
+    for (const [index, [typed, sent]] of (
+      [
+        ['   ', undefined],
+        ['😀'.repeat(40), '😀'.repeat(32)],
+      ] as const
+    ).entries()) {
       run(control('create', CREATE_OPTIONS, NICKNAME));
       await settle();
       credentials.create.mockResolvedValue(registration);
-      (document.querySelector('[name=nickname]') as HTMLInputElement).value = typed;
-      press();
-      await settle();
-      expect(posted[0]?.['nickname']).toBe(sent);
+      await userEvent.fill(nickname(), typed);
+      await press();
+      await expect.poll(posted).toHaveLength(index + 1);
+      expect(posted()[index]?.['nickname']).toBe(sent);
     }
   });
 
@@ -295,9 +305,16 @@ describe('the passkey script', () => {
     run(control('create', CREATE_OPTIONS, NICKNAME));
     await settle();
     credentials.create.mockReturnValue(new Promise(() => undefined));
-    (document.querySelector('form') as HTMLFormElement).requestSubmit();
-    expect(posted).toEqual([]);
-    expect(credentials.create).toHaveBeenCalledTimes(1);
+    // A post is a navigation only later: the event says at once whether one is coming.
+    const submits: Event[] = [];
+    const record = (event: Event) => submits.push(event);
+    window.addEventListener('submit', record, true);
+    onTestFinished(() => window.removeEventListener('submit', record, true));
+    await userEvent.click(nickname());
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => credentials.create.mock.calls).toHaveLength(1);
+    expect(submits.map((event) => event.defaultPrevented)).toEqual([true]);
+    expect(posted()).toEqual([]);
   });
 
   it("offers the realm's passkeys in the address field's autofill, and stops for the button", async () => {
@@ -306,13 +323,13 @@ describe('the passkey script', () => {
       { conditional: true }
     );
     credentials.get.mockReturnValue(new Promise(() => undefined));
-    await settle();
+    await expect.poll(() => credentials.get.mock.calls).toHaveLength(1);
     const [{ mediation, signal }] = credentials.get.mock.calls[0] as [
       { mediation: string; signal: AbortSignal },
     ];
     expect(mediation).toBe('conditional');
     expect(signal.aborted).toBe(false);
-    press();
+    await press();
     expect(signal.aborted).toBe(true);
     expect(credentials.get).toHaveBeenCalledTimes(2);
     expect(credentials.get.mock.calls[1]?.[0]).not.toHaveProperty('mediation');
@@ -324,9 +341,7 @@ describe('the passkey script', () => {
       { conditional: true }
     );
     credentials.get.mockResolvedValue(assertion);
-    await settle();
-    await settle();
-    expect(posted).toHaveLength(1);
+    await expect.poll(posted).toHaveLength(1);
   });
 
   it('starts no autofill request where the page has no webauthn field', async () => {

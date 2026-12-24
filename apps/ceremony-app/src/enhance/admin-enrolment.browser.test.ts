@@ -1,20 +1,16 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { I18nProvider } from '@qauth-labs/ui/i18n';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminEnrolmentPage } from '../components/admin-enrolment-page';
+import SOURCE from './admin-enrolment.js?raw';
 
 /**
  * The admin enrolment page's script (`admin-enrolment.js`), run on the page
  * the app renders, at the URL the break-glass CLI prints.
  */
 
-const SOURCE = readFileSync(join(import.meta.dirname, 'admin-enrolment.js'), 'utf8');
 const TOKEN = 'dG9rZW4tb2YtMzItcmFuZG9tLWJ5dGVzLW9mLWEtbGluaw';
 
 function run(url: string): void {
@@ -31,7 +27,6 @@ const missing = () => document.querySelector('[data-enrolment-missing]') as HTML
 const noScript = () => document.querySelector('[data-enrolment-no-script]') as HTMLElement;
 
 afterEach(() => {
-  vi.restoreAllMocks();
   document.body.innerHTML = '';
 });
 

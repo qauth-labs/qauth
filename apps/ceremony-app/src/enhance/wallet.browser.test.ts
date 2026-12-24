@@ -1,17 +1,15 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { walletStatusPath } from '@qauth-labs/shared-interaction-contract';
+import { holdNavigations } from '@qauth-labs/ui/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import SOURCE from './wallet.js?raw';
 
 /**
  * The wallet pages' script (`wallet.js`, #620), run on pages shaped as the
  * screens render them, after the sign-in script's personal read
- * (`window.qauthPersonal`), with `fetch`, `location` and the clock stubbed.
+ * (`window.qauthPersonal`), with `fetch` and the clock stubbed.
  */
 
-const SOURCE = readFileSync(join(import.meta.dirname, 'wallet.js'), 'utf8');
 const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 const ANSWER = `/interaction/v1-rc.0/${ID}/answer`;
 const INVOCATION_URI = 'openid4vp://?client_id=realm.test&request_uri=https%3A%2F%2Frealm.test%2Fr';
@@ -37,46 +35,52 @@ type Status = { status: string } | number | Error;
 
 let answers: Status[];
 let asked: string[];
-let submitted: number;
-const reload = vi.fn();
+let held: ReturnType<typeof holdNavigations>;
+/** The forms the script sent, and the times it read the page again. */
+const submitted = () => held.filter(({ formData }) => formData !== null).length;
+const reloads = () =>
+  held.filter(({ url, formData }) => formData === null && url === `/ui/interaction/${ID}`).length;
+/** A real turn of the event loop, the clock being faked: a form sent is a navigation by then. */
+let tick: () => Promise<unknown>;
 const $ = (selector: string) => document.querySelector(selector) as HTMLElement;
 
 /** Draw `html`, then run the script after a personal read that brought `personal`, `null` for none. */
 async function run(html: string, personal: unknown = {}): Promise<void> {
   document.body.innerHTML = html;
   Object.assign(window, { qauthPersonal: Promise.resolve(personal) });
-  for (const form of document.querySelectorAll('form')) {
-    form.requestSubmit = () => {
-      submitted += 1;
-    };
-  }
-  new Function('location', SOURCE)({ reload });
+  new Function(SOURCE)();
   await vi.advanceTimersByTimeAsync(0);
+  await tick();
 }
 
 /** Let `seconds` pass, and every read they start. */
-const pass = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
+const pass = async (seconds: number) => {
+  await vi.advanceTimersByTimeAsync(seconds * 1000);
+  await tick();
+};
 
 beforeEach(() => {
+  const { setTimeout: realTimeout } = window;
+  tick = () => new Promise((resolve) => realTimeout(resolve, 0));
+  window.history.replaceState(null, '', `/ui/interaction/${ID}`);
+  held = holdNavigations();
   vi.useFakeTimers();
   answers = [];
   asked = [];
-  submitted = 0;
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     const request = new Request(new URL(input, 'http://realm.test'), init);
     asked.push(`${request.method} ${new URL(request.url).pathname}`);
     const answer = answers.shift() ?? { status: 'pending' };
     if (answer instanceof Error) throw answer;
-    return typeof answer === 'number'
-      ? Response.json({ code: 'refused' }, { status: answer })
-      : Response.json(answer);
+    const status = typeof answer === 'number' ? answer : 200;
+    const body = typeof answer === 'number' ? { code: 'refused' } : answer;
+    // Read at once: a body streamed in real time would outlast the faked clock's steps.
+    return Object.assign(Response.json(body, { status }), { json: async () => body });
   });
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
-  reload.mockReset();
   Reflect.deleteProperty(window, 'qauthPersonal');
   sessionStorage.clear();
   document.body.innerHTML = '';
@@ -89,8 +93,8 @@ describe('the wait for a wallet (#620)', () => {
     await pass(3);
     await pass(3);
     expect(asked).toEqual([`GET ${walletStatusPath(ID)}`, `GET ${walletStatusPath(ID)}`]);
-    expect(submitted).toBe(0);
-    expect(reload).not.toHaveBeenCalled();
+    expect(submitted()).toBe(0);
+    expect(reloads()).toBe(0);
   });
 
   it('hides the button that checks by hand', async () => {
@@ -102,9 +106,9 @@ describe('the wait for a wallet (#620)', () => {
     answers = [{ status: 'pending' }, { status: 'ready' }];
     await run(WAIT_FORM);
     await pass(3);
-    expect(submitted).toBe(0);
+    expect(submitted()).toBe(0);
     await pass(3);
-    expect(submitted).toBe(1);
+    await expect.poll(submitted).toBe(1);
     await pass(14);
     expect(asked).toHaveLength(2);
     await pass(1);
@@ -115,8 +119,8 @@ describe('the wait for a wallet (#620)', () => {
     answers = [{ status: 'moved' }];
     await run(WAIT_FORM);
     await pass(3);
-    expect(reload).toHaveBeenCalledTimes(1);
-    expect(submitted).toBe(0);
+    await expect.poll(reloads).toBe(1);
+    expect(submitted()).toBe(0);
     await pass(60);
     expect(asked).toHaveLength(1);
   });
@@ -126,14 +130,14 @@ describe('the wait for a wallet (#620)', () => {
     await run(WAIT_FORM);
     await pass(15);
     expect(asked).toHaveLength(5);
-    expect(reload).not.toHaveBeenCalled();
+    expect(reloads()).toBe(0);
   });
 
   it('reads the page again when the interaction ended', async () => {
     answers = [410, 410];
     await run(WAIT_FORM);
     await pass(6);
-    expect(reload).toHaveBeenCalledTimes(1);
+    await expect.poll(reloads).toBe(1);
   });
 });
 
@@ -167,7 +171,7 @@ describe('the link that opens a wallet on this device (#620)', () => {
 describe('a sign-in the wallet completed in another tab (#620)', () => {
   it('goes on by itself', async () => {
     await run(DONE_PAGE);
-    expect(submitted).toBe(1);
+    await expect.poll(submitted).toBe(1);
     await pass(60);
     expect(asked).toEqual([]);
   });
@@ -175,20 +179,18 @@ describe('a sign-in the wallet completed in another tab (#620)', () => {
   it('goes on once: drawn again after a refused answer, the page waits for a press', async () => {
     await run(DONE_PAGE);
     await run(DONE_PAGE);
-    expect(submitted).toBe(1);
+    await expect.poll(submitted).toBe(1);
     // Another interaction in the same tab goes on by itself again.
     await run(DONE_PAGE.replace(ID, ID.toUpperCase()));
-    expect(submitted).toBe(2);
+    await expect.poll(submitted).toBe(2);
   });
 
   it('leaves the press to the person where nothing can be stored', async () => {
-    vi.stubGlobal('sessionStorage', {
-      getItem: () => {
-        throw new DOMException('denied', 'SecurityError');
-      },
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
     });
     await run(DONE_PAGE);
-    expect(submitted).toBe(0);
+    expect(submitted()).toBe(0);
   });
 });
 
@@ -200,8 +202,8 @@ describe('a browser that did not start the interaction (#620)', () => {
     await run(html, null);
     await pass(60);
     expect(asked).toEqual([]);
-    expect(submitted).toBe(0);
-    expect(reload).not.toHaveBeenCalled();
+    expect(submitted()).toBe(0);
+    expect(reloads()).toBe(0);
     expect(document.querySelector('[data-wallet-check]')?.hasAttribute('hidden') ?? false).toBe(
       false
     );

@@ -1,15 +1,11 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import SOURCE from './resend.js?raw';
 
 /**
  * The code page's resend script (`resend.js`), run on a page shaped as the
  * code screen renders its resend form, with the clock faked.
  */
-
-const SOURCE = readFileSync(join(import.meta.dirname, 'resend.js'), 'utf8');
 
 /** The resend form, for a read whose resend_after is `wait`. */
 const resendForm = (wait: string) => `

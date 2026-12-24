@@ -1,7 +1,3 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import type { Interaction } from '@qauth-labs/shared-interaction-client';
 import { I18nProvider } from '@qauth-labs/ui/i18n';
 import { createElement } from 'react';
@@ -9,6 +5,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DeviceConfirmScreen } from '../screens/device/confirm-screen';
+import SOURCE from './device-confirm.js?raw';
 
 /**
  * The device confirmation page's script (`device-confirm.js`), run on the page
@@ -16,7 +13,6 @@ import { DeviceConfirmScreen } from '../screens/device/confirm-screen';
  * which the sign-in script keeps) given as the test's.
  */
 
-const SOURCE = readFileSync(join(import.meta.dirname, 'device-confirm.js'), 'utf8');
 const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 const DEVICE_CONFIRM = 'urn:qauth:ia:device_confirm:v1-rc.0';
 
@@ -176,6 +172,5 @@ describe('the device confirmation script (#661)', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(submitted).not.toHaveBeenCalled();
     expect(requested).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
   });
 });

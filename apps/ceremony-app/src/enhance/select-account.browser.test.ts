@@ -1,15 +1,13 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
+import { holdNavigations } from '@qauth-labs/ui/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import SOURCE from './select-account.js?raw';
 
 /**
  * The account chooser's script (`select-account.js`), run on a page shaped as
  * the screen renders it, with `fetch` stubbed.
  */
 
-const SOURCE = readFileSync(join(import.meta.dirname, 'select-account.js'), 'utf8');
 const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 const ANSWER = `/interaction/v1-rc.0/${ID}/answer`;
 const PERSONAL = `/interaction/v1-rc.0/${ID}/personal`;
@@ -46,24 +44,22 @@ const PAGE = `
 
 type Answer = Response | Promise<Response>;
 let calls: Request[];
-let replaced: string[];
+let held: ReturnType<typeof holdNavigations>;
+const replaced = () => held.map((navigation) => navigation.url);
 
 /** Run the script; `answers` are the API's, in order. */
 function run(...answers: Answer[]): void {
   document.body.innerHTML = PAGE;
   calls = [];
-  replaced = [];
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     calls.push(new Request(new URL(input, 'http://realm.test'), init));
     const answer = answers.shift();
     if (answer === undefined) throw new Error('no answer');
     return answer;
   });
-  // jsdom does not navigate: the script's `location` is a stand-in.
-  new Function('location', SOURCE)({ replace: (url: string) => replaced.push(url) });
+  new Function(SOURCE)();
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const shown = () =>
   ['loading', 'failed', 'ended', 'list'].filter(
     (part) => !(document.querySelector(`[data-chooser-${part}]`) as HTMLElement).hidden
@@ -80,17 +76,17 @@ const gone = () => Response.json({ code: 'interaction_expired' }, { status: 410 
 
 beforeEach(() => {
   window.history.replaceState(null, '', `/ui/interaction/${ID}`);
+  held = holdNavigations();
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 
 describe('the account chooser’s script (#658)', () => {
   it('says it is loading until the read is answered', async () => {
     run(new Promise<Response>(() => undefined));
-    await settle();
+    await expect.poll(() => calls).toHaveLength(1);
     expect(shown()).toEqual(['loading']);
     expect(new URL(calls[0]?.url ?? '').pathname).toBe(PERSONAL);
     expect(calls[0]?.headers.get('accept')).toBe('application/json');
@@ -98,8 +94,7 @@ describe('the account chooser’s script (#658)', () => {
 
   it('draws one row per account, each a form with its own reference and state', async () => {
     run(list(ALICE, WORK));
-    await settle();
-    expect(shown()).toEqual(['list']);
+    await expect.poll(shown).toEqual(['list']);
     expect(open()).toEqual([true, true]);
     expect(
       rows().map((row) => ({
@@ -116,7 +111,7 @@ describe('the account chooser’s script (#658)', () => {
 
   it('names the account in each "Sign out of this account"', async () => {
     run(list(ALICE, WORK));
-    await settle();
+    await expect.poll(rows).toHaveLength(2);
     const names = rows().map((row) => {
       const button = row.querySelector('[value="sign_out"]');
       return button
@@ -133,27 +128,25 @@ describe('the account chooser’s script (#658)', () => {
 
   it('writes an identifier as text, never as markup', async () => {
     run(list({ ...ALICE, identifier: '<img src=x>' }));
-    await settle();
+    await expect.poll(rows).toHaveLength(1);
     expect(document.querySelector('img')).toBeNull();
     expect(rows()[0]?.querySelector('strong')?.textContent).toBe('<img src=x>');
   });
 
   it('goes on to the sign-in by itself when no account is left', async () => {
     run(gone(), Response.json({ result: 'redirect', location: '/ui/interaction/next' }));
-    await settle();
+    await expect.poll(replaced).toEqual(['/ui/interaction/next']);
     expect(calls).toHaveLength(2);
     expect(calls[1]?.method).toBe('POST');
     expect(new URL(calls[1]?.url ?? '').pathname).toBe(ANSWER);
     expect(await calls[1]?.json()).toEqual({ type: IDENTIFIER, csrf: 'csrf-1' });
-    expect(replaced).toEqual(['/ui/interaction/next']);
   });
 
   it('says the sign-in has ended, and offers nothing to press, when that is refused too', async () => {
     run(gone(), gone());
-    await settle();
-    expect(shown()).toEqual(['ended']);
+    await expect.poll(shown).toEqual(['ended']);
     expect(open()).toEqual([false, false]);
-    expect(replaced).toEqual([]);
+    expect(replaced()).toEqual([]);
     expect(calls).toHaveLength(2);
   });
 
@@ -165,11 +158,10 @@ describe('the account chooser’s script (#658)', () => {
     ['ended, and its switch throttled', () => [gone(), new Response('{}', { status: 429 })]],
   ])('says the list could not be loaded when the read is %s', async (_name, answers) => {
     run(...answers());
-    await settle();
-    expect(shown()).toEqual(['failed']);
+    await expect.poll(shown).toEqual(['failed']);
     // "Use another account" still works.
     expect(open()).toEqual([true, true]);
     expect(rows()).toEqual([]);
-    expect(replaced).toEqual([]);
+    expect(replaced()).toEqual([]);
   });
 });

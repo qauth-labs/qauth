@@ -1,21 +1,16 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HOSTED_CHALLENGE_PROVIDERS } from '../server/challenge-frame';
+import FRAME_SOURCE from './challenge-frame.js?raw';
+import PAGE_SOURCE from './hosted-challenge.js?raw';
 
 /**
  * A hosted bot challenge's two scripts (#1021): the page's (`hosted-challenge.js`), run on a page
  * shaped as the challenge screen renders it, and the frame's (`challenge-frame.js`), run in a frame
- * of the challenge host. Each runs with the globals it reads handed in, so a test plays the other
- * side of every message: the frame for the page's script, the page and the provider for the
- * frame's.
+ * of the challenge host. Each runs with the globals that stand for the other side handed in, so a
+ * test plays it in every message: the frame for the page's script, the page and the provider for
+ * the frame's. Neither the challenge host nor a provider is ever asked for anything.
  */
-
-const PAGE_SOURCE = readFileSync(join(import.meta.dirname, 'hosted-challenge.js'), 'utf8');
-const FRAME_SOURCE = readFileSync(join(import.meta.dirname, 'challenge-frame.js'), 'utf8');
 
 const REALM = 'https://realm.example';
 const CHALLENGE = 'https://challenge.example';
@@ -38,16 +33,21 @@ function runScript(source: string, globals: Record<string, unknown>): Listener |
 
 afterEach(() => {
   vi.useRealTimers();
-  document.head.innerHTML = '';
+  Reflect.deleteProperty(window, 'qauthChallengeLoaded');
+  document.documentElement.removeAttribute('style');
+  document.body.removeAttribute('style');
   document.body.innerHTML = '';
 });
 
 describe('the hosted challenge’s page script', () => {
-  /** The challenge page with a hosted provider's frame, as the screen renders it. */
-  function page() {
+  /**
+   * The challenge page with a hosted provider's frame, as the screen renders it; its `srcdoc` is
+   * what the browser loads in place of `src`, which the script reads the host's origin from.
+   */
+  async function page() {
     document.body.innerHTML = `
       <div role="alert" data-challenge-broken hidden>The check cannot run in this browser.</div>
-      <iframe src="${CHALLENGE}/ui/challenge/" title="Check" data-challenge-frame
+      <iframe src="${CHALLENGE}/ui/challenge/" srcdoc="" title="Check" data-challenge-frame
         data-provider="turnstile" data-site-key="${SITE_KEY}"></iframe>
       <form method="post" action="/interaction/v1-rc.0/id/answer" data-hosted-challenge>
         <input type="hidden" name="captcha_token" value="">
@@ -55,18 +55,17 @@ describe('the hosted challenge’s page script', () => {
         <button type="submit" disabled>Continue</button>
       </form>`;
     const frame = document.querySelector('iframe') as HTMLIFrameElement;
-    const frameWindow = { postMessage: vi.fn() };
-    Object.defineProperty(frame, 'contentWindow', { value: frameWindow });
+    await new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+    const frameWindow = frame.contentWindow as Window;
+    const postMessage = vi
+      .spyOn(frameWindow as { postMessage(message: unknown, origin: string): void }, 'postMessage')
+      .mockImplementation(() => undefined);
     vi.useFakeTimers();
-    const listener = runScript(PAGE_SOURCE, {
-      document,
-      matchMedia: () => ({ matches: false }),
-      setTimeout,
-    });
+    const listener = runScript(PAGE_SOURCE, {});
     if (listener === undefined) throw new Error('the script listens for no message');
     const fromFrame = (data: unknown, origin = CHALLENGE, source: unknown = frameWindow) =>
       listener({ data, origin, source });
-    return { frame, frameWindow, fromFrame };
+    return { frame, postMessage, fromFrame };
   }
 
   const token = () => (document.querySelector('[name=captcha_token]') as HTMLInputElement).value;
@@ -74,8 +73,8 @@ describe('the hosted challenge’s page script', () => {
   const status = () => document.querySelector('[data-challenge-status]') as HTMLElement;
   const broken = () => document.querySelector('[data-challenge-broken]') as HTMLElement;
 
-  it('starts the frame, to the challenge host’s origin alone, with the provider and site key', () => {
-    const { frameWindow, fromFrame } = page();
+  it('starts the frame, to the challenge host’s origin alone, with the provider and site key', async () => {
+    const { postMessage, fromFrame } = await page();
     const start = {
       type: 'qauth-challenge:start',
       provider: 'turnstile',
@@ -83,14 +82,14 @@ describe('the hosted challenge’s page script', () => {
       theme: 'light',
     };
     // Once as it runs, in case the frame was ready first; again when the frame says it is.
-    expect(frameWindow.postMessage).toHaveBeenCalledWith(start, CHALLENGE);
+    expect(postMessage).toHaveBeenCalledWith(start, CHALLENGE);
     fromFrame({ type: 'qauth-challenge:ready' });
-    expect(frameWindow.postMessage).toHaveBeenCalledTimes(2);
-    expect(frameWindow.postMessage).toHaveBeenLastCalledWith(start, CHALLENGE);
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(postMessage).toHaveBeenLastCalledWith(start, CHALLENGE);
   });
 
-  it('puts the frame’s token in the form and enables Continue', () => {
-    const { fromFrame } = page();
+  it('puts the frame’s token in the form and enables Continue', async () => {
+    const { fromFrame } = await page();
     fromFrame({ type: 'qauth-challenge:token', token: 'provider.token-value_1' });
     expect(token()).toBe('provider.token-value_1');
     expect(button().disabled).toBe(false);
@@ -99,8 +98,8 @@ describe('the hosted challenge’s page script', () => {
     expect(broken().hidden).toBe(true);
   });
 
-  it('drops a message from any other window or origin', () => {
-    const { fromFrame } = page();
+  it('drops a message from any other window or origin', async () => {
+    const { fromFrame } = await page();
     const message = { type: 'qauth-challenge:token', token: 'forged' };
     fromFrame(message, REALM);
     fromFrame(message, 'null');
@@ -110,9 +109,9 @@ describe('the hosted challenge’s page script', () => {
     expect(button().disabled).toBe(true);
   });
 
-  it('refuses a token that is not the step’s answer, with the error state', () => {
+  it('refuses a token that is not the step’s answer, with the error state', async () => {
     for (const bad of ['', 'with space', 'a'.repeat(4097), 42, 'tab\there', 'é']) {
-      const { fromFrame } = page();
+      const { fromFrame } = await page();
       fromFrame({ type: 'qauth-challenge:token', token: bad });
       expect(token(), String(bad)).toBe('');
       expect(button().disabled).toBe(true);
@@ -120,8 +119,8 @@ describe('the hosted challenge’s page script', () => {
     }
   });
 
-  it('disables Continue again when the token expires, and shows the error state on an error', () => {
-    const { fromFrame } = page();
+  it('disables Continue again when the token expires, and shows the error state on an error', async () => {
+    const { fromFrame } = await page();
     fromFrame({ type: 'qauth-challenge:token', token: 'first' });
     fromFrame({ type: 'qauth-challenge:expired' });
     expect(token()).toBe('');
@@ -136,8 +135,8 @@ describe('the hosted challenge’s page script', () => {
     expect(broken().hidden).toBe(true);
   });
 
-  it('fits the frame to the height it asks for, within bounds', () => {
-    const { frame, fromFrame } = page();
+  it('fits the frame to the height it asks for, within bounds', async () => {
+    const { frame, fromFrame } = await page();
     fromFrame({ type: 'qauth-challenge:size', height: 65 });
     expect(frame.style.height).toBe('65px');
     for (const bad of [0, -1, 721, 65.5, '100', null]) {
@@ -146,8 +145,8 @@ describe('the hosted challenge’s page script', () => {
     }
   });
 
-  it('shows the error state when the frame says nothing within 15 seconds', () => {
-    page();
+  it('shows the error state when the frame says nothing within 15 seconds', async () => {
+    await page();
     vi.advanceTimersByTime(14_999);
     expect(broken().hidden).toBe(true);
     vi.advanceTimersByTime(1);
@@ -155,18 +154,16 @@ describe('the hosted challenge’s page script', () => {
     expect(button().disabled).toBe(true);
   });
 
-  it('keeps the page as it is once the frame has answered', () => {
-    const { fromFrame } = page();
+  it('keeps the page as it is once the frame has answered', async () => {
+    const { fromFrame } = await page();
     fromFrame({ type: 'qauth-challenge:started' });
     vi.advanceTimersByTime(60_000);
     expect(broken().hidden).toBe(true);
   });
 
-  it('does nothing on a page without a hosted challenge', () => {
+  it('does nothing on a page without a hosted challenge', async () => {
     document.body.innerHTML = '<form data-pow="x"><button type="submit" disabled></button></form>';
-    expect(
-      runScript(PAGE_SOURCE, { document, matchMedia: () => ({ matches: false }), setTimeout })
-    ).toBe(undefined);
+    expect(runScript(PAGE_SOURCE, {})).toBe(undefined);
   });
 });
 
@@ -179,24 +176,13 @@ describe('the hosted challenge’s frame script', () => {
   function frame() {
     document.body.innerHTML = '<div data-challenge-widget></div>';
     const page = { postMessage: vi.fn() };
-    const frameWindow: Record<string, unknown> = {};
-    const observed: Element[] = [];
-    class FakeResizeObserver {
-      private readonly callback: () => void;
-      constructor(callback: () => void) {
-        this.callback = callback;
-      }
-      observe(element: Element) {
-        observed.push(element);
-        this.callback();
-      }
-    }
-    const listener = runScript(FRAME_SOURCE, {
-      parent: page,
-      window: frameWindow,
-      document,
-      ResizeObserver: FakeResizeObserver,
+    // The provider's script is taken as the frame appends it, so none is fetched.
+    const appended: HTMLScriptElement[] = [];
+    vi.spyOn(document.head, 'append').mockImplementation((...nodes) => {
+      appended.push(...(nodes as HTMLScriptElement[]));
     });
+    const observe = vi.spyOn(ResizeObserver.prototype, 'observe');
+    const listener = runScript(FRAME_SOURCE, { parent: page });
     if (listener === undefined) throw new Error('the script listens for no message');
     const fromPage = (data: unknown, origin = REALM, source: unknown = page) =>
       listener({ data, origin, source });
@@ -211,15 +197,19 @@ describe('the hosted challenge’s frame script', () => {
     /** The provider's script, as the frame appended it, loaded: its API in place as `name`. */
     const load = (name: string, render = vi.fn()): Provider => {
       const provider: Provider = { render };
-      frameWindow[name] = provider;
-      (frameWindow['qauthChallengeLoaded'] as () => void)();
+      vi.stubGlobal(name, provider);
+      (window as unknown as { qauthChallengeLoaded: () => void }).qauthChallengeLoaded();
       return provider;
     };
-    return { page, fromPage, start, load, observed };
+    const scripts = () => appended.map((script) => script.getAttribute('src'));
+    /** Until the widget's size, which the browser reports with its next frame, is told. */
+    const sized = () =>
+      expect
+        .poll(() => messages(page).map(({ message }) => (message as { type: string }).type))
+        .toContain('qauth-challenge:size');
+    return { page, fromPage, start, load, observe, appended, scripts, sized };
   }
 
-  const scripts = () =>
-    [...document.head.querySelectorAll('script')].map((script) => script.getAttribute('src'));
   const messages = (page: { postMessage: ReturnType<typeof vi.fn> }) =>
     page.postMessage.mock.calls.map(([message, origin]) => ({ message, origin }));
 
@@ -228,8 +218,8 @@ describe('the hosted challenge’s frame script', () => {
     expect(messages(page)).toEqual([{ message: { type: 'qauth-challenge:ready' }, origin: '*' }]);
   });
 
-  it('loads Turnstile’s script, renders it, and sends its token to the page’s origin alone', () => {
-    const { page, start, load, observed } = frame();
+  it('loads Turnstile’s script, renders it, and sends its token to the page’s origin alone', async () => {
+    const { page, start, load, observe, scripts, sized } = frame();
     start();
     expect(scripts()).toEqual([
       'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=qauthChallengeLoaded',
@@ -238,7 +228,8 @@ describe('the hosted challenge’s frame script', () => {
     expect(turnstile.render).toHaveBeenCalledOnce();
     const [widget, options] = turnstile.render.mock.calls[0] as [Element, Record<string, unknown>];
     expect(widget).toBe(document.querySelector('[data-challenge-widget]'));
-    expect(observed).toEqual([widget]);
+    expect(observe.mock.calls.map(([element]) => element)).toEqual([widget]);
+    await sized();
     expect(options).toMatchObject({ sitekey: SITE_KEY, theme: 'dark' });
     expect(options).not.toHaveProperty('open-callback');
     (options['callback'] as (token: string) => void)('turnstile-token');
@@ -253,14 +244,15 @@ describe('the hosted challenge’s frame script', () => {
     ]);
   });
 
-  it('loads hCaptcha’s script, and asks for room while its picture challenge is open', () => {
-    const { page, start, load } = frame();
+  it('loads hCaptcha’s script, and asks for room while its picture challenge is open', async () => {
+    const { page, start, load, scripts, sized } = frame();
     start({ provider: 'hcaptcha', theme: 'light' });
     expect(scripts()).toEqual([
       'https://js.hcaptcha.com/1/api.js?render=explicit&recaptchacompat=off&onload=qauthChallengeLoaded',
     ]);
     const hcaptcha = load('hcaptcha');
     const [, options] = hcaptcha.render.mock.calls[0] as [Element, Record<string, unknown>];
+    await sized();
     expect(options).toMatchObject({ sitekey: SITE_KEY, theme: 'light' });
     (options['open-callback'] as () => void)();
     (options['close-callback'] as () => void)();
@@ -271,7 +263,7 @@ describe('the hosted challenge’s frame script', () => {
   });
 
   it('takes the first start from the page that frames it alone', () => {
-    const { page, fromPage, start } = frame();
+    const { page, fromPage, start, scripts } = frame();
     // Another window, an opaque origin and another message are not a start.
     fromPage(
       { type: 'qauth-challenge:start', provider: 'turnstile', siteKey: SITE_KEY },
@@ -304,8 +296,7 @@ describe('the hosted challenge’s frame script', () => {
       { siteKey: 'a'.repeat(257) },
       { siteKey: 42 },
     ]) {
-      document.head.innerHTML = '';
-      const { page, start } = frame();
+      const { page, start, scripts } = frame();
       start(extra);
       expect(scripts(), JSON.stringify(extra)).toEqual([]);
       expect(messages(page).slice(1)).toEqual([
@@ -316,15 +307,14 @@ describe('the hosted challenge’s frame script', () => {
   });
 
   it('says it failed when the provider’s script does not load or render', () => {
-    const { page, start } = frame();
+    const { page, start, appended } = frame();
     start();
-    (document.head.querySelector('script') as HTMLScriptElement).dispatchEvent(new Event('error'));
+    (appended[0] as HTMLScriptElement).dispatchEvent(new Event('error'));
     expect(messages(page).at(-1)).toEqual({
       message: { type: 'qauth-challenge:error' },
       origin: REALM,
     });
 
-    document.head.innerHTML = '';
     const again = frame();
     again.start();
     again.load(
@@ -342,9 +332,7 @@ describe('the hosted challenge’s frame script', () => {
   it('runs only in a frame', () => {
     document.body.innerHTML = '<div data-challenge-widget></div>';
     const top = { postMessage: vi.fn() };
-    expect(
-      runScript(FRAME_SOURCE, { parent: top, window: top, document, ResizeObserver: undefined })
-    ).toBe(undefined);
+    expect(runScript(FRAME_SOURCE, { parent: top, window: top })).toBe(undefined);
     expect(top.postMessage).not.toHaveBeenCalled();
   });
 

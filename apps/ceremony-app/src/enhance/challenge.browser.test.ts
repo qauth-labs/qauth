@@ -1,21 +1,16 @@
-// @vitest-environment jsdom
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { commands } from 'vitest/browser';
+
+import SOURCE from './challenge.js?raw';
 
 /**
  * The bot challenge's script (`challenge.js`), run on a page shaped as the
  * challenge screen renders it, against the contract's proof-of-work vectors.
  */
 
-const SOURCE = readFileSync(join(import.meta.dirname, 'challenge.js'), 'utf8');
+// From the project's folder, where the runner reads files.
 const VECTORS = JSON.parse(
-  readFileSync(
-    join(import.meta.dirname, '../../../../test-vectors/interaction/proof-of-work.json'),
-    'utf8'
-  )
+  await commands.readFile('../../test-vectors/interaction/proof-of-work.json')
 ) as {
   cases: Array<{
     id: string;
@@ -25,7 +20,7 @@ const VECTORS = JSON.parse(
 };
 
 /** The challenge page for `challenge` at `difficulty`. */
-const page = (challenge: string, difficulty: number) => `
+const html = (challenge: string, difficulty: number) => `
   <div role="alert" data-challenge-broken hidden>The check cannot run in this browser.</div>
   <form method="post" action="/interaction/v1-rc.0/id/answer" data-pow="${challenge}" data-difficulty="${difficulty}">
     <input type="hidden" name="captcha_token" value="">
@@ -50,7 +45,6 @@ const status = () => document.querySelector('[data-challenge-status]') as HTMLEl
 const broken = () => document.querySelector('[data-challenge-broken]') as HTMLElement;
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 
@@ -63,7 +57,7 @@ describe('the bot challenge script', () => {
 
   for (const { id, input } of smallest) {
     it(`finds the smallest nonce, as the contract's vector "${id}" names it`, async () => {
-      await run(page(input.challenge, input.difficulty));
+      await run(html(input.challenge, input.difficulty));
       expect(token()).toBe(input.captcha_token);
       expect(button().disabled).toBe(false);
       expect(status().hidden).toBe(false);
@@ -74,8 +68,9 @@ describe('the bot challenge script', () => {
 
   it("solves the default difficulty's puzzle: the digest starts with 18 zero bits", async () => {
     const challenge = 'Y2VyZW1vbnktYXBwLWNoYWxsZW5nZS10ZXN0LTMyYnk';
-    await run(page(challenge, 18));
-    const digest = createHash('sha256').update(`${challenge}:${token()}`).digest();
+    await run(html(challenge, 18));
+    const solved = new TextEncoder().encode(`${challenge}:${token()}`);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', solved));
     expect(digest[0]).toBe(0);
     expect(digest[1]).toBe(0);
     expect((digest[2] as number) >> 6).toBe(0);
@@ -83,7 +78,7 @@ describe('the bot challenge script', () => {
 
   it('shows the error state and keeps Continue disabled without Web Crypto', async () => {
     vi.stubGlobal('crypto', {});
-    await run(page('Y2hhbGxlbmdl', 8));
+    await run(html('Y2hhbGxlbmdl', 8));
     expect(broken().hidden).toBe(false);
     expect(status().hidden).toBe(true);
     expect(button().disabled).toBe(true);

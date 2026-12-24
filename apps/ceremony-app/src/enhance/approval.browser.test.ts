@@ -1,14 +1,12 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import type { Interaction } from '@qauth-labs/shared-interaction-client';
 import { I18nProvider } from '@qauth-labs/ui/i18n';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 import { ApprovalScreen } from '../screens/approval/approval-screen';
+import SOURCE from './approval.js?raw';
 
 /**
  * The approval page's script (`approval.js`), run on the page the approval
@@ -16,7 +14,6 @@ import { ApprovalScreen } from '../screens/approval/approval-screen';
  * sign-in script keeps) given as the test's.
  */
 
-const SOURCE = readFileSync(join(import.meta.dirname, 'approval.js'), 'utf8');
 const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 const APPROVAL = 'urn:qauth:ia:approval:v1-rc.0';
 const NOW = Date.parse('2030-01-01T10:00:00Z');
@@ -155,13 +152,15 @@ describe('the approval script (#622)', () => {
     let resolve: (value: unknown) => void = () => undefined;
     run(new Promise((r) => (resolve = r)));
     const pressed = vi.fn();
+    // As the passkey script shows it, and as nothing but this script would hold it back.
+    (document.querySelector('[data-passkey-control]') as HTMLElement).hidden = false;
     approve().disabled = false;
     approve().addEventListener('click', pressed);
-    approve().click();
+    await userEvent.click(approve());
     expect(pressed).not.toHaveBeenCalled();
     resolve({ operation: OPERATION, ownRequest: false, approvalsRequired: 1, approvalsGiven: 0 });
     await settle();
-    approve().click();
+    await userEvent.click(approve());
     expect(pressed).toHaveBeenCalledOnce();
   });
 

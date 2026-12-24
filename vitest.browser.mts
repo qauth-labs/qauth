@@ -52,6 +52,9 @@ export function browserProject({
       include: [`src/${BROWSER_TESTS}`, `gallery/src/${BROWSER_TESTS}`],
       setupFiles: stylesheet === undefined ? [] : [stylesheet],
       css: true,
+      // As long as `expect.element` may wait: Vitest's 1 s is short for a CI runner that runs the
+      // whole suite beside the browser.
+      expect: { poll: { timeout: 10_000 } },
       restoreMocks: true,
       unstubGlobals: true,
       browser: {

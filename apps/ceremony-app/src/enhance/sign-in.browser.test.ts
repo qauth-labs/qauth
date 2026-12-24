@@ -1,15 +1,14 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
+import { holdNavigations } from '@qauth-labs/ui/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+
+import SOURCE from './sign-in.js?raw';
 
 /**
  * The sign-in screens' script (`sign-in.js`), run on a page shaped as the
- * screens render it, with `fetch` and `location` stubbed.
+ * screens render it, with `fetch` stubbed.
  */
 
-const SOURCE = readFileSync(join(import.meta.dirname, 'sign-in.js'), 'utf8');
 const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 const ANSWER = `/interaction/v1-rc.0/${ID}/answer`;
 const PERSONAL = `/interaction/v1-rc.0/${ID}/personal`;
@@ -64,7 +63,9 @@ const CONSENT_PAGE = `
 type Answer = (request: Request) => Response | Promise<Response>;
 
 let calls: Request[];
-let location: { assign: ReturnType<typeof vi.fn>; reload: ReturnType<typeof vi.fn> };
+let held: ReturnType<typeof holdNavigations>;
+/** The script's `location.reload()`, as the browser is asked for it. */
+const RELOAD = { url: `/ui/interaction/${ID}`, formData: null };
 
 /** Draw `html`, answer the API with `personal` and `answer`, and run the script. */
 function run(html: string, personal: unknown, answer: Answer = () => new Response(null)) {
@@ -79,28 +80,29 @@ function run(html: string, personal: unknown, answer: Answer = () => new Respons
     }
     return answer(request);
   });
-  location = { assign: vi.fn(), reload: vi.fn() };
-  vi.stubGlobal('location', location);
   new Function(SOURCE)();
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Until the personal read is done with, filled in or given up. */
+const personalRead = () =>
+  (window as unknown as { qauthPersonal?: Promise<unknown> }).qauthPersonal;
 
-function submit(): void {
-  const form = document.querySelector('form') as HTMLFormElement;
-  form.dispatchEvent(new Event('submit', { cancelable: true }));
-}
+const input = (name: string) => document.querySelector(`[name=${name}]`) as HTMLInputElement;
+const press = (name: string) => userEvent.click(page.getByRole('button', { name }));
+/** The calls that are answers, not the personal read. */
+const answered = () => calls.filter((request) => !isPersonal(request));
 
 const alert = (status: string) =>
   document.querySelector(`[data-answer-alert="${status}"]`) as HTMLElement;
 
 beforeEach(() => {
-  // jsdom resolves the form's action against the page's URL.
   window.history.replaceState(null, '', `/ui/interaction/${ID}`);
+  sessionStorage.clear();
+  held = holdNavigations();
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 
@@ -111,38 +113,40 @@ describe('the sign-in script', () => {
         step: IDENTIFIER,
         data: { [IDENTIFIER]: { login_hint: 'alice@example.com' } },
       });
-      await settle();
+      await personalRead();
       expect(new URL(calls[0]?.url ?? '').pathname).toBe(PERSONAL);
       expect(calls[0]?.headers.get('accept')).toBe('application/json');
-      expect((document.querySelector('[name=login_hint]') as HTMLInputElement).value).toBe(
-        'alice@example.com'
-      );
+      expect(input('login_hint').value).toBe('alice@example.com');
     });
 
     it('keeps the step’s personal data for the passkey script, or nothing when it has none', async () => {
-      const kept = () => (window as unknown as { qauthPersonal?: Promise<unknown> }).qauthPersonal;
       const user = { id: 'dXNlcg', name: 'alice@example.com', displayName: 'alice@example.com' };
       const CREATE = 'urn:qauth:ia:webauthn_create:v1-rc.0';
       run(IDENTIFIER_PAGE, {
         step: CREATE,
         data: { [CREATE]: { user, excludeCredentials: [] } },
       });
-      await expect(kept()).resolves.toEqual({ user, excludeCredentials: [] });
+      await expect(personalRead()).resolves.toEqual({ user, excludeCredentials: [] });
       run(IDENTIFIER_PAGE, undefined);
-      await expect(kept()).resolves.toBeUndefined();
+      await expect(personalRead()).resolves.toBeUndefined();
     });
 
     it('never replaces what the person typed', async () => {
-      document.body.innerHTML = '';
-      run(IDENTIFIER_PAGE, {
-        step: IDENTIFIER,
-        data: { [IDENTIFIER]: { login_hint: 'alice@example.com' } },
+      // The read is still out while the person types.
+      let release: () => void = () => undefined;
+      vi.stubGlobal('fetch', async () => {
+        await new Promise<void>((resolve) => (release = resolve));
+        return Response.json({
+          step: IDENTIFIER,
+          data: { [IDENTIFIER]: { login_hint: 'alice@example.com' } },
+        });
       });
-      (document.querySelector('[name=login_hint]') as HTMLInputElement).value = 'bob@example.com';
-      await settle();
-      expect((document.querySelector('[name=login_hint]') as HTMLInputElement).value).toBe(
-        'bob@example.com'
-      );
+      document.body.innerHTML = IDENTIFIER_PAGE;
+      new Function(SOURCE)();
+      await userEvent.fill(input('login_hint'), 'bob@example.com');
+      release();
+      await personalRead();
+      expect(input('login_hint').value).toBe('bob@example.com');
     });
 
     it('names the account on the password page, for the person and the password manager', async () => {
@@ -150,7 +154,7 @@ describe('the sign-in script', () => {
         step: PASSWORD,
         data: { [PASSWORD]: { identifier: 'alice@example.com' } },
       });
-      await settle();
+      await personalRead();
       const line = document.querySelector('[data-personal-line]') as HTMLElement;
       expect(line.hidden).toBe(false);
       expect(line.textContent).toBe('Signing in as alice@example.com');
@@ -164,26 +168,31 @@ describe('the sign-in script', () => {
         step: CONSENT,
         data: { [CONSENT]: { identifier: 'alice@example.com' } },
       });
-      await settle();
+      await personalRead();
       expect(new URL(calls[0]?.url ?? '').pathname).toBe(PERSONAL);
       const line = document.querySelector('[data-personal-line]') as HTMLElement;
       expect(line.hidden).toBe(false);
       expect(line.textContent).toBe('Signed in as alice@example.com');
       // No form is marked data-answer: a press is the browser's own post.
-      const form = document.querySelectorAll('form')[1] as HTMLFormElement;
-      const event = new Event('submit', { cancelable: true });
-      form.dispatchEvent(event);
-      expect(event.defaultPrevented).toBe(false);
+      await press('Allow');
+      await expect.poll(() => held).toHaveLength(1);
+      expect(held[0]?.url).toBe(ANSWER);
+      expect(Object.fromEntries(held[0]?.formData ?? [])).toEqual({
+        type: CONSENT,
+        csrf: 'csrf-1',
+        remember: 'true',
+        decision: 'allow',
+      });
       expect(calls).toHaveLength(1);
     });
 
     it('leaves the page as it is when the read is refused or is another step’s', async () => {
       run(PASSWORD_PAGE, undefined);
-      await settle();
+      await personalRead();
       expect((document.querySelector('[data-personal-line]') as HTMLElement).hidden).toBe(true);
 
       run(PASSWORD_PAGE, { step: IDENTIFIER, data: { [IDENTIFIER]: {} } });
-      await settle();
+      await personalRead();
       expect((document.querySelector('[data-personal-line]') as HTMLElement).hidden).toBe(true);
     });
   });
@@ -192,11 +201,11 @@ describe('the sign-in script', () => {
     it('as JSON, once, and follows a redirect result', async () => {
       let release: (response: Response) => void = () => undefined;
       run(PASSWORD_PAGE, undefined, () => new Promise((resolve) => (release = resolve)));
-      (document.querySelector('[name=password]') as HTMLInputElement).value = 'hunter2 hunter2';
-      submit();
-      submit();
+      await userEvent.fill(input('password'), 'hunter2 hunter2');
+      await press('Sign in');
+      await press('Sign in');
       await settle();
-      const answers = calls.filter((request) => !isPersonal(request));
+      const answers = answered();
       expect(answers).toHaveLength(1);
       const [answer] = answers as [Request];
       expect(answer.method).toBe('POST');
@@ -208,17 +217,17 @@ describe('the sign-in script', () => {
         password: 'hunter2 hunter2',
       });
       release(Response.json({ result: 'redirect', location: 'https://app.example/cb?code=x' }));
-      await settle();
-      await settle();
-      expect(location.assign).toHaveBeenCalledWith('https://app.example/cb?code=x');
+      // Both presses were the script's: nothing but the redirect leaves the page.
+      await expect
+        .poll(() => held)
+        .toEqual([{ url: 'https://app.example/cb?code=x', formData: null }]);
+      expect(answered()).toHaveLength(1);
     });
 
     it('reloads the page for the next step', async () => {
       run(IDENTIFIER_PAGE, undefined, () => Response.json({ result: 'step', interaction: {} }));
-      submit();
-      await settle();
-      await settle();
-      expect(location.reload).toHaveBeenCalled();
+      await press('Continue');
+      await expect.poll(() => held).toEqual([RELOAD]);
     });
 
     it('shows a throttled answer with its wait, keeping what was typed', async () => {
@@ -227,20 +236,17 @@ describe('the sign-in script', () => {
         undefined,
         () => new Response('{}', { status: 429, headers: { 'retry-after': '30' } })
       );
-      const field = document.querySelector('[name=login_hint]') as HTMLInputElement;
-      field.value = 'alice@example.com';
-      submit();
-      await settle();
-      await settle();
-      expect(alert('429').hidden).toBe(false);
+      const field = input('login_hint');
+      await userEvent.fill(field, 'alice@example.com');
+      await press('Continue');
+      await expect.poll(() => alert('429').hidden).toBe(false);
       expect(alert('503').hidden).toBe(true);
       expect(alert('429').textContent).toContain('You can try again in 30 seconds.');
       expect(field.value).toBe('alice@example.com');
-      expect(location.reload).not.toHaveBeenCalled();
+      expect(held).toEqual([]);
       // The form can be sent again.
-      submit();
-      await settle();
-      expect(calls.filter((request) => !isPersonal(request))).toHaveLength(2);
+      await press('Continue');
+      await expect.poll(answered).toHaveLength(2);
     });
 
     it('says a long wait in minutes', async () => {
@@ -249,41 +255,34 @@ describe('the sign-in script', () => {
         undefined,
         () => new Response('{}', { status: 429, headers: { 'retry-after': '900' } })
       );
-      submit();
-      await settle();
-      await settle();
+      await press('Continue');
+      await expect.poll(() => alert('429').hidden).toBe(false);
       expect(alert('429').textContent).toContain('You can try again in 15 minutes.');
     });
 
     it('keeps the general wait when the answer names none', async () => {
       run(IDENTIFIER_PAGE, undefined, () => new Response('{}', { status: 429 }));
-      submit();
-      await settle();
-      await settle();
+      await press('Continue');
+      await expect.poll(() => alert('429').hidden).toBe(false);
       expect(alert('429').textContent).toContain('You can try again in a little while.');
     });
 
     it('shows the unavailable message for a 503 and for no answer at all', async () => {
       run(IDENTIFIER_PAGE, undefined, () => new Response('{}', { status: 503 }));
-      submit();
-      await settle();
-      await settle();
-      expect(alert('503').hidden).toBe(false);
+      await press('Continue');
+      await expect.poll(() => alert('503').hidden).toBe(false);
       expect(alert('429').hidden).toBe(true);
 
       run(IDENTIFIER_PAGE, undefined, () => Promise.reject(new TypeError('offline')));
-      submit();
-      await settle();
-      await settle();
-      expect(alert('503').hidden).toBe(false);
+      await press('Continue');
+      await expect.poll(() => alert('503').hidden).toBe(false);
+      expect(held).toEqual([]);
     });
 
     it('reloads the page for any other answer', async () => {
       run(IDENTIFIER_PAGE, undefined, () => new Response('{}', { status: 410 }));
-      submit();
-      await settle();
-      await settle();
-      expect(location.reload).toHaveBeenCalled();
+      await press('Continue');
+      await expect.poll(() => held).toEqual([RELOAD]);
     });
   });
 
@@ -294,16 +293,12 @@ describe('the sign-in script', () => {
     const notice = (code: string) =>
       document.querySelector(`[data-notice="${code}"]`) as HTMLElement;
 
-    beforeEach(() => sessionStorage.clear());
-
     it('keeps the notice of a JSON answer that started the sign-in again, and shows it once', async () => {
       run(PASSWORD_PAGE, undefined, () =>
         Response.json({ result: 'step', interaction: { step: IDENTIFIER, notice: 'expired' } })
       );
-      submit();
-      await settle();
-      await settle();
-      expect(location.reload).toHaveBeenCalled();
+      await press('Sign in');
+      await expect.poll(() => held).toEqual([RELOAD]);
 
       // The reloaded page: the first step, with every notice held hidden.
       run(NOTICES + IDENTIFIER_PAGE, undefined);
@@ -322,10 +317,8 @@ describe('the sign-in script', () => {
           interaction: { step: 'urn:qauth:ia:new_password:v1-rc.0', notice: 'recovery_code_used' },
         })
       );
-      submit();
-      await settle();
-      await settle();
-      expect(location.reload).toHaveBeenCalled();
+      await press('Sign in');
+      await expect.poll(() => held).toEqual([RELOAD]);
 
       const USED = '<div role="status" data-notice="recovery_code_used" hidden>Code used</div>';
       run(USED + PASSWORD_PAGE, undefined);
@@ -339,16 +332,15 @@ describe('the sign-in script', () => {
       run(IDENTIFIER_PAGE, undefined, () =>
         Response.json({ result: 'step', interaction: { step: PASSWORD } })
       );
-      submit();
-      await settle();
-      await settle();
+      await press('Continue');
+      await expect.poll(() => held).toEqual([RELOAD]);
       expect(sessionStorage.length).toBe(0);
     });
 
     it('shows no notice another interaction’s answer kept', () => {
       sessionStorage.setItem(
         'qauth-notice',
-        'http://realm.test/interaction/v1-rc.0/other/answer expired'
+        `${window.location.origin}/interaction/v1-rc.0/other/answer expired`
       );
       run(NOTICES + IDENTIFIER_PAGE, undefined);
       expect(notice('expired').hidden).toBe(true);
@@ -373,11 +365,11 @@ describe('the sign-in script', () => {
       undefined,
       () => Response.json({ result: 'interaction', interaction: {} })
     );
-    submit();
-    await settle();
-    const answer = calls.find((request) => !isPersonal(request));
+    await press('Send a new code');
+    await expect.poll(() => held).toEqual([RELOAD]);
+    expect(answered()).toHaveLength(1);
+    const [answer] = answered();
     expect(answer?.headers.get('content-type')).toBe('application/json');
     expect(await answer?.json()).toEqual({ type: CODE, csrf: 'csrf-1' });
-    expect(location.reload).toHaveBeenCalled();
   });
 });

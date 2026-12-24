@@ -1,15 +1,13 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+
+import SOURCE from './recovery-codes.js?raw';
 
 /**
  * The recovery codes page's script (`recovery-codes.js`, #650), run on a page
  * shaped as the screen renders it, with `fetch` stubbed.
  */
 
-const SOURCE = readFileSync(join(import.meta.dirname, 'recovery-codes.js'), 'utf8');
 const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 const ANSWER = `/interaction/v1-rc.0/${ID}/answer`;
 const PERSONAL = `/interaction/v1-rc.0/${ID}/personal`;
@@ -17,7 +15,7 @@ const DOWNLOAD = `/interaction/v1-rc.0/${ID}/recovery-codes`;
 const RECOVERY_CODES = 'urn:qauth:ia:recovery_codes:v1-rc.0';
 const CODES = Array.from({ length: 10 }, (_, index) => `k7q${index}-2mvw-x4ra-p6tn`);
 
-const PAGE = `
+const HTML = `
   <div data-codes-unshown>
     <div data-print-area hidden><ol data-codes></ol></div>
     <button type="button" data-copy-codes data-copied="Codes copied" hidden>Copy the codes</button>
@@ -36,6 +34,8 @@ const PAGE = `
 
 let calls: Request[];
 let blobs: Blob[];
+/** Resolves once the script has read a body of the personal read, when it reads one. */
+let read: Promise<unknown> | undefined;
 /** The window listeners a run's script added, taken off after each test. */
 let listeners: [string, EventListenerOrEventListenerObject][] = [];
 /** The window's own `addEventListener`, which the spy below calls. */
@@ -43,18 +43,26 @@ const addListener = window.addEventListener.bind(window);
 
 /** Run the script on the page, the personal read answering `status` with `body`. */
 function run(body: unknown, status = 200): void {
-  document.body.innerHTML = PAGE;
+  document.body.innerHTML = HTML;
   calls = [];
   blobs = [];
+  read = undefined;
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     calls.push(new Request(new URL(input, 'http://realm.test'), init));
-    return Response.json(body, { status });
+    const response = Response.json(body, { status });
+    const json = response.json.bind(response);
+    response.json = () => {
+      const parsed = json();
+      read = parsed;
+      return parsed;
+    };
+    return response;
   });
-  URL.createObjectURL = vi.fn((blob: Blob) => {
-    blobs.push(blob);
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+    blobs.push(blob as Blob);
     return 'blob:http://realm.test/1';
   });
-  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
   vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) => {
     if (listener !== null) listeners.push([type, listener]);
     addListener(type, listener, options);
@@ -62,7 +70,15 @@ function run(body: unknown, status = 200): void {
   new Function(SOURCE)();
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Until the script has asked, read what it reads, and done what follows. */
+const settle = async () => {
+  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  await tick();
+  await read;
+  await tick();
+};
+const press = (name: string) => userEvent.click(page.getByRole('button', { name }));
 const $ = (selector: string) => document.querySelector(selector) as HTMLElement;
 const listed = () =>
   [...document.querySelectorAll('ol[data-codes] li')].map((li) => li.textContent);
@@ -77,14 +93,11 @@ beforeEach(() => {
 afterEach(() => {
   for (const [type, listener] of listeners) window.removeEventListener(type, listener);
   listeners = [];
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 
 describe('the recovery codes script (#650)', () => {
   it('reads the codes once and shows them as a list, with copy and print', async () => {
-    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(async () => undefined) } });
     run(set());
     await settle();
     expect(calls).toHaveLength(1);
@@ -98,14 +111,12 @@ describe('the recovery codes script (#650)', () => {
   });
 
   it('copies the codes one per line, and says so', async () => {
-    const writeText = vi.fn(async () => undefined);
-    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     run(set());
     await settle();
-    $('[data-copy-codes]').click();
-    await settle();
+    await press('Copy the codes');
+    await expect.poll(() => $('[data-codes-status]').textContent).toBe('Codes copied');
     expect(writeText).toHaveBeenCalledWith(CODES.map((code) => `${code}\n`).join(''));
-    expect($('[data-codes-status]').textContent).toBe('Codes copied');
   });
 
   it('keeps "Copy the codes" hidden without the Clipboard API', async () => {
@@ -121,7 +132,7 @@ describe('the recovery codes script (#650)', () => {
     vi.stubGlobal('print', print);
     run(set());
     await settle();
-    $('[data-print-codes]').click();
+    await press('Print the codes');
     expect(print).toHaveBeenCalledTimes(1);
   });
 
