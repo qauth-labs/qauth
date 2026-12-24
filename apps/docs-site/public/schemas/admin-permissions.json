@@ -12,6 +12,10 @@
     "realms.import.plan",
     "realms.policies.write",
     "realms.policies.security",
+    "realms.sessions.read",
+    "realms.sessions.security",
+    "keys.read",
+    "keys.security",
     "plugins.read",
     "plugins.write",
     "plugins.security",
@@ -137,6 +141,62 @@
       }
     },
     "realms.policies.security": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "security"
+          ]
+        }
+      }
+    },
+    "realms.sessions.read": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "read"
+          ]
+        }
+      }
+    },
+    "realms.sessions.security": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "security"
+          ]
+        }
+      }
+    },
+    "keys.read": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "read"
+          ]
+        }
+      }
+    },
+    "keys.security": {
       "type": "object",
       "required": [
         "class"

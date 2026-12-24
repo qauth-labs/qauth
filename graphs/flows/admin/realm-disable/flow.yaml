@@ -92,12 +92,12 @@ states:
       realms.disable is a write with the permission realms.write, which a token uses only with qauth:admin:write.
       realms.write is an operator-realm permission: the authority stage drops it from a realm-local admin's
       permissions, whatever its role lists.
-    source: apps/auth-server/src/app/admin/pipeline.ts:810
+    source: apps/auth-server/src/app/admin/pipeline.ts:815
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission'
-        source: apps/auth-server/src/app/admin/pipeline.ts:794
+        source: apps/auth-server/src/app/admin/pipeline.ts:799
       - guard: operatorOnlyWithheld
         target: forbidden.no_permission
         say: 'a realm-local admin: the operator-realm permission is withheld from its role'
@@ -105,7 +105,7 @@ states:
       - guard: scopeLacksWrite
         target: insufficient_scope.no_write_scope
         say: 'only the token withholds the permission: qauth:admin:read is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:794
+        source: apps/auth-server/src/app/admin/pipeline.ts:799
       - guard: isOperatorRealm
         target: conflict.operator_realm
         say: 'the operator realm, whose admins administer every realm, is never disabled'
@@ -122,12 +122,12 @@ states:
   preauthorizingEnable:
     title: Check the permission of the enable
     description: 'realms.enable takes the same permission and scope as realms.disable.'
-    source: apps/auth-server/src/app/admin/pipeline.ts:810
+    source: apps/auth-server/src/app/admin/pipeline.ts:815
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission'
-        source: apps/auth-server/src/app/admin/pipeline.ts:794
+        source: apps/auth-server/src/app/admin/pipeline.ts:799
       - guard: operatorOnlyWithheld
         target: forbidden.no_permission
         say: 'a realm-local admin: the operator-realm permission is withheld from its role'
@@ -135,7 +135,7 @@ states:
       - guard: scopeLacksWrite
         target: insufficient_scope.no_write_scope
         say: 'only the token withholds the permission: qauth:admin:read is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:794
+        source: apps/auth-server/src/app/admin/pipeline.ts:799
       - guard: isEnabled
         target: answered
         say: 'the realm is enabled already: nothing changes, and the call is audited with no diff and no event'
@@ -178,7 +178,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller that does not hold realms.write
-    source: apps/auth-server/src/app/admin/pipeline.ts:794
+    source: apps/auth-server/src/app/admin/pipeline.ts:799
     response:
       status: 403
       body:
@@ -189,7 +189,7 @@ states:
   insufficient_scope.no_write_scope:
     type: final
     title: Refuse a token without qauth:admin:write, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:794
+    source: apps/auth-server/src/app/admin/pipeline.ts:799
     response:
       status: 403
       body:

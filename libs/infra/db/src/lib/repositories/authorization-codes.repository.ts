@@ -1,5 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, eq, getTableColumns, gt, inArray, lt } from 'drizzle-orm';
+import { and, eq, getTableColumns, gt, gte, inArray, lt } from 'drizzle-orm';
 
 import type {
   AuthorizationCode,
@@ -213,6 +213,40 @@ export function createAuthorizationCodesRepository(
           and(
             eq(authorizationCodes.oauthClientId, oauthClientId),
             eq(authorizationCodes.used, false)
+          )
+        )
+        .returning({ id: authorizationCodes.id });
+      return result.length;
+    },
+
+    /**
+     * Invalidate every unredeemed code of a realm's clients, or only those
+     * minted at or after `since` (#1510: a realm-wide sign-out starts with
+     * them). A code has no realm of its own: its client pins it.
+     *
+     * @param realmId - Realm whose clients the codes were issued to
+     * @param since - Epoch ms; `null` for every one
+     * @param tx - Optional transaction client
+     * @returns Number of invalidated codes
+     */
+    async invalidateForRealm(
+      realmId: string,
+      since: number | null,
+      tx?: DbClient
+    ): Promise<number> {
+      const invoker = tx ?? defaultDb;
+      const realmClients = invoker
+        .select({ id: oauthClients.id })
+        .from(oauthClients)
+        .where(eq(oauthClients.realmId, realmId));
+      const result = await invoker
+        .update(authorizationCodes)
+        .set({ used: true, usedAt: Date.now() })
+        .where(
+          and(
+            inArray(authorizationCodes.oauthClientId, realmClients),
+            eq(authorizationCodes.used, false),
+            since === null ? undefined : gte(authorizationCodes.createdAt, since)
           )
         )
         .returning({ id: authorizationCodes.id });

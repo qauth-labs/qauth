@@ -35,6 +35,12 @@ import {
   PURGE_EXPIRED_ROLE,
 } from './purge-expired';
 import {
+  createRealmSignOutJob,
+  REALM_SIGN_OUT_JOB_NAME,
+  REALM_SIGN_OUT_REPOSITORIES,
+  REALM_SIGN_OUT_ROLE,
+} from './realm-sign-out';
+import {
   createSessionExpiryJob,
   SESSION_EXPIRY_JOB_NAME,
   SESSION_EXPIRY_ROLE,
@@ -64,6 +70,7 @@ export * from './interaction-expiry';
 export * from './job-runner';
 export * from './key-rotation';
 export * from './purge-expired';
+export * from './realm-sign-out';
 export * from './session-expiry';
 export * from './session-purge';
 export * from './ssf-subject-sweep';
@@ -94,6 +101,12 @@ export interface ServerJobSettings {
    * lifespan. Defaults to a day, the variable's default.
    */
   readonly sessionCookieTtlSeconds?: number;
+  /**
+   * `SESSION_LAST_SEEN_INTERVAL` (#1510): a realm-wide sign-out of what was
+   * used since a time counts a use recorded this much earlier. Defaults to a
+   * minute, the variable's default.
+   */
+  readonly sessionLastSeenIntervalSeconds?: number;
   /**
    * How often the key rotation runs, in ms, when a test shortens the
    * rotation's day (`keyRotationIntervalMs`, #543). Defaults to an hour.
@@ -149,6 +162,18 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     role: APPROVAL_EXPIRY_ROLE,
     repositories: ['adminApprovals'],
     create: (fastify) => createApprovalExpiryJob(fastify.repositories),
+  },
+  {
+    // The realm-wide sign-outs whose process stopped (#1510): taken over from
+    // where they stood.
+    name: REALM_SIGN_OUT_JOB_NAME,
+    role: REALM_SIGN_OUT_ROLE,
+    repositories: REALM_SIGN_OUT_REPOSITORIES,
+    create: (fastify, settings) =>
+      createRealmSignOutJob(fastify, {
+        lastSeenIntervalSeconds:
+          settings.sessionLastSeenIntervalSeconds ?? DEFAULT_SESSION_LAST_SEEN_INTERVAL_SECONDS,
+      }),
   },
   {
     // The Interaction API's expired interactions (#592): audited and cleared.
@@ -213,6 +238,9 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
 
 /** `SESSION_COOKIE_TTL`'s default, in seconds: a day. */
 const DEFAULT_SESSION_COOKIE_TTL_SECONDS = 86_400;
+
+/** `SESSION_LAST_SEEN_INTERVAL`'s default, in seconds: a minute. */
+const DEFAULT_SESSION_LAST_SEEN_INTERVAL_SECONDS = 60;
 
 /**
  * The jobs of `roles`, built. The job runner starts those whose role this node

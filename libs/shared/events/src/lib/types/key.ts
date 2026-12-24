@@ -14,7 +14,9 @@ import { FIRST_RELEASE, recordId } from './fields';
  *
  * The scheduled rotation (#542) records each of its steps as an admin event,
  * in the step's transaction: the realm's audit trail shows when each key was
- * created, switched to and retired, by QAuth itself (actor `system`).
+ * created, switched to and retired, by QAuth itself (actor `system`). A
+ * rotation an admin starts before it is due (`keys.rotate`, #1510) records the
+ * next key the same way, with the admin as its actor.
  *
  * A KEK rotation run on a host that holds both KEKs (`auth-server:keys:rewrap`,
  * #545) approves itself, as an emergency retirement from the host does, so
@@ -47,7 +49,7 @@ export const keyEmergencyRetired = defineEventType({
   rc: 0,
   title: 'Key retired in an emergency',
   description:
-    'An operator retired a published key of the realm that may be compromised (ADR-019 Decision 9): it left the JWKS at once, no verifier in the auth server accepts it, and a new key took its place. A key QAuth does not publish, such as the data-at-rest key, is not recorded as this type.',
+    'An operator or an admin retired a published key of the realm that may be compromised (ADR-019 Decision 9): it left the JWKS at once, no verifier in the auth server accepts it, and a new key took its place. A key QAuth does not publish, such as the data-at-rest key, is not recorded as this type.',
   category: 'admin',
   severity: 'critical',
   since: FIRST_RELEASE,
@@ -68,7 +70,7 @@ export const keyEmergencyRetired = defineEventType({
     members: { kid: { data: 'keyId' }, purpose: { data: 'purpose' } },
   },
   ssfNote:
-    "Recorded once per retired `kid` by the emergency retirement (`auth-server:keys:retire`, #551): retiring one key of a hybrid pair retires both, and sends two events. A receiver that caches the realm's JWKS drops the key on it, without waiting for its cache to expire.",
+    "Recorded once per retired `kid` by the emergency retirement (`auth-server:keys:retire`, #551, and the admin API's `keys.retire`, #1510): retiring one key of a hybrid pair retires both, and sends two events. A receiver that caches the realm's JWKS drops the key on it, without waiting for its cache to expire.",
 });
 
 /**
@@ -180,7 +182,7 @@ export const keyNextCreated = defineEventType({
   rc: 0,
   title: 'Next key created',
   description:
-    "The scheduled key rotation created the realm's next key for a purpose (ADR-019 Decision 9): a published key is in its JWKS from now on (the realm's, or the SSF transmitter's for an event signing key) but signs nothing yet, and the key it will replace keeps signing. Emitted in the transaction that stores the key.",
+    "The scheduled key rotation, or an admin who started one before it was due, created the realm's next key for a purpose (ADR-019 Decision 9): a published key is in its JWKS from now on (the realm's, or the SSF transmitter's for an event signing key) but signs nothing yet, and the key it will replace keeps signing. Emitted in the transaction that stores the key.",
   category: 'admin',
   severity: 'info',
   since: 'v0.2.5',
@@ -194,7 +196,7 @@ export const keyNextCreated = defineEventType({
     activatesAt: z.iso
       .datetime()
       .describe(
-        'The earliest moment the new keys may sign, as an RFC 3339 time in UTC: once the active key has served its period and the new keys have been published for the pre-publication window, and, for a cookie key, once the cookie key retired before it has left its retention. The switch itself is recorded as `key.rotated`.'
+        'The earliest moment the new keys may sign, as an RFC 3339 time in UTC: once the active key has served its period, unless an admin started the rotation before that, and the new keys have been published for the pre-publication window, and, for a cookie key, once the cookie key retired before it has left its retention. The switch itself is recorded as `key.rotated`.'
       ),
   }),
 });

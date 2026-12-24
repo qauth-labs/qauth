@@ -137,15 +137,15 @@ states:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks upstreamProviders.mappers.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:785
+        source: apps/auth-server/src/app/admin/pipeline.ts:790
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:785
+        source: apps/auth-server/src/app/admin/pipeline.ts:790
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1004
+        source: apps/auth-server/src/app/admin/pipeline.ts:1009
       - target: adding
         say: 'the caller holds the permission and the approval, which the handler transaction consumes'
 
@@ -202,11 +202,11 @@ states:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks upstreamProviders.mappers.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:821
+        source: apps/auth-server/src/app/admin/pipeline.ts:826
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:821
+        source: apps/auth-server/src/app/admin/pipeline.ts:826
       - guard: providerUnknown
         target: not_found.no_such_provider
         say: 'the realm has no such provider'
@@ -226,7 +226,7 @@ states:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request against this version'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1004
+        source: apps/auth-server/src/app/admin/pipeline.ts:1009
       - target: changing
         say: 'the caller holds the permission and the approval'
 
@@ -252,11 +252,11 @@ states:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks upstreamProviders.mappers.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:821
+        source: apps/auth-server/src/app/admin/pipeline.ts:826
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:821
+        source: apps/auth-server/src/app/admin/pipeline.ts:826
       - guard: providerUnknown
         target: not_found.no_such_provider
         say: 'the realm has no such provider'
@@ -272,7 +272,7 @@ states:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request against this version'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1004
+        source: apps/auth-server/src/app/admin/pipeline.ts:1009
       - target: removed
         effect: [remove]
         say: '204: the values already stored stay on their accounts'
@@ -311,7 +311,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller whose role lacks the permission
-    source: apps/auth-server/src/app/admin/pipeline.ts:785
+    source: apps/auth-server/src/app/admin/pipeline.ts:790
     response:
       status: 403
       body:
@@ -322,7 +322,7 @@ states:
   insufficient_scope.no_security_scope:
     type: final
     title: Refuse a token without qauth:admin:security, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:785
+    source: apps/auth-server/src/app/admin/pipeline.ts:790
     response:
       status: 403
       headers:
@@ -335,7 +335,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:1004
+    source: apps/auth-server/src/app/admin/pipeline.ts:1009
     response:
       status: 403
       body:
@@ -417,7 +417,7 @@ assertions:
   - id: no-change-without-approval
     never: "state in ['adding', 'changing', 'removed'] and noApproval"
     say: 'A mapper is added, changed or removed only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:1004
+    source: apps/auth-server/src/app/admin/pipeline.ts:1009
   - id: no-reserved-attribute-is-stored
     never: "state in ['adding', 'changing', 'changed'] and attributeReserved"
     say: 'No stored mapper writes sub, email, a role, a group or a verified flag, so an upstream asserts no privilege'

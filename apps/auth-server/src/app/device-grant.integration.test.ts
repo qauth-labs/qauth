@@ -424,6 +424,37 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     expect(await refreshTokensOf(app, userId)).toEqual([]);
   });
 
+  it('issues nothing for an approval given in a sign-in a realm-wide sign-out ended, and serves one given after it (#1510)', async () => {
+    const app = server();
+    const { userId } = await world(app);
+    const realm = await realmId(app);
+    const { device_code: before } = await start(app);
+    const signedInAt = Date.now();
+    const approval = { ...approvalOf(userId), authTime: signedInAt };
+    await decide(app, before, { kind: 'approved', approval });
+
+    // The sign-out covers what was signed in to by the time it started.
+    await app.repositories.realmSessionRevocations.start({
+      realmId: realm,
+      reason: 'admin',
+      activeSince: null,
+      seenSince: null,
+      createdThrough: signedInAt,
+      requestedBy: { type: 'user', id: userId },
+      families: 0,
+    });
+    expectError(await poll(app, before), 'invalid_grant');
+    expect(await refreshTokensOf(app, userId)).toEqual([]);
+
+    const { device_code: after } = await start(app);
+    await decide(app, after, {
+      kind: 'approved',
+      approval: { ...approvalOf(userId), authTime: signedInAt + 60_000 },
+    });
+    const served = await poll(app, after);
+    expect(served.statusCode, served.body).toBe(200);
+  });
+
   it('issues the tokens of an approval once, and a replayed device code revokes the family and its access tokens', async () => {
     const app = server();
     const { userId, clientRowId } = await world(app);

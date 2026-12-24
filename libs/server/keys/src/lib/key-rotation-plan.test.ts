@@ -16,9 +16,11 @@ import {
   keyPlacesOf,
   keyRotationSettingsFromDays,
   keySignedSince,
+  planKeyRetirement,
   planKeyRotation,
   type PlanKeyRotationInput,
   planKeyRotationNow,
+  plannedKeyRotation,
   resolveKeyRotationSettings,
 } from './key-rotation-plan';
 import type { StoredKeySummary } from './key-store';
@@ -484,6 +486,108 @@ describe('planKeyRotationNow', () => {
       action: 'refuse',
       reason,
     });
+  });
+});
+
+describe('plannedKeyRotation: when the next rotation comes, for a page that shows it (#1510)', () => {
+  function planned(overrides: Partial<PlanKeyRotationInput> & { now: number }) {
+    return plannedKeyRotation({
+      purpose: 'token_signing',
+      algorithm: 'EdDSA',
+      keys: [key({ kid: 'old' })],
+      settings: SETTINGS,
+      hybridSigning: false,
+      ...overrides,
+    });
+  }
+
+  it('names the dates planKeyRotation keeps, before the rotation begins and while the next key waits', () => {
+    const dates = { publishAt: T0 + 83 * DAY, switchAt: T0 + 90 * DAY };
+    expect(planned({ now: T0 + DAY })).toEqual({ next: [], ...dates });
+    expect(plan({ now: dates.publishAt - 1 })).toEqual({ action: 'none' });
+    expect(plan({ now: dates.publishAt })).toMatchObject({
+      action: 'create',
+      activatesAt: dates.switchAt,
+    });
+
+    const next = key({
+      kid: 'new',
+      status: 'next',
+      activateAt: null,
+      publishAt: dates.publishAt,
+      createdAt: dates.publishAt,
+    });
+    const keys = [key({ kid: 'old' }), next];
+    expect(planned({ keys, now: T0 + 84 * DAY })).toEqual({ next: [next], ...dates });
+    expect(plan({ keys, now: dates.switchAt - 1 })).toEqual({ action: 'none' });
+    expect(plan({ keys, now: dates.switchAt })).toMatchObject({ action: 'activate' });
+  });
+
+  it('keeps the whole window when the rotation is overdue', () => {
+    expect(planned({ now: T0 + 200 * DAY })).toEqual({
+      next: [],
+      publishAt: T0 + 200 * DAY,
+      switchAt: T0 + 207 * DAY,
+    });
+  });
+
+  it('waits for the previous cookie key, as the switch does', () => {
+    const cookies = [
+      key({
+        kid: 'older',
+        algorithm: 'HS256',
+        status: 'retired',
+        publishAt: null,
+        retireAt: T0,
+        unpublishAt: T0 + 120 * DAY,
+      }),
+      key({ kid: 'old', algorithm: 'HS256', publishAt: null }),
+    ];
+    expect(
+      planned({ purpose: 'cookie_hmac', algorithm: 'HS256', keys: cookies, now: T0 })
+    ).toMatchObject({ switchAt: T0 + 120 * DAY });
+  });
+
+  it('is null where the job rotates nothing', () => {
+    expect(planned({ keys: [], now: T0 })).toBeNull();
+    expect(planned({ keys: [key({ kid: 'a' }), key({ kid: 'b' })], now: T0 })).toBeNull();
+    expect(
+      planned({
+        purpose: 'webhook_signing',
+        algorithm: 'HS256',
+        keys: [key({ kid: 'old', algorithm: 'HS256' })],
+        now: T0,
+      })
+    ).toBeNull();
+  });
+});
+
+describe('planKeyRetirement: what an emergency retirement takes out (#551, #1510)', () => {
+  const lead = key({ kid: 'ed', pairId: 'p1', activateAt: T0 + DAY });
+  const partner = key({ kid: 'ml', algorithm: 'ML-DSA-87', pairId: 'p1', activateAt: T0 + DAY });
+  const other = key({ kid: 'rs', algorithm: 'RS256' });
+
+  it('takes the whole hybrid set, whichever of its keys is named, and no other key', () => {
+    const keys = [lead, partner, other];
+    const at = T0 + 2 * DAY;
+    const signedSince = T0 + DAY - KEY_ACTIVATION_DELAY_MS;
+    expect(planKeyRetirement(partner, keys, at)).toEqual({
+      retiring: [partner, lead],
+      signedSince,
+    });
+    expect(planKeyRetirement(other, keys, at)).toEqual({ retiring: [other], signedSince: T0 });
+  });
+
+  it('leaves a partner retired in an emergency already', () => {
+    const gone = { ...partner, status: 'compromised' as const };
+    expect(planKeyRetirement(lead, [lead, gone], T0 + 2 * DAY).retiring).toEqual([lead]);
+  });
+
+  it('never bounds later than now, and ends nothing for a key that never signed', () => {
+    const ahead = key({ kid: 'ed', activateAt: T0 + 30 * DAY, createdAt: T0 });
+    expect(planKeyRetirement(ahead, [ahead], T0 + DAY).signedSince).toBe(T0 + DAY);
+    const next = key({ kid: 'next', status: 'next', activateAt: T0 + DAY });
+    expect(planKeyRetirement(next, [next], T0 + 2 * DAY).signedSince).toBeNull();
   });
 });
 

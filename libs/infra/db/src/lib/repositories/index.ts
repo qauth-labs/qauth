@@ -31,6 +31,7 @@ export * from './realm-policy-record';
 export * from './realm-public-keys.repository';
 export * from './realm-scopes.repository';
 export * from './realm-secrets.repository';
+export * from './realm-session-revocations.repository';
 export * from './realm-upstream-providers.repository';
 export * from './realms.repository';
 export * from './refresh-tokens.repository';

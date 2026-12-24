@@ -44,6 +44,7 @@ import { eventRoutes } from './events/routes';
 import { exportRoutes } from './exports/routes';
 import { adminHandlerRepositories } from './handler-scope';
 import { importRoutes } from './imports/routes';
+import { realmKeyRoutes } from './keys/routes';
 import { mapperRoutes } from './mappers/routes';
 import { adminOpenapiOptions } from './openapi-options';
 import { AdminCallsInFlight, adminDpopService, adminPipeline } from './pipeline';
@@ -59,6 +60,7 @@ import { scopeRoutes } from './scopes/routes';
 import { searchRoutes } from './search/routes';
 import { secretRoutes } from './secrets/routes';
 import { serverInfoRoutes } from './server-info/routes';
+import { realmSessionRoutes } from './sessions/routes';
 import { upstreamProviderRoutes } from './upstream-providers/provider-routes';
 import { upstreamProviderMapperRoutes } from './upstream-providers/routes';
 import { userRoutes } from './users/routes';
@@ -103,8 +105,9 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * import's dry run (#518), the realm-file export (#530), the webhook
  * subscription routes (#537), the event read (#539), the realm lifecycle
  * routes (#694), the administration of admins (#1320), the server info
- * (#677), the CIMD validator (#604) and the search box and token inspector
- * (#607), whose operations `ADMIN_OPERATIONS` holds.
+ * (#677), the CIMD validator (#604), the search box and token inspector
+ * (#607), and the routes of a realm's keys and of its sessions (#1510), whose
+ * operations `ADMIN_OPERATIONS` holds.
  */
 export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze([
   approvalRoutes,
@@ -133,6 +136,8 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   eventRoutes,
   administrationRoutes,
   serverInfoRoutes,
+  realmKeyRoutes,
+  realmSessionRoutes,
 ]);
 
 /**
@@ -361,6 +366,12 @@ export async function installAdminApi(
   // process that holds no KEK, which the realm creation and the sandbox
   // creation give the new realm its keys through.
   admin.decorate('realmKeyProvisioning', source.realmKeyProvisioning ?? null);
+  // The signer's key rotation (#1510), `null` on a process that holds no KEK,
+  // which an admin's rotation and retirement of a realm's key run through; and
+  // this node's `kid` denylist, which learns a retired key once its retirement
+  // commits.
+  admin.decorate('keyRotation', source.keyRotation ?? null);
+  admin.decorate('keyDenylist', source.keyDenylist ?? null);
   admin.decorate('egress', source.egress);
   // The realm policy store and whether a realm secret is set (#516, #529),
   // which the realm operations read and write a realm's policies through

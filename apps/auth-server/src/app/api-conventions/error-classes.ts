@@ -83,6 +83,7 @@ import {
 } from '../helpers/interaction-errors';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { PluginKeyConflictError } from '../helpers/plugin-key-errors';
+import { RealmKeyConflictError } from '../helpers/realm-key-errors';
 import { RealmLifecycleConflictError } from '../helpers/realm-lifecycle-errors';
 import { SignInRequiredError } from '../helpers/sign-in-required';
 import { SsfNotFoundError, SsfStreamExistsError } from '../helpers/ssf-errors';
@@ -392,6 +393,13 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // plugin's state do not allow as they stand (#1073).
   {
     errorClass: PluginKeyConflictError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  // A rotation or a retirement of a realm's key that its keys do not allow as
+  // they stand (#1510).
+  {
+    errorClass: RealmKeyConflictError,
     code: 'conflict',
     oauthError: 'invalid_request',
   },

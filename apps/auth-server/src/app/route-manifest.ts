@@ -148,6 +148,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // generic one or a plugin's, and its mappers (#713).
       'realmAuthMethodPlugins',
       'realmBrandLogos',
+      // The state of a key rotation or retirement: the realm's keys, by their
+      // metadata alone (#1510).
+      'realmPublicKeys',
       'realmScopes',
       'realmUpstreamProviders',
       'realms',
@@ -244,6 +247,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'protectedResources',
       'realmAuthMethodPlugins',
       'realmBrandLogos',
+      // The state of a key rotation or retirement: the realm's keys, by their
+      // metadata alone (#1510).
+      'realmPublicKeys',
       'realmScopes',
       'realmUpstreamProviders',
       'realms',
@@ -755,6 +761,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'oauthConsents',
       'protectedResources',
       'realmScopes',
+      // Whether a realm-wide sign-out ended the sign-in a device was approved
+      // in (#1510).
+      'realmSessionRevocations',
       'realms',
       'refreshTokens',
       // The roles and groups an account holds, for the role and group

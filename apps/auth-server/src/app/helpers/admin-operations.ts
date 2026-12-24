@@ -91,6 +91,7 @@ import { CLIENT_ROLE_OPERATION_DEFINITIONS } from '../admin/clients/service-acco
 import { EVENT_OPERATION_DEFINITIONS } from '../admin/events/operations';
 import { EXPORT_OPERATION_DEFINITIONS } from '../admin/exports/operations';
 import { IMPORT_OPERATION_DEFINITIONS } from '../admin/imports/operations';
+import { KEY_OPERATION_DEFINITIONS } from '../admin/keys/operations';
 import { MAPPER_OPERATION_DEFINITIONS } from '../admin/mappers/operations';
 import { PLUGIN_KEY_OPERATION_DEFINITIONS } from '../admin/plugins/key-operations';
 import { PLUGIN_OPERATION_DEFINITIONS } from '../admin/plugins/operations';
@@ -104,6 +105,7 @@ import { SEARCH_OPERATION_DEFINITIONS } from '../admin/search/operations';
 import { SECRET_OPERATION_DEFINITIONS } from '../admin/secrets/operations';
 import { isSecretMemberPattern } from '../admin/secrets/secret-members';
 import { SERVER_INFO_OPERATION_DEFINITIONS } from '../admin/server-info/operations';
+import { REALM_SESSION_OPERATION_DEFINITIONS } from '../admin/sessions/operations';
 import { UPSTREAM_MAPPER_OPERATION_DEFINITIONS } from '../admin/upstream-providers/operations';
 import { UPSTREAM_PROVIDER_OPERATION_DEFINITIONS } from '../admin/upstream-providers/provider-operations';
 import { ACCOUNT_DATA_OPERATION_DEFINITIONS } from '../admin/users/account-data-operations';
@@ -1161,8 +1163,8 @@ export function createAdminOperationRegistry(
  * subscription operations (#537), the event read (#539), the realm
  * lifecycle, its hosts and its sandbox pairing (#694), and the
  * administration of admins: admin accounts and their grants, custom admin
- * roles and service accounts (#1320), the server info (#677) and the CIMD
- * validator (#604).
+ * roles and service accounts (#1320), the server info (#677), the CIMD
+ * validator (#604), and a realm's keys and sessions (#1510).
  */
 export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
   [
@@ -1195,6 +1197,8 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...EVENT_OPERATION_DEFINITIONS,
     ...ADMINISTRATION_OPERATION_DEFINITIONS,
     ...SERVER_INFO_OPERATION_DEFINITIONS,
+    ...KEY_OPERATION_DEFINITIONS,
+    ...REALM_SESSION_OPERATION_DEFINITIONS,
   ].map((operation) => defineOperation(operation))
 );
 

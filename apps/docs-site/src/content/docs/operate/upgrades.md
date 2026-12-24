@@ -3675,6 +3675,47 @@ roles of a client's service account cannot be read or changed, and no realm file
 Set a client's own sign-in policy once every node runs the new release: during a rolling upgrade, a
 node of the previous one applies the realm's policy alone.
 
+### Keys and realm-wide sign-out in the admin API: migration 0127
+
+The admin API and the admin console now show a realm's keys, start a rotation and an emergency
+retirement, list a realm's sessions and sign the whole realm out
+([#1510](https://github.com/qauth-labs/qauth/issues/1510),
+[Keys](/operate/keys/#keys-in-the-admin-api-and-the-console),
+[Realm sessions](/reference/admin-api/#realm-sessions)).
+
+- **Sign a realm out only once every node runs this release.** An `api` node of the previous one
+  still gives tokens to a device that was approved in a session the sign-out ended.
+- **The built-in admin roles gain permissions.** `viewer`, `editor` and `security-admin` read the
+  keys and the sessions (`keys.read`, `realms.sessions.read`); `security-admin` also rotates and
+  retires a key and signs the realm out (`keys.security`, `realms.sessions.security`), each under an
+  approval. A custom role gains nothing until you add them to it.
+- **A realm that already lists `keys.rotate`, `users.sessions.revokeAll` or
+  `clients.sessions.revokeAll`** in `admin.twoAdminMandatoryOperations` needs two admins for the
+  new operations that do as much and more: a retirement with any of the three, and the realm-wide
+  sign-out with either of the last two.
+- **With service roles**, a rotation and a retirement run on a process with both `admin` and
+  `signer`. An `admin` process alone answers `503`; the host commands stay as they were.
+
+Migration 0127 adds the table `realm_session_revocations`, two indexes on `sessions` and the
+functions `realm_keys_metadata` and `session_logout_deliveries`, which run as their owner and which
+only the `admin` role executes. It rewrites no row. While it builds the indexes it locks `sessions`
+against writes, so a sign-in and a sign-out wait until the runner commits, on nodes of either
+version; the build reads the whole table once. A deployment whose migration runner grants the roles'
+database users ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+connect as the one user that owns the tables, needs nothing. One that applies the grants by hand
+applies, before the new version starts:
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON TABLE "realm_session_revocations" TO <admin_role>;
+GRANT SELECT ON TABLE "realm_session_revocations" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "realm_keys_metadata"(uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "session_logout_deliveries"(uuid, uuid[]) TO <admin_role>;
+```
+
+Without the second, `/oauth/token` answers `500` for every approved device code and logs
+`permission denied for table realm_session_revocations`; without the others, the new pages answer
+`500`.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

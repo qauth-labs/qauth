@@ -339,6 +339,9 @@ function createFastifyStub() {
         // link, so such a family is refused unless a test says otherwise.
         findFamilySession: vi.fn().mockResolvedValue(undefined),
       },
+      // No realm-wide sign-out covers a device's approval (#1510) unless a
+      // test says so.
+      realmSessionRevocations: { coversSignIn: vi.fn().mockResolvedValue(false) },
       // The session behind a waived code (#958). Deny-by-default: none, so
       // such a code starts no family unless a test says otherwise.
       sessions: {
@@ -11899,6 +11902,44 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
       DENYLIST_OWNER
     );
     expect(reasons()).toEqual(['device_code_replay']);
+  });
+
+  it('refuses the approval of a sign-in a realm-wide sign-out ended, and spends its code (#1510)', async () => {
+    const { fastify, poll, approve } = await deviceStub();
+    const covers = fastify.repositories.realmSessionRevocations.coversSignIn as unknown as Mock;
+    covers.mockResolvedValue(true);
+    const before = Date.now();
+    await approve();
+
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    const [realmId, approval, skew] = covers.mock.calls[0];
+    expect(realmId).toBe(REALM.id);
+    expect(approval.signedInAt).toBeGreaterThanOrEqual(before);
+    expect(approval.signedInAt).toBeLessThanOrEqual(approval.usedAt);
+    expect(skew).toBe(5_000);
+    expect(reasons()).toEqual(['realm_signed_out']);
+    // Spent: it stays refused, whatever the sign-outs say now.
+    covers.mockResolvedValue(false);
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('issues no token when the realm was signed out while they were being signed (#1510)', async () => {
+    const { fastify, poll, approve } = await deviceStub();
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      id: 'consent-device',
+      scopes: ['read:foo'],
+      resourceScopes: {},
+      revokedAt: null,
+    });
+    // Not yet at the first read; committed by the read under the token lock.
+    (fastify.repositories.realmSessionRevocations.coversSignIn as unknown as Mock)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    await approve();
+
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    expect(emittedData(TOKEN_ISSUED)).toEqual([]);
   });
 
   it('spends the code of an account disabled since: the next request is refused as spent, not as a replay', async () => {

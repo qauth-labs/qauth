@@ -276,10 +276,10 @@ type ListedSessionRow = Awaited<
 >[number];
 
 /** The clients the sessions of a page served, by their row id, named by the display rules. */
-async function sessionClientsOf(
+export async function sessionClientsOf(
   server: DataServer,
   realmId: string,
-  rows: readonly ListedSessionRow[],
+  rows: readonly Pick<ListedSessionRow, 'clients'>[],
   tx: DataTransaction
 ): Promise<ReadonlyMap<string, AdminUserClient>> {
   const served = new Map<string, ListedSessionRow['clients'][number]>();

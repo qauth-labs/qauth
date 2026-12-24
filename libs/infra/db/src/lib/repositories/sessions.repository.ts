@@ -7,6 +7,7 @@ import {
   getTableColumns,
   gt,
   gte,
+  isNotNull,
   isNull,
   lt,
   lte,
@@ -33,11 +34,13 @@ import type {
   SessionClient,
   SessionClientDetail,
   SessionListPage,
+  SessionLogoutDelivery,
   SessionsRepository,
   UpdateSessionLastSeenOptions,
 } from '../../types';
 import { DbClient } from '../db';
 import { oauthClients, realms } from '../schema/core';
+import type { EventDeliveryStatus } from '../schema/event-deliveries';
 import { sessionClients, type SessionRevokedReason, sessions } from '../schema/sessions';
 import { authorizationCodes } from '../schema/tokens';
 import { createEventsRepository } from './events.repository';
@@ -54,6 +57,26 @@ const CLIENT_SESSION_ENDED_EVENT = 'urn:qauth:event:user.client_session_ended:v1
  * adds one a later change made under the session, so the row stays small.
  */
 export const SESSION_NEW_CREDENTIALS_MAX = 16;
+
+/**
+ * The most sessions {@link SessionsRepository.listLogoutDeliveries} reads the
+ * logout notices of in one call (#1510): `session_logout_deliveries`
+ * (migration 0127) reads no more, and the longest page of a list is as long.
+ */
+export const SESSION_LOGOUT_DELIVERIES_MAX = 200;
+
+/** A row of `session_logout_deliveries`, as the driver answers it: a `bigint` as text. */
+interface LogoutDeliveryRow extends Record<string, unknown> {
+  session_id: string;
+  client_id: string;
+  queued_at: string;
+  status: EventDeliveryStatus | null;
+  attempt_count: number | null;
+  next_attempt_at: string | null;
+  last_status_code: number | null;
+  last_error_class: string | null;
+  finished_at: string | null;
+}
 
 /** Options of {@link createSessionsRepository}. */
 export interface SessionsRepositoryOptions {
@@ -660,7 +683,7 @@ export function createSessionsRepository(
         .select(getTableColumns(sessions))
         .from(sessions)
         .innerJoin(realms, eq(realms.id, sessions.realmId))
-        .where(and(liveSessionsOf(realmId, userId, page), after))
+        .where(and(liveSessionsOf(realmId, page, userId), after))
         .orderBy(desc(sessions.lastSeenAt), desc(sessions.id))
         .limit(page.limit);
       return withRegistry(invoker, rows);
@@ -671,8 +694,92 @@ export function createSessionsRepository(
         .select({ value: count() })
         .from(sessions)
         .innerJoin(realms, eq(realms.id, sessions.realmId))
-        .where(liveSessionsOf(realmId, userId, at));
+        .where(liveSessionsOf(realmId, at, userId));
       return row?.value ?? 0;
+    },
+
+    async listLiveForRealm(realmId, page, tx) {
+      const invoker = tx ?? defaultDb;
+      const rows = await invoker
+        .select(getTableColumns(sessions))
+        .from(sessions)
+        .innerJoin(realms, eq(realms.id, sessions.realmId))
+        .where(
+          and(
+            liveSessionsOf(realmId, page),
+            page.after === undefined
+              ? undefined
+              : or(
+                  lt(sessions.createdAt, page.after.createdAt),
+                  and(eq(sessions.createdAt, page.after.createdAt), lt(sessions.id, page.after.id))
+                )
+          )
+        )
+        .orderBy(desc(sessions.createdAt), desc(sessions.id))
+        .limit(page.limit);
+      return withRegistry(invoker, rows);
+    },
+
+    async listEndedForRealm(realmId, page, tx) {
+      return (tx ?? defaultDb)
+        .select()
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.realmId, realmId),
+            isNotNull(sessions.revokedAt),
+            page.after === undefined
+              ? undefined
+              : or(
+                  lt(sessions.revokedAt, page.after.revokedAt),
+                  and(eq(sessions.revokedAt, page.after.revokedAt), lt(sessions.id, page.after.id))
+                )
+          )
+        )
+        .orderBy(desc(sessions.revokedAt), desc(sessions.id))
+        .limit(page.limit);
+    },
+
+    async countLiveForRealm(realmId, at, tx) {
+      const [row] = await (tx ?? defaultDb)
+        .select({ value: count() })
+        .from(sessions)
+        .innerJoin(realms, eq(realms.id, sessions.realmId))
+        .where(
+          and(
+            liveSessionsOf(realmId, at),
+            at.activeSince === undefined ? undefined : gte(sessions.lastSeenAt, at.activeSince)
+          )
+        );
+      return row?.value ?? 0;
+    },
+
+    async listLogoutDeliveries(realmId, sessionIds, tx) {
+      if (sessionIds.length > SESSION_LOGOUT_DELIVERIES_MAX) {
+        throw new RangeError(
+          `The logout deliveries of at most ${SESSION_LOGOUT_DELIVERIES_MAX} sessions are read at once`
+        );
+      }
+      if (sessionIds.length === 0) return [];
+      const { rows } = await (tx ?? defaultDb).execute<LogoutDeliveryRow>(
+        sql`select * from "session_logout_deliveries"(${realmId}::uuid, ${sql.param([...sessionIds])}::uuid[])`
+      );
+      return rows.map((row): SessionLogoutDelivery => ({
+        sessionId: row.session_id,
+        clientId: row.client_id,
+        queuedAt: Number(row.queued_at),
+        delivery:
+          row.status === null
+            ? null
+            : {
+                status: row.status,
+                attempts: row.attempt_count ?? 0,
+                nextAttemptAt: Number(row.next_attempt_at),
+                lastStatusCode: row.last_status_code,
+                lastErrorClass: row.last_error_class,
+                finishedAt: row.finished_at === null ? null : Number(row.finished_at),
+              },
+      }));
     },
 
     listForClient(realmId, oauthClientId, page, tx) {
@@ -731,21 +838,24 @@ export function createSessionsRepository(
       return batch.ended;
     },
 
-    revokeRealmBatch(realmId, reason, batch) {
-      return inReadCommitted('sessions.revokeRealmBatch', (t) =>
-        endSelected(
-          t,
-          and(
-            eq(sessions.realmId, realmId),
-            batch.after === undefined ? undefined : gt(sessions.id, batch.after),
-            lte(sessions.createdAt, batch.createdThrough),
-            batch.activeSince === undefined
-              ? undefined
-              : gte(sessions.lastSeenAt, batch.activeSince)
+    revokeRealmBatch(realmId, reason, batch, tx) {
+      return inReadCommitted(
+        'sessions.revokeRealmBatch',
+        (t) =>
+          endSelected(
+            t,
+            and(
+              eq(sessions.realmId, realmId),
+              batch.after === undefined ? undefined : gt(sessions.id, batch.after),
+              lte(sessions.createdAt, batch.createdThrough),
+              batch.activeSince === undefined
+                ? undefined
+                : gte(sessions.lastSeenAt, batch.activeSince)
+            ),
+            reason,
+            batch.limit
           ),
-          reason,
-          batch.limit
-        )
+        tx
       );
     },
 
@@ -864,20 +974,20 @@ function sessionEndsOf(defaultMaxLifespanMs: number): { absoluteEnd: SQL; idleEn
 }
 
 /**
- * A user's live sessions in the realm at `at.now`, over `sessions` joined to
- * its realm, by the rules `revokeLapsedBatch` ends sessions by: not revoked,
- * before its absolute end and, in a realm with an idle limit, before its idle
- * end.
+ * The realm's live sessions at `at.now`, or only those of `userId`, over
+ * `sessions` joined to its realm, by the rules `revokeLapsedBatch` ends
+ * sessions by: not revoked, before its absolute end and, in a realm with an
+ * idle limit, before its idle end.
  */
 function liveSessionsOf(
   realmId: string,
-  userId: string,
-  at: { readonly now: number; readonly defaultMaxLifespanMs: number }
+  at: { readonly now: number; readonly defaultMaxLifespanMs: number },
+  userId?: string
 ): SQL | undefined {
   const { absoluteEnd, idleEnd } = sessionEndsOf(at.defaultMaxLifespanMs);
   return and(
     eq(sessions.realmId, realmId),
-    eq(sessions.userId, userId),
+    userId === undefined ? undefined : eq(sessions.userId, userId),
     isNull(sessions.revokedAt),
     sql`${absoluteEnd} > ${at.now}::bigint`,
     // NULL without an idle limit, and for a logout-only session (#1144).

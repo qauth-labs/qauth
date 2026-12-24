@@ -62,6 +62,25 @@ export {
   type RotatedKey,
 } from '@qauth-labs/server-keys';
 export type { KeyRotationFailure, KeyRotationReport } from '@qauth-labs/server-keys/custody';
+// What the admin API shows of a realm's keys (#1510), from their metadata
+// alone: each purpose's facts, when a key is rotated next, what a retirement
+// would take out, and the JWKS the realm serves. The app may not import
+// server-keys.
+export {
+  getKeyPurpose,
+  isKeyPurpose,
+  KEY_PURPOSES,
+  keyPlacesOf,
+  type KeyPurposeDefinition,
+  type KeyRetirementPlan,
+  keyRotationSettingsFromDays,
+  planKeyRetirement,
+  type PlannedKeyRotation,
+  plannedKeyRotation,
+  realmJwksOf,
+  resolveKeyRotationSettings,
+  shareKeyPlace,
+} from '@qauth-labs/server-keys';
 // The manual rotation (#544): the approval it runs under, the canonical
 // record that approval is bound to, and what it returns, for the admin API's
 // route and the break-glass CLI, which may not import server-keys.

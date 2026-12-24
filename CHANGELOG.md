@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A realm's keys, and a realm-wide sign-out, in the admin API and the admin
+  console** ([#1510], ADR-019 Decisions 7 and 9, ADR-020 Appendix). The **Keys**
+  page, `keys.list` and `keys.get` show a realm's keys by purpose, each with its
+  state, algorithm, `kid`, dates and next planned rotation, the JWKS the realm
+  serves and the hybrid-signing state; never a private key. `keys.rotate` starts
+  a rotation before it is due: the next key is published at once and signs only
+  after `KEY_PREPUBLISH_DAYS`, and calling again answers the same next key.
+  `keys.retire` retires a token-signing key that may be compromised at once, and
+  says before what it ends. The **Sessions** page and `realms.sessions.list` show
+  a realm's live and ended sessions, with where each client's back-channel logout
+  stands. `realms.sessions.revokeAll` signs the whole realm out, or everything
+  used in it since a time: the refresh tokens and unredeemed codes go at once,
+  the sessions end in batches, and `realms.sessionRevocations.get` reads the
+  progress. A device approved in a session the sign-out ended collects no tokens.
+  Each of the three is a security operation with an approval that names exactly
+  what it does, and needs two admins where the realm requires them; a realm that
+  lists `keys.rotate` or a bulk sign-out now needs two for a retirement too, and
+  one that lists either bulk sign-out of an account or a client needs two for the
+  realm's. A rotation and a retirement run where `admin` and `signer` run in one
+  process; an `admin` process without the signer still holds no private key and
+  answers 503. The KEK rotation stays a host command. `user.session_revoked` has
+  the new reason `realm_signed_out`. Migration 0127; with database users granted
+  by hand, see the upgrade guide.
 - **The person's own profile, in the account API and the account console**
   ([#698], ADR-020 §2 E and §3, ADR-019 Decision 7). The account API serves
   `GET /account/v1-rc.1/profile`, which answers the fields of the realm's user
@@ -9717,6 +9740,7 @@ It adds migrations 0068 and 0069.
 [#1505]: https://github.com/qauth-labs/qauth/issues/1505
 [#1509]: https://github.com/qauth-labs/qauth/issues/1509
 [#1507]: https://github.com/qauth-labs/qauth/issues/1507
+[#1510]: https://github.com/qauth-labs/qauth/issues/1510
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701

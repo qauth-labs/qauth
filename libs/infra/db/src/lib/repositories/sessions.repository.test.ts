@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Database, NewSession, SessionsRepository } from '../../types';
 import type { DbClient } from '../db';
-import { createSessionsRepository } from './sessions.repository';
+import { createSessionsRepository, SESSION_LOGOUT_DELIVERIES_MAX } from './sessions.repository';
 
 /**
  * SQL-shape tests for the browser sessions repository (issue #468).
@@ -133,6 +133,12 @@ const CALLS: Record<keyof SessionsRepository, (repo: SessionsRepository) => Prom
     }),
   countLiveForUser: (repo) =>
     repo.countLiveForUser(REALM_ID, USER_ID, { now: NOW, defaultMaxLifespanMs: 86_400_000 }),
+  listLiveForRealm: (repo) =>
+    repo.listLiveForRealm(REALM_ID, { limit: 10, now: NOW, defaultMaxLifespanMs: 86_400_000 }),
+  listEndedForRealm: (repo) => repo.listEndedForRealm(REALM_ID, { limit: 10 }),
+  countLiveForRealm: (repo) =>
+    repo.countLiveForRealm(REALM_ID, { now: NOW, defaultMaxLifespanMs: 86_400_000 }),
+  listLogoutDeliveries: (repo) => repo.listLogoutDeliveries(REALM_ID, [SESSION_ID]),
   listForClient: (repo) => repo.listForClient(REALM_ID, CLIENT_ID, { limit: 10 }),
   endClientSession: (repo) => repo.endClientSession(REALM_ID, SESSION_ID, CLIENT_ID, 'admin'),
   endClientSessions: (repo) =>
@@ -188,6 +194,10 @@ export function bareIdsDoNotCompile(repo: SessionsRepository): void {
   void repo.listLiveForUser(USER_ID, { limit: 10, now: NOW, defaultMaxLifespanMs: 1 });
   // @ts-expect-error a user id alone does not count the user's live sessions
   void repo.countLiveForUser(USER_ID, { now: NOW, defaultMaxLifespanMs: 1 });
+  // @ts-expect-error a page alone does not list a realm's live sessions
+  void repo.listLiveForRealm({ limit: 10, now: NOW, defaultMaxLifespanMs: 1 });
+  // @ts-expect-error session ids alone do not read their logout deliveries
+  void repo.listLogoutDeliveries([SESSION_ID]);
   // @ts-expect-error a user id alone does not end the user's sessions
   void repo.revokeForUser(USER_ID, 'sign_out_everywhere');
   // @ts-expect-error a batch of a realm's sessions names the realm
@@ -909,6 +919,104 @@ describe('session lists and bulk revocations (#550)', () => {
     expect(queries[0].text).toMatch(/^select count\(\*\) from "sessions" inner join "realms"/);
     expect(where(queries[0].text)).toBe(where(queries[1].text));
     expect(queries[0].values).toEqual([REALM_ID, USER_ID, 86_400_000, NOW, NOW]);
+  });
+
+  it('listLiveForRealm reads one page of the realm’s live sessions, newest first, by listLiveForUser’s rule (#1510)', async () => {
+    const { db, queries } = createRecordingDb();
+    const at = { now: NOW, defaultMaxLifespanMs: 86_400_000 };
+
+    await createSessionsRepository(db).listLiveForRealm(REALM_ID, {
+      ...at,
+      limit: 10,
+      after: { createdAt: NOW - 60_000, id: SESSION_ID },
+    });
+
+    const text = queries[0].text.toLowerCase();
+    expect(text).toContain(
+      'where (("sessions"."realm_id" = $1 and "sessions"."revoked_at" is null'
+    );
+    expect(text).toContain(`(${IDLE_END} is null or ${IDLE_END} > $4::bigint)`);
+    expect(text).toContain(
+      '("sessions"."created_at" < $5 or ("sessions"."created_at" = $6 and "sessions"."id" < $7))'
+    );
+    expect(text).toMatch(
+      /order by "sessions"\."created_at" desc, "sessions"\."id" desc limit \$8$/
+    );
+  });
+
+  it('listEndedForRealm reads the realm’s ended sessions, the last one ended first (#1510)', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createSessionsRepository(db).listEndedForRealm(REALM_ID, {
+      limit: 5,
+      after: { revokedAt: NOW - 1, id: SESSION_ID },
+    });
+
+    const text = queries[0].text.toLowerCase();
+    expect(text).toContain('"realm_id" = $1');
+    expect(text).toContain('"revoked_at" is not null');
+    expect(text).toMatch(
+      /order by "sessions"\."revoked_at" desc, "sessions"\."id" desc limit \$5$/
+    );
+    expect(queries[0].values).toEqual([REALM_ID, NOW - 1, NOW - 1, SESSION_ID, 5]);
+  });
+
+  it('listLogoutDeliveries reads through the function of migration 0127, and no more sessions than it does (#1510)', async () => {
+    const { db, queries } = createRecordingDb((text) =>
+      text.includes('session_logout_deliveries')
+        ? [
+            {
+              session_id: SESSION_ID,
+              client_id: 'app',
+              queued_at: String(NOW),
+              status: 'failed',
+              attempt_count: 3,
+              next_attempt_at: String(NOW + 1),
+              last_status_code: 503,
+              last_error_class: 'http_status',
+              finished_at: String(NOW + 2),
+            },
+            {
+              session_id: SESSION_ID,
+              client_id: 'other',
+              queued_at: String(NOW),
+              status: null,
+              attempt_count: null,
+              next_attempt_at: null,
+              last_status_code: null,
+              last_error_class: null,
+              finished_at: null,
+            },
+          ]
+        : undefined
+    );
+    const repo = createSessionsRepository(db);
+
+    expect(await repo.listLogoutDeliveries(REALM_ID, [SESSION_ID])).toEqual([
+      {
+        sessionId: SESSION_ID,
+        clientId: 'app',
+        queuedAt: NOW,
+        delivery: {
+          status: 'failed',
+          attempts: 3,
+          nextAttemptAt: NOW + 1,
+          lastStatusCode: 503,
+          lastErrorClass: 'http_status',
+          finishedAt: NOW + 2,
+        },
+      },
+      { sessionId: SESSION_ID, clientId: 'other', queuedAt: NOW, delivery: null },
+    ]);
+    expect(queries[0].values).toEqual([REALM_ID, [SESSION_ID]]);
+    expect(await repo.listLogoutDeliveries(REALM_ID, [])).toEqual([]);
+    expect(queries).toHaveLength(1);
+    await expect(
+      repo.listLogoutDeliveries(
+        REALM_ID,
+        Array.from({ length: SESSION_LOGOUT_DELIVERIES_MAX + 1 }, () => SESSION_ID)
+      )
+    ).rejects.toThrow(RangeError);
   });
 
   it('listForClient reads the sessions whose registry names the client, in the realm', async () => {

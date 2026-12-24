@@ -38,12 +38,12 @@ import { createRepositoryKeyStore } from './repository-key-stores';
  *
  * The manual rotation of #544 ({@link ScheduledKeyRotation.rotateNow}) starts
  * one purpose's rotation before it is due, under an approval, with the same
- * windows: the scheduled run then switches to its key. The admin API's route
- * and the break-glass CLI call it; neither ships yet.
+ * windows: the scheduled run then switches to its key. The admin API's
+ * `keys.rotate` calls it (#1510), in the transaction its audit row commits in.
  *
  * The emergency retirement of #551 ({@link ScheduledKeyRotation.retireNow})
  * takes a `token_signing` key out at once, and a new key signs in its place
- * with no pre-publication.
+ * with no pre-publication. The admin API's `keys.retire` calls it (#1510).
  */
 
 /** One run of {@link ScheduledKeyRotation.run}. */

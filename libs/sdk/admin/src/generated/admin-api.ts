@@ -71,6 +71,10 @@ import type {
   AdminIdJagSubjectImportResult,
   AdminImportApplyResult,
   AdminImportPlan,
+  AdminKeyRetirement,
+  AdminKeyRetireRequestInput,
+  AdminKeyRotateRequestInput,
+  AdminKeyRotation,
   AdminOperatorRealmSplit,
   AdminOperatorRealmSplitRequestInput,
   AdminPluginKey,
@@ -89,6 +93,8 @@ import type {
   AdminRealmHostRemoveRequestInput,
   AdminRealmImportApplyRequestInput,
   AdminRealmImportRequestInput,
+  AdminRealmKeyDetail,
+  AdminRealmKeys,
   AdminRealmPage,
   AdminRealmPolicyPatchInput,
   AdminRealmRole,
@@ -97,6 +103,9 @@ import type {
   AdminRealmRolePage,
   AdminRealmRolePatchInput,
   AdminRealmSandboxPairing,
+  AdminRealmSessionList,
+  AdminRealmSessionRevocation,
+  AdminRealmSessionsRevokeAllRequestInput,
   AdminRegisteredClient,
   AdminRequiredActionJob,
   AdminRequiredActionJobCreateRequestInput,
@@ -2205,6 +2214,59 @@ export interface AdminOperations {
   'serverInfo.get': {
     request: { path: { realmId: string } };
     data: AdminServerInfo;
+    security: false;
+  };
+  /** List a realm's keys */
+  'keys.list': {
+    request: { path: { realmId: string } };
+    data: AdminRealmKeys;
+    security: false;
+  };
+  /** Read one key of a realm */
+  'keys.get': {
+    request: { path: { realmId: string; kid: string } };
+    data: AdminRealmKeyDetail;
+    security: false;
+  };
+  /** Rotate a key before it is due */
+  'keys.rotate': {
+    request: {
+      path: { realmId: string; kid: string };
+      headers: { 'if-match': string };
+      body?: AdminKeyRotateRequestInput;
+    };
+    data: AdminKeyRotation;
+    security: true;
+  };
+  /** Retire a key in an emergency */
+  'keys.retire': {
+    request: {
+      path: { realmId: string; kid: string };
+      headers: { 'if-match': string };
+      body?: AdminKeyRetireRequestInput;
+    };
+    data: AdminKeyRetirement;
+    security: true;
+  };
+  /** List a realm's sessions */
+  'realms.sessions.list': {
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string; state?: 'live' | 'ended' };
+    };
+    data: AdminRealmSessionList;
+    security: false;
+  };
+  /** Sign a whole realm out */
+  'realms.sessions.revokeAll': {
+    request: { path: { realmId: string }; body?: AdminRealmSessionsRevokeAllRequestInput };
+    data: AdminRealmSessionRevocation;
+    security: true;
+  };
+  /** Read a realm-wide sign-out */
+  'realms.sessionRevocations.get': {
+    request: { path: { realmId: string; revocationId: string } };
+    data: AdminRealmSessionRevocation;
     security: false;
   };
 }
@@ -5149,6 +5211,123 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'keys.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/keys',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'keys.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/keys/{kid}',
+    pathParameters: ['realmId', 'kid'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      kid: '^[\\x21-\\x7e]+$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'keys.rotate': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/keys/{kid}/rotate',
+    pathParameters: ['realmId', 'kid'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      kid: '^[\\x21-\\x7e]+$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'keys.retire': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/keys/{kid}/retire',
+    pathParameters: ['realmId', 'kid'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      kid: '^[\\x21-\\x7e]+$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.sessions.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/sessions',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor', 'state'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.sessions.revokeAll': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/sessions/revoke-all',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [202],
+    empty: [],
+  },
+  'realms.sessionRevocations.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/session-revocations/{revocationId}',
+    pathParameters: ['realmId', 'revocationId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      revocationId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
 } as const;
 
 /** The list operations whose pages are a stream's: their `nextCursor` is never `null`, so their pages have no last one. */
@@ -5336,6 +5515,31 @@ export function operationFunctions(call: OperationCaller) {
        */
       export: (request: AdminOperations['realms.export']['request'], init?: CallInit) =>
         call('realms.export', request, init),
+      sessions: {
+        /**
+         * List a realm's sessions: `realms.sessions.list`.
+         */
+        list: (request: AdminOperations['realms.sessions.list']['request'], init?: CallInit) =>
+          call('realms.sessions.list', request, init),
+        /**
+         * Sign a whole realm out: `realms.sessions.revokeAll`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        revokeAll: (
+          request: AdminOperations['realms.sessions.revokeAll']['request'],
+          init?: SecurityCallInit
+        ) => call('realms.sessions.revokeAll', request, init),
+      },
+      sessionRevocations: {
+        /**
+         * Read a realm-wide sign-out: `realms.sessionRevocations.get`.
+         */
+        get: (
+          request: AdminOperations['realms.sessionRevocations.get']['request'],
+          init?: CallInit
+        ) => call('realms.sessionRevocations.get', request, init),
+      },
     },
     plugins: {
       /**
@@ -6387,6 +6591,32 @@ export function operationFunctions(call: OperationCaller) {
        */
       get: (request: AdminOperations['serverInfo.get']['request'], init?: CallInit) =>
         call('serverInfo.get', request, init),
+    },
+    keys: {
+      /**
+       * List a realm's keys: `keys.list`.
+       */
+      list: (request: AdminOperations['keys.list']['request'], init?: CallInit) =>
+        call('keys.list', request, init),
+      /**
+       * Read one key of a realm: `keys.get`.
+       */
+      get: (request: AdminOperations['keys.get']['request'], init?: CallInit) =>
+        call('keys.get', request, init),
+      /**
+       * Rotate a key before it is due: `keys.rotate`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      rotate: (request: AdminOperations['keys.rotate']['request'], init?: SecurityCallInit) =>
+        call('keys.rotate', request, init),
+      /**
+       * Retire a key in an emergency: `keys.retire`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      retire: (request: AdminOperations['keys.retire']['request'], init?: SecurityCallInit) =>
+        call('keys.retire', request, init),
     },
   };
 }

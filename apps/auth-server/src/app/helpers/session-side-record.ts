@@ -89,7 +89,7 @@ export async function writeSessionSideRecord(
 
 /** Drop a session's side record, when the session ends. */
 export async function deleteSessionSideRecord(
-  fastify: FastifyInstance,
+  fastify: Pick<FastifyInstance, 'redis'>,
   realmId: string,
   sid: string
 ): Promise<void> {

@@ -2,12 +2,14 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import type {
   DeniedRealmKey,
+  RealmKeyMetadata,
   RealmPublicKey,
   RealmPublicKeysRepository,
   RealmRsaKeyInUse,
 } from '../../types';
 import { DbClient } from '../db';
 import { realms } from '../schema/core';
+import type { RealmKeyStatus } from '../schema/enums';
 import { realmKeyDenylist, realmPublicKeys } from '../schema/keys';
 
 /**
@@ -17,7 +19,8 @@ import { realmKeyDenylist, realmPublicKeys } from '../schema/keys';
  * service role reads it (#495): a process without the signer verifies a
  * realm's tokens with these keys and serves them as the realm's JWKS (#491),
  * while only the signer reads `realm_keys`. The `kid` denylist of emergency
- * retirement (#551) is read here too, by every role.
+ * retirement (#551) is read here too, by every role, and so is what the admin
+ * API shows of every key (#1510), by the admin role alone.
  */
 
 /**
@@ -28,6 +31,24 @@ import { realmKeyDenylist, realmPublicKeys } from '../schema/keys';
  */
 export const KEY_DENYLIST_READ_LOCK_TIMEOUT_MS = 2_000;
 export const KEY_DENYLIST_READ_STATEMENT_TIMEOUT_MS = 4_000;
+
+/** A row of `realm_keys_metadata`, as the driver answers it: a `bigint` as text. */
+interface KeyMetadataRow extends Record<string, unknown> {
+  kid: string;
+  purpose: string;
+  scope_id: string | null;
+  algorithm: string;
+  status: RealmKeyStatus;
+  pair_id: string | null;
+  created_at: string;
+  publish_at: string | null;
+  activate_at: string | null;
+  retire_at: string | null;
+  unpublish_at: string | null;
+  compromised_at: string | null;
+}
+
+const epochMs = (value: string | null): number | null => (value === null ? null : Number(value));
 
 export function createRealmPublicKeysRepository(defaultDb: DbClient): RealmPublicKeysRepository {
   return {
@@ -82,6 +103,28 @@ export function createRealmPublicKeysRepository(defaultDb: DbClient): RealmPubli
         );
         return read(innerTx);
       });
+    },
+
+    async listMetadata(realmId: string, tx?: DbClient): Promise<RealmKeyMetadata[]> {
+      // Through a function (migration 0127): only the signer reads realm_keys,
+      // and the function names no column of a key's material.
+      const { rows } = await (tx ?? defaultDb).execute<KeyMetadataRow>(
+        sql`select * from "realm_keys_metadata"(${realmId}::uuid)`
+      );
+      return rows.map((row) => ({
+        kid: row.kid,
+        purpose: row.purpose,
+        scopeId: row.scope_id,
+        algorithm: row.algorithm,
+        status: row.status,
+        pairId: row.pair_id,
+        createdAt: Number(row.created_at),
+        publishAt: epochMs(row.publish_at),
+        activateAt: epochMs(row.activate_at),
+        retireAt: epochMs(row.retire_at),
+        unpublishAt: epochMs(row.unpublish_at),
+        compromisedAt: epochMs(row.compromised_at),
+      }));
     },
   };
 }

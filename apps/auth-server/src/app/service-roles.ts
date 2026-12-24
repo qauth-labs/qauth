@@ -126,9 +126,10 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'token, introspection, revocation, userinfo, registration, discovery, JWKS, the OID4VP endpoints, the account and developer APIs and SSF',
     // Its mail sender (the engine's codes and notices) reads a
     // realm transport's secret through the realm secret store (#529), and
-    // carries the realm's logo (#693).
+    // carries the realm's logo (#693). The token endpoint reads the
+    // realm-wide sign-outs (#1510) before it collects a device's approval.
     plugins: [],
-    repositories: ['realmSecrets', 'realmBrandLogos'],
+    repositories: ['realmSecrets', 'realmBrandLogos', 'realmSessionRevocations'],
   },
   admin: {
     // The admin API's internal listener (#511): its token guard verifies with
@@ -209,6 +210,10 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'upstreamProviderMappers',
       // The icons the upstream provider operations store (#714).
       'upstreamProviderIcons',
+      // The realm-wide sign-outs (#1510), which an admin or an emergency key
+      // retirement starts: the key operations read the keys themselves
+      // through `realmPublicKeys` and never `realm_keys`.
+      'realmSessionRevocations',
     ],
   },
   signer: {

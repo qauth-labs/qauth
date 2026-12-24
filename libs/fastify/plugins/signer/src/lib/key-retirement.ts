@@ -20,11 +20,11 @@ import { createRepositoryKeyStore } from './repository-key-stores';
  *
  * It needs the KEK, as it creates the key that signs in place of the one it
  * retires, so it lives in the signer's wiring, which loads the KEK provider
- * from the environment it is given. A signer node can retire through
- * `fastify.keyRotation.retireNow`; no route does yet. The admin route that
- * will must run it under a database role that may also revoke the realm's
- * refresh tokens and write the admin audit log, which the signer's role may
- * not.
+ * from the environment it is given. A process that holds the signer retires
+ * through `fastify.keyRotation.retireNow`, as the admin API's `keys.retire`
+ * does (#1510): in the admin call's transaction, so the process holds the
+ * admin role too, whose database role may revoke the realm's refresh tokens
+ * and write the admin audit log, which the signer's may not.
  */
 
 /** What the retirement works with: it loads the KEK provider itself. */

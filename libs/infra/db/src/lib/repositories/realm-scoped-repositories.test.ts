@@ -14,6 +14,7 @@ import { createOAuthClientsRepository } from './oauth-clients.repository';
 import { createOAuthConsentsRepository } from './oauth-consents.repository';
 import { createOid4vpRequestStatesRepository } from './oid4vp-request-states.repository';
 import { createRealmAuthMethodPluginsRepository } from './realm-auth-method-plugins.repository';
+import { createRealmSessionRevocationsRepository } from './realm-session-revocations.repository';
 import { createRealmUpstreamProvidersRepository } from './realm-upstream-providers.repository';
 import { createRefreshTokensRepository } from './refresh-tokens.repository';
 import { createRolesRepository } from './roles.repository';
@@ -622,6 +623,10 @@ const CALLS: readonly RealmScopedCall[] = [
     'userRequiredActions.failJob',
     (db) => createUserRequiredActionsRepository(db).failJob(REALM_ID, ID),
   ],
+  [
+    'realmSessionRevocations.find',
+    (db) => createRealmSessionRevocationsRepository(db).find(REALM_ID, ID),
+  ],
   ['userRecoveryCodes.status', (db) => createUserRecoveryCodesRepository(db).status(REALM_ID, ID)],
   [
     'userRecoveryCodes.findUnused',
@@ -653,6 +658,10 @@ const CALLS: readonly RealmScopedCall[] = [
   [
     'authorizationCodes.findByCode',
     (db) => createAuthorizationCodesRepository(db).findByCode(REALM_ID, 'code'),
+  ],
+  [
+    'authorizationCodes.invalidateForRealm',
+    (db) => createAuthorizationCodesRepository(db).invalidateForRealm(REALM_ID, null),
   ],
   [
     'oid4vpRequestStates.redeem',

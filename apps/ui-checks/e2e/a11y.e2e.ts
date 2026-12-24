@@ -1960,3 +1960,98 @@ test('admin-console, a client’s logo section with a logo shown', async ({ page
     },
   });
 });
+
+// #1510: the keys and realm sessions screens, each confirmation and review a press opens: a key's
+// rotation with the step-up dialog over its diff; its emergency retirement's confirmation, which
+// asks for the realm's name, and its review; and the sign-out of the whole realm, refused for a
+// time in the future, confirmed for a time in the past, and its review with the step-up dialog.
+// Nothing is saved: the step-up dialog is scanned before Continue, so the fake realm is left as it
+// was.
+const CONSOLE_KEY = TARGETS.find((target) => target.id === 'admin-console/key');
+const CONSOLE_REALM_SESSIONS = TARGETS.find(
+  (target) => target.id === 'admin-console/realm-sessions'
+);
+
+test('admin-console, the keys and realm sessions screens’ confirmations and reviews', async ({
+  page,
+}) => {
+  test.skip(
+    CONSOLE_KEY === undefined || CONSOLE_REALM_SESSIONS === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const key = CONSOLE_KEY as NonNullable<typeof CONSOLE_KEY>;
+  const sessions = CONSOLE_REALM_SESSIONS as NonNullable<typeof CONSOLE_REALM_SESSIONS>;
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const stepUp = async (loaded: Page) => {
+    await expect(diff(loaded)).toBeVisible();
+    await loaded.getByRole('button', { name: 'Save changes' }).click();
+    await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+  };
+  /** The confirmation `open` opens, with the realm's name typed. */
+  const typed = async (loaded: Page, name: string | RegExp) => {
+    const dialog = loaded.getByRole('alertdialog', { name });
+    await expect(dialog).toBeVisible();
+    const phrase = await dialog.locator('label code').innerText();
+    await dialog.getByRole('textbox').fill(phrase);
+    return dialog;
+  };
+  const retirement = async (loaded: Page) => {
+    await loaded.getByRole('button', { name: 'Retire this key', exact: true }).click();
+    return typed(loaded, /^Retire a key of .+\?$/);
+  };
+  const since = (loaded: Page) => loaded.getByLabel('Only what was used since (UTC, optional)');
+  const signOut = async (loaded: Page) => {
+    await loaded.getByRole('button', { name: 'Sign the realm out', exact: true }).click();
+  };
+  const checks: ReadonlyArray<{
+    readonly target: (typeof TARGETS)[number];
+    readonly steps: ReadonlyArray<(loaded: Page) => Promise<void>>;
+  }> = [
+    {
+      target: key,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Rotate now', exact: true }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await retirement(loaded);
+        },
+        async (loaded) => {
+          const dialog = await retirement(loaded);
+          await dialog.getByRole('button', { name: 'Retire the key', exact: true }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: sessions,
+      steps: [
+        async (loaded) => {
+          await since(loaded).fill('2999-01-01T00:00');
+          await signOut(loaded);
+          await expect(loaded.getByText('Give a time in the past.')).toBeVisible();
+          await expect(since(loaded)).toBeFocused();
+        },
+        async (loaded) => {
+          await since(loaded).fill('2026-11-20T00:00');
+          await signOut(loaded);
+          const dialog = await typed(loaded, /^Sign .+ out\?$/);
+          await expect(dialog).toContainText('Every session used since');
+        },
+        async (loaded) => {
+          await signOut(loaded);
+          const dialog = await typed(loaded, /^Sign .+ out\?$/);
+          await expect(dialog).toContainText('Every session of the realm ends.');
+          await dialog.getByRole('button', { name: 'Sign the realm out', exact: true }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+  ];
+  for (const { target, steps } of checks) {
+    for (const prepare of steps) {
+      await checkPage(page, target.url, { id: target.id, prepare });
+    }
+  }
+});

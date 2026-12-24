@@ -79,6 +79,13 @@ describe('the grants map (#498)', () => {
     });
   });
 
+  it('has admin write the realm-wide sign-outs, delete none, and the token endpoint read them (#1510)', () => {
+    expect(TABLE_GRANTS['realm_session_revocations']).toEqual({
+      api: ['SELECT'],
+      admin: ['SELECT', 'INSERT', 'UPDATE'],
+    });
+  });
+
   it("lets admin alone write each realm's brand logos, and the roles that mail read them (#695, #693)", () => {
     expect(TABLE_GRANTS['realm_brand_logos']).toEqual({
       web: ['SELECT'],
@@ -168,6 +175,11 @@ describe('the grants map (#498)', () => {
       signer: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
     });
     expect(COLUMN_GRANTS['realm_keys']).toBeUndefined();
+  });
+
+  it("shows admin a realm's keys through one function, which names no column of their material (#1510)", () => {
+    expect(FUNCTION_GRANTS['"realm_keys_metadata"(uuid)']).toEqual(['admin']);
+    expect(privilegesOf('admin', 'realm_keys')).toEqual([]);
   });
 
   it('lets every role read realm_public_keys and only the signer write it', () => {

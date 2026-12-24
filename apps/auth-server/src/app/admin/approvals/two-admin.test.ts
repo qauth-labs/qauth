@@ -582,6 +582,26 @@ describe('how many approvals a request needs (#521)', () => {
     expect(approvalsRequiredFor({ operation: importApply, mandatory: [] })).toBe(1);
   });
 
+  it('needs a second admin for a realm-wide sign-out and a key retirement wherever a part of either needs one (#1510)', () => {
+    const revokeAll = { id: 'realms.sessions.revokeAll' };
+    const retire = { id: 'keys.retire' };
+    const [accounts, clients] = ['users.sessions.revokeAll', 'clients.sessions.revokeAll'];
+    for (const mandatory of [[accounts], [clients], [revokeAll.id]]) {
+      expect(approvalsRequiredFor({ operation: revokeAll, mandatory })).toBe(2);
+      // It signs the realm out too.
+      expect(approvalsRequiredFor({ operation: retire, mandatory })).toBe(2);
+    }
+    // And puts a new key in place, as a rotation does, which a sign-out does not.
+    expect(approvalsRequiredFor({ operation: retire, mandatory: ['keys.rotate'] })).toBe(2);
+    expect(approvalsRequiredFor({ operation: revokeAll, mandatory: ['keys.rotate'] })).toBe(1);
+    expect(approvalsRequiredFor({ operation: revokeAll, mandatory: [retire.id] })).toBe(1);
+    // The other way round one part stays one admin's.
+    expect(approvalsRequiredFor({ operation: { id: accounts }, mandatory: [revokeAll.id] })).toBe(
+      1
+    );
+    expect(approvalsRequiredFor({ operation: revokeAll, mandatory: ['users.delete'] })).toBe(1);
+  });
+
   it('names the manual key rotation as the key library binds its approvals (#544)', () => {
     // The operation id the canonical record of `rotateNow` carries is the one
     // the registry reserves and a realm lists to make a second admin mandatory.

@@ -315,6 +315,45 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
     expect(update).not.toContain('"created_at" >=');
   });
 
+  it('revokes what a sign-in from before a realm-wide sign-out opened while it ran, under the same lock (#1510)', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createRefreshTokensRepository(db).revokeFamiliesOpenedDuringSignOut(
+      REALM_ID,
+      { startedSince: 1_800_000_000_000, signedInThrough: 1_800_000_005_000 },
+      'admin_signed_out'
+    );
+
+    const sql = texts(queries);
+    expect(sql[1]).toMatch(/pg_advisory_xact_lock\(/);
+    expect(sql[1]).toContain(REALM_KEY);
+    expect(sql[2].startsWith('update "refresh_tokens"')).toBe(true);
+    expect(sql[2]).toContain('from "oauth_clients" where "oauth_clients"."realm_id" =');
+    expect(sql[2]).toContain('"family_created_at" >=');
+    expect(sql[2]).toContain('"auth_time" <=');
+    // A family that names no sign-in goes with the session it is linked to.
+    expect(sql[2]).toContain('"auth_time" is null and exists (select 1 from');
+    expect(sql[2]).toContain('"sessions"."revoked_at" is not null');
+    expect(queries[2].values).toEqual(
+      expect.arrayContaining([1_800_000_000_000, 1_800_000_005_000])
+    );
+    expect(sql).toHaveLength(4);
+  });
+
+  it("counts the realm's live families used since a time, every one without it (#1510)", async () => {
+    const { db, queries } = createRecordingDb();
+    const repository = createRefreshTokensRepository(db);
+
+    expect(await repository.countFamiliesOfRealmActiveSince(REALM_ID, 7, 9)).toBe(0);
+    await repository.countFamiliesOfRealmActiveSince(REALM_ID, null, 9);
+
+    const [since, every] = texts(queries);
+    expect(since).toContain('count(distinct "refresh_tokens"."family_id")');
+    expect(since).toContain('"oauth_clients"."realm_id" = $1');
+    expect(since).toContain('exists (select 1 from "refresh_tokens" "touched"');
+    expect(every).not.toContain('exists');
+  });
+
   it("makes every issue and rotation hold its realm's token lock shared, with its client's", async () => {
     const rotation = createRecordingDb();
     await createRefreshTokensRepository(rotation.db).revokeIfActive(

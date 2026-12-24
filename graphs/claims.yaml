@@ -94,6 +94,15 @@ operations:
     }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable: { flow: [plugin-enable] }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable: { flow: [plugin-enable] }
+  GET /admin/v1-rc.0/realms/{realmId}/keys: { flow: [realm-keys] }
+  GET /admin/v1-rc.0/realms/{realmId}/keys/{kid}: { flow: [realm-keys] }
+  POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/rotate: { flow: [key-custody] }
+  POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/retire:
+    { flow: [key-custody, realm-sign-out-run] }
+  GET /admin/v1-rc.0/realms/{realmId}/sessions: { flow: [realm-sessions] }
+  POST /admin/v1-rc.0/realms/{realmId}/sessions/revoke-all:
+    { flow: [realm-sign-out, realm-sign-out-run] }
+  GET /admin/v1-rc.0/realms/{realmId}/session-revocations/{revocationId}: { flow: [realm-sessions] }
   DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}: { flow: [account-delete] }
   GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions: { flow: [user-data] }
   DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/{sessionId}: { flow: [user-data] }
@@ -247,6 +256,7 @@ routes:
     GET /roles/{roleId}: { flow: [console-sign-in, roles] }
     GET /groups: { flow: [console-sign-in, groups] }
     GET /groups/{groupId}: { flow: [console-sign-in, groups, user-required-actions] }
+    GET /sessions: { flow: [console-sign-in, realm-sessions] }
     GET /clients: { flow: [console-sign-in, clients] }
     GET /clients/new: { flow: [console-sign-in, client-create] }
     GET /clients/{clientId}:
@@ -280,6 +290,8 @@ routes:
     GET /webhooks/{subscriptionId}: { flow: [console-sign-in, webhook, webhook-deliveries] }
     GET /search: { flow: [console-sign-in, search] }
     GET /token-inspector: { flow: [console-sign-in, token-inspector] }
+    GET /keys: { flow: [console-sign-in, realm-keys] }
+    GET /keys/{kid}: { flow: [console-sign-in, realm-keys] }
     GET /admins: { flow: [console-sign-in, admins] }
     GET /approvals: { flow: [console-sign-in, approvals] }
     GET /admin-roles: { flow: [console-sign-in, admin-roles] }
@@ -327,6 +339,8 @@ routes:
             user-sign-in-link,
             user-address,
             user-enterprise-subject-link,
+            realm-sessions,
+            realm-keys,
             roles,
             groups,
             user-access,

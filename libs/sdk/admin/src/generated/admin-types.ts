@@ -358,6 +358,13 @@ export interface AdminRealmImportApplyRequestInput {
   source?: AdminRealmImportSourceInput;
 }
 
+/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field. */
+export type AdminRequiredActionNameInput =
+  | 'update_password'
+  | 'setup_mfa'
+  | 'setup_passkey'
+  | 'complete_profile';
+
 export interface AdminTokenMapperCreateRequestInput {
   /** The client_id of the client of the realm the mapper is attached to: it applies to every token of the client that names an account. Exactly one of client_id and scope. */
   client_id?: string;
@@ -519,6 +526,12 @@ export interface InspectTokenRequestInput {
   token: string;
 }
 
+/** The bound of the sign-out; no body or an empty object signs everyone out. */
+export type AdminRealmSessionsRevokeAllRequestInput = {
+  /** End only the sessions, refresh tokens and codes used at or after this time. Without it, every one. */
+  activeSince?: string;
+} | null;
+
 export interface AdminUpstreamProviderOrderInput {
   /** Every provider of the realm once, by its type, in the new order. */
   providers: string[];
@@ -572,13 +585,6 @@ export interface AdminIdJagSubjectImportApplyRequestInput {
   /** The links, 40 at most: each is one line of the approval, which shows every link whole. */
   links: AdminIdJagSubjectImportLinkInput[];
 }
-
-/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field. */
-export type AdminRequiredActionNameInput =
-  | 'update_password'
-  | 'setup_mfa'
-  | 'setup_passkey'
-  | 'complete_profile';
 
 export interface AdminUserRequiredActionAddRequestInput {
   action: AdminRequiredActionNameInput;
@@ -1063,6 +1069,12 @@ export type AdminServiceAccountDisableRequestInput = Record<string, never> | nul
 
 /** No body, or an empty object. */
 export type AdminServiceAccountEnableRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminKeyRotateRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminKeyRetireRequestInput = Record<string, never> | null;
 
 /** RFC 9457 problem details. Branch on `code`, never on `title` or `detail`. `trace_id` is the id the server logged the request under. `errors` lists each field the request got wrong. `reasons` lists why a new password was refused (`weak_password`). `max_age` says how fresh the next sign-in must be (`insufficient_user_authentication`). */
 export interface Problem {
@@ -2464,6 +2476,426 @@ export interface AdminImportApplyResult {
   }>;
 }
 
+/** A client, named by the client display rules: what the server verified comes first (kind, and the verifiedDomain of a cimd or admin_registered client); declaredName is only what the client says of itself, stripped and capped, and is never shown as its identity. */
+export interface AdminUserClient {
+  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+  verifiedDomain?: {
+    host: string;
+    registrableDomain: string;
+    sharedHosting: boolean;
+  };
+  declaredName?: string;
+  newClient: boolean;
+  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
+  client_id: string;
+}
+
+export interface AdminUserSessionClient {
+  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+  verifiedDomain?: {
+    host: string;
+    registrableDomain: string;
+    sharedHosting: boolean;
+  };
+  declaredName?: string;
+  newClient: boolean;
+  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
+  client_id: string;
+  /** When the session first signed the account in to the client. */
+  firstSeenAt: string;
+}
+
+export interface AdminUserSession {
+  /** The session: the sid its ID tokens carry. */
+  sessionId: string;
+  /** browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it. */
+  kind: 'browser' | 'registration' | 'reset' | 'app_sign_in';
+  /** When the account authenticated (auth_time). */
+  signedInAt: string;
+  createdAt: string;
+  /** When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL. */
+  lastSeenAt: string;
+  /** When the session ends at the latest. */
+  expiresAt: string;
+  /** How the account authenticated: the amr its ID tokens carry. */
+  methods: string[];
+  /** The assurance level the sign-in reached; null when none was asked for. */
+  assuranceLevel: 'substantial' | 'high' | null;
+  /** The client address of the sign-in. */
+  ipAddress: string | null;
+  /** The User-Agent of the sign-in. */
+  userAgent: string | null;
+  /** The clients the session signed the account in to, oldest first. */
+  clients: AdminUserSessionClient[];
+}
+
+export interface AdminUserConsent {
+  id: string;
+  client: AdminUserClient;
+  /** The scopes the account granted the client. */
+  scopes: string[];
+  /** The scopes granted for each resource (RFC 8707) the consent named, by resource URI. */
+  resourceScopes: {
+    [key: string]: string[];
+  };
+  /** When the consent was last given: a new grant to the same client moves it, and keeps its place in the list. */
+  grantedAt: string;
+}
+
+export interface AdminUserLinkedAccount {
+  /** The credential of the link, which users.linkedAccounts.delete names. */
+  id: string;
+  /** upstream: an identity at an upstream OpenID Connect provider or an AuthMethod plugin. wallet: a wallet binding. */
+  kind: 'upstream' | 'wallet';
+  /** The provider's type, such as oidc_example. */
+  provider: string;
+  /** The provider's name, as the sign-in page shows it; null for a wallet, and for a provider the realm no longer holds. */
+  providerName: string | null;
+  /** Whether it is the account's primary identity: the one that created it. */
+  primary: boolean;
+  disabled: boolean;
+  /** When the account was linked. */
+  createdAt: string;
+}
+
+export interface AdminUserSessionsRevocation {
+  /** How many sessions it ended. Every refresh token and unredeemed authorization code of the account was revoked with them. */
+  endedSessions: number;
+}
+
+/** One account's data: its profile and attributes, its credentials, its invitation and its recovery codes as users.get shows them, its active consents and its linked accounts. It holds no secret value: no password hash, no one-time password secret, no key, no recovery code and no link. */
+export interface AdminUserExport {
+  /** The format of this document, a release candidate until QAuth 1.0.0. */
+  format: 'qauth-user-export/1-rc.0';
+  exportedAt: string;
+  realmId: string;
+  account: AdminUserDetail;
+  /** Newest first. */
+  consents: AdminUserConsent[];
+  /** By id. */
+  linkedAccounts: AdminUserLinkedAccount[];
+}
+
+/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field. */
+export type AdminRequiredActionName =
+  | 'update_password'
+  | 'setup_mfa'
+  | 'setup_passkey'
+  | 'complete_profile';
+
+export type AdminRequiredActionRequester =
+  | {
+      /** A person's admin account. */
+      type: 'user';
+      userId: string;
+    }
+  | {
+      /** A service account, by its client. */
+      type: 'client';
+      /** The OAuth client_id of the service account's client. */
+      client_id: string;
+    };
+
+export interface AdminUserRequiredAction {
+  action: AdminRequiredActionName;
+  /** Who asked for it first. admin: an admin, through the admin API. user_report: the person, reporting a sign-in that was not theirs; only a new password clears it. */
+  source: 'admin' | 'user_report';
+  /** The admin who asked for it first; null when no admin did, or when a release before this one recorded it. */
+  requestedBy: AdminRequiredActionRequester | null;
+  /** When it was first asked for. */
+  requestedAt: string;
+}
+
+export interface AdminUserRequiredActionList {
+  items: AdminUserRequiredAction[];
+  nextCursor: string | null;
+}
+
+export interface AdminUserRequiredActionAdded {
+  action: AdminRequiredActionName;
+  /** Who asked for it first. admin: an admin, through the admin API. user_report: the person, reporting a sign-in that was not theirs; only a new password clears it. */
+  source: 'admin' | 'user_report';
+  /** The admin who asked for it first; null when no admin did, or when a release before this one recorded it. */
+  requestedBy: AdminRequiredActionRequester | null;
+  /** When it was first asked for. */
+  requestedAt: string;
+  userId: string;
+  /** Whether the call asked for it: false when the account owed it already, whose first request stands. */
+  changed: boolean;
+}
+
+export interface AdminRequiredActionJob {
+  id: string;
+  groupId: string;
+  action: AdminRequiredActionName;
+  /** running: members are still being read. completed: every member was read once, and the counts are final. failed: a batch failed and the job stopped; asking again starts a new job, which adds only what is missing. */
+  state: 'running' | 'completed' | 'failed';
+  requestedBy: AdminRequiredActionRequester;
+  /** The members of the group when the job started; once it completed, the members it read. */
+  total: number;
+  /** The members read so far. */
+  processed: number;
+  /** The members it asked the action of. */
+  added: number;
+  /** The members who owed the action already. */
+  alreadyPending: number;
+  /** The members no admin asks an action of: a service account's account, or an admin's. */
+  skipped: number;
+  createdAt: string;
+  /** When a batch last moved it. A running job that has not moved for a minute stopped with its process: asking again takes it over from where it stopped. */
+  updatedAt: string;
+  finishedAt: string | null;
+}
+
+export interface AdminSessionLogoutDelivery {
+  client: AdminUserClient;
+  /** queued: the logout token is written, and no delivery node took it up yet; it stays so for a client that has no back-channel logout URI any more. pending: it is being delivered, and tried again after a failure. delivered: the client accepted it. failed: given up after the last attempt. */
+  status: 'queued' | 'pending' | 'delivered' | 'failed';
+  queuedAt: string;
+  attempts: number;
+  /** When the next attempt is due; null while it is queued and once it is over. */
+  nextAttemptAt: string | null;
+  /** The HTTP status the client last answered; null when it answered none. */
+  lastStatusCode: number | null;
+  /** Why the last attempt failed, as a short class such as timeout. */
+  lastError: string | null;
+  /** When it was delivered or given up. */
+  finishedAt: string | null;
+}
+
+export interface AdminRealmSessionEnd {
+  at: string;
+  /** sign_out: the person signed out. sign_out_everywhere: they signed out of every device. admin: an admin ended it, alone, with the account’s others or with the whole realm’s. reset: the password was reset. key_retired: the key its tokens were signed with was retired in an emergency. browser_limit: a newer sign-in in the browser took its place. idle: it was not used for the realm’s idle limit. expired: it reached its longest lifespan. account_disabled: the account was disabled. */
+  reason:
+    | 'sign_out'
+    | 'sign_out_everywhere'
+    | 'admin'
+    | 'reset'
+    | 'key_retired'
+    | 'browser_limit'
+    | 'idle'
+    | 'expired'
+    | 'account_disabled';
+  /** The clients the end was told to by back-channel logout, and where each delivery stands. A client without a backchannel_logout_uri is told nothing and is not here. */
+  logoutDeliveries: AdminSessionLogoutDelivery[];
+}
+
+export interface AdminRealmSession {
+  /** The session: the sid its ID tokens carry. */
+  sessionId: string;
+  state: 'live' | 'ended';
+  user: {
+    /** The user's id: the `sub` of the tokens the client was issued. */
+    id: string;
+    /** The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
+    displayName: string | null;
+  };
+  /** browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it. */
+  kind: 'browser' | 'registration' | 'reset' | 'app_sign_in';
+  /** When the account authenticated (auth_time). */
+  signedInAt: string;
+  createdAt: string;
+  /** When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL. */
+  lastSeenAt: string;
+  /** When the session ends at the latest. */
+  expiresAt: string;
+  /** The clients a live session signed the user in to, oldest first; empty for an ended one, whose record of them goes with it. */
+  clients: AdminUserSessionClient[];
+  /** When and why it ended; null while it is live. */
+  end: AdminRealmSessionEnd | null;
+}
+
+export interface AdminRealmSessionList {
+  items: AdminRealmSession[];
+  nextCursor: string | null;
+}
+
+export interface AdminRealmSessionRevocation {
+  id: string;
+  /** admin: realms.sessions.revokeAll started it. key_retired: keys.retire did, for the sessions the key served. */
+  reason: 'admin' | 'key_retired';
+  /** The kid of the retired key, for key_retired; null otherwise. */
+  retiredKid: string | null;
+  /** Only the sessions, refresh tokens and codes used since this time end; null for every one. */
+  activeSince: string | null;
+  /** running: sessions are still being ended. completed: no session it covers is left. A run whose server stops is taken over by another within two minutes; it never ends half way. */
+  state: 'running' | 'completed';
+  /** The sessions it covered when it started. */
+  total: number;
+  /** The sessions it ended so far. It may stay below total, when a session ended some other way first. */
+  ended: number;
+  /** The sign-ins whose refresh tokens it revoked: all of them at once when it started, and those a session opened before it was reached, as it completes. */
+  refreshFamilies: number;
+  /** The admin who asked for it. */
+  requestedBy: AdminRequiredActionRequester;
+  startedAt: string;
+  /** When it last ended sessions. */
+  updatedAt: string;
+  finishedAt: string | null;
+}
+
+export interface AdminRealmKey {
+  /** The key id: the kid of the tokens it signs. */
+  kid: string;
+  /** The key's algorithm, such as ES384 or ML-DSA-87. */
+  algorithm: string;
+  /** next: published and waiting, it signs nothing yet. active: it signs or encrypts. retired: it signs no more, and still verifies or decrypts until unpublishAt. compromised: retired in an emergency, out of the JWKS, and nothing it signed is accepted. */
+  status: 'next' | 'active' | 'retired' | 'compromised';
+  /** The hybrid set the key belongs to: keys of one set sign together and rotate together. null for a key outside any set. */
+  setId: string | null;
+  /** What a key that is not the whole realm’s belongs to: one webhook subscription, sign-in provider or upstream app; null for a key of the realm. */
+  owner: string | null;
+  createdAt: string;
+  /** When its public half is published; null for a key that never is. */
+  publishAt: string | null;
+  /** When it started, or starts, to sign or encrypt; null for a next key whose moment is not fixed yet. */
+  activateAt: string | null;
+  /** When it stopped, or stops, signing. */
+  retireAt: string | null;
+  /** When a retired key leaves the JWKS and stops verifying or decrypting; null while it is not retired, and for one that is kept with no end. */
+  unpublishAt: string | null;
+  /** When it was retired in an emergency. */
+  compromisedAt: string | null;
+}
+
+export interface AdminKeyRotationPlan {
+  /** The keys that sign now and are replaced: one key, or a whole hybrid set. */
+  activeKids: string[];
+  /** The next keys that wait already; empty while the rotation has not begun. */
+  nextKids: string[];
+  /** When the next keys were, or are to be, created and published. */
+  publishAt: string;
+  /** The earliest moment the next keys sign in place of the active ones. The rotation job makes the switch at its first run after it. */
+  signsAt: string;
+}
+
+export interface AdminKeyPurpose {
+  /** What the keys are for, such as token_signing. */
+  purpose: string;
+  description: string;
+  /** Whether the public halves are published, so a verifier outside QAuth has them. */
+  published: boolean;
+  /** Whether the keys are replaced on the rotation schedule, and so whether keys.rotate takes one. */
+  automaticRotation: boolean;
+  /** The next planned rotation of each active key; empty for a purpose nothing rotates on a schedule. */
+  rotations: AdminKeyRotationPlan[];
+  /** active first, then next, retired and compromised, the newest first in each. */
+  keys: AdminRealmKey[];
+}
+
+/** The realm's JWK Set as its jwks_uri serves it: public keys only. */
+export interface AdminRealmJwks {
+  keys: Array<{
+    kty: string;
+    kid?: string;
+    alg?: string;
+    use?: string;
+    [key: string]: unknown;
+  }>;
+}
+
+/** The hybrid-signing state. Read only: both switches are deployment settings, set in the environment. */
+export interface AdminHybridSigning {
+  /** HYBRID_SIGNING_ENABLED: whether tokens carry a post-quantum signature too. */
+  enabled: boolean;
+  /** SIGNING_ALGORITHM_MODE: the key set a realm’s new token keys get. */
+  algorithmMode: string;
+  /** The algorithms of the realm's active token_signing keys. */
+  tokenAlgorithms: string[];
+}
+
+/** The windows of the rotation schedule, which the deployment sets. */
+export interface AdminKeyRotationSettings {
+  /** KEY_ROTATION_PERIOD_DAYS. */
+  periodDays: number;
+  /** KEY_PREPUBLISH_DAYS. */
+  prepublishDays: number;
+  /** KEY_RETIRED_RETENTION_DAYS. */
+  retiredRetentionDays: number;
+}
+
+export interface AdminRealmKeys {
+  /** Every purpose the realm holds a key for. */
+  purposes: AdminKeyPurpose[];
+  jwks: AdminRealmJwks;
+  hybridSigning: AdminHybridSigning;
+  rotationSettings: AdminKeyRotationSettings;
+}
+
+/** What retiring the key would end now: every token it signed is refused, whatever its expiry, and the sessions and refresh tokens used since it began to sign end. The counts move while people sign in. */
+export interface AdminKeyRetirementImpact {
+  /** The keys that go: the one named, and the rest of its hybrid set. */
+  kids: string[];
+  /** Whether a new key signs in their place at once: true when one of them is the active key. */
+  replaced: boolean;
+  /** The earliest moment one of them may have signed. null when none ever signed: then no session ends. */
+  signedSince: string | null;
+  /** The live sessions used since then, which end. */
+  sessions: number;
+  /** The sign-ins whose refresh tokens were created or used since then, which are revoked. */
+  refreshFamilies: number;
+}
+
+export interface AdminRealmKeyDetail {
+  /** The key id: the kid of the tokens it signs. */
+  kid: string;
+  /** The key's algorithm, such as ES384 or ML-DSA-87. */
+  algorithm: string;
+  /** next: published and waiting, it signs nothing yet. active: it signs or encrypts. retired: it signs no more, and still verifies or decrypts until unpublishAt. compromised: retired in an emergency, out of the JWKS, and nothing it signed is accepted. */
+  status: 'next' | 'active' | 'retired' | 'compromised';
+  /** The hybrid set the key belongs to: keys of one set sign together and rotate together. null for a key outside any set. */
+  setId: string | null;
+  /** What a key that is not the whole realm’s belongs to: one webhook subscription, sign-in provider or upstream app; null for a key of the realm. */
+  owner: string | null;
+  createdAt: string;
+  /** When its public half is published; null for a key that never is. */
+  publishAt: string | null;
+  /** When it started, or starts, to sign or encrypt; null for a next key whose moment is not fixed yet. */
+  activateAt: string | null;
+  /** When it stopped, or stops, signing. */
+  retireAt: string | null;
+  /** When a retired key leaves the JWKS and stops verifying or decrypting; null while it is not retired, and for one that is kept with no end. */
+  unpublishAt: string | null;
+  /** When it was retired in an emergency. */
+  compromisedAt: string | null;
+  purpose: string;
+  /** The next planned rotation the key takes part in; null for a key that signs no more and for one nothing rotates on a schedule. */
+  rotation: AdminKeyRotationPlan | null;
+  /** Whether keys.rotate takes the key as it stands. */
+  rotatable: boolean;
+  /** What keys.retire would end; null for a key it does not take: one of another purpose than token_signing, or one compromised already. */
+  retirement: AdminKeyRetirementImpact | null;
+}
+
+export interface AdminNamedKey {
+  kid: string;
+  algorithm: string;
+}
+
+export interface AdminKeyRotation {
+  purpose: string;
+  /** One entry per key, or hybrid set, that rotates. */
+  rotations: Array<{
+    /** The next key, or every key of the next hybrid set. */
+    keys: AdminNamedKey[];
+    /** Whether this call created it: false when it waited already. */
+    created: boolean;
+    /** The earliest moment it signs: once it has been published long enough. */
+    signsAt: string;
+  }>;
+}
+
+export interface AdminKeyRetirement {
+  /** The keys that went: the one named, and the rest of its hybrid set. */
+  retired: AdminNamedKey[];
+  retiredAt: string;
+  /** The keys that sign in their place; empty when none of them signed. */
+  replacements: AdminNamedKey[];
+  signedSince: string | null;
+  /** The sign-out of the sessions used since then, which goes on after the answer: realms.sessionRevocations.get reads how far it is. null when the keys never signed. */
+  sessionRevocation: AdminRealmSessionRevocation | null;
+}
+
 export interface AdminTokenMapperPage {
   items: AdminTokenMapper[];
   nextCursor: string | null;
@@ -3416,106 +3848,6 @@ export interface AdminUpstreamProviderMapperPage {
   nextCursor: string | null;
 }
 
-/** A client, named by the client display rules: what the server verified comes first (kind, and the verifiedDomain of a cimd or admin_registered client); declaredName is only what the client says of itself, stripped and capped, and is never shown as its identity. */
-export interface AdminUserClient {
-  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
-  verifiedDomain?: {
-    host: string;
-    registrableDomain: string;
-    sharedHosting: boolean;
-  };
-  declaredName?: string;
-  newClient: boolean;
-  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
-  client_id: string;
-}
-
-export interface AdminUserSessionClient {
-  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
-  verifiedDomain?: {
-    host: string;
-    registrableDomain: string;
-    sharedHosting: boolean;
-  };
-  declaredName?: string;
-  newClient: boolean;
-  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
-  client_id: string;
-  /** When the session first signed the account in to the client. */
-  firstSeenAt: string;
-}
-
-export interface AdminUserSession {
-  /** The session: the sid its ID tokens carry. */
-  sessionId: string;
-  /** browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it. */
-  kind: 'browser' | 'registration' | 'reset' | 'app_sign_in';
-  /** When the account authenticated (auth_time). */
-  signedInAt: string;
-  createdAt: string;
-  /** When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL. */
-  lastSeenAt: string;
-  /** When the session ends at the latest. */
-  expiresAt: string;
-  /** How the account authenticated: the amr its ID tokens carry. */
-  methods: string[];
-  /** The assurance level the sign-in reached; null when none was asked for. */
-  assuranceLevel: 'substantial' | 'high' | null;
-  /** The client address of the sign-in. */
-  ipAddress: string | null;
-  /** The User-Agent of the sign-in. */
-  userAgent: string | null;
-  /** The clients the session signed the account in to, oldest first. */
-  clients: AdminUserSessionClient[];
-}
-
-export interface AdminUserConsent {
-  id: string;
-  client: AdminUserClient;
-  /** The scopes the account granted the client. */
-  scopes: string[];
-  /** The scopes granted for each resource (RFC 8707) the consent named, by resource URI. */
-  resourceScopes: {
-    [key: string]: string[];
-  };
-  /** When the consent was last given: a new grant to the same client moves it, and keeps its place in the list. */
-  grantedAt: string;
-}
-
-export interface AdminUserLinkedAccount {
-  /** The credential of the link, which users.linkedAccounts.delete names. */
-  id: string;
-  /** upstream: an identity at an upstream OpenID Connect provider or an AuthMethod plugin. wallet: a wallet binding. */
-  kind: 'upstream' | 'wallet';
-  /** The provider's type, such as oidc_example. */
-  provider: string;
-  /** The provider's name, as the sign-in page shows it; null for a wallet, and for a provider the realm no longer holds. */
-  providerName: string | null;
-  /** Whether it is the account's primary identity: the one that created it. */
-  primary: boolean;
-  disabled: boolean;
-  /** When the account was linked. */
-  createdAt: string;
-}
-
-export interface AdminUserSessionsRevocation {
-  /** How many sessions it ended. Every refresh token and unredeemed authorization code of the account was revoked with them. */
-  endedSessions: number;
-}
-
-/** One account's data: its profile and attributes, its credentials, its invitation and its recovery codes as users.get shows them, its active consents and its linked accounts. It holds no secret value: no password hash, no one-time password secret, no key, no recovery code and no link. */
-export interface AdminUserExport {
-  /** The format of this document, a release candidate until QAuth 1.0.0. */
-  format: 'qauth-user-export/1-rc.0';
-  exportedAt: string;
-  realmId: string;
-  account: AdminUserDetail;
-  /** Newest first. */
-  consents: AdminUserConsent[];
-  /** By id. */
-  linkedAccounts: AdminUserLinkedAccount[];
-}
-
 export interface AdminIdJagSubjectPlannedLink {
   userId: string;
   /** The issuer's canonical identifier: the one the link holds. */
@@ -3561,77 +3893,6 @@ export interface AdminIdJagSubjectImportResult {
     subject: string;
     credentialId: string;
   }>;
-}
-
-/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field. */
-export type AdminRequiredActionName =
-  | 'update_password'
-  | 'setup_mfa'
-  | 'setup_passkey'
-  | 'complete_profile';
-
-export type AdminRequiredActionRequester =
-  | {
-      /** A person's admin account. */
-      type: 'user';
-      userId: string;
-    }
-  | {
-      /** A service account, by its client. */
-      type: 'client';
-      /** The OAuth client_id of the service account's client. */
-      client_id: string;
-    };
-
-export interface AdminUserRequiredAction {
-  action: AdminRequiredActionName;
-  /** Who asked for it first. admin: an admin, through the admin API. user_report: the person, reporting a sign-in that was not theirs; only a new password clears it. */
-  source: 'admin' | 'user_report';
-  /** The admin who asked for it first; null when no admin did, or when a release before this one recorded it. */
-  requestedBy: AdminRequiredActionRequester | null;
-  /** When it was first asked for. */
-  requestedAt: string;
-}
-
-export interface AdminUserRequiredActionList {
-  items: AdminUserRequiredAction[];
-  nextCursor: string | null;
-}
-
-export interface AdminUserRequiredActionAdded {
-  action: AdminRequiredActionName;
-  /** Who asked for it first. admin: an admin, through the admin API. user_report: the person, reporting a sign-in that was not theirs; only a new password clears it. */
-  source: 'admin' | 'user_report';
-  /** The admin who asked for it first; null when no admin did, or when a release before this one recorded it. */
-  requestedBy: AdminRequiredActionRequester | null;
-  /** When it was first asked for. */
-  requestedAt: string;
-  userId: string;
-  /** Whether the call asked for it: false when the account owed it already, whose first request stands. */
-  changed: boolean;
-}
-
-export interface AdminRequiredActionJob {
-  id: string;
-  groupId: string;
-  action: AdminRequiredActionName;
-  /** running: members are still being read. completed: every member was read once, and the counts are final. failed: a batch failed and the job stopped; asking again starts a new job, which adds only what is missing. */
-  state: 'running' | 'completed' | 'failed';
-  requestedBy: AdminRequiredActionRequester;
-  /** The members of the group when the job started; once it completed, the members it read. */
-  total: number;
-  /** The members read so far. */
-  processed: number;
-  /** The members it asked the action of. */
-  added: number;
-  /** The members who owed the action already. */
-  alreadyPending: number;
-  /** The members no admin asks an action of: a service account's account, or an admin's. */
-  skipped: number;
-  createdAt: string;
-  /** When a batch last moved it. A running job that has not moved for a minute stopped with its process: asking again takes it over from where it stopped. */
-  updatedAt: string;
-  finishedAt: string | null;
 }
 
 export interface AdminAccountVerification {

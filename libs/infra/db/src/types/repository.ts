@@ -25,6 +25,7 @@ import type {
   AdminOperationClass,
   RealmKeyStatus,
 } from '../lib/schema/enums';
+import type { EventDeliveryStatus } from '../lib/schema/event-deliveries';
 import type { userAttributes, userCredentials } from '../lib/schema/identity';
 import type { realmKeyDenylist, realmKeys, realmPublicKeys } from '../lib/schema/keys';
 import type { oid4vpRequestStates } from '../lib/schema/oid4vp';
@@ -1502,6 +1503,35 @@ export interface RefreshTokensRepository {
     tx?: DbClient
   ): Promise<RealmFamiliesRevocation>;
   /**
+   * Count the realm's live refresh-token families created or used since
+   * `since` (epoch ms), every one with `null`: what
+   * {@link revokeFamiliesOfRealmActiveSince} would end now, for an admin to
+   * read before a key is retired (#1510). A family is live while one of its
+   * tokens is neither revoked nor expired at `now`.
+   */
+  countFamiliesOfRealmActiveSince(
+    realmId: string,
+    since: number | null,
+    now: number,
+    tx?: DbClient
+  ): Promise<number>;
+  /**
+   * Revoke the realm's refresh-token families started at or after
+   * `run.startedSince` by a sign-in made by `run.signedInThrough` (both epoch
+   * ms; the family's `auth_time`): what a session that a realm-wide sign-out
+   * had not reached yet opened while it ran (#1510). A family of a person who
+   * signed in after it stays. One with no sign-in time, a sign-up's or a
+   * reset's, goes when the logout-only session behind it, begun by then too,
+   * has ended (#1144). Under the realm's exclusive token lock, as
+   * {@link revokeFamiliesOfRealmActiveSince}.
+   */
+  revokeFamiliesOpenedDuringSignOut(
+    realmId: string,
+    run: { readonly startedSince: number; readonly signedInThrough: number },
+    reason: string,
+    tx?: DbClient
+  ): Promise<RealmFamiliesRevocation>;
+  /**
    * Delete the families whose every token has expired, whole. A rotated token
    * is kept while its family has a live token, so replay detection lasts as
    * long as the family. Returns count of deleted tokens.
@@ -1679,6 +1709,15 @@ export interface AuthorizationCodesRepository {
    * none back). Returns count of invalidated codes.
    */
   invalidateForClient(oauthClientId: string, tx?: DbClient): Promise<number>;
+  /**
+   * Invalidate every unredeemed code of a realm's clients, or only those
+   * minted at or after `since` (epoch ms), as a realm-wide sign-out starts
+   * (#1510). Call it before the realm's refresh families are revoked in the
+   * same transaction: a redemption in flight holds its code's row and then
+   * waits for the realm's token lock, so the other order would deadlock with
+   * it. Returns count of invalidated codes.
+   */
+  invalidateForRealm(realmId: string, since: number | null, tx?: DbClient): Promise<number>;
   /**
    * Invalidate every unredeemed code of a user that one of `sessionIds`
    * minted (#1064). Returns count of invalidated codes.
@@ -2115,6 +2154,36 @@ export interface RealmPublicKeysRepository {
    * reads, through its Redis copy, every few seconds.
    */
   listDenied(tx?: DbClient): Promise<DeniedRealmKey[]>;
+  /**
+   * Every key of a realm, the ones that are never published too, as an admin
+   * may see it (#1510): which key, what for, its state and its dates, ordered
+   * by purpose, creation and `kid`. Read through `realm_keys_metadata`
+   * (migration 0127), which only the admin role executes and which names no
+   * column of a key's material: the role still reads nothing of `realm_keys`.
+   */
+  listMetadata(realmId: string, tx?: DbClient): Promise<RealmKeyMetadata[]>;
+}
+
+/**
+ * What {@link RealmPublicKeysRepository.listMetadata} answers of one key
+ * (#1510): never its material, nor what wraps it. The times are epoch ms.
+ */
+export interface RealmKeyMetadata {
+  readonly kid: string;
+  readonly purpose: string;
+  /** The owner of a scoped key: a webhook subscription or an upstream provider. */
+  readonly scopeId: string | null;
+  readonly algorithm: string;
+  readonly status: RealmKeyStatus;
+  /** Shared by the keys of one hybrid set. */
+  readonly pairId: string | null;
+  readonly createdAt: number;
+  /** When it is published; `null` for a key that never is. */
+  readonly publishAt: number | null;
+  readonly activateAt: number | null;
+  readonly retireAt: number | null;
+  readonly unpublishAt: number | null;
+  readonly compromisedAt: number | null;
 }
 
 /**
@@ -2369,6 +2438,51 @@ export interface SessionListPage {
 export interface LiveSessionListPosition {
   lastSeenAt: number;
   id: string;
+}
+
+/** Which page of {@link SessionsRepository.listLiveForRealm} to read. */
+export interface LiveRealmSessionListPage extends SessionListPage {
+  /** The time, in epoch milliseconds, the sessions must be live at. */
+  now: number;
+  /** `SESSION_COOKIE_TTL` in milliseconds, as {@link LiveSessionListPage} takes it. */
+  defaultMaxLifespanMs: number;
+}
+
+/** Which page of {@link SessionsRepository.listEndedForRealm} to read. */
+export interface EndedSessionListPage {
+  /** The most rows to return. */
+  limit: number;
+  /** Start after this row, by when it ended; from the last one ended when absent. */
+  after?: { readonly revokedAt: number; readonly id: string };
+}
+
+/**
+ * One client told of a session's end by back-channel logout, and where the
+ * delivery stands ({@link SessionsRepository.listLogoutDeliveries}, #1510).
+ */
+export interface SessionLogoutDelivery {
+  readonly sessionId: string;
+  /** The client's public `client_id`. */
+  readonly clientId: string;
+  /** When the notice was written, with the session's end, in epoch ms. */
+  readonly queuedAt: number;
+  /**
+   * The delivery, or `null` while no node of the delivery role took the
+   * notice up: it was just written, no such node runs, or the client no
+   * longer takes one.
+   */
+  readonly delivery: {
+    readonly status: EventDeliveryStatus;
+    readonly attempts: number;
+    /** When the next attempt is due, in epoch ms, while it is pending. */
+    readonly nextAttemptAt: number;
+    /** The HTTP status the client last answered; `null` when it answered none. */
+    readonly lastStatusCode: number | null;
+    /** Why the last attempt failed, as a short class such as `timeout`. */
+    readonly lastErrorClass: string | null;
+    /** When it was delivered or given up, in epoch ms; `null` while it is pending. */
+    readonly finishedAt: number | null;
+  } | null;
 }
 
 /** Which page of {@link SessionsRepository.listLiveForUser} to read. */
@@ -2690,6 +2804,51 @@ export interface SessionsRepository {
     tx?: DbClient
   ): Promise<number>;
   /**
+   * One page of the realm's live sessions at `page.now`, whoever's they are,
+   * by when they began, newest first (`created_at`, then `id`), each with the
+   * clients its registry holds (#1510). Live by the rules
+   * {@link listLiveForUser} lists by. Not in the order of their last use,
+   * which moves while a reader pages.
+   */
+  listLiveForRealm(
+    realmId: string,
+    page: LiveRealmSessionListPage,
+    tx?: DbClient
+  ): Promise<ListedSession[]>;
+  /**
+   * One page of the realm's ended sessions, the one that ended last first
+   * (`revoked_at`, then `id`), until {@link deleteEnded} removes them (#1510).
+   */
+  listEndedForRealm(realmId: string, page: EndedSessionListPage, tx?: DbClient): Promise<Session[]>;
+  /**
+   * Count the realm's live sessions at `at.now` (#1510), every row
+   * {@link listLiveForRealm} would page through, or only those used at or
+   * after `at.activeSince`.
+   */
+  countLiveForRealm(
+    realmId: string,
+    at: Pick<LiveSessionListPage, 'now' | 'defaultMaxLifespanMs'> & {
+      readonly activeSince?: number;
+    },
+    tx?: DbClient
+  ): Promise<number>;
+  /**
+   * The clients the ends of the realm's sessions `sessionIds` were told to by
+   * back-channel logout (#624), each with where its delivery stands (#1510):
+   * by session, oldest first. Nothing for a session that is live, is another
+   * realm's, or served no client with a `backchannel_logout_uri`, and nothing
+   * once the retention deleted the notice. Read through
+   * `session_logout_deliveries` (migration 0127), which only the admin role
+   * executes: it reads no event itself.
+   *
+   * @throws RangeError for more than `SESSION_LOGOUT_DELIVERIES_MAX` sessions
+   */
+  listLogoutDeliveries(
+    realmId: string,
+    sessionIds: readonly string[],
+    tx?: DbClient
+  ): Promise<SessionLogoutDelivery[]>;
+  /**
    * One page of the realm's sessions that served a client (its
    * `oauth_clients.id`), newest first, each with all the clients its
    * registry holds. Only sessions not yet revoked are listed: a revocation
@@ -2762,12 +2921,14 @@ export interface SessionsRepository {
    * End one batch of the realm's sessions not yet revoked, in id order after
    * `batch.after`: one short READ COMMITTED transaction, as {@link revoke}
    * ends one session. A caller ends a whole realm batch after batch, so no
-   * transaction holds more than `batch.limit` rows.
+   * transaction holds more than `batch.limit` rows. In a `tx`, which must be
+   * READ COMMITTED, a deadlock is the caller's to run again.
    */
   revokeRealmBatch(
     realmId: string,
     reason: SessionRevokedReason,
-    batch: RevokeRealmSessionsBatch
+    batch: RevokeRealmSessionsBatch,
+    tx?: DbClient
   ): Promise<RevokedSessionsBatch>;
   /**
    * Mark one batch of sessions, of every realm, that are past an end but not

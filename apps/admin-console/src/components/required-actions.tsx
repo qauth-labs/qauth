@@ -87,7 +87,7 @@ export function useActionHelp(): (action: AdminSchemas.AdminRequiredActionName) 
  * signed-in admin, another admin's account, a service account's client, or an
  * admin a release before #700 did not record.
  */
-function useAskedBy(
+export function useAskedBy(
   subject: string | null
 ): (
   source: AdminSchemas.AdminUserRequiredAction['source'],

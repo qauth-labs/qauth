@@ -36,6 +36,7 @@ import {
   createRealmPublicKeysRepository,
   createRealmScopesRepository,
   createRealmSecretsRepository,
+  createRealmSessionRevocationsRepository,
   createRealmsRepository,
   createRealmUpstreamProvidersRepository,
   createRefreshTokensRepository,
@@ -74,6 +75,7 @@ import {
   type RealmPublicKeysRepository,
   type RealmScopesRepository,
   type RealmSecretsRepository,
+  type RealmSessionRevocationsRepository,
   type RealmsRepository,
   type RealmUpstreamProvidersRepository,
   type RefreshTokensRepository,
@@ -253,6 +255,12 @@ declare module 'fastify' {
        */
       realmSecrets: RealmSecretsRepository;
       /**
+       * The realm-wide sign-outs (`realm_session_revocations`, #1510), asked
+       * for by an admin or by an emergency key retirement, and how far each
+       * one is. Only the admin role reads or writes them.
+       */
+      realmSessionRevocations: RealmSessionRevocationsRepository;
+      /**
        * Each realm's state of each installed AuthMethod plugin (ADR-019
        * Decision 12, #600): the admin API enables, configures and disables a
        * plugin per realm, and the plugin runtime reads whether a realm has it
@@ -385,6 +393,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   adminActSessions: true,
   realmPublicKeys: true,
   realmSecrets: true,
+  realmSessionRevocations: true,
   realmAuthMethodPlugins: true,
   realmBrandLogos: true,
   realmUpstreamProviders: true,
@@ -511,6 +520,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       adminActSessions: () => createAdminActSessionsRepository(database.db),
       realmPublicKeys: () => createRealmPublicKeysRepository(database.db),
       realmSecrets: () => createRealmSecretsRepository(database.db),
+      realmSessionRevocations: () => createRealmSessionRevocationsRepository(database.db),
       realmAuthMethodPlugins: () => createRealmAuthMethodPluginsRepository(database.db),
       realmBrandLogos: () => createRealmBrandLogosRepository(database.db),
       realmUpstreamProviders: () => createRealmUpstreamProvidersRepository(database.db),

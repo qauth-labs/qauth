@@ -206,7 +206,7 @@ states:
       - target: clientPage
         effect: [revokeFamily]
         say: 'the family is revoked: its refresh token no longer refreshes'
-        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:759
+        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:764
 
   endingSession:
     title: "Find the developer's client and end its part of one session"
@@ -227,7 +227,7 @@ states:
       - target: clientPage
         effect: [endSession]
         say: "the client's part of the session ends, and the client is told"
-        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:330
+        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:353
 
   revokingAll:
     title: "Find the developer's client, check the typed client_id, and revoke all of its access"
@@ -253,7 +253,7 @@ states:
   refreshing:
     title: "Find the presented refresh token's family"
     description: 'A token of a revoked family is refused, as a replay is: the family stays revoked.'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2192
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2208
     always:
       - guard: familyLive
         target: clientPage
@@ -262,7 +262,7 @@ states:
       - target: invalid_grant.family_revoked
         effect: [answerInvalidGrant]
         say: 'the family was revoked'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1992
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1993
 
   # The answers.
 
@@ -313,7 +313,7 @@ states:
   invalid_grant.family_revoked:
     type: final
     title: Refuse a refresh token of a revoked family
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1992
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1993
     response:
       status: 400
       body:
@@ -335,4 +335,4 @@ assertions:
   - id: a-revoked-family-never-refreshes
     never: "answer == 'token' and not familyLive"
     say: "A revoked family's refresh token never obtains tokens"
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2192
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2208

@@ -5575,3 +5575,92 @@ test.describe('the profile details', () => {
     }
   });
 });
+
+// #1510: the keys and realm sessions screens, end to end with JavaScript on, under the console's
+// own policy, on Globex, whose keys and sessions no registered page shows beyond that it has no
+// session. An operator-realm admin rotates Globex's token key before it is due, so its next key
+// waits; retires the key in an emergency behind the realm's name typed, which puts a new key in its
+// place and leads to the sign-out of the sessions it served; and signs the realm out, whose
+// progress the page then shows. Each is a security change: its diff, the step-up dialog and the
+// approval page (the fake realm's, #622).
+const CONSOLE_KEYS = TARGETS.find((target) => target.id === 'admin-console/keys');
+const GLOBEX_KEY_ID = 'es384-2026-11-3e4f5a6b';
+
+test.describe('the admin console’s keys and realm sessions screens', () => {
+  test.skip(CONSOLE_KEYS === undefined, 'the admin console is not among the apps checked');
+  const keys = CONSOLE_KEYS as NonNullable<typeof CONSOLE_KEYS>;
+
+  test('rotates and retires a key, and signs the realm out, each with a diff and a passkey', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(keys.url).origin;
+    const globex = `realm=${GLOBEX_REALM_ID}`;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    /** Save the change under review, approve it with the passkey, and wait for the page after it. */
+    const approve = async (after: RegExp) => {
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+      await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+      const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+      await expect(approvalLink).toBeVisible();
+      const [approvalPage] = await Promise.all([
+        context.waitForEvent('page'),
+        approvalLink.click(),
+      ]);
+      await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+      await expect(approvalPage.getByRole('status')).toContainText('approved');
+      await approvalPage.close();
+      await page.waitForURL(after, { timeout: 30_000 });
+      await page.waitForLoadState('networkidle');
+    };
+    /** Type the realm's name into the confirmation, and confirm. */
+    const confirm = async (title: string, action: string) => {
+      const dialog = page.getByRole('alertdialog', { name: title });
+      const button = dialog.getByRole('button', { name: action, exact: true });
+      await expect(button).toBeDisabled();
+      await dialog.getByRole('textbox').fill('Globex');
+      await button.click();
+    };
+
+    // The key, from the list.
+    await page.goto(`${origin}/keys?${globex}`, { waitUntil: 'networkidle' });
+    await page.getByRole('link', { name: GLOBEX_KEY_ID }).click();
+    await expect(page.getByRole('heading', { level: 1, name: GLOBEX_KEY_ID })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    // Rotated: the next key waits, and the key goes on signing.
+    await page.getByRole('button', { name: 'Rotate now', exact: true }).click();
+    await expect(diff.locator('tr[data-path="next"]')).toHaveAttribute('data-class', 'security');
+    await approve(/[?&]done=rotated/);
+    await expect(page.locator('[data-outcome]')).toContainText('The next key is published.');
+    await expect(page.getByRole('button', { name: 'Rotate now', exact: true })).toHaveCount(0);
+
+    // Retired: the realm's name typed, then the diff of what ends.
+    await page.getByRole('button', { name: 'Retire this key', exact: true }).click();
+    await confirm('Retire a key of Globex?', 'Retire the key');
+    const tokens = diff.locator('tr[data-path="tokens"]');
+    await expect(tokens).toContainText('Refused');
+    await expect(tokens).toHaveAttribute('data-direction', 'tightening');
+    await approve(/[?&]done=retired/);
+    await expect(page.locator('[data-outcome]')).toContainText('The key was retired.');
+    await expect(page.locator('[data-retirement="none"]')).toBeVisible();
+    await page.getByRole('link', { name: 'See how far the sign-out of its sessions is' }).click();
+    await expect(page.locator('[data-sign-out-state="completed"]')).toContainText(GLOBEX_KEY_ID);
+    await page.waitForLoadState('networkidle');
+
+    // Signed out: the realm's name typed, the diff, then the progress.
+    await page.getByRole('button', { name: 'Sign the realm out', exact: true }).click();
+    await confirm('Sign Globex out?', 'Sign the realm out');
+    await expect(diff.locator('tr[data-path="sessions"]')).toContainText('Every one');
+    await approve(/[?&]revocation=[0-9a-f-]{36}(?:&|$)/);
+    await expect(page.locator('[data-sign-out-state="completed"]')).toContainText('Every one');
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

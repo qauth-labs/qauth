@@ -453,9 +453,11 @@ describe('sessions integration (real Postgres)', () => {
       readonly node: string;
       readonly relation: string | undefined;
       readonly index: string | undefined;
+      /** The part of the condition the index itself answers. */
+      readonly bound: string | undefined;
     }
 
-    /** Every scan of a plan, depth first: its node type, its table and its index. */
+    /** Every scan of a plan, depth first: its node type, its table, its index and its bound. */
     function scansOf(plan: Record<string, unknown>): Scan[] {
       const node = plan['Node Type'] as string;
       const own: Scan[] = node.endsWith('Scan')
@@ -464,6 +466,7 @@ describe('sessions integration (real Postgres)', () => {
               node,
               relation: plan['Relation Name'] as string | undefined,
               index: plan['Index Name'] as string | undefined,
+              bound: plan['Index Cond'] as string | undefined,
             },
           ]
         : [];
@@ -572,7 +575,7 @@ describe('sessions integration (real Postgres)', () => {
       ).toEqual([]);
     });
 
-    it('the purge reads only the sessions ended before the cut-off, through idx_sessions_revoked_at', async () => {
+    it('the purge reads only the sessions ended before the cut-off, through an index bounded by it', async () => {
       const now = Date.now();
       await seedDeployment(now);
 
@@ -584,7 +587,13 @@ describe('sessions integration (real Postgres)', () => {
       if (select === undefined) throw new Error('the purge sent no select');
 
       const scans = scansOf(await planOf(select));
-      expect(sessionIndexesOf(scans)).toEqual(['idx_sessions_revoked_at']);
+      // Its own index, or the one of a realm's ended sessions (#1510): that one
+      // holds the id the purge selects as well, so where there are few realms
+      // Postgres skips from realm to realm in it and reads no table row.
+      const [index, ...others] = sessionIndexesOf(scans);
+      expect(['idx_sessions_revoked_at', 'idx_sessions_realm_revoked']).toContain(index);
+      expect(others).toEqual([]);
+      expect(scans.find((scan) => scan.index === index)?.bound).toMatch(/\brevoked_at < /);
       expect(scans.map((scan) => scan.node)).not.toContain('Seq Scan');
     });
   });

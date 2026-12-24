@@ -19,6 +19,7 @@ import { Route as SignedInApprovalsRouteImport } from './routes/_signed-in/appro
 import { Route as SignedInClientsRouteImport } from './routes/_signed-in/clients'
 import { Route as SignedInGroupsRouteImport } from './routes/_signed-in/groups'
 import { Route as SignedInIdentityProvidersRouteImport } from './routes/_signed-in/identity-providers'
+import { Route as SignedInKeysRouteImport } from './routes/_signed-in/keys'
 import { Route as SignedInRealmFileRouteImport } from './routes/_signed-in/realm-file'
 import { Route as SignedInRealmsRouteImport } from './routes/_signed-in/realms'
 import { Route as SignedInResourceServersRouteImport } from './routes/_signed-in/resource-servers'
@@ -27,6 +28,7 @@ import { Route as SignedInScopesRouteImport } from './routes/_signed-in/scopes'
 import { Route as SignedInSearchRouteImport } from './routes/_signed-in/search'
 import { Route as SignedInServerInfoRouteImport } from './routes/_signed-in/server-info'
 import { Route as SignedInServiceAccountsRouteImport } from './routes/_signed-in/service-accounts'
+import { Route as SignedInSessionsRouteImport } from './routes/_signed-in/sessions'
 import { Route as SignedInTokenInspectorRouteImport } from './routes/_signed-in/token-inspector'
 import { Route as SignedInTwoAdminRouteImport } from './routes/_signed-in/two-admin'
 import { Route as SignedInUserEventsRouteImport } from './routes/_signed-in/user-events'
@@ -37,6 +39,7 @@ import { Route as SignedInClientsNewRouteImport } from './routes/_signed-in/clie
 import { Route as SignedInGroupsGroupIdRouteImport } from './routes/_signed-in/groups_.$groupId'
 import { Route as SignedInIdentityProvidersProviderRouteImport } from './routes/_signed-in/identity-providers_.$provider'
 import { Route as SignedInIdentityProvidersNewRouteImport } from './routes/_signed-in/identity-providers_.new'
+import { Route as SignedInKeysKidRouteImport } from './routes/_signed-in/keys_.$kid'
 import { Route as SignedInRealmFileImportRouteImport } from './routes/_signed-in/realm-file_.import'
 import { Route as SignedInRealmsRealmIdRouteImport } from './routes/_signed-in/realms_.$realmId'
 import { Route as SignedInRealmsNewRouteImport } from './routes/_signed-in/realms_.new'
@@ -111,6 +114,11 @@ const SignedInIdentityProvidersRoute =
     path: '/identity-providers',
     getParentRoute: () => SignedInRoute,
   } as any)
+const SignedInKeysRoute = SignedInKeysRouteImport.update({
+  id: '/keys',
+  path: '/keys',
+  getParentRoute: () => SignedInRoute,
+} as any)
 const SignedInRealmFileRoute = SignedInRealmFileRouteImport.update({
   id: '/realm-file',
   path: '/realm-file',
@@ -149,6 +157,11 @@ const SignedInServerInfoRoute = SignedInServerInfoRouteImport.update({
 const SignedInServiceAccountsRoute = SignedInServiceAccountsRouteImport.update({
   id: '/service-accounts',
   path: '/service-accounts',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInSessionsRoute = SignedInSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
   getParentRoute: () => SignedInRoute,
 } as any)
 const SignedInTokenInspectorRoute = SignedInTokenInspectorRouteImport.update({
@@ -203,6 +216,11 @@ const SignedInIdentityProvidersNewRoute =
     path: '/identity-providers/new',
     getParentRoute: () => SignedInRoute,
   } as any)
+const SignedInKeysKidRoute = SignedInKeysKidRouteImport.update({
+  id: '/keys_/$kid',
+  path: '/keys/$kid',
+  getParentRoute: () => SignedInRoute,
+} as any)
 const SignedInRealmFileImportRoute = SignedInRealmFileImportRouteImport.update({
   id: '/realm-file_/import',
   path: '/realm-file/import',
@@ -341,6 +359,7 @@ export interface FileRoutesByFullPath {
   '/clients': typeof SignedInClientsRoute
   '/groups': typeof SignedInGroupsRoute
   '/identity-providers': typeof SignedInIdentityProvidersRoute
+  '/keys': typeof SignedInKeysRoute
   '/realm-file': typeof SignedInRealmFileRoute
   '/realms': typeof SignedInRealmsRoute
   '/resource-servers': typeof SignedInResourceServersRoute
@@ -349,6 +368,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof SignedInSearchRoute
   '/server-info': typeof SignedInServerInfoRoute
   '/service-accounts': typeof SignedInServiceAccountsRoute
+  '/sessions': typeof SignedInSessionsRoute
   '/token-inspector': typeof SignedInTokenInspectorRoute
   '/two-admin': typeof SignedInTwoAdminRoute
   '/user-events': typeof SignedInUserEventsRoute
@@ -359,6 +379,7 @@ export interface FileRoutesByFullPath {
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
   '/identity-providers/$provider': typeof SignedInIdentityProvidersProviderRoute
   '/identity-providers/new': typeof SignedInIdentityProvidersNewRoute
+  '/keys/$kid': typeof SignedInKeysKidRoute
   '/realm-file/import': typeof SignedInRealmFileImportRoute
   '/realms/$realmId': typeof SignedInRealmsRealmIdRoute
   '/realms/new': typeof SignedInRealmsNewRoute
@@ -392,6 +413,7 @@ export interface FileRoutesByTo {
   '/clients': typeof SignedInClientsRoute
   '/groups': typeof SignedInGroupsRoute
   '/identity-providers': typeof SignedInIdentityProvidersRoute
+  '/keys': typeof SignedInKeysRoute
   '/realm-file': typeof SignedInRealmFileRoute
   '/realms': typeof SignedInRealmsRoute
   '/resource-servers': typeof SignedInResourceServersRoute
@@ -400,6 +422,7 @@ export interface FileRoutesByTo {
   '/search': typeof SignedInSearchRoute
   '/server-info': typeof SignedInServerInfoRoute
   '/service-accounts': typeof SignedInServiceAccountsRoute
+  '/sessions': typeof SignedInSessionsRoute
   '/token-inspector': typeof SignedInTokenInspectorRoute
   '/two-admin': typeof SignedInTwoAdminRoute
   '/user-events': typeof SignedInUserEventsRoute
@@ -411,6 +434,7 @@ export interface FileRoutesByTo {
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
   '/identity-providers/$provider': typeof SignedInIdentityProvidersProviderRoute
   '/identity-providers/new': typeof SignedInIdentityProvidersNewRoute
+  '/keys/$kid': typeof SignedInKeysKidRoute
   '/realm-file/import': typeof SignedInRealmFileImportRoute
   '/realms/$realmId': typeof SignedInRealmsRealmIdRoute
   '/realms/new': typeof SignedInRealmsNewRoute
@@ -446,6 +470,7 @@ export interface FileRoutesById {
   '/_signed-in/clients': typeof SignedInClientsRoute
   '/_signed-in/groups': typeof SignedInGroupsRoute
   '/_signed-in/identity-providers': typeof SignedInIdentityProvidersRoute
+  '/_signed-in/keys': typeof SignedInKeysRoute
   '/_signed-in/realm-file': typeof SignedInRealmFileRoute
   '/_signed-in/realms': typeof SignedInRealmsRoute
   '/_signed-in/resource-servers': typeof SignedInResourceServersRoute
@@ -454,6 +479,7 @@ export interface FileRoutesById {
   '/_signed-in/search': typeof SignedInSearchRoute
   '/_signed-in/server-info': typeof SignedInServerInfoRoute
   '/_signed-in/service-accounts': typeof SignedInServiceAccountsRoute
+  '/_signed-in/sessions': typeof SignedInSessionsRoute
   '/_signed-in/token-inspector': typeof SignedInTokenInspectorRoute
   '/_signed-in/two-admin': typeof SignedInTwoAdminRoute
   '/_signed-in/user-events': typeof SignedInUserEventsRoute
@@ -465,6 +491,7 @@ export interface FileRoutesById {
   '/_signed-in/groups_/$groupId': typeof SignedInGroupsGroupIdRoute
   '/_signed-in/identity-providers_/$provider': typeof SignedInIdentityProvidersProviderRoute
   '/_signed-in/identity-providers_/new': typeof SignedInIdentityProvidersNewRoute
+  '/_signed-in/keys_/$kid': typeof SignedInKeysKidRoute
   '/_signed-in/realm-file_/import': typeof SignedInRealmFileImportRoute
   '/_signed-in/realms_/$realmId': typeof SignedInRealmsRealmIdRoute
   '/_signed-in/realms_/new': typeof SignedInRealmsNewRoute
@@ -501,6 +528,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/groups'
     | '/identity-providers'
+    | '/keys'
     | '/realm-file'
     | '/realms'
     | '/resource-servers'
@@ -509,6 +537,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/server-info'
     | '/service-accounts'
+    | '/sessions'
     | '/token-inspector'
     | '/two-admin'
     | '/user-events'
@@ -519,6 +548,7 @@ export interface FileRouteTypes {
     | '/groups/$groupId'
     | '/identity-providers/$provider'
     | '/identity-providers/new'
+    | '/keys/$kid'
     | '/realm-file/import'
     | '/realms/$realmId'
     | '/realms/new'
@@ -552,6 +582,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/groups'
     | '/identity-providers'
+    | '/keys'
     | '/realm-file'
     | '/realms'
     | '/resource-servers'
@@ -560,6 +591,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/server-info'
     | '/service-accounts'
+    | '/sessions'
     | '/token-inspector'
     | '/two-admin'
     | '/user-events'
@@ -571,6 +603,7 @@ export interface FileRouteTypes {
     | '/groups/$groupId'
     | '/identity-providers/$provider'
     | '/identity-providers/new'
+    | '/keys/$kid'
     | '/realm-file/import'
     | '/realms/$realmId'
     | '/realms/new'
@@ -605,6 +638,7 @@ export interface FileRouteTypes {
     | '/_signed-in/clients'
     | '/_signed-in/groups'
     | '/_signed-in/identity-providers'
+    | '/_signed-in/keys'
     | '/_signed-in/realm-file'
     | '/_signed-in/realms'
     | '/_signed-in/resource-servers'
@@ -613,6 +647,7 @@ export interface FileRouteTypes {
     | '/_signed-in/search'
     | '/_signed-in/server-info'
     | '/_signed-in/service-accounts'
+    | '/_signed-in/sessions'
     | '/_signed-in/token-inspector'
     | '/_signed-in/two-admin'
     | '/_signed-in/user-events'
@@ -624,6 +659,7 @@ export interface FileRouteTypes {
     | '/_signed-in/groups_/$groupId'
     | '/_signed-in/identity-providers_/$provider'
     | '/_signed-in/identity-providers_/new'
+    | '/_signed-in/keys_/$kid'
     | '/_signed-in/realm-file_/import'
     | '/_signed-in/realms_/$realmId'
     | '/_signed-in/realms_/new'
@@ -726,6 +762,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInIdentityProvidersRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/keys': {
+      id: '/_signed-in/keys'
+      path: '/keys'
+      fullPath: '/keys'
+      preLoaderRoute: typeof SignedInKeysRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/realm-file': {
       id: '/_signed-in/realm-file'
       path: '/realm-file'
@@ -780,6 +823,13 @@ declare module '@tanstack/react-router' {
       path: '/service-accounts'
       fullPath: '/service-accounts'
       preLoaderRoute: typeof SignedInServiceAccountsRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/sessions': {
+      id: '/_signed-in/sessions'
+      path: '/sessions'
+      fullPath: '/sessions'
+      preLoaderRoute: typeof SignedInSessionsRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/token-inspector': {
@@ -850,6 +900,13 @@ declare module '@tanstack/react-router' {
       path: '/identity-providers/new'
       fullPath: '/identity-providers/new'
       preLoaderRoute: typeof SignedInIdentityProvidersNewRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/keys_/$kid': {
+      id: '/_signed-in/keys_/$kid'
+      path: '/keys/$kid'
+      fullPath: '/keys/$kid'
+      preLoaderRoute: typeof SignedInKeysKidRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/realm-file_/import': {
@@ -1024,6 +1081,7 @@ interface SignedInRouteChildren {
   SignedInClientsRoute: typeof SignedInClientsRoute
   SignedInGroupsRoute: typeof SignedInGroupsRoute
   SignedInIdentityProvidersRoute: typeof SignedInIdentityProvidersRoute
+  SignedInKeysRoute: typeof SignedInKeysRoute
   SignedInRealmFileRoute: typeof SignedInRealmFileRoute
   SignedInRealmsRoute: typeof SignedInRealmsRoute
   SignedInResourceServersRoute: typeof SignedInResourceServersRoute
@@ -1032,6 +1090,7 @@ interface SignedInRouteChildren {
   SignedInSearchRoute: typeof SignedInSearchRoute
   SignedInServerInfoRoute: typeof SignedInServerInfoRoute
   SignedInServiceAccountsRoute: typeof SignedInServiceAccountsRoute
+  SignedInSessionsRoute: typeof SignedInSessionsRoute
   SignedInTokenInspectorRoute: typeof SignedInTokenInspectorRoute
   SignedInTwoAdminRoute: typeof SignedInTwoAdminRoute
   SignedInUserEventsRoute: typeof SignedInUserEventsRoute
@@ -1043,6 +1102,7 @@ interface SignedInRouteChildren {
   SignedInGroupsGroupIdRoute: typeof SignedInGroupsGroupIdRoute
   SignedInIdentityProvidersProviderRoute: typeof SignedInIdentityProvidersProviderRoute
   SignedInIdentityProvidersNewRoute: typeof SignedInIdentityProvidersNewRoute
+  SignedInKeysKidRoute: typeof SignedInKeysKidRoute
   SignedInRealmFileImportRoute: typeof SignedInRealmFileImportRoute
   SignedInRealmsRealmIdRoute: typeof SignedInRealmsRealmIdRoute
   SignedInRealmsNewRoute: typeof SignedInRealmsNewRoute
@@ -1076,6 +1136,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInClientsRoute: SignedInClientsRoute,
   SignedInGroupsRoute: SignedInGroupsRoute,
   SignedInIdentityProvidersRoute: SignedInIdentityProvidersRoute,
+  SignedInKeysRoute: SignedInKeysRoute,
   SignedInRealmFileRoute: SignedInRealmFileRoute,
   SignedInRealmsRoute: SignedInRealmsRoute,
   SignedInResourceServersRoute: SignedInResourceServersRoute,
@@ -1084,6 +1145,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInSearchRoute: SignedInSearchRoute,
   SignedInServerInfoRoute: SignedInServerInfoRoute,
   SignedInServiceAccountsRoute: SignedInServiceAccountsRoute,
+  SignedInSessionsRoute: SignedInSessionsRoute,
   SignedInTokenInspectorRoute: SignedInTokenInspectorRoute,
   SignedInTwoAdminRoute: SignedInTwoAdminRoute,
   SignedInUserEventsRoute: SignedInUserEventsRoute,
@@ -1096,6 +1158,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInIdentityProvidersProviderRoute:
     SignedInIdentityProvidersProviderRoute,
   SignedInIdentityProvidersNewRoute: SignedInIdentityProvidersNewRoute,
+  SignedInKeysKidRoute: SignedInKeysKidRoute,
   SignedInRealmFileImportRoute: SignedInRealmFileImportRoute,
   SignedInRealmsRealmIdRoute: SignedInRealmsRealmIdRoute,
   SignedInRealmsNewRoute: SignedInRealmsNewRoute,

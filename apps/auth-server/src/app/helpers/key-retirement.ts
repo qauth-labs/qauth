@@ -35,10 +35,11 @@ export { eventActorOf };
  * of the realm used since the key may have signed is ended, in batches, each
  * batch writing the back-channel logout notices of the clients it served.
  *
- * The break-glass command (`keys-retire.ts`) runs it today. A signer node
- * holds `fastify.keyRotation.retireNow` too, but no route calls it yet: the
- * admin route that will must run it under a database role that may revoke
- * refresh tokens and write the admin audit log, which the signer's may not.
+ * The break-glass command (`keys-retire.ts`) runs it. The admin API's
+ * `keys.retire` (#1510, `admin/keys/routes.ts`) runs the same library call in
+ * its own transaction instead, where the pipeline records the operation and
+ * its approval, and ends the sessions as a realm-wide sign-out does
+ * (`./realm-sign-out.ts`), whose progress an admin reads.
  */
 
 type Repositories = FastifyInstance['repositories'];
