@@ -100,7 +100,9 @@ jobs:
     permissions:
       packages: read
     # The analyzer asks for the verdict by the image's name alone, so of two
-    # scans of one image at once, one could read the other's.
+    # scans of one image at once, one could read the other's. This keeps them
+    # apart; that an upload replaces the verdict of an earlier scan is ENOCSI's
+    # part, and RELEASING.md has it proven before the first release.
     concurrency:
       group: image-scan-${{ matrix.image }}-${{ github.event_name == 'pull_request' && github.run_id || 'verdict' }}
       cancel-in-progress: false

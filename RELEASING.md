@@ -100,16 +100,25 @@ to protect and another trusted publisher to keep.
    sets no image tag. In ENOCSI:
    - a project `qauth` with one repository per image, named as the image is:
      `auth-server`, `migration-runner`, `ceremony-app`, `account-console`,
-     `admin-console` and `developer-portal`. A new image needs its repository
-     before the first tag that publishes it.
-   - a policy for them that blocks on a critical finding with a fixed version.
+     `admin-console` and `developer-portal`. A new image needs its repository,
+     with the policy below, before the first tag that publishes it.
+   - a policy for all of them that blocks on a critical finding with a fixed version.
      It alone decides what stops a release; nothing in this repository checks
      it. A finding that no version fixes should not block, since nobody can act
      on it here.
    - an API token, stored as the secret `ENOCSI_CUSTOM_TOKEN` of the
      `image-scan` environment, not of the repository.
 
-   Then start `image-scan` by hand on `main`: it scans the latest release.
+   Then prove, before the next tag, that it stops a release:
+   1. Start `image-scan` by hand on `main`. It scans the latest release, and
+      both images of 0.3.1 have a critical finding with a fix, so both must be
+      blocked. If one passes, the policy is not in force for it, or ENOCSI does
+      not know the finding.
+   2. ENOCSI gives its verdict by the repository's name, not by the scan. On
+      your own machine, in a repository made for this test and under the same
+      policy, have the analyzer scan an image that passes and right after it
+      one that must be blocked. The second has to exit 1. If it exits 0, ENOCSI
+      answered with the first verdict, and a release could pass the same way.
 
 ## Release
 
@@ -226,8 +235,9 @@ repository with the image's name.
   jobs": it scans the same digests again, and the release goes on.
 
 **There was no verdict** (any other failure). Look for a missing or wrong token,
-an image that has no repository in ENOCSI, an ENOCSI that did not answer, or no
-result in 15 minutes. Put that right, then use "Re-run failed jobs".
+an image that has no repository in ENOCSI, an ENOCSI that did not answer, no
+result in 15 minutes, or a scan that a newer run of `image-scan` cancelled while
+it waited. Put that right, then use "Re-run failed jobs".
 
 The same scan runs every Monday on the images of the latest release. When
 ENOCSI blocks one then, the fix is a patch release.
