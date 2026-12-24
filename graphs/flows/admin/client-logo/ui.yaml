@@ -266,6 +266,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm disables the button while the logo is removed, and names no other node.
   - { returnsFocus: [confirmDialog, removeButton] }
 
 rules:
