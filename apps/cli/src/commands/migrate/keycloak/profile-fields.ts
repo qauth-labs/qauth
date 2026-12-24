@@ -96,10 +96,15 @@ export function fieldNameOf(attribute: string): string | undefined {
   return ATTRIBUTE_NAME_PATTERN.test(name) ? name : undefined;
 }
 
-/** The fields the converted mappers read, each for one attribute. */
+/** The fields of a profile, each for one attribute. */
 export class ProfileFields {
   /** By the field's name in lower case: QAuth takes no two names that differ in case alone. */
-  readonly #fields = new Map<string, { readonly attribute: string; readonly name: string }>();
+  readonly #fields: Map<string, { readonly attribute: string; readonly name: string }>;
+
+  /** No field yet, or those of `fields`. */
+  constructor(fields?: ProfileFields) {
+    this.#fields = new Map(fields === undefined ? [] : fields.#fields);
+  }
 
   /** The name of the field for `attribute`, or why it can have none. Nothing is added yet. */
   nameFor(attribute: string): { readonly name: string } | { readonly problem: string } {

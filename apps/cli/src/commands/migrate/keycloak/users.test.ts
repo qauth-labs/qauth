@@ -4,8 +4,8 @@ import { clientLine, convertRealm, realmLine } from '../../../testing/keycloak-r
 import type { Conversion } from './convert';
 
 /**
- * The people of an export as records for `db:import-users` (#1341): what a
- * record holds, who has none, and what the report says of the rest. Whole
+ * The people of an export as records for `db:import-users` (#1341, #1343): what
+ * a record holds, who has none, and what the report says of the rest. Whole
  * exports are in `migrate.test.ts`, the hashes in `password-hash.test.ts`.
  */
 
@@ -111,7 +111,7 @@ describe('a record of the users file (#1341)', () => {
 
   it('is of the password, whatever other credentials come first', async () => {
     const old = { ...credential('pbkdf2'), type: 'password-history' };
-    const { users } = await convert([person({ credentials: [{ type: 'otp' }, old, PASSWORD] })]);
+    const { users } = await convert([person({ credentials: [old, PASSWORD] })]);
     expect(users).toEqual([RECORD]);
   });
 });
@@ -129,9 +129,9 @@ describe('a person who cannot be imported (#1341)', () => {
     ],
     ['has no password', { credentials: [] }, { status: 'needs-operator' }],
     [
-      'has no password but a link to an identity provider',
-      { credentials: null, federatedIdentities: [{ identityProvider: 'partner' }] },
-      { status: 'unsupported', issue: 1343 },
+      'has no password but a link that does not carry over',
+      { credentials: null, federatedIdentities: [{ identityProvider: 'partner', userId: '7' }] },
+      { status: 'needs-operator', detail: expect.stringContaining('users.federatedIdentities') },
     ],
     [
       'has a hash QAuth does not read',
@@ -194,14 +194,290 @@ describe('a person who cannot be imported (#1341)', () => {
   });
 });
 
+/** RFC 6238's test key, and the same 20 bytes in base32. */
+const OTP_KEY = '12345678901234567890';
+const OTP_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+const otp = (data: Record<string, unknown> = {}, value = OTP_KEY) => ({
+  type: 'otp',
+  credentialData: JSON.stringify({
+    subType: 'totp',
+    digits: 6,
+    counter: 0,
+    period: 30,
+    algorithm: 'HmacSHA1',
+    ...data,
+  }),
+  secretData: JSON.stringify({ value }),
+});
+
+describe('an authenticator app (#1343)', () => {
+  const line = 'users.credentials["otp"]';
+
+  it.each([
+    ['whose key is its own text, as Keycloak makes one', otp()],
+    ['whose key is in base32', otp({ secretEncoding: 'BASE32' }, OTP_SECRET)],
+    [
+      'whose key is in base32, as a person may write it',
+      otp({ secretEncoding: 'base32' }, OTP_SECRET.toLowerCase()),
+    ],
+  ])('goes in the record, with no action: one %s', async (_, app) => {
+    const result = await convert([person({ credentials: [PASSWORD, app] })]);
+    expect(result.users).toEqual([{ ...RECORD, totp_secret: OTP_SECRET }]);
+    expect(realmLine(result, line)).toMatchObject({ status: 'mapped', value: 1 });
+    expect(JSON.stringify(result.report)).not.toMatch(new RegExp(`${OTP_KEY}|${OTP_SECRET}`));
+  });
+
+  it('is the first that QAuth can use', async () => {
+    const { users } = await convert([
+      person({ credentials: [PASSWORD, otp({ digits: 8 }), otp(), otp({}, 'x'.repeat(20))] }),
+    ]);
+    expect(users).toEqual([{ ...RECORD, totp_secret: OTP_SECRET }]);
+  });
+
+  it.each([
+    ['of a counter', otp({ subType: 'hotp' })],
+    ['of 8 digits', otp({ digits: 8 })],
+    ['of 60 seconds', otp({ period: 60 })],
+    ['of SHA-256', otp({ algorithm: 'HmacSHA256' })],
+    ['with a shorter key', otp({}, 'short')],
+    ['with an encoding Keycloak has not', otp({ secretEncoding: 'HEX' })],
+    ['with a key that is no base32', otp({ secretEncoding: 'BASE32' }, '1'.repeat(32))],
+    ['nobody can read', { ...otp(), secretData: '{' }],
+  ])('is set up again when it is one %s', async (_, app) => {
+    const result = await convert([person({ credentials: [PASSWORD, app] })]);
+    expect(result.users).toEqual([{ ...RECORD, required_actions: ['setup_mfa'] }]);
+    expect(realmLine(result, `${line}.other`)).toMatchObject({ status: 'changed', value: 1 });
+    expect(realmLine(result, line)).toBeUndefined();
+  });
+});
+
+describe('what the next sign-in asks for (#1343)', () => {
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    [
+      'a security key, which was a second factor',
+      { credentials: [PASSWORD, { type: 'webauthn' }] },
+      { required_actions: ['setup_mfa'] },
+    ],
+    [
+      'a passkey, which was none',
+      { credentials: [PASSWORD, { type: 'webauthn-passwordless' }] },
+      {},
+    ],
+    [
+      'a password to replace and a profile to fill in',
+      { requiredActions: ['UPDATE_PROFILE', 'UPDATE_PASSWORD'] },
+      { required_actions: ['complete_profile', 'update_password'] },
+    ],
+    [
+      'factors to set up',
+      {
+        requiredActions: ['webauthn-register', 'webauthn-register-passwordless', 'CONFIGURE_TOTP'],
+      },
+      { required_actions: ['setup_mfa', 'setup_passkey'] },
+    ],
+    ['an address to verify', { requiredActions: ['VERIFY_EMAIL'] }, { identity_proved: false }],
+    ['terms to accept, which QAuth has not', { requiredActions: ['TERMS_AND_CONDITIONS'] }, {}],
+  ])('goes in the record: %s', async (_, members, expected) => {
+    const { users } = await convert([person(members)]);
+    expect(users).toEqual([{ ...RECORD, ...expected }]);
+  });
+
+  it('has a line for each action', async () => {
+    const result = await convert([
+      person({ requiredActions: ['VERIFY_EMAIL', 'UPDATE_PROFILE', 'TERMS_AND_CONDITIONS'] }),
+    ]);
+    const statusOf = (action: string) =>
+      realmLine(result, `users.requiredActions["${action}"]`)?.status;
+    expect(statusOf('VERIFY_EMAIL')).toBe('mapped');
+    expect(statusOf('UPDATE_PROFILE')).toBe('changed');
+    expect(statusOf('TERMS_AND_CONDITIONS')).toBe('unsupported');
+  });
+});
+
+describe('a link to an identity provider (#1343)', () => {
+  const realm = (users: readonly unknown[]) =>
+    convertRealm({
+      identityProviders: [
+        { alias: 'google', providerId: 'google', config: {} },
+        { alias: 'Acme-ID', providerId: 'oidc', config: { issuer: 'https://login.acme.example' } },
+        { alias: 'plain', providerId: 'keycloak-oidc' },
+        { alias: 'github', providerId: 'github' },
+        { alias: 'two.names', providerId: 'oidc' },
+        { alias: 'two-names', providerId: 'oidc' },
+      ],
+      users,
+    });
+  const link = (identityProvider: string, userId: string | null = 'u-7') => ({
+    identityProvider,
+    userId,
+    userName: 'jane.at.work',
+  });
+
+  it('goes in the record by the `sub` at the provider, with its issuer when that is known', async () => {
+    const result = await realm([
+      person({ federatedIdentities: [link('google'), link('Acme-ID'), link('plain')] }),
+    ]);
+    expect(result.users).toEqual([
+      {
+        ...RECORD,
+        upstream_links: [
+          { alias: 'google', subject: 'u-7', issuer: 'https://accounts.google.com' },
+          { alias: 'acme_id', subject: 'u-7', issuer: 'https://login.acme.example' },
+          { alias: 'plain', subject: 'u-7' },
+        ],
+      },
+    ]);
+    const lineOf = (alias: string) => realmLine(result, `users.federatedIdentities["${alias}"]`);
+    expect(lineOf('google')).toMatchObject({ status: 'mapped', value: 1 });
+    expect(lineOf('Acme-ID')).toMatchObject({
+      status: 'changed',
+      target: 'users.jsonl: upstream_links["acme_id"]',
+    });
+    expect(JSON.stringify(result.report)).not.toMatch(/u-7|jane/);
+  });
+
+  it.each([
+    ['github', 'u-7', 'unsupported', ''],
+    ['two-names', 'u-7', 'needs-operator', ''],
+    ['nowhere', 'u-7', 'needs-operator', ''],
+    ['google', null, 'needs-operator', '.userId'],
+    ['google', 'x'.repeat(256), 'needs-operator', '.userId'],
+  ])('stays behind, with a line: %s as %s', async (alias, userId, status, suffix) => {
+    const result = await realm([person({ federatedIdentities: [link(alias, userId)] })]);
+    expect(result.users).toEqual([RECORD]);
+    expect(realmLine(result, `users.federatedIdentities["${alias}"]${suffix}`)).toMatchObject({
+      status,
+      value: 1,
+    });
+  });
+
+  it('is a way in without a password', async () => {
+    const { password_hash: _, ...withoutPassword } = RECORD;
+    const only = {
+      ...withoutPassword,
+      upstream_links: [{ alias: 'google', subject: 'u-7', issuer: 'https://accounts.google.com' }],
+    };
+    const federatedIdentities = [link('google')];
+    const none = await realm([
+      // Keycloak asks for a second factor after the password alone.
+      person({ federatedIdentities, credentials: [{ type: 'webauthn' }] }),
+    ]);
+    expect(none.users).toEqual([only]);
+    expect(realmLine(none, 'users.username')).toBeUndefined();
+
+    const unread = await realm([
+      person({ federatedIdentities, credentials: [credential('bcrypt')] }),
+    ]);
+    expect(unread.users).toEqual([only]);
+    expect(realmLine(unread, `${LINE_OF_JANE}.credentials["password"]`)).toMatchObject({
+      status: 'unsupported',
+      value: 'bcrypt',
+    });
+  });
+});
+
+describe('roles, groups and attributes (#1343)', () => {
+  const access = {
+    roles: {
+      realm: [
+        { name: 'default-roles-acme', composites: { realm: ['member'] } },
+        { name: 'member' },
+        { name: 'director', composites: { realm: ['auditor'], client: { orders: ['manage'] } } },
+        { name: 'auditor' },
+      ],
+      client: { orders: [{ name: 'manage' }] },
+    },
+    defaultRole: { name: 'default-roles-acme' },
+    groups: [
+      { name: 'staff', path: '/staff', subGroups: [{ name: 'admins', path: '/staff/admins' }] },
+    ],
+    clients: [{ clientId: 'orders', serviceAccountsEnabled: true, secret: 'orders-secret-1' }],
+  };
+
+  it('are the roles a composite reaches, and every group on the path', async () => {
+    const { users } = await convertRealm({
+      ...access,
+      users: [
+        person({
+          realmRoles: ['default-roles-acme', 'director'],
+          groups: ['/staff/admins'],
+        }),
+        // Not even in the default groups, which every new account joins.
+        omar(),
+      ],
+    });
+    expect(users).toEqual([
+      {
+        ...RECORD,
+        roles: [{ role: 'auditor' }, { role: 'director' }, { role: 'manage', client_id: 'orders' }],
+        groups: ['default-roles', 'staff', 'staff:admins'],
+      },
+      expect.objectContaining({ email: 'omar@acme.example', groups: [] }),
+    ]);
+    expect(users[1]).not.toHaveProperty('roles');
+  });
+
+  it('are named as the profile fields of realm.json, and the rest by the same rule', async () => {
+    const result = await convertRealm({
+      clients: [
+        {
+          clientId: 'orders',
+          redirectUris: ['https://orders.example/cb'],
+          defaultClientScopes: [],
+          fullScopeAllowed: true,
+          protocolMappers: [
+            {
+              name: 'cost center',
+              protocol: 'openid-connect',
+              protocolMapper: 'oidc-usermodel-attribute-mapper',
+              config: {
+                'user.attribute': 'cost_center',
+                'claim.name': 'costCenter',
+                'jsonType.label': 'String',
+                'access.token.claim': 'true',
+                'id.token.claim': 'true',
+                'userinfo.token.claim': 'true',
+              },
+            },
+          ],
+        },
+      ],
+      users: [
+        person({
+          attributes: {
+            // Another attribute that would have the name of the mapper's field.
+            costCenter: ['other'],
+            cost_center: ['4711'],
+            department: ['logistics'],
+            phones: ['1', '2'],
+            größe: ['L'],
+          },
+        }),
+      ],
+    });
+    expect(result.file.policies?.userProfile?.fields?.map(({ name }) => name)).toEqual([
+      'costCenter',
+    ]);
+    expect(result.users[0]?.attributes).toEqual({ costCenter: '4711', department: 'logistics' });
+    const statusOf = (element: string) => realmLine(result, `users.attributes${element}`)?.status;
+    expect(statusOf('["cost_center"]')).toBe('changed');
+    expect(statusOf('["costCenter"]')).toBe('needs-operator');
+    // realm.json has no field for it: the operator adds one, or the value stays behind.
+    expect(statusOf('["department"]')).toBe('needs-operator');
+    expect(statusOf('["phones"].several')).toBe('needs-operator');
+    expect(statusOf('["größe"]')).toBe('needs-operator');
+    expect(JSON.stringify(result.report)).not.toContain('4711');
+  });
+});
+
 describe('what the report says of the people (#1341)', () => {
   it('counts what the records do not hold, one line for each kind', async () => {
     const more = {
-      attributes: { department: ['sales'] },
+      attributes: { department: ['sales'], empty: [''] },
       realmRoles: ['staff'],
       groups: ['/staff'],
       requiredActions: ['UPDATE_PASSWORD'],
-      federatedIdentities: [{ identityProvider: 'partner', userName: 'jane' }],
+      federatedIdentities: [{ identityProvider: 'partner', userId: '7', userName: 'jane' }],
       credentials: [PASSWORD, { type: 'otp' }, { type: 'webauthn' }, { type: 'webauthn' }],
       futureSetting: 'a value',
     };
@@ -215,36 +491,17 @@ describe('what the report says of the people (#1341)', () => {
     expect(lines).toEqual({
       users: ['mapped', 2],
       'users.credentials["password"].pbkdf2-sha256': ['mapped', 2],
-      'users.attributes': ['unsupported', 2, 1343],
-      'users.realmRoles': ['unsupported', 2, 1343],
-      'users.groups': ['unsupported', 2, 1343],
-      'users.requiredActions': ['unsupported', 2, 1343],
-      'users.federatedIdentities': ['unsupported', 2, 1343],
-      'users.credentials["otp"]': ['unsupported', 2, 1343],
-      'users.credentials["webauthn"]': ['needs-operator', 2],
-      [LINE_OF_JANE]: ['needs-operator', 'setup_mfa, update_password'],
-      [`users["${OMAR}"]`]: ['needs-operator', 'setup_mfa, update_password'],
+      'users.attributes["department"]': ['needs-operator', 2],
+      'users.realmRoles': ['mapped', 2],
+      'users.groups': ['mapped', 2],
+      'users.requiredActions["UPDATE_PASSWORD"]': ['mapped', 2],
+      'users.federatedIdentities["partner"]': ['needs-operator', 2],
+      'users.credentials["otp"].other': ['changed', 2],
+      'users.credentials["webauthn"]': ['changed', 2],
       'users.futureSetting': ['needs-operator', 2],
       // One signs in with the address already.
       'users.username': ['dropped', 1],
     });
-  });
-
-  it.each<[string, Record<string, unknown>, string | undefined]>([
-    ['an authenticator app', { credentials: [PASSWORD, { type: 'otp' }] }, 'setup_mfa'],
-    ['a security key', { credentials: [PASSWORD, { type: 'webauthn' }] }, 'setup_mfa'],
-    ['a passkey', { credentials: [PASSWORD, { type: 'webauthn-passwordless' }] }, undefined],
-    ['a password to replace', { requiredActions: ['UPDATE_PASSWORD'] }, 'update_password'],
-    [
-      'factors to set up',
-      { requiredActions: ['webauthn-register', 'CONFIGURE_TOTP'] },
-      'setup_mfa, setup_passkey',
-    ],
-    ['an address to verify', { requiredActions: ['VERIFY_EMAIL'] }, undefined],
-  ])('names who QAuth must ask something of: a person with %s', async (_, members, value) => {
-    const result = await convert([person(members)]);
-    expect(result.users).toEqual([RECORD]);
-    expect(realmLine(result, LINE_OF_JANE)?.value).toBe(value);
   });
 
   it('keeps out a client whose client_id is the `sub` a person keeps', async () => {
@@ -292,6 +549,7 @@ describe('what the report says of the people (#1341)', () => {
     const typed: Record<string, unknown> = {
       attributes: { a: ['b'] },
       clientRoles: { orders: ['approve'] },
+      federatedIdentities: [{ identityProvider: 'partner', userId: '7' }],
       groups: ['/staff'],
       realmRoles: ['staff'],
       // Who has one of these has no record.

@@ -159,6 +159,27 @@ const EFFECTIVE_ROLES = JSON.parse(
   readFileSync(join(FIXTURES, 'effective-roles.json'), 'utf8')
 ) as Record<string, string[]>;
 
+/** What each person of a fixture has beside a name, an address and a password (#1343). */
+const PEOPLE: Readonly<Record<string, object>> = {
+  jane: {
+    roles: [{ role: 'auditor' }],
+    groups: ['default-roles', 'staff', 'staff:admins'],
+    attributes: { department: 'logistics', costCenter: '4711' },
+  },
+  omar: {
+    // `director` is a composite of a composite and of a role of `orders`.
+    roles: [
+      { role: 'auditor' },
+      { role: 'director' },
+      { role: 'manager' },
+      { role: 'approve', client_id: 'orders' },
+      { role: 'manage', client_id: 'orders' },
+      { role: 'staff' },
+    ],
+    groups: ['customers', 'default-roles'],
+  },
+};
+
 /** The kind of hash each person of a fixture has: jane, then omar. */
 const HASHES: Readonly<Record<string, readonly string[]>> = {
   'keycloak-24.json': ['pbkdf2-sha512', 'pbkdf2-sha256'],
@@ -420,7 +441,6 @@ describe.each(EXPORTS)(
       expect(status('billing', 'attributes["id.token.signed.response.alg"]')).toBe('changed');
       // What a later issue converts.
       expect(lineOf(report.realm, 'identityProviders["partner"]').issue).toBe(1339);
-      expect(lineOf(report.realm, 'users.realmRoles').issue).toBe(1343);
       // What the realm holds for one client is among the client's lines.
       expect(status('orders', 'serviceAccount.roles')).toBe('needs-operator');
       expect(status('web-app', 'clientScopeMappings')).toBe('dropped');
@@ -539,6 +559,7 @@ describe.each(EXPORTS)(
           id: user['id'],
           first_name: user['firstName'],
           last_name: user['lastName'],
+          ...PEOPLE[user['username'] as string],
         }))
       );
       for (const [index, { username }] of (people as { username: string }[]).entries()) {
@@ -547,7 +568,7 @@ describe.each(EXPORTS)(
         await expect(verifies(hash, 'fixture-only-password')).resolves.toBe(false);
       }
       expect(
-        users.map(({ password_hash }) => /^\$([a-z0-9-]+)\$/.exec(password_hash)?.[1])
+        users.map(({ password_hash }) => /^\$([a-z0-9-]+)\$/.exec(password_hash ?? '')?.[1])
       ).toEqual(HASHES[fixture]);
       expect(lineOf(report.realm, 'users')).toMatchObject({
         status: 'mapped',
@@ -590,7 +611,9 @@ describe.each(EXPORTS)(
       expect(textsOf(fixture).join('')).toContain('fixture-only-realm-private-key');
       expect(everything).not.toContain('fixture-only-');
       // The hashes, and their salts, are in the users file alone.
-      const hashed = users.flatMap(({ password_hash }) => password_hash.split('$').slice(-2));
+      const hashed = users.flatMap(({ password_hash }) =>
+        (password_hash ?? '').split('$').slice(-2)
+      );
       expect(hashed).toHaveLength(4);
       for (const text of hashed) expect(everything).not.toContain(text);
 
@@ -715,7 +738,9 @@ describe('qauth migrate keycloak, the command', () => {
     const { stdout } = await migrate([FULL, '--realm', 'acme', '--out', out]);
     expect(statSync(join(out, 'users.jsonl')).mode & 0o777).toBe(0o600);
     expect(stdout).toContain('People in users.jsonl: 2 of 2.');
-    expect(stdout).toContain('holds the hashes of their passwords');
+    expect(stdout).toContain(
+      'holds the hashes of their passwords and the keys of their authenticator apps'
+    );
   });
 
   it('writes no users file when nobody can be imported, and says so', async () => {
@@ -742,7 +767,7 @@ describe('qauth migrate keycloak, the command', () => {
 
   it('writes the padding of --keycloak-max-padding-length into each PBKDF2 hash', async () => {
     const { users } = await converted('keycloak-26.json', '--keycloak-max-padding-length', '14');
-    expect(users.map(({ password_hash }) => password_hash.split('$').slice(1, -2))).toEqual([
+    expect(users.map(({ password_hash }) => password_hash?.split('$').slice(1, -2))).toEqual([
       ['argon2id', 'v=19', 'm=7168,t=5,p=1'],
       ['pbkdf2-sha256', 'i=27500,pad=14'],
     ]);

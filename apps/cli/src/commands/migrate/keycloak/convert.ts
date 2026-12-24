@@ -31,7 +31,7 @@ export interface Conversion {
   readonly file: RealmFile;
   /** The file as `realm.json` holds it, in the format's canonical order. */
   readonly text: string;
-  /** The people `db:import-users` can import, each with the hash of their password. */
+  /** The people `db:import-users` can import, each with their ways to sign in. */
   readonly users: readonly UserRecord[];
   /** How many people the export holds. */
   readonly people: number;
@@ -118,7 +118,7 @@ function convertClients(
  * Convert an export of a Keycloak realm (#1337): its settings to the realm
  * policies, its clients to `clients`, its roles and groups (#1338) to `roles`
  * and `groups`, and its client scopes and protocol mappers (#1340) to `scopes`
- * and `mappers`, and its people to records for `db:import-users` (#1341), with
+ * and `mappers`, and its people to records for `db:import-users` (#1341, #1343), with
  * a line for every member of the realm and of each client. It calls neither
  * Keycloak nor QAuth.
  */
@@ -158,7 +158,6 @@ export async function convertKeycloakRealm(
     },
     secrets
   );
-  const users = await convertUsers(source, count, ledger, secrets, options);
   accountForElements(realm, ledger, clientLines, count, partial, secrets);
 
   // The clients' lines are in their own part of the report, and the version in its head.
@@ -171,6 +170,12 @@ export async function convertKeycloakRealm(
     ofPeople: count.attributes,
     secrets,
   });
+  const users = await convertUsers(source, count, ledger, secrets, options, {
+    assignmentsOf,
+    hasGroups: groups !== undefined,
+    fields: mappers.fields,
+  });
+  const profileFields = mappers.fields.all;
 
   ledger.addAll(
     'attributes',
@@ -183,7 +188,7 @@ export async function convertKeycloakRealm(
     realm: realm.realm,
     policies: {
       ...policies,
-      ...(mappers.fields.length === 0 ? {} : { userProfile: { fields: mappers.fields } }),
+      ...(profileFields.length === 0 ? {} : { userProfile: { fields: profileFields } }),
     },
     ...(scopes.entries.length === 0 ? {} : { scopes: scopes.entries }),
     clients: clients.flatMap(({ entry }) => {
