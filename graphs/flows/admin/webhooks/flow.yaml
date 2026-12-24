@@ -1,0 +1,154 @@
+# The webhook list of the admin console (#1509; ADR-020 §4): /webhooks, which shows the realm's webhooks, each with its
+# destination, the events it gets, its state and how its newest delivery ended.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/webhooks.tsx), the words it shares with a webhook's page
+#   (apps/admin-console/src/components/webhooks.tsx) and its loader (apps/admin-console/src/server/webhooks.ts).
+# - The list changes nothing: a new webhook has a form of its own (flows/admin/webhook-create), and every change of one is
+#   on its page (flows/admin/webhook). Both lead back here, a deletion with ?done=deleted.
+# - The admin API behind it is flows/admin/webhook-subscriptions.
+schema: delurio-graph/0
+kind: flow
+id: admin.webhooks
+status: captured
+title: See a realm's webhooks in the admin console
+summary: >-
+  The list names each webhook by its destination, linked to its page, with what it is for, the events it gets, whether it
+  is on, off or turned off by QAuth after failures, and how its newest delivery ended, with the reason of a failure. A
+  realm with no webhook sees what one is for and what to have ready to add one. Add a webhook leads to its form.
+
+scope:
+  shows: one visit to the list, and where it leads
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's loader runs (flows/admin/console-sign-in)"
+    - "the loader's read (webhooks.list on the realm the pages act on) and its failures: a refused read says the admin's
+      role does not let them see the webhooks, any other failure that the admin API could not answer, with its trace id"
+    - "a new webhook's form (flows/admin/webhook-create) and a webhook's page (flows/admin/webhook)"
+
+context:
+  webhooks:
+    values: [none, some]
+    initial: any
+    say:
+      none: 'the page read no webhook'
+      some: 'it read one at least'
+  page:
+    values: [first, later]
+    initial: any
+    say:
+      first: 'the address names no cursor: the page reads the newest webhooks'
+      later: 'it names one (?cursor=), a next page'
+  more:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the admin API answered no cursor to read on from'
+      'true': 'it answered one'
+  deleted:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the page was not loaded by a deletion'
+      'true': "it was (?done=deleted), from the webhook's page"
+
+guards:
+  realmHasNone: "webhooks == 'none' and page == 'first'"
+  hasRows: "webhooks == 'some'"
+  hasMore: more
+
+effects:
+  readOn: { set: { page: later, deleted: false }, havoc: [webhooks, more] }
+
+# The main story: an admin opens the list and a webhook's page from it.
+main:
+  given:
+    webhooks: some
+    page: first
+    deleted: false
+  events: [OPEN_WEBHOOK]
+
+initial: opening
+states:
+  opening:
+    title: Open the list
+    source: apps/admin-console/src/server/webhooks.ts:161
+    always:
+      - guard: realmHasNone
+        target: emptyShown
+        say: 'the realm has no webhook'
+        source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:126
+      - target: listShown
+        say: 'it has some, or the page is a later one'
+        source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:139
+
+  listShown:
+    title: List the realm's webhooks
+    description: >-
+      Add a webhook and How webhooks work; then a table, newest first: each webhook's destination, linked to its page, and
+      what it is for; the events it gets, every one of a category or how many types; its state, on, off, or off after too
+      many failures in a row; and its last result, with its time and, for a failure, why. Never a signing secret. After a
+      deletion, that the webhook was deleted, over the list.
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:139
+    on:
+      OPEN_WEBHOOK:
+        target: webhookOpened
+        guard: hasRows
+        say: "the admin follows a webhook's destination"
+        source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:87
+      ADD:
+        target: formOpened
+        say: 'the admin follows Add a webhook'
+        source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:119
+      NEXT:
+        target: opening
+        guard: hasMore
+        effect: [readOn]
+        say: 'the admin follows the link to the next page'
+        source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:148
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the list, by the documentation or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:124
+
+  emptyShown:
+    title: Say what a webhook is for
+    description: >-
+      Add a webhook and How webhooks work; then, in place of the table, that there is no webhook yet, what one is for, with
+      three examples, and what to have ready to add one.
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:132
+    on:
+      ADD:
+        target: formOpened
+        say: 'the admin follows Add a webhook'
+        source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:119
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the list, by the documentation or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:124
+
+  webhookOpened:
+    type: final
+    title: Open a webhook's page
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:87
+    response:
+      body: { outcome: "opened: the webhook's page loads (flows/admin/webhook)" }
+
+  formOpened:
+    type: final
+    title: Open the form of a new webhook
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:119
+    response:
+      body: { outcome: 'opened: the form of a new webhook loads (flows/admin/webhook-create)' }
+
+  left:
+    type: final
+    title: Leave the list
+    response:
+      body: { outcome: 'left: the list changes nothing' }
+
+assertions:
+  - id: the-empty-state-only-for-an-empty-realm
+    never: "state == 'emptyShown' and (webhooks != 'none' or page != 'first')"
+    say: 'The page says the realm has no webhook only when its first page held none'
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:126

@@ -1,0 +1,387 @@
+# The delivery history of a webhook in the admin console, its Deliveries tab (#1509; ADR-020 §4 and Appendix, "Event
+# delivery"): /webhooks/<id>?tab=deliveries, which lists what the webhook was sent, narrows it by result and by event type,
+# sends a delivery again, and shows what the destination answered to a test event.
+#
+# - Written with the console's code, so every state cites it (`source:`): the tab
+#   (apps/admin-console/src/components/webhook-deliveries.tsx) on the webhook's page
+#   (apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx), its loader
+#   (apps/admin-console/src/server/webhooks.ts), and the review and the step-up every administration screen shares
+#   (apps/admin-console/src/components/client-review.tsx and administration.tsx).
+# - The filters are a GET form and the pages are links, so a narrowed history has an address of its own, and all but Send
+#   again works without JavaScript.
+# - One call of webhooks.deliveries.list looks at a bounded number of deliveries, so a narrowed page may come back short, or
+#   empty, while more follow: the page makes up to three calls, then says the next page reads on.
+# - The sender makes a test event's first attempt within a second or two, so the page waits up to about five seconds for
+#   the answer, then says that there is none yet, with a link that looks again.
+# - Both reads call the admin API as the signed-in admin, an `external` effect. The admin API's side is
+#   flows/admin/webhook-subscriptions; what the sender does is the event store's delivery queue, drawn by no graph.
+schema: delurio-graph/0
+kind: flow
+id: admin.webhook-deliveries
+status: captured
+title: Read a webhook's deliveries, see the answer to a test event and send a delivery again in the admin console
+summary: >-
+  The tab lists each delivery, newest first, with its event, whether it was delivered, failed or waits, when its next
+  attempt is due, and each attempt with its time, how long it took, its result, the HTTP status and the start of the
+  answer. The admin narrows it by result and by event type. Send again, on a finished delivery of a webhook that is on,
+  goes through its diff and the step-up, and the destination gets the same event under the same id. After a test event the
+  tab opens with what the destination answered.
+
+scope:
+  shows: 'one opening of the tab, what the admin narrows it to, and one delivery sent again'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's loader runs (flows/admin/console-sign-in)"
+    - "the loader's read of the webhook itself, and a webhook the realm does not have (flows/admin/webhook)"
+    - 'a result or an event type of the address that is none: it is left out, and the history is not narrowed by it'
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the retry schedule, the signature of each attempt and the turn-off after failures: the sender's, not the console's"
+
+context:
+  webhook:
+    values: ['on', 'off']
+    initial: any
+    say:
+      'on': 'the webhook is on'
+      'off': 'it is off, and is sent nothing'
+  test:
+    values: [none, sent]
+    initial: any
+    say:
+      none: 'the address names no test event'
+      sent: 'it names the test event the admin just sent (?test=)'
+  answer:
+    values: [delivered, failed, waiting, missing]
+    initial: any
+    say:
+      delivered: 'the destination took the test event'
+      failed: "its first attempt failed: the destination's answer, or none, says why"
+      waiting: 'no attempt has ended yet'
+      missing: 'the newest deliveries hold none for the event, or could not be read'
+  filters:
+    values: [none, set]
+    initial: any
+    say:
+      none: 'the history is not narrowed'
+      set: 'it is narrowed by result, by event type or by both'
+  place:
+    values: [newest, older]
+    initial: any
+    say:
+      newest: 'the page reads from the newest delivery'
+      older: 'it reads from a cursor (?cursor=), an older page'
+  cursorLost:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'nothing says the cursor is lost'
+      'true': 'the admin API did not hand out the cursor for this history'
+  found:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the page holds deliveries'
+      none: 'it holds none'
+  more:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'nothing older is left to read'
+      'true': 'the admin API answered a cursor to read on from'
+  delivery:
+    values: [finished, pending]
+    initial: any
+    say:
+      finished: 'the delivery the admin looks at was delivered, or failed for good'
+      pending: 'it still has attempts to come'
+
+guards:
+  testSent: "test == 'sent'"
+  canSendAgain: "webhook == 'on' and found == 'some' and delivery == 'finished'"
+  testWaits: "test == 'sent' and answer == 'waiting'"
+  narrowed: "filters == 'set'"
+  hasMore: more
+  notNewest: "place != 'newest'"
+
+effects:
+  # The form and the links of the history name no test event: its answer goes with them.
+  narrow:
+    {
+      set: { filters: set, place: newest, test: none, cursorLost: false },
+      havoc: [found, more, delivery],
+    }
+  widen:
+    {
+      set: { filters: none, place: newest, test: none, cursorLost: false },
+      havoc: [found, more, delivery],
+    }
+  goOlder: { set: { place: older, test: none, cursorLost: false }, havoc: [found, more, delivery] }
+  goNewest:
+    { set: { place: newest, test: none, cursorLost: false }, havoc: [found, more, delivery] }
+  lookAgain:
+    {
+      set: { place: newest, filters: none, cursorLost: false },
+      havoc: [answer, found, more, delivery],
+    }
+  testUnread: { set: { answer: missing } }
+  loseCursor: { set: { cursorLost: true, found: none, more: false } }
+
+failures:
+  readingTest:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    unread: [forbidden, not_found, server_error, network, timeout, undeclared_answer]
+  readingHistory:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    cursorLost: [invalid_cursor, cursor_expired]
+    failed: [server_error, network, timeout, undeclared_answer]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+
+# The main story: an admin sends a delivery again, and approves it with a passkey.
+main:
+  given:
+    webhook: 'on'
+    test: none
+    filters: none
+    place: newest
+    found: some
+    delivery: finished
+  events: [DONE, SEND_AGAIN, SAVE, DONE]
+
+initial: opening
+states:
+  opening:
+    title: Open the Deliveries tab
+    source: apps/admin-console/src/server/webhooks.ts:301
+    always:
+      - guard: testSent
+        target: readingTest
+        say: 'the address names a test event'
+        source: apps/admin-console/src/server/webhooks.ts:319
+      - target: readingHistory
+        say: 'it names none'
+        source: apps/admin-console/src/server/webhooks.ts:329
+
+  readingTest:
+    title: Read the test event's delivery, and wait a few seconds for its first attempt
+    description: >-
+      webhooks.deliveries.list, narrowed to the test event's type, up to six times with a second between them, until the
+      delivery of the event has an attempt or has ended. A failure of the read is left for the history to say.
+    source: apps/admin-console/src/server/webhooks.ts:254
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: readingHistory
+        say: 'the delivery as it stands: answered, still waiting, or not among the newest'
+        source: apps/admin-console/src/server/webhooks.ts:269
+      FAIL.signedOut:
+        target: signedOut
+        say: 'the session ended, or the admin API refused its token with 401: the page sends the admin to sign in'
+        source: apps/admin-console/src/server/administration.ts:155
+      FAIL.unread:
+        target: readingHistory
+        effect: [testUnread]
+        say: 'the read fails: the page says that the history does not hold the test event'
+        source: apps/admin-console/src/server/webhooks.ts:360
+
+  readingHistory:
+    title: Read a page of the webhook's deliveries, newest first
+    description: >-
+      webhooks.deliveries.list, narrowed as the address says, from its cursor or from the newest delivery: up to three calls,
+      each for no more than the page still lacks, until it holds 25 deliveries or nothing older is left.
+    source: apps/admin-console/src/server/webhooks.ts:223
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: historyShown
+        say: 'the admin API answers the pages read'
+        source: apps/admin-console/src/server/webhooks.ts:291
+      FAIL.signedOut:
+        target: signedOut
+        say: 'the session ended, or the admin API refused its token with 401: the page sends the admin to sign in'
+        source: apps/admin-console/src/server/administration.ts:155
+      FAIL.refused:
+        target: historyRefused
+        say: "the admin's role does not let them read the history"
+        source: apps/admin-console/src/server/administration.ts:157
+      FAIL.cursorLost:
+        target: historyShown
+        effect: [loseCursor]
+        say: 'the cursor is not one the admin API handed out for this history'
+        source: apps/admin-console/src/server/webhooks.ts:293
+      FAIL.failed:
+        target: historyFailed
+        say: 'the admin API fails or does not answer'
+        source: apps/admin-console/src/server/webhooks.ts:296
+
+  historyShown:
+    title: List the webhook's deliveries
+    description: >-
+      After a test event, The answer to your test event first: that the destination took it, or why not, with the attempt's
+      time, how long it took, its status and the start of the answer; that there is no answer yet, with Look again; or that
+      the history does not hold it. Then the filters, and each delivery, newest first: its event, its result, its time, when
+      its next attempt is due, its event id, its attempts, folded, and Send again when it is finished and the webhook is on.
+      A page with no delivery says why. Under it, the links to the older page and back to the newest.
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:200
+    on:
+      LOOK_AGAIN:
+        target: readingTest
+        guard: testWaits
+        effect: [lookAgain]
+        say: 'the admin follows Look again'
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:128
+      FILTER:
+        target: readingHistory
+        effect: [narrow]
+        say: 'the admin chooses a result or an event type and presses Show deliveries'
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:385
+      CLEAR:
+        target: readingHistory
+        guard: narrowed
+        effect: [widen]
+        say: 'the admin follows Clear the filters'
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:389
+      OLDER:
+        target: readingHistory
+        guard: hasMore
+        effect: [goOlder]
+        say: 'the admin follows Older deliveries'
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:298
+      NEWEST:
+        target: readingHistory
+        guard: notNewest
+        effect: [goNewest]
+        say: 'the admin follows Back to the newest'
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:294
+      SEND_AGAIN:
+        target: reviewing
+        guard: canSendAgain
+        say: 'the admin presses Send again on a finished delivery'
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:286
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by Settings, All webhooks, the documentation or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:77
+
+  reviewing:
+    title: Review sending the delivery again
+    description: >-
+      The diff the console describes: the delivery, by its event and time, from its result to sent again. Above it, that the
+      destination gets the same event under the same id, so a server that has it can drop it. Every Send again is disabled
+      while it is open.
+    source: apps/admin-console/src/components/client-review.tsx:66
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: historyShown
+        say: 'the admin presses Back to editing: nothing is sent'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  steppingUp:
+    title: Run the redelivery through the step-up
+    description: >-
+      The review posts webhooks.deliveries.redeliver to the console's step-up function, which files its approval; the admin
+      approves it with a passkey on the approval page, a second admin too where the realm's two-admin rule names the
+      operation, and it runs once.
+    source: apps/admin-console/src/components/administration.tsx:139
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: sentAgain
+        say: 'the delivery waits to be sent again: the console loads the tab with ?done=redelivered and its filters'
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:248
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses it (a delivery on its way again, or a
+          webhook turned off since, among them), the sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  notMade:
+    title: Say the delivery was not sent again
+    description: Under the diff, what the step-up answered. Nothing changed, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: historyShown
+        say: 'the admin presses Back to editing: the review closes'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  sentAgain:
+    type: final
+    title: Say the event is on its way again, on the tab loaded again
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:75
+    response:
+      body:
+        outcome: >-
+          sent again: the tab loads again with ?done=redelivered, says that the event is on its way, and lists the delivery as
+          waiting
+
+  historyRefused:
+    type: final
+    title: Tell an admin their role does not let them see the deliveries
+    source: apps/admin-console/src/components/administration.tsx:176
+    response:
+      body:
+        {
+          outcome: 'refused: under the tabs, that the admin role does not let them see the webhooks; no delivery',
+        }
+
+  historyFailed:
+    type: final
+    title: Say the deliveries could not be read
+    source: apps/admin-console/src/components/administration.tsx:179
+    response:
+      body:
+        outcome: "failed: under the tabs, an error with the admin API's trace id to quote when it gave one; no delivery"
+
+  signedOut:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/administration.ts:155
+    response:
+      body:
+        { outcome: 'signed out: the browser is sent to /signed-out (flows/admin/console-sign-in)' }
+
+  left:
+    type: final
+    title: Leave the tab with nothing sent
+    response:
+      body: { outcome: 'left: the deliveries are as they were' }
+
+assertions:
+  - id: only-a-finished-delivery-is-sent-again
+    never: "state in ['reviewing', 'steppingUp', 'sentAgain'] and delivery != 'finished'"
+    say: 'A delivery that still has attempts to come is not sent again'
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:443
+  - id: nothing-sent-again-to-a-webhook-that-is-off
+    never: "state in ['reviewing', 'steppingUp', 'sentAgain'] and webhook == 'off'"
+    say: 'Send again is offered only for a webhook that is on'
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:443

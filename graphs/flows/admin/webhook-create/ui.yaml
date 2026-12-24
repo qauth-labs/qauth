@@ -1,0 +1,326 @@
+# The form of a new webhook in the admin console (#1509; ADR-020 §4), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx and the form of
+# apps/admin-console/src/components/webhooks.tsx), with the review every administration screen shares
+# (apps/admin-console/src/components/client-review.tsx and administration.tsx).
+#
+# - The form and the review run in the page's script, so they need JavaScript (no `script`).
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - The links and the fields stay in place under an open review; each that moves the flow is drawn where the flow takes it.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml); each category of the event types, a disclosure of checkboxes;
+#   the categories to tick with Every event; the copy button's status; and the focus as a review opens, which goes to the
+#   region around it, a node with no role or name of its own.
+schema: delurio-graph/0
+kind: ui
+id: admin.webhook-create
+flow: admin.webhook-create
+status: captured
+title: The form of a new webhook in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: NewWebhook.task }
+changes: { key: NewWebhook.changes }
+samples:
+  realm: Acme
+  destination: https://siem.example.com/hooks/qauth
+  description: Security monitoring
+  secret: whsec_ZXhhbXBsZS1vbmx5
+  count: '2'
+  reason: denied
+  errorCode: unprocessable_content
+
+nodes:
+  formPage:
+    type: page
+    component: Page
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:58
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: NewWebhook.back }
+    text: { key: NewWebhook.back }
+    emits: NAVIGATE
+    in: [formShown]
+    source: apps/admin-console/src/components/webhooks.tsx:59
+  docsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: NewWebhook.docs }
+    text: { key: NewWebhook.docs }
+    emits: NAVIGATE
+    in: [formShown]
+    source: apps/admin-console/src/components/webhooks.tsx:60
+  pageHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: NewWebhook.heading }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:61
+  pageBody:
+    type: text
+    component: Text
+    text: { key: NewWebhook.body, params: { realm: realm } }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:62
+  # The webhook was added, but its answer held no secret the page could read.
+  unreadAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: NewWebhook.unread }
+    in: [createdUnread]
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:114
+  formHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: NewWebhook.form }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/components/webhooks.tsx:343
+  urlField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: NewWebhook.url }
+    value: { key: NewWebhook.urlValue, params: { destination: destination } }
+    emits: TYPE
+    in: [formShown]
+    source: apps/admin-console/src/components/webhooks.tsx:349
+  urlHelp:
+    type: text
+    component: Text
+    text: { key: NewWebhook.urlHelp }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/components/webhooks.tsx:351
+  # Why the admin API refused the destination, in its own words, until the field is changed.
+  urlRefused:
+    type: text
+    component: Text
+    text: { key: NewWebhook.urlRefused }
+    when: refusalShown
+    in: [formShown, notMade]
+    source: apps/admin-console/src/components/webhooks.tsx:352
+  descriptionField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: NewWebhook.description }
+    value: { key: NewWebhook.descriptionValue, params: { description: description } }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/components/webhooks.tsx:359
+  descriptionHelp:
+    type: text
+    component: Text
+    text: { key: NewWebhook.descriptionHelp }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/components/webhooks.tsx:361
+  # The events: two radio buttons, then the types of the catalog or the categories.
+  pickRadio:
+    type: field
+    component: Radio
+    role: radio
+    text: { key: NewWebhook.pick }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/components/webhooks.tsx:427
+  everyRadio:
+    type: field
+    component: Radio
+    role: radio
+    text: { key: NewWebhook.pickEvery }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/components/webhooks.tsx:435
+  typeSearch:
+    type: field
+    component: TextField
+    role: searchbox
+    text: { key: NewWebhook.search }
+    value: { literal: '' }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/components/webhooks.tsx:514
+  pickedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: neutral
+    text: { key: NewWebhook.picked, params: { count: count } }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/components/webhooks.tsx:529
+  enabledBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: NewWebhook.enabled }
+    in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
+    source: apps/admin-console/src/components/webhooks.tsx:376
+  # Under each field that does not pass, what it takes.
+  entryError:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            NewWebhook.problemUrl,
+            NewWebhook.problemDescription,
+            NewWebhook.problemTypes,
+            NewWebhook.problemCategories,
+          ],
+      }
+    when: errorsShown
+    in: [formShown]
+    source: apps/admin-console/src/components/webhooks.tsx:309
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: NewWebhook.review }
+    text: { key: NewWebhook.review }
+    emits: REVIEW
+    in: [formShown, reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/webhooks.tsx:385
+  # The review of the change, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: NewWebhook.reviewHeading }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text: { key: NewWebhook.effect }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: NewWebhook.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: NewWebhook.save }
+    text: { key: NewWebhook.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: NewWebhook.backToEditing }
+    text: { key: NewWebhook.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why it did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            NewWebhook.closed,
+            NewWebhook.refusedChange,
+            NewWebhook.signInAgain,
+            NewWebhook.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+  # The signing secret, once: Escape and the backdrop do not close the dialog.
+  secretDialog:
+    type: page
+    component: Page
+    role: dialog
+    name: { labelledBy: secretTitle }
+    in: [revealing]
+    source: apps/admin-console/src/components/webhooks.tsx:654
+  secretTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: NewWebhook.secretTitle }
+    in: [revealing]
+    source: apps/admin-console/src/components/webhooks.tsx:656
+  secretOnce:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: NewWebhook.secretOnce }
+    in: [revealing]
+    source: apps/admin-console/src/components/webhooks.tsx:666
+  secretField:
+    type: list
+    component: List
+    role: group
+    name: { key: NewWebhook.secret }
+    in: [revealing]
+    source: apps/admin-console/src/components/webhooks.tsx:667
+  secretValue:
+    type: text
+    component: Text
+    text: { key: NewWebhook.secretValue, params: { secret: secret } }
+    in: [revealing]
+    source: apps/admin-console/src/components/webhooks.tsx:667
+  copyButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: NewWebhook.copyLabel }
+    text: { key: NewWebhook.copy }
+    in: [revealing]
+    source: libs/ui/src/primitives/copy-field.tsx:124
+  secretUse:
+    type: text
+    component: Text
+    text: { key: NewWebhook.secretUse }
+    in: [revealing]
+    source: apps/admin-console/src/components/webhooks.tsx:668
+  storedButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: NewWebhook.stored }
+    text: { key: NewWebhook.stored }
+    emits: CLOSE
+    in: [revealing]
+    source: apps/admin-console/src/components/webhooks.tsx:662
+
+edges:
+  - { labelledBy: [secretDialog, secretTitle] }
+
+rules:
+  - id: the-secret-is-shown-once
+    rule: >-
+      The signing secret is shown once, in a dialog Escape and the backdrop do not close, and is dropped from the page
+      before the browser leaves it; the page that follows does not hold it.
+  - id: a-refusal-lands-on-its-field
+    rule: >-
+      A destination the admin API refuses shows its reason under the field, and the form keeps every other entry, so the
+      admin corrects the address and nothing else.
+  - id: every-addition-through-the-step-up
+    rule: >-
+      A webhook is added through the diff of its settings and the step-up, with a fresh passkey and an approval.
