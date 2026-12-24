@@ -77,6 +77,27 @@ describe('runRunner without a database', () => {
   });
 });
 
+describe('runRunner with time limits (#1548)', () => {
+  it('exits 2 naming a limit it cannot read, before anything runs', async () => {
+    const env = {
+      DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db',
+      DB_MIGRATION_LOCK_TIMEOUT: '2m',
+    };
+    const account = ['--realm=r', '--user=0192f1c4-4444-7000-8000-000000000004'];
+    for (const args of [argv(), argv('--check'), argv('verify-account', ...account)]) {
+      const { err, io } = capture();
+      // The folder does not exist: reaching it would exit 3, not 2.
+      await expect(runRunner(args, env, '/nonexistent/drizzle', io)).resolves.toBe(
+        RUNNER_EXIT.usage
+      );
+      expect(err).toEqual([
+        'DB_MIGRATION_LOCK_TIMEOUT must be a whole number of milliseconds from 0 to 2147483647.',
+        'Nothing was done.',
+      ]);
+    }
+  });
+});
+
 describe('runRunner with a system client configuration (#631)', () => {
   const env = (extra: Record<string, string>) => ({
     DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db',
