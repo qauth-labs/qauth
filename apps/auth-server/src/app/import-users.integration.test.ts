@@ -1046,6 +1046,7 @@ describe('db:import-users (#648)', () => {
         {
           ...person,
           email: 'another@import.example',
+          source_subject: 'src-another',
           upstream_links: [{ alias: 'partner', subject: 'partner-3' }],
         },
       ]);
