@@ -111,6 +111,10 @@ branch first, or run the same command afterwards.
 - Link issues with `Fixes #N` / `Closes #N`.
 - Ensure `pnpm nx affected -t lint dependency-checks test typecheck build` and
   `pnpm format:check` pass before requesting review.
+- `main` takes a pull request only when CI's `ci-ok` check is green, and only with a merge commit.
+  `ci-ok` passes when every job of `.github/workflows/ci.yml` did, and every other workflow that
+  ran on the pull request's head commit. A job you add to `ci.yml` goes into its `needs`. When you
+  run a failed job of another workflow again, use "Re-run failed jobs" on the CI run afterwards.
 - A PR that adds, renames or removes an environment key registers it in the
   configuration key registry in the same PR, with its tier, role, default and
   one sentence (see [`libs/server/config`](./libs/server/config/README.md#configuration-key-registry)).

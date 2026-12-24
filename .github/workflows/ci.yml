@@ -1765,3 +1765,94 @@ jobs:
       - name: Stop container
         if: always()
         run: docker rm -f "$CONTAINER" || true
+
+  # The other workflows of a pull request (#1543): release-npm runs on each
+  # one, and crypto-native, pqc-interop, upgrade-test, security-review-image
+  # and release-images on the ones their path filters match. This job passes
+  # when every one that ran on the head commit did, so the gate below covers
+  # them. `needs` does not reach another workflow, and a path-filtered one
+  # cannot be a required check of its own: a pull request its filter leaves
+  # out would wait for it forever. scripts/ci-gate holds the rules.
+  #
+  # It starts after CI's two longest parts, so it rarely holds a runner to
+  # wait. `!cancelled()` rather than the default `success()`, which a skipped
+  # `ui-checks-project` would turn into a skip; and not `always()`, so a newer
+  # push ends the wait instead of queueing behind it. On a push to main there
+  # is nothing to hold back, and the job passes without waiting.
+  #
+  # Once a failed run of another workflow has passed on a second try, "Re-run
+  # failed jobs" on the CI run runs this job and the gate again.
+  other-workflows:
+    needs: [integration, ui-checks]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    # Above the hour the script waits.
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # No install: the script uses Node's standard library only.
+      - name: Every other workflow of the head commit passed
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-gate/other-workflows.mjs
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # The gate (#1543): the one check the ruleset of `main` requires, so a pull
+  # request merges only when this job passed. It needs every job above, and
+  # fails when one failed or was cancelled, or was skipped with no other job
+  # to say the skip was right (`MAY_SKIP` in scripts/ci-gate/lib.mjs).
+  #
+  # A new job goes into `needs`: the unit suite and the gate itself refuse a
+  # job that is missing there.
+  #
+  # `always()`, on the job and on its step, for the reasons given at
+  # `ui-checks`: a job its condition skips reports success. Without the
+  # checkout the script is not there, and the step fails.
+  ci-ok:
+    needs:
+      - affected
+      - format
+      - actionlint
+      - audit
+      - ui-checks-plan
+      - ui-checks-project
+      - ui-checks
+      - coverage
+      - integration-shard
+      - integration
+      - stable-surface
+      - docker-smoke
+      - wire-suite
+      - conformance-matrix
+      - portal-smoke
+      - ceremony-smoke
+      - proxy-headers
+      - console-smoke
+      - other-workflows
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Every job passed
+        if: ${{ always() }}
+        run: node scripts/ci-gate/jobs.mjs .github/workflows/ci.yml
+        env:
+          NEEDS: ${{ toJSON(needs) }}
