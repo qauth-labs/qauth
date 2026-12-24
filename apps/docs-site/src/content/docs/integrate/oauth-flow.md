@@ -768,7 +768,7 @@ curl -s -X POST http://localhost:3000/oauth/token \
 - `resource` must fall within the client's configured `audience` (or defaults to
   the `client_id`); it sets the token `aud`.
 - An audience in the reserved `urn:qauth:aud:` namespace, such as the developer
-  API's `urn:qauth:aud:developer:v1-rc.0`, is issued only to a client whose
+  API's `urn:qauth:aud:developer:v1-rc.1`, is issued only to a client whose
   `audience` lists it, on every grant; any other client gets `invalid_target`.
   See [API conventions](/reference/api-conventions/#issuing-a-family-audience).
 - Provision such clients with the seed script (it lets you set `scopes` and

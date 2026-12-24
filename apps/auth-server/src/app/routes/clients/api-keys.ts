@@ -23,7 +23,7 @@ import {
  * Static developer API-key management routes (ADR-008 §6, issue #97).
  *
  * DEPRECATED since #524, with the rest of `/api/clients`: the developer API
- * serves them at `/developer/v1-rc.0/clients/{clientId}/api-keys`. The
+ * serves them at `/developer/v1-rc.1/clients/{clientId}/api-keys`. The
  * domain logic both share is in `helpers/developer-api-keys.ts`.
  *
  * Registered by `routes/clients/index.ts` so these endpoints share that

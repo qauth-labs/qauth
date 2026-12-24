@@ -15,7 +15,7 @@
 #   lists, and comes back to the callback with the code. None of them is ever in a log line, and the code and the
 #   verifier leave the run as the exchange starts, so neither is sent twice. A confidential client's secret is pasted for one exchange, used for that
 #   one request and kept nowhere. A run that stops logs its stage and its error code alone.
-# - The environment rule is the auth server's: `GET /developer/v1-rc.0/realm` answers `flowTestEnvironments`, the
+# - The environment rule is the auth server's: `GET /developer/v1-rc.1/realm` answers `flowTestEnvironments`, the
 #   effective environments (ADR-008) whose clients the console runs in this realm: development and staging in a live
 #   realm, and production too in a paired sandbox (ADR-019 Decision 11). The server holds a client to it at the start
 #   and again before the exchange; the page only shows it.
@@ -341,8 +341,8 @@ states:
   readingPage:
     title: "Read the realm, the developer's clients and the session's run"
     description: >-
-      Three reads at once: the realm from GET /developer/v1-rc.0/realm and the developer's clients from GET
-      /developer/v1-rc.0/clients, both with the developer's token, and the session's run from the console's store,
+      Three reads at once: the realm from GET /developer/v1-rc.1/realm and the developer's clients from GET
+      /developer/v1-rc.1/clients, both with the developer's token, and the session's run from the console's store,
       which is gone once its ten minutes are up.
     source: apps/developer-portal/src/server/actions/flow-test.server.ts:132
     invoke: { external: developerApi }
@@ -508,7 +508,7 @@ states:
   readingClientAndRealm:
     title: Read the client and the realm with the developer's token
     description: >-
-      GET /developer/v1-rc.0/clients/{id} and GET /developer/v1-rc.0/realm, at once, with the developer's access token:
+      GET /developer/v1-rc.1/clients/{id} and GET /developer/v1-rc.1/realm, at once, with the developer's access token:
       the client's effective environment and settings as the auth server resolves them, and the realm's
       flowTestEnvironments.
     source: apps/developer-portal/src/server/flow-test.ts:341

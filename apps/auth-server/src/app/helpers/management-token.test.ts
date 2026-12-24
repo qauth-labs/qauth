@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // module; stub it so the real env-schema parse does not run in tests.
 vi.mock('../../config/env', () => ({ env: {} }));
 
-const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 
 const systemClient = {
   id: '00000000-0000-4000-8000-00000000000a',

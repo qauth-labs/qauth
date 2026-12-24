@@ -4,7 +4,7 @@
  * `[POST /oauth/token]` in a `describe` or `it` title of `apps/wire-suite`
  * marks that test as a wire test of the operation: an upper-case method, one
  * space, and the path exactly as the OpenAPI document lists it, path templates
- * included (`[GET /developer/v1-rc.0/clients/{clientId}]`). A title may carry
+ * included (`[GET /developer/v1-rc.1/clients/{clientId}]`). A title may carry
  * several tags.
  *
  * Shared by two scripts, so the grammar has one home:

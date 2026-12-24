@@ -54,8 +54,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
-const DEVELOPER = '/developer/v1-rc.0';
-const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+const DEVELOPER = '/developer/v1-rc.1';
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
 const ACCESS_REVOKED = 'urn:qauth:event:client.access_revoked:v1-rc.0';

@@ -1,0 +1,158 @@
+# The developer portal's dashboard (#1512; ADR-020 §1), as the portal draws it
+# (apps/developer-portal/src/routes/_authed/dashboard.tsx): a greeting, and one card for each tool of the portal.
+#
+# - Every control is a plain link, so the page works without JavaScript (script: optional). A link leaves the page, so
+#   it sends NAVIGATE.
+# - The clients' card and the API keys' card lead to the same page, the client list: a client's keys are on its own
+#   page. The two links have different words, so a list of the page's links tells them apart.
+# - Not drawn: the header over the page, which is flows/developer/portal-sign-in's.
+schema: delurio-graph/0
+kind: ui
+id: developer.portal-dashboard
+flow: developer.portal-dashboard
+status: captured
+title: The developer portal's dashboard
+catalog: catalog/en.json
+locales: [en]
+task: { key: PortalDashboard.task }
+samples:
+  person: dev@example.com
+
+nodes:
+  dashboardPage:
+    type: page
+    component: Page
+    script: optional
+    frame: never
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:65
+  greeting:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PortalDashboard.greeting, params: { person: person } }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:70
+
+  clientsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PortalDashboard.clients.title }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:32
+  clientsBody:
+    type: text
+    component: Text
+    text: { key: PortalDashboard.clients.body }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:33
+  clientsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalDashboard.clients.action }
+    text: { key: PortalDashboard.clients.action }
+    emits: NAVIGATE
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:35
+
+  apiKeysHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PortalDashboard.apiKeys.title }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:38
+  apiKeysBody:
+    type: text
+    component: Text
+    text: { key: PortalDashboard.apiKeys.body }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:40
+  apiKeysLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalDashboard.apiKeys.action }
+    text: { key: PortalDashboard.apiKeys.action }
+    emits: NAVIGATE
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:42
+
+  resourceServersHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PortalDashboard.resourceServers.title }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:45
+  resourceServersBody:
+    type: text
+    component: Text
+    text: { key: PortalDashboard.resourceServers.body }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:46
+  resourceServersLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalDashboard.resourceServers.action }
+    text: { key: PortalDashboard.resourceServers.action }
+    emits: NAVIGATE
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:48
+
+  cimdHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PortalDashboard.cimd.title }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:51
+  cimdBody:
+    type: text
+    component: Text
+    text: { key: PortalDashboard.cimd.body }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:53
+  cimdLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalDashboard.cimd.action }
+    text: { key: PortalDashboard.cimd.action }
+    emits: NAVIGATE
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:55
+
+  tokenInspectorHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PortalDashboard.tokenInspector.title }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:58
+  tokenInspectorBody:
+    type: text
+    component: Text
+    text: { key: PortalDashboard.tokenInspector.body }
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:59
+  tokenInspectorLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalDashboard.tokenInspector.action }
+    text: { key: PortalDashboard.tokenInspector.action }
+    emits: NAVIGATE
+    in: [dashboard_shown]
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:61
+
+rules:
+  - id: works-without-javascript
+    rule: >-
+      Every card's control is a plain link: the dashboard leads to each tool without JavaScript.
+  - id: every-tool-is-there-now
+    rule: >-
+      Every card leads to a page that works: no card announces a tool that is not built yet.

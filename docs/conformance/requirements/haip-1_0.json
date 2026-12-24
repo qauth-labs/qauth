@@ -7,7 +7,7 @@
       "section": "5.1",
       "level": "MUST",
       "quote": "Verifiers and Wallets MUST support the \"same-device\" flow.",
-      "applies": "apps/auth-server — the `wallet` step of a sign-in carries a `device` choice (`this` | `other`); account linking is same-device only (ADR-013 as amended 2026-11-07), so the `wallet_link` step and POST /auth/link/wallet accept only `this` and refuse `other` with 400. A same-device flow is recorded on the request-state row and the flow record at creation, renders the deep link, is answered with a `redirect_uri` by POST /oid4vp/response, and completes only on GET /interaction/v1-rc.0/wallet/return. Cross-device (QR) is kept alongside for sign-in only — see haip-5_1-same-device-only.",
+      "applies": "apps/auth-server — the `wallet` step of a sign-in carries a `device` choice (`this` | `other`); account linking is same-device only (ADR-013 as amended 2026-11-07), so the `wallet_link` step accepts only `this` and refuses `other` with 400. A same-device flow is recorded on the request-state row and the flow record at creation, renders the deep link, is answered with a `redirect_uri` by POST /oid4vp/response, and completes only on GET /interaction/v1-rc.0/wallet/return. Cross-device (QR) is kept alongside for sign-in only — see haip-5_1-same-device-only.",
       "status": "covered",
       "evidenceMatch": "records the same-device choice|returns redirect_uri carrying a fresh Response Code for a same-device request"
     },

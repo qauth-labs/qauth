@@ -8,147 +8,47 @@
     },
     {
       "operation": "GET /api/clients/",
-      "reason": "Deprecated alias of GET /developer/v1-rc.0/clients since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933. The error-format suite checks only its 401 without an access token (errors/no-legacy-shape).",
+      "reason": "Deprecated alias of GET /developer/v1-rc.1/clients since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933. The error-format suite checks only its 401 without an access token (errors/no-legacy-shape).",
       "issue": "#933"
     },
     {
       "operation": "POST /api/clients/",
-      "reason": "Deprecated alias of POST /developer/v1-rc.0/clients since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
+      "reason": "Deprecated alias of POST /developer/v1-rc.1/clients since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
       "issue": "#933"
     },
     {
       "operation": "GET /api/clients/{id}",
-      "reason": "Deprecated alias of GET /developer/v1-rc.0/clients/{clientId} since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
+      "reason": "Deprecated alias of GET /developer/v1-rc.1/clients/{clientId} since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
       "issue": "#933"
     },
     {
       "operation": "DELETE /api/clients/{id}",
-      "reason": "Deprecated alias of DELETE /developer/v1-rc.0/clients/{clientId} since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
+      "reason": "Deprecated alias of DELETE /developer/v1-rc.1/clients/{clientId} since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
       "issue": "#933"
     },
     {
       "operation": "PATCH /api/clients/{id}",
-      "reason": "Deprecated alias of PATCH /developer/v1-rc.0/clients/{clientId} since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
+      "reason": "Deprecated alias of PATCH /developer/v1-rc.1/clients/{clientId} since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
       "issue": "#933"
     },
     {
       "operation": "POST /api/clients/{id}/regenerate-secret",
-      "reason": "Deprecated alias of POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
+      "reason": "Deprecated alias of POST /developer/v1-rc.1/clients/{clientId}/regenerate-secret since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
       "issue": "#933"
     },
     {
       "operation": "GET /api/clients/{clientId}/api-keys",
-      "reason": "Deprecated alias of GET /developer/v1-rc.0/clients/{clientId}/api-keys since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
+      "reason": "Deprecated alias of GET /developer/v1-rc.1/clients/{clientId}/api-keys since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
       "issue": "#933"
     },
     {
       "operation": "POST /api/clients/{clientId}/api-keys",
-      "reason": "Deprecated alias of POST /developer/v1-rc.0/clients/{clientId}/api-keys since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
+      "reason": "Deprecated alias of POST /developer/v1-rc.1/clients/{clientId}/api-keys since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
       "issue": "#933"
     },
     {
       "operation": "DELETE /api/clients/{clientId}/api-keys/{keyId}",
-      "reason": "Deprecated alias of DELETE /developer/v1-rc.0/clients/{clientId}/api-keys/{keyId} since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
-      "issue": "#933"
-    },
-    {
-      "operation": "GET /consents/",
-      "reason": "Deprecated since #524. Kept only for the CSRF token POST /auth/link/wallet takes from it; it goes once wallet linking has another source for the token (#1497). The error-format suite checks only its 401 without a browser session (errors/no-legacy-shape).",
-      "issue": "#1497"
-    },
-    {
-      "operation": "GET /developer/v1-rc.0/clients",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "POST /developer/v1-rc.0/clients",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "GET /developer/v1-rc.0/clients/{clientId}",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "DELETE /developer/v1-rc.0/clients/{clientId}",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "PATCH /developer/v1-rc.0/clients/{clientId}",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "GET /developer/v1-rc.0/clients/{clientId}/secrets",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "POST /developer/v1-rc.0/clients/{clientId}/secrets",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "GET /developer/v1-rc.0/clients/{clientId}/refresh-families",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/refresh-families/{familyId}",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "GET /developer/v1-rc.0/clients/{clientId}/sessions",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/sessions/{sessionId}",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "POST /developer/v1-rc.0/clients/{clientId}/sessions/revoke-all",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "GET /developer/v1-rc.0/clients/{clientId}/api-keys",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "POST /developer/v1-rc.0/clients/{clientId}/api-keys",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/api-keys/{keyId}",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "GET /developer/v1-rc.0/consents",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
-      "issue": "#933"
-    },
-    {
-      "operation": "DELETE /developer/v1-rc.0/consents/{consentId}",
-      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Deprecated alias of DELETE /developer/v1-rc.1/clients/{clientId}/api-keys/{keyId} since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933.",
       "issue": "#933"
     }
   ]

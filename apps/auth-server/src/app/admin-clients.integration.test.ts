@@ -41,7 +41,7 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
 const MERGE_PATCH = 'application/merge-patch+json';
-const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 
 /** The hash the stored clients carry: it must never come back, in any form. */
 const SECRET_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${'c2FsdC1vZi10aGUtdGVzdA'}$never-returned-${randomUUID()}`;
@@ -343,7 +343,7 @@ describe('the admin client operations (#632, real containers)', () => {
     );
     const own = await app().inject({
       method: 'GET',
-      url: '/developer/v1-rc.0/clients',
+      url: '/developer/v1-rc.1/clients',
       headers: { authorization: `Bearer ${developerToken}` },
     });
     expect(own.statusCode, own.body).toBe(200);

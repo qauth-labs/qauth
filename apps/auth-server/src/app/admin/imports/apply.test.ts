@@ -393,7 +393,7 @@ describe('applyPlan (#531)', () => {
       hosted_flows: ['register'],
       registration_challenge: true,
       // The allowlist needs the developer API's audience (#656).
-      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      audience: ['urn:qauth:aud:developer:v1-rc.1'],
       management_api_access: true,
       dpop_bound_access_tokens: true,
       environment: 'staging',
@@ -407,7 +407,7 @@ describe('applyPlan (#531)', () => {
       webauthnAllowedOrigins: ['https://app.example.com'],
       hostedFlows: ['register'],
       registrationChallenge: true,
-      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      audience: ['urn:qauth:aud:developer:v1-rc.1'],
       managementApiAccess: true,
       environment: 'staging',
     });

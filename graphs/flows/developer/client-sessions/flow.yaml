@@ -107,7 +107,7 @@ states:
       LIST:
         target: resolvingLists
         effect: [clearAnswer]
-        say: 'the portal sends GET /developer/v1-rc.0/clients/:clientId/refresh-families and …/sessions'
+        say: 'the portal sends GET /developer/v1-rc.1/clients/:clientId/refresh-families and …/sessions'
       REVOKE_FAMILY:
         target: askingFamily
         effect: [clearAnswer]
@@ -151,7 +151,7 @@ states:
     on:
       CONFIRM:
         target: revokingFamily
-        say: 'the developer presses Revoke token: DELETE /developer/v1-rc.0/clients/:clientId/refresh-families/:familyId'
+        say: 'the developer presses Revoke token: DELETE /developer/v1-rc.1/clients/:clientId/refresh-families/:familyId'
       CANCEL:
         target: clientPage
         say: 'the developer presses Cancel: nothing is revoked'
@@ -165,7 +165,7 @@ states:
     on:
       CONFIRM:
         target: endingSession
-        say: 'the developer presses End session: DELETE /developer/v1-rc.0/clients/:clientId/sessions/:sessionId'
+        say: 'the developer presses End session: DELETE /developer/v1-rc.1/clients/:clientId/sessions/:sessionId'
       CANCEL:
         target: clientPage
         say: 'the developer presses Cancel: nothing is ended'
@@ -181,7 +181,7 @@ states:
         target: revokingAll
         effect: [confirmAll]
         say:
-          'the developer presses Revoke all access: POST /developer/v1-rc.0/clients/:clientId/sessions/revoke-all
+          'the developer presses Revoke all access: POST /developer/v1-rc.1/clients/:clientId/sessions/revoke-all
           with what was typed as its confirm'
         source: apps/developer-portal/src/components/client-sessions-section.tsx:182
       CANCEL:

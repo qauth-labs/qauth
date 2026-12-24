@@ -38,7 +38,7 @@ import { registerApiKeyRoutes } from './api-keys';
  * Client-management JSON API (Phase 2.2, task 2.2.1 — issue #85).
  *
  * DEPRECATED since #524: the developer API serves the same clients at
- * `/developer/v1-rc.0/clients` (`routes/developer`), in the API conventions'
+ * `/developer/v1-rc.1/clients` (`routes/developer`), in the API conventions'
  * representation. These paths keep their own response shape until the
  * release-candidate cleanup removes them; every response carries the
  * `Deprecation` header, and each operation is `deprecated: true` in the

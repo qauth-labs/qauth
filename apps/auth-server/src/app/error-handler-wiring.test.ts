@@ -75,11 +75,11 @@ const LEAKY_CONSTRAINT_NAME = 'user_credentials_realm_provider_sub_unique';
 
 /**
  * Test-only API family routes (#506): a paged list and a lookup that fails.
- * Under `/developer/v1-rc.0`, so the error handler answers them with problem
+ * Under `/developer/v1-rc.1`, so the error handler answers them with problem
  * documents, exactly as it will a real family route.
  */
-const FAMILY_LIST_ROUTE = '/developer/v1-rc.0/__error-handler-wiring__/widgets';
-const FAMILY_MISSING_ROUTE = '/developer/v1-rc.0/__error-handler-wiring__/widgets/missing';
+const FAMILY_LIST_ROUTE = '/developer/v1-rc.1/__error-handler-wiring__/widgets';
+const FAMILY_MISSING_ROUTE = '/developer/v1-rc.1/__error-handler-wiring__/widgets/missing';
 
 const FORM: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' };
 
@@ -493,7 +493,6 @@ describe('assembled app — global error handler reachability (#365)', () => {
       ['GET /oauth/authorize', 'oauth', { method: 'GET', url: '/oauth/authorize' }],
       ['GET /oauth/userinfo', 'oauth', { method: 'GET', url: '/oauth/userinfo' }],
       ['GET /api/clients', 'problem', { method: 'GET', url: '/api/clients' }],
-      ['GET /consents', 'problem', { method: 'GET', url: '/consents' }],
       ['GET /no-such-route', 'problem', { method: 'GET', url: '/no-such-route' }],
     ];
 

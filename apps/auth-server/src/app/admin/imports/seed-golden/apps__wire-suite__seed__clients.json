@@ -51,7 +51,7 @@
       "backchannelLogoutSessionRequired": false,
       "scopes": ["openid", "qauth:developer:read", "qauth:developer:write"],
       "clientCredentialsScopes": null,
-      "audience": ["urn:qauth:aud:developer:v1-rc.0"],
+      "audience": ["urn:qauth:aud:developer:v1-rc.1"],
       "idJagTargets": [],
       "requirePkce": true,
       "tokenEndpointAuthMethod": "none",

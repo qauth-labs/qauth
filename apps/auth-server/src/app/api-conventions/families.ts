@@ -28,7 +28,7 @@ export type ApiFamily = (typeof API_FAMILIES)[number];
 export const API_FAMILY_PREFIXES: Readonly<Record<ApiFamily, string>> = {
   admin: '/admin/v1-rc.0',
   account: '/account/v1-rc.1',
-  developer: '/developer/v1-rc.0',
+  developer: '/developer/v1-rc.1',
 };
 
 /**
@@ -132,7 +132,7 @@ export interface ApiFamilyPath {
 
 /**
  * The family and major version a route path belongs to, or `undefined` for a
- * path outside the three families (`/oauth/token`, `/api/clients`, `/consents`).
+ * path outside the three families (`/oauth/token`, `/api/clients`).
  *
  * Takes a route pattern (Fastify's `/admin/v1-rc.0/realms/:realmId`) or an
  * OpenAPI path (`/admin/v1-rc.0/realms/{realmId}`); only the first two segments

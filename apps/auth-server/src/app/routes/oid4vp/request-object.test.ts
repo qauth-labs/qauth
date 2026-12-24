@@ -331,7 +331,7 @@ describe('through real Fastify serialization', () => {
     try {
       // Declaring `/oid4vp/request/:handle` inside the file would produce
       // `/oid4vp/oid4vp/request/:handle` once autoload applies the directory
-      // prefix, which is the mistake `routes/consents/index.ts` warns about.
+      // prefix.
       expect(
         (await app.inject({ method: 'GET', url: `/oid4vp/request/${handle}` })).statusCode
       ).toBe(200);

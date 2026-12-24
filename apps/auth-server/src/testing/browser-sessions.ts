@@ -371,7 +371,6 @@ export function createMemorySessionRedis(): MemorySessionRedis {
 /** The values to seed into a session's side record. */
 export interface FakeSideRecordSeed {
   identifier?: string;
-  apiCsrfToken?: string;
 }
 
 /**
@@ -439,10 +438,7 @@ export function createBrowserSessionFixture(): BrowserSessionFixture {
     async signIn({ side, ...seed }) {
       const session = service.seed(seed);
       if (side !== undefined) {
-        await writeSessionSideRecord(fastify, session, {
-          identifier: side.identifier,
-          apiCsrfToken: side.apiCsrfToken,
-        });
+        await writeSessionSideRecord(fastify, session, { identifier: side.identifier });
       }
       return { session, cookie: await sessionCookie({ signer }, session) };
     },

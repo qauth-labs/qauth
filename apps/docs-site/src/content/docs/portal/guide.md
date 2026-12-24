@@ -139,7 +139,19 @@ callback's origin, the developer API's audience, the portal's scopes, and the ho
   the realm's discovery document, which lists `create` only then, and keeps the answer for five
   minutes.
 - **Sign out** is a form in the authed layout's header
-  (`apps/developer-portal/src/routes/_authed.tsx:74`) that posts to `/auth/logout`.
+  (`apps/developer-portal/src/routes/_authed.tsx:65`) that posts to `/auth/logout`.
+
+### The portal's address and the dashboard
+
+`/` (`apps/developer-portal/src/routes/index.tsx`) draws no page: it sends a developer with a live
+session to `/dashboard` and anyone else to `/login` (#1512). `/dashboard`
+(`apps/developer-portal/src/routes/_authed/dashboard.tsx`) lists the portal's tools, each card with
+the link that opens it: OAuth clients, API keys (they are on each client's own page, so the card
+leads to the client list), resource servers, the CIMD validator and the token inspector.
+
+A person's own consents are not in the portal. They belong to the person's account, so the account
+console's connected apps page lists and disconnects them for every user (#691,
+[ADR-020 §3](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/)).
 
 ### OAuth client management
 
@@ -226,7 +238,7 @@ authorization code flow with PKCE (S256) against one of the developer's own clie
 step. The portal's server is the client in the run (`apps/developer-portal/src/server/flow-test.ts`):
 
 - **Which client may run.** The page reads the realm through the developer API
-  (`GET /developer/v1-rc.0/realm`): its name and issuer, whether it is a paired sandbox, and
+  (`GET /developer/v1-rc.1/realm`): its name and issuer, whether it is a paired sandbox, and
   `flowTestEnvironments`, the effective environments (ADR-008) whose clients the console runs
   there. A live realm runs development and staging clients; its sandbox (ADR-019 Decision 11) runs
   production clients too. So the console never makes a live realm's production tokens, which that
@@ -363,58 +375,8 @@ view afterwards only ever shows the masked `prefix…last4` form. Revoking a key
 an idempotent soft-delete — a revoked key is still listed, marked "Revoked," and cannot
 authenticate again.
 
-### The consents page
-
-`/consents` (`apps/developer-portal/src/routes/_authed/consents.tsx`) lists the OAuth clients a
-developer has granted access to and lets them revoke a grant. Revoking forces a fresh consent
-prompt the next time that app hits `/oauth/authorize`.
-
-Each app is named the way the consent screen names it (#915): first what the auth server verified
-(the host of a CIMD client's client id URL, or the domain an operator set, with its registrable
-domain in bold), else "Unverified app", and only then the name the app declared about itself, in a
-line labelled as declared (`apps/developer-portal/src/components/consent-client.tsx`). The data is
-the developer API's `client` member; the page computes none of it.
-
-It reaches the auth-server the same way every other authenticated page does: through TanStack
-Start server functions (`apps/developer-portal/src/server/actions/consents.server.ts`), which take
-the developer's access token from the server-side session that the HttpOnly
-`__Host-qauth_portal_session` cookie names, and attach it as `Authorization: Bearer <token>`. No token reaches the page, the session cookie is HttpOnly, and
-the page sits under the `_authed` layout, so an anonymous visitor is redirected to `/login` rather
-than shown a network `401`.
-
-The auth-server endpoints behind it are the developer API's consents, `GET` and `DELETE` on
-`/developer/v1-rc.0/consents` (#524; `apps/auth-server/src/app/helpers/family-consents.ts`),
-behind the developer family's token guard and scoped to the token's `sub`, the same auth model as
-the developer API's clients. A consent belonging to another user
-is reported as `404`, never `403`, so the API cannot be used to discover that someone else's
-consent id exists.
-
-#### The account console has the same list
-
-The account console's connected apps page lists and revokes the same consents through the account
-API's `/account/v1-rc.1/consents` (#691), for every user and not only for developers. Ownership and
-auditing are shared through `apps/auth-server/src/app/helpers/consent-management.ts`, so the two
-cannot drift apart on the part that matters. The portal's page is to be removed
-([Known gaps](/portal/known-gaps/#the-consents-page-is-to-be-removed)).
-
-> **Historical note (fixed in #366).** This page used to be the portal's one exception to the
-> "server functions are the only callers of auth-server endpoints" rule — it called `fetch()`
-> straight from the browser with `credentials: 'include'`, expecting the auth-server's
-> `__Host-qauth_session` cookie. Three independent blockers made that impossible for a
-> portal-authenticated developer: that cookie was set only by the auth-server's own sign-in form,
-> which the portal's login flow did not visit then;
-> it is `SameSite=Lax` (`apps/auth-server/src/app/helpers/session-cookie.ts:371`), so it is
-> withheld from cross-site `fetch()` subresource requests whatever `credentials: 'include'` says;
-> and CORS `origin` resolves to `false` in production unless an operator sets `CORS_ORIGIN`
-> (`apps/auth-server/src/app/plugins/cors.ts:48`). The shipped topology is cross-origin to begin with —
-> [Docker](/operate/docker/#developer-portal) runs `auth-server` and `developer-portal` as separate
-> Compose services on different ports. A fourth blocker was waiting behind those: the page never
-> read the CSRF token out of the list response, so its `DELETE` would have been refused even had
-> the rest lined up.
-
 ## See also
 
-- [Known gaps](/portal/known-gaps/) — the dashboard's stale API-keys card.
 - [Environment-Aware Authorization](/operate/environment-authorization/) — the ADR-008 policy
   that gates static API keys.
 - [Hosted UI](/integrate/hosted-ui/) — the sign-in and consent pages, and the

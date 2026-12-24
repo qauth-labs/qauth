@@ -113,7 +113,7 @@ states:
       CALL:
         target: checkingCaller
         effect: [clearAnswer]
-        say: 'a caller sends POST /developer/v1-rc.0/tokens/inspect itself'
+        say: 'a caller sends POST /developer/v1-rc.1/tokens/inspect itself'
 
   sendingToken:
     title: "Read the token as the developer API's body"
@@ -127,7 +127,7 @@ states:
         say: 'the token is empty or too long: nothing is sent'
         source: apps/developer-portal/src/server/actions/token-inspector.ts:12
       - target: checkingCaller
-        say: "the portal's server function sends POST /developer/v1-rc.0/tokens/inspect with the session's token"
+        say: "the portal's server function sends POST /developer/v1-rc.1/tokens/inspect with the session's token"
         source: apps/developer-portal/src/server/actions/token-inspector.server.ts:33
 
   checkingCaller:

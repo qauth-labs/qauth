@@ -48,7 +48,6 @@ const REALM_ROUTES: readonly (InjectOptions & { readonly url: string })[] = [
   { method: 'GET', url: '/oauth/userinfo' },
   { method: 'GET', url: '/device' },
   { method: 'GET', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}` },
-  { method: 'GET', url: '/consents' },
   { method: 'GET', url: '/api/clients' },
 ];
 
@@ -67,7 +66,6 @@ const BROWSER_ROUTES: readonly InjectOptions[] = [
   { method: 'GET', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}` },
   { method: 'POST', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}/answer`, payload: {} },
   { method: 'GET', url: `${INTERACTION_API_PREFIX}/account/status?result=closed` },
-  { method: 'GET', url: '/consents' },
 ];
 
 interface ProbeAnswer {

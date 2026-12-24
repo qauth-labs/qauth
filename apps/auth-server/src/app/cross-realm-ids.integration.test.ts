@@ -26,6 +26,7 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
 import type { RealmRow } from './helpers/request-realm';
 
 /**
@@ -493,6 +494,17 @@ describe('an id from another realm is an unknown id (#489)', () => {
       SCOPES
     );
 
+    // Bob's token for the account API at B, as the account console holds it.
+    const bobAccountTokenB = await w.app.jwtUtils.signAccessToken(
+      { id: w.realmB.id },
+      {
+        sub: w.bobId,
+        clientId: 'account-console',
+        aud: API_FAMILY_AUDIENCES.account,
+        scope: API_FAMILY_SCOPES.account.write,
+      }
+    );
+
     for (const consentId of [w.consentA, crossed.id]) {
       const answer = await expectSameAnswerAsUnknown(
         w.app,
@@ -500,8 +512,8 @@ describe('an id from another realm is an unknown id (#489)', () => {
           w.app.inject({
             remoteAddress: nextAddress(),
             method: 'DELETE',
-            url: `/developer/v1-rc.0/consents/${value}`,
-            headers: { host: HOST_B, authorization: `Bearer ${w.bobTokenB}` },
+            url: `/account/v1-rc.1/consents/${value}`,
+            headers: { host: HOST_B, authorization: `Bearer ${bobAccountTokenB}` },
           }),
         consentId,
         randomUUID()

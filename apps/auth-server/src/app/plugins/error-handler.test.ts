@@ -49,7 +49,6 @@ import {
   InsufficientUserAuthenticationError,
 } from '../helpers/account-operation-errors';
 import { SandboxCeilingError, UnprocessableContentError } from '../helpers/api-request-errors';
-import { SignInRequiredError } from '../helpers/sign-in-required';
 import errorHandler from './error-handler';
 
 /**
@@ -81,7 +80,7 @@ async function buildApp(): Promise<FastifyInstance> {
 
   // Problem routes.
   typed.get(
-    '/developer/v1-rc.0/widgets',
+    '/developer/v1-rc.1/widgets',
     {
       schema: {
         querystring: pageQuerySchema,
@@ -94,13 +93,13 @@ async function buildApp(): Promise<FastifyInstance> {
     async () => ({ items: [], nextCursor: null })
   );
   typed.get(
-    '/developer/v1-rc.0/widgets/:id',
+    '/developer/v1-rc.1/widgets/:id',
     { schema: { response: { ...problemResponses(404) } } },
     async () => {
       throw new NotFoundError('Widget', 'missing');
     }
   );
-  typed.post('/developer/v1-rc.0/widgets', async () => ({ created: true }));
+  typed.post('/developer/v1-rc.1/widgets', async () => ({ created: true }));
   typed.post(
     '/auth/thing',
     {
@@ -187,8 +186,8 @@ async function buildApp(): Promise<FastifyInstance> {
   app.get('/api/bearer-unauthorized', { schema: { security: [{ bearerAuth: [] }] } }, async () => {
     throw Object.assign(new Error('Unauthorized'), { statusCode: 401 });
   });
-  app.get('/consents/cookie-only', async () => {
-    throw new SignInRequiredError('Sign in to see your consents.');
+  app.get('/cookie-only', async () => {
+    throw Object.assign(new Error('Sign in first.'), { statusCode: 401 });
   });
 
   // OAuth protocol endpoints.
@@ -267,7 +266,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/developer/v1-rc.0/widgets/9b2b?expand=all',
+        url: '/developer/v1-rc.1/widgets/9b2b?expand=all',
         headers: { 'x-request-id': 'trace-123' },
       });
 
@@ -278,7 +277,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         type: `${PROBLEM_TYPE_BASE}not-found`,
         title: PROBLEM_CODES.not_found.title,
         status: 404,
-        instance: '/developer/v1-rc.0/widgets/9b2b',
+        instance: '/developer/v1-rc.1/widgets/9b2b',
         code: 'not_found',
         trace_id: 'trace-123',
       });
@@ -384,7 +383,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/developer/v1-rc.0/widgets?limit=201',
+        url: '/developer/v1-rc.1/widgets?limit=201',
       });
 
       expect(response.statusCode).toBe(400);
@@ -399,14 +398,14 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('pages with limit and cursor and answers { items, nextCursor }', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'GET', url: '/developer/v1-rc.0/widgets' });
+      const response = await app.inject({ method: 'GET', url: '/developer/v1-rc.1/widgets' });
 
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({ items: [], nextCursor: null });
       for (const limit of ['0', '1.5', 'abc', '0x10', '']) {
         const refused = await app.inject({
           method: 'GET',
-          url: `/developer/v1-rc.0/widgets?limit=${limit}`,
+          url: `/developer/v1-rc.1/widgets?limit=${limit}`,
         });
         expect(refused.statusCode).toBe(400);
         expect(bodyOf(refused)['code']).toBe('validation_error');
@@ -420,7 +419,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       const response = await app.inject({
         method: 'POST',
-        url: '/developer/v1-rc.0/widgets',
+        url: '/developer/v1-rc.1/widgets',
         headers: { 'content-type': 'text/x-unknown' },
         payload: 'hello',
       });
@@ -685,7 +684,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         expect(forbidden.statusCode).toBe(403);
         expect(forbidden.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
         // Not a 401 or 403: no challenge.
-        const missing = await app.inject({ method: 'GET', url: '/developer/v1-rc.0/widgets/x' });
+        const missing = await app.inject({ method: 'GET', url: '/developer/v1-rc.1/widgets/x' });
         expect(missing.headers['www-authenticate']).toBeUndefined();
 
         await app.close();
@@ -694,19 +693,18 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       it('gives no challenge on a route that takes no bearer token', async () => {
         const app = await buildApp();
 
-        const response = await app.inject({ method: 'GET', url: '/consents/cookie-only' });
+        const response = await app.inject({ method: 'GET', url: '/cookie-only' });
 
         expect(response.statusCode).toBe(401);
         expect(response.headers['www-authenticate']).toBeUndefined();
-        // A missing browser session is the `unauthorized` problem, not a body
-        // of the route's own (#513).
+        // The `unauthorized` problem, not a body of the route's own (#513).
         expect(response.headers['content-type']).toMatch(PROBLEM_CONTENT_TYPE);
         expect(response.json()).toMatchObject({
           status: 401,
           code: 'unauthorized',
           type: `${PROBLEM_TYPE_BASE}unauthorized`,
-          detail: 'Sign in to see your consents.',
-          instance: '/consents/cookie-only',
+          detail: 'Sign in first.',
+          instance: '/cookie-only',
         });
 
         await app.close();

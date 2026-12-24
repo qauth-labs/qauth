@@ -170,7 +170,7 @@ states:
         source: apps/developer-portal/src/routes/_authed/resource-servers.new.tsx:31
       CALL:
         target: checkingToken
-        say: 'a caller sends POST /developer/v1-rc.0/resource-servers itself'
+        say: 'a caller sends POST /developer/v1-rc.1/resource-servers itself'
 
   readingForm:
     title: "Read the form as the developer API's body"
@@ -184,7 +184,7 @@ states:
         say: 'the URL or the name is missing, a scope line has no words, or there are too many lines'
         source: apps/developer-portal/src/routes/_authed/resource-servers.new.tsx:43
       - target: checkingToken
-        say: "the portal's server function sends POST /developer/v1-rc.0/resource-servers with the session's token"
+        say: "the portal's server function sends POST /developer/v1-rc.1/resource-servers with the session's token"
         source: apps/developer-portal/src/server/actions/resource-servers.server.ts:38
 
   formRefused:
@@ -284,7 +284,7 @@ states:
     response:
       status: 201
       headers:
-        Location: /developer/v1-rc.0/resource-servers/ and the new id
+        Location: /developer/v1-rc.1/resource-servers/ and the new id
         ETag: the representation's strong tag
         Cache-Control: no-store
       body:
@@ -303,7 +303,7 @@ states:
     response:
       status: 201
       headers:
-        Location: /developer/v1-rc.0/resource-servers/ and the new id
+        Location: /developer/v1-rc.1/resource-servers/ and the new id
         ETag: the representation's strong tag
         Cache-Control: no-store
       body:

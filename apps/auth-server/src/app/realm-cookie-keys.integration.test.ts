@@ -14,6 +14,7 @@ import {
   generateJwtPem,
   interactionIdOf,
   type PemKeyPair,
+  probeBrowserSession,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -156,13 +157,9 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     return { started, signedIn };
   }
 
-  /** `GET /consents`: 200 for a browser with a live session, 401 without one. */
-  async function consents(app: FastifyInstance, jar: CookieJar) {
-    return app.inject({
-      method: 'GET',
-      url: '/consents',
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
-    });
+  /** Whether `app` takes the browser's cookie for a live session. */
+  async function signedIn(app: FastifyInstance, jar: CookieJar): Promise<boolean> {
+    return (await probeBrowserSession(app, jar)).signedIn;
   }
 
   it('sets the session cookie as __Host-, Path=/, HttpOnly, SameSite=Lax, Secure and no Domain', async () => {
@@ -220,7 +217,7 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     const value = jar.get(SESSION_COOKIE);
     if (value === undefined) throw new Error('the sign-in set no session cookie');
     expect(sessionCookieParts(value).kid).toBe(await activeCookieKid(app));
-    expect((await consents(app, jar)).statusCode).toBe(200);
+    expect(await signedIn(app, jar)).toBe(true);
   }, 90_000);
 
   it('keeps a cookie of the previous key verifiable after a cookie-key rotation, and refuses it after its retention', async () => {
@@ -239,14 +236,14 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
       expect.arrayContaining([{ kid: firstKid, status: 'retired' }])
     );
 
-    expect((await consents(second, before)).statusCode).toBe(200);
+    expect(await signedIn(second, before)).toBe(true);
     const after = await signInWithPassword(second, EMAIL);
     expect(sessionCookieParts(after.get(SESSION_COOKIE) as string).kid).toBe(secondKid);
     // The first node is still running and read the keys before the rotation:
     // the new kid makes it read the store again, and the cookie verifies.
-    const atFirst = await consents(first, after);
-    expect(atFirst.statusCode).toBe(200);
-    expect(atFirst.headers['set-cookie']).toBeUndefined();
+    const atFirst = await probeBrowserSession(first, after);
+    expect(atFirst.signedIn).toBe(true);
+    expect(String(atFirst.response.headers['set-cookie'])).not.toContain(SESSION_COOKIE);
 
     // The end of the old key's retention: the store no longer holds it, as
     // the retention purge (#542) leaves it. A node that reads the keys after
@@ -254,12 +251,12 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     await second.dbPool.query('DELETE FROM realm_keys WHERE kid = $1', [firstKid]);
     const third = await bootOn({ SESSION_COOKIE_SECRET: SECRET_TWO });
 
-    const refused = await consents(third, before);
-    expect(refused.statusCode).toBe(401);
-    expect(setCookieFor(refused.headers, SESSION_COOKIE)).toMatch(
+    const refused = await probeBrowserSession(third, before);
+    expect(refused.signedIn).toBe(false);
+    expect(setCookieFor(refused.response.headers, SESSION_COOKIE)).toMatch(
       new RegExp(`^${SESSION_COOKIE}=;.*Max-Age=0`)
     );
-    expect((await consents(third, after)).statusCode).toBe(200);
+    expect(await signedIn(third, after)).toBe(true);
   }, 180_000);
 
   it('a web-role process with no SESSION_COOKIE_SECRET signs in with the key the signer supplies', async () => {
@@ -281,6 +278,6 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     const value = jar.get(SESSION_COOKIE);
     if (value === undefined) throw new Error('the sign-in set no session cookie');
     expect(sessionCookieParts(value).kid).toBe(generatedKid);
-    expect((await consents(web, jar)).statusCode).toBe(200);
+    expect(await signedIn(web, jar)).toBe(true);
   }, 180_000);
 });

@@ -13,8 +13,6 @@ export const EXPERIMENTAL_OPERATIONS: readonly string[] = [
   'GET /.well-known/apple-app-site-association',
   'GET /.well-known/assetlinks.json',
   'GET /.well-known/ssf-configuration',
-  'POST /auth/link/wallet',
-  'GET /auth/link/wallet/{handle}',
   'GET /interaction/v1-rc.0/wallet/link',
   'GET /interaction/v1-rc.0/wallet/return',
   'POST /oauth/authorize-challenge',

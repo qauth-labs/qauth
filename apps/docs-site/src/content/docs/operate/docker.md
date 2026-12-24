@@ -20,7 +20,7 @@ QAuth uses Docker Compose to orchestrate the following services:
 | **auth-server**      | Custom               | Main authentication API server                                                    |
 | **ceremony-app**     | Custom               | The sign-in and consent pages, under `/ui/`                                       |
 | **realm-origin**     | `nginx:1.30-alpine`  | `http://localhost:3000`: `/ui/*` to the ceremony app, the rest to the auth server |
-| **developer-portal** | Custom               | TanStack Start web UI for registration/sign-in/consents                           |
+| **developer-portal** | Custom               | TanStack Start web UI for sign-in and OAuth clients                               |
 
 Compose builds the custom images from source. Each release from 0.4.0 on also
 publishes every one of them, signed and attested, and the account and admin
@@ -285,7 +285,7 @@ migration runner, and every run provisions it once the migrations are applied:
 
 The runner also gives the system client the portal's sign-out page,
 `<origin>/login` of each callback's origin, the developer API's audience
-(`urn:qauth:aud:developer:v1-rc.0`) and the scopes the portal signs in with
+(`urn:qauth:aud:developer:v1-rc.1`) and the scopes the portal signs in with
 (`openid`, `email`, `qauth:developer:read`, `qauth:developer:write`). It sets
 `hosted_flows` to `["register"]`, so the portal's "Create account" may start the
 realm's [hosted sign-up](#clients-that-may-start-a-registration-hosted_flows)
@@ -441,7 +441,7 @@ forms post to the origin of the page.
 
 ### Developer Portal
 
-The TanStack Start web UI where a developer manages OAuth clients and consents.
+The TanStack Start web UI where a developer manages OAuth clients and resource servers.
 Sign-in and sign-up happen on the realm's hosted pages. It renders server-side
 and calls the auth-server only from its server functions — tokens never reach
 the browser.
@@ -763,7 +763,7 @@ A CIMD client starts with no scopes, so it is granted none of the scopes it asks
 
 - Write `client_id` exactly as the client sends it: an `https` URL of at most 255 ASCII characters, with a path beyond `/` and no fragment.
 - An entry sets only `scopes`, `audience` and `client_credentials_scopes` (below). `audience` is the token audience when the client names no `resource`. An empty `scopes` list withdraws the grant.
-- `audience` cannot hold a value in the reserved `urn:qauth:aud:` namespace, such as the developer API's `urn:qauth:aud:developer:v1-rc.0`: a CIMD client never gets an API family audience ([API conventions](/reference/api-conventions/#issuing-a-family-audience)). A `clients` entry may list one, and the token endpoint then issues it to that client.
+- `audience` cannot hold a value in the reserved `urn:qauth:aud:` namespace, such as the developer API's `urn:qauth:aud:developer:v1-rc.1`: a CIMD client never gets an API family audience ([API conventions](/reference/api-conventions/#issuing-a-family-audience)). A `clients` entry may list one, and the token endpoint then issues it to that client.
 - An entry has no secret, so the seed prints none and `--rotate` does not apply. Every run sets the row to the entry's values and leaves the rest of it alone.
 - Until the client's first authorization, its row has no redirect URI. That authorization reads the document and fills the row in, and later re-resolutions never change the grant.
 - The grant is a ceiling: the user still consents, for each resource.
@@ -1126,7 +1126,7 @@ Its entry in the `db:seed-oauth-clients` manifest:
       "token_endpoint_auth_method": "none",
       "redirect_uris": ["http://127.0.0.1/callback"],
       "scopes": ["openid", "qauth:developer:read", "qauth:developer:write"],
-      "audience": ["urn:qauth:aud:developer:v1-rc.0"],
+      "audience": ["urn:qauth:aud:developer:v1-rc.1"],
       "management_api_access": true
     }
   ]
@@ -1136,14 +1136,14 @@ Its entry in the `db:seed-oauth-clients` manifest:
 - The client's tokens carry the developer API's audience when the script
   names it as the `resource` of its authorization request, which the
   client may ask for because its `audience` lists it. The developer API
-  (`/developer/v1-rc.0`) reads that audience alone: it takes the token of
+  (`/developer/v1-rc.1`) reads that audience alone: it takes the token of
   any client an operator lists it on, with or without the flag.
 - `management_api_access: true` lets the routes `assertManagementToken`
   guards take the client's tokens as well: the deprecated `/api/clients`, and
   the developer a dynamic registration is attributed
   to. Left out or `false`, they refuse its tokens.
 - Every other check stays: the token's only audience is the developer API's
-  (`urn:qauth:aud:developer:v1-rc.0`), it carries no `act` claim (a delegated
+  (`urn:qauth:aud:developer:v1-rc.1`), it carries no `act` claim (a delegated
   token of token exchange is refused), its user is enabled, and the client is
   enabled and not suspended.
 - The seed requires the `authorization_code` grant and the developer API's
@@ -1445,7 +1445,7 @@ This Docker setup is designed for **local development**. For production:
    or remove it (nginx: `proxy_set_header X-Forwarded-Host $host;`), because the
    auth-server believes the value it forwards, and one passed through from the
    client would let the client pick the realm. An endpoint host answers the API
-   routes only: the sign-in pages, `/oauth/authorize` and `/consents` answer 421
+   routes only: the sign-in pages and `/oauth/authorize` answer 421
    there. [Run QAuth behind a reverse proxy](/operate/reverse-proxy/) lists
    every rule the proxy follows, and the reference nginx configuration that
    implements them, which `docker-compose.yml` runs as the `proxy` service

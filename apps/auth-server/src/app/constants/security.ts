@@ -173,31 +173,6 @@ export const WALLET_LOGIN_FLOW_TTL_MS = 6 * 60 * 1000;
 export const WALLET_RETURN_CODE_TTL_MS = 3 * 60 * 1000;
 
 /**
- * Lifetime of the done-marker a link's return leg leaves for the page that
- * started it (`wallet-login-done:<handle>`; #405, ADR-013).
- *
- * A wallet opens the `redirect_uri` in a NEW tab, while the application that
- * started the link through `/auth/link/wallet` waits in the ORIGINAL one. So
- * the return leg links the credential and leaves this marker for that
- * application's next poll to consume ONCE — the marker carries the flow's
- * binder so only that browser can consume it. A sign-in leaves none: its
- * outcome is the interaction's `wallet_result` step (#620).
- *
- * Deliberately DERIVED from {@link WALLET_LOGIN_FLOW_TTL_MS}, where the flow
- * TTL is derived from nothing: the marker is the flow's last word, and it
- * should survive as long as the browser can still be told anything about the
- * flow. A backgrounded phone tab's poll gap routinely exceeds a minute, so a
- * short marker would strand the very tab the leg exists to continue. The
- * marker's clock starts at completion and the cookie binding's at flow start,
- * so the marker can outlive the binding by the time the flow took — harmless,
- * because a poll whose binding has expired presents no binder and answers
- * `expired`, the documented fallback, without reading it. In practice the
- * marker is therefore bounded by the binding's life; tying the two constants
- * keeps that bound from drifting when the flow TTL changes.
- */
-export const WALLET_LOGIN_DONE_MARKER_TTL_MS = WALLET_LOGIN_FLOW_TTL_MS;
-
-/**
  * How often a page that waits for a wallet asks whether the presentation has
  * arrived (#239): `poll_interval` of the `wallet_presentation` step (#620).
  *

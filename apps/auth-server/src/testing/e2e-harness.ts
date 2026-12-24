@@ -1011,6 +1011,7 @@ export interface InteractionInBrowser {
 }
 
 const IDENTIFIER_STEP = stepUrn('identifier');
+const DEVICE_CODE_STEP = stepUrn('device_code');
 const PASSWORD_STEP = stepUrn('password');
 const WEBAUTHN_CREATE_STEP = stepUrn('webauthn_create');
 const CONSENT_STEP = stepUrn('consent');
@@ -1449,7 +1450,7 @@ export async function developerPortalToken(
     {
       sub: userId,
       clientId: 'system',
-      aud: 'urn:qauth:aud:developer:v1-rc.0',
+      aud: 'urn:qauth:aud:developer:v1-rc.1',
       scope: 'qauth:developer:read qauth:developer:write',
     }
   );
@@ -1569,47 +1570,44 @@ export async function confirmWalletLink(
   return startedFlow(app, browser, true, send);
 }
 
-/** What the linking API gives an application's own page. */
-export interface StartedApiWalletLink {
-  readonly handle: string;
-  readonly invocationUri: string;
+/** What {@link probeBrowserSession} found. */
+export interface BrowserSessionProbe {
+  /** Whether the browser's cookie names a live session of the realm. */
+  readonly signedIn: boolean;
+  readonly response: LightMyRequestResponse;
 }
 
 /**
- * Start a linking flow through the JSON API (`POST /auth/link/wallet`, #238),
- * which has no interaction: the application shows the link and polls
- * `GET /auth/link/wallet/{handle}`.
+ * Whether the browser holding `jar` is signed in, as a browser route sees it:
+ * `GET /device` asks for a session and for nothing else, and starts the code
+ * entry for a signed-in browser and a sign-in for any other. `jar` is left as
+ * it was, so a probe changes nothing a later step reads.
  *
- * @throws Error when the API refuses the start.
+ * @param host - the realm host to ask at; the default realm's when absent.
+ * @throws Error when the answer leads to no ceremony page, such as the `503`
+ * of a process that cannot check the cookie.
  */
-export async function startApiWalletLink(
+export async function probeBrowserSession(
   app: FastifyInstance,
-  jar: CookieJar
-): Promise<StartedApiWalletLink> {
-  const cookie = { cookie: jar.header() as string };
-  const started = await app.inject({
-    method: 'POST',
-    url: '/auth/link/wallet',
-    headers: { ...cookie, 'x-csrf-token': await readApiCsrfToken(app, jar) },
-  });
-  jar.absorb(started.headers['set-cookie']);
-  assertStatus(started, 200, 'POST /auth/link/wallet');
-  const { handle, invocation_uri: invocationUri } = started.json() as {
-    handle: string;
-    invocation_uri: string;
-  };
-  return { handle, invocationUri };
-}
-
-/** The session's CSRF token for the cookie-authenticated APIs, from `GET /consents`. */
-export async function readApiCsrfToken(app: FastifyInstance, jar: CookieJar): Promise<string> {
-  const listed = await app.inject({
+  jar: CookieJar,
+  host?: string
+): Promise<BrowserSessionProbe> {
+  const at = host === undefined ? {} : { host };
+  const cookie = jar.header();
+  const response = await app.inject({
     method: 'GET',
-    url: '/consents',
-    headers: { cookie: jar.header() as string },
+    url: '/device',
+    headers: { ...at, ...(cookie === undefined ? {} : { cookie }) },
   });
-  assertStatus(listed, 200, 'GET /consents');
-  return (listed.json() as { csrfToken: string }).csrfToken;
+  const { step } = await readInteractionStep(
+    app,
+    interactionIdOf(response, 'the device page'),
+    async (_jar, options) => app.inject({ ...options, headers: { ...options.headers, ...at } })
+  );
+  if (step !== DEVICE_CODE_STEP && step !== IDENTIFIER_STEP) {
+    throw new Error(`the device page went on at ${step}`);
+  }
+  return { signedIn: step === DEVICE_CODE_STEP, response };
 }
 
 /** The heading `walletLinkedPage` renders (`WALLET_LINKED_TITLE` in `helpers/wallet-ui.ts`). */

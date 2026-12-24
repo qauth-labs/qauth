@@ -425,6 +425,23 @@ describe.each<Deployment>(['one process', 'split roles'])(
       return { userId, consent, token: await developerPortalToken(app, userId) };
     }
 
+    /** A write token for the account API, as the account console's backend holds it. */
+    async function accountToken(
+      app: FastifyInstance,
+      realmId: string,
+      userId: string
+    ): Promise<string> {
+      return app.jwtUtils.signAccessToken(
+        { id: realmId },
+        {
+          sub: userId,
+          clientId: 'account-console',
+          aud: API_FAMILY_AUDIENCES.account,
+          scope: API_FAMILY_SCOPES.account.write,
+        }
+      );
+    }
+
     /** The SETs a receiver server got, verified with the keys at the metadata's `jwks_uri`. */
     async function deliveredSets(app: FastifyInstance, server: FixtureServer, audience: string) {
       const metadata = await app.inject({ method: 'GET', url: '/.well-known/ssf-configuration' });
@@ -504,19 +521,10 @@ describe.each<Deployment>(['one process', 'split roles'])(
       await fanOutStarted(realmId);
 
       // "Sign out everywhere", as the account console's backend asks for it.
-      const accountToken = await app.jwtUtils.signAccessToken(
-        { id: realmId },
-        {
-          sub: user.userId,
-          clientId: 'account-console',
-          aud: API_FAMILY_AUDIENCES.account,
-          scope: API_FAMILY_SCOPES.account.write,
-        }
-      );
       const signedOut = await app.inject({
         method: 'POST',
         url: '/account/v1-rc.1/sessions/end-all',
-        headers: { authorization: `Bearer ${accountToken}` },
+        headers: { authorization: `Bearer ${await accountToken(app, realmId, user.userId)}` },
       });
       expect(signedOut.statusCode, signedOut.body).toBe(204);
 
@@ -753,8 +761,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
 
       const withdrawn = await app.inject({
         method: 'DELETE',
-        url: `/developer/v1-rc.0/consents/${user.consent?.id}`,
-        headers: { authorization: `Bearer ${user.token}` },
+        url: `/account/v1-rc.1/consents/${user.consent?.id}`,
+        headers: { authorization: `Bearer ${await accountToken(app, realmId, user.userId)}` },
       });
       expect(withdrawn.statusCode, withdrawn.body).toBeLessThan(300);
 
@@ -913,8 +921,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
       flakyStatus = 503;
       const withdrawn = await app.inject({
         method: 'DELETE',
-        url: `/developer/v1-rc.0/consents/${user.consent?.id}`,
-        headers: { authorization: `Bearer ${user.token}` },
+        url: `/account/v1-rc.1/consents/${user.consent?.id}`,
+        headers: { authorization: `Bearer ${await accountToken(app, realmId, user.userId)}` },
       });
       expect(withdrawn.statusCode, withdrawn.body).toBeLessThan(300);
       const eventId = await eventIdOf('urn:qauth:event:consent.revoked:v1-rc.0', user.userId);

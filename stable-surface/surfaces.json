@@ -68,7 +68,7 @@
     },
     {
       "name": "openapi-developer",
-      "description": "The developer API's own OpenAPI document as a default deployment serves it (ADR-019 Decision 7, ADR-018 §5, #525), with the developer family's info, contract version, server entry and security schemes. The public listener serves it at /developer/v1-rc.0/openapi.json.",
+      "description": "The developer API's own OpenAPI document as a default deployment serves it (ADR-019 Decision 7, ADR-018 §5, #525), with the developer family's info, contract version, server entry and security schemes. The public listener serves it at /developer/v1-rc.1/openapi.json.",
       "format": "openapi",
       "generator": "pnpm exec nx run auth-server:openapi-export --skip-nx-cache",
       "path": "docs/api-baseline/openapi-developer.json",

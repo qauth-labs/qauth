@@ -19,13 +19,13 @@ vi.mock('./user-events', async (importOriginal) => {
   return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
 });
 
-import { listConsentsForUser, revokeConsentForUser } from './consent-management';
+import { revokeConsentForUser } from './consent-management';
 import { emitUserEvent } from './user-events';
 
 /**
- * Who may see and revoke a consent, and what a revocation takes with it
- * (#150, #366, #691): the rules every surface shares, whatever token or
- * cookie authenticated its caller.
+ * Who may revoke a consent, and what a revocation takes with it
+ * (#150, #366, #691): the rules every surface shares, whatever token
+ * authenticated its caller.
  */
 
 const emitUserEventMock = vi.mocked(emitUserEvent);
@@ -67,24 +67,6 @@ const REQUEST = {
 
 beforeEach(() => {
   emitUserEventMock.mockClear();
-});
-
-describe('listConsentsForUser', () => {
-  it("lists the user's active consents of the realm", async () => {
-    const { fastify } = makeFastify();
-
-    expect(await listConsentsForUser(fastify, REALM_ID, 'user-1')).toEqual([
-      {
-        id: CONSENT_ROW.id,
-        clientId: 'app-client-id',
-        clientName: 'Some App',
-        scopes: ['openid', 'profile'],
-        grantedAt: CONSENT_ROW.grantedAt,
-      },
-    ]);
-    expect(await listConsentsForUser(fastify, REALM_ID, 'user-2')).toEqual([]);
-    expect(await listConsentsForUser(fastify, 'realm-2', 'user-1')).toEqual([]);
-  });
 });
 
 describe('revokeConsentForUser', () => {

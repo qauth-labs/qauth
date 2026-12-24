@@ -5,7 +5,7 @@ import { CLI_CLIENT_ID, CLI_REDIRECT_URI } from './clients';
 import type { WireUser } from './users';
 
 /** The audience of the developer API. */
-const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 
 /**
  * A developer's access token, got as a command-line client gets one: the code

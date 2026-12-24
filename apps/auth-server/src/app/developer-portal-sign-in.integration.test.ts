@@ -69,7 +69,7 @@ const PORTAL = 'https://portal.example.com';
 const PORTAL_CALLBACK = `${PORTAL}/auth/callback`;
 const PORTAL_SIGNED_OUT = `${PORTAL}/login`;
 const SCOPES = ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'];
-const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 const SESSION_COOKIE = '__Host-qauth_portal_session';
 const LOGIN_COOKIE = '__Host-qauth-login';
 const EMAIL = 'portal-redirect@example.test';
@@ -373,11 +373,7 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     expect(String(stored['scope']).split(' ')).toEqual(expect.arrayContaining(SCOPES));
 
     // assertManagementToken, then the developer scope each operation needs.
-    for (const url of [
-      '/developer/v1-rc.0/clients',
-      '/developer/v1-rc.0/consents',
-      '/api/clients',
-    ]) {
+    for (const url of ['/developer/v1-rc.1/clients', '/api/clients']) {
       const listed = await manage(url, token as string);
       expect(listed.statusCode, `${url}: ${listed.body}`).toBe(200);
     }
@@ -398,7 +394,7 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     expect(refreshed).toEqual(expect.any(String));
     expect(refreshed).not.toBe(first['accessToken']);
     expect(decodeJwt(refreshed as string)['client_id']).toBe('system');
-    const listed = await manage('/developer/v1-rc.0/clients', refreshed as string);
+    const listed = await manage('/developer/v1-rc.1/clients', refreshed as string);
     expect(listed.statusCode, listed.body).toBe(200);
   }, 60_000);
 

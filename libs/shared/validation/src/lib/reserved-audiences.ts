@@ -4,7 +4,7 @@
  *
  * QAuth's API families take tokens for their own audiences:
  * `urn:qauth:aud:admin:v1-rc.0`, `urn:qauth:aud:account:v1-rc.1` and
- * `urn:qauth:aud:developer:v1-rc.0`. Every value in the namespace is QAuth's,
+ * `urn:qauth:aud:developer:v1-rc.1`. Every value in the namespace is QAuth's,
  * so no client obtains one on its own say-so, by the rule the reserved
  * `qauth:` scopes follow: dynamic registration and Client ID Metadata
  * Documents never store one (an `audience` or `resource` there is ignored), an
@@ -30,7 +30,7 @@ export const RESERVED_AUDIENCE_PREFIX = 'urn:qauth:aud:';
  * client's provisioner (`@qauth-labs/infra-db/system-client`), which the
  * migration runner bundles without the auth server, writes the same one.
  */
-export const DEVELOPER_API_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+export const DEVELOPER_API_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 
 /**
  * The admin API's audience (ADR-019 Decision 7, #509): the auth server's

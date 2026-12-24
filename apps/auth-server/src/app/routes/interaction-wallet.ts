@@ -17,7 +17,7 @@ import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } fro
 import { accountCeremonies } from '../helpers/account-interaction';
 import { createBackgroundTasks } from '../helpers/background-tasks';
 import { resolveBrowserSession } from '../helpers/browser-session';
-import { createEngineMailer, type EngineMailer } from '../helpers/engine-mail';
+import { createEngineMailer } from '../helpers/engine-mail';
 import { isFreshSignIn } from '../helpers/fresh-sign-in';
 import { startAccountInteraction } from '../helpers/interaction';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
@@ -30,12 +30,7 @@ import {
   WALLET_FLOW_COOKIE_NAME,
 } from '../helpers/session-cookie';
 import { recordSignIn } from '../helpers/sign-in-record';
-import { linkReturnUser, settleWalletReturn } from '../helpers/wallet-interaction';
-import {
-  advanceWalletLinkFlow,
-  WALLET_LINK_CONFLICT,
-  WALLET_LINK_REFUSAL,
-} from '../helpers/wallet-link-flow';
+import { settleWalletReturn } from '../helpers/wallet-interaction';
 import {
   discardWalletPresentation,
   readWalletLoginFlow,
@@ -44,10 +39,7 @@ import {
 import { resolveWalletLoginCapabilityIn } from '../helpers/wallet-login-request';
 import { walletLinkStep, walletResultStep } from '../helpers/wallet-steps';
 import {
-  WALLET_LINK_CONFLICT_TITLE,
-  WALLET_LINK_REJECTED_TITLE,
   walletLinkedPage,
-  walletLinkTerminalPage,
   walletReturnRefusalPage,
   walletSignedInPage,
 } from '../helpers/wallet-ui';
@@ -114,8 +106,8 @@ export default async function (fastify: FastifyInstance) {
    *    `return_rejected`, and the page is the refusal.
    * 4. Complete the flow in the interaction it is a step of
    *    (`settleWalletReturn`, #620): a sign-in or a link, through the ONE
-   *    state machine of each. A link `/auth/link/wallet` started has no
-   *    interaction and is completed by {@link completeApiLinkReturn}.
+   *    state machine of each. A flow with no interaction, which an earlier
+   *    release's linking API started, is refused.
    *
    * ## Outcomes
    *
@@ -206,9 +198,6 @@ export default async function (fastify: FastifyInstance) {
 
       // (4) Complete it where it belongs.
       const { flow } = candidate;
-      if (flow.mode === 'link' && flow.interactionId === undefined) {
-        return completeApiLinkReturn(fastify, request, reply, candidate, mailer, refused);
-      }
       const settled = await settleWalletReturn(fastify, request, reply, candidate, mailer);
       const ceremonyPage = () =>
         buildRealmUrl(realm, ceremonyPagePath(flow.interactionId as string));
@@ -356,68 +345,4 @@ async function findReturningFlow(
   }
 
   return null;
-}
-
-/**
- * The return leg of a link `/auth/link/wallet` started (#405, ADR-013 D5 step
- * 4): the application's own page waits for it, and there is no interaction.
- *
- * The code is spent, and the flow is one THIS browser holds the binder for.
- * What is left is what the API's poll checks on every tick, a live session of
- * the user the flow was started by; a return without it is a foreign landing
- * (`linkReturnUser`), so the parked bytes go and the page is the refusal. The
- * link machine then applies its own gates, links the credential and leaves the
- * done-marker the application's next poll reads.
- *
- * `linked` is {@link walletLinkedPage}; `conflict` is a `409` and `rejected` a
- * `401`, each with the linking surface's own terminal page.
- */
-async function completeApiLinkReturn(
-  fastify: FastifyInstance,
-  request: FastifyRequest,
-  reply: FastifyReply,
-  candidate: { handle: string; flow: WalletLoginFlow },
-  mailer: EngineMailer,
-  refused: () => FastifyReply
-): Promise<FastifyReply> {
-  const userId = await linkReturnUser(fastify, request, reply, candidate.flow);
-  if (userId === undefined) {
-    await discardWalletPresentation(fastify, candidate.flow.stateHash);
-    fastify.log.warn(
-      { ip: request.ip },
-      'same-device return for a wallet LINK flow arrived without the session that started it'
-    );
-    return refused();
-  }
-
-  const outcome = await advanceWalletLinkFlow(fastify, request, reply, candidate.handle, userId, {
-    via: 'return',
-    mailer,
-  });
-  switch (outcome.status) {
-    case 'linked':
-      return sendLinkedPage(reply, outcome.rebound);
-    case 'conflict':
-      return sendHtml(
-        reply,
-        walletLinkTerminalPage({
-          cspNonce: reply.cspNonce.style,
-          title: WALLET_LINK_CONFLICT_TITLE,
-          message: WALLET_LINK_CONFLICT,
-        }),
-        409
-      );
-    case 'rejected':
-      return sendHtml(
-        reply,
-        walletLinkTerminalPage({
-          cspNonce: reply.cspNonce.style,
-          title: WALLET_LINK_REJECTED_TITLE,
-          message: WALLET_LINK_REFUSAL,
-        }),
-        401
-      );
-    default:
-      return refused();
-  }
 }

@@ -22,7 +22,7 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /**
  * Client management for a developer: the domain logic of the legacy
- * `/api/clients` routes and of the developer API's `/developer/v1-rc.0/clients`
+ * `/api/clients` routes and of the developer API's `/developer/v1-rc.1/clients`
  * (#524), shared so the two cannot drift on what matters: ownership, the
  * realm's scope allowlist, the grant and redirect rules, the one-time secret
  * and the events. Each route keeps only its own representation.

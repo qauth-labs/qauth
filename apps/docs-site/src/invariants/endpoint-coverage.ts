@@ -196,7 +196,7 @@ export type ApiFamily = (typeof API_FAMILIES)[number];
 /**
  * The docs page that documents each family's operations, relative to
  * `src/content/docs`. Every operation of a family's document is written there
- * as inline code with its method, `` `GET /developer/v1-rc.0/clients` ``.
+ * as inline code with its method, `` `GET /developer/v1-rc.1/clients` ``.
  */
 export const FAMILY_REFERENCE_PAGES: Readonly<Record<ApiFamily, string>> = Object.freeze({
   admin: 'reference/admin-api.md',

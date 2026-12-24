@@ -7857,229 +7857,6 @@
         }
       }
     },
-    "/auth/link/wallet": {
-      "post": {
-        "tags": [
-          "Auth"
-        ],
-        "description": "Start linking a wallet credential to the signed-in account. Requires a valid session cookie whose sign-in is at most five minutes old (an older one gets `401`: sign in again) and an `X-CSRF-Token` header matching the per-session token returned by `GET /consents`. Issues an OID4VP 1.0 presentation request in LINKING mode: the validated response is bound to the caller's authenticated users.id and is never used to resolve or create an account (ADR-009 §5). Linking is same-device only (ADR-013, amended 2026-11-07): the wallet must be on the device the browser runs on, the link completes on the browser's return leg at `GET /interaction/v1-rc.0/wallet/return`, and the poll answers `pending` until then (OID4VP 1.0 §14.2, HAIP 1.0 §5.1). The optional `device` field accepts only `this`, which is also what an absent field or body means; `other` (cross-device) is refused with `400` `validation_error`. Issues #238, #405.",
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "device": {
-                        "type": "string",
-                        "enum": [
-                          "this"
-                        ]
-                      }
-                    }
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "x-qauth-stability": "experimental",
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "handle": {
-                      "type": "string"
-                    },
-                    "invocation_uri": {
-                      "type": "string"
-                    },
-                    "expires_at": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "handle",
-                    "invocation_uri",
-                    "expires_at"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/link/wallet/{handle}": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "description": "Poll a wallet-linking flow. A link is same-device only (ADR-013, amended 2026-11-07): it completes on the return leg, writing a second user_credentials row (provider_type=wallet) under the same users.id, and this poll answers `pending` until then, then `linked` once (#405). A cross-device flow started before that change is answered `rejected`. Issue #238.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "handle",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "experimental",
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "pending",
-                        "linked",
-                        "conflict",
-                        "expired",
-                        "rejected"
-                      ]
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/auth/pass": {
       "get": {
         "tags": [
@@ -10006,113 +9783,7 @@
         }
       }
     },
-    "/consents/": {
-      "get": {
-        "tags": [
-          "Consents"
-        ],
-        "description": "List the active OAuth consents of the signed-in browser session's user, with the per-session CSRF token `POST /auth/link/wallet` takes in its `X-CSRF-Token` header. Deprecated: the account API's `GET /account/v1-rc.1/consents` lists a person's connected apps, and `DELETE /account/v1-rc.1/consents/{consentId}` revokes one. This read stays until wallet linking has another source for the token.",
-        "deprecated": true,
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "consents": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string"
-                          },
-                          "clientId": {
-                            "type": "string"
-                          },
-                          "clientName": {
-                            "type": "string"
-                          },
-                          "scopes": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "grantedAt": {
-                            "type": "number"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "clientId",
-                          "clientName",
-                          "scopes",
-                          "grantedAt"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "csrfToken": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "consents",
-                    "csrfToken"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/developer/v1-rc.0/clients": {
+    "/developer/v1-rc.1/clients": {
       "get": {
         "operationId": "developer.clients.list",
         "tags": [
@@ -10640,7 +10311,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}": {
+    "/developer/v1-rc.1/clients/{clientId}": {
       "get": {
         "operationId": "developer.clients.get",
         "tags": [
@@ -11364,7 +11035,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}/regenerate-secret": {
+    "/developer/v1-rc.1/clients/{clientId}/regenerate-secret": {
       "post": {
         "operationId": "developer.clients.regenerateSecret",
         "tags": [
@@ -11625,7 +11296,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}/api-keys": {
+    "/developer/v1-rc.1/clients/{clientId}/api-keys": {
       "get": {
         "operationId": "developer.clients.apiKeys.list",
         "tags": [
@@ -12038,7 +11709,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}/api-keys/{keyId}": {
+    "/developer/v1-rc.1/clients/{clientId}/api-keys/{keyId}": {
       "delete": {
         "operationId": "developer.clients.apiKeys.delete",
         "tags": [
@@ -12223,7 +11894,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}/secrets": {
+    "/developer/v1-rc.1/clients/{clientId}/secrets": {
       "get": {
         "operationId": "developer.clients.secrets.list",
         "tags": [
@@ -12603,7 +12274,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}/secrets/{secretId}": {
+    "/developer/v1-rc.1/clients/{clientId}/secrets/{secretId}": {
       "delete": {
         "operationId": "developer.clients.secrets.delete",
         "tags": [
@@ -12730,7 +12401,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}/refresh-families": {
+    "/developer/v1-rc.1/clients/{clientId}/refresh-families": {
       "get": {
         "operationId": "developer.clients.refreshFamilies.list",
         "tags": [
@@ -12956,7 +12627,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}/refresh-families/{familyId}": {
+    "/developer/v1-rc.1/clients/{clientId}/refresh-families/{familyId}": {
       "delete": {
         "operationId": "developer.clients.refreshFamilies.delete",
         "tags": [
@@ -13073,7 +12744,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}/sessions": {
+    "/developer/v1-rc.1/clients/{clientId}/sessions": {
       "get": {
         "operationId": "developer.clients.sessions.list",
         "tags": [
@@ -13284,7 +12955,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}/sessions/{sessionId}": {
+    "/developer/v1-rc.1/clients/{clientId}/sessions/{sessionId}": {
       "delete": {
         "operationId": "developer.clients.sessions.delete",
         "tags": [
@@ -13401,7 +13072,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/clients/{clientId}/sessions/revoke-all": {
+    "/developer/v1-rc.1/clients/{clientId}/sessions/revoke-all": {
       "post": {
         "operationId": "developer.clients.sessions.revokeAll",
         "tags": [
@@ -13556,326 +13227,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/consents": {
-      "get": {
-        "operationId": "developer.consents.list",
-        "tags": [
-          "Developer API"
-        ],
-        "description": "List the active OAuth consents of the token's user, one page at a time, by when each was first given, newest first. A new grant to the same client keeps its consent where it is in the list.",
-        "parameters": [
-          {
-            "schema": {
-              "default": 50,
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 200
-            },
-            "in": "query",
-            "name": "limit",
-            "required": false
-          },
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 512
-            },
-            "in": "query",
-            "name": "cursor",
-            "required": false
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "dpopAuth": []
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "x-qauth-class": "read",
-        "x-qauth-permission": "consents.read",
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                          },
-                          "client_id": {
-                            "type": "string"
-                          },
-                          "client_name": {
-                            "type": "string"
-                          },
-                          "scopes": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "grantedAt": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                          },
-                          "client": {
-                            "type": "object",
-                            "properties": {
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "cimd",
-                                  "admin_registered",
-                                  "federation",
-                                  "unverified"
-                                ]
-                              },
-                              "verifiedDomain": {
-                                "type": "object",
-                                "properties": {
-                                  "host": {
-                                    "type": "string"
-                                  },
-                                  "registrableDomain": {
-                                    "type": "string"
-                                  },
-                                  "sharedHosting": {
-                                    "type": "boolean"
-                                  }
-                                },
-                                "required": [
-                                  "host",
-                                  "registrableDomain",
-                                  "sharedHosting"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "declaredName": {
-                                "type": "string"
-                              },
-                              "newClient": {
-                                "type": "boolean"
-                              }
-                            },
-                            "required": [
-                              "kind",
-                              "newClient"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "client_id",
-                          "client_name",
-                          "scopes",
-                          "grantedAt",
-                          "client"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "nextCursor": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "items",
-                    "nextCursor"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/developer/v1-rc.0/consents/{consentId}": {
-      "delete": {
-        "operationId": "developer.consents.delete",
-        "tags": [
-          "Developer API"
-        ],
-        "description": "Revoke one of the token's user's OAuth consents, with every refresh token and unredeemed authorization code issued under it. A consent of another user is 404, as one that does not exist.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            },
-            "in": "path",
-            "name": "consentId",
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "dpopAuth": []
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "x-qauth-class": "write",
-        "x-qauth-permission": "consents.write",
-        "responses": {
-          "204": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/developer/v1-rc.0/cimd/validate": {
+    "/developer/v1-rc.1/cimd/validate": {
       "post": {
         "operationId": "developer.cimd.validate",
         "tags": [
@@ -14103,7 +13455,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/resource-servers": {
+    "/developer/v1-rc.1/resource-servers": {
       "get": {
         "operationId": "developer.resourceServers.list",
         "tags": [
@@ -14357,7 +13709,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/resource-servers/{resourceServerId}": {
+    "/developer/v1-rc.1/resource-servers/{resourceServerId}": {
       "get": {
         "operationId": "developer.resourceServers.get",
         "tags": [
@@ -14747,7 +14099,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/search": {
+    "/developer/v1-rc.1/search": {
       "get": {
         "operationId": "developer.search.run",
         "tags": [
@@ -14864,7 +14216,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/tokens/inspect": {
+    "/developer/v1-rc.1/tokens/inspect": {
       "post": {
         "operationId": "developer.tokens.inspect",
         "tags": [
@@ -14976,7 +14328,7 @@
         }
       }
     },
-    "/developer/v1-rc.0/realm": {
+    "/developer/v1-rc.1/realm": {
       "get": {
         "operationId": "developer.realm.get",
         "tags": [
@@ -17378,7 +16730,7 @@
           "OAuth",
           "Userinfo"
         ],
-        "description": "OIDC userinfo endpoint (GET). Returns claims for the authenticated user. Requires a Bearer access token whose `aud` contains its own `client_id` or this endpoint's URL, or the developer portal's token: `client_id` the system client and `aud` the developer API's audience, `urn:qauth:aud:developer:v1-rc.0`. A token for another resource server gets 401, as does a token whose subject is not a user (a client_credentials token). With DPoP on, a DPoP-bound token is accepted only under the `DPoP` scheme with a valid proof (RFC 9449 §7), and refused as a Bearer token.",
+        "description": "OIDC userinfo endpoint (GET). Returns claims for the authenticated user. Requires a Bearer access token whose `aud` contains its own `client_id` or this endpoint's URL, or the developer portal's token: `client_id` the system client and `aud` the developer API's audience, `urn:qauth:aud:developer:v1-rc.1`. A token for another resource server gets 401, as does a token whose subject is not a user (a client_credentials token). With DPoP on, a DPoP-bound token is accepted only under the `DPoP` scheme with a valid proof (RFC 9449 §7), and refused as a Bearer token.",
         "security": [
           {
             "bearerAuth": []
@@ -17474,7 +16826,7 @@
           "OAuth",
           "Userinfo"
         ],
-        "description": "OIDC userinfo endpoint (POST). Returns claims for the authenticated user. Accepts a Bearer access token in the Authorization header or a form-encoded access_token body parameter (RFC 6750 §2.2). The token's `aud` must contain its own `client_id` or this endpoint's URL, unless it is the developer portal's token: `client_id` the system client and `aud` the developer API's audience, `urn:qauth:aud:developer:v1-rc.0`. A token for another resource server gets 401, as does a token whose subject is not a user (a client_credentials token). With DPoP on, a DPoP-bound token is accepted only under the `DPoP` scheme with a valid proof (RFC 9449 §7), and refused as a Bearer token or a body parameter.",
+        "description": "OIDC userinfo endpoint (POST). Returns claims for the authenticated user. Accepts a Bearer access token in the Authorization header or a form-encoded access_token body parameter (RFC 6750 §2.2). The token's `aud` must contain its own `client_id` or this endpoint's URL, unless it is the developer portal's token: `client_id` the system client and `aud` the developer API's audience, `urn:qauth:aud:developer:v1-rc.1`. A token for another resource server gets 401, as does a token whose subject is not a user (a client_credentials token). With DPoP on, a DPoP-bound token is accepted only under the `DPoP` scheme with a valid proof (RFC 9449 §7), and refused as a Bearer token or a body parameter.",
         "security": [
           {
             "bearerAuth": []
@@ -23589,7 +22941,7 @@
   "tags": [
     {
       "name": "Developer API",
-      "description": "The developer API, `/developer/v1-rc.0`. A token reaches an operation here for its subject when its only audience is `urn:qauth:aud:developer:v1-rc.0` and it carries the developer scope of the operation's `x-qauth-class`: `qauth:developer:read` for a `read` operation, `qauth:developer:write` for a `write` one. The two are independent. A token without the scope gets 403 `forbidden` with an `insufficient_scope` challenge naming it. The operation's `x-qauth-permission` (`clients.read`, `clients.write`, ...) is a permission of that class. Only an operator can give a client the audience, and the scopes are issued only to such a client; the developer portal's token carries both."
+      "description": "The developer API, `/developer/v1-rc.1`. A token reaches an operation here for its subject when its only audience is `urn:qauth:aud:developer:v1-rc.1` and it carries the developer scope of the operation's `x-qauth-class`: `qauth:developer:read` for a `read` operation, `qauth:developer:write` for a `write` one. The two are independent. A token without the scope gets 403 `forbidden` with an `insufficient_scope` challenge naming it. The operation's `x-qauth-permission` (`clients.read`, `clients.write`, ...) is a permission of that class. Only an operator can give a client the audience, and the scopes are issued only to such a client; the developer portal's token carries both."
     },
     {
       "name": "Account API",

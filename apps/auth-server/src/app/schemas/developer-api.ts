@@ -13,7 +13,7 @@ import {
 import { boundedArray, exactUrl } from './common';
 
 /**
- * The representations of the developer API, `/developer/v1-rc.0` (#524), in
+ * The representations of the developer API, `/developer/v1-rc.1` (#524), in
  * the API conventions (#506): `camelCase` members, except that a member that
  * carries a registered OAuth client metadata value keeps its RFC 7591 name
  * (`client_id`, `client_name`, `redirect_uris`, `grant_types`,

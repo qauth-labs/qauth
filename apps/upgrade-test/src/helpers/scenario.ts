@@ -103,7 +103,10 @@ export async function writeScenario(
   expect(introspection['active'], 'the new access token is active').toBe(true);
   expect(introspection['sub'], 'the access token belongs to the end user').toBe(endUser.userId);
 
-  const consents = await listConsents(baseUrl, endUser.accessToken);
+  const consents = await listConsents(baseUrl, {
+    ...endUserAccount,
+    accessToken: endUser.accessToken,
+  });
   const consent = consents.find((row) => row.clientId === appClient.clientId);
   expect(consent, `the consent is listed: ${JSON.stringify(consents)}`).toBeDefined();
 
