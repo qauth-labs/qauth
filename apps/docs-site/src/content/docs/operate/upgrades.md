@@ -3226,13 +3226,15 @@ and does not offer "This wasn't me" on them.
 
 The account console lists a person's connected apps and disconnects one
 through the account API's `/account/v1-rc.1/consents`
-([#691](https://github.com/qauth-labs/qauth/issues/691)). Three routes that
+([#691](https://github.com/qauth-labs/qauth/issues/691),
+[#1497](https://github.com/qauth-labs/qauth/issues/1497)). Four routes that
 v0.2 deprecated answer `404` from this release:
 
 | Gone                        | Use instead                                                                                         |
 | --------------------------- | --------------------------------------------------------------------------------------------------- |
 | `GET /api/consents`         | `GET /developer/v1-rc.0/consents`, or `GET /account/v1-rc.1/consents` with an account token         |
 | `DELETE /api/consents/{id}` | `DELETE /developer/v1-rc.0/consents/{consentId}`, or `DELETE /account/v1-rc.1/consents/{consentId}` |
+| `GET /consents`             | `GET /account/v1-rc.1/consents`                                                                     |
 | `DELETE /consents/{id}`     | `DELETE /account/v1-rc.1/consents/{consentId}`                                                      |
 
 The developer portal has called the developer API since v0.2, so it needs
@@ -3240,8 +3242,34 @@ nothing. A script that still calls `/api/consents` sends the same token to
 `/developer/v1-rc.0/consents` and reads the list from `items` instead of
 `consents`, with `client_id` and `client_name` for `clientId` and
 `clientName`, `grantedAt` as an RFC 3339 time, and further pages under
-`nextCursor`. The cookie-authenticated `GET /consents` stays, deprecated, for
-the CSRF token `POST /auth/link/wallet` takes from it. There is no migration.
+`nextCursor`. The CSRF token that `GET /consents` carried has no use left: the
+one route that still took it is gone too
+([below](#wallet-linkings-json-api-is-gone)). There is no migration.
+
+### Wallet linking's JSON API is gone
+
+`POST /auth/link/wallet` and `GET /auth/link/wallet/{handle}` answer `404` from
+this release ([#1497](https://github.com/qauth-labs/qauth/issues/1497)). They
+were experimental and served only with `WALLET_FEDERATION_ENABLED` on. The
+account console and the hosted pages never called them, so only an app of your
+own that did is affected:
+
+- **An app that people sign in to** sends the browser to
+  `/oauth/authorize` with
+  [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet)
+  and gets it back once the wallet is linked. It needs a client that asks for
+  the account API's audience alone.
+- **A page that only needs a link to follow** leads to
+  `/interaction/v1-rc.0/wallet/link` on the realm's host. It signs the person
+  in again first when their sign-in is older than five minutes, and ends on a
+  page that says the wallet is linked.
+
+Both run on the hosted pages, so a deployment that links wallets needs the
+ceremony app. Neither needs a CSRF token from the app: each step of the hosted
+pages carries its own. A link that the JSON API started and the upgrade
+interrupted, six minutes at most, ends on the refusal page and links nothing;
+the person starts again. If your reverse proxy routes `/consents` or
+`/auth/link/wallet` by name, take those rules out.
 
 ### A person can delete their own account: migration 0120
 
@@ -3383,7 +3411,8 @@ answer `404`:
 | `POST /auth/resend-verification` | "Send a new code" on the hosted page                                                                                                                                                                                                                                                                                |
 | `POST /auth/logout`              | To sign a browser out, [`/oauth/end-session`](/integrate/oauth-flow/#rp-initiated-logout). To end every session, "sign out everywhere" in the account console or [`POST /account/v1-rc.1/sessions/end-all`](/integrate/api-reference/#post-accountv1-rc1sessionsend-all). To revoke one token, `POST /oauth/revoke` |
 
-`POST /auth/link/wallet` stays.
+`POST /auth/link/wallet` is gone as well
+([its replacements](#wallet-linkings-json-api-is-gone)).
 
 Before the upgrade:
 
@@ -3539,10 +3568,10 @@ The account console lists, links and removes upstream accounts and wallets
 - **With service roles and wallet sign-in on**, give the process that serves the
   account API the wallet settings `web` has, or the console shows nothing about
   wallets ([Wallet sign-in](/integrate/wallet-login/#account-linking-238)).
-- **A wallet link needs a sign-in at most five minutes old.** An app that calls
-  `POST /auth/link/wallet` gets `401` for an older one and signs the person in
-  again first; `/interaction/v1-rc.0/wallet/link` does that by itself. The
-  account's owner is told by email when a wallet is linked or removed.
+- **A wallet link needs a sign-in at most five minutes old.**
+  `/interaction/v1-rc.0/wallet/link` signs a person with an older one in again
+  first. The account's owner is told by email when a wallet is linked or
+  removed.
 - **With a database user per role**, the `api` role's user now reads which
   upstream providers a realm has, never their configs. A deployment whose
   migration runner grants the users

@@ -156,9 +156,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and whether wallets can (`linkedAccounts.providers`, `wallets`).
   `user.wallet_unlinked` is recorded for a person's own removal too, and the
   account's owner is told by email when a wallet is linked or removed. **A wallet
-  link now needs a sign-in at most five minutes old**: `POST /auth/link/wallet`
-  answers an older session `401`, and `GET /interaction/v1-rc.0/wallet/link`
-  sends it to sign in again first. **Upgrade the auth server before the
+  link now needs a sign-in at most five minutes old**:
+  `GET /interaction/v1-rc.0/wallet/link` sends an older session to sign in again
+  first. **Upgrade the auth server before the
   console**, which needs the new members.
 - **The person's profile details, at sign-up and at sign-in** ([#1506], ADR-020
   §2 E, §3 and Appendix). The hosted pages ask for the fields of the realm's user
@@ -1224,8 +1224,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The auth server's own wallet pages** ([#620], ADR-019 Decision 5).
   `/ui/wallet-login`, `/ui/wallet-link` and every path under them are gone,
   and the ceremony app draws these pages now. **Upgrading:** a deployment
-  with `WALLET_FEDERATION_ENABLED` on needs the ceremony app for wallet sign-in and for the hosted link page; without it only
-  `POST /auth/link/wallet` still works. A link to `/ui/wallet-link` becomes
+  with `WALLET_FEDERATION_ENABLED` on needs the ceremony app for wallet sign-in
+  and for linking a wallet. A link to `/ui/wallet-link` becomes
   `/interaction/v1-rc.0/wallet/link`. A wallet sign-in or link in progress
   during the upgrade, six minutes at most, starts again. Opening a wallet on
   the same device, which every link does, now needs JavaScript; the QR code
@@ -1236,9 +1236,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DELETE /consents/{id}`, `GET /api/consents` and
   `DELETE /api/consents/{id}`. A script sends the same token to
   `/developer/v1-rc.0/consents`, whose representation differs (the
-  upgrade guide has the names). `GET /consents` stays, deprecated, for
-  the CSRF token `POST /auth/link/wallet` takes from it, until wallet
-  linking has another source ([#1497]).
+  upgrade guide has the names).
+- **`GET /consents` and wallet linking's JSON API** ([#1497], ADR-020 §3).
+  **Breaking.** `GET /consents`, the last of the old consent routes, stayed only
+  for the CSRF token `POST /auth/link/wallet` took from it. Nothing in QAuth
+  called that API any more, so `POST /auth/link/wallet` and
+  `GET /auth/link/wallet/{handle}` go with it, and all three answer `404`.
+  Linking on the hosted pages stays as it was, each step with a CSRF value of its
+  own. **Upgrading:** an app that called the JSON API sends the browser to
+  `/oauth/authorize` with `qauth_action=link_wallet`, or to
+  `/interaction/v1-rc.0/wallet/link`. Both need the ceremony app. A person's
+  connected apps are at `GET /account/v1-rc.1/consents`.
 
 ### Security
 

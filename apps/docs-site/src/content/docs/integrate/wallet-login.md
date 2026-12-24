@@ -3,7 +3,7 @@ title: Wallet sign-in (OID4VP)
 description: The browser wallet-login flow — the asserted-identifier step, the same-device / cross-device choice and the Response Code return leg, fail-closed gating, account linking, and how to turn the flow on.
 sidebar:
   order: 7
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 experimental: true
 ---
 
@@ -89,8 +89,6 @@ And the routes, all on the auth server:
 | `GET /interaction/v1-rc.0/wallet/return`      | The same-device **return leg** — the `redirect_uri` the wallet brings the browser back to, carrying the Response Code (#405)                 |
 | `GET /interaction/v1-rc.0/<id>/wallet-status` | The one place a page asks how the wallet stands: `pending`, `ready` or `moved`. It completes nothing                                         |
 | `GET /interaction/v1-rc.0/<id>/qr-code`       | The QR code of the request, for a wallet on another device; none for a request longer than 1,059 bytes                                       |
-| `POST /auth/link/wallet`                      | JSON API: starts a linking flow (session cookie + `X-CSRF-Token`; optional `{ "device": "this" }`, `other` refused)                          |
-| `GET /auth/link/wallet/:handle`               | JSON API: polls; reports the outcome once the return leg has completed the link                                                              |
 | `POST /oid4vp/response`                       | The `response_uri` the **wallet** posts to (issue #233) — not a browser surface; answers `{ redirect_uri }` for a same-device flow           |
 | `GET /oid4vp/request/:handle`                 | The `request_uri` a **wallet** fetches a signed request object from (#377)                                                                   |
 
@@ -550,7 +548,7 @@ never creates one (ADR-009 §1, amended 2026-10-19), so a person who has only a
 wallet first creates an account, signs in, and links the wallet here. Wallet-first
 sign-up arrives with the hosted sign-up pages (ADR-017).
 
-Three entry points:
+Two entry points:
 
 - an authorization request with
   [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet)
@@ -558,9 +556,12 @@ Three entry points:
   open the wallet → outcome) and returns the browser to the app. The account
   console's **Add a wallet** uses it;
 - the hosted pages alone, started at `/interaction/v1-rc.0/wallet/link` from the
-  browser's session, which end on a page that says you are done;
-- the JSON API at `POST /auth/link/wallet` for a first-party settings UI, from
-  the browser's session too.
+  browser's session, which end on a page that says you are done.
+
+Both are steps of the [Interaction API](/reference/interaction-api/), so both
+need the ceremony app. The JSON API under `/auth/link/wallet` is gone (#1497):
+the [upgrade guide](/operate/upgrades/#wallet-linkings-json-api-is-gone) says
+what to use instead.
 
 The account console lists the linked wallets and removes one, on the account
 API's [`/wallets`](/integrate/api-reference/#get-accountv1-rc1wallets). It shows
@@ -581,13 +582,10 @@ A wallet is linked only from a browser on the **same device** as the wallet
 - The wallet answers `POST /oid4vp/response` and is handed a `redirect_uri`
   carrying a single-use Response Code. The link completes when the wallet
   brings the **same browser**, signed in as the same account, back to
-  `GET /interaction/v1-rc.0/wallet/return`. A page or an application that waits
-  never completes a link: the JSON API's poll answers `pending`, then the
-  outcome once.
-- A request for the cross-device mode is refused. `POST /auth/link/wallet`
-  with `{ "device": "other" }` answers `400` `validation_error` with `errors`
-  naming `/device`, and an answer to the `wallet_link` step with it `400`
-  `invalid_answer`. An absent `device` means same-device for the JSON API.
+  `GET /interaction/v1-rc.0/wallet/return`. A page that waits never completes a
+  link: it learns how the link ended.
+- An answer to the `wallet_link` step that asks for the cross-device mode
+  (`device=other`) is refused with `400` `invalid_answer`.
 - A link flow started cross-device before the upgrade is answered `rejected`
   when it is polled, and nothing is linked.
 
@@ -650,8 +648,7 @@ collision, not wallet duplicate detection.
   is the session's and a second answer could disagree with the cookie.
 - **A recent sign-in.** A link starts only on a sign-in at most five minutes old
   (ADR-017 Decision 8, #1507). The hosted start sends an older session to sign in
-  again, the JSON `POST` refuses it with `401`, and a confirmation page left open
-  past it says the request expired.
+  again, and a confirmation page left open past it says the request expired.
 - **The session is re-read at completion**, and must be the SAME user who started
   the flow — a handle captured from a shared screen cannot be finished by a
   different signed-in user.
@@ -662,9 +659,11 @@ collision, not wallet duplicate detection.
   Response Code the wallet brought back to the signed-in browser. A link flow
   not recorded as same-device is refused by the state machine and again by the
   writer, before the presentation is read (see [Same device only](#same-device-only)).
-- **CSRF.** The JSON `POST` takes the per-session `X-CSRF-Token` header (the same
-  token the deprecated `GET /consents` returns, kept for this); the UI form takes the signed double-submit
-  login-CSRF cookie.
+- **CSRF.** The confirmation is an answer to the `wallet_link` step, so it needs
+  that step's CSRF value, the browser's flow cookie and the realm's own origin,
+  like every other answer
+  ([Browser security](/operate/browser-security/#csrf-protection)). A missing or
+  wrong value is refused with `403`, and no link starts.
 - **One exception to the uniform refusal.** `conflict` is reported distinctly,
   because the caller is authenticated and acting on their own account, so it
   enumerates nothing they could not already establish. Every other failure renders

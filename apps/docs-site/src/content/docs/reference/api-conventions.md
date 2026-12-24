@@ -3,7 +3,7 @@ title: API conventions
 description: The rules every route of the admin, account and developer APIs follows — paths, names, errors, paging, concurrency, OpenAPI extensions and versioning.
 sidebar:
   order: 3
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 QAuth has three API families: admin, account and developer
@@ -529,7 +529,7 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
 
 They replace `/api/clients`, which stays as a deprecated alias ([Deprecations](#deprecations)) and
 shares their domain logic, so ownership, the realm's scope allowlist and the events cannot drift
-between the two, and the old consent routes, of which only `GET /consents` is left (#691). Each route admits a user's
+between the two, and the old consent routes, which are gone (#691, #1497). Each route admits a user's
 token only (`subjects: ['user']`), and looks its rows up in the request's realm again after the
 guard. A developer's client representation names registered client metadata by its RFC 7591 name
 (`client_id`, `client_name`, `redirect_uris`, `grant_types`, `response_types`,
@@ -889,21 +889,20 @@ off, and it may change in a minor release without a deprecation window (ADR-018 
 | `GET /api/clients/{clientId}/api-keys`            | `GET /developer/v1-rc.0/clients/{clientId}/api-keys`            | v0.2 (#524)   | —      |
 | `POST /api/clients/{clientId}/api-keys`           | `POST /developer/v1-rc.0/clients/{clientId}/api-keys`           | v0.2 (#524)   | —      |
 | `DELETE /api/clients/{clientId}/api-keys/{keyId}` | `DELETE /developer/v1-rc.0/clients/{clientId}/api-keys/{keyId}` | v0.2 (#524)   | —      |
-| `GET /consents`                                   | `GET /account/v1-rc.1/consents`                                 | v0.2 (#524)   | —      |
 
 Each answers as before, in its own shape, and carries `Deprecation: @1793404800` (2026-10-31) and
 `Link: <https://docs.qauth.dev/reference/api-conventions/#deprecations>; rel="deprecation"` on every
 response, errors included (`api-conventions/deprecation.ts`). No sunset date is set yet: before 1.0
 nothing is promised, and the release-candidate cleanup removes these paths once their callers have
-moved. The developer portal calls only the replacements. `GET /consents` stays for the CSRF token it
-carries, which `POST /auth/link/wallet` checks, until wallet linking has another source for it.
+moved. The developer portal calls only the replacements.
 
-Removed in v0.4 (#691), once the account console listed and revoked a person's connected apps:
+Removed in v0.4 (#691, #1497), once the account console listed and revoked a person's connected apps:
 
 | Removed operation           | Replacement                                                                                        |
 | --------------------------- | -------------------------------------------------------------------------------------------------- |
 | `GET /api/consents`         | `GET /account/v1-rc.1/consents` or `GET /developer/v1-rc.0/consents`                               |
 | `DELETE /api/consents/{id}` | `DELETE /account/v1-rc.1/consents/{consentId}` or `DELETE /developer/v1-rc.0/consents/{consentId}` |
+| `GET /consents`             | `GET /account/v1-rc.1/consents`                                                                    |
 | `DELETE /consents/{id}`     | `DELETE /account/v1-rc.1/consents/{consentId}`                                                     |
 
 The developer API's own `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` is

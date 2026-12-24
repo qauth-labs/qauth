@@ -1,7 +1,7 @@
 # ADR-013: Same-Device Return Leg — the OID4VP Response Code on Both Verifier Profiles
 
 **Status:** Accepted
-**Date:** 2026-09-11 (amended 2026-11-07, 2026-12-22)
+**Date:** 2026-09-11 (amended 2026-11-07, 2026-12-22, 2026-12-24)
 **Authors:** QAuth Team
 
 > **Amended 2026-11-07:** linking a wallet to an account is same-device only;
@@ -51,6 +51,15 @@
 >
 > The invariants the text below pins on `routes/ui/wallet-login.test.ts` and
 > `routes/ui/wallet-link.test.ts` are pinned by `routes/interaction-wallet.test.ts`.
+
+> **Amended 2026-12-24 (#1497):** the JSON API of wallet linking,
+> `POST /auth/link/wallet` and `GET /auth/link/wallet/{handle}`, is removed, with
+> `GET /consents`, whose list carried its CSRF token. A link is a step of the
+> Interaction API only, started at `/interaction/v1-rc.0/wallet/link` or by an
+> authorization request with `qauth_action=link_wallet`, and that step's CSRF
+> value is its token. With the API goes the done-marker (decision 8), which only
+> its poll still read. A link flow with no interaction, which that API started
+> before the upgrade, lands on the refusal page like any foreign one.
 
 ## Context
 

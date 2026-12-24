@@ -3,7 +3,7 @@ title: Dashboard specification
 description: The specification the developer dashboard is to be built from — four surfaces, two proposed endpoints, and the ordering constraints an implementer must respect.
 sidebar:
   order: 3
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 unbuiltClaims: true
 ---
 
@@ -249,8 +249,8 @@ equivalent (`apps/developer-portal/src/server/actions/clients.server.ts:19`), re
 (`apps/developer-portal/src/server/actions/clients.ts:24`), and proxy with
 `Authorization: Bearer <token>`.
 
-**Two things #366 must solve that its task list does not name.** (It did, and #691 has since removed
-the cookie-authenticated revocation described here.) Both follow from the same fact — the consents
+**Two things #366 must solve that its task list does not name.** (It did, and #691 and #1497 have since
+removed the cookie-authenticated routes described here.) Both follow from the same fact — the consents
 endpoints were built around a browser session, and a server function does not have one:
 
 1. **Authentication.** They authenticate by **session cookie** and have no Bearer path at all
