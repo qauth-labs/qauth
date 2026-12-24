@@ -1,13 +1,15 @@
 import {
   isIdJagSubjectType,
   isUpstreamCredentialData,
-  PASSWORD_PROVIDER_TYPE,
+  UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH,
   UPSTREAM_CREDENTIAL_KIND,
+  upstreamCredentialDataSchema,
   WALLET_PROVIDER_TYPE,
   WEBAUTHN_PROVIDER_TYPE,
 } from '@qauth-labs/fastify-plugin-federation';
 import type { SignInMethod } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
+import { DISPLAY_TEXT_PATTERN } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { readPage } from '../api-conventions/cursor';
@@ -16,6 +18,7 @@ import { ownerCredentialStore, removeAccountCredential } from './credential-remo
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { refusedLinkStep } from './interaction-outcomes';
 import type { InteractionStep, UpstreamLink } from './interaction-record';
+import { sendLinkNotice } from './link-notice';
 import type { RealmRow } from './request-realm';
 import { signInMethodAllowed, signInPolicyReaderOf } from './sign-in-policy';
 import { storeMappedAttributes } from './upstream-mapped-attributes';
@@ -67,8 +70,10 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  *
  * A link stores the credential alone, `verified: true`: the account was
  * proved by its own sign-in, so the identity neither adds nor removes its
- * verification, and none of the provider's own attributes is stored, so no
- * claim of the provider changes what the account's tokens say. What the
+ * verification, and none of the provider's own attributes is stored as the
+ * account's, so no claim of the provider changes what the account's tokens
+ * say. The credential keeps what the person knows the identity by
+ * ({@link upstreamAccountLabel}, #1507), for the account's own list alone. What the
  * provider's claim mappers gave (#713) is written once the identity attached,
  * as at any sign-in through the provider: under its type and never verified,
  * which no token reads. An unlink leaves the attributes the provider gave.
@@ -84,6 +89,37 @@ export interface UpstreamIdentity {
   readonly iss: string;
   /** What the provider trusted when it proved the identity (#714). */
   readonly trust?: string | undefined;
+  /** What the person knows it by ({@link upstreamAccountLabel}), when the provider said. */
+  readonly label?: string;
+}
+
+/** The attributes a label is taken from, the first that has one: what tells two accounts at a provider apart. */
+const LABEL_ATTRIBUTES = ['email', 'preferred_username', 'name'] as const;
+
+/** A label the account API can show: the contract's display text. */
+const DISPLAY_TEXT = new RegExp(DISPLAY_TEXT_PATTERN, 'u');
+
+/**
+ * What the person knows an identity by, from the attributes its provider gave
+ * with it (#1507): its email address, else its user name, else its name, so
+ * the account's list of linked accounts says which account at the provider
+ * each is. Nothing when none of them can be shown as text. Never the
+ * subject, which means nothing to a person.
+ */
+export function upstreamAccountLabel(
+  attributes: readonly { readonly attrKey: string; readonly attrValue: string }[]
+): { readonly label?: string } {
+  for (const key of LABEL_ATTRIBUTES) {
+    const value = attributes.find((attribute) => attribute.attrKey === key)?.attrValue.trim();
+    if (
+      value !== undefined &&
+      value.length <= UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH &&
+      DISPLAY_TEXT.test(value)
+    ) {
+      return { label: value };
+    }
+  }
+  return {};
 }
 
 /** Why a link was refused, as `user.upstream_link_failed` records it. */
@@ -181,7 +217,12 @@ export async function linkUpstreamIdentity(
           realmId: realm.id,
           providerType: identity.provider,
           externalSub: identity.externalSub,
-          credentialData: { kind: UPSTREAM_CREDENTIAL_KIND, iss: identity.iss, verified: true },
+          credentialData: {
+            kind: UPSTREAM_CREDENTIAL_KIND,
+            iss: identity.iss,
+            verified: true,
+            ...(identity.label === undefined ? {} : { label: identity.label }),
+          },
         },
         tx
       );
@@ -208,7 +249,7 @@ export async function linkUpstreamIdentity(
     return result;
   }
   if (result.created) {
-    await notifyOwner(fastify, input.mailer, realm, userId, {
+    await sendLinkNotice(fastify, input.mailer, realm, userId, {
       template: 'upstream_linked',
       providerName: input.providerName,
     });
@@ -273,6 +314,7 @@ export async function finishHeldUpstreamLink(
       externalSub: link.externalSub,
       iss: link.iss,
       trust: link.trust,
+      ...(link.label === undefined ? {} : { label: link.label }),
     },
     providerName: link.name,
     clientId: input.clientId,
@@ -422,7 +464,7 @@ export async function unlinkUpstreamIdentity(
   if (outcome.kind !== 'removed') return outcome;
   const providerType = outcome.credential.providerType;
   const provider = await upstreamProviderCatalog(fastify).find(realm.id, providerType);
-  await notifyOwner(fastify, input.mailer, realm, userId, {
+  await sendLinkNotice(fastify, input.mailer, realm, userId, {
     template: 'upstream_unlinked',
     // A provider switched off since keeps its type as its name.
     providerName: provider?.entry.name ?? providerType,
@@ -436,6 +478,8 @@ export interface LinkedAccount {
   readonly provider: string;
   /** The provider's name, while the realm has it on. */
   readonly providerName?: string;
+  /** What the person knows the identity by, when its credential keeps it. */
+  readonly label?: string;
   readonly createdAt: number;
 }
 
@@ -465,10 +509,12 @@ export async function pageLinkedAccounts(
       position: (row) => ({ at: row.createdAt, id: row.id }),
       item: async (row): Promise<LinkedAccount> => {
         const provider = await catalog.find(realmId, row.providerType);
+        const data = upstreamCredentialDataSchema.safeParse(row.credentialData);
         return {
           id: row.id,
           provider: row.providerType,
           ...(provider === undefined ? {} : { providerName: provider.entry.name }),
+          ...(data.data?.label === undefined ? {} : { label: data.data.label }),
           createdAt: row.createdAt,
         };
       },
@@ -483,40 +529,4 @@ export async function pageLinkedAccounts(
         )
         .slice(0, limit)
   );
-}
-
-/**
- * Tell the owner of `userId` by email, at the address of its password, after
- * the change committed. A notice that cannot go out is logged: the change
- * stands, and the security log has it.
- */
-async function notifyOwner(
-  fastify: UpstreamLinkServer,
-  mailer: EngineMailer,
-  realm: MailRealm,
-  userId: string,
-  mail: {
-    readonly template: 'upstream_linked' | 'upstream_unlinked';
-    readonly providerName: string;
-  }
-): Promise<void> {
-  try {
-    const password = await fastify.repositories.userCredentials.findByUserIdAndType(
-      userId,
-      PASSWORD_PROVIDER_TYPE
-    );
-    if (password === undefined || password.realmId !== realm.id) return;
-    mailer.sendUncounted(
-      realm,
-      password.externalSub,
-      mail.template === 'upstream_linked'
-        ? { template: 'upstream_linked', providerName: mail.providerName }
-        : { template: 'upstream_unlinked', providerName: mail.providerName }
-    );
-  } catch (error) {
-    fastify.log.error(
-      { err: error, realmId: realm.id },
-      'an upstream account changed, but its notice failed'
-    );
-  }
 }

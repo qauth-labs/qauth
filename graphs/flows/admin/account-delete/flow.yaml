@@ -163,16 +163,16 @@ states:
       class security of its own, so a role can grant it alone, which a token uses only with qauth:admin:security.
       A caller that holds none of it is refused before the account is read, so the refusal tells nothing of the
       account.
-    source: apps/auth-server/src/app/admin/pipeline.ts:693
+    source: apps/auth-server/src/app/admin/pipeline.ts:690
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no token would pass, and the challenge names no scope'
-        source: apps/auth-server/src/app/admin/pipeline.ts:711
+        source: apps/auth-server/src/app/admin/pipeline.ts:708
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:711
+        source: apps/auth-server/src/app/admin/pipeline.ts:708
       - target: readingAccount
         say: 'the caller holds the permission, and its token the scope'
 
@@ -211,22 +211,22 @@ states:
       holds and its identifier masked, the first and last character of whatever kind of identifier it is; for an id
       the realm does not hold, that nothing is deleted. An account with no identifier is shown by its id, its
       creation time and its credentials. The approval keeps only that, and binds the account's state at that version.
-    source: apps/auth-server/src/app/admin/pipeline.ts:770
+    source: apps/auth-server/src/app/admin/pipeline.ts:767
     always:
       - guard: runsUnattended
         target: lockingAccount
         say: 'a relying party that holds account-closer on the realm, which needs one approval: it runs with none'
-        source: apps/auth-server/src/app/admin/pipeline.ts:791
+        source: apps/auth-server/src/app/admin/pipeline.ts:788
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:815
+        source: apps/auth-server/src/app/admin/pipeline.ts:812
       - guard: unusableApproval
         target: approval_required.no_approval
         say: >-
           the approval it names does not approve exactly this request: it is refused, whoever calls, the grant
           included
-        source: apps/auth-server/src/app/admin/pipeline.ts:843
+        source: apps/auth-server/src/app/admin/pipeline.ts:840
       - target: lockingAccount
         say: 'the approval holds, and the handler transaction consumes it'
 
@@ -328,7 +328,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller whose role lacks the permission
-    source: apps/auth-server/src/app/admin/pipeline.ts:711
+    source: apps/auth-server/src/app/admin/pipeline.ts:708
     response:
       status: 403
       body:
@@ -342,7 +342,7 @@ states:
     description: >-
       The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
       scope="qauth:admin:security".
-    source: apps/auth-server/src/app/admin/pipeline.ts:711
+    source: apps/auth-server/src/app/admin/pipeline.ts:708
     response:
       status: 403
       body:
@@ -389,7 +389,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:815
+    source: apps/auth-server/src/app/admin/pipeline.ts:812
     response:
       status: 403
       body:
@@ -403,7 +403,7 @@ assertions:
     say: >-
       An account is deleted only by a request an approval was given for, or by a relying party that holds
       account-closer on the realm where the realm needs one approval for the deletion
-    source: apps/auth-server/src/app/admin/pipeline.ts:815
+    source: apps/auth-server/src/app/admin/pipeline.ts:812
   - id: a-mandatory-second-admin-binds-the-closer
     never: 'deleted and noApproval and secondAdminMandatory'
     say: 'Where the realm makes a second admin mandatory for users.delete, no deletion runs without its approvals'
@@ -411,11 +411,11 @@ assertions:
   - id: no-deletion-under-an-unusable-approval
     never: 'deleted and unusableApproval'
     say: 'A request that names an approval is judged by it: one that does not approve it deletes nothing'
-    source: apps/auth-server/src/app/admin/pipeline.ts:843
+    source: apps/auth-server/src/app/admin/pipeline.ts:840
   - id: write-scope-never-deletes
     never: 'deleted and scopeLacksSecurity'
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never deletes an account'
-    source: apps/auth-server/src/app/admin/pipeline.ts:711
+    source: apps/auth-server/src/app/admin/pipeline.ts:708
   - id: no-service-account-or-admin-deleted
     never: 'deleted and (serviceAccountsAccount or administratorsAccount or adminUnderLock)'
     say: "A service account's account and an admin's are never deleted through users.delete"

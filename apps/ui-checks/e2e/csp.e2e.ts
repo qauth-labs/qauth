@@ -4502,6 +4502,120 @@ test.describe('the account console’s authenticator app and recovery codes page
   });
 });
 
+// #1507: the account console's linked sign-ins page, with JavaScript on, under the console's own
+// policy, by a person of the check's own, a new one each run (as #687's), with nothing linked. The
+// console's own sign-in asks the fake realm for the link (`qauth_link`, or
+// `qauth_action=link_wallet`), whose mock provider and mock wallet are a page that asks first:
+// Continue links, Cancel sends the browser back with `access_denied`, still signed in to the
+// console. The page then lists what was linked, and removes it behind its alert dialog
+// (apps/account-console/checks/serve.mts). The realm's own link pages are checked with the realm.
+test.describe('the account console’s linked sign-ins page', () => {
+  const linksTarget = TARGETS.find(
+    (target) => target.id === 'account-console/security-linked-sign-ins'
+  );
+  test.skip(linksTarget === undefined, 'the account console is not among the apps checked');
+
+  test('links an account at a mock provider, lists it, and removes it', async ({ browser }) => {
+    const front = new URL((linksTarget as NonNullable<typeof linksTarget>).url).origin;
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([
+        { name: 'qauth-checks-own-browser', value: '1', url: front },
+        { name: 'fake-realm-person', value: randomUUID(), url: front },
+      ]);
+      const page = await context.newPage();
+      const policy = await watchPolicy(page);
+      await page.goto(`${front}/auth/login?returnTo=${encodeURIComponent('/security')}`, {
+        waitUntil: 'networkidle',
+      });
+      await page.getByRole('link', { name: 'Link a sign-in' }).click();
+      await expect(page.getByText('Nothing is linked to your account yet.')).toBeVisible();
+      const entries = page
+        .getByRole('region', { name: 'Your linked sign-ins' })
+        .getByRole('listitem');
+      const link = page.getByRole('button', { name: 'Link Example Work' });
+
+      // Cancelled at the provider: back on the page, still signed in, with nothing linked.
+      await expect(link).toBeEnabled();
+      await link.click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Example Work');
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await expect(page.getByText('Example Work was not linked.', { exact: false })).toBeVisible();
+      await expect(entries).toHaveCount(0);
+
+      await expect(link).toBeEnabled();
+      await link.click();
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByText('Example Work is linked.', { exact: false })).toBeVisible();
+      await expect(entries).toHaveCount(1);
+      await expect(entries.getByRole('heading', { name: 'Example Work' })).toBeVisible();
+      await expect(entries).toContainText('ada@work.example');
+      // An account holds one account of each provider: nothing is left to link.
+      await expect(link).toHaveCount(0);
+
+      await entries.getByRole('button', { name: 'Remove' }).click();
+      const dialog = page.getByRole('alertdialog', { name: 'Remove Example Work?' });
+      await dialog.getByRole('button', { name: 'Remove' }).click();
+      const removed = page.getByText('Example Work is removed', { exact: false });
+      await expect(removed).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(entries).toHaveCount(0);
+      // The account itself no longer has it.
+      await page.goto(`${front}/security/linked-sign-ins`, { waitUntil: 'networkidle' });
+      await expect(page.getByText('Nothing is linked to your account yet.')).toBeVisible();
+      await expect(link).toBeEnabled();
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('adds a wallet, lists it, and keeps it when the removal is cancelled', async ({
+    browser,
+  }) => {
+    const front = new URL((linksTarget as NonNullable<typeof linksTarget>).url).origin;
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([
+        { name: 'qauth-checks-own-browser', value: '1', url: front },
+        { name: 'fake-realm-person', value: randomUUID(), url: front },
+      ]);
+      const page = await context.newPage();
+      await page.goto(
+        `${front}/auth/login?returnTo=${encodeURIComponent('/security/linked-sign-ins')}`,
+        { waitUntil: 'networkidle' }
+      );
+      const add = page.getByRole('button', { name: 'Add a wallet' });
+      await expect(add).toBeEnabled();
+      await add.click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mock wallet');
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByText('Your wallet is linked.', { exact: false })).toBeVisible();
+      const entries = page
+        .getByRole('region', { name: 'Your linked sign-ins' })
+        .getByRole('listitem');
+      await expect(entries).toHaveCount(1);
+      await expect(entries).toContainText('urn:eudi:pid:1');
+
+      // By keyboard: the dialog takes the focus, and Escape gives it back to Remove.
+      const remove = entries.getByRole('button', { name: 'Remove' });
+      await remove.focus();
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('alertdialog', { name: 'Remove Wallet?' });
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(remove).toBeFocused();
+      await expect(entries).toHaveCount(1);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
 // #690: the account console's profile and address page, with JavaScript on, under the console's
 // own policy, by a person of the check's own, a new one each run (as #687's): the profile links
 // to the page, the page mails a code to a new address, a wrong code is said under the field, and

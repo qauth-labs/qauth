@@ -1,5 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import type { EngineMailer } from './engine-mail';
+import { sendLinkNotice } from './link-notice';
 import { requestRealm } from './request-realm';
 import {
   csrfTokensEqual,
@@ -102,6 +104,8 @@ export type WalletLinkFlowOutcome =
  */
 export interface AdvanceWalletLinkFlowOptions {
   via?: WalletFlowSurface;
+  /** Tells the account's owner by email of a wallet that was linked (#1507). */
+  mailer: EngineMailer;
 }
 
 /**
@@ -268,7 +272,7 @@ export async function advanceWalletLinkFlow(
   reply: FastifyReply,
   handle: string,
   userId: string,
-  options: AdvanceWalletLinkFlowOptions = {}
+  options: AdvanceWalletLinkFlowOptions
 ): Promise<WalletLinkFlowOutcome> {
   const via = options.via ?? 'poll';
 
@@ -428,6 +432,9 @@ export async function advanceWalletLinkFlow(
       );
     }
 
+    await sendLinkNotice(fastify, options.mailer, requestRealm(request), userId, {
+      template: 'wallet_linked',
+    });
     return { status: 'linked', rebound: resolution.rebound };
   }
 

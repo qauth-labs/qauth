@@ -59,8 +59,8 @@ const PASSKEY_ID = '00000000-0000-4000-8000-0000000000e1';
 const PROBED = [
   // The credentials' operations are served and called where they are: the
   // password change (#1107), the passkey removal and rename (#1108), the
-  // authenticator app and the recovery codes (#1109), the address change
-  // (#690), and the deletion (#692).
+  // authenticator app and the recovery codes (#1109), the wallet removal
+  // (#1507), the address change (#690), and the deletion (#692).
   // An operation that asks for nothing.
   'account.profile.get',
 ] as const;
@@ -74,6 +74,7 @@ type ServedOperation =
   | 'account.totp.enrollment.create'
   | 'account.totp.delete'
   | 'account.recoveryCodes.regenerate'
+  | 'account.wallets.delete'
   | 'account.addressChange.create'
   | 'account.deletion.create';
 type CalledOperation = ProbedOperation | ServedOperation;
@@ -373,6 +374,7 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     for (const id of [
       'account.password.change',
       'account.recoveryCodes.regenerate',
+      'account.wallets.delete',
       'account.addressChange.create',
       'account.deletion.create',
     ] as const) {

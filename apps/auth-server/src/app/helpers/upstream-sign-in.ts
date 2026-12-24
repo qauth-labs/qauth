@@ -74,7 +74,11 @@ import { roundEnvironment } from './round-limits';
 import { signInMethodAllowed } from './sign-in-policy';
 import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
-import { finishHeldUpstreamLink, type UpstreamLinkRefusal } from './upstream-links';
+import {
+  finishHeldUpstreamLink,
+  upstreamAccountLabel,
+  type UpstreamLinkRefusal,
+} from './upstream-links';
 import { storeMappedAttributes } from './upstream-mapped-attributes';
 import { mappedUpstreamAttributes } from './upstream-mappers';
 import { sendUpstreamPage, upstreamErrorPage, upstreamWaitingPage } from './upstream-pages';
@@ -629,6 +633,7 @@ export async function resolveUpstreamAccount(
               kind: UPSTREAM_CREDENTIAL_KIND,
               iss: subject.iss,
               verified: provider.marksVerified,
+              ...upstreamAccountLabel(attributes),
             },
           },
           tx
@@ -748,6 +753,7 @@ export async function decideUpstreamLinkChoice(
     externalSub: link.externalSub,
     iss: link.iss,
     ...(link.trust === undefined ? {} : { trust: link.trust }),
+    ...(link.label === undefined ? {} : { label: link.label }),
     ...(link.mapped === undefined ? {} : { mapped: link.mapped }),
   };
   try {
@@ -1145,6 +1151,7 @@ export function upstreamRouteHost(
                 name: provider.entry.name,
                 ...subject,
                 trust: provider.trust,
+                ...upstreamAccountLabel(attributes),
                 ...(await keptMapped(provider, claims, [])),
               }
             );
@@ -1171,6 +1178,7 @@ export function upstreamRouteHost(
                 name: provider.entry.name,
                 ...subject,
                 trust: provider.trust,
+                ...upstreamAccountLabel(attributes),
                 create,
                 attributes: kept,
                 // For the account either choice leads to.

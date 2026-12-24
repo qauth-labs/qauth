@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** The longest `label` an upstream credential keeps: an email address's own bound. */
+export const UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH = 254;
+
 /**
  * The `credential_data` JSONB shape of a credential an upstream identity
  * provider holds (#639): a `user_credentials` row whose `provider_type` is the
@@ -19,6 +22,12 @@ import { z } from 'zod';
  * - `verified` is whether the account counts as verified: `true` when the
  *   provider's verified switch was on as the account was created (ADR-020
  *   §3), `false` until QAuth verified the address itself.
+ * - `label` is what the person knows the identity by, such as the email
+ *   address the provider gave (#1507): text for the account's own list of its
+ *   linked accounts. The provider said it once, as the credential was
+ *   created, and nothing verified it: no lookup, no match and no token reads
+ *   it. Absent when the provider gave none that can be shown, and on a
+ *   credential older than it.
  *
  * Keys are snake_case, like every `credential_data` shape. Deliberately NOT
  * `.strict()`: a later change may add a sibling key, and today's binary must
@@ -28,6 +37,7 @@ export const upstreamCredentialDataSchema = z.object({
   kind: z.literal('upstream'),
   iss: z.string().min(1).max(2048).optional(),
   verified: z.boolean(),
+  label: z.string().min(1).max(UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH).optional(),
 });
 
 export type UpstreamCredentialData = z.infer<typeof upstreamCredentialDataSchema>;

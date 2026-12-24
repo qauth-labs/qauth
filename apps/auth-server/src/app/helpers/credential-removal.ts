@@ -25,8 +25,8 @@ import { emitUserEvent, type EventTransaction, type UserEventOptions } from './u
  *   removal and its checks never interleave with another change of the
  *   account's credentials, and its event commits with it.
  * - **What it names.** A passkey by its id, the authenticator app, an
- *   upstream identity by its id, or a linked account by its id: an upstream
- *   identity or a wallet binding.
+ *   upstream identity by its id, a wallet binding by its id (#1507), or a
+ *   linked account by its id: an upstream identity or a wallet binding.
  *   Anything else, another account's included, is `not_found`.
  * - **The owner's refusals.** For the owner, a removal that would leave no
  *   credential to sign in with (`signsInNow`) is `last_credential`, and one
@@ -71,6 +71,8 @@ export type RemovalTarget =
   | { readonly type: 'totp' }
   /** An upstream identity, by its credential's id. */
   | { readonly type: 'upstream'; readonly id: string }
+  /** A wallet binding, by its credential's id. */
+  | { readonly type: 'wallet'; readonly id: string }
   /** An upstream identity or a wallet binding, by its credential's id. */
   | { readonly type: 'linked'; readonly id: string };
 
@@ -159,6 +161,12 @@ export function isRemovalTarget(credential: RemovableCredential, target: Removal
       return credential.providerType === TOTP_PROVIDER_TYPE;
     case 'upstream':
       return credential.id === target.id && credential.upstream;
+    case 'wallet':
+      return (
+        credential.id === target.id &&
+        !credential.upstream &&
+        credential.providerType === WALLET_PROVIDER_TYPE
+      );
     case 'linked':
       return credential.id === target.id && isLinkedAccount(credential);
   }

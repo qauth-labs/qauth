@@ -83,16 +83,16 @@ The steps, all under `urn:qauth:ia:<name>:v1-rc.0`:
 
 And the routes, all on the auth server:
 
-| Path                                          | What it does                                                                                                                       |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /interaction/v1-rc.0/wallet/link`        | Starts a link for the browser's session and shows its page; a signed-out browser signs in first and comes back                     |
-| `GET /interaction/v1-rc.0/wallet/return`      | The same-device **return leg** — the `redirect_uri` the wallet brings the browser back to, carrying the Response Code (#405)       |
-| `GET /interaction/v1-rc.0/<id>/wallet-status` | The one place a page asks how the wallet stands: `pending`, `ready` or `moved`. It completes nothing                               |
-| `GET /interaction/v1-rc.0/<id>/qr-code`       | The QR code of the request, for a wallet on another device; none for a request longer than 1,059 bytes                             |
-| `POST /auth/link/wallet`                      | JSON API: starts a linking flow (session cookie + `X-CSRF-Token`; optional `{ "device": "this" }`, `other` refused)                |
-| `GET /auth/link/wallet/:handle`               | JSON API: polls; reports the outcome once the return leg has completed the link                                                    |
-| `POST /oid4vp/response`                       | The `response_uri` the **wallet** posts to (issue #233) — not a browser surface; answers `{ redirect_uri }` for a same-device flow |
-| `GET /oid4vp/request/:handle`                 | The `request_uri` a **wallet** fetches a signed request object from (#377)                                                         |
+| Path                                          | What it does                                                                                                                                 |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /interaction/v1-rc.0/wallet/link`        | Starts a link for the browser's session and shows its page; a browser with no sign-in of the last five minutes signs in first and comes back |
+| `GET /interaction/v1-rc.0/wallet/return`      | The same-device **return leg** — the `redirect_uri` the wallet brings the browser back to, carrying the Response Code (#405)                 |
+| `GET /interaction/v1-rc.0/<id>/wallet-status` | The one place a page asks how the wallet stands: `pending`, `ready` or `moved`. It completes nothing                                         |
+| `GET /interaction/v1-rc.0/<id>/qr-code`       | The QR code of the request, for a wallet on another device; none for a request longer than 1,059 bytes                                       |
+| `POST /auth/link/wallet`                      | JSON API: starts a linking flow (session cookie + `X-CSRF-Token`; optional `{ "device": "this" }`, `other` refused)                          |
+| `GET /auth/link/wallet/:handle`               | JSON API: polls; reports the outcome once the return leg has completed the link                                                              |
+| `POST /oid4vp/response`                       | The `response_uri` the **wallet** posts to (issue #233) — not a browser surface; answers `{ redirect_uri }` for a same-device flow           |
+| `GET /oid4vp/request/:handle`                 | The `request_uri` a **wallet** fetches a signed request object from (#377)                                                                   |
 
 The return leg and the link's start stand outside `/ui/` because the reverse
 proxy strips QAuth's cookies from every `/ui/` request, and both need them.
@@ -550,12 +550,24 @@ never creates one (ADR-009 §1, amended 2026-10-19), so a person who has only a
 wallet first creates an account, signs in, and links the wallet here. Wallet-first
 sign-up arrives with the hosted sign-up pages (ADR-017).
 
-Two entry points, both requiring a session: the hosted pages, started at
-`/interaction/v1-rc.0/wallet/link` (confirmation → open the wallet → outcome,
-then a page that says you are done), and the JSON API at `POST /auth/link/wallet` for
-a first-party settings UI. The account console links to neither, so a
-deployment links to `/interaction/v1-rc.0/wallet/link` from its own account
-screen.
+Three entry points:
+
+- an authorization request with
+  [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet)
+  (#1507), which signs the person in again, runs the hosted pages (confirmation →
+  open the wallet → outcome) and returns the browser to the app. The account
+  console's **Add a wallet** uses it;
+- the hosted pages alone, started at `/interaction/v1-rc.0/wallet/link` from the
+  browser's session, which end on a page that says you are done;
+- the JSON API at `POST /auth/link/wallet` for a first-party settings UI, from
+  the browser's session too.
+
+The account console lists the linked wallets and removes one, on the account
+API's [`/wallets`](/integrate/api-reference/#get-accountv1-rc1wallets). It shows
+nothing about wallets while the account API says wallet sign-in is off. **With
+[service roles](/operate/topology/), give the process that serves the account
+API the same `WALLET_FEDERATION_ENABLED` and `OID4VP_*` settings as `web`**: it
+answers from its own configuration.
 
 ### Same device only
 
@@ -611,7 +623,11 @@ on such a value before this rule no longer matches. Each refusal for this reason
 logs a `warn` line that names the claim (never its value).
 
 Re-linking a re-issued credential **updates** the row the account already owns; a
-row belonging to a different account is never overwritten.
+row belonging to a different account is never overwritten. Under
+`asserted-lookup`, the default, an account has one such row, so linking a
+credential from another wallet **replaces** the one before it: the account
+console says so before and after. The owner is told by email each time a
+credential is linked or removed, at the address of the account's password.
 
 ### Duplicate detection is strategy-scoped, and usually unavailable
 
@@ -632,6 +648,10 @@ collision, not wallet duplicate detection.
 - **A session is the entire authority.** Every linking surface requires a live
   `__Host-qauth_session` cookie; there is no identifier field, because the account
   is the session's and a second answer could disagree with the cookie.
+- **A recent sign-in.** A link starts only on a sign-in at most five minutes old
+  (ADR-017 Decision 8, #1507). The hosted start sends an older session to sign in
+  again, the JSON `POST` refuses it with `401`, and a confirmation page left open
+  past it says the request expired.
 - **The session is re-read at completion**, and must be the SAME user who started
   the flow — a handle captured from a shared screen cannot be finished by a
   different signed-in user.

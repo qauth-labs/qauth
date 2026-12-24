@@ -240,6 +240,19 @@ describe('adding a passkey', () => {
     });
   });
 
+  it('comes back to the page, still signed in, when the person cancels at the realm (#1507)', async () => {
+    const { post, realm, browser } = await signedIn([PHONE]);
+    const run = await post({ action: 'run', name: 'passkeys.add' });
+    const url = urlOf(run.body);
+    realm.cancelSignIns(true);
+    const callback = await browser.signIn(url);
+    expect(callback.headers.get('location')).toBe(`${PATH}?renewed=${comesBackWith(url).id}`);
+    expect((await post({ action: 'resume', id: comesBackWith(url).id })).body).toMatchObject({
+      kind: 'done',
+      data: { known: [PHONE.id] },
+    });
+  });
+
   it('is refused before the person leaves when the realm offers no passkeys', async () => {
     const { post, realm } = await signedIn([]);
     realm.setSignInMethods(PERSON_SUBJECT, {

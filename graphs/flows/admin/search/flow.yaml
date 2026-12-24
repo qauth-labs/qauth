@@ -258,24 +258,24 @@ states:
       Before any realm of the path is read: the token comes under the DPoP scheme only, from an enabled realm's
       issuer, for the admin audience, names an active account of that realm, and comes with a proof of its key for
       this very call.
-    source: apps/auth-server/src/app/admin/pipeline.ts:677
+    source: apps/auth-server/src/app/admin/pipeline.ts:674
     always:
       - guard: noToken
         target: invalid_token.no_token
         say: 'no token'
-        source: apps/auth-server/src/app/admin/pipeline.ts:684
+        source: apps/auth-server/src/app/admin/pipeline.ts:681
       - guard: tokenRefused
         target: invalid_token.refused
         say: 'the token is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:697
+        source: apps/auth-server/src/app/admin/pipeline.ts:694
       - guard: tokenExpired
         target: invalid_token.expired
         say: 'the token has expired'
-        source: apps/auth-server/src/app/admin/pipeline.ts:697
+        source: apps/auth-server/src/app/admin/pipeline.ts:694
       - guard: proofRefused
         target: invalid_dpop_proof.refused
         say: 'the proof is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:647
+        source: apps/auth-server/src/app/admin/pipeline.ts:644
       - target: resolvingAuthority
         say: 'the token and its proof are valid'
 
@@ -284,7 +284,7 @@ states:
     description: >-
       The caller's grants and the token's scopes. A realm-local admin acts on their own realm alone; another realm
       needs a grant of the operator realm's. Before the query is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:745
+    source: apps/auth-server/src/app/admin/pipeline.ts:742
     always:
       - guard: outsideGrants
         target: not_found.realm_outside_grants
@@ -317,16 +317,16 @@ states:
     description: >-
       search.run is a read with the permission users.read, which a token uses only with qauth:admin:read. clients.read
       is no condition of the call: it only widens the answer.
-    source: apps/auth-server/src/app/admin/pipeline.ts:788
+    source: apps/auth-server/src/app/admin/pipeline.ts:785
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no scope would lift it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:808
+        source: apps/auth-server/src/app/admin/pipeline.ts:805
       - guard: scopeLacksRead
         target: insufficient_scope.no_read_scope
         say: 'only the token withholds it: the challenge names qauth:admin:read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:808
+        source: apps/auth-server/src/app/admin/pipeline.ts:805
       - target: readingGroups
         say: 'the caller holds it: the handler searches'
         source: apps/auth-server/src/app/admin/search/routes.ts:79
@@ -777,7 +777,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse an admin whose role lacks users.read
-    source: apps/auth-server/src/app/admin/pipeline.ts:808
+    source: apps/auth-server/src/app/admin/pipeline.ts:805
     response:
       status: 403
       body:
@@ -789,7 +789,7 @@ states:
   insufficient_scope.no_read_scope:
     type: final
     title: Refuse a token without qauth:admin:read, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:808
+    source: apps/auth-server/src/app/admin/pipeline.ts:805
     response:
       status: 403
       headers:
@@ -1119,7 +1119,7 @@ assertions:
   - id: no-search-without-a-valid-token
     never: "state == 'readingGroups' and token != 'valid'"
     say: 'Nothing is read before the token and its proof are checked'
-    source: apps/auth-server/src/app/admin/pipeline.ts:677
+    source: apps/auth-server/src/app/admin/pipeline.ts:674
   - id: only-users-readers-search
     never: "state == 'readingGroups' and caller in ['noPermission', 'readScopeMissing', 'otherRealmAdmin']"
     say: 'Only an admin with users.read and qauth:admin:read, on a realm their grants cover, searches it'

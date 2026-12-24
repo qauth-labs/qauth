@@ -741,12 +741,18 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
           provider: 'oidc_corp',
           externalSub: 'corp-user-1',
           trust: TRUST,
+          // What the account's list calls the identity (#1507).
+          label: 'ada@example.com',
           mapped: [{ attribute: 'department', value: 'Research' }],
         },
       },
     ]);
-    // The provider's own attributes stay out of the record: a link stores none.
-    expect(JSON.stringify(at.decided)).not.toContain('ada@example.com');
+    // The provider's own attributes stay out of the record: a link stores
+    // none for the account. Beyond the label, nothing of them is held.
+    const [{ upstreamLink }] = at.decided as [{ upstreamLink: Record<string, unknown> }];
+    expect(Object.keys(upstreamLink).sort()).toEqual(
+      ['externalSub', 'iss', 'label', 'mapped', 'name', 'provider', 'state'].sort()
+    );
   });
 
   it('tells the engine which account it just created, whose person is shown the details (#1506)', async () => {

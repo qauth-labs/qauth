@@ -20,6 +20,7 @@ export const ACCOUNT_TAGS = {
     'The last 90 days of sign-ins, new devices and security changes, and "this wasn’t me".',
   Addresses: 'The address the account signs in with, and its contact address.',
   'Linked accounts': 'The upstream accounts the person can sign in through, and their removal.',
+  Wallets: 'The wallets the person can sign in with, and their removal.',
   'Connected apps': 'The apps the person consented to, and their revocation.',
   Account: 'Deleting the account.',
   Notifications: 'The security notices the account receives.',
@@ -95,6 +96,7 @@ const OTHER_SESSION_ID = '019a2a10-77b2-7c31-a4d5-e6f708192a3b';
 const ENTRY_ID = '019a3f0e-1b2c-7d3e-8f4a-5b6c7d8e9f01';
 const CONSENT_ID = '019a1e5d-2c3b-7a49-b8c7-d6e5f4a3b2c1';
 const LINKED_ACCOUNT_ID = '019a4c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d';
+const WALLET_ID = '019a6e1f-5a6b-7c7d-9e8f-0a1b2c3d4e5f';
 const GROUP_ID = '0193d6a2-8f41-7b2c-9d3e-4f5a6b7c8d9e';
 const ETAG = '"5d41402abc4b2a76"';
 const NEXT_ETAG = '"7d793037a0760186"';
@@ -235,7 +237,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
         passkeys: { count: 1, available: true },
         totp: { enabled: false },
         recoveryCodes: { remaining: 10 },
-        linkedAccounts: { count: 0 },
+        linkedAccounts: {
+          count: 0,
+          providers: [{ provider: 'oidc_corp', providerName: 'Example Corp' }],
+        },
+        wallets: { count: 0, available: false },
         hasContactAddress: true,
         freshAuthenticationFactor: 'pop',
       },
@@ -485,7 +491,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Linked accounts',
     summary: 'List the linked upstream accounts',
     description:
-      'The upstream accounts linked to the account, newest first: the provider and when it was linked, never the identity’s subject at the provider. Linking one is not an account API operation: it runs on the realm host, as an authorization request with `qauth_link` that signs the person in to the account again in the same interaction (ADR-020 §1 and §3).',
+      'The upstream accounts linked to the account, newest first: the provider, what the person knows their account there by, and when it was linked, never the identity’s subject at the provider. Linking one is not an account API operation: it runs on the realm host, as an authorization request with `qauth_link` that signs the person in to the account again in the same interaction (ADR-020 §1 and §3).',
     class: 'read',
     permission: 'linkedAccounts.read',
     freshAuthentication: 'none',
@@ -505,6 +511,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
             id: LINKED_ACCOUNT_ID,
             provider: 'oidc_corp',
             providerName: 'Example Corp',
+            label: 'ada@corp.example',
             createdAt: '2026-10-12T14:03:27Z',
           },
         ],
@@ -531,6 +538,55 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
       summary: 'Unlink an upstream account',
       pathParams: { linkedAccountId: LINKED_ACCOUNT_ID },
     },
+  },
+
+  // Wallets ------------------------------------------------------------------
+  {
+    id: 'account.wallets.list',
+    method: 'get',
+    path: '/wallets',
+    tag: 'Wallets',
+    summary: 'List the linked wallets',
+    description:
+      'The wallets linked to the account, newest first: the type and the issuer of the credential each presented, and when it was linked. Never a claim of the credential, nor anything it is recognised by. Linking one is not an account API operation: it runs on the realm host, as an authorization request with `qauth_action=link_wallet` that signs the person in again first. The list answers whether or not the realm offers wallet sign-in now; `account.signInMethods.get` says that in `wallets.available`.',
+    class: 'read',
+    permission: 'wallets.read',
+    freshAuthentication: 'none',
+    actChain: 'accepted',
+    list: {},
+    success: { status: 200, schema: 'WalletPage', description: 'A page of linked wallets.' },
+    example: {
+      summary: 'The first page',
+      query: { limit: 20 },
+      response: {
+        items: [
+          {
+            id: WALLET_ID,
+            credentialType: 'urn:eudi:pid:1',
+            issuer: 'https://pid-issuer.example',
+            linkedAt: '2026-11-20T08:41:12Z',
+          },
+        ],
+        nextCursor: null,
+      },
+    },
+  },
+  {
+    id: 'account.wallets.delete',
+    method: 'delete',
+    path: '/wallets/{walletId}',
+    tag: 'Wallets',
+    summary: 'Unlink a wallet',
+    description:
+      'Remove a linked wallet: its credential no longer signs in to the account. The last way the account can sign in is refused with `last_credential`. Needs a fresh sign-in with the strongest factor the account holds, as every change to the ways into the account does; an act-chain token is refused (ADR-019 Decision 7). The security log records it.',
+    class: 'write',
+    permission: 'wallets.write',
+    freshAuthentication: 'strongest-factor',
+    actChain: 'refused',
+    pathParameters: { walletId: 'The linked wallet’s id.' },
+    success: NO_CONTENT('The wallet was unlinked.'),
+    codes: ['not_found', 'last_credential'],
+    example: { summary: 'Unlink a wallet', pathParams: { walletId: WALLET_ID } },
   },
 
   // Sessions -----------------------------------------------------------------

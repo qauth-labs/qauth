@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { takeValue } from '@qauth-labs/fastify-plugin-cache';
+import { UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH } from '@qauth-labs/fastify-plugin-federation';
 import { signInTransactionSchema } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
   LOCALE_TAG_MAX_LENGTH,
@@ -313,6 +314,13 @@ const linkedIdentityFields = {
     .string()
     .regex(/^[A-Za-z0-9_-]{43}$/)
     .optional(),
+  /**
+   * What the person knows the identity by, such as an email address, as the
+   * provider gave it (`upstreamAccountLabel`, #1507): the credential keeps
+   * it for the account's own lists. Joined version 2 without a new version:
+   * a record without it links an identity with none.
+   */
+  label: z.string().min(1).max(UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH).optional(),
 };
 
 /**

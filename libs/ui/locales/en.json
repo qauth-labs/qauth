@@ -3539,9 +3539,29 @@
     "message": "Codes that sign you in once each when you lose your passkey or authenticator app.",
     "description": "The first line of the recovery codes' own page."
   },
+  "account.security.linked-sign-ins.name": {
+    "message": "Linked sign-ins",
+    "description": "The heading of the entry, in the list of sign-in methods, for the accounts at other services and the wallets that sign in to this account, and of their own page."
+  },
+  "account.security.linked-sign-ins.status": {
+    "message": "{count, plural, =0 {None linked} one {# linked} other {# linked}}",
+    "description": "The status of the linked sign-ins: how many the account has."
+  },
+  "account.security.linked-sign-ins.add": {
+    "message": "Link a sign-in",
+    "description": "A link to the linked sign-ins' page, where the person links an account they have at another service, when none is linked yet."
+  },
+  "account.security.linked-sign-ins.manage": {
+    "message": "Manage linked sign-ins",
+    "description": "A link to the linked sign-ins' page, where the person sees, links and removes them."
+  },
+  "account.security.linked-sign-ins.intro": {
+    "message": "What you have elsewhere that signs you in to this account.",
+    "description": "The first line of the linked sign-ins' own page."
+  },
   "account.security.back": {
     "message": "Back to sign-in and security",
-    "description": "A link at the top of the pages of the passkeys, the authenticator app and the recovery codes, back to the sign-in and security page."
+    "description": "A link at the top of the pages of the passkeys, the authenticator app, the recovery codes and the linked sign-ins, back to the sign-in and security page."
   },
   "account.security.password.heading": {
     "message": "Change your password",
@@ -4078,6 +4098,178 @@
   "account.passkeys.remove.confirm": {
     "message": "Remove passkey",
     "description": "The button of the same dialog that removes the passkey."
+  },
+  "account.action.linking": {
+    "message": "Taking you to sign in again and link it…",
+    "description": "What the linked sign-ins page says while it sends the person to sign in again and link an account they have at another service, or a wallet. The link to continue by hand follows."
+  },
+  "account.linked-sign-ins.what": {
+    "message": "Anyone who can use a linked sign-in can sign in to this account, so link only what is yours. Linking does not let this service act for you anywhere else.",
+    "description": "On the linked sign-ins page: what a link allows, in plain words. A linked account at another service opens this account, and this service gets no access to the account there."
+  },
+  "account.linked-sign-ins.list.heading": {
+    "message": "Your linked sign-ins",
+    "description": "The heading of the list of what is linked to the account."
+  },
+  "account.linked-sign-ins.none": {
+    "message": "Nothing is linked to your account yet.",
+    "description": "What the same list says when nothing is linked."
+  },
+  "account.linked-sign-ins.more": {
+    "message": "Only your {count} newest linked sign-ins are shown.",
+    "description": "Under the same list, when the account has more than the page shows. {count} is how many it shows, such as 100."
+  },
+  "account.linked-sign-ins.account": {
+    "message": "Account",
+    "description": "The label of what the person knows their account at the other service by, such as its email address."
+  },
+  "account.linked-sign-ins.linked-on": {
+    "message": "Linked",
+    "description": "The label of the date something was linked to the account."
+  },
+  "account.linked-sign-ins.provider-off": {
+    "message": "You cannot sign in with it at the moment: this service has turned it off.",
+    "description": "Under a linked account whose service cannot be used to sign in here any more."
+  },
+  "account.linked-sign-ins.only-way": {
+    "message": "This is your only way to sign in. Add a passkey or another sign-in before you remove it.",
+    "description": "Under a linked sign-in that is the only way the account signs in. Removing it is refused."
+  },
+  "account.linked-sign-ins.only-way.no-passkeys": {
+    "message": "This is your only way to sign in. Link another sign-in before you remove it.",
+    "description": "The same line where passkeys are not offered."
+  },
+  "account.linked-sign-ins.not-removable": {
+    "message": "Removing one asks you to sign in with a passkey, an authenticator app or a password, and your account has none of them yet.",
+    "description": "Above the list, when the account signs in with linked sign-ins alone, so none can be removed yet. A link to add a passkey may follow."
+  },
+  "account.linked-sign-ins.remove": {
+    "message": "Remove",
+    "description": "A button under a linked sign-in. It opens a dialog that asks before the link is removed from the account."
+  },
+  "account.linked-sign-ins.add.heading": {
+    "message": "Link another account",
+    "description": "The heading of the buttons that link an account the person has at another service."
+  },
+  "account.linked-sign-ins.add.lead": {
+    "message": "You sign in there first, then here again, and you come back to this page.",
+    "description": "Under the same heading: what linking takes. The other service asks for a sign-in, then this one does."
+  },
+  "account.linked-sign-ins.add.button": {
+    "message": "Link {provider}",
+    "description": "A button that links the account the person has at a service. {provider} is its name, such as \"Example Work\"."
+  },
+  "account.linked-sign-ins.add.none-left": {
+    "message": "You have linked an account at every service offered here.",
+    "description": "Under the same heading, when nothing is left to link."
+  },
+  "account.linked-sign-ins.needs-script": {
+    "message": "Linking needs JavaScript. Turn it on in your browser, then reload this page.",
+    "description": "What the page says in a browser that runs no JavaScript, above the buttons that link."
+  },
+  "account.linked-sign-ins.linked": {
+    "message": "{provider} is linked. You can now sign in to this account with it.",
+    "description": "What the page says when the person comes back and their account at another service is linked. {provider} is its name."
+  },
+  "account.linked-sign-ins.none-linked": {
+    "message": "{provider} was not linked. You may have stopped before the end, or your account there may already be linked to another account here.",
+    "description": "What the page says when the person comes back and nothing was linked. {provider} is the name of the service they chose."
+  },
+  "account.linked-sign-ins.removed": {
+    "message": "{provider} is removed and no longer signs you in. Your account there has not changed.",
+    "description": "What the page says once a linked account is removed. {provider} is the name of the service."
+  },
+  "account.linked-sign-ins.already-removed": {
+    "message": "That linked sign-in was already removed.",
+    "description": "What the page says when what the person acted on is no longer linked to the account."
+  },
+  "account.linked-sign-ins.last-credential": {
+    "message": "This is your only way to sign in, so it was not removed. Add a passkey or link another sign-in first.",
+    "description": "What the page says when removing a linked sign-in was refused because the account could no longer sign in without it. A link to add a passkey follows."
+  },
+  "account.linked-sign-ins.last-credential.no-passkeys": {
+    "message": "This is your only way to sign in, so it was not removed. Link another sign-in first.",
+    "description": "The same refusal where passkeys are not offered."
+  },
+  "account.linked-sign-ins.provider-unavailable": {
+    "message": "An account there cannot be linked at the moment.",
+    "description": "What the page says when the person chose a service that is no longer offered."
+  },
+  "account.linked-sign-ins.provider-linked": {
+    "message": "You already have an account there linked. Remove it before you link another one.",
+    "description": "What the page says when the person chose a service they have linked an account of meanwhile, such as in another window."
+  },
+  "account.linked-sign-ins.remove.title": {
+    "message": "Remove {name}?",
+    "description": "The title of the dialog that asks before a linked sign-in is removed. {name} is the service's name, or \"Wallet\"."
+  },
+  "account.linked-sign-ins.remove.body": {
+    "message": "You will no longer be able to sign in here with {provider}. Your account there does not change. You may be asked to sign in again before it is removed.",
+    "description": "The text of the same dialog for an account at another service. {provider} is its name."
+  },
+  "account.linked-sign-ins.remove.cancel": {
+    "message": "Keep it",
+    "description": "The button of the same dialog that closes it and keeps the link."
+  },
+  "account.linked-sign-ins.remove.confirm": {
+    "message": "Remove",
+    "description": "The button of the same dialog that removes the link."
+  },
+  "account.linked-sign-ins.wallet.name": {
+    "message": "Wallet",
+    "description": "What the page calls a linked wallet: an app that holds digital credentials, such as an identity card."
+  },
+  "account.linked-sign-ins.wallet.credential": {
+    "message": "Credential",
+    "description": "The label of the kind of credential a linked wallet presented, such as \"urn:eudi:pid:1\"."
+  },
+  "account.linked-sign-ins.wallet.issuer": {
+    "message": "Issued by",
+    "description": "The label of who issued that credential, usually a web address."
+  },
+  "account.linked-sign-ins.wallet.add.heading": {
+    "message": "Add a wallet",
+    "description": "The heading of the block that links a wallet to the account."
+  },
+  "account.linked-sign-ins.wallet.add.lead": {
+    "message": "You sign in again first, then present a credential from a wallet on this device. If your wallet is on another device, open this page there.",
+    "description": "Under the same heading: what adding a wallet takes. A wallet can only be linked on the device it is on."
+  },
+  "account.linked-sign-ins.wallet.add.replaces": {
+    "message": "The credential you present may take the place of the one you have linked.",
+    "description": "Under the same lead, when a wallet is linked already. A service may keep one wallet credential for each account, so linking another one can replace it."
+  },
+  "account.linked-sign-ins.wallet.add.button": {
+    "message": "Add a wallet",
+    "description": "The button of the same block."
+  },
+  "account.linked-sign-ins.wallet.needs-password": {
+    "message": "A wallet can be added only to an account with a password, and yours has none.",
+    "description": "What the same block says in place of the button when the account has no password."
+  },
+  "account.linked-sign-ins.wallet.unavailable": {
+    "message": "Wallets cannot be added at the moment.",
+    "description": "What the page says when the person asked to add a wallet and the service offers no wallet sign-in any more."
+  },
+  "account.linked-sign-ins.wallet.linked": {
+    "message": "Your wallet is linked. You can now sign in to this account with it.",
+    "description": "What the page says when the person comes back and their wallet is linked."
+  },
+  "account.linked-sign-ins.wallet.replaced": {
+    "message": "Your wallet is linked. The credential you presented now takes the place of the one linked before.",
+    "description": "What the page says when the person comes back and the credential they presented replaced the one that was linked."
+  },
+  "account.linked-sign-ins.wallet.none-linked": {
+    "message": "No wallet was linked. You may have stopped before the end, or the credential could not be accepted.",
+    "description": "What the page says when the person comes back and no wallet was linked."
+  },
+  "account.linked-sign-ins.wallet.removed": {
+    "message": "The wallet is removed and no longer signs you in. The credential is still in your wallet.",
+    "description": "What the page says once a linked wallet is removed from the account."
+  },
+  "account.linked-sign-ins.wallet.remove.body": {
+    "message": "You will no longer be able to sign in here with this wallet. The credential stays in it. You may be asked to sign in again before it is removed.",
+    "description": "The text of the dialog that asks before a linked wallet is removed."
   },
   "account.totp.status.on": {
     "message": "Your account has an authenticator app: signing in asks for the code it shows.",

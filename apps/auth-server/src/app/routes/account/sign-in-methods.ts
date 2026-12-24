@@ -22,6 +22,11 @@ import { readSignInMethods } from '../../helpers/account-sign-in-methods';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
 import { passkeysAllowed } from '../../helpers/sign-in-policy';
+import {
+  MAX_OFFERED_UPSTREAM_PROVIDERS,
+  offeredUpstreamProviders,
+} from '../../helpers/upstream-providers';
+import { resolveWalletLoginCapabilityIn } from '../../helpers/wallet-login-request';
 import { tokenUserIdOf } from './token-subject';
 
 /**
@@ -57,7 +62,16 @@ const signInMethodsSchema = z.strictObject({
   }),
   totp: z.strictObject({ enabled: z.boolean() }),
   recoveryCodes: z.strictObject({ remaining: z.int().min(0).max(MAX_RECOVERY_CODES) }),
-  linkedAccounts: z.strictObject({ count: z.int().min(0).max(MAX_LINKED_ACCOUNTS) }),
+  linkedAccounts: z.strictObject({
+    count: z.int().min(0).max(MAX_LINKED_ACCOUNTS),
+    providers: z
+      .array(z.strictObject({ provider: z.string(), providerName: z.string() }))
+      .max(MAX_OFFERED_UPSTREAM_PROVIDERS),
+  }),
+  wallets: z.strictObject({
+    count: z.int().min(0).max(MAX_LINKED_ACCOUNTS),
+    available: z.boolean(),
+  }),
   hasContactAddress: z.boolean(),
   freshAuthenticationFactor: z.enum(['pop', 'otp', 'pwd']),
 });
@@ -102,7 +116,7 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
     preValidation: read.guard,
     schema: {
       description:
-        "Read the token's user's sign-in methods at a glance: whether a password is set, when it was last set and the length the realm's password policy asks of a new one, how many passkeys and whether the realm offers them (a person can add one through `qauth_action=setup_passkey`), whether an authenticator app (TOTP) is on, how many recovery codes are left, how many upstream accounts and wallets are linked, whether there is a contact address, and the factor a fresh authentication must hold.",
+        "Read the token's user's sign-in methods at a glance: whether a password is set, when it was last set and the length the realm's password policy asks of a new one, how many passkeys and whether the realm offers them (a person can add one through `qauth_action=setup_passkey`), whether an authenticator app (TOTP) is on, how many recovery codes are left, how many upstream accounts and wallets are linked, which upstream providers the realm offers to link an account at (`qauth_link`), whether it offers wallet sign-in (a person can link a wallet through `qauth_action=link_wallet`), whether there is a contact address, and the factor a fresh authentication must hold.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -140,7 +154,20 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
         recoveryCodes: {
           remaining: Math.min(methods.recoveryCodes.unused, MAX_RECOVERY_CODES),
         },
-        linkedAccounts: { count: Math.min(methods.linkedCount, MAX_LINKED_ACCOUNTS) },
+        linkedAccounts: {
+          count: Math.min(methods.linkedCount, MAX_LINKED_ACCOUNTS),
+          // What the sign-in page lists: a hidden provider is reached only by
+          // who knows its name, so it is not named here either.
+          providers: (await offeredUpstreamProviders(fastify, realm.id)).map(
+            ({ provider, name }) => ({ provider, providerName: name })
+          ),
+        },
+        wallets: {
+          count: Math.min(methods.walletCount, MAX_LINKED_ACCOUNTS),
+          // What the authorization endpoint asks before it starts a
+          // `qauth_action=link_wallet` (`actionRefusal`).
+          available: (await resolveWalletLoginCapabilityIn(fastify, realm)) !== undefined,
+        },
         hasContactAddress,
         freshAuthenticationFactor: methods.requiredFactor,
       });

@@ -442,6 +442,32 @@ for (const [name, opener, dialogRole, dialogName, invalid] of [
   });
 }
 
+// #1507: the account console's linked sign-ins page, the alert dialog that asks before an account
+// or a wallet is removed, in light and dark. Nothing is sent: the links are the checks' preview
+// (`?state=linked`).
+const LINKED_SIGN_INS = TARGETS.find(
+  (target) => target.id === 'account-console/security-linked-sign-ins/linked'
+);
+for (const name of ['Example Work', 'Wallet']) {
+  test(`account-console/security-linked-sign-ins, the remove dialog of ${name}`, async ({
+    page,
+  }) => {
+    test.skip(LINKED_SIGN_INS === undefined, 'the account console is not among the apps checked');
+    const shown = LINKED_SIGN_INS as NonNullable<typeof LINKED_SIGN_INS>;
+    await checkPage(page, shown.url, {
+      id: shown.id,
+      prepare: async (loaded) => {
+        await loaded
+          .getByRole('listitem')
+          .filter({ has: loaded.getByRole('heading', { name }) })
+          .getByRole('button', { name: 'Remove' })
+          .click();
+        await expect(loaded.getByRole('alertdialog', { name: `Remove ${name}?` })).toBeVisible();
+      },
+    });
+  });
+}
+
 // #687: the account console's authenticator app and recovery codes pages, the alert dialog each
 // press opens, in light and dark: the removal of the app (`?state=on`) and a new set of codes
 // (`?state=with-codes`). Nothing is sent: the account is the checks' preview, not the person's.

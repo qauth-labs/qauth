@@ -138,6 +138,33 @@ for (const width of PHONE_WIDTHS) {
   }
 }
 
+// #1507: the account console's dialog that asks before a linked account is removed, at 360 and
+// 320 px. Nothing is sent: the links are the checks' preview.
+const LINKED_SIGN_INS = TARGETS.find(
+  (target) => target.id === 'account-console/security-linked-sign-ins/linked'
+);
+for (const width of PHONE_WIDTHS) {
+  test(`account-console/security-linked-sign-ins, the remove dialog at ${width} px`, async ({
+    page,
+  }) => {
+    test.skip(LINKED_SIGN_INS === undefined, 'the account console is not among the apps checked');
+    const shown = LINKED_SIGN_INS as NonNullable<typeof LINKED_SIGN_INS>;
+    await checkPhone(page, shown.url, width, {
+      id: shown.id,
+      prepare: async (loaded) => {
+        await loaded
+          .getByRole('listitem')
+          .filter({ has: loaded.getByRole('heading', { name: 'Example Work' }) })
+          .getByRole('button', { name: 'Remove' })
+          .click();
+        await expect(
+          loaded.getByRole('alertdialog', { name: 'Remove Example Work?' })
+        ).toBeVisible();
+      },
+    });
+  });
+}
+
 // #687: the account console's authenticator app and recovery codes dialogs, which a press opens,
 // at 360 and 320 px: the removal of the app and a new set of codes. Nothing is sent: the accounts
 // are the checks' preview.

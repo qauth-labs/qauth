@@ -354,7 +354,9 @@ describe('the account API’s sign-in methods and password change (#1107, real c
         passkeys: { count: 0, available: false },
         totp: { enabled: false },
         recoveryCodes: { remaining: 0 },
-        linkedAccounts: { count: 0 },
+        // The realm lists no upstream provider, and the suite runs without wallet sign-in.
+        linkedAccounts: { count: 0, providers: [] },
+        wallets: { count: 0, available: false },
         hasContactAddress: true,
         freshAuthenticationFactor: 'pwd',
       });
@@ -427,7 +429,8 @@ describe('the account API’s sign-in methods and password change (#1107, real c
         passkeys: { count: 1, available: false },
         totp: { enabled: false },
         recoveryCodes: { remaining: 0 },
-        linkedAccounts: { count: 0 },
+        linkedAccounts: { count: 0, providers: [] },
+        wallets: { count: 0, available: false },
         hasContactAddress: false,
         freshAuthenticationFactor: 'pop',
       });

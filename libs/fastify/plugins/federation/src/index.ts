@@ -108,6 +108,7 @@ export {
 } from '@qauth-labs/server-federation';
 export {
   isUpstreamCredentialData,
+  UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH,
   UPSTREAM_CREDENTIAL_KIND,
   UPSTREAM_OIDC_TYPE_PATTERN,
   upstreamCredentialDataSchema,
