@@ -250,10 +250,12 @@ A process can be killed.
   taken over answers its own origin's later exchanges, and reads their requests, until it exits.
   The origin's own server could do that anyway; someone on the network path who took the process
   over during a handshake, without the origin's certificate, keeps that hold after leaving the path.
-- **Loaded from source.** Node does not strip the types of a file under `node_modules`, where a
-  deployment keeps this library, so the pool reads `exchange.ts` and hands it to Node with
-  `--input-type=module-typescript --eval`. That file therefore imports `node:` builtins only, and
-  the library runs from its TypeScript sources only, as the server does.
+- **Loaded as text.** The pool reads the program and hands it to Node with `--eval`, so a fetch
+  process loads no file. From source that is `exchange.ts`, whose types Node strips
+  (`--input-type=module-typescript`), so that file imports `node:` builtins only and uses erasable
+  syntax only. A bundle of this library needs the program compiled beside it as
+  `egress-exchange.js`: the auth server's build has an entry point for it
+  (`apps/auth-server/src/egress-exchange.ts`).
 - **Memory.** An idle fetch process takes about 70 MB, so a full pool adds about 600 MB to the
   server's memory; allow for it in a container limit. Processes start for concurrent calls and for
   each origin called, and exit after a minute without one.

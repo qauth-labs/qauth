@@ -3,7 +3,7 @@ import { fstatSync, readdirSync, readFileSync } from 'node:fs';
 import { validateHeaderName, validateHeaderValue } from 'node:http';
 import { Socket } from 'node:net';
 import { setPriority } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import tls from 'node:tls';
 
 import {
@@ -160,21 +160,36 @@ export function inheritedDescriptors(): string {
   return found.join(',');
 }
 
+/** The program of a fetch process, as Node is told to run it. */
+interface FetchProcessProgram {
+  readonly file: string;
+  /** Node's `--input-type` for the file's text. */
+  readonly inputType: 'module-typescript' | 'commonjs';
+}
+
 /**
- * The program of a fetch process: `exchange.ts` next to this module. The
- * source is handed to Node with `--eval` rather than as a file: Node does not
- * strip the types of a file under `node_modules`, which is where a deployment
- * keeps this library. The library runs from its TypeScript sources, as the
- * server does; a fetch process could not load a compiled form, which needs
- * `tslib` from a module path it does not have.
+ * Where the program of a fetch process is, given the file this module runs
+ * from. From source it is `exchange.ts` next to this module, whose types Node
+ * strips. In the auth server's bundle it is `egress-exchange.js` beside the
+ * bundle, compiled from the same file (`apps/auth-server/src/egress-exchange.ts`).
  */
-const PROGRAM_FILE = join(__dirname, 'exchange.ts');
+export function fetchProcessProgram(moduleFile: string): FetchProcessProgram {
+  return moduleFile.endsWith('.ts')
+    ? { file: join(dirname(moduleFile), 'exchange.ts'), inputType: 'module-typescript' }
+    : { file: join(dirname(moduleFile), 'egress-exchange.js'), inputType: 'commonjs' };
+}
 
-let program: string | undefined;
+const PROGRAM = fetchProcessProgram(__filename);
 
-function fetchProcessProgram(): string {
-  program ??= readFileSync(PROGRAM_FILE, 'utf8');
-  return program;
+let programSource: string | undefined;
+
+/**
+ * The program's text. It is handed to Node with `--eval` rather than as a
+ * file, so a fetch process reads no file of the server's.
+ */
+function readProgram(): string {
+  programSource ??= readFileSync(PROGRAM.file, 'utf8');
+  return programSource;
 }
 
 /** Node flags that set up OpenSSL and its trust store, which a fetch process takes from the server. */
@@ -731,7 +746,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
   };
 
   const spawnProcess = (origin: string): FetchProcess => {
-    const source = fetchProcessProgram();
+    const source = readProgram();
     const openssl = opensslSetup(process.execArgv, process.env['NODE_OPTIONS'], process.env);
     const inherited = inheritedDescriptors();
     const child = spawn(
@@ -739,7 +754,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
       [
         ...FETCH_PROCESS_FLAGS,
         ...openssl.flags,
-        '--input-type=module-typescript',
+        `--input-type=${PROGRAM.inputType}`,
         '--eval',
         source,
         FETCH_PROCESS_TAG,

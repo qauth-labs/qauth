@@ -45,6 +45,7 @@ import {
   createProcessPool,
   egressPoolStats,
   fetchProcessFrameLimit,
+  fetchProcessProgram,
   opensslSetup,
   parseFetchProcessFrame,
   type ProcessPool,
@@ -779,6 +780,22 @@ describe.skipIf(!LINUX)(
     }, 120_000);
   }
 );
+
+describe('fetchProcessProgram', () => {
+  it('is the TypeScript file beside this library’s module when it runs from source', () => {
+    expect(fetchProcessProgram('/qauth/libs/server/egress/src/lib/process-pool.ts')).toEqual({
+      file: '/qauth/libs/server/egress/src/lib/exchange.ts',
+      inputType: 'module-typescript',
+    });
+  });
+
+  it('is the compiled program beside the auth server’s bundle', () => {
+    expect(fetchProcessProgram('/app/main.js')).toEqual({
+      file: '/app/egress-exchange.js',
+      inputType: 'commonjs',
+    });
+  });
+});
 
 describe('opensslSetup', () => {
   it('passes nothing on for a server with no OpenSSL settings', () => {
