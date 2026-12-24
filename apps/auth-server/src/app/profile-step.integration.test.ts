@@ -59,6 +59,10 @@ import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 const ORIGIN = 'https://auth.example.com';
 const CLIENT_ID = 'profile-notes-app';
 const REDIRECT_URI = 'https://client.example.com/callback';
+/** A public key the client authenticates with; no test here reaches the token endpoint. */
+const CLIENT_JWKS = {
+  keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+};
 const EMAIL = 'profile-person@example.test';
 const NEW_EMAIL = 'new-profile-person@example.test';
 /** The new account's password: long and unusual, so the realm's policy takes it. */
@@ -154,8 +158,10 @@ describe('the person’s profile details (#1506, real containers)', () => {
     await app.repositories.oauthClients.create({
       realmId,
       clientId: CLIENT_ID,
-      clientSecretHash: 'unused-public-client',
-      tokenEndpointAuthMethod: 'none',
+      clientSecretHash: 'unused',
+      // A first-party client authenticates with a private key (ADR-017 Decision 2).
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      jwks: CLIENT_JWKS,
       name: 'Profile notes app',
       redirectUris: [REDIRECT_URI],
       scopes: ['openid', 'email'],

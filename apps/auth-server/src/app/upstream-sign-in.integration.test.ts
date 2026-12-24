@@ -811,8 +811,9 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
           purpose: 'first_upstream',
           fields: [{ name: 'name' }, { name: 'department' }],
         });
-        // Nothing here names, offers or joins another account.
-        expect(step.alternatives).toEqual([]);
+        // Nothing here offers or joins another account. "Not you?" is beside
+        // every step that can show the person's account.
+        expect(step.alternatives).toEqual([IDENTIFIER]);
         expect(await codes(app)).toBe(0);
         const personal = await get(app, jar, `${INTERACTION_API_PREFIX}/${id}/personal`);
         expect(personal.json<{ data: Record<string, unknown> }>().data[PROFILE]).toMatchObject({
@@ -1029,7 +1030,10 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         },
       });
 
-      /** The realm's user profile schema: text fields named `names`. */
+      /**
+       * The realm's user profile schema: text fields named `names`. An admin
+       * edits them, so no sign-in asks the person for them (#1506).
+       */
       const profileSchema = (app: FastifyInstance, names: readonly string[]) =>
         realmPolicies(app, {
           userProfile: {
@@ -1039,7 +1043,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
               help: null,
               type: 'text',
               required: false,
-              editor: 'user',
+              editor: 'admin',
               validators: [],
             })),
           },
