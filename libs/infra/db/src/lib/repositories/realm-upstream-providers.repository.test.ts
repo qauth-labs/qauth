@@ -2,6 +2,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 
+import { COLUMN_GRANTS } from '../database-users/grants-map';
 import type { DbClient } from '../db';
 import { createRealmUpstreamProvidersRepository } from './realm-upstream-providers.repository';
 
@@ -52,6 +53,26 @@ describe('realmUpstreamProviders (#639)', () => {
     );
   });
 
+  it('reads a summary with the columns the api role may read alone, and never the config (#1507)', async () => {
+    const { db, queries } = createRecordingDb();
+    const repo = createRealmUpstreamProvidersRepository(db);
+
+    await repo.listSummaries(REALM_ID);
+    await repo.findSummary(REALM_ID, 'oidc_corp');
+
+    expect(queries).toHaveLength(2);
+    for (const { text } of queries) {
+      expect(text).toMatch(/"realm_id" = \$1/);
+      const read = [...text.matchAll(/"([a-z_]+)"/g)].map(([, name]) => name);
+      expect(COLUMN_GRANTS['realm_upstream_providers']?.api).toEqual(
+        expect.arrayContaining(read.filter((name) => name !== 'realm_upstream_providers'))
+      );
+    }
+    expect(queries[0].text).toMatch(
+      /order by "realm_upstream_providers"."display_order" asc, "realm_upstream_providers"."type" asc/i
+    );
+  });
+
   it('stamps updated_at on an update, and filters it on the realm and the type', async () => {
     const { db, queries } = createRecordingDb();
 
@@ -73,6 +94,8 @@ describe('realmUpstreamProviders (#639)', () => {
 
     await expect(repo.listByRealm('nope')).resolves.toEqual([]);
     await expect(repo.find('nope', 'oidc_corp')).resolves.toBeUndefined();
+    await expect(repo.listSummaries('nope')).resolves.toEqual([]);
+    await expect(repo.findSummary('nope', 'oidc_corp')).resolves.toBeUndefined();
     await expect(repo.update('nope', 'oidc_corp', { enabled: false })).resolves.toBeUndefined();
     await expect(repo.delete('nope', 'oidc_corp')).resolves.toBe(false);
 

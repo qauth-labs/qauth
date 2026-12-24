@@ -173,7 +173,7 @@ const fastify = {
     users: { findById: findUser },
     userSessionEpochs: { find: findEpoch },
     // The realm's upstream providers (#639): none.
-    realmUpstreamProviders: { listByRealm: async () => [], find: async () => undefined },
+    realmUpstreamProviders: { listSummaries: async () => [], find: async () => undefined },
   },
   log: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() },
 } as unknown as FastifyInstance;

@@ -288,7 +288,7 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
       findByRealmProviderSub: findCredential,
       findByUserIdAndType: vi.fn(async () => undefined),
     },
-    realmUpstreamProviders: { listByRealm: vi.fn(async () => []) },
+    realmUpstreamProviders: { listSummaries: vi.fn(async () => []) },
     oid4vpRequestStates: {
       create: createRow,
       // ONE guarded consume keyed by the code's digest, as the statement is:

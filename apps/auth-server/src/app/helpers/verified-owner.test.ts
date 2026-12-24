@@ -4,11 +4,13 @@ import { getEventType } from '@qauth-labs/shared-events';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { find, emit } = vi.hoisted(() => ({
-  find: vi.fn(async (): Promise<{ marksVerified: boolean } | undefined> => undefined),
+const { describeProvider, emit } = vi.hoisted(() => ({
+  describeProvider: vi.fn(async (): Promise<{ marksVerified: boolean } | undefined> => undefined),
   emit: vi.fn(async () => 'event-1'),
 }));
-vi.mock('./upstream-providers', () => ({ upstreamProviderCatalog: () => ({ find }) }));
+vi.mock('./upstream-providers', () => ({
+  upstreamProviderCatalog: () => ({ describe: describeProvider }),
+}));
 vi.mock('./user-events', () => ({ emitUserEvent: emit }));
 
 import { assertVerifiedOwner, checkVerifiedOwner, isVerifiedOwner } from './verified-owner';
@@ -41,7 +43,7 @@ const UPSTREAM = {
 };
 
 beforeEach(() => {
-  find.mockReset().mockResolvedValue(undefined);
+  describeProvider.mockReset().mockResolvedValue(undefined);
   emit.mockClear();
 });
 
@@ -54,16 +56,16 @@ describe('checkVerifiedOwner (ADR-015 Decision 8, #846)', () => {
       reason: 'no_primary_identity',
     });
     expect(findPrimaryByUserId).toHaveBeenCalledWith(REALM, USER);
-    expect(find).not.toHaveBeenCalled();
+    expect(describeProvider).not.toHaveBeenCalled();
   });
 
   it("reads the realm's provider of an upstream identity, and its verified switch", async () => {
     const { fastify } = serverWith(UPSTREAM);
-    find.mockResolvedValueOnce({ marksVerified: true });
+    describeProvider.mockResolvedValueOnce({ marksVerified: true });
     expect(await isVerifiedOwner(fastify, ACCOUNT)).toBe(true);
-    expect(find).toHaveBeenCalledWith(REALM, 'oidc_corp');
+    expect(describeProvider).toHaveBeenCalledWith(REALM, 'oidc_corp');
 
-    find.mockResolvedValueOnce({ marksVerified: false });
+    describeProvider.mockResolvedValueOnce({ marksVerified: false });
     expect(await checkVerifiedOwner(fastify, ACCOUNT)).toMatchObject({
       verified: false,
       reason: 'account_not_verified',
@@ -78,7 +80,7 @@ describe('checkVerifiedOwner (ADR-015 Decision 8, #846)', () => {
   it('reads no provider for an identity that is not upstream', async () => {
     const { fastify } = serverWith(UNCONFIRMED_PASSWORD);
     expect(await isVerifiedOwner(fastify, ACCOUNT)).toBe(false);
-    expect(find).not.toHaveBeenCalled();
+    expect(describeProvider).not.toHaveBeenCalled();
   });
 
   it("counts an operator's verification of the account, read in the account's realm (#1052)", async () => {

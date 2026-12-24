@@ -8,6 +8,7 @@ export type {
   NewRealmUpstreamProvider,
   RealmUpstreamProvider,
   RealmUpstreamProviderChanges,
+  RealmUpstreamProviderSummary,
   UpstreamMapperProvider,
   UpstreamProviderMapperRecord,
   UpstreamProviderMapperWriteResult,
