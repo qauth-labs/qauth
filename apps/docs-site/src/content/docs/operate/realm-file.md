@@ -21,34 +21,35 @@ workload token in a CI job ([CI token exchange](/operate/ci-token-exchange/)).
 
 ## Install it
 
-The CLI is one file, `qauth.js`, that Node.js 26 runs alone, with nothing to
+The CLI is one file, `qauth.cjs`, that Node.js 26 runs alone, with nothing to
 install beside it. Each release from 0.4.0 on attaches it to its page, with
-its SHA-256 in `qauth.js.sha256`. Take the version your server runs, for
+its SHA-256 in `qauth.cjs.sha256`. Take the version your server runs, for
 example `0.4.0`:
 
 ```bash
 version=0.4.0
 gh release download "v$version" --repo qauth-labs/qauth \
-  --pattern 'qauth.js' --pattern 'qauth.js.sha256'
-sha256sum --check qauth.js.sha256
+  --pattern 'qauth.cjs' --pattern 'qauth.cjs.sha256'
+sha256sum --check qauth.cjs.sha256
 ```
 
 Then check who built it. The digest beside the file proves only that the
 download is whole; the provenance proves that the release workflow built it
-from that tag. For the example above:
+from that tag. Use `gh` 2.97.0 or later: older versions have flaws in this
+check. For the example above:
 
 ```bash
-gh attestation verify qauth.js \
+gh attestation verify qauth.cjs \
   --repo qauth-labs/qauth \
   --signer-workflow qauth-labs/qauth/.github/workflows/release-npm.yml \
   --source-ref "refs/tags/v$version" \
   --deny-self-hosted-runners
 ```
 
-Put it on your `PATH` as `qauth`, or run it as `node qauth.js`:
+Put it on your `PATH` as `qauth`, or run it as `node qauth.cjs`:
 
 ```console
-$ install -m 755 qauth.js ~/.local/bin/qauth
+$ install -m 755 qauth.cjs ~/.local/bin/qauth
 $ qauth --version
 0.4.0
 ```
@@ -617,8 +618,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "v$QAUTH_VERSION" --repo qauth-labs/qauth --pattern qauth.js
-          gh attestation verify qauth.js \
+          gh release download "v$QAUTH_VERSION" --repo qauth-labs/qauth --pattern qauth.cjs
+          gh attestation verify qauth.cjs \
             --repo qauth-labs/qauth \
             --signer-workflow qauth-labs/qauth/.github/workflows/release-npm.yml \
             --source-ref "refs/tags/v$QAUTH_VERSION" \
@@ -626,7 +627,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: qauth-cli
-          path: qauth.js
+          path: qauth.cjs
 
   realm:
     needs: cli
@@ -651,7 +652,7 @@ jobs:
             curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://auth.example.com/ci" | jq -r .value
           }
-          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/qauth.js \
+          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/qauth.cjs \
             realm import --realm "$REALM_ID" --file acme.realm.json --wait \
             --reason "Merged in ${{ github.repository }} at ${{ github.sha }}"
       - name: Check the realm against the file
@@ -660,7 +661,7 @@ jobs:
             curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://auth.example.com/ci" | jq -r .value
           }
-          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/qauth.js \
+          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/qauth.cjs \
             realm diff --realm "$REALM_ID" --file acme.realm.json --exit-code
 ```
 

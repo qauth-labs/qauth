@@ -7,7 +7,7 @@
  *
  * Every SDK in `libs/sdk/<project>` is published at QAuth's own version, from
  * QAuth's release tag `vX.Y.Z` or `vX.Y.Z-rc.N`, the tag that also publishes
- * the server images. Its release notes are QAuth's CHANGELOG section for that
+ * the container images. Its release notes are QAuth's CHANGELOG section for that
  * version. The workspace package.json files stay at 0.0.0; the release job
  * writes the tag's version into the package it packs.
  *
@@ -176,7 +176,7 @@ export function releaseBody(changelog, version, repositoryUrl) {
       'publish this draft after that. The container images and their digests are in the ' +
       'release-images run of the same tag.',
     '',
-    `The \`qauth\` command line is \`qauth.js\`, attached: [install and verify it](${CLI_GUIDE_URL}).`,
+    `The \`qauth\` command line is \`qauth.cjs\`, attached: [install and verify it](${CLI_GUIDE_URL}).`,
     '',
   ].join('\n');
 }
