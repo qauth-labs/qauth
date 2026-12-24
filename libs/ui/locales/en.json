@@ -12063,6 +12063,10 @@
     "message": "On, hidden from the sign-in page",
     "description": "Where an identity provider stands: on, and left out of the sign-in page."
   },
+  "admin.providers.state.unready": {
+    "message": "On, but nobody can sign in through it yet",
+    "description": "Where an identity provider stands: on, and not listed on the sign-in page because its client secret is missing, its signing key cannot be made or its settings cannot be read."
+  },
   "admin.providers.state.off": {
     "message": "Off",
     "description": "Where an identity provider stands: nobody can sign in through it."
@@ -12516,7 +12520,7 @@
     "description": "Under the setting that hides an identity provider. qauth_upstream is a protocol parameter, not translated."
   },
   "admin.providers.marks-verified-help": {
-    "message": "An account made through this provider needs no code by mail first. It marks no email address verified.",
+    "message": "An account made through this provider needs no code by mail first, and an email address the provider says is verified is stored as verified.",
     "description": "Under the verified switch of an identity provider."
   },
   "admin.providers.enabled-help": {
@@ -12540,11 +12544,11 @@
     "description": "The refusal of a name. {count} is the longest length."
   },
   "admin.providers.problem.issuer": {
-    "message": "Enter an absolute https URL with no query and no fragment.",
+    "message": "Enter an absolute https URL with no query and no fragment. Write an international host name in its xn-- form.",
     "description": "The refusal of an issuer."
   },
   "admin.providers.problem.url": {
-    "message": "Enter an absolute https URL with no user name and no fragment.",
+    "message": "Enter an absolute https URL with no user name and no fragment. Write an international host name in its xn-- form.",
     "description": "The refusal of an endpoint's address."
   },
   "admin.providers.problem.client-id": {

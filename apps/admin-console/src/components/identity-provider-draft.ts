@@ -265,14 +265,18 @@ export type DraftField =
   | 'idTokenAlgorithms'
   | 'icon';
 
-/** Whether `value` is an address the admin API takes: absolute `https`, no credentials, no fragment. */
+/**
+ * Whether `value` is an address the admin API takes: absolute `https`, no credentials, no
+ * fragment, and its host written as it is called, so one in look-alike letters is refused before
+ * its review and not after its approval.
+ */
 function addressOk(value: string): boolean {
-  if (value.length > URL_MAX_LENGTH || value.includes('#') || /\s/.test(value)) return false;
+  if (value.length > URL_MAX_LENGTH || !/^[\x21-\x5b\x5d-\x7e]+$/.test(value)) return false;
+  if (value.includes('#')) return false;
+  const written = /^https:\/\/([^/?#]+)/i.exec(value)?.[1].toLowerCase();
   try {
-    const url = new URL(value);
-    return (
-      url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === ''
-    );
+    const { host } = new URL(value);
+    return host !== '' && (written === host || written === `${host}:443`);
   } catch {
     return false;
   }

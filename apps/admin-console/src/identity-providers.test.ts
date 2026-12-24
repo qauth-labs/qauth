@@ -113,7 +113,9 @@ describe('the list of identity providers', () => {
     expect(places.every((place) => place > 0)).toBe(true);
     expect([...places].sort((a, b) => a - b)).toEqual(places);
     expect(html).toContain(`href="/identity-providers/${WORKFORCE_PROVIDER}"`);
-    expect(html).toContain(en.t('admin.providers.state.hidden'));
+    expect(html).toContain(en.t('admin.providers.state.on'));
+    // On and hidden, and with no client secret: nobody signs in through it.
+    expect(html).toContain(en.t('admin.providers.state.unready'));
     expect(html).toContain(en.t('admin.providers.kind.plugin'));
     expect(html).toContain(
       escaped(en.t('admin.providers.order.up-label', { provider: 'Partner network' }))

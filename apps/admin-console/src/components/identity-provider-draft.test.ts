@@ -140,6 +140,22 @@ describe('the form of a new provider', () => {
     });
   });
 
+  it('refuses an address whose host is not written as it is called, before its review', () => {
+    for (const issuer of [
+      'https://l\u043egin.example',
+      'https://good.example\\@evil.example',
+      'https://%6cogin.example',
+      'https:///login.example',
+    ]) {
+      expect(draftProblems({ ...typed, issuer }, { before: null, taken: [] })).toEqual({
+        issuer: 'issuer',
+      });
+    }
+    for (const issuer of ['https://Login.example:443/a', 'https://xn--bcher-kva.example']) {
+      expect(draftProblems({ ...typed, issuer }, { before: null, taken: [] })).toEqual({});
+    }
+  });
+
   it('asks for no secret with a signed assertion, and names its algorithm', () => {
     const assertion: ProviderDraft = { ...typed, method: 'private_key_jwt', secret: '' };
     expect(draftProblems(assertion, { before: null, taken: [] })).toEqual({});

@@ -111,17 +111,31 @@ export function useIconText(): (icon: AdminSchemas.AdminUpstreamProviderIcon | n
         : builtIn(icon.name);
 }
 
+/**
+ * Whether nobody can sign in through a generic provider as it is stored: its settings cannot be
+ * read, it holds no client secret, or it signs with a key nothing makes yet. The sign-in page
+ * lists no such provider, on or not.
+ */
+const signsNobodyIn = ({
+  kind,
+  oidc,
+}: Pick<AdminSchemas.AdminUpstreamProvider, 'kind' | 'oidc'>): boolean =>
+  kind === 'oidc' &&
+  (oidc === null || !sendsSecret(oidc.token_endpoint_auth_method) || !oidc.clientSecretSet);
+
 /** Where a provider stands, in words: on or off, and whether the sign-in page lists it. */
 export function useProviderState(): (
-  provider: Pick<AdminSchemas.AdminUpstreamProvider, 'enabled' | 'hidden'>
+  provider: Pick<AdminSchemas.AdminUpstreamProvider, 'enabled' | 'hidden' | 'kind' | 'oidc'>
 ) => string {
   const { t } = useTranslator();
-  return ({ enabled, hidden }) =>
-    !enabled
+  return (provider) =>
+    !provider.enabled
       ? t('admin.providers.state.off')
-      : hidden
-        ? t('admin.providers.state.hidden')
-        : t('admin.providers.state.on');
+      : signsNobodyIn(provider)
+        ? t('admin.providers.state.unready')
+        : provider.hidden
+          ? t('admin.providers.state.hidden')
+          : t('admin.providers.state.on');
 }
 
 /** Yes or no, as a diff and a page say it. */

@@ -397,7 +397,10 @@ function ProviderSettings({
         draft,
         oidc: generic,
         icon: choiceText(draft.icon, held.icon),
-        secret: change.needsSeal ? t('admin.providers.secret.new') : secretText(secretSet),
+        // The server deletes a secret the new method does not send.
+        secret: change.needsSeal
+          ? t('admin.providers.secret.new')
+          : secretText(secretSet && sendsSecret(draft.method)),
         enabled: false,
       }),
       draft
