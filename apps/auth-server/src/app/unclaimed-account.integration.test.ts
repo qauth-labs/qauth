@@ -24,6 +24,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 
@@ -156,6 +157,7 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     }
     const app = booted.app;
     await resetE2eState(app);
+    await withoutProfileFields(app);
     mails.clear();
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');

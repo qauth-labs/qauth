@@ -28,6 +28,7 @@ status: proposed
 title: The email-code screen of an account's verification
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   identifier: alice@example.com
   wait: in 30 seconds

@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     container_name: qauth-postgres
     environment:
       POSTGRES_DB: qauth
@@ -26,7 +26,7 @@ services:
       - qauth-network
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     container_name: qauth-redis
     command: redis-server --appendonly yes
     volumes:
@@ -673,7 +673,7 @@ services:
   # `proxy` service below, or your own proxy with the same rules, is the realm
   # origin; take this one's port away (`ports: !reset []` in an override file).
   realm-origin:
-    image: nginx:1.30-alpine
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: qauth-realm-origin
     volumes:
       - ./deploy/reference/proxy/nginx.conf:/etc/nginx/nginx.conf:ro
@@ -725,7 +725,7 @@ services:
   # Then check it from outside: node scripts/check-proxy.mjs https://<realm host>.
   proxy:
     profiles: ['proxy']
-    image: nginx:1.30-alpine
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: qauth-proxy
     volumes:
       - ./deploy/reference/proxy/nginx.conf:/etc/nginx/nginx.conf:ro

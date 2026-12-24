@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { Client } from 'pg';
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 
+import { composeImage } from './compose-image';
 import { applyQauthMigrations } from './drizzle-migrations';
 
 /**
@@ -50,9 +51,6 @@ export interface StartPostgresOptions {
   readonly privateContainer?: boolean;
 }
 
-/** Postgres image — pinned to match docker-compose (`postgres:18-alpine`). */
-export const POSTGRES_IMAGE = 'postgres:18-alpine';
-
 const POSTGRES_USER = 'qauth_test';
 const POSTGRES_PASSWORD = 'qauth_test';
 const POSTGRES_DB = 'qauth_test';
@@ -93,7 +91,7 @@ async function startServer(
   database: string,
   settings: readonly string[] = []
 ): Promise<{ container: StartedTestContainer; url: (database: string) => string }> {
-  let builder = new GenericContainer(POSTGRES_IMAGE)
+  let builder = new GenericContainer(composeImage('postgres'))
     .withEnvironment({ POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB: database })
     .withExposedPorts(5432)
     // Postgres logs "ready to accept connections" twice (init + final boot);
@@ -265,8 +263,8 @@ async function startPrivatePostgres(schema: 'empty' | 'migrated'): Promise<Start
  * had one before the servers were shared.
  *
  * PG18 is required for native `uuidv7()` (see the 0000 migration); the image is
- * pinned to the same `postgres:18-alpine` used by docker-compose so behaviour
- * matches local/CI Postgres exactly.
+ * the one docker-compose.yml runs, digest included ({@link composeImage}), so
+ * behaviour matches a deployment's Postgres exactly.
  *
  * Requires a running Docker daemon. Call {@link requireDockerOrSkip} first: it
  * skips the suite gracefully where Docker is absent, but fails on CI.

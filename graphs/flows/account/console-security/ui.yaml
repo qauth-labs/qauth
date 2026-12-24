@@ -26,6 +26,7 @@ status: captured
 title: The account console's sign-in and security page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Security.task }
 changes: { key: Security.changes }
 samples:

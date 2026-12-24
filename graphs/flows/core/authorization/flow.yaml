@@ -14,6 +14,11 @@
 # - A refusal of the client or its redirect URI never redirects (RFC 6749 §4.1.2.1): a realm that names its ceremony
 #   app's error page (ceremonyApp.errorPage, #708) gets a 303 to that page, on its own origin, instead of the RFC 6749
 #   body, the exits named authorization_refused.error_page_<cause>.
+# - A request the route's schema refuses is answered in the order of OAuth 2.1 (draft-ietf-oauth-v2-1@17 §4.1.2.1): its
+#   client, then its redirect URI, then the rest. Once both check out, the error of any other parameter goes back to
+#   the client, as every error redirected here does (#1402). A request over the rate limit never does, a valid one
+#   included: the limit counts the address before anything is read, and must cost no lookup of a client. This is a
+#   decision (#1402): it keeps its 429 with temporarily_unavailable, or the realm's error page (#1374).
 # - An error the endpoint would redirect before the person has seen any QAuth page goes by 302 only to a client an
 #   operator provisioned; for any other client it is shown on the issuer (RFC 9700 §4.11.2), the exits ending in
 #   `_shown`. An error decided when an interaction finishes is redirected for every client: the person has used QAuth's
@@ -111,6 +116,7 @@ context:
       - invalidTarget
       - invalidInputUnknownClient
       - invalidInputRefusedRedirect
+      - invalidInputUncheckedClient
       - invalidInput
       - unknownClient
       - refusedDocument
@@ -146,11 +152,14 @@ context:
       invalidInputRefusedRedirect: >-
         it does not pass authorizeQuerySchema for another parameter, its client is found, and the redirect_uri the
         schema took is not the client's or no environment permits it, whatever the client's state (#1374)
+      invalidInputUncheckedClient: >-
+        it does not pass authorizeQuerySchema for another parameter, and its client cannot be checked now: a CIMD
+        document that cannot be fetched, or a store that does not answer (#1374)
       invalidInput: >-
         the query (GET) or the form (POST) does not pass authorizeQuerySchema: a missing or malformed code_challenge,
         a code_challenge_method other than S256, a response_type other than code, a state or nonce over 2048
         characters, a login_hint over 254 bytes, a resource that is not an absolute URI; client_id and redirect_uri
-        pass it, and the client and its redirect URI check out, or cannot be checked now
+        pass it, and the client and its redirect URI check out (#1402)
       unknownClient: 'client_id names no client of the realm'
       refusedDocument: >-
         client_id is the URL of a client metadata document (CIMD) the realm refuses: one it does not fetch, or one that
@@ -178,7 +187,7 @@ context:
       named: >-
         the realm names one, a path on its origin under /ui/ (#1106): a 303 to it replaces the 400 of a refusal of the
         client or its redirect URI (#708), the 400 of a request the schema refuses whose answer cannot go back to the
-        client, and the 429 of the rate limit (#1374)
+        client, and the 429 of the rate limit (#1374). An error that can go back to the client does so in either (#1402)
   session:
     values: [live, none, unusable, malformedCookie]
     initial: any
@@ -345,6 +354,7 @@ guards:
   targetInvalid: "gate == 'invalidTarget'"
   inputInvalidClientRefused: "gate == 'invalidInputUnknownClient'"
   inputInvalidRedirectRefused: "gate == 'invalidInputRefusedRedirect'"
+  inputInvalidUnchecked: "gate == 'invalidInputUncheckedClient'"
   clientUnknown: "gate == 'unknownClient'"
   documentRefused: "gate == 'refusedDocument'"
   documentUnavailable: "gate == 'unavailableDocument'"
@@ -469,13 +479,15 @@ states:
     description: >-
       AUTHORIZE_RATE_LIMIT requests per AUTHORIZE_RATE_WINDOW seconds for each client address and realm, the lenient
       AUTHORIZE_RATE_LIMIT_LENIENT where the realm's ceiling permits a development environment (ADR-008 §5). Every
-      request that starts an interaction writes a record and its events, so this limit bounds them too.
+      request that starts an interaction writes a record and its events, so this limit bounds them too. A request over
+      it is never redirected to its client, however valid: nothing in it has been read, and the lookup it would take is
+      what the limit is there to spare (decided in #1402).
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:116
     always:
       - guard: rateLimited and errorPageNamed
         target: too_many_requests.error_page
         say: 'the address has used up its requests, and the realm names its error page'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:158
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:201
       - guard: rateLimited
         target: too_many_requests.authorize_limit
         say: 'the address has used up its requests'
@@ -496,7 +508,7 @@ states:
       - guard: mediaUnsupported
         target: invalid_request.unsupported_media_type
         say: 'the server has no parser for the media type of the body'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:148
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:192
       - guard: bodyTooLarge
         target: invalid_request.body_too_large
         say: 'the body is over 128 KiB'
@@ -504,7 +516,7 @@ states:
       - guard: bodyMalformed
         target: invalid_request.malformed_body
         say: 'the body says it is JSON, and is not'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:148
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:192
       - target: validatingParameters
         say: 'the request has its parameters'
         source: apps/auth-server/src/app/routes/oauth/authorize.ts:142
@@ -520,15 +532,15 @@ states:
       - guard: targetInvalid and errorPageNamed
         target: authorization_refused.error_page_schema
         say: 'client_id or redirect_uri does not pass the schema, and the realm names its error page'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:88
-      - guard: '(inputInvalid or inputInvalidClientRefused or inputInvalidRedirectRefused) and errorPageNamed'
-        target: checkingRefusedTarget
-        say: 'another parameter does not pass the schema, and the realm names its error page'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:90
-      - guard: 'inputInvalid or targetInvalid or inputInvalidClientRefused or inputInvalidRedirectRefused'
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:119
+      - guard: targetInvalid
         target: invalid_request.schema
-        say: 'the parameters do not match the schema'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:416
+        say: 'client_id or redirect_uri does not pass the schema'
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:226
+      - guard: 'inputInvalid or inputInvalidClientRefused or inputInvalidRedirectRefused or inputInvalidUnchecked'
+        target: checkingRefusedTarget
+        say: 'another parameter does not pass the schema'
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:121
       - target: resolvingClient
         say: 'the parameters match the schema'
         source: apps/auth-server/src/app/routes/oauth/authorize.ts:142
@@ -536,26 +548,34 @@ states:
   checkingRefusedTarget:
     title: Check the client and redirect URI of a request the schema refused
     description: >-
-      The authorization endpoint's own error handler (#1374), in a realm that names its error page. Only client_id and
-      redirect_uri are read, each through its own member of the schema, and checkAuthorizationClient runs the route's
-      checks on them: the client, its redirect URI, the environment, the client's grant and response type. Each
-      refusal records authorization.failed, as the route does. A refusal there cannot go back to the client and goes
-      to the error page; a client and redirect URI that check out could take the error back, so the request keeps the
-      400 the schema gave it, as does one whose check cannot run now (a CIMD document that cannot be fetched, a store
-      that does not answer).
-    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:81
+      The authorization endpoint's own error handler (#1374, #1402), in every realm. Only client_id, redirect_uri and
+      state are read, each through its own member of the schema, and checkAuthorizationClient runs the route's checks on
+      the first two: the client, its redirect URI, the environment, the client's grant and response type. Each refusal
+      records authorization.failed, as the route does. A refusal there cannot go back to the client: it goes to the
+      error page of a realm that names one, and otherwise keeps the 400 the schema gave it, as does a request whose
+      check cannot run now, in any realm. When the client and the redirect URI check out, the error goes back to the
+      client, and authorization.failed is recorded with the reason request_malformed.
+    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:112
     always:
-      - guard: inputInvalidClientRefused
+      - guard: inputInvalidClientRefused and errorPageNamed
         target: authorization_refused.error_page_client
-        say: 'the client is one the realm does not let use the endpoint'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:164
-      - guard: inputInvalidRedirectRefused
+        say: 'the client is one the realm does not let use the endpoint, and the realm names its error page'
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:222
+      - guard: inputInvalidRedirectRefused and errorPageNamed
         target: authorization_refused.error_page_request
-        say: "the redirect URI is not the client's, or no environment permits it"
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:164
-      - target: invalid_request.schema
-        say: 'the client and its redirect URI check out: the error could go back to the client'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:162
+        say: "the redirect URI is not the client's, or no environment permits it, and the realm names its error page"
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:222
+      - guard: 'inputInvalidClientRefused or inputInvalidRedirectRefused or inputInvalidUnchecked'
+        target: invalid_request.schema
+        say: 'the client or its redirect URI is refused, or cannot be checked now'
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:226
+      - guard: operatorClient
+        target: invalid_request.malformed_parameters
+        say: 'the client, which an operator provisioned, and its redirect URI check out'
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:208
+      - target: invalid_request.malformed_parameters_shown
+        say: 'the client, which no operator provisioned, and its redirect URI check out'
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:208
 
   resolvingClient:
     title: Find the client
@@ -1723,6 +1743,40 @@ states:
 
   # Exits: errors redirected to an operator-provisioned client, or shown for any other
 
+  invalid_request.malformed_parameters:
+    type: final
+    title: Tell the client which of its parameters the schema does not accept
+    description: >-
+      #1402, draft-ietf-oauth-v2-1@17 §4.1.2.1: PKCE is missing or malformed, code_challenge_method is not S256,
+      response_type is not code, or a parameter is repeated, malformed or over its bound. The error is always
+      invalid_request. The description holds only characters §4.1.2.1 allows: any other, such as a double quote, is a
+      space. A state the schema refuses, one sent twice or over 2048 characters, is not sent back; the description
+      names it.
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:104
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=the fields the schema refused, each with its
+          message, state when the request had one the schema takes, and iss
+
+  invalid_request.malformed_parameters_shown:
+    type: final
+    title: Show, rather than redirect, that error for a client no operator provisioned
+    redirect: never
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:106
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
+
   invalid_request.malformed_dpop_jkt:
     type: final
     title: Tell the client its dpop_jkt is malformed
@@ -2331,10 +2385,11 @@ states:
 
   invalid_request.schema:
     type: final
-    title: Refuse parameters the schema does not accept
+    title: Refuse parameters the schema does not accept, when the client cannot be told
     description: >-
-      In a realm with no error page, every request the schema refuses. In one that names its page, only a request
-      whose client and redirect URI the route's checks let through, or could not check now (#1374).
+      In a realm with no error page, a request whose client_id or redirect_uri the schema or the route's checks refuse:
+      there is no redirect URI its error may go back to. In any realm, one whose client could not be checked now
+      (#1374). The error of a client and a redirect URI that check out goes back to the client instead (#1402).
     redirect: never
     code: invalid_request
     source: apps/auth-server/src/app/plugins/error-handler.ts:416
@@ -2505,7 +2560,7 @@ states:
       the answer could go back to. No client is looked up and nothing is recorded, as for the 400. The page says the
       request is not valid and names nothing in it.
     redirect: never
-    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:164
+    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:222
     response:
       status: 303
       headers:
@@ -2546,7 +2601,8 @@ states:
     title: Refuse an address over the authorize limit
     description: >-
       The body as the server answers it, with AUTHORIZE_RATE_WINDOW at its default of 60 seconds: @fastify/rate-limit's
-      message, under the code the OAuth endpoints give a 429 (#513).
+      message, under the code the OAuth endpoints give a 429 (#513). The 429 answers the browser itself, never the client
+      (decided in #1402): counting the address must cost no lookup of a client.
     redirect: never
     code: temporarily_unavailable
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:116
@@ -2563,11 +2619,11 @@ states:
     type: final
     title: Send an address over the authorize limit to the realm's error page
     description: >-
-      #1374: the limit counts the address before anything in the request is read, so nothing can go back to the
+      #1374: the limit counts the address before anything in the request is read, so nothing goes back to the
       client. The page says there were too many attempts, to wait and to start again from the app. The redirect carries
       no Retry-After, which on a 3xx would ask the browser to wait before it shows the page (RFC 9110 §10.2.3).
     redirect: never
-    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:158
+    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:201
     response:
       status: 303
       headers:
@@ -2620,6 +2676,14 @@ assertions:
       An interaction is created only for a request whose client, redirect URI, PKCE parameters and dpop_jkt passed
       every check: a request that fails them never reaches the interaction store
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:159
+  - id: request-error-only-to-a-checked-client
+    never: >-
+      state in ['invalid_request.malformed_parameters', 'invalid_request.malformed_parameters_shown'] and
+      gate != 'invalidInput'
+    say: >-
+      The error of a request the schema refuses goes back to the client only once the client and its redirect URI check
+      out: one that is missing, unknown, not registered or not checked is never redirected to
+    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:121
   - id: prompt-none-shows-nothing
     never: "silent and (interactionStarted or state in ['atSignInCeremony', 'atConsentCeremony'])"
     say: 'A request with prompt=none starts no interaction and is sent to no page'
@@ -2648,7 +2712,8 @@ assertions:
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:676
   - id: shown-not-redirected-before-any-page
     never: >-
-      provisioning == 'selfService' and state in ['invalid_request.malformed_dpop_jkt', 'login_required.no_session',
+      provisioning == 'selfService' and state in ['invalid_request.malformed_parameters',
+      'invalid_request.malformed_dpop_jkt', 'login_required.no_session',
       'invalid_request.create_without_openid', 'invalid_request.registration_not_offered',
       'unauthorized_client.registration_not_allowed', 'invalid_request.create_with_max_age',
       'invalid_scope.agent_scope_mode_exceeded', 'invalid_target.unlisted_reserved_audience',

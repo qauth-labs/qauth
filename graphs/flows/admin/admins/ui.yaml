@@ -23,6 +23,7 @@ status: captured
 title: The admin console's admins page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Admins.task }
 changes: { key: Admins.changes }
 samples:

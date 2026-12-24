@@ -133,10 +133,10 @@ states:
         - guard: asItself
           target: readingClientRoles
           say: 'the client credentials grant decided its own claims'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2496
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2509
         - target: listingMappers
           say: 'a grant decided its own claims, or userinfo verified its token'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:1695
+          source: apps/auth-server/src/app/routes/oauth/token.ts:1704
 
   readingClientRoles:
     title: Read the roles the client holds as itself
@@ -261,11 +261,11 @@ states:
       - guard: "grant in ['exchange', 'jwtBearer', 'userinfo']"
         target: nothing_added
         say: 'this grant adds no audience'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3638
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3651
       - guard: "resourceFit == 'resourceNamed'"
         target: nothing_added
         say: 'the token is for the resources its request named, which the consent named too'
-        source: apps/auth-server/src/app/helpers/token-claims.ts:311
+        source: apps/auth-server/src/app/helpers/token-claims.ts:301
       - guard: "resourceFit != 'fits'"
         target: nothing_added
         say: 'the resource would not accept the token or would read a scope not granted to it, or the token is for a QAuth API'
@@ -273,17 +273,17 @@ states:
       - target: audience_added
         effect: [addAudience]
         say: "the resource joins aud after the token's own audience"
-        source: apps/auth-server/src/app/helpers/token-claims.ts:315
+        source: apps/auth-server/src/app/helpers/token-claims.ts:305
 
   nothing_added:
     type: final
     title: Issue the token without the mapper's claim
-    source: apps/auth-server/src/app/helpers/token-claims.ts:272
+    source: apps/auth-server/src/app/helpers/token-claims.ts:262
 
   claims_added:
     type: final
     title: Issue the token with the mapped claim
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1730
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1739
 
   server_error.store:
     type: final
@@ -296,7 +296,7 @@ states:
   audience_added:
     type: final
     title: Issue the access token with the resource in its audience
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1702
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1711
 
 assertions:
   - id: a-failing-mapper-adds-nothing
@@ -316,7 +316,7 @@ assertions:
     say:
       'A resource joins the audience only of a code, device code or refresh access token whose request named no
       resource, and only when it would accept the token and read no scope it was not granted'
-    source: apps/auth-server/src/app/helpers/token-claims.ts:311
+    source: apps/auth-server/src/app/helpers/token-claims.ts:301
   - id: only-an-audience-mapper-widens-aud
     never: "audienceAdded and mapperType != 'audience'"
     say: 'Only an audience mapper adds to aud; a claim mapper never writes aud, which is reserved'

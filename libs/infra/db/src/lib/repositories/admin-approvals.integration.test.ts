@@ -7,8 +7,10 @@
  * state it names, only before the expiry, at most once under concurrent
  * writers, and not at all when the transaction that made it rolls back; and
  * that a move that closes an approval, and the expiry sweep, overwrite its
- * nonce (#901). The table's CHECKs are exercised with raw SQL. Who may make
- * each move is the auth server's approval engine, tested there.
+ * nonce (#901). The purge deletes only closed approvals past its cut-off, and
+ * it and the cascade of a realm's deletion run on their indexes (#903). The
+ * table's CHECKs are exercised with raw SQL. Who may make each move is the auth
+ * server's approval engine, tested there.
  *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
@@ -16,8 +18,11 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import type { DbClient } from '../../types';
 import type { AdminApprovalEntry } from '../schema/admin-approvals';
 import {
   type AdminApprovalsRepository,
@@ -718,6 +723,229 @@ describe('approval requests (real Postgres)', () => {
         after = { at: last.createdAt, id: last.id };
       }
       expect(seen).toEqual(order);
+    });
+  });
+
+  describe('the purge (#903)', () => {
+    const DAY = 24 * 60 * 60_000;
+
+    it('deletes every closed approval that expired before the cut-off, and no open one', async () => {
+      const denied = await filed();
+      await approvals.deny(denied.realm.id, denied.approval.id, {
+        expectedCount: 0,
+        now: NOW + 1_000,
+      });
+      const cancelled = await filed();
+      await approvals.cancel(cancelled.realm.id, cancelled.approval.id, {
+        requesterRealmId: cancelled.realm.id,
+        requesterId: cancelled.requester.id,
+        expected: { status: 'pending', approvalCount: 0 },
+        now: NOW + 1_000,
+      });
+      const consumed = await approved();
+      await db().database.db.transaction((tx) =>
+        approvals.consume(
+          consumed.realm.id,
+          consumed.approval.id,
+          { opHash: sha256('operation'), now: NOW + 2_000 },
+          tx
+        )
+      );
+      const expired = await filed();
+      expect(await approvals.expireLapsed(NOW + LIFETIME, 100)).toBe(1);
+      // Filed after the sweep, so still stored open, and long past the expiry.
+      const pending = await filed();
+      const approvedUnused = await approved();
+      const newer = await filed(1, { createdAt: NOW + DAY, expiresAt: NOW + DAY + LIFETIME });
+      await approvals.deny(newer.realm.id, newer.approval.id, {
+        expectedCount: 0,
+        now: NOW + DAY + 1_000,
+      });
+      const statusOf = async ({ realm, approval }: Awaited<ReturnType<typeof filed>>) =>
+        (await approvals.findById(realm.id, approval.id))?.status;
+
+      // At the cut-off itself, nothing: the row expired at it, not before it.
+      expect(await approvals.deleteClosed(NOW + LIFETIME, 100)).toBe(0);
+      expect(await approvals.deleteClosed(NOW + LIFETIME + 1, 100)).toBe(4);
+      for (const closed of [denied, cancelled, consumed, expired]) {
+        expect(await statusOf(closed)).toBeUndefined();
+      }
+      expect(await statusOf(pending)).toBe('pending');
+      expect(await statusOf(approvedUnused)).toBe('approved');
+      expect(await statusOf(newer)).toBe('denied');
+
+      // Repeated, it deletes nothing; once the sweep closed the open ones, it
+      // deletes them too.
+      expect(await approvals.deleteClosed(NOW + LIFETIME + 1, 100)).toBe(0);
+      expect(await approvals.expireLapsed(NOW + LIFETIME, 100)).toBe(2);
+      expect(await approvals.deleteClosed(NOW + LIFETIME + 1, 100)).toBe(2);
+      expect(await statusOf(newer)).toBe('denied');
+    });
+
+    it('deletes at most its limit, the earliest expired first', async () => {
+      const first = await filed(1, { createdAt: NOW - 3_000, expiresAt: NOW - 2_000 });
+      const second = await filed(1, { createdAt: NOW - 3_000, expiresAt: NOW - 1_000 });
+      expect(await approvals.expireLapsed(NOW, 100)).toBe(2);
+
+      expect(await approvals.deleteClosed(NOW, 1)).toBe(1);
+      expect(await approvals.findById(first.realm.id, first.approval.id)).toBeUndefined();
+      expect(await approvals.findById(second.realm.id, second.approval.id)).toBeDefined();
+      expect(await approvals.deleteClosed(NOW, 1)).toBe(1);
+      expect(await approvals.deleteClosed(NOW, 1)).toBe(0);
+    });
+
+    it('skips an approval another transaction holds, and deletes it once it is free', async () => {
+      const { approval } = await filed();
+      await approvals.expireLapsed(NOW + LIFETIME, 100);
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const holder = db().database.db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT id FROM admin_approvals WHERE id = ${approval.id} FOR UPDATE`);
+        await held;
+      });
+      await waitFor(async () => (await rowLocksOnApprovals()) >= 1);
+
+      expect(await approvals.deleteClosed(NOW + LIFETIME + 1, 100)).toBe(0);
+      release();
+      await holder;
+      expect(await approvals.deleteClosed(NOW + LIFETIME + 1, 100)).toBe(1);
+    });
+  });
+
+  // Acceptance criterion (#903): the plans Postgres made, on a table large
+  // enough that it prefers an index wherever there is one.
+  describe('the indexes a row is removed by (#903)', () => {
+    /** Every scan of a plan, depth first: its node type, its table and its index. */
+    function scansOf(plan: Record<string, unknown>): {
+      node: string;
+      relation: string | undefined;
+      index: string | undefined;
+    }[] {
+      const children = (plan['Plans'] as Record<string, unknown>[] | undefined) ?? [];
+      const node = plan['Node Type'] as string;
+      const own = /Scan$/.test(node)
+        ? [
+            {
+              node,
+              relation: plan['Relation Name'] as string | undefined,
+              index: plan['Index Name'] as string | undefined,
+            },
+          ]
+        : [];
+      return [...own, ...children.flatMap(scansOf)];
+    }
+
+    /**
+     * 200 realms of one account each, and 30 approvals filed by each account
+     * against one other realm: 27 closed, 3 pending. Each approval expires a
+     * minute after the one filed before it.
+     */
+    async function seedApprovals(): Promise<void> {
+      const { pool } = db().database;
+      const target = await realms.create({ name: 'target' });
+      await pool.query(
+        `INSERT INTO realms (name) SELECT 'requesters-' || g FROM generate_series(1, 200) g`
+      );
+      await pool.query(
+        `INSERT INTO users (realm_id) SELECT id FROM realms WHERE name LIKE 'requesters-%'`
+      );
+      await pool.query(
+        `INSERT INTO admin_approvals
+           (realm_id, requester_kind, requester_realm_id, requester_id, operation_id, method,
+            params, query, display, op_hash, nonce, classification, approvals_required, status,
+            created_at, expires_at)
+         SELECT $1, 'service_account', u.realm_id, u.id, 'keys.rotate', 'POST', '{}', '{}',
+                '{"operation":"keys.rotate","title":"Rotate a key","fields":[],"reason":null}',
+                sha256('operation'), sha256('nonce'), '{}', 1,
+                CASE WHEN g <= 27 THEN 'cancelled' ELSE 'pending' END,
+                $2::bigint + n * 60000, $2::bigint + n * 60000 + $3::bigint
+           FROM (SELECT u.id, u.realm_id, g, row_number() OVER (ORDER BY g, u.id) AS n
+                   FROM users u CROSS JOIN generate_series(1, 30) g) u`,
+        [target.id, NOW, LIFETIME]
+      );
+      await pool.query('ANALYZE realms; ANALYZE users; ANALYZE admin_approvals');
+    }
+
+    it('the purge reads the closed approvals past the cut-off through idx_admin_approvals_closed_expiry', async () => {
+      await seedApprovals();
+      const { pool } = db().database;
+      // The repository's own statement, through a client that records it.
+      const captured: { text: string; values: unknown[] }[] = [];
+      const recording = {
+        query: (config: { text: string; values?: unknown[] }, values?: unknown[]) => {
+          captured.push({ text: config.text, values: config.values ?? values ?? [] });
+          return pool.query(config, values);
+        },
+      };
+      const recorded = createAdminApprovalsRepository(
+        drizzle(recording as unknown as Pool) as unknown as DbClient
+      );
+      // The first 24 of the 6000 expired before it, and all of them are closed.
+      expect(await recorded.deleteClosed(NOW + LIFETIME + 25 * 60_000, 100)).toBe(24);
+      expect(captured).toHaveLength(1);
+
+      const { rows } = await pool.query(
+        `EXPLAIN (FORMAT JSON) ${captured[0].text}`,
+        captured[0].values
+      );
+      const scans = scansOf(rows[0]['QUERY PLAN'][0].Plan as Record<string, unknown>);
+
+      expect(scans.map((scan) => scan.index)).toContain('idx_admin_approvals_closed_expiry');
+      expect(
+        scans.filter((scan) => scan.node === 'Seq Scan' && scan.relation === 'admin_approvals')
+      ).toEqual([]);
+    });
+
+    it('deleting a realm finds the approvals its accounts filed through idx_admin_approvals_requester_realm', async () => {
+      await seedApprovals();
+      const { rows } = await db().database.pool.query<{ id: string }>(
+        `SELECT id FROM realms WHERE name = 'requesters-1'`
+      );
+      // EXPLAIN shows a foreign key's cascade as a trigger, without its plan;
+      // auto_explain sends the plan of every statement the DELETE runs.
+      const client = await db().database.pool.connect();
+      const plans: { 'Query Text': string; Plan: Record<string, unknown> }[] = [];
+      const onNotice = (notice: { message?: string }) => {
+        const message = notice.message ?? '';
+        if (/^duration: .* plan:/.test(message)) {
+          plans.push(JSON.parse(message.slice(message.indexOf('{'))));
+        }
+      };
+      client.on('notice', onNotice);
+      try {
+        await client.query(`LOAD 'auto_explain'`);
+        await client.query(`BEGIN`);
+        await client.query(
+          `SET LOCAL auto_explain.log_min_duration = 0;
+           SET LOCAL auto_explain.log_nested_statements = on;
+           SET LOCAL auto_explain.log_format = 'json';
+           SET LOCAL auto_explain.log_level = 'notice'`
+        );
+        await client.query('DELETE FROM realms WHERE id = $1', [rows[0].id]);
+        await client.query('COMMIT');
+      } finally {
+        client.off('notice', onNotice);
+        // Closed, not returned to the pool: the module stays loaded in it.
+        client.release(true);
+      }
+
+      const cascades = plans.filter(
+        (plan) =>
+          /^DELETE FROM ONLY "public"\."admin_approvals"/.test(plan['Query Text']) &&
+          plan['Query Text'].includes('"requester_realm_id"')
+      );
+      expect(cascades).toHaveLength(1);
+      expect(scansOf(cascades[0].Plan).map((scan) => scan.index)).toContain(
+        'idx_admin_approvals_requester_realm'
+      );
+      expect(scansOf(cascades[0].Plan).map((scan) => scan.node)).not.toContain('Seq Scan');
+      const left = await db().database.pool.query(
+        'SELECT 1 FROM admin_approvals WHERE requester_realm_id = $1',
+        [rows[0].id]
+      );
+      expect(left.rows).toEqual([]);
     });
   });
 

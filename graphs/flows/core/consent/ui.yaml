@@ -35,6 +35,7 @@ status: proposed
 title: The consent screen
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   domain: notes.example.com
   url: https://notes.example.com/oauth/client.json

@@ -38,6 +38,7 @@ status: proposed
 title: The address, challenge, code and new-password screens of a registration
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   identifier: alice@example.com
   wait: in 30 seconds

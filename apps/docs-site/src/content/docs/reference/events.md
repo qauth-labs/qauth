@@ -680,7 +680,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.profile_changed v1-rc.0
 
-**Profile details changed.** A person, or an app or agent acting for them, changed values of their own profile through the account API (`account.profile.update`): fields of the realm’s user profile schema that the person edits. The event names the fields and holds no value. No sign-in address, contact address or verified attribute changes this way.
+**Profile details changed.** A person, or an app or agent acting for them, changed values of their own profile: fields of the realm’s user profile schema that the person edits, through the account API (`account.profile.update`) or on the page of a sign-up or a sign-in that asks for them. The event names the fields and holds no value; `name` among them means that the person’s `name` claim changed, which the next userinfo response carries. No sign-in address, contact address or verified attribute changes this way.
 
 - Identifier: `urn:qauth:event:user.profile_changed:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.3.2

@@ -124,7 +124,8 @@ export class ProfileFields {
     if (taken !== undefined && taken.attribute !== attribute) {
       return { problem: 'Another attribute has the field of this name in realm.json already.' };
     }
-    if (taken === undefined && this.#fields.size >= PROFILE_MAX_FIELDS) {
+    // The display name every new realm has is one of them (`convert.ts`).
+    if (taken === undefined && this.#fields.size >= PROFILE_MAX_FIELDS - 1) {
       return { problem: `A profile of QAuth has at most ${PROFILE_MAX_FIELDS} fields.` };
     }
     return { name };
