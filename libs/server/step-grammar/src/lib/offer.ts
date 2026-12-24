@@ -250,6 +250,24 @@ function formMap(form: object, key: string): Record<string, unknown> | undefined
   return entries.length === 0 ? undefined : Object.fromEntries(entries);
 }
 
+/**
+ * Whether the answer to the step `name` declares the body member `member`, as
+ * the body arrived: one of the answer's own, or, in a form post, a field
+ * `<member>.<name>` of a map member (#1506), whose own name no form sends. A
+ * transport that refuses a body with any other member asks here, so it takes
+ * what {@link readAnswer} reads. The part after the dot is the schema's to
+ * check.
+ */
+export function declaresAnswerMember(
+  name: StepName,
+  member: string,
+  encoding: AnswerEncoding
+): boolean {
+  return Object.entries(answerShape(name)).some(([key, schema]) =>
+    encoding === 'form' && isMap(schema) ? member.startsWith(`${key}.`) : member === key
+  );
+}
+
 /** A form post's `true` or `false`, for a member that takes a boolean and not that string. */
 function formValue(member: z.ZodType, value: unknown): unknown {
   if (value !== 'true' && value !== 'false') return value;

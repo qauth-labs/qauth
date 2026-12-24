@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { StepAnswerError, type StepAnswerErrorCode } from './answer-error';
 import { createFipaMapper, FIPA_SERVES_ALL } from './fipa-mapper';
 import { createInteractionMapper } from './interaction-mapper';
-import type { StepOffer } from './offer';
+import { declaresAnswerMember, type StepOffer } from './offer';
 import {
   FIPA_STEP_NAMES,
   grammarStep,
@@ -152,6 +152,19 @@ describe('an answer on the Interaction API', () => {
     // A value too long for its field is the validators' to name, up to the schema's bound.
     expect(read({ 'values.nickname': 'x'.repeat(1024) })).toBeDefined();
     expectRefusal(() => read({ 'values.nickname': 'x'.repeat(1025) }), 'invalid_answer');
+  });
+
+  it('says which members a step’s answer declares, as a form and as JSON spell them', () => {
+    expect(declaresAnswerMember('password', 'password', 'form')).toBe(true);
+    expect(declaresAnswerMember('password', 'password', 'json')).toBe(true);
+    expect(declaresAnswerMember('password', 'password.x', 'form')).toBe(false);
+    expect(declaresAnswerMember('password', 'csrf', 'form')).toBe(false);
+    // The profile's map: a field of its own for each value in a form, one member in JSON.
+    expect(declaresAnswerMember('profile', 'values.department', 'form')).toBe(true);
+    expect(declaresAnswerMember('profile', 'values', 'form')).toBe(false);
+    expect(declaresAnswerMember('profile', 'valuesdepartment', 'form')).toBe(false);
+    expect(declaresAnswerMember('profile', 'values', 'json')).toBe(true);
+    expect(declaresAnswerMember('profile', 'values.department', 'json')).toBe(false);
   });
 
   it('reads an account chooser’s answer with no decision as a choice, and signs out only when told to', () => {

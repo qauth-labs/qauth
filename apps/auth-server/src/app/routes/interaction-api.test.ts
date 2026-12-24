@@ -644,6 +644,107 @@ describe('the answer, before the engine runs (#616)', () => {
   });
 });
 
+describe('the profile answer (#1506)', () => {
+  const PROFILE = stepUrn('profile');
+  /** The step as a record keeps it: the realm's fields are never stored with it. */
+  const PROFILE_AT = {
+    name: PROFILE,
+    params: { purpose: 'missing', fields: [] },
+    alternatives: [],
+  };
+
+  const DEPARTMENT = { name: 'department', label: 'Department', type: 'text', required: true };
+
+  /** A browser at the profile step, and the CSRF value of its step read. */
+  async function atProfile() {
+    await app.close();
+    app = await buildApp({ step: PROFILE_AT });
+    vi.mocked(app.policyStore.get).mockResolvedValue({
+      policies: {
+        userProfile: { fields: [{ ...DEPARTMENT, help: null, editor: 'user', validators: [] }] },
+      },
+    } as never);
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf, step } = await browser.read(id);
+    expect(step).toBe(PROFILE);
+    return { browser, id, csrf };
+  }
+
+  it('takes each field of a form post as `values.<name>`, and gives the engine the form as it came', async () => {
+    engine.advance.mockResolvedValueOnce(COMPLETE_ROUND);
+    const { browser, id, csrf } = await atProfile();
+    const form = {
+      type: PROFILE,
+      csrf,
+      'values.department': 'Sales',
+      'values.nickname': '',
+    };
+    const response = await browser.send(id, 'answer', new URLSearchParams(form).toString());
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.headers['content-type']).toContain('text/html');
+    const [, answer] = engine.advance.mock.calls[0] as [unknown, { fields: object }];
+    expect(answer).toMatchObject({ step: PROFILE, encoding: 'form' });
+    expect({ ...answer.fields }).toEqual(form);
+  });
+
+  it('takes the values of a JSON answer as one member, a blank one included', async () => {
+    engine.advance.mockResolvedValueOnce(COMPLETE_ROUND);
+    const { browser, id, csrf } = await atProfile();
+    const body = { type: PROFILE, csrf, values: { department: 'Sales', nickname: '' } };
+    const response = await browser.send(id, 'answer', body);
+    expect(response.statusCode, response.body).toBe(200);
+    expect(engine.advance.mock.calls[0]?.[1]).toEqual({
+      step: PROFILE,
+      encoding: 'json',
+      fields: body,
+    });
+  });
+
+  it('shows a refused answer’s step again, with the realm’s fields and each refused one', async () => {
+    const rejected = [{ field: 'department', code: 'too_short' }];
+    engine.advance.mockResolvedValueOnce({
+      ...PASSWORD_ROUND,
+      offer: {
+        current: {
+          step: 'profile',
+          params: { purpose: 'missing', fields: [DEPARTMENT], rejected },
+          error: 'profile_rejected',
+        },
+        alternatives: [],
+      },
+      personal: { identifier: 'alice@example.com', values: { department: 'x' } },
+    });
+    const { browser, id, csrf } = await atProfile();
+    const form = new URLSearchParams({ type: PROFILE, csrf, 'values.department': 'x' });
+    const refused = await browser.send(id, 'answer', form.toString());
+    expect(refused.statusCode, refused.body).toBe(303);
+    expect(await browser.read(id)).toMatchObject({
+      step: PROFILE,
+      error: 'profile_rejected',
+      params: { [PROFILE]: { fields: [{ name: 'department', required: true }], rejected } },
+    });
+  });
+
+  it.each([
+    ['a form’s field beside the values', 'form', { department: 'Sales' }],
+    ['a form’s bare `values`', 'form', { values: 'Sales' }],
+    ['a form’s name the schema could not have', 'form', { 'values.Department': 'Sales' }],
+    ['a dotted member of a JSON answer', 'json', { 'values.department': 'Sales' }],
+  ] as const)('refuses %s, before the engine', async (_label, encoding, fields) => {
+    const { browser, id, csrf } = await atProfile();
+    const body = { type: PROFILE, csrf, ...fields };
+    const refused = await browser.send(
+      id,
+      'answer',
+      encoding === 'form' ? new URLSearchParams(body).toString() : body
+    );
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json()).toMatchObject({ code: 'invalid_answer' });
+    expect(engine.advance).not.toHaveBeenCalled();
+  });
+});
+
 describe('the answer, through the engine (#616)', () => {
   it('answers JSON with the next step view, with a new CSRF value', async () => {
     engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);

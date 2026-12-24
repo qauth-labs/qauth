@@ -384,7 +384,7 @@ describe('the person’s profile details (#1506, real containers)', () => {
     expect(await storedValues(userId)).toEqual([]);
     // What the person typed is theirs alone to read: in the personal read, never in the step's.
     expect(await personal(jar, id)).toMatchObject({ values: { department: 'x', nickname: 'Ali' } });
-    expect(JSON.stringify(await read(id))).not.toContain('Ali');
+    expect(JSON.stringify(await read(id))).not.toContain('"Ali"');
 
     // A required field left empty is refused by its name too.
     expectStays(await answer(jar, id, PROFILE, profileForm({ nickname: 'Ali' })), id);

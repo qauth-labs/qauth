@@ -231,6 +231,22 @@ describe('a required field with no value (#1506)', () => {
     expect(built.profiles.saved).toHaveLength(1);
   });
 
+  it('takes a form post’s `values.<name>` fields, a blank one left out', async () => {
+    const built = build();
+    const ctx = context(built);
+    const asked = await signIn(built, ctx);
+
+    const done = await built.engine.advance(
+      kept(asked),
+      answer('profile', { 'values.department': 'Ports', 'values.nickname': '' }),
+      ctx
+    );
+    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+    expect(built.profiles.saved).toEqual([
+      expect.objectContaining({ values: { department: 'Ports' } }),
+    ]);
+  });
+
   it('comes after every factor the sign-in needs, and is not read before', async () => {
     const built = build(
       passwordAccount(USER, PASSWORD, { others: [{ type: 'totp', disabled: false }] }),
