@@ -11,7 +11,15 @@
         "^default",
         { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
         {
-          "externalDependencies": ["vitest", "oxlint", "typescript", "oxfmt", "ajv", "ajv-formats"]
+          "externalDependencies": [
+            "vitest",
+            "oxlint",
+            "typescript",
+            "oxfmt",
+            "ajv",
+            "ajv-formats",
+            "esbuild"
+          ]
         },
         { "env": "CI" },
         { "dependentTasksOutputFiles": "**/*.js", "transitive": true },
@@ -82,70 +90,44 @@
       "executor": "@nx/esbuild:esbuild",
       "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
+      "inputs": [
+        "...",
+        {
+          "runtime": "node -e \"for(const f of require('fs').globSync('libs/core/crypto-native/*.node.sha256').sort())console.log(require('fs').readFileSync(f,'utf8'))\""
+        }
+      ],
+      "metadata": {
+        "description": "Bundle the server into one folder that Node runs alone, dist/apps/auth-server, which is what the image ships (#1549): main.js, one file for each operator command (`node keys-create.js`), and egress-exchange.js, the program of the egress pool's fetch processes. Each holds every library and npm package it uses. What a bundle cannot hold lies beside them, put there by esbuild.config.cjs: zod, which a plugin takes from the server, the native Argon2 and ML-DSA bindings, and the files of Swagger UI and of the server's own pages. The ML-DSA binding is ignored by git, so its checksum is an input of its own: a build made before the binding was compiled is not replayed after. The development configuration, which `serve` runs, leaves the type check to `typecheck` and adds source maps."
+      },
       "options": {
         "platform": "node",
         "outputPath": "dist/apps/auth-server",
         "format": ["cjs"],
-        "bundle": false,
+        "bundle": true,
+        "thirdParty": true,
+        "declaration": false,
         "main": "apps/auth-server/src/main.ts",
+        "additionalEntryPoints": [
+          "apps/auth-server/src/break-glass.ts",
+          "apps/auth-server/src/import-users.ts",
+          "apps/auth-server/src/keys-create.ts",
+          "apps/auth-server/src/keys-retire.ts",
+          "apps/auth-server/src/keys-rewrap.ts",
+          "apps/auth-server/src/seed-oauth-clients.ts",
+          "apps/auth-server/src/service-accounts.ts"
+        ],
         "tsConfig": "apps/auth-server/tsconfig.app.json",
-        "assets": ["apps/auth-server/src/assets"],
-        "generatePackageJson": true,
-        "esbuildOptions": {
-          "sourcemap": true,
-          "outExtension": {
-            ".js": ".js"
-          }
-        }
+        "external": ["@node-rs/argon2", "pg-native", "zod"],
+        "assets": [],
+        "esbuildConfig": "apps/auth-server/esbuild.config.cjs"
       },
       "configurations": {
-        "development": {},
-        "production": {
-          "esbuildOptions": {
-            "sourcemap": false,
-            "outExtension": {
-              ".js": ".js"
-            }
-          }
-        }
+        "development": {
+          "skipTypeCheck": true,
+          "sourcemap": true
+        },
+        "production": {}
       }
-    },
-    "prune-lockfile": {
-      "dependsOn": ["build"],
-      "cache": true,
-      "executor": "@nx/js:prune-lockfile",
-      "outputs": [
-        "{workspaceRoot}/dist/apps/auth-server/package.json",
-        "{workspaceRoot}/dist/apps/auth-server/pnpm-lock.yaml",
-        "{workspaceRoot}/dist/apps/auth-server/pnpm-workspace.yaml",
-        "{workspaceRoot}/dist/apps/auth-server/patches",
-        "{workspaceRoot}/dist/apps/auth-server/local_path_modules"
-      ],
-      "options": {
-        "buildTarget": "build"
-      },
-      "inputs": [
-        "default",
-        "^default",
-        "{workspaceRoot}/pnpm-workspace.yaml",
-        "{workspaceRoot}/package.json",
-        {
-          "runtime": "node -e \"try{console.log('pnpm major '+require('child_process').execSync('pnpm --version',{stdio:['ignore','pipe','ignore']}).toString().trim().split('.')[0])}catch{console.log('pnpm major unavailable')}\""
-        }
-      ]
-    },
-    "copy-workspace-modules": {
-      "dependsOn": ["build"],
-      "cache": true,
-      "outputs": ["{workspaceRoot}/dist/apps/auth-server/workspace_modules"],
-      "executor": "@nx/js:copy-workspace-modules",
-      "options": {
-        "buildTarget": "build"
-      }
-    },
-    "prune": {
-      "dependsOn": ["prune-lockfile", "copy-workspace-modules"],
-      "executor": "nx:noop"
     },
     "keys:create": {
       "executor": "nx:run-commands",
