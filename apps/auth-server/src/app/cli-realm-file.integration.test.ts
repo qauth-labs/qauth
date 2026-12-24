@@ -1,10 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-import { createTestEgressClient } from '@qauth-labs/fastify-plugin-egress';
 import {
   type LocalHttpsFixture,
   startLocalHttpsFixture,
@@ -21,14 +18,9 @@ import {
 } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { ADMIN_LISTENER_ENVIRONMENT } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
 import {
-  baseEnvironment,
-  bootAuthServer,
-  type BootedAuthServer,
   decodeJwtClaims,
-  E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
   type PemKeyPair,
@@ -37,7 +29,17 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { convertKeycloakExport, KEYCLOAK_EXPORTS, peopleOf } from '../testing/keycloak-export';
-import { ageAdminAccount } from '../testing/two-admin';
+import {
+  approveRequest,
+  bootServerWithCli,
+  eventually,
+  filedApprovalId,
+  type HumanApprover,
+  humanApprover,
+  operatorRealm,
+  operatorServiceAccount,
+  type ServerWithCli,
+} from '../testing/qauth-cli';
 
 /**
  * THE `qauth` CLI AGAINST A RUNNING SERVER (#532, ADR-018 §5, ADR-019
@@ -54,53 +56,11 @@ import { ageAdminAccount } from '../testing/two-admin';
  * (`requireDockerOrSkip`).
  */
 
-const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
 const APPLY = 'realms.imports.apply';
 const WORKLOAD_AUDIENCE = 'https://auth.example.com/ci';
 const WORKLOAD_SUBJECT = 'repo:acme/realms:ref:refs/heads/main';
 /** A client secret hash the seeded client stores. */
 const SECRET_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${'c2FsdC1vZi10aGUtdGVzdA'}$seeded`;
-
-/** The CLI's runtime (`apps/cli/src/runtime.ts`). */
-interface CliRuntime {
-  readonly env: Readonly<Record<string, string | undefined>>;
-  readonly fetch: typeof fetch;
-  readonly stdout: (text: string) => void;
-  readonly stderr: (text: string) => void;
-  readonly stdoutIsTerminal: boolean;
-  readonly now: () => number;
-  readonly sleep: (ms: number) => Promise<void>;
-}
-
-type RunCli = (argv: readonly string[], runtime: CliRuntime) => Promise<number>;
-
-/** `runCli` of `apps/cli/src/cli.ts`, loaded by its path: no project imports an application. */
-async function loadCli(): Promise<RunCli> {
-  const path = join(REPO_ROOT, 'apps', 'cli', 'src', 'cli.ts');
-  const module = (await import(/* @vite-ignore */ pathToFileURL(path).href)) as {
-    runCli: RunCli;
-  };
-  return module.runCli;
-}
-
-/** A free TCP port on this host. */
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (address === null || typeof address === 'string') throw new Error('no port');
-  return address.port;
-}
-
-/** Wait until `check` holds, for at most 30 seconds. */
-async function eventually(check: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 30_000;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-}
 
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair | undefined;
@@ -137,67 +97,42 @@ afterAll(async () => {
 });
 
 describe('the qauth CLI against a running server (#532, real containers)', () => {
-  let booted: BootedAuthServer | undefined;
-  let runCli: RunCli;
+  let server: ServerWithCli | undefined;
   let test: TestApprovalFactor;
-  /** The operator realm's issuer: the auth server's public listener. */
-  let issuer = '';
-  /** The admin listener's URL, as ADMIN_API_BASE_URL names it. */
-  let adminUrl = '';
   /** Every line the server logged, at every level. */
   const logged: string[] = [];
 
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
-    const [port, adminPort] = [await freePort(), await freePort()];
-    issuer = `http://localhost:${port}`;
-    adminUrl = `http://127.0.0.1:${adminPort}`;
-    booted = await bootAuthServer(
-      {
-        ...baseEnvironment(infra, jwt),
-        ...ADMIN_LISTENER_ENVIRONMENT,
-        JWT_ISSUER: issuer,
-        ADMIN_API_BASE_URL: adminUrl,
-      },
-      {
-        // The server's own operation registry and admin routes; the CI
-        // issuer's documents through the client that reaches the fixture.
-        adminListener: async () => ({}),
-        egressClientFactory: createTestEgressClient,
-        logStream: { write: (line) => logged.push(line) },
-        logLevel: 'debug',
-      }
+    server = await bootServerWithCli(
+      infra,
+      jwt,
+      {},
+      { logStream: { write: (line) => logged.push(line) }, logLevel: 'debug' }
     );
-    await booted.app.listen({ host: 'localhost', port });
-    await booted.admin?.listen({ host: '127.0.0.1', port: adminPort });
-    runCli = await loadCli();
   }, 240_000);
 
   afterAll(async () => {
-    await booted?.close();
+    await server?.booted.close();
   });
 
   beforeEach(async (ctx) => {
-    if (!dockerUp || !booted) {
+    if (!dockerUp || !server) {
       ctx.skip();
       return;
     }
-    await resetE2eState(booted.app);
+    await resetE2eState(server.booted.app);
     // Imported once the boot reset the modules, as the engine is.
     const { createTestApprovalFactor } = await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
-  function app(): FastifyInstance {
-    if (!booted) throw new Error('server not booted');
-    return booted.app;
+  function cli(): ServerWithCli {
+    if (!server) throw new Error('server not booted');
+    return server;
   }
 
-  async function operatorRealm(): Promise<{ id: string }> {
-    const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
-    if (!realm?.isOperator) throw new Error('operator realm missing');
-    return { id: realm.id };
-  }
+  const app = (): FastifyInstance => cli().booted.app;
 
   /** A realm of the test's own, with its keys. */
   async function tenant(name: string): Promise<{ id: string; name: string }> {
@@ -226,115 +161,19 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
   }
 
-  /**
-   * A service account of the operator realm with `role` on `realmId`, as the
-   * host's `service-accounts create` makes one, and its key file: the private
-   * JWK on disk, mode 0600, its public half in the client's key set.
-   */
-  async function serviceAccount(
+  const serviceAccount = (
     realmId: string,
-    role: 'viewer' | 'editor' | 'security-admin',
-    name = 'ci-realm-import'
-  ) {
-    const operator = await operatorRealm();
-    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
-    const created = await app().repositories.serviceAccounts.create({
-      realmId: operator.id,
-      name,
-      clientId: name,
-      jwks: { keys: [{ ...(await exportJWK(publicKey)), kid: 'sa-1' }] },
-      createdBy: null,
-    });
-    await app().repositories.adminGrants.create({
-      userId: created.userId,
-      role: { kind: 'built-in', name: role },
-      targetRealmId: realmId,
-      createdBy: null,
-    });
-    const dir = mkdtempSync(join(tmpdir(), 'qauth-cli-key-'));
-    const keyFile = join(dir, 'service-account.jwk.json');
-    writeFileSync(keyFile, JSON.stringify({ ...(await exportJWK(privateKey)), kid: 'sa-1' }), {
-      mode: 0o600,
-    });
-    return {
-      userId: created.userId,
-      keyDir: dir,
-      env: { QAUTH_KEY_FILE: keyFile, QAUTH_CLIENT_ID: name },
-    };
-  }
+    role: Parameters<typeof operatorServiceAccount>[2],
+    name?: string
+  ) => operatorServiceAccount(app(), realmId, role, name);
 
-  /** A human admin of the operator realm who may approve on `realmId`. */
-  async function humanApprover(realmId: string) {
-    const operator = await operatorRealm();
-    const accountId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
-    ).id;
-    await app().repositories.adminGrants.create({
-      userId: accountId,
-      role: { kind: 'built-in', name: 'security-admin' },
-      targetRealmId: realmId,
-      createdBy: null,
-    });
-    // Held long before the request, as the two-admin rule asks of an approver.
-    await ageAdminAccount(app().dbPool, accountId);
-    return { realmId: operator.id, accountId };
-  }
+  const approve = (realmId: string, approvalId: string, approver: HumanApprover) =>
+    approveRequest(app(), test, realmId, approvalId, approver);
 
-  /** Give `approvalId` the approver's approval with the test factor, as the approval page does. */
-  async function approve(
-    realmId: string,
-    approvalId: string,
-    approver: { realmId: string; accountId: string }
-  ) {
-    const engine = await import('./admin/approvals/engine');
-    const decision = { realmId, approvalId, approver, sessionIssuedAtMs: Date.now() };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
-    return engine.completeApproval(app(), test.factor, {
-      ...decision,
-      response: test.answer(challenge, approver),
-    });
-  }
-
-  /** One run of `qauth`, against this server, with `env` beside the admin URL and issuer. */
-  function qauth(
-    argv: string[],
-    env: Record<string, string>,
-    fetchImpl: typeof fetch = globalThis.fetch
-  ) {
-    const out: string[] = [];
-    const err: string[] = [];
-    const runtime: CliRuntime = {
-      env: { QAUTH_ADMIN_URL: adminUrl, QAUTH_ISSUER: issuer, ...env },
-      fetch: fetchImpl,
-      stdout: (text) => out.push(text),
-      stderr: (text) => err.push(text),
-      // Captured, as a CI job's log is.
-      stdoutIsTerminal: false,
-      now: () => Date.now(),
-      // The CLI reads an approval every five seconds; a tenth of one here.
-      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 100))),
-    };
-    const done = runCli(argv, runtime);
-    return {
-      done,
-      stdout: () => out.join(''),
-      stderr: () => err.join(''),
-    };
-  }
-
+  /** Start one run of `qauth`. */
+  const qauth: ServerWithCli['start'] = (...args) => cli().start(...args);
   /** Run `qauth` to its end. */
-  async function run(argv: string[], env: Record<string, string>, fetchImpl?: typeof fetch) {
-    const running = qauth(argv, env, fetchImpl);
-    const code = await running.done;
-    return { code, stdout: running.stdout(), stderr: running.stderr() };
-  }
-
-  /** The approval the CLI printed it filed. */
-  function filedApprovalId(stdout: string): string {
-    const match = /Approval ([0-9a-f-]{36}) is pending/.exec(stdout);
-    if (match === null) throw new Error(`no approval in:\n${stdout}`);
-    return match[1];
-  }
+  const run: ServerWithCli['run'] = (...args) => cli().run(...args);
 
   /** A realm file on disk, in a directory of its own. */
   function realmFileAt(file: unknown): { path: string; dir: string } {
@@ -475,7 +314,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     const realm = await tenant('delta');
     await operatorClient(realm.id);
     const sa = await serviceAccount(realm.id, 'security-admin');
-    const approver = await humanApprover(realm.id);
+    const approver = await humanApprover(app(), realm.id);
     const widened = editPortal(await exported(realm.id, sa.env), widen);
     const { path } = realmFileAt(widened);
 
@@ -512,7 +351,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     const realm = await tenant('echo');
     await operatorClient(realm.id);
     const sa = await serviceAccount(realm.id, 'security-admin');
-    const approver = await humanApprover(realm.id);
+    const approver = await humanApprover(app(), realm.id);
     const { path } = realmFileAt(editPortal(await exported(realm.id, sa.env), widen));
 
     const running = qauth(
@@ -548,6 +387,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     const result = await run(['realm', 'export', '--realm', realm.id], sa.env, recording);
     expect(result.code, result.stderr).toBe(0);
 
+    const { issuer, adminUrl } = cli();
     const token = sent.find((request) => request.url === `${issuer}/oauth/token`);
     const call = sent.find((request) => request.url.startsWith(adminUrl));
     expect(token?.status).toBe(200);
@@ -581,7 +421,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
   it("prints a created client's secret once on stdout, and no file, log line or row holds it", async () => {
     const realm = await tenant('golf');
     const sa = await serviceAccount(realm.id, 'security-admin');
-    const approver = await humanApprover(realm.id);
+    const approver = await humanApprover(app(), realm.id);
     const { path, dir } = realmFileAt({
       realm: realm.name,
       clients: [
@@ -645,8 +485,8 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     const saName = 'ci-realm-import';
     // The CI job holds no key: the service account's is never used here.
     const sa = await serviceAccount(realm.id, 'security-admin', saName);
-    const approver = await humanApprover(realm.id);
-    const operator = await operatorRealm();
+    const approver = await humanApprover(app(), realm.id);
+    const operator = await operatorRealm(app());
     const current = await app().policyStore.get(operator.id);
     if (current === undefined) throw new Error('no policies for the operator realm');
     const ciIssuer = fixture?.origin ?? '';
@@ -776,7 +616,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     async (_, name, source, expected) => {
       const realm = await tenant(name);
       const sa = await serviceAccount(realm.id, 'security-admin');
-      const approver = await humanApprover(realm.id);
+      const approver = await humanApprover(app(), realm.id);
       const { file, assignmentsOf } = await convertKeycloakExport(source);
       // The realm's policies are left out: with them the plan has more lines than
       // one approval shows, so an operator imports them first. The realms of this
