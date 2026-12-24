@@ -1,3 +1,4 @@
+import { createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -22,6 +23,7 @@ import {
 } from '../commands/migrate/keycloak/client-rules';
 import { BUILT_IN_CLIENTS } from '../commands/migrate/keycloak/clients';
 import { PASSWORD_POLICY_RULES, SMTP_RULES } from '../commands/migrate/keycloak/policies';
+import { COMPONENTS, REGISTRATION_POLICY } from '../commands/migrate/keycloak/realm-elements';
 import {
   REALM_ATTRIBUTE_PATTERN_RULES,
   REALM_ATTRIBUTE_RULES,
@@ -208,17 +210,13 @@ const REALM_CASES: readonly Case[] = [
 ];
 
 const component = (type: string): string => `components[${JSON.stringify(type)}]`;
-const KEYS = 'org.keycloak.keys.KeyProvider';
-const DIRECTORIES = 'org.keycloak.storage.UserStorageProvider';
-const PROFILE = 'org.keycloak.userprofile.UserProfileProvider';
-const REGISTRATION = 'org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy';
 
 const ofComponent = (type: string, setting = component(type), when = ''): Case =>
   ofRealm(
     setting,
     when,
     { components: { [type]: [{ name: 'one', providerId: 'one' }] } },
-    type === REGISTRATION ? component(type) : `${component(type)}["one"]`
+    type === REGISTRATION_POLICY ? component(type) : `${component(type)}["one"]`
   );
 
 const LIST_CASES: readonly Case[] = [
@@ -240,10 +238,7 @@ const LIST_CASES: readonly Case[] = [
     { identityProviderMappers: [{ name: 'team', identityProviderAlias: 'corp' }] },
     'identityProviderMappers["corp/team"]'
   ),
-  ofComponent(KEYS),
-  ofComponent(DIRECTORIES),
-  ofComponent(PROFILE),
-  ofComponent(REGISTRATION),
+  ...[...Object.keys(COMPONENTS), REGISTRATION_POLICY].map((type) => ofComponent(type)),
   ofComponent('com.example.Provider', 'components', 'of any other type'),
   ofRealm(
     'authenticationFlows',
@@ -335,17 +330,13 @@ const MAIL_CASES: readonly Case[] = [
 
 /** The app's own key, for a client that signs in with one. */
 const KEY_CLIENT: Members = { clientAuthenticatorType: 'client-jwt', secret: undefined };
-const KEY_SET = JSON.stringify({
-  // The public key of RFC 7517, Appendix A.1.
-  keys: [
-    {
-      kty: 'EC',
-      crv: 'P-256',
-      x: 'MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4',
-      y: '4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM',
-    },
-  ],
-});
+/** The public key of RFC 7517, Appendix A.1. */
+const PUBLIC_KEY = {
+  kty: 'EC',
+  crv: 'P-256',
+  x: 'MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4',
+  y: '4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM',
+};
 const URL_KEYS: Members = {
   'use.jwks.url': 'true',
   'jwks.url': 'https://orders.example.com/jwks.json',
@@ -374,6 +365,10 @@ const SCOPE_OF_A_ROLE: Members = {
   scopeMappings: [{ clientScope: 'orders:read', roles: ['auditor'] }],
 };
 
+/** An app that gets tokens for itself alone. */
+const MACHINE: Members = { standardFlowEnabled: false, serviceAccountsEnabled: true };
+const NO_PEOPLE = 'nobody signs in to the app';
+
 const CLIENT_CASES: readonly Case[] = [
   ofClient('clientId', '', {}),
   ofClient('clientId', is(...BUILT_IN_CLIENTS), { clientId: [...BUILT_IN_CLIENTS][0] }),
@@ -390,6 +385,11 @@ const CLIENT_CASES: readonly Case[] = [
   ofClient('publicClient', is(true), { publicClient: true }),
   ofClient('publicClient', is(false), { publicClient: false }),
   ofClient('clientAuthenticatorType', is('client-secret'), {}),
+  ofClient(
+    'clientAuthenticatorType',
+    `${is('client-secret')}, sent as ${is('client_secret_post')}`,
+    { attributes: { 'client.secret.authentication.allowed.method': 'client_secret_post' } }
+  ),
   ofClient('clientAuthenticatorType', is('client-jwt'), { ...KEY_CLIENT, attributes: URL_KEYS }),
   ofClient('clientAuthenticatorType', `${is('client-jwt')}, with no key`, KEY_CLIENT),
   ofClient('clientAuthenticatorType', is('client-secret-jwt'), {
@@ -418,7 +418,11 @@ const CLIENT_CASES: readonly Case[] = [
     { redirectUris: ['https://orders.example.com/*'] },
     'redirectUris[0]'
   ),
+  ofClient('redirectUris', `${is('standardFlowEnabled')} is off`, MACHINE, 'redirectUris[0]'),
   ofClient('standardFlowEnabled', 'with a redirect URI that carries over', {}),
+  ofClient('standardFlowEnabled', `with one, and ${is('use.refresh.tokens')} is off`, {
+    attributes: { 'use.refresh.tokens': 'false' },
+  }),
   ofClient('standardFlowEnabled', 'with no redirect URI that carries over', {
     redirectUris: ['https://orders.example.com/*'],
   }),
@@ -429,18 +433,33 @@ const CLIENT_CASES: readonly Case[] = [
   }),
   ofClient(
     'defaultClientScopes',
-    '',
+    'those that carry over',
     { defaultClientScopes: ['orders:read'] },
     'defaultClientScopes',
     CLIENT_SCOPES
   ),
   ofClient(
+    'defaultClientScopes',
+    `those that carry over, and ${NO_PEOPLE}`,
+    { ...MACHINE, defaultClientScopes: ['orders:read', 'profile'] },
+    'defaultClientScopes',
+    CLIENT_SCOPES
+  ),
+  ofClient('defaultClientScopes', `none carries over, and ${NO_PEOPLE}`, {
+    ...MACHINE,
+    defaultClientScopes: ['profile', 'roles'],
+  }),
+  ofClient(
     'optionalClientScopes',
-    '',
+    'those that carry over',
     { optionalClientScopes: ['orders:read'] },
     'optionalClientScopes',
     CLIENT_SCOPES
   ),
+  ofClient('optionalClientScopes', `none carries over, and ${NO_PEOPLE}`, {
+    ...MACHINE,
+    optionalClientScopes: ['address', 'microprofile-jwt'],
+  }),
   ...['defaultClientScopes', 'optionalClientScopes'].map((setting) =>
     ofClient(
       setting,
@@ -475,13 +494,23 @@ const clientAttributeCases = (): readonly Case[] => [
   ofAttribute(
     'jwks.string',
     `${is('use.jwks.string')} is on, and ${OWN_KEY}`,
-    { 'use.jwks.string': 'true', 'jwks.string': KEY_SET },
+    { 'use.jwks.string': 'true', 'jwks.string': JSON.stringify({ keys: [PUBLIC_KEY] }) },
     KEY_CLIENT
   ),
   ofAttribute(
     'jwt.credential.certificate',
     OWN_KEY,
     { 'jwt.credential.certificate': fixtureCertificate() },
+    KEY_CLIENT
+  ),
+  ofAttribute(
+    'jwt.credential.public.key',
+    OWN_KEY,
+    {
+      'jwt.credential.public.key': createPublicKey({ key: PUBLIC_KEY, format: 'jwk' })
+        .export({ type: 'spki', format: 'der' })
+        .toString('base64'),
+    },
     KEY_CLIENT
   ),
   ofAttribute('client.secret.authentication.allowed.method', '', {

@@ -62,6 +62,9 @@ const DESCRIBED_ELSEWHERE = new Set([
   'users',
 ]);
 
+/** What the table does not say: it is of a setting that has no meaning for the client. */
+const LEFT_OUT = new Set(['Nobody signs in to this client, so nobody is asked.']);
+
 /** Those whose own members have the rows, and what the report's head has. */
 const WITHOUT_A_ROW = new Set(['attributes', 'clients', 'keycloakVersion', 'passwordPolicy']);
 
@@ -121,17 +124,22 @@ describe('the mapping table of the Keycloak guide (#1345)', () => {
             ({ element, detail }) =>
               !DESCRIBED_ELSEWHERE.has(element.split(/[.[]/)[0]) &&
               ![OFF.detail, UNKNOWN_MEMBER.detail].includes(detail) &&
+              !LEFT_OUT.has(detail) &&
               // Its line in the realm's `attributes` points at the one that says what became of it.
               !detail.startsWith('Keycloak writes this setting twice')
           )
           .filter(
-            ({ element, status }) =>
+            ({ element, status, detail }) =>
               !outcomesOf(what).some(
                 ({ setting, finding }) =>
-                  finding.status === status && isFor(setting, settingOf(element))
+                  finding.status === status &&
+                  // The guide needs a full export: a partial one has its secrets masked.
+                  finding.detail ===
+                    detail.replace('The export masks it.', 'It stays in the export.') &&
+                  isFor(setting, settingOf(element))
               )
           )
-          .map(({ element, status }) => `${element}: ${status}`);
+          .map(({ element, status, detail }) => `${element}: ${status}: ${detail}`);
       expect(missing('realm', report.realm)).toEqual([]);
       const converted = report.clients.filter((client) => client.converted);
       expect(converted.flatMap(({ lines }) => missing('client', lines))).toEqual([]);
