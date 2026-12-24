@@ -72,7 +72,7 @@ export function WebhookDeliveries({
   const { t } = useTranslator();
   return (
     <>
-      {redelivered ? <ChangeOutcome>{t('admin.webhooks.done.redelivered')}</ChangeOutcome> : null}
+      {redelivered ? <SentAgain panel={panel} webhook={webhook} view={view} /> : null}
       {test === null ? null : <TestAnswer test={test} webhook={webhook} view={view} />}
       {panel.kind === 'shown' ? (
         <History
@@ -90,8 +90,37 @@ export function WebhookDeliveries({
   );
 }
 
+/**
+ * After a delivery was sent again. It waits now, so a history of one result no longer holds it: the
+ * page then says where it is, and links to every result.
+ */
+function SentAgain({
+  panel,
+  webhook,
+  view,
+}: {
+  readonly panel: DeliveriesPanel;
+  readonly webhook: AdminSchemas.AdminWebhookSubscription;
+  readonly view: ConsoleView;
+}) {
+  const { t } = useTranslator();
+  if (panel.kind !== 'shown' || panel.filters.result === null) {
+    return <ChangeOutcome>{t('admin.webhooks.done.redelivered')}</ChangeOutcome>;
+  }
+  const { type } = panel.filters;
+  const query = { tab: 'deliveries', ...(type === null ? {} : { type }) };
+  return (
+    <ChangeOutcome>
+      {t('admin.webhooks.done.redelivered-moved')}{' '}
+      <a href={usersHref(view, webhookPath(webhook.id), query)}>
+        {t('admin.webhooks.done.redelivered-every')}
+      </a>
+    </ChangeOutcome>
+  );
+}
+
 /** What the destination answered to the test event the admin sent. */
-function TestAnswer({
+export function TestAnswer({
   test,
   webhook,
   view,
@@ -104,7 +133,8 @@ function TestAnswer({
   const id = useId();
   const { delivery } = test;
   const latest = delivery?.attempts.at(-1);
-  const delivered = delivery?.status === 'delivered';
+  // The attempt's own result: a delivered event that is sent again waits, and did arrive.
+  const delivered = latest?.result === 'delivered';
   return (
     <section
       aria-labelledby={`${id}-heading`}
@@ -240,12 +270,22 @@ function History({
               after: t('admin.webhooks.redeliver.after'),
               direction: 'neutral',
             },
+            // The address the webhook has now, which may not be the one the event first went to.
+            {
+              path: 'url',
+              label: t('admin.webhooks.redeliver.field'),
+              before: null,
+              after: webhook.url,
+              direction: 'neutral',
+            },
           ]
         ),
       })
       .then((result) => {
         if (result !== null) {
-          window.location.assign(usersHref(view, path, { ...query, done: 'redelivered' }));
+          // The page as it is: the delivery keeps its place in the history.
+          const place = cursor === null ? query : { ...query, cursor };
+          window.location.assign(usersHref(view, path, { ...place, done: 'redelivered' }));
         }
       });
   };

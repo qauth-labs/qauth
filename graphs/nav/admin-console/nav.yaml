@@ -350,7 +350,7 @@ pages:
     title: Nav.webhookNew
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:38
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:36
   webhook:
     route: /webhooks/{subscriptionId}
     title: Nav.webhook
@@ -1386,7 +1386,7 @@ entries:
     to: webhooks
     how: link
     label: Nav.backToWebhooks
-    source: apps/admin-console/src/components/webhooks.tsx:59
+    source: apps/admin-console/src/components/webhooks.tsx:61
   - from: webhooks
     to: webhooksReference
     how: link
@@ -1396,7 +1396,7 @@ entries:
     to: webhooksReference
     how: link
     label: Nav.webhooksReference
-    source: apps/admin-console/src/components/webhooks.tsx:60
+    source: apps/admin-console/src/components/webhooks.tsx:62
   # The tabs of a webhook's page, and the link to its deliveries under its settings.
   - from: webhookDeliveries
     to: webhook
@@ -1412,7 +1412,7 @@ entries:
     to: webhookDeliveries
     how: link
     label: Nav.openDeliveries
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:489
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:485
   # In the empty state of an event viewer whose realm holds no event of its category yet: every event type QAuth records.
   - from: [userEvents, adminEvents]
     to: eventsReference

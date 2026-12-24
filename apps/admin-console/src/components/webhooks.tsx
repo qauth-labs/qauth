@@ -2,7 +2,8 @@ import type { AdminSchemas } from '@qauth-labs/admin';
 import { Alert, Button, CopyField, Heading, Input, Label, Link, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { Dialog } from '@qauth-labs/ui/interactive';
-import { type FormEvent, useCallback, useId, useMemo, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import type { ConsoleView } from '../server/console-data';
 import { type DeliveryResult, isTestEventType, WEBHOOKS_PATH } from '../server/webhook-path';
@@ -41,7 +42,8 @@ import {
  *
  * The signing secret is in the answer of a creation and of a rotation alone.
  * {@link WebhookSecretDialog} shows it from the page's memory, in a dialog
- * nothing but its button closes; no diff, address or later page holds it.
+ * nothing but its button closes, and {@link useAnsweredSecret} drops it as the
+ * page is left; no diff, address or later page holds it.
  */
 
 /** The documentation's guide to receiving webhooks. */
@@ -124,19 +126,12 @@ export function useLastResult(): (last: LastDelivery | null) => string {
     if (last === null) return t('admin.webhooks.last.none');
     const at = time(last.updatedAt);
     if (last.status === 'delivered') return t('admin.webhooks.last.delivered', { time: at });
-    const why =
-      last.errorClass === null && last.statusCode === null
-        ? null
-        : failureText(t, last.errorClass, last.statusCode);
-    if (last.status === 'failed') {
-      return t('admin.webhooks.last.failed', {
-        time: at,
-        reason: why ?? t('admin.webhooks.failure.unknown'),
-      });
-    }
-    return why === null
+    const reason = failureText(t, last.errorClass, last.statusCode);
+    if (last.status === 'failed') return t('admin.webhooks.last.failed', { time: at, reason });
+    // No failure yet: a new delivery, or one that arrived and is sent again, whose status is of then.
+    return last.errorClass === null
       ? t('admin.webhooks.last.queued', { time: at })
-      : t('admin.webhooks.last.retrying', { time: at, reason: why });
+      : t('admin.webhooks.last.retrying', { time: at, reason });
   };
 }
 
@@ -634,10 +629,59 @@ export function answeredSecretOf(data: unknown): AnsweredSecret | null {
   };
 }
 
+/** What a page holds of the secret a change answered: `gone` once the page was left with it. */
+export type HeldSecret =
+  | { readonly kind: 'shown'; readonly answered: AnsweredSecret }
+  | { readonly kind: 'unread' }
+  | { readonly kind: 'gone' };
+
+/**
+ * The secret in the answer of a change, in this page's memory alone, and what takes it from that
+ * answer. However the page is left, the secret goes first: a page the browser keeps for Back (its
+ * back/forward cache) holds none.
+ */
+export function useAnsweredSecret(): [HeldSecret | null, (data: unknown) => void] {
+  const [held, setHeld] = useState<HeldSecret | null>(null);
+  const shown = held?.kind === 'shown';
+  useEffect(() => {
+    if (!shown) return;
+    const forget = () => flushSync(() => setHeld({ kind: 'gone' }));
+    window.addEventListener('pagehide', forget);
+    return () => window.removeEventListener('pagehide', forget);
+  }, [shown]);
+  const take = useCallback((data: unknown) => {
+    const answered = answeredSecretOf(data);
+    setHeld(answered === null ? { kind: 'unread' } : { kind: 'shown', answered });
+  }, []);
+  return [held, take];
+}
+
+/** Why the page shows no secret after a change that made one, with a link to `href`. */
+export function SecretNotice({
+  held,
+  href,
+  link,
+}: {
+  readonly held: HeldSecret | null;
+  readonly href: string;
+  readonly link: string;
+}) {
+  const { t } = useTranslator();
+  if (held === null || held.kind === 'shown') return null;
+  return held.kind === 'unread' ? (
+    <Alert variant="error">
+      {t('admin.webhooks.secret.unread')} <a href={href}>{link}</a>
+    </Alert>
+  ) : (
+    <Alert variant="warning">
+      {t('admin.webhooks.secret.gone')} <a href={href}>{link}</a>
+    </Alert>
+  );
+}
+
 /**
  * A webhook's signing secret, shown once, in a dialog Escape and the backdrop cannot close. After a
- * rotation it says how long the old secret stays valid. When the page removes it, the secret is
- * gone from the browser.
+ * rotation it says how long the old secret stays valid. {@link useAnsweredSecret} holds the secret.
  */
 export function WebhookSecretDialog({
   answered,

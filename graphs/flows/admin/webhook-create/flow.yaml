@@ -112,27 +112,27 @@ states:
       from the published catalog, with none picked at first, or every event of the categories they tick, new types too; and
       whether it is on, which it is at first. After a Review the change that found faults, each is said under its field;
       after a destination the admin API refused, its reason is.
-    source: apps/admin-console/src/components/webhooks.tsx:340
+    source: apps/admin-console/src/components/webhooks.tsx:335
     on:
       TYPE:
         target: formShown
         effect: [fixEntry]
         say: 'the admin fills the form in, or corrects it'
-        source: apps/admin-console/src/components/webhooks.tsx:301
+        source: apps/admin-console/src/components/webhooks.tsx:296
       REVIEW:
         - guard: entryInvalid
           target: formShown
           effect: [showErrors]
           say: 'the admin presses Review the change with an entry that does not pass: nothing is sent'
-          source: apps/admin-console/src/components/webhooks.tsx:330
+          source: apps/admin-console/src/components/webhooks.tsx:325
         - target: reviewing
           effect: [clearErrors]
           say: 'the admin presses Review the change with an entry that passes'
-          source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:94
+          source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:91
       NAVIGATE:
         target: left
         say: 'the admin leaves the form, by All webhooks, the documentation or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:57
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:55
 
   reviewing:
     title: Review the new webhook before adding it
@@ -164,10 +164,10 @@ states:
         - guard: unread
           target: createdUnread
           say: 'the webhook was added, but its answer holds no secret the page can read'
-          source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:106
+          source: apps/admin-console/src/components/webhooks.tsx:654
         - target: revealing
           say: 'the webhook was added: the review closes, and the page shows its signing secret'
-          source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:107
+          source: apps/admin-console/src/components/webhooks.tsx:654
       FAIL.notRun:
         target: notMade
         say: >-
@@ -178,7 +178,7 @@ states:
         target: notMade
         effect: [showRefusal]
         say: 'the admin API answers 422 for the destination: its reason is said on the field too'
-        source: apps/admin-console/src/components/webhooks.tsx:257
+        source: apps/admin-console/src/components/webhooks.tsx:252
 
   notMade:
     title: Say the webhook was not added
@@ -200,18 +200,19 @@ states:
     title: Show the signing secret once
     description: >-
       A dialog says that the webhook is added and that the secret is not shown again, with the secret to copy and what it is
-      for. Escape and the backdrop do not close it. The secret is dropped from the page before the browser leaves it.
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:133
+      for. Escape and the backdrop do not close it. However the page is left, the secret is dropped from
+      it first.
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:126
     on:
       CLOSE:
         target: created
         say: 'the admin presses I’ve stored the secret: the dialog closes, and the new webhook’s page loads'
-        source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:138
+        source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:130
 
   created:
     type: final
     title: Say the webhook was added, on its page
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:523
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:515
     response:
       body:
         outcome: >-
@@ -221,7 +222,7 @@ states:
   createdUnread:
     type: final
     title: Say the webhook was added but its secret could not be read
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:114
+    source: apps/admin-console/src/components/webhooks.tsx:673
     response:
       body:
         outcome: >-
@@ -238,4 +239,4 @@ assertions:
   - id: nothing-sent-for-a-refused-entry
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'revealing', 'created'] and entry == 'invalid'"
     say: 'A webhook is added only from an entry that passes the form’s checks'
-    source: apps/admin-console/src/components/webhooks.tsx:330
+    source: apps/admin-console/src/components/webhooks.tsx:325

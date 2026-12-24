@@ -72,9 +72,19 @@ nodes:
     component: Status
     role: status
     tone: success
-    text: { key: Deliveries.done }
+    text: { oneOf: [Deliveries.done, Deliveries.doneMoved] }
     in: [sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:75
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:108
+  # A history of one result no longer holds a delivery that waits (narrowed by event type alone, it does).
+  everyResultLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Deliveries.everyResult }
+    text: { key: Deliveries.everyResult }
+    when: narrowed
+    in: [sentAgain]
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:116
   # What the destination answered to the test event the admin sent.
   testHeading:
     type: text
@@ -83,7 +93,7 @@ nodes:
     text: { key: Deliveries.testHeading }
     when: testSent
     in: [historyShown, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:115
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:145
   testDelivered:
     type: status
     component: Status
@@ -92,7 +102,7 @@ nodes:
     text: { key: Deliveries.testDelivered }
     when: "test == 'sent' and answer == 'delivered'"
     in: [historyShown, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:135
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:165
   testFailed:
     type: alert
     component: Alert
@@ -113,7 +123,7 @@ nodes:
       }
     when: "test == 'sent' and answer == 'failed'"
     in: [historyShown, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:136
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:166
   testWaiting:
     type: status
     component: Status
@@ -122,7 +132,7 @@ nodes:
     text: { key: Deliveries.testWaiting }
     when: testWaits
     in: [historyShown, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:121
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:151
   lookAgainLink:
     type: action
     component: LinkButton
@@ -132,7 +142,7 @@ nodes:
     emits: LOOK_AGAIN
     when: testWaits
     in: [historyShown]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:128
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:158
   testMissing:
     type: alert
     component: Alert
@@ -141,7 +151,7 @@ nodes:
     text: { key: Deliveries.testMissing }
     when: "test == 'sent' and answer == 'missing'"
     in: [historyShown, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:118
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:148
   # The history could not be read.
   refusedNotice:
     type: status
@@ -165,13 +175,13 @@ nodes:
     role: heading
     text: { key: Deliveries.heading }
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:256
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:296
   historyBody:
     type: text
     component: Text
     text: { key: Deliveries.body }
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:259
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:299
   # The filters.
   resultSelect:
     type: field
@@ -184,7 +194,7 @@ nodes:
           [Deliveries.anyResult, Deliveries.delivered, Deliveries.failedResult, Deliveries.pending],
       }
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:353
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:393
   typeSelect:
     type: field
     component: Select
@@ -192,7 +202,7 @@ nodes:
     text: { key: Deliveries.filterType }
     value: { oneOf: [Deliveries.anyType, Deliveries.eventValue], params: { event: event } }
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:369
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:409
   filterButton:
     type: action
     component: Button
@@ -202,7 +212,7 @@ nodes:
     text: { key: Deliveries.filterSubmit }
     emits: FILTER
     in: [historyShown]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:385
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:425
   clearLink:
     type: action
     component: LinkButton
@@ -212,7 +222,7 @@ nodes:
     emits: CLEAR
     when: narrowed
     in: [historyShown]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:389
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:429
   # A page with no delivery says why.
   emptyText:
     type: text
@@ -220,7 +230,7 @@ nodes:
     text: { oneOf: [Deliveries.none, Deliveries.noMatch, Deliveries.readOn, Deliveries.cursorLost] }
     when: "found == 'none'"
     in: [historyShown]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:265
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:305
   deliveryList:
     type: list
     component: List
@@ -228,7 +238,7 @@ nodes:
     name: { key: Deliveries.heading }
     when: "found == 'some'"
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:276
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:316
   deliveryEvent:
     type: text
     component: Heading
@@ -236,35 +246,35 @@ nodes:
     text: { key: Deliveries.eventValue, params: { event: event } }
     when: "found == 'some'"
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:425
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:465
   deliveryResult:
     type: text
     component: Text
     text: { oneOf: [Deliveries.delivered, Deliveries.failedResult, Deliveries.pending] }
     when: "found == 'some'"
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:428
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:468
   deliveryTime:
     type: text
     component: Text
     text: { key: Deliveries.queued, params: { time: time } }
     when: "found == 'some'"
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:430
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:470
   nextAttempt:
     type: text
     component: Text
     text: { oneOf: [Deliveries.nextAttempt, Deliveries.firstAttempt], params: { time: time } }
     when: "found == 'some' and delivery == 'pending'"
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:433
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:473
   attemptsToggle:
     type: text
     component: Text
     text: { key: Deliveries.attempts, params: { count: count } }
     when: "found == 'some'"
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:461
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:501
   sendAgainButton:
     type: action
     component: Button
@@ -276,7 +286,7 @@ nodes:
     when: canSendAgain
     in: [historyShown, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:454
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:494
   newestLink:
     type: action
     component: LinkButton
@@ -286,7 +296,7 @@ nodes:
     emits: NEWEST
     when: notNewest
     in: [historyShown]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:294
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:334
   olderLink:
     type: action
     component: LinkButton
@@ -296,7 +306,7 @@ nodes:
     emits: OLDER
     when: hasMore
     in: [historyShown]
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:298
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:338
   # The review of the redelivery, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
     type: text

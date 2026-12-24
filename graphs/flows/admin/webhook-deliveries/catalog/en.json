@@ -13,6 +13,8 @@
   "Deliveries.settingsTab": "Settings",
   "Deliveries.deliveriesTab": "Deliveries",
   "Deliveries.done": "The event is on its way again. Load the page again in a moment to see the answer.",
+  "Deliveries.doneMoved": "The event is on its way again. It is listed under Waiting until the destination answers, then under its new result.",
+  "Deliveries.everyResult": "Show every result",
   "Deliveries.testHeading": "The answer to your test event",
   "Deliveries.testDelivered": "The destination took the test event.",
   "Deliveries.testWaiting": "The destination has not answered yet.",
@@ -50,5 +52,5 @@
   "Deliveries.newest": "Back to the newest",
   "Deliveries.older": "Older deliveries",
   "Deliveries.reviewHeading": "Review sending it again",
-  "Deliveries.effect": "The destination gets the same event with the same webhook-id. A server that has it already can drop it by that id."
+  "Deliveries.effect": "The event goes to the destination the webhook has now, with the same webhook-id. A server that has it already can drop it by that id."
 }

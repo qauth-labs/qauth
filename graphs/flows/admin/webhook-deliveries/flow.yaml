@@ -242,42 +242,42 @@ states:
       the history does not hold it. Then the filters, and each delivery, newest first: its event, its result, its time, when
       its next attempt is due, its event id, its attempts, folded, and Send again when it is finished and the webhook is on.
       A page with no delivery says why. Under it, the links to the older page and back to the newest.
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:200
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:230
     on:
       LOOK_AGAIN:
         target: readingTest
         guard: testWaits
         effect: [lookAgain]
         say: 'the admin follows Look again'
-        source: apps/admin-console/src/components/webhook-deliveries.tsx:128
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:158
       FILTER:
         target: readingHistory
         effect: [narrow]
         say: 'the admin chooses a result or an event type and presses Show deliveries'
-        source: apps/admin-console/src/components/webhook-deliveries.tsx:385
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:425
       CLEAR:
         target: readingHistory
         guard: narrowed
         effect: [widen]
         say: 'the admin follows Clear the filters'
-        source: apps/admin-console/src/components/webhook-deliveries.tsx:389
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:429
       OLDER:
         target: readingHistory
         guard: hasMore
         effect: [goOlder]
         say: 'the admin follows Older deliveries'
-        source: apps/admin-console/src/components/webhook-deliveries.tsx:298
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:338
       NEWEST:
         target: readingHistory
         guard: notNewest
         effect: [goNewest]
         say: 'the admin follows Back to the newest'
-        source: apps/admin-console/src/components/webhook-deliveries.tsx:294
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:334
       SEND_AGAIN:
         target: reviewing
         guard: canSendAgain
         say: 'the admin presses Send again on a finished delivery'
-        source: apps/admin-console/src/components/webhook-deliveries.tsx:286
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:326
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by Settings, All webhooks, the documentation or the navigation'
@@ -286,9 +286,9 @@ states:
   reviewing:
     title: Review sending the delivery again
     description: >-
-      The diff the console describes: the delivery, by its event and time, from its result to sent again. Above it, that the
-      destination gets the same event under the same id, so a server that has it can drop it. Every Send again is disabled
-      while it is open.
+      The diff the console describes: the delivery, by its event and time, from its result to sent again, and the destination
+      the webhook has now, where it goes. Above it, that the event keeps its id, so a server that has it can drop it. Every
+      Send again is disabled while it is open.
     source: apps/admin-console/src/components/client-review.tsx:66
     on:
       SAVE:
@@ -311,8 +311,8 @@ states:
     on:
       DONE:
         target: sentAgain
-        say: 'the delivery waits to be sent again: the console loads the tab with ?done=redelivered and its filters'
-        source: apps/admin-console/src/components/webhook-deliveries.tsx:248
+        say: 'the delivery waits to be sent again: the console loads the same page of the history with ?done=redelivered'
+        source: apps/admin-console/src/components/webhook-deliveries.tsx:288
       FAIL.notRun:
         target: notMade
         say: >-
@@ -337,12 +337,12 @@ states:
   sentAgain:
     type: final
     title: Say the event is on its way again, on the tab loaded again
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:75
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:108
     response:
       body:
         outcome: >-
-          sent again: the tab loads again with ?done=redelivered, says that the event is on its way, and lists the delivery as
-          waiting
+          sent again: the same page of the history loads with ?done=redelivered, says that the event is on its way, and lists
+          the delivery as waiting; a history of one result no longer holds it, says so, and links to every result
 
   historyRefused:
     type: final
@@ -380,8 +380,8 @@ assertions:
   - id: only-a-finished-delivery-is-sent-again
     never: "state in ['reviewing', 'steppingUp', 'sentAgain'] and delivery != 'finished'"
     say: 'A delivery that still has attempts to come is not sent again'
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:443
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:483
   - id: nothing-sent-again-to-a-webhook-that-is-off
     never: "state in ['reviewing', 'steppingUp', 'sentAgain'] and webhook == 'off'"
     say: 'Send again is offered only for a webhook that is on'
-    source: apps/admin-console/src/components/webhook-deliveries.tsx:443
+    source: apps/admin-console/src/components/webhook-deliveries.tsx:483

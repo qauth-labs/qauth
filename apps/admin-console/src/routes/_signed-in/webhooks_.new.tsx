@@ -1,8 +1,6 @@
-import { Alert } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useState } from 'react';
 
 import { describedChange, ListFailureNotice, ScreenHeading } from '../../components/administration';
 import { useAskedReview } from '../../components/client-review';
@@ -14,8 +12,8 @@ import {
   type WebhookDraft,
 } from '../../components/webhook-draft';
 import {
-  type AnsweredSecret,
-  answeredSecretOf,
+  SecretNotice,
+  useAnsweredSecret,
   useWebhookFields,
   useWebhookRefusals,
   WebhookForm,
@@ -85,8 +83,7 @@ function NewWebhook({
   const fieldsOf = useWebhookFields();
   const refusals = useWebhookRefusals();
   const review = useAskedReview(view.csrf, refusals.take);
-  const [answered, setAnswered] = useState<AnsweredSecret | null>(null);
-  const [unread, setUnread] = useState(false);
+  const [secret, takeSecret] = useAnsweredSecret();
 
   const reviewCreate = async (draft: WebhookDraft) => {
     refusals.clear();
@@ -101,27 +98,23 @@ function NewWebhook({
         fieldsOf(null, body, data.types)
       ),
     });
-    if (result === null) return;
-    const secret = answeredSecretOf(result.data);
-    if (secret === null) setUnread(true);
-    else setAnswered(secret);
+    if (result !== null) takeSecret(result.data);
   };
 
   return (
     <>
-      {unread ? (
-        <Alert variant="error">
-          {t('admin.webhooks.secret.unread')}{' '}
-          <a href={usersHref(view, WEBHOOKS_PATH)}>{t('admin.webhooks.back')}</a>
-        </Alert>
-      ) : null}
+      <SecretNotice
+        held={secret}
+        href={usersHref(view, WEBHOOKS_PATH)}
+        link={t('admin.webhooks.back')}
+      />
       {review.element}
       <WebhookForm
         isNew
         initial={NEW_WEBHOOK}
         catalog={data.types}
         // Once it is created, a second Review would add another webhook.
-        locked={review.open || unread || answered !== null}
+        locked={review.open || secret !== null}
         refused={refusals.refused}
         onEdit={refusals.edited}
         onReview={(draft) => {
@@ -129,17 +122,17 @@ function NewWebhook({
           return true;
         }}
       />
-      {answered === null ? null : (
+      {secret?.kind === 'shown' ? (
         <WebhookSecretDialog
-          answered={answered}
+          answered={secret.answered}
           rotated={false}
-          onDone={() => {
-            // Out of the page before it goes, so the browser keeps no copy to come back to.
-            setAnswered(null);
-            window.location.assign(usersHref(view, webhookPath(answered.id), { done: 'created' }));
-          }}
+          onDone={() =>
+            window.location.assign(
+              usersHref(view, webhookPath(secret.answered.id), { done: 'created' })
+            )
+          }
         />
-      )}
+      ) : null}
     </>
   );
 }

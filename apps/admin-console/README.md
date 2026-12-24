@@ -444,7 +444,10 @@ share `src/components/webhooks.tsx`; what the form checks and sends is
   saying the webhook changed, and it changes nothing until it is loaded again.
 - The signing secret is in the answer of a creation and of a rotation alone. The page shows it from
   its memory, in a dialog only its button closes, and then loads the webhook's page, which holds
-  none. No diff, approval, address or later read has it.
+  none. However the page is left, the secret goes first (`pagehide`), so a page the browser keeps
+  for Back holds none and says so. No diff, approval, address or later read has it.
+- The sender reads the webhook at each attempt, so a change applies to the deliveries that wait too:
+  the review of a new destination says that they go there.
 - A destination the admin API refuses says why on its field, and the form keeps what was typed. An
   edit is refused before its approval is asked; a new webhook's destination is resolved only once
   the approval is given, so its refusal comes after it.
@@ -454,6 +457,9 @@ share `src/components/webhooks.tsx`; what the form checks and sends is
 - After a test event the page opens the deliveries tab with `?test=<event id>`. Its loader waits up
   to about 5 s for the first attempt and shows what the destination answered; after that it says
   that it still waits, with a link that looks again.
+- "Send again" shows the destination the webhook has now, and comes back to the same page of the
+  history. A history of one result no longer holds the delivery, which waits: the page says so and
+  links to every result.
 - One call of `webhooks.deliveries.list` looks at a bounded number of deliveries, so a narrowed page
   reads on, three calls at most, and says when older ones are left to read.
 

@@ -3268,14 +3268,16 @@ test.describe('the admin console’s webhook screens', () => {
     await delivery.getByText('1 attempt').click();
     await expect(delivery.locator('[data-attempt="delivered"]')).toContainText('200');
 
-    // Send again: the same event, tried once more.
+    // Send again: the same event, tried once more, to the destination the review names. The history
+    // of delivered events no longer holds it, and links to every result, which does.
     await delivery.getByRole('button', { name: /^Send again/ }).click();
     await expect(diff.locator('tr[data-path="delivery"]')).toContainText('Sent again');
+    await expect(diff.locator('tr[data-path="url"]')).toContainText(destination);
     await approve();
     await loaded(/[?&]done=redelivered/);
-    await page.goto(`${page.url().split('?')[0]}?tab=deliveries&realm=${ACME_REALM_ID}`, {
-      waitUntil: 'networkidle',
-    });
+    await expect(page.locator('[data-outcome]')).toContainText('The event is on its way again.');
+    await page.getByRole('link', { name: 'Show every result', exact: true }).click();
+    await page.waitForLoadState('networkidle');
     await expect(delivery).toHaveAttribute('data-event', event ?? '');
     await expect(delivery).toHaveAttribute('data-status', 'delivered');
     await expect(delivery).toContainText('2 attempts');

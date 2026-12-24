@@ -21,10 +21,10 @@ import { usersHref } from '../../components/users';
 import { WebhookDeliveries } from '../../components/webhook-deliveries';
 import { type WebhookDraft, webhookDraftOf, webhookPatchOf } from '../../components/webhook-draft';
 import {
-  type AnsweredSecret,
-  answeredSecretOf,
   eventsSummary,
+  SecretNotice,
   titleOf,
+  useAnsweredSecret,
   useLastResult,
   useWebhookFields,
   useWebhookRefusals,
@@ -275,8 +275,7 @@ function WebhookSettings({
   const [gone, setGone] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [overlap, setOverlap] = useState<Overlap>('86400');
-  const [answered, setAnswered] = useState<AnsweredSecret | null>(null);
-  const [unread, setUnread] = useState(false);
+  const [secret, takeSecret] = useAnsweredSecret();
   const review = useAskedReview(
     view.csrf,
     useCallback(
@@ -288,7 +287,7 @@ function WebhookSettings({
       [take]
     )
   );
-  const locked = review.open || gone || answered !== null || unread;
+  const locked = review.open || gone || secret !== null;
   const path = { realmId: realm.id, subscriptionId: held.id };
   const headers = { 'if-match': etag ?? '' };
   const page = (query: Readonly<Record<string, string>> = {}) =>
@@ -308,7 +307,11 @@ function WebhookSettings({
     reviewThen(
       {
         heading: t('admin.webhooks.update.review'),
-        note: t('admin.webhooks.update.effect'),
+        // The sender reads the webhook at each attempt, so what waits follows the change too.
+        note:
+          patch.url === undefined
+            ? t('admin.webhooks.update.effect')
+            : t('admin.webhooks.update.effect-url'),
         change: describedChange(
           'webhooks.update',
           { path, headers, body: patch },
@@ -378,10 +381,7 @@ function WebhookSettings({
         ),
       })
       .then((result) => {
-        if (result === null) return;
-        const secret = answeredSecretOf(result.data);
-        if (secret === null) setUnread(true);
-        else setAnswered(secret);
+        if (result !== null) takeSecret(result.data);
       });
   };
 
@@ -415,11 +415,7 @@ function WebhookSettings({
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.webhooks.stale')}</Alert>
       ) : null}
-      {unread ? (
-        <Alert variant="error">
-          {t('admin.webhooks.secret.unread')} <a href={page()}>{t('admin.users.moved-action')}</a>
-        </Alert>
-      ) : null}
+      <SecretNotice held={secret} href={page()} link={t('admin.users.moved-action')} />
       {review.element}
       <WebhookForm
         isNew={false}
@@ -500,17 +496,13 @@ function WebhookSettings({
           <p>{t('admin.webhooks.delete.effect')}</p>
         </ConfirmDialog>
       ) : null}
-      {answered === null ? null : (
+      {secret?.kind === 'shown' ? (
         <WebhookSecretDialog
-          answered={answered}
+          answered={secret.answered}
           rotated
-          onDone={() => {
-            // Out of the page before it goes, so the browser keeps no copy to come back to.
-            setAnswered(null);
-            window.location.assign(page({ done: 'rotated' }));
-          }}
+          onDone={() => window.location.assign(page({ done: 'rotated' }))}
         />
-      )}
+      ) : null}
     </>
   );
 }

@@ -35,7 +35,7 @@ nodes:
     component: Page
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:58
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:56
   backLink:
     type: action
     component: LinkButton
@@ -44,7 +44,7 @@ nodes:
     text: { key: NewWebhook.back }
     emits: NAVIGATE
     in: [formShown]
-    source: apps/admin-console/src/components/webhooks.tsx:59
+    source: apps/admin-console/src/components/webhooks.tsx:61
   docsLink:
     type: action
     component: LinkButton
@@ -53,20 +53,20 @@ nodes:
     text: { key: NewWebhook.docs }
     emits: NAVIGATE
     in: [formShown]
-    source: apps/admin-console/src/components/webhooks.tsx:60
+    source: apps/admin-console/src/components/webhooks.tsx:62
   pageHeading:
     type: text
     component: Heading
     role: heading
     text: { key: NewWebhook.heading }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:61
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:59
   pageBody:
     type: text
     component: Text
     text: { key: NewWebhook.body, params: { realm: realm } }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:62
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:60
   # The webhook was added, but its answer held no secret the page could read.
   unreadAlert:
     type: alert
@@ -75,14 +75,14 @@ nodes:
     tone: danger
     text: { key: NewWebhook.unread }
     in: [createdUnread]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.new.tsx:114
+    source: apps/admin-console/src/components/webhooks.tsx:673
   formHeading:
     type: text
     component: Heading
     role: heading
     text: { key: NewWebhook.form }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/components/webhooks.tsx:343
+    source: apps/admin-console/src/components/webhooks.tsx:338
   urlField:
     type: field
     component: TextField
@@ -91,13 +91,13 @@ nodes:
     value: { key: NewWebhook.urlValue, params: { destination: destination } }
     emits: TYPE
     in: [formShown]
-    source: apps/admin-console/src/components/webhooks.tsx:349
+    source: apps/admin-console/src/components/webhooks.tsx:344
   urlHelp:
     type: text
     component: Text
     text: { key: NewWebhook.urlHelp }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/components/webhooks.tsx:351
+    source: apps/admin-console/src/components/webhooks.tsx:346
   # Why the admin API refused the destination, in its own words, until the field is changed.
   urlRefused:
     type: text
@@ -105,7 +105,7 @@ nodes:
     text: { key: NewWebhook.urlRefused }
     when: refusalShown
     in: [formShown, notMade]
-    source: apps/admin-console/src/components/webhooks.tsx:352
+    source: apps/admin-console/src/components/webhooks.tsx:347
   descriptionField:
     type: field
     component: TextField
@@ -113,13 +113,13 @@ nodes:
     text: { key: NewWebhook.description }
     value: { key: NewWebhook.descriptionValue, params: { description: description } }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/components/webhooks.tsx:359
+    source: apps/admin-console/src/components/webhooks.tsx:354
   descriptionHelp:
     type: text
     component: Text
     text: { key: NewWebhook.descriptionHelp }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/components/webhooks.tsx:361
+    source: apps/admin-console/src/components/webhooks.tsx:356
   # The events: two radio buttons, then the types of the catalog or the categories.
   pickRadio:
     type: field
@@ -127,14 +127,14 @@ nodes:
     role: radio
     text: { key: NewWebhook.pick }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/components/webhooks.tsx:427
+    source: apps/admin-console/src/components/webhooks.tsx:422
   everyRadio:
     type: field
     component: Radio
     role: radio
     text: { key: NewWebhook.pickEvery }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/components/webhooks.tsx:435
+    source: apps/admin-console/src/components/webhooks.tsx:430
   typeSearch:
     type: field
     component: TextField
@@ -142,7 +142,7 @@ nodes:
     text: { key: NewWebhook.search }
     value: { literal: '' }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/components/webhooks.tsx:514
+    source: apps/admin-console/src/components/webhooks.tsx:509
   pickedStatus:
     type: status
     component: Status
@@ -150,14 +150,14 @@ nodes:
     tone: neutral
     text: { key: NewWebhook.picked, params: { count: count } }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/components/webhooks.tsx:529
+    source: apps/admin-console/src/components/webhooks.tsx:524
   enabledBox:
     type: field
     component: Checkbox
     role: checkbox
     text: { key: NewWebhook.enabled }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
-    source: apps/admin-console/src/components/webhooks.tsx:376
+    source: apps/admin-console/src/components/webhooks.tsx:371
   # Under each field that does not pass, what it takes.
   entryError:
     type: text
@@ -174,7 +174,7 @@ nodes:
       }
     when: errorsShown
     in: [formShown]
-    source: apps/admin-console/src/components/webhooks.tsx:309
+    source: apps/admin-console/src/components/webhooks.tsx:304
   reviewButton:
     type: action
     component: Button
@@ -185,7 +185,7 @@ nodes:
     emits: REVIEW
     in: [formShown, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/webhooks.tsx:385
+    source: apps/admin-console/src/components/webhooks.tsx:380
   # The review of the change, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
     type: text
@@ -254,14 +254,14 @@ nodes:
     role: dialog
     name: { labelledBy: secretTitle }
     in: [revealing]
-    source: apps/admin-console/src/components/webhooks.tsx:654
+    source: apps/admin-console/src/components/webhooks.tsx:698
   secretTitle:
     type: text
     component: Heading
     role: heading
     text: { key: NewWebhook.secretTitle }
     in: [revealing]
-    source: apps/admin-console/src/components/webhooks.tsx:656
+    source: apps/admin-console/src/components/webhooks.tsx:700
   secretOnce:
     type: alert
     component: Alert
@@ -269,20 +269,20 @@ nodes:
     tone: warning
     text: { key: NewWebhook.secretOnce }
     in: [revealing]
-    source: apps/admin-console/src/components/webhooks.tsx:666
+    source: apps/admin-console/src/components/webhooks.tsx:710
   secretField:
     type: list
     component: List
     role: group
     name: { key: NewWebhook.secret }
     in: [revealing]
-    source: apps/admin-console/src/components/webhooks.tsx:667
+    source: apps/admin-console/src/components/webhooks.tsx:711
   secretValue:
     type: text
     component: Text
     text: { key: NewWebhook.secretValue, params: { secret: secret } }
     in: [revealing]
-    source: apps/admin-console/src/components/webhooks.tsx:667
+    source: apps/admin-console/src/components/webhooks.tsx:711
   copyButton:
     type: action
     component: Button
@@ -297,7 +297,7 @@ nodes:
     component: Text
     text: { key: NewWebhook.secretUse }
     in: [revealing]
-    source: apps/admin-console/src/components/webhooks.tsx:668
+    source: apps/admin-console/src/components/webhooks.tsx:712
   storedButton:
     type: action
     component: Button
@@ -307,7 +307,7 @@ nodes:
     text: { key: NewWebhook.stored }
     emits: CLOSE
     in: [revealing]
-    source: apps/admin-console/src/components/webhooks.tsx:662
+    source: apps/admin-console/src/components/webhooks.tsx:706
 
 edges:
   - { labelledBy: [secretDialog, secretTitle] }

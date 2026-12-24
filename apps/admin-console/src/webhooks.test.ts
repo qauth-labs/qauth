@@ -389,6 +389,11 @@ describe('the deliveries of a webhook', () => {
     expect(await page(tab)).toContain(
       `data-delivery="${delivery}" data-event="${event}" data-status="delivered"`
     );
+    // A history of failed deliveries no longer holds it, and says where it is.
+    const failed = await page(`${tab}&result=failed&done=redelivered`);
+    expect(failed).not.toContain(`data-delivery="${delivery}"`);
+    expect(failed).toContain(en.t('admin.webhooks.done.redelivered-moved'));
+    expect(failed).toContain(en.t('admin.webhooks.done.redelivered-every'));
   });
 });
 

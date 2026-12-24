@@ -6028,8 +6028,12 @@
     "description": "The heading of the review of a change of a webhook."
   },
   "admin.webhooks.update.effect": {
-    "message": "The change applies to the events that happen from now on. The signing secret stays the same.",
-    "description": "What a change of a webhook does, in its review."
+    "message": "The change also applies to events that wait to be sent: one the webhook no longer gets is not sent. The signing secret stays the same.",
+    "description": "What a change of a webhook does, in its review, when its destination stays."
+  },
+  "admin.webhooks.update.effect-url": {
+    "message": "Events that wait to be sent go to the new destination too. The signing secret stays the same: if someone else runs the new destination, make a new secret after this change.",
+    "description": "What a change of a webhook does, in its review, when it gets a new destination."
   },
   "admin.webhooks.test.heading": {
     "message": "Send a test event",
@@ -6171,6 +6175,10 @@
     "message": "The change was made, but the console could not read the new signing secret. Make a new one on the page of the webhook.",
     "description": "An error after a webhook was added or its secret rotated, before a link."
   },
+  "admin.webhooks.secret.gone": {
+    "message": "The signing secret is no longer shown. If you did not store it, make a new one on the page of the webhook.",
+    "description": "A warning on a page the browser brings back after it was left with the signing secret on it, before a link."
+  },
   "admin.webhooks.delete.heading": {
     "message": "Delete this webhook",
     "description": "The heading over the button that deletes a webhook."
@@ -6210,6 +6218,14 @@
   "admin.webhooks.done.redelivered": {
     "message": "The event is on its way again. Load the page again in a moment to see the answer.",
     "description": "After a delivery was sent again, on the deliveries tab."
+  },
+  "admin.webhooks.done.redelivered-moved": {
+    "message": "The event is on its way again. It is listed under Waiting until the destination answers, then under its new result.",
+    "description": "After a delivery was sent again from a history filtered by result, which no longer holds it, before the link that shows every result. Waiting is the name of a result."
+  },
+  "admin.webhooks.done.redelivered-every": {
+    "message": "Show every result",
+    "description": "The link after it, to the history not filtered by result."
   },
   "admin.webhooks.done.deleted": {
     "message": "The webhook was deleted.",
@@ -6324,8 +6340,12 @@
     "description": "The heading of the review of sending a delivery again."
   },
   "admin.webhooks.redeliver.effect": {
-    "message": "The destination gets the same event with the same webhook-id. A server that has it already can drop it by that id.",
+    "message": "The event goes to the destination the webhook has now, with the same webhook-id. A server that has it already can drop it by that id.",
     "description": "What sending a delivery again does, in its review. webhook-id is the name of a header."
+  },
+  "admin.webhooks.redeliver.field": {
+    "message": "Goes to",
+    "description": "The line of the diff of sending a delivery again: the address it goes to."
   },
   "admin.webhooks.redeliver.after": {
     "message": "Sent again",
