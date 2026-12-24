@@ -157,7 +157,7 @@ describe('provisionAccountConsoleClient (real Postgres)', () => {
       })
     );
     await provisionAccountConsoleClient(db(), 'master', SPEC);
-    expect((await row(realmId, 'system')).audience).toEqual(['urn:qauth:aud:developer:v1-rc.0']);
+    expect((await row(realmId, 'system')).audience).toEqual(['urn:qauth:aud:developer:v1-rc.1']);
     expect((await row(realmId)).audience).toEqual(['urn:qauth:aud:account:v1-rc.1']);
   });
 

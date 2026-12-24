@@ -57,7 +57,7 @@ const SANDBOX_ISSUER = `https://${HOST_SANDBOX}`;
 const PORTAL = 'https://portal.example.com';
 const CALLBACK = `${PORTAL}/flow-test/callback`;
 const SESSION = 'portal-session-1';
-const DEVELOPER = '/developer/v1-rc.0';
+const DEVELOPER = '/developer/v1-rc.1';
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 type Logger = (level: string, message: string, fields?: Record<string, unknown>) => void;

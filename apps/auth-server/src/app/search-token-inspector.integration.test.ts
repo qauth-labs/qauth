@@ -45,7 +45,7 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  */
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
-const DEVELOPER = '/developer/v1-rc.0';
+const DEVELOPER = '/developer/v1-rc.1';
 const RESOURCE = 'https://api.example.com';
 
 /** Every line the server logged, at every level. */

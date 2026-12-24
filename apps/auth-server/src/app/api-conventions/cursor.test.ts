@@ -13,7 +13,7 @@ describe('list cursors (#524)', () => {
 
     expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(decodeCursor('developer.clients', cursor)).toEqual({ at: 1_700_000_000_123, id: ID_A });
-    expect(() => decodeCursor('developer.consents', cursor)).toThrow(InvalidCursorError);
+    expect(() => decodeCursor('account.consents', cursor)).toThrow(InvalidCursorError);
   });
 
   it.each([

@@ -19,7 +19,7 @@ describe('API_FAMILY_PREFIXES', () => {
     expect(Object.values(API_FAMILY_PREFIXES)).toEqual([
       '/admin/v1-rc.0',
       '/account/v1-rc.1',
-      '/developer/v1-rc.0',
+      '/developer/v1-rc.1',
     ]);
   });
 });
@@ -28,7 +28,7 @@ describe('apiFamilyOf', () => {
   it.each([
     ['/admin/v1-rc.0/realms/:realmId', { family: 'admin', major: 1, rc: 0 }],
     ['/account/v1-rc.12', { family: 'account', major: 1, rc: 12 }],
-    ['/developer/v1-rc.0/clients/{clientId}', { family: 'developer', major: 1, rc: 0 }],
+    ['/developer/v1-rc.1/clients/{clientId}', { family: 'developer', major: 1, rc: 1 }],
     ['/admin/v1/realms', { family: 'admin', major: 1 }],
     ['/admin/v2/realms', { family: 'admin', major: 2 }],
   ])('reads %s', (path, expected) => {
@@ -66,7 +66,7 @@ describe('API_FAMILY_AUDIENCES (#509)', () => {
     expect(API_FAMILY_AUDIENCES).toEqual({
       admin: 'urn:qauth:aud:admin:v1-rc.0',
       account: 'urn:qauth:aud:account:v1-rc.1',
-      developer: 'urn:qauth:aud:developer:v1-rc.0',
+      developer: 'urn:qauth:aud:developer:v1-rc.1',
     });
     for (const [family, audience] of Object.entries(API_FAMILY_AUDIENCES)) {
       const prefix = API_FAMILY_PREFIXES[family as keyof typeof API_FAMILY_PREFIXES];

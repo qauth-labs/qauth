@@ -44,7 +44,7 @@ export type ClientEnvironment = 'development' | 'staging' | 'production';
 
 /**
  * An OAuth client as the portal's pages use it: the developer API's
- * representation (`/developer/v1-rc.0/clients`, #524) mapped onto the
+ * representation (`/developer/v1-rc.1/clients`, #524) mapped onto the
  * portal's own camelCase names, times as epoch milliseconds. The plaintext
  * `clientSecret` is deliberately absent here — it only exists on
  * {@link ClientWithSecret}.
@@ -210,53 +210,11 @@ export interface AddClientSecretInput {
   label?: string;
 }
 
-/**
- * Who a consent's client is, as the auth server's client display rules say
- * from its own records (ADR-019 Decision 6, #915): the rules the consent
- * screen names a client by. What the server verified comes first: `kind`,
- * and for a `cimd` or `admin_registered` client its `verifiedDomain` in ASCII
- * form. `declaredName` is only what the client declared about itself, already
- * stripped and capped: a page shows it labelled as declared, never as the
- * app's identity.
- */
-export interface ConsentClient {
-  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
-  verifiedDomain?: {
-    host: string;
-    /** The part of `host` a page highlights. */
-    registrableDomain: string;
-    /** Under a shared-hosting suffix, where anyone can publish: a page flags it. */
-    sharedHosting: boolean;
-  };
-  declaredName?: string;
-  /** Registered itself recently: a page shows a notice. */
-  newClient: boolean;
-}
-
-/**
- * One active consent of the developer as a user (issue #366), from
- * `GET /developer/v1-rc.0/consents`, mapped onto the portal's names. The
- * client is named by `client` alone: the raw `client_name` the API also
- * carries is not mapped, so no page can show it as the app's identity (#915).
- */
-export interface Consent {
-  id: string;
-  clientId: string;
-  client: ConsentClient;
-  scopes: string[];
-  /** Epoch milliseconds. */
-  grantedAt: number;
-}
-
-export interface ConsentListData {
-  consents: Consent[];
-}
-
 /** How much a CIMD finding matters (#604). */
 export type CimdFindingSeverity = 'error' | 'warning' | 'info';
 
 /**
- * One finding of the CIMD validator (`POST /developer/v1-rc.0/cimd/validate`,
+ * One finding of the CIMD validator (`POST /developer/v1-rc.1/cimd/validate`,
  * #604): a stable `code`, its `severity`, the member of the document it is
  * about (`url` for the URL, `null` for the document or the fetch as a whole),
  * what QAuth found and how to fix it. It quotes nothing of the document.
@@ -304,7 +262,7 @@ export interface SearchToken {
 }
 
 /**
- * The answer of the developer API's search (`GET /developer/v1-rc.0/search`,
+ * The answer of the developer API's search (`GET /developer/v1-rc.1/search`,
  * #607): the groups it knows, each possibly empty. A group the API adds later
  * is ignored here.
  */
@@ -316,7 +274,7 @@ export interface SearchResults {
 
 /**
  * What the developer API's token inspector reads of a token a realm issued
- * to one of the developer's clients (`POST /developer/v1-rc.0/tokens/inspect`,
+ * to one of the developer's clients (`POST /developer/v1-rc.1/tokens/inspect`,
  * #607). Never the token.
  */
 export interface TokenInspection {
@@ -681,11 +639,11 @@ async function apiRequest<T>(
 }
 
 // ---------------------------------------------------------------------------
-// The developer API (`/developer/v1-rc.0`, #524)
+// The developer API (`/developer/v1-rc.1`, #524)
 // ---------------------------------------------------------------------------
 
 /** Where the developer API is served. */
-export const DEVELOPER_API = '/developer/v1-rc.0';
+export const DEVELOPER_API = '/developer/v1-rc.1';
 
 /** A client as the developer API represents it: RFC 7591 names, RFC 3339 times. */
 interface WireClient {
@@ -749,23 +707,6 @@ interface WireClientSession {
   firstSeenAt: string;
   expiresAt: string;
 }
-
-/** A consent as the developer API represents it. */
-interface WireConsent {
-  id: string;
-  client_id: string;
-  client_name: string;
-  scopes: string[];
-  grantedAt: string;
-  /** Absent from an auth-server that predates it (#915). */
-  client?: ConsentClient;
-}
-
-/**
- * The client of a consent the answer does not describe: nothing about it is
- * verified, and no name is shown rather than an unchecked one.
- */
-const UNKNOWN_CONSENT_CLIENT: ConsentClient = { kind: 'unverified', newClient: false };
 
 /** A resource server as the developer API represents it (#605). */
 interface WireResourceServer {
@@ -896,16 +837,6 @@ async function readOnePage<Wire, Item>(
     : result;
 }
 
-function fromWireConsent(wire: WireConsent): Consent {
-  return {
-    id: wire.id,
-    clientId: wire.client_id,
-    client: wire.client ?? UNKNOWN_CONSENT_CLIENT,
-    scopes: wire.scopes,
-    grantedAt: epochMs(wire.grantedAt),
-  };
-}
-
 /** A create's body in the developer API's names; members left out keep their defaults. */
 function toWireNewClient(input: CreateClientInput): Record<string, unknown> {
   return {
@@ -942,9 +873,8 @@ function toWireClientPatch(input: UpdateClientInput): Record<string, unknown> {
 
 /**
  * Every item of a developer API list, following `nextCursor` page by page.
- * The pages the portal shows are short (a developer's clients, a client's
- * keys, a user's consents), so it reads them whole, as it did before lists
- * were paged.
+ * The lists the portal shows are short (a developer's clients, a client's
+ * keys), so it reads them whole, as it did before lists were paged.
  */
 async function listAll<Item>(path: string, accessToken: string): Promise<Result<Item[]>> {
   const items: Item[] = [];
@@ -1014,23 +944,6 @@ export const authServerClient = {
     return result.ok
       ? { ok: true, data: { clients: result.data.map((wire) => fromWireClient(wire)) } }
       : result;
-  },
-
-  async listConsents(accessToken: string): Promise<Result<ConsentListData>> {
-    const result = await listAll<WireConsent>(`${DEVELOPER_API}/consents`, accessToken);
-    return result.ok ? { ok: true, data: { consents: result.data.map(fromWireConsent) } } : result;
-  },
-
-  /**
-   * Revoke one consent. The developer API is Bearer-authenticated, so unlike
-   * the cookie-authed `/consents` it needs no `X-CSRF-Token` header.
-   */
-  revokeConsent(accessToken: string, id: string): Promise<Result<null>> {
-    return apiRequestNoContent(`${DEVELOPER_API}/consents/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${accessToken}` },
-      skipContentType: true,
-    });
   },
 
   /**

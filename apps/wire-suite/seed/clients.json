@@ -25,7 +25,7 @@
       "grant_types": ["authorization_code"],
       "response_types": ["code"],
       "scopes": ["openid", "qauth:developer:read", "qauth:developer:write"],
-      "audience": ["urn:qauth:aud:developer:v1-rc.0"],
+      "audience": ["urn:qauth:aud:developer:v1-rc.1"],
       "redirect_uris": ["http://127.0.0.1:9/wire-suite/cli-callback"],
       "require_pkce": true,
       "token_endpoint_auth_method": "none",

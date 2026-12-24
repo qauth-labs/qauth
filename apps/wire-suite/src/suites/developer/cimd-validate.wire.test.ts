@@ -14,9 +14,9 @@ import { expectProblem } from '../../helpers/error-shape';
 
 const { baseUrl } = wireConfig();
 
-describe('[POST /developer/v1-rc.0/cimd/validate] the CIMD validator', () => {
+describe('[POST /developer/v1-rc.1/cimd/validate] the CIMD validator', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.0/cimd/validate'), {
+    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.1/cimd/validate'), {
       method: 'POST',
       redirect: 'manual',
       headers: { 'content-type': 'application/json' },

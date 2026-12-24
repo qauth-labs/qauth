@@ -3229,19 +3229,29 @@ through the account API's `/account/v1-rc.1/consents`
 ([#691](https://github.com/qauth-labs/qauth/issues/691)). Three routes that
 v0.2 deprecated answer `404` from this release:
 
-| Gone                        | Use instead                                                                                         |
-| --------------------------- | --------------------------------------------------------------------------------------------------- |
-| `GET /api/consents`         | `GET /developer/v1-rc.0/consents`, or `GET /account/v1-rc.1/consents` with an account token         |
-| `DELETE /api/consents/{id}` | `DELETE /developer/v1-rc.0/consents/{consentId}`, or `DELETE /account/v1-rc.1/consents/{consentId}` |
-| `DELETE /consents/{id}`     | `DELETE /account/v1-rc.1/consents/{consentId}`                                                      |
+| Gone                        | Use instead                                    |
+| --------------------------- | ---------------------------------------------- |
+| `GET /api/consents`         | `GET /account/v1-rc.1/consents`                |
+| `DELETE /api/consents/{id}` | `DELETE /account/v1-rc.1/consents/{consentId}` |
+| `DELETE /consents/{id}`     | `DELETE /account/v1-rc.1/consents/{consentId}` |
 
-The developer portal has called the developer API since v0.2, so it needs
-nothing. A script that still calls `/api/consents` sends the same token to
-`/developer/v1-rc.0/consents` and reads the list from `items` instead of
-`consents`, with `client_id` and `client_name` for `clientId` and
-`clientName`, `grantedAt` as an RFC 3339 time, and further pages under
-`nextCursor`. The cookie-authenticated `GET /consents` stays, deprecated, for
-the CSRF token `POST /auth/link/wallet` takes from it. There is no migration.
+The developer API's own copy of the list, `/developer/v1-rc.0/consents`, is
+gone too ([below](#the-developer-api-moves-to-v1-rc1)), so a script that still
+calls `/api/consents` needs a token for the account API: its client lists
+`urn:qauth:aud:account:v1-rc.1` in its `audience` and `qauth:account:read` in
+its `scopes`, and it asks for that resource with that scope. It
+reads the list from `items` instead of `consents`, with `client_id` and
+`client_name` for `clientId` and `clientName`, `grantedAt` as an RFC 3339
+time, and further pages under `nextCursor`.
+
+To disconnect an app, a person uses the account console. A program can do it
+with `qauth:account:write`, but that scope is far wider than the routes it
+replaces: it reaches every write of the person's account, ending their
+sessions and, soon after a sign-in, deleting the account among them. Do not
+add it to a command-line client on developers' machines; give it to a
+confidential client of its own, or to none. The cookie-authenticated
+`GET /consents` stays, deprecated, for the CSRF token `POST /auth/link/wallet`
+takes from it. There is no migration.
 
 ### A person can delete their own account: migration 0120
 
@@ -3715,6 +3725,60 @@ GRANT EXECUTE ON FUNCTION "session_logout_deliveries"(uuid, uuid[]) TO <admin_ro
 Without the second, `/oauth/token` answers `500` for every approved device code and logs
 `permission denied for table realm_session_revocations`; without the others, the new pages answer
 `500`.
+
+### The developer API moves to `v1-rc.1`
+
+A person's consents belong to their account, so the developer API no longer
+lists or revokes them ([#1512](https://github.com/qauth-labs/qauth/issues/1512)):
+`GET /developer/v1-rc.0/consents` and
+`DELETE /developer/v1-rc.0/consents/{consentId}` are gone, and with them the
+developer portal's `/consents` page. A developer finds the same list in the
+account console's connected apps, and a program calls the account API's
+`/account/v1-rc.1/consents`
+([The old consent routes are gone](#the-old-consent-routes-are-gone)).
+
+Removing an operation is a breaking change, and before 1.0.0 a breaking change
+raises the release candidate
+([API conventions](/reference/api-conventions/#release-candidates)). The
+developer API is now served at `/developer/v1-rc.1`, to tokens whose audience
+is `urn:qauth:aud:developer:v1-rc.1`, and nothing is served at
+`/developer/v1-rc.0` any more. Its other operations are the same.
+
+- **A script or a CLI** calls `/developer/v1-rc.1` and asks for the resource
+  `urn:qauth:aud:developer:v1-rc.1`, in a new sign-in. This holds for the
+  deprecated `/api/clients` routes too, and for a dynamic registration
+  (`POST /oauth/register`) that names its developer with a token: they keep
+  their path, and take only a token for the new audience.
+- **Its client** lists `urn:qauth:aud:developer:v1-rc.1` in its `audience`,
+  through the admin API or the seed manifest. No migration rewrites a client's
+  `audience`: until the operator adds the value, the client gets no token for
+  the new audience, and the developer API refuses a token for the old one with
+  `401`. Add it beside `urn:qauth:aud:developer:v1-rc.0` before the upgrade, so
+  the old nodes and the new ones both serve the client, and take the old value
+  out afterwards. A token still carries one of them, the one the script names as
+  its `resource`. From this release the seed script refuses a manifest whose
+  `management_api_access` client does not list the new audience.
+- **The developer portal** needs nothing from the operator but the same
+  release, and its sign-in fails while the auth server is between the two. The
+  portal's client, `system`, gets the new audience from this release's
+  migration runner, when the runner provisions that client
+  (`SYSTEM_CLIENT_REDIRECT_URI`), and from each auth server node with the `api`
+  role as it starts. A node of the previous release refuses the portal's new
+  tokens from then on, so run the runner and replace the auth server nodes back
+  to back, then upgrade the portal. A portal session begun before the upgrade
+  holds an access token for the old audience, which the new auth server refuses,
+  so a developer signs in again; the portal's next refresh of the token
+  (`ACCESS_TOKEN_LIFESPAN`, 15 minutes by default) gets one for the new audience
+  too.
+- **A rolling upgrade:** a node of either version refuses the other's tokens and
+  serves only its own path. A node of the previous release also gives `system`
+  the old audience back when it starts, and at a request with a token that it
+  serves on `/api/clients` or `/oauth/register`. If the portal returns a
+  developer to its sign-in page after every sign-in once the last old node has
+  stopped, that node wrote the old audience last: restart one auth server node
+  of this release that has the `api` role, which writes the new one.
+
+There is no migration.
 
 ## Upgrading within 1.x
 

@@ -15,7 +15,7 @@ import { emitUserEvent } from './user-events';
 
 /**
  * A developer's client secrets (#606, ADR-020 §3): the developer API's
- * `/developer/v1-rc.0/clients/{clientId}/secrets` and the legacy
+ * `/developer/v1-rc.1/clients/{clientId}/secrets` and the legacy
  * regeneration of both client APIs. The client is one the developer owns
  * (ADR-012): another developer's, or one of another realm, is 404, as every
  * developer route answers it.

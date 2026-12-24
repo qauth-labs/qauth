@@ -66,7 +66,7 @@ async function managementClientOf(
  * not revoked. Every user access token passes that check — a token issued to
  * a third-party client, one bound to an RFC 8707 resource, a delegated RFC
  * 8693 token — because each carries the user's id as `sub`. The management
- * API (clients, API keys, consents, DCR attribution) must accept only the
+ * API (clients, API keys, DCR attribution) must accept only the
  * tokens of the clients the operator chose, so this pins all three claims
  * that identify one:
  *
@@ -79,7 +79,7 @@ async function managementClientOf(
  *   operator's ordinary third-party client, with no first-party profile, so
  *   the person sees the consent screen before it gets one (Decision 9).
  * - `aud` holds exactly the developer API's audience,
- *   `urn:qauth:aud:developer:v1-rc.0`, the system client's since #524. The
+ *   `urn:qauth:aud:developer:v1-rc.1`, the system client's since #524. The
  *   release of #509 accepted it and minted the system client's `client_id`;
  *   this one mints it and no longer accepts the `client_id` (expand, then
  *   contract: ADR-018 §5). So a portal token minted before the upgrade is
@@ -96,8 +96,8 @@ async function managementClientOf(
  *   subject's: `sub` must name a user of this realm. A management token from
  *   realm A is refused at realm B, as a token naming no user is (#489).
  *
- * It checks no scope: the caller that acts on the developer's clients or
- * consents checks the developer scope it needs after it (#933), the
+ * It checks no scope: the caller that acts on the developer's clients
+ * checks the developer scope it needs after it (#933), the
  * `/api/*` routes through `createRequireManagementJwt` and a dynamic
  * registration's attribution itself.
  *

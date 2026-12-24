@@ -739,7 +739,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
   });
 
   describe('a QAuth API audience as resource (#509)', () => {
-    const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+    const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 
     async function authorizeFor(client: Record<string, unknown>, resource: string[]) {
       const { fastify, ctx, sessions } = makeFastify();
@@ -2798,7 +2798,7 @@ describe('GET /oauth/authorize — the retired Bearer path (#524)', () => {
     (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
       sub: BEARER_USER,
       clientId: 'system',
-      aud: 'urn:qauth:aud:developer:v1-rc.0',
+      aud: 'urn:qauth:aud:developer:v1-rc.1',
     });
     const { reply, state } = createReply();
     await ctx.handler!(
@@ -3770,9 +3770,9 @@ describe('GET /oauth/authorize — resources that take different access-token al
   });
 
   it('reads no registration for QAuth API audiences alone', async () => {
-    const { listByRealm } = await authorizeFor(['urn:qauth:aud:developer:v1-rc.0'], {
+    const { listByRealm } = await authorizeFor(['urn:qauth:aud:developer:v1-rc.1'], {
       ...CLIENT,
-      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      audience: ['urn:qauth:aud:developer:v1-rc.1'],
     });
     expect(listByRealm).not.toHaveBeenCalled();
     startInteraction.mockClear();

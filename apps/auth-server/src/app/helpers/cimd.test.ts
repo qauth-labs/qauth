@@ -442,7 +442,7 @@ describe('toCimdClientInsert — agent classification (ADR-007 §2)', () => {
 // is; the document still resolves.
 describe('toCimdClientInsert — the reserved urn:qauth:aud: namespace (#509)', () => {
   it.each([
-    ['audience', 'urn:qauth:aud:developer:v1-rc.0'],
+    ['audience', 'urn:qauth:aud:developer:v1-rc.1'],
     ['audience', ['https://api.example.com', 'urn:qauth:aud:admin:v1-rc.0']],
     ['resource', 'URN:QAUTH:AUD:account:v1-rc.1'],
     ['resource', ['urn:qauth:aud:other']],
@@ -457,7 +457,7 @@ describe('toCimdClientInsert — the reserved urn:qauth:aud: namespace (#509)', 
   it('resolves such a document through the cache too', async () => {
     const fastify = fastifyStub();
     egressGet.mockResolvedValue(
-      ok(validDoc({ resource: 'urn:qauth:aud:developer:v1-rc.0' }), {
+      ok(validDoc({ resource: 'urn:qauth:aud:developer:v1-rc.1' }), {
         'cache-control': 'max-age=600',
       })
     );

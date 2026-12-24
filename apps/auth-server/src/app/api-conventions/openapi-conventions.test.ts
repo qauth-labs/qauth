@@ -166,7 +166,7 @@ async function buildFixtureDocument(): Promise<Doc> {
   );
 
   app.get(
-    '/developer/v1-rc.0/clients',
+    '/developer/v1-rc.1/clients',
     {
       schema: {
         operationId: 'clients.list',
@@ -218,7 +218,7 @@ function rulesOf(doc: Doc): ConventionRule[] {
 const LIST = (doc: Doc) => doc.paths['/admin/v1-rc.0/realms'].get;
 const GET = (doc: Doc) => doc.paths['/admin/v1-rc.0/realms/{realmId}'].get;
 const PATCH = (doc: Doc) => doc.paths['/admin/v1-rc.0/realms/{realmId}/policies'].patch;
-const CLIENTS = (doc: Doc) => doc.paths['/developer/v1-rc.0/clients'].get;
+const CLIENTS = (doc: Doc) => doc.paths['/developer/v1-rc.1/clients'].get;
 const jsonSchema = (operation: Doc, status = '200') =>
   operation.responses[status].content['application/json'].schema;
 

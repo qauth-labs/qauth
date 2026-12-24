@@ -43,7 +43,7 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-const DEVELOPER = '/developer/v1-rc.0';
+const DEVELOPER = '/developer/v1-rc.1';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
 const HEX_SECRET = /^[0-9a-f]{64}$/;

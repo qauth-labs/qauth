@@ -31,15 +31,6 @@ function AuthedLayout() {
               <Link to="/clients" className="text-body hover:text-foreground text-sm">
                 Clients
               </Link>
-              {/*
-                #366: the consent screen had no link anywhere in the portal, so
-                a developer could only reach it by typing the URL. Between that
-                and having no test, nothing exercised the page and its 401 went
-                unnoticed.
-              */}
-              <Link to="/consents" className="text-body hover:text-foreground text-sm">
-                Authorized apps
-              </Link>
               {/* #604: what a realm makes of a client's metadata document. */}
               <Link to="/cimd" className="text-body hover:text-foreground text-sm">
                 Validate CIMD

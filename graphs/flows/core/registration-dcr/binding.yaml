@@ -314,7 +314,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -376,7 +376,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -439,7 +439,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -507,7 +507,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -728,7 +728,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:read
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -792,7 +792,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -863,7 +863,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:read
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -1041,7 +1041,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:read
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -1105,7 +1105,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -1170,7 +1170,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:read
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -1517,7 +1517,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -1582,7 +1582,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -1647,7 +1647,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -1712,7 +1712,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -1777,7 +1777,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it
@@ -1839,7 +1839,7 @@ scenarios:
             client_id: registration-script
             redirect_uri: https://registration-script.example/callback
             scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.0
+            resource: urn:qauth:aud:developer:v1-rc.1
             code_challenge: '{pkce.challenge}'
             code_challenge_method: S256
         keep: { page: location } # the consent page: a client of the management API always shows it

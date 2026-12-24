@@ -81,7 +81,7 @@ async function buildApp(): Promise<FastifyInstance> {
 
   // Problem routes.
   typed.get(
-    '/developer/v1-rc.0/widgets',
+    '/developer/v1-rc.1/widgets',
     {
       schema: {
         querystring: pageQuerySchema,
@@ -94,13 +94,13 @@ async function buildApp(): Promise<FastifyInstance> {
     async () => ({ items: [], nextCursor: null })
   );
   typed.get(
-    '/developer/v1-rc.0/widgets/:id',
+    '/developer/v1-rc.1/widgets/:id',
     { schema: { response: { ...problemResponses(404) } } },
     async () => {
       throw new NotFoundError('Widget', 'missing');
     }
   );
-  typed.post('/developer/v1-rc.0/widgets', async () => ({ created: true }));
+  typed.post('/developer/v1-rc.1/widgets', async () => ({ created: true }));
   typed.post(
     '/auth/thing',
     {
@@ -267,7 +267,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/developer/v1-rc.0/widgets/9b2b?expand=all',
+        url: '/developer/v1-rc.1/widgets/9b2b?expand=all',
         headers: { 'x-request-id': 'trace-123' },
       });
 
@@ -278,7 +278,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         type: `${PROBLEM_TYPE_BASE}not-found`,
         title: PROBLEM_CODES.not_found.title,
         status: 404,
-        instance: '/developer/v1-rc.0/widgets/9b2b',
+        instance: '/developer/v1-rc.1/widgets/9b2b',
         code: 'not_found',
         trace_id: 'trace-123',
       });
@@ -384,7 +384,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/developer/v1-rc.0/widgets?limit=201',
+        url: '/developer/v1-rc.1/widgets?limit=201',
       });
 
       expect(response.statusCode).toBe(400);
@@ -399,14 +399,14 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('pages with limit and cursor and answers { items, nextCursor }', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'GET', url: '/developer/v1-rc.0/widgets' });
+      const response = await app.inject({ method: 'GET', url: '/developer/v1-rc.1/widgets' });
 
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({ items: [], nextCursor: null });
       for (const limit of ['0', '1.5', 'abc', '0x10', '']) {
         const refused = await app.inject({
           method: 'GET',
-          url: `/developer/v1-rc.0/widgets?limit=${limit}`,
+          url: `/developer/v1-rc.1/widgets?limit=${limit}`,
         });
         expect(refused.statusCode).toBe(400);
         expect(bodyOf(refused)['code']).toBe('validation_error');
@@ -420,7 +420,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       const response = await app.inject({
         method: 'POST',
-        url: '/developer/v1-rc.0/widgets',
+        url: '/developer/v1-rc.1/widgets',
         headers: { 'content-type': 'text/x-unknown' },
         payload: 'hello',
       });
@@ -685,7 +685,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         expect(forbidden.statusCode).toBe(403);
         expect(forbidden.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
         // Not a 401 or 403: no challenge.
-        const missing = await app.inject({ method: 'GET', url: '/developer/v1-rc.0/widgets/x' });
+        const missing = await app.inject({ method: 'GET', url: '/developer/v1-rc.1/widgets/x' });
         expect(missing.headers['www-authenticate']).toBeUndefined();
 
         await app.close();

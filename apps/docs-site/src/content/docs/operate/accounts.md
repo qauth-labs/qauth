@@ -122,7 +122,7 @@ account that was taken over:
 
    Once the owner has signed in again, they replace the secret, every other
    one retired at once, the one added since the takeover included
-   (`POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret`, whose
+   (`POST /developer/v1-rc.1/clients/{clientId}/regenerate-secret`, whose
    default retires them), and revoke the keys
    (`DELETE /api/clients/:clientId/api-keys/:keyId`) through the developer
    API, or delete a client they did not create. Then lift the suspension of

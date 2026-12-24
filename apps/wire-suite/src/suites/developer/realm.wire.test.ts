@@ -17,9 +17,9 @@ import { expectProblem } from '../../helpers/error-shape';
 
 const { baseUrl } = wireConfig();
 
-describe('[GET /developer/v1-rc.0/realm] the realm the developer works in', () => {
+describe('[GET /developer/v1-rc.1/realm] the realm the developer works in', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.0/realm'), {
+    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.1/realm'), {
       redirect: 'manual',
     });
 

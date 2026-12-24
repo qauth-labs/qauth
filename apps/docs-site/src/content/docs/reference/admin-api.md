@@ -32,12 +32,12 @@ the family:
 | --------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
 | admin     | `GET /admin/v1-rc.0/openapi.json`, the admin listener | [`openapi-admin.json`](https://docs.qauth.dev/openapi-admin.json)         |
 | account   | `GET /account/v1-rc.1/openapi.json`                   | [`openapi-account.json`](https://docs.qauth.dev/openapi-account.json)     |
-| developer | `GET /developer/v1-rc.0/openapi.json`                 | [`openapi-developer.json`](https://docs.qauth.dev/openapi-developer.json) |
+| developer | `GET /developer/v1-rc.1/openapi.json`                 | [`openapi-developer.json`](https://docs.qauth.dev/openapi-developer.json) |
 
 A document lists the operations of its family that the server serves. An operation whose switch is
 off is not in it. The docs site publishes the documents of a server with every experimental switch
 on, so they list every operation and tag each experimental one. Each document has its own `info`,
-with the contract version (`v1-rc.0`) as `info.version`, a server entry, and the security schemes
+with its contract version (`v1-rc.0` here) as `info.version`, a server entry, and the security schemes
 its operations take: `bearerAuth` and `dpopAuth` on the account and developer APIs, and `dpopAuth`
 alone on the admin API. The documents are unauthenticated and cacheable.
 

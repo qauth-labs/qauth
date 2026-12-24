@@ -201,7 +201,7 @@ describe('canSkipConsent', () => {
   // through is public, on a loopback redirect any local program can name, so
   // a remembered decision never gives one a management token unasked.
   it('never skips the screen for a client listed for the management API, even under a covering consent', () => {
-    const DEVELOPER = 'urn:qauth:aud:developer:v1-rc.0';
+    const DEVELOPER = 'urn:qauth:aud:developer:v1-rc.1';
     const scopes = ['openid', 'qauth:developer:read', 'qauth:developer:write'];
     const covering = consent({ scopes, resourceScopes: { [DEVELOPER]: scopes } });
     const cli = client({ scopes, tokenEndpointAuthMethod: 'none' });

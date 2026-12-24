@@ -3,7 +3,7 @@ title: Dashboard specification
 description: The specification the developer dashboard is to be built from — four surfaces, two proposed endpoints, and the ordering constraints an implementer must respect.
 sidebar:
   order: 3
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 unbuiltClaims: true
 ---
 
@@ -12,9 +12,8 @@ developer dashboard **should** do. It exists so that the implementation phase is
 writing code rather than making design decisions, and it is deliberately written before any of
 that code exists.
 
-Read [Portal guide](/portal/guide/) for the portal's session model and shipped flows, and
-[Known gaps](/portal/known-gaps/) for the honest account of the dashboard as it stands. This page
-does not repeat either; it builds on both.
+Read [Portal guide](/portal/guide/) for the portal's session model and shipped flows, the dashboard
+as it stands included. This page does not repeat it; it builds on it.
 
 ## How to read this page
 
@@ -37,7 +36,7 @@ Four surfaces, in the order an implementer should build them:
 
 | #   | Surface                                 | Backend work required                                                         |
 | --- | --------------------------------------- | ----------------------------------------------------------------------------- |
-| A   | Surface what already ships              | None for API keys; **#366** for consents                                      |
+| A   | Surface what already ships              | None                                                                          |
 | B   | Effective environment policy per client | Response widening (see [Surface B](#surface-b--effective-environment-policy)) |
 | C   | Agent visibility                        | Response widening (see [Surface C](#surface-c--agent-visibility))             |
 | D   | Activity feed and metrics tiles         | Two new endpoints and one index migration                                     |
@@ -61,30 +60,23 @@ Four surfaces, in the order an implementer should build them:
 
 ## Information architecture
 
-**Shipped.** `/dashboard` is a 48-line component under the `_authed` layout: a welcome heading and
-two cards, one of which advertises API keys as unshipped
-(`apps/developer-portal/src/routes/_authed/dashboard.tsx:42`). The authed layout renders a header
-with the developer's email and a log-out button and no navigation at all
-(`apps/developer-portal/src/routes/_authed.tsx:30`).
+**Shipped.** `/dashboard` is a welcome heading and one card for each tool of the portal, under the
+`_authed` layout: clients, API keys, resource servers, the CIMD validator and the token inspector
+(`apps/developer-portal/src/routes/_authed/dashboard.tsx:30`, #1512). The authed layout's header
+carries the portal's navigation (`apps/developer-portal/src/routes/_authed.tsx:30`), the search box,
+the developer's email and a log-out button.
 
-**Proposed.** The dashboard becomes a real landing page and gains three sibling destinations:
+**Proposed.** The dashboard gains numbers above its cards, and two sibling destinations:
 
-| Route        | Purpose                                          | Layout                                     |
-| ------------ | ------------------------------------------------ | ------------------------------------------ |
-| `/dashboard` | Overview counters, metric tiles, recent activity | `_authed` (unchanged)                      |
-| `/clients`   | Client list                                      | `_authed` (unchanged, shipped)             |
-| `/api-keys`  | API keys across every client the developer owns  | `_authed` (new)                            |
-| `/activity`  | The full activity feed                           | `_authed` (new)                            |
-| `/consents`  | Granted consents and revocation                  | `_authed` (**moved**; blocked on **#366**) |
+| Route        | Purpose                                          | Layout                         |
+| ------------ | ------------------------------------------------ | ------------------------------ |
+| `/dashboard` | Overview counters, metric tiles, recent activity | `_authed` (unchanged)          |
+| `/clients`   | Client list                                      | `_authed` (unchanged, shipped) |
+| `/api-keys`  | API keys across every client the developer owns  | `_authed` (new)                |
+| `/activity`  | The full activity feed                           | `_authed` (new)                |
 
-The authed header gains a navigation row linking Dashboard, Clients, API keys, Activity and
-Consents. It is one row of links, not a collapsible sidebar: five destinations do not justify a
-navigation chrome the app does not otherwise have.
-
-**Decision — `/consents` keeps its URL. DONE (#366).** `_authed` is a pathless layout route
-(`apps/developer-portal/src/routes/_authed.tsx`), so moving the page to
-`routes/_authed/consents.tsx` put it behind the session gate without changing the URL a developer
-may have bookmarked. Do not rename it to `/settings/consents` in a later pass.
+The authed header's navigation row gains Dashboard, API keys and Activity. It stays one row of
+links, not a collapsible sidebar.
 
 **Decision — the feed page is called "Activity", not "Audit".** The API resource genuinely is
 `audit_logs` and the endpoint is named for it. The page is not, because "audit" promises a
@@ -149,11 +141,12 @@ the first page.
 create/list/revoke UI in
 `apps/developer-portal/src/components/api-keys-section.tsx`, rendered inside the client-detail page
 (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:250`). The delivery record agrees:
-`apps/docs-site/src/lib/status.ts:162` carries API keys as `shipped`. The dashboard card that says
-otherwise (`apps/developer-portal/src/routes/_authed/dashboard.tsx:42`) is simply stale.
+`apps/docs-site/src/lib/status.ts:162` carries API keys as `shipped`. The dashboard's card leads to
+the client list, since a client's keys are on its own page
+(`apps/developer-portal/src/routes/_authed/dashboard.tsx:38`).
 
-**Proposed.** A `/api-keys` page listing every key the developer holds, grouped by client, and a
-dashboard card linking to it.
+**Proposed.** A `/api-keys` page listing every key the developer holds, grouped by client, which the
+dashboard's card then links to.
 
 **Decision — the page fans out server-side over the developer's clients.** There is no cross-client
 key-listing endpoint, and this specification does not add one: the fan-out is
@@ -209,66 +202,13 @@ past that the page is neither fast nor readable and the fan-out has stopped payi
 implementer hitting this ceiling in practice should read it as the signal to build the cross-client
 list endpoint this specification declined to add, not as a reason to raise the number.
 
-### A3. Consents — linked, but only after #366
+### A3. Consents — not the portal's
 
-**Shipped.** `/consents` exists and is functional in the sense that its code paths are written, but
-it cannot authenticate for a developer who signed in through this portal. Issue **#366** records
-three independent blockers, each fatal on its own:
-
-1. The page depends on `__Host-qauth_session`, the auth-server's hosted-UI cookie
-   (`apps/auth-server/src/app/helpers/session-cookie.ts:170`). The portal set
-   `__Host-qauth_portal_session` instead and, signing in through `/auth/login` then, never
-   visited the auth-server's sign-in form, so the cookie the page needed was simply absent.
-2. That cookie is issued `SameSite=Lax` (`apps/auth-server/src/app/helpers/session-cookie.ts:371`),
-   which withholds it from cross-site `fetch()` subresource requests regardless of
-   `credentials: 'include'`.
-3. Production CORS is fail-closed: `origin` resolves to `false` unless an operator sets
-   `CORS_ORIGIN` (`apps/auth-server/src/app/plugins/cors.ts:48`).
-
-It was the only page in the portal that called the auth-server directly from the browser. See
-[the portal guide](/portal/guide/#the-consents-page) for the full account.
-
-**Hard prerequisite — SATISFIED (#366).** Moving the consent calls behind TanStack Start server
-functions was a **prerequisite for the dashboard's consents link, not a follow-up**: a dashboard
-that links to a page which answers "Please sign in to manage authorized applications" to a
-signed-in developer is worse than a dashboard that does not link it. That migration has landed —
-the page is `apps/developer-portal/src/routes/_authed/consents.tsx`, backed by
-`apps/developer-portal/src/server/actions/consents.server.ts` against `GET`/`DELETE
-/api/consents` — and the `_authed` header already carries the link. The dashboard card described
-below is now unblocked.
-
-**Decision — no feature flag for the link.** The consents entry appears in the dashboard and the
-authed header in the same pull request that lands #366's server-function migration, and not before.
-A runtime flag for a two-line navigation change adds a configuration surface with no operational
-benefit, and a flag that defaults off is a link nobody ever turns on.
-
-**Proposed, as part of that same change.** The server functions must follow the shipped portal
-pattern exactly: read the access token from the signed session cookie via a `readAccessToken`
-equivalent (`apps/developer-portal/src/server/actions/clients.server.ts:19`), return the
-`UNAUTHENTICATED` result when it is missing or expired
-(`apps/developer-portal/src/server/actions/clients.ts:24`), and proxy with
-`Authorization: Bearer <token>`.
-
-**Two things #366 must solve that its task list does not name.** (It did, and #691 has since removed
-the cookie-authenticated revocation described here.) Both follow from the same fact — the consents
-endpoints were built around a browser session, and a server function does not have one:
-
-1. **Authentication.** They authenticate by **session cookie** and have no Bearer path at all
-   (`apps/auth-server/src/app/routes/consents/index.ts`); the handlers resolve the caller through
-   `resolveBrowserSession`, which reads `__Host-qauth_session`. A portal server function holds a Bearer access token instead.
-2. **CSRF.** `DELETE /consents/:id` requires the caller to echo an `X-CSRF-Token` header whose value
-   is a per-session token minted (or reused) by the `GET` and stored on the browser session
-   (`ensureApiCsrfToken`), then compared with `csrfTokensEqual` on the delete, in constant time. The
-   token is anchored to an
-   auth-server session that a Bearer-authenticated server function never establishes, so there is
-   nothing to mint it against. **#366 must redesign this control, not merely relay the header.** The
-   good news is that the control's own stated purpose — defending a cookie-authed, state-changing
-   endpoint against cross-site and same-origin-XSS calls — largely evaporates once the caller is a
-   server function presenting a Bearer token from an `HttpOnly` cookie the browser cannot read; but
-   "largely" is doing work in that sentence and the decision belongs to #366 with security review,
-   not to this page.
-
-This specification records both as dependencies and pre-empts neither.
+**Shipped.** The portal lists no consents (#1512). A person's consents belong to their account, so the
+account console's connected apps page lists and disconnects them, for every user and not only for
+developers (#691,
+[ADR-020 §3](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/)). An earlier version of
+this specification linked the portal's own consents page from the dashboard; do not add one back.
 
 ## Surface B — effective environment policy
 
@@ -1101,19 +1041,14 @@ Auto-refresh would put the visible list and the held cursor into permanent disag
 twenty-five at a time.** The preview exists to make a problem visible, not to be read in full.
 
 **Decision — the portal reaches both endpoints only through TanStack Start server functions.** The
-browser must never call the auth-server directly. This is the exact mistake #366 fixed on the
-consent screen — where a regression test now asserts the page contains no browser-side `fetch()`
-at all — and the whole portal holds the property everywhere else. Do not add a new exception.
+browser must never call the auth-server directly. The whole portal holds the property. Do not add an
+exception.
 
 ## Implementation order and dependencies
 
 Ordered. Each step assumes every step above it has landed.
 
-1. **Correct the API-keys card and ship `/api-keys`.** No backend dependency, and it is the only
-   change that retracts an actively false statement
-   (`apps/developer-portal/src/routes/_authed/dashboard.tsx:42`). Ship it first.
-   - **Docs dependency:** [Known gaps](/portal/known-gaps/) opens with that stale card. Its first
-     section becomes wrong the moment this lands and must be updated in the **same** pull request.
+1. **Ship `/api-keys`, and link the dashboard's API keys card to it.** No backend dependency.
 2. **Widen `clientSchema` with `policy`, `declaredEnvironment`, `isAgent` and `maxAgentMode`.** One
    change, covering Surfaces B and C — they touch the same two functions.
    - The portal's own `OAuthClient` interface
@@ -1140,33 +1075,20 @@ Ordered. Each step assumes every step above it has landed.
      path-set equality between `openapi.json` and the API reference page. Merging the route alone
      red-fails the docs-site suite, and merging the docs alone fails it in the other direction.
 6. **Ship the metrics tiles and the activity feed UI.** Depends on 5.
-7. **#366 — move the consent calls behind server functions.** Independent of 1–6; can run in
-   parallel. Its own internal order: settle how a server function authenticates **and** what
-   replaces the session-anchored `X-CSRF-Token` control
-   (`apps/auth-server/src/app/routes/consents/index.ts`) before writing the server functions —
-   both change the auth-server side, and discovering the CSRF problem after the portal side is
-   written means writing it twice.
-8. **Link consents from the dashboard and the authed header.** Depends on 7, in the same pull
-   request as 7. Never before.
 
 ### One more dependency, in the opposite direction
 
 The guard that catches documentation claiming a shipped feature is unbuilt scans the site content
 tree and the two READMEs (`apps/docs-site/src/invariants/status-claims.ts:282`, the
 `findStaleStatusClaims` function). It does **not** scan `apps/developer-portal`. That is precisely
-why "Coming soon in Phase 2.3" survived in a React component for two shipped issues while the
-documentation stayed correct. Extending the guard's scan set to portal source is a reasonable
-follow-up and is **not** a prerequisite for anything above — it is recorded here so the next person
-to ask "how did that survive?" has the answer.
+why the dashboard went on calling API keys unbuilt for two shipped issues while the documentation
+stayed correct. A test of the repository's scripts now refuses the words "coming soon" in the
+portal's source (`scripts/removed-portal-consents.test.ts`, #1512).
 
 ## What this specification does not settle
 
 Stated plainly, so nobody mistakes silence for a decision:
 
-- **How a portal server function authenticates to the auth-server's consents endpoints, and what
-  replaces their session-anchored CSRF token.** Both are set out under
-  [Surface A3](#a3-consents--linked-but-only-after-366); both are #366's to answer, and the CSRF
-  half is not on #366's task list today.
 - **Whether `environment-policy.ts` should move to a shared library.** Rejected for this change,
   with reasons, but the question is legitimate and will recur.
 - **Retention for `audit_logs`.** There is none today. The 90-day query cap bounds the read side;
@@ -1177,7 +1099,6 @@ Stated plainly, so nobody mistakes silence for a decision:
 ## See also
 
 - [Portal guide](/portal/guide/) — the session model, and every flow the portal implements today.
-- [Known gaps](/portal/known-gaps/) — the baseline this specification is written against.
 - [Environment-Aware Authorization](/operate/environment-authorization/) — the ADR-008 policy
   Surface B renders.
 - [Agent authorization](/integrate/agent-authorization/) — the ADR-007 layer Surface C makes visible.

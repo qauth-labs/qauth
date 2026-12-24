@@ -58,8 +58,9 @@ scope:
       once, before any check of the answer"
     - "the refresh of a session's access token, on the server, when it is due: a refresh the realm refuses ends the
       session, which the gate reads as none; one that fails for a reason that may pass fails the page"
-    - 'what a signed-in page shows once the gate let it through: the dashboard, the clients (whose sections have their
-      flows, such as flows/developer/client-sessions) and the authorized apps'
+    - 'what a signed-in page shows once the gate let it through: the dashboard (flows/developer/portal-dashboard), the
+      clients (whose sections have their flows, such as flows/developer/client-sessions) and the other tools'
+    - "the portal's address, /, which leads to the dashboard or to the sign-in page (flows/developer/portal-dashboard)"
     - "the start-up check (startup-check.ts, node-entry.ts): before the server listens, the realm's discovery document
       must name a revocation and an end-session endpoint and, if it lists the client authentication methods,
       private_key_jwt, the realm must accept the portal's client assertion on a revocation of a random token, and its
@@ -210,7 +211,7 @@ states:
         source: apps/developer-portal/src/routes/auth/callback.ts:11
       OPEN_PAGE:
         target: gatingPage
-        say: 'the browser asks for a signed-in page of the portal, such as /dashboard, /clients or /consents'
+        say: 'the browser asks for a signed-in page of the portal, such as /dashboard, /clients or /cimd'
         source: apps/developer-portal/src/routes/_authed.tsx:9
       SIGN_OUT:
         target: checkingSignOut
@@ -663,8 +664,8 @@ states:
     type: final
     title: Show the signed-in page
     description: >-
-      The page asked for, under the portal's header: the portal's name, the links to Clients, Authorized apps, Validate
-      CIMD, Resource servers and the Token inspector, the search box, the developer's address (or their subject when
+      The page asked for, under the portal's header: the portal's name, the links to Clients, Validate CIMD, Resource
+      servers, the Token inspector and the Flow test, the search box, the developer's address (or their subject when
       the realm names none) and the Log out form.
     source: apps/developer-portal/src/routes/_authed.tsx:19
     response:

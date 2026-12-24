@@ -255,7 +255,7 @@ answers `invalid_client`, as any wrong secret does. A
 client's only secret is not retired (`409`): add another first.
 
 The developer API offers the same three operations for a developer's own
-clients (`/developer/v1-rc.0/clients/{clientId}/secrets`), with no approval,
+clients (`/developer/v1-rc.1/clients/{clientId}/secrets`), with no approval,
 and the developer portal shows them as the client's Credentials. Each change
 records `client.secret_added` or `client.secret_retired`, with the secret's
 `id`, in the change's own transaction.
@@ -328,7 +328,7 @@ effect `bulk-revocation`: it needs an approval with a fresh passkey and names
 the client's `ETag` in `If-Match`. It takes the reserved entry of that name.
 
 The developer API offers the same five operations for a developer's own
-clients (`/developer/v1-rc.0/clients/{clientId}/refresh-families` and
+clients (`/developer/v1-rc.1/clients/{clientId}/refresh-families` and
 `…/sessions`), with no approval, and names a user there only when they shared
 their profile with the client (their consent holds `profile`): there the revocation of all needs the
 client's `client_id` typed in its body as `confirm`, and the developer portal

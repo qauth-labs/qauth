@@ -671,7 +671,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   production tokens. `state` and the code verifier stay on the portal's
   server, a confidential client's secret is pasted for one run and kept
   nowhere, and the tokens go to the page once. The developer API's new
-  `developer.realm.get` (`GET /developer/v1-rc.0/realm`) reads the
+  `developer.realm.get` (`GET /developer/v1-rc.1/realm`) reads the
   developer's realm: its issuer, whether it is a sandbox, its pair and
   `flowTestEnvironments`. `PORTAL_TWIN_URL` names the other realm's
   portal, which the page's Sandbox/Live switch links to.
@@ -690,8 +690,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is verified against the realm's own keys, retired and compromised ones
   included, and the issuer must be the realm's: any other token is answered
   `{ "issuedByRealm": false }` and nothing of what it claims. The developer
-  API's `developer.search.run` (`GET /developer/v1-rc.0/search`) and
-  `developer.tokens.inspect` (`POST /developer/v1-rc.0/tokens/inspect`)
+  API's `developer.search.run` (`GET /developer/v1-rc.1/search`) and
+  `developer.tokens.inspect` (`POST /developer/v1-rc.1/tokens/inspect`)
   answer the same for the caller's own clients alone; any other token,
   another developer's or another realm's, is 404. Inspection is limited per
   caller (`TOKEN_INSPECT_RATE_LIMIT`, 30, over `TOKEN_INSPECT_RATE_WINDOW`,
@@ -1048,7 +1048,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registers an MCP server, or any API that takes the realm's tokens, by its
   resource indicator, with a name and the scopes it defines, each with the
   words a user is asked to allow: `developer.resourceServers.*`
-  (`/developer/v1-rc.0/resource-servers`, permissions `resourceServers.read`
+  (`/developer/v1-rc.1/resource-servers`, permissions `resourceServers.read`
   and `resourceServers.write`) registers, lists the developer's own, reads,
   changes and deletes them, and another developer's answers 404. The
   indicator is an absolute `https` URL with no fragment and no trailing
@@ -1091,7 +1091,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The document is fetched through the egress client as authorization fetches
   it, never from an address that is not public, and neither stored nor
   answered: the answer holds findings, not the document or its headers.
-  `developer.cimd.validate` (`POST /developer/v1-rc.0/cimd/validate`,
+  `developer.cimd.validate` (`POST /developer/v1-rc.1/cimd/validate`,
   signed-in developers only) is limited per address
   (`CIMD_VALIDATE_RATE_LIMIT`, 30) and per developer
   (`CIMD_VALIDATE_USER_RATE_LIMIT`, 10) over `CIMD_VALIDATE_RATE_WINDOW`
@@ -1122,6 +1122,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The developer API moves to `v1-rc.1`** ([#1512], ADR-018 §5). **Breaking.**
+  `GET` and `DELETE /developer/v1-rc.0/consents` are gone (under Removed), and
+  before 1.0.0 removing an operation raises the release candidate: the
+  developer API is served at `/developer/v1-rc.1` to tokens whose audience is
+  `urn:qauth:aud:developer:v1-rc.1`, and its contract is published at
+  `/developer/v1-rc.1/openapi.json`. Nothing is served at `/developer/v1-rc.0`
+  any more, and its other operations are the same. **Upgrading:** a script calls
+  the new path and asks for the new audience, and the operator lists
+  `urn:qauth:aud:developer:v1-rc.1` in its client's `audience`, beside the old
+  value until the upgrade is done; no migration rewrites it. The developer
+  portal's own client gets it from the migration runner or as the auth server
+  starts, so run the two back to back, and a developer signed in to the portal
+  then signs in again
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-developer-api-moves-to-v1-rc1)).
+- **The developer portal's first pages lead somewhere** ([#1512], ADR-020 §1).
+  The portal's address, `/`, sends a signed-in developer to the dashboard and
+  anyone else to the sign-in page; it showed a button that did nothing. The
+  dashboard has a card for each tool: OAuth clients, API keys, resource servers,
+  the CIMD validator and the token inspector. Its API keys card no longer calls
+  a shipped feature "coming soon".
 - **A plugin package ships a manifest, and the plugin contract is
   `qauth-auth-method/1-rc.1`** ([#950], ADR-018 §4). **Breaking** for the
   experimental plugin API. A package now carries `qauth-plugin.json` beside its
@@ -1153,6 +1173,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **The developer portal's consents page, and the developer API's consents**
+  ([#1512], ADR-020 §3). A person's connected apps are in the account console,
+  for every user, since [#691]. The portal's `/consents` and its link in the
+  header are gone, and so are `GET /developer/v1-rc.0/consents` and
+  `DELETE /developer/v1-rc.0/consents/{consentId}`: all of them answer `404`. A
+  program calls the account API's `/account/v1-rc.1/consents`.
 - **The password routes under `/auth/`** ([#711], ADR-017 Decision 12).
   **Breaking.** Sign-in, sign-up and email verification happen on the hosted
   pages only, and these routes answer `404`:
@@ -1234,9 +1260,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists and disconnects a person's connected apps through the account
   API, so three routes deprecated since v0.2 are gone and answer `404`:
   `DELETE /consents/{id}`, `GET /api/consents` and
-  `DELETE /api/consents/{id}`. A script sends the same token to
-  `/developer/v1-rc.0/consents`, whose representation differs (the
-  upgrade guide has the names). `GET /consents` stays, deprecated, for
+  `DELETE /api/consents/{id}`. A script calls the account API's
+  `/account/v1-rc.1/consents` with a token for that API, and reads another
+  representation (the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-old-consent-routes-are-gone)
+  has the names). `GET /consents` stays, deprecated, for
   the CSRF token `POST /auth/link/wallet` takes from it, until wallet
   linking has another source ([#1497]).
 
@@ -1313,7 +1341,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `client_secret_basic` or `client_secret_post`. Such a client now stores the
   hash of a value no one is given, as a public client does, and the answer
   carries no `client_secret`; after a switch to a secret method, the owner
-  makes one under `/developer/v1-rc.0/clients/{clientId}/secrets`. Clients
+  makes one under `/developer/v1-rc.1/clients/{clientId}/secrets`. Clients
   made before keep what they hold.
 - **Dependency advisories: css-what and protobufjs fixed, the development
   tooling's glob and minimatch acceptances checked again**. css-what moves to
@@ -9742,6 +9770,7 @@ It adds migrations 0068 and 0069.
 [#1507]: https://github.com/qauth-labs/qauth/issues/1507
 [#1510]: https://github.com/qauth-labs/qauth/issues/1510
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
+[#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702

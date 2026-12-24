@@ -38,7 +38,7 @@ function publicDocument(): OpenApiDocument {
       '/account/v1-rc.1/consents': {
         get: { operationId: 'account.consents.list', responses: { 200: { description: 'ok' } } },
       },
-      '/developer/v1-rc.0/clients': {
+      '/developer/v1-rc.1/clients': {
         get: { operationId: 'developer.clients.list', responses: { 200: { description: 'ok' } } },
       },
     },
@@ -89,7 +89,7 @@ describe('exportFiles', () => {
       };
     expect(Object.keys(read('admin').paths)).toEqual(['/admin/v1-rc.0/realms/{realmId}']);
     expect(Object.keys(read('account').paths)).toEqual(['/account/v1-rc.1/consents']);
-    expect(Object.keys(read('developer').paths)).toEqual(['/developer/v1-rc.0/clients']);
+    expect(Object.keys(read('developer').paths)).toEqual(['/developer/v1-rc.1/clients']);
     expect(read('admin').info.version).toBe('v1-rc.0');
   });
 

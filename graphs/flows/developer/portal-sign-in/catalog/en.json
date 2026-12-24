@@ -9,10 +9,10 @@
   "PortalSignIn.createAccount": "Create account",
   "PortalSignIn.portal": "QAuth Developer Portal",
   "PortalSignIn.nav.clients": "Clients",
-  "PortalSignIn.nav.authorizedApps": "Authorized apps",
   "PortalSignIn.nav.cimd": "Validate CIMD",
   "PortalSignIn.nav.resourceServers": "Resource servers",
   "PortalSignIn.nav.tokenInspector": "Token inspector",
+  "PortalSignIn.nav.flowTest": "Flow test",
   "PortalSignIn.search": "Search",
   "PortalSignIn.signedInAs": "{person}",
   "PortalSignIn.logOut": "Log out"

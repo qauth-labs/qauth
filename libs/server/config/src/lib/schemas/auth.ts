@@ -268,7 +268,7 @@ export const authEnvSchema = z.object({
 
   /**
    * Per client address and realm, the most CIMD validations
-   * (`POST /developer/v1-rc.0/cimd/validate`, #604) per window. Each one
+   * (`POST /developer/v1-rc.1/cimd/validate`, #604) per window. Each one
    * fetches a URL the caller names, through the egress client.
    */
   CIMD_VALIDATE_RATE_LIMIT: z.coerce.number().int().min(1).default(30),

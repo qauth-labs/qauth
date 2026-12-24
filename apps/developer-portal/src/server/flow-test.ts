@@ -49,7 +49,7 @@ import { isOwnOriginPost, type Logger, portalLogger } from './portal-auth';
  *    checked again first. The token response goes to the page, which decodes
  *    its tokens in the browser; nothing of it is kept.
  *
- * The environment rule is the auth server's (`GET /developer/v1-rc.0/realm`,
+ * The environment rule is the auth server's (`GET /developer/v1-rc.1/realm`,
  * `flowTestEnvironments`); the effective environment is the client's, as the
  * developer API resolves it. This server enforces both on every start and
  * every exchange: the page only shows them.
@@ -110,7 +110,7 @@ export interface FlowTestClient {
   readonly environment: string;
 }
 
-/** The realm as the developer API describes it (`GET /developer/v1-rc.0/realm`). */
+/** The realm as the developer API describes it (`GET /developer/v1-rc.1/realm`). */
 export interface FlowTestRealm {
   readonly name: string;
   readonly issuer: string;
@@ -697,7 +697,7 @@ export function flowTestClientOf(wire: unknown): FlowTestClient | undefined {
   };
 }
 
-/** The realm of `GET /developer/v1-rc.0/realm`, or `undefined` when the answer is not one. */
+/** The realm of `GET /developer/v1-rc.1/realm`, or `undefined` when the answer is not one. */
 export function flowTestRealmOf(wire: unknown): FlowTestRealm | undefined {
   if (typeof wire !== 'object' || wire === null) return undefined;
   const w = wire as Record<string, unknown>;
@@ -738,7 +738,7 @@ export function flowTestRealmOf(wire: unknown): FlowTestRealm | undefined {
 }
 
 /** Where the developer API is served. */
-const DEVELOPER_API = '/developer/v1-rc.0';
+const DEVELOPER_API = '/developer/v1-rc.1';
 
 /**
  * The console's two reads, sent with `send` to the developer API at

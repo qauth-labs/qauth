@@ -58,7 +58,7 @@ vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOrigina
   };
 });
 
-const VALIDATE = '/developer/v1-rc.0/cimd/validate';
+const VALIDATE = '/developer/v1-rc.1/cimd/validate';
 /** The most validations one developer may make per window in this suite. */
 const PER_DEVELOPER = 4;
 

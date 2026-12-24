@@ -79,7 +79,7 @@ function portalClaims(overrides: Record<string, unknown> = {}) {
   return {
     sub: USER_ID,
     clientId: 'system',
-    aud: 'urn:qauth:aud:developer:v1-rc.0',
+    aud: 'urn:qauth:aud:developer:v1-rc.1',
     ...overrides,
   };
 }
