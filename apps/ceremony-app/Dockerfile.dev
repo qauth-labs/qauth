@@ -8,7 +8,7 @@
 # and each step is read from INTERACTION_API_URL. Vite's own files are
 # answered before that handler. It holds no secret.
 
-FROM node:26-alpine
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 WORKDIR /app
 
