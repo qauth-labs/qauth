@@ -1,15 +1,10 @@
-// @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import STYLESHEET from '../styles/interactive.css?raw';
 import { Checkbox } from './checkbox';
 import { Select } from './select';
 import { Switch } from './switch';
-
-const STYLESHEET = readFileSync(join(__dirname, '../styles/interactive.css'), 'utf8');
 
 /**
  * The server's HTML as the browser keeps it under the proxy's policy: `style-src` has no
@@ -19,21 +14,28 @@ function underThePolicy(html: string): string {
   return html.replace(/ style="[^"]*"/g, '');
 }
 
+/**
+ * The HTML in a document of its own, in a frame: the test page carries the whole app stylesheet,
+ * `interactive.css` included, and the frame's document has only what is given to it here.
+ */
 function mount(html: string, withStylesheet: boolean): HTMLElement {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const page = frame.contentDocument as Document;
   if (withStylesheet) {
-    const style = document.createElement('style');
+    const style = page.createElement('style');
     style.textContent = STYLESHEET;
-    document.head.append(style);
+    page.head.append(style);
   }
-  const root = document.createElement('div');
+  const root = page.createElement('div');
   root.innerHTML = underThePolicy(html);
-  document.body.append(root);
+  page.body.append(root);
   return root;
 }
 
 /** Hidden the way `sr-only` hides: 1×1, clipped, still rendered and in the layout. */
 function isSrOnly(element: Element): boolean {
-  const style = getComputedStyle(element);
+  const style = (element.ownerDocument.defaultView as Window).getComputedStyle(element);
   return (
     style.position === 'absolute' &&
     style.width === '1px' &&
@@ -45,8 +47,7 @@ function isSrOnly(element: Element): boolean {
 }
 
 afterEach(() => {
-  document.head.innerHTML = '';
-  document.body.innerHTML = '';
+  for (const frame of document.querySelectorAll('iframe')) frame.remove();
 });
 
 describe('interactive.css', () => {
@@ -66,7 +67,7 @@ describe('interactive.css', () => {
     expect(isSrOnly(input)).toBe(true);
     expect(input.tabIndex).toBe(0);
     input.focus();
-    expect(document.activeElement).toBe(input);
+    expect(input.ownerDocument.activeElement).toBe(input);
   });
 
   it("Select: the stylesheet hides React Aria's native select", () => {
