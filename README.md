@@ -74,7 +74,9 @@ the open work.
   registration remains as a fallback.
 - [`@qauth-labs/node`](./libs/sdk/node/README.md) signs users in to a
   server-side app or a backend for frontend: redirect login with PKCE, `state`,
-  `nonce` and `iss` checked, and the ID token validated.
+  `nonce` and `iss` checked, and the ID token validated. Its experimental
+  `/first-party` subpath signs users in on a native app's own screens, through
+  the app's backend.
 
 **MCP servers and AI agents**
 

@@ -1,5 +1,5 @@
 {
-  "policySchemaVersion": "1-rc.5",
+  "policySchemaVersion": "1-rc.6",
   "description": "The realm policy settings, generated from the realm policy schema (libs/server/realm-policy): what the admin console shows beside each setting. Never edited by hand.",
   "settings": [
     {
@@ -1068,7 +1068,23 @@
       "path": "userProfile.fields",
       "summary": "The fields a realm’s accounts have beyond their identifiers, each with its type, its validators, whether it is required and whether the person or an admin edits it.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#userprofile",
-      "default": [],
+      "default": [
+        {
+          "name": "name",
+          "label": "Name",
+          "help": "The apps you sign in to may show it to other people.",
+          "type": "text",
+          "required": false,
+          "editor": "user",
+          "validators": [
+            {
+              "kind": "length",
+              "min": 1,
+              "max": 100
+            }
+          ]
+        }
+      ],
       "secret": false,
       "direction": "opaque",
       "securityWhen": "never",

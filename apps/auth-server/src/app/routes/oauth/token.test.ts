@@ -310,6 +310,8 @@ function createFastifyStub() {
         // email attribute matching the auth-code user fixture, so pre-#229
         // presence assertions keep their exact values. Omission / trust-order
         // cases override this mock per test.
+        // The display name (#1094) is read of every row: none by default.
+        listForAccount: vi.fn().mockResolvedValue([]),
         findVerifiedByUserIdAndKey: vi.fn().mockResolvedValue([
           {
             id: 'attr-1',
@@ -3880,6 +3882,22 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       unknown
     >;
     expect('name' in call).toBe(false);
+  });
+
+  it('carries the name the person gave in the id_token, and never in the access token (#1094)', async () => {
+    const { fastify, ctx, authCode } = setupAuthCodeStub();
+    (
+      fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+    ).mockResolvedValue({ ...authCode, scopes: ['openid', 'profile'] });
+    (fastify.repositories.userAttributes.listForAccount as unknown as Mock).mockResolvedValue([
+      { key: 'name', source: 'self_reported', value: 'Dot', verified: false, expiresAt: null },
+    ]);
+    await tokenRoute(fastify);
+    await ctx.handler?.(baseRequest(), createReply());
+
+    const signed = (sign: unknown) => (sign as Mock).mock.calls[0][1] as Record<string, unknown>;
+    expect(signed(fastify.jwtUtils.signIdToken)['name']).toBe('Dot');
+    expect('name' in signed(fastify.jwtUtils.signAccessToken)).toBe(false);
   });
 
   it('rejects when authorization code was issued to a different client', async () => {

@@ -302,7 +302,7 @@ function redirectResponse(location: string, setCookie: string): Response {
 }
 
 /** `value` as an absolute https URL (or http on a loopback host), with no fragment. */
-function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
+export function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
   let url: URL;
   try {
     url = new URL(String(value));
@@ -325,7 +325,7 @@ function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
 }
 
 /** An integer setting in `[min, max]`, or `fallback` when unset. */
-function bounded(
+export function bounded(
   value: number | undefined,
   name: string,
   min: number,
@@ -343,7 +343,7 @@ function bounded(
 }
 
 /** Whether `value` is a non-empty string with no control or space character. */
-const isToken = (value: unknown): value is string =>
+export const isToken = (value: unknown): value is string =>
   typeof value === 'string' &&
   /^[\x21-\x7e]+$/.test(value) &&
   !value.includes('"') &&
@@ -377,11 +377,11 @@ function resourcesOf(value: string | readonly string[] | undefined): string[] | 
 const MAX_TOKEN_LENGTH = 16_384;
 
 /** Whether `value` is a token the client may send: printable ASCII, no space, bounded. */
-const isTokenValue = (value: unknown): value is string =>
+export const isTokenValue = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MAX_TOKEN_LENGTH && /^[\x21-\x7e]+$/.test(value);
 
 /** `body` when it is a JSON object, otherwise `undefined`. */
-const objectOf = (body: unknown): Record<string, unknown> | undefined =>
+export const objectOf = (body: unknown): Record<string, unknown> | undefined =>
   typeof body === 'object' && body !== null && !Array.isArray(body)
     ? (body as Record<string, unknown>)
     : undefined;
@@ -535,7 +535,7 @@ function exchangeResultOf(answer: Record<string, unknown>): TokenExchangeResult 
 }
 
 /** Whether a token answer's `token_type` is `DPoP`, compared without case (RFC 9449 §5). */
-const isDpopTokenType = (tokenType: string): boolean => tokenType.toLowerCase() === 'dpop';
+export const isDpopTokenType = (tokenType: string): boolean => tokenType.toLowerCase() === 'dpop';
 
 /** The {@link TokenError} of a token or revocation endpoint's refusal. */
 function tokenRefusal(response: JsonResponse): TokenError {
@@ -1125,3 +1125,5 @@ export function createClient(config: ClientConfig): QAuthClient {
     },
   };
 }
+
+export { tokenSetOf };

@@ -25,6 +25,7 @@ status: captured
 title: The account console's passkeys page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Passkeys.task }
 changes: { key: Passkeys.changes }
 samples:

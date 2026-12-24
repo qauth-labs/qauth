@@ -593,14 +593,20 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       expect(planned.code, planned.stderr).toBe(0);
       expect(planned.stdout).toContain(`Import plan for realm ${realm.id}`);
       expect(planned.stdout).toContain('Secrets to set on the realm itself: mail.smtp.password');
+      expect(planned.stdout).toContain('identityProviders.partner.client_secret');
 
       const asJson = await run([...diff, '--json'], sa.env);
       expect(asJson.code, asJson.stderr).toBe(0);
       const { changes } = JSON.parse(asJson.stdout) as {
-        changes: { section: string; key: string; op: string }[];
+        changes: { section: string; key: string; path: string; op: string }[];
       };
       const created = changes.filter(({ section, op }) => section === 'clients' && op === 'create');
       expect(created.map(({ key }) => key).sort()).toEqual([...clientIds].sort());
+      // The identity provider with its mapper, whose profile field the policies of the file add (#1339).
+      expect(changes.filter(({ section }) => section === 'identityProviders')).toEqual([
+        expect.objectContaining({ key: 'partner', path: '', op: 'create' }),
+        expect.objectContaining({ key: 'partner', path: 'mappers.department', op: 'create' }),
+      ]);
     }
   );
 

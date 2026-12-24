@@ -41,7 +41,7 @@ services:
     container_name: !reset null
 
   mailpit:
-    image: axllent/mailpit:v1.27.11
+    image: axllent/mailpit:v1.27.11@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: '1'
       MP_SMTP_AUTH_ALLOW_INSECURE: '1'
@@ -115,7 +115,7 @@ services:
       - 127.0.0.1:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}:3000
 
   admin-relay:
-    image: node:26-trixie-slim
+    image: node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
     network_mode: service:auth-server
     environment:
       RELAY_PORT: '3003'

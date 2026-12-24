@@ -68,6 +68,13 @@ describe('answerPage', () => {
     const password = await answerPage(passwordPage, newUser);
     expect(password?.page).toBe('new_password');
     expect(password?.body.get('new_password')).toBe(user.password);
+    const profilePage =
+      form('profile', '<input type="text" name="values.name"/>') +
+      `<form method="post" action="/cancel"><input type="hidden" name="csrf" value="c"/></form>`;
+    const profile = await answerPage(profilePage, newUser);
+    expect(profile?.page).toBe('profile');
+    expect(profile?.body.get('values.name')).toBe('');
+    expect(await answerPage(profilePage, user)).toBeUndefined();
     // A user who only signs in is never signed up.
     expect(await answerPage(codePage, user)).toBeUndefined();
     expect(await answerPage(passwordPage, user)).toBeUndefined();

@@ -1,5 +1,6 @@
 import { safeParseRealmFile } from '@qauth-labs/realm-file';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { DEFAULT_DISPLAY_NAME_FIELD } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -241,7 +242,8 @@ describe('the user profile schema and its values (#697, real containers)', () =>
     const before = await send('GET', realmPath(realm.id), token);
     expect(before.statusCode, before.body).toBe(200);
     expect(before.json<{ policies: Record<string, unknown> }>().policies['userProfile']).toEqual({
-      fields: [],
+      // A new realm asks people for their display name (#1094).
+      fields: [DEFAULT_DISPLAY_NAME_FIELD],
     });
 
     const saved = await setSchema(realm.id, token, [DEPARTMENT, NICKNAME]);

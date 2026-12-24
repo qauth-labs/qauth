@@ -153,7 +153,8 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   'brand.strings': [null, 'opaque', 'never'],
   'localization.overrides': [null, 'opaque', 'never'],
   // #697: the user profile schema (ADR-020 fork E). Profile values reach no
-  // token by themselves, so every change is a write.
+  // token by themselves, but for the display name (#1094), which an admin's
+  // write of an account's first and last name sets too: every change is a write.
   'userProfile.fields': [null, 'opaque', 'never'],
   'admin.twoAdminMandatoryOperations': [null, 'superset-is-stricter', 'any-change'],
   'admin.workloadIssuers': [null, 'subset-is-stricter', 'any-change'],

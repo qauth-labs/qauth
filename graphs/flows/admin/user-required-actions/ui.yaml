@@ -25,6 +25,7 @@ status: captured
 title: The Required actions tab of an account's page and a group's required actions in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: RequiredActions.task }
 changes: { key: RequiredActions.changes }
 samples:
@@ -305,7 +306,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     name: { key: RequiredActions.review }
     text: { key: RequiredActions.review }
     emits: REQUIRE
@@ -427,6 +428,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [confirmDialog, opener] }
 
 rules:

@@ -335,6 +335,10 @@ states:
   invalid_request.schema:
     response:
       body: { error_description: '/^\/(client_id|redirect_uri|code_challenge): /' }
+  invalid_request.malformed_parameters:
+    response:
+      headers:
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=%2F(code_challenge|code_challenge_method|response_type)%3A\+[^&]+(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   too_many_requests.authorize_limit:
     response:
       headers: { Retry-After: '/^[0-9]+$/' }
@@ -1157,8 +1161,31 @@ scenarios:
         code_challenge: null
     walks: [[AUTHORIZE]]
 
+  noPkceUnavailableDocument:
+    # a request with no code_challenge, of a client whose metadata document cannot be fetched now
+    given:
+      gate: invalidInputUncheckedClient
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: https://authorization-document.invalid/client.json
+    request:
+      query:
+        code_challenge: null
+    walks: [[AUTHORIZE]]
+
   noPkce:
-    # a request with no code_challenge, of a client that checks out: PKCE is mandatory
+    # a request with no code_challenge, of a client that checks out: PKCE is mandatory, and the client is told
     given:
       gate: invalidInput
       provisioning: operator

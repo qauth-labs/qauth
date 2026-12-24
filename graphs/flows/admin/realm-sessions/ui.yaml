@@ -21,6 +21,7 @@ status: captured
 title: The realm sessions page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: RealmSessions.task }
 changes: { key: RealmSessions.changes }
 samples:
@@ -277,7 +278,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     tone: danger
     name: { key: RealmSessions.open }
     text: { key: RealmSessions.open }
@@ -409,6 +410,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  - { returnsFocus: [confirmDialog, signOutButton] }
 
 rules:
   - id: no-time-is-never-a-wrong-time
