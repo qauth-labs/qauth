@@ -98,7 +98,7 @@
         }
       ],
       "metadata": {
-        "description": "Bundle the server into one folder that Node runs alone, dist/apps/auth-server, which is what the image ships (#1549): main.js, one file for each operator command (`node keys-create.js`), and egress-exchange.js, the program of the egress pool's fetch processes. Each holds every library and npm package it uses. What a bundle cannot hold lies beside them, put there by esbuild.config.cjs: zod, which a plugin takes from the server, the native Argon2 and ML-DSA bindings, and the files of Swagger UI and of the server's own pages. The ML-DSA binding is ignored by git, so its checksum is an input of its own: a build made before the binding was compiled is not replayed after. The development configuration, which `serve` runs, leaves the type check to `typecheck` and adds source maps."
+        "description": "Bundle the server into one folder that Node runs alone, dist/apps/auth-server, which is what the image ships (#1549): main.js, one file for each operator command (`node keys-create.js`), and egress-exchange.js, the program of the egress pool's fetch processes. Each holds every library and npm package it uses. What a bundle cannot hold lies beside them, put there by esbuild.config.cjs: zod, which a plugin takes from the server, the native Argon2 and ML-DSA bindings, and the files of Swagger UI and of the server's own pages. The ML-DSA binding is ignored by git, so its checksum is an input of its own: a build made before the binding was compiled is not replayed after. The development configuration, which `serve` runs, leaves the type check to `typecheck`, adds source maps and holds pino-pretty (LOG_PRETTY), which the image does without."
       },
       "options": {
         "platform": "node",
@@ -118,13 +118,14 @@
           "apps/auth-server/src/service-accounts.ts"
         ],
         "tsConfig": "apps/auth-server/tsconfig.app.json",
-        "external": ["@node-rs/argon2", "pg-native", "zod"],
+        "external": ["@node-rs/argon2", "pg-native", "pino-pretty", "zod"],
         "assets": [],
         "esbuildConfig": "apps/auth-server/esbuild.config.cjs"
       },
       "configurations": {
         "development": {
           "skipTypeCheck": true,
+          "external": ["@node-rs/argon2", "pg-native", "zod"],
           "sourcemap": true
         },
         "production": {}

@@ -135,6 +135,8 @@ describe('the build output (#1549)', () => {
     );
     // `pg` asks for pg-native only when a pool is told to use it, and goes on without it.
     packages.delete('pg-native');
+    // A development tool: loaded only for LOG_PRETTY outside production.
+    packages.delete('pino-pretty');
     expect([...packages].sort()).toEqual(['@node-rs/argon2', 'zod']);
     for (const name of packages) {
       expect(existsSync(join(out, 'node_modules', String(name), 'package.json')), name).toBe(true);

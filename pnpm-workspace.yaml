@@ -285,7 +285,7 @@ overrides:
   esbuild: '>=0.28.2'
   # GHSA-jggr-w7fw-pc2j: stack exhaustion copying deeply nested values, patched
   # in 4.1.0 (adds a maxDepth, default 1000). Reaches the tree only via
-  # pino-pretty, a devDependency of auth-server that buildLoggerOptions loads
+  # pino-pretty, a dependency of auth-server that buildLoggerOptions loads
   # only when LOG_PRETTY is set outside production and that the image does not
   # hold, so this is board hygiene rather than a shipped fix.
   # Floored rather than bumped: pino-pretty's latest (13.2.0) still asks for
