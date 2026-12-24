@@ -133,24 +133,20 @@ consoles and the portal are each bundled into a program with no
 
 ## Known vulnerabilities
 
-From 0.4.0 on, a release scans each digest for known vulnerabilities with
-[Grype](https://github.com/anchore/grype) before it sets a tag. A critical
-finding that a newer version fixes stops the release. The images of the latest
-release are scanned again every week, because an advisory can be published
-after the image.
+From 0.4.0 on, a release has [ENOCSI](https://www.enocsi.com/) scan each digest
+for known vulnerabilities before it sets a tag. The release sets its tags only
+when ENOCSI passes every image, and QAuth's policy there blocks a critical
+finding that a newer version fixes. The images of the latest release are scanned
+again every week, because an advisory can be published after the image.
 
-The scan reports a finding when a newer version fixes it, or when it is in
-what the image adds to its base image, `node:26-alpine`. A finding of the base
-image that no version fixes is left out of the list, and only counted. To see
-all of them, scan the digest yourself:
+A tag therefore says that the scan passed on the day of the release, and not
+that the image has no finding: one that nobody has fixed, or that is not
+critical, stops nothing. The results are not published. To see today's findings,
+run a scanner of your own on the digest.
 
-```bash
-grype registry:ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest>
-```
-
-The scan sees what the SBOM lists, so not the libraries inside a bundled
-program. The repository's daily dependency audit checks those, against
-`pnpm-lock.yaml` on `main`.
+The scan reads the packages installed in the image, as the SBOM does, so not the
+libraries inside a bundled program. The repository's daily dependency audit
+checks those, against `pnpm-lock.yaml` on `main`.
 
 ## The native ML-DSA-65 binding
 
@@ -318,8 +314,8 @@ client secret is signed with the key Apple issues, which the operator imports
 5. The run starts the [reference distributed deployment](https://github.com/qauth-labs/qauth/tree/main/deploy/reference/distributed)
    from the published digests alone, and signs people in through its proxy
    with the whole authorization code flow.
-6. The run scans each digest for known vulnerabilities, and stops at a critical
-   one that a newer version fixes.
+6. The run has ENOCSI scan each digest for known vulnerabilities, and stops
+   unless it passes every image.
 7. Only then does the run tag the images. A run that fails before this leaves
    digests that no tag names.
 
