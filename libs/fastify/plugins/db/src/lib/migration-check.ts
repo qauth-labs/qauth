@@ -1,5 +1,6 @@
 import {
   createDatabase,
+  type DatabasePoolConfig,
   describePending,
   QAUTH_MIGRATIONS_FOLDER,
   readMigrationJournal,
@@ -13,8 +14,11 @@ export interface DatabaseMigrationCheckOptions {
   readonly connectionString: string;
   /** How long to wait for missing migrations, in milliseconds. `0` checks once. */
   readonly waitMs: number;
-  /** How long to wait for a connection, in milliseconds. */
-  readonly connectTimeoutMs?: number;
+  /**
+   * The server's pool settings: the check's connection gets its timeouts,
+   * limits and name. Its size does not apply: the check uses one connection.
+   */
+  readonly pool?: DatabasePoolConfig;
   /** The server's logger. */
   readonly log: FastifyBaseLogger;
   /** The migrations this release needs; the database library's own unless set. */
@@ -48,13 +52,7 @@ export async function awaitDatabaseMigrations(
   // while the check waits.
   const database = createDatabase({
     connectionString: options.connectionString,
-    pool: {
-      max: 1,
-      min: 0,
-      ...(options.connectTimeoutMs === undefined
-        ? {}
-        : { connectionTimeoutMillis: options.connectTimeoutMs }),
-    },
+    pool: { ...options.pool, max: 1, min: 0 },
     logger: options.log,
   });
 
