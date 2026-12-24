@@ -99,3 +99,12 @@ mobile-starlight-toc .toggle,
   outline: var(--focus-ring-width) solid var(--ring);
   outline-offset: var(--focus-ring-offset);
 }
+
+/* Tables whose first column holds long names: a name breaks, so the last column stays in view. */
+.setting-tables :is(th, td):first-child {
+  min-width: min(16rem, 40vw);
+}
+
+.setting-tables td:first-child code {
+  overflow-wrap: anywhere;
+}

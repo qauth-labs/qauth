@@ -37,6 +37,9 @@ const DOCS_OWNERS = new Set(['docs-site', 'docs-checks']);
  *   OpenAPI export writes the API families' baselines under
  *   `docs/api-baseline/` (#525), and its tests validate them and compare them
  *   with the cut of the whole document.
+ * - The CLI generates the mapping table of the Keycloak guide from its
+ *   converter's rules (`pnpm nx test cli -- -u`). It is an application too, so
+ *   the check stays with it.
  * - The three contract libraries publish their page together with the JSON
  *   files under the docs site's `public/` and the stable-surface registry,
  *   all written by the library's export target and compared as one set.
@@ -53,6 +56,7 @@ const SOURCE_PAGES: Readonly<Record<string, readonly string[]>> = {
     'docs/api-baseline/openapi-admin.json',
     'docs/api-baseline/openapi-developer.json',
   ],
+  cli: ['apps/docs-site/src/content/docs/operate/keycloak-migration.md'],
   'shared-account-contract': ['apps/docs-site/src/content/docs/reference/account-api.md'],
   'shared-events': [
     'apps/docs-site/src/content/docs/reference/events.md',

@@ -5,6 +5,21 @@
   "projectType": "application",
   "tags": ["scope:app"],
   "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
+        { "externalDependencies": ["vitest", "oxfmt"] },
+        { "env": "CI" },
+        { "dependentTasksOutputFiles": "**/*.js", "transitive": true },
+        "{workspaceRoot}/apps/docs-site/src/content/docs/operate/keycloak-migration.md",
+        "{workspaceRoot}/.oxfmtrc.json"
+      ],
+      "metadata": {
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, whose six entries come first: setting `inputs` replaces the inferred list. mapping-page.test.ts generates the mapping table of the docs page operate/keycloak-migration.md from the converter's rules (#1345) and formats the page with Oxfmt, so the page, Oxfmt and its configuration are inputs too."
+      }
+    },
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
