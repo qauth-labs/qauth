@@ -79,7 +79,7 @@ describe('dependency-checks on a workspace', () => {
   it(
     'passes when every import of shipped source is declared',
     () => {
-      const result = run(workspace({ dependencies: { '@fixture/b': '*' } }));
+      const result = run(workspace({ dependencies: { '@fixture/b': 'workspace:*' } }));
 
       expect(result.stderr).toBe('');
       expect(result.status).toBe(EXIT_OK);
@@ -91,7 +91,9 @@ describe('dependency-checks on a workspace', () => {
   it(
     'fails on an import that is only a devDependency, and names the file',
     () => {
-      const result = run(workspace({ devDependencies: { '@fixture/b': '*', '@fixture/c': '*' } }));
+      const result = run(
+        workspace({ devDependencies: { '@fixture/b': 'workspace:*', '@fixture/c': 'workspace:*' } })
+      );
 
       expect(result.status).toBe(EXIT_REFUSED);
       expect(result.stderr).toMatch(
@@ -105,7 +107,9 @@ describe('dependency-checks on a workspace', () => {
   it(
     'fails on a declared package that only a test imports',
     () => {
-      const result = run(workspace({ dependencies: { '@fixture/b': '*', '@fixture/c': '*' } }));
+      const result = run(
+        workspace({ dependencies: { '@fixture/b': 'workspace:*', '@fixture/c': 'workspace:*' } })
+      );
 
       expect(result.status).toBe(EXIT_REFUSED);
       expect(result.stderr).toContain('"@fixture/c" is in dependencies but no shipped source');
@@ -116,7 +120,7 @@ describe('dependency-checks on a workspace', () => {
   it(
     'fails on a project whose sources it cannot read',
     () => {
-      const result = run(workspace({ nx: {}, dependencies: { '@fixture/b': '*' } }));
+      const result = run(workspace({ nx: {}, dependencies: { '@fixture/b': 'workspace:*' } }));
 
       expect(result.status).toBe(EXIT_REFUSED);
       expect(result.stderr).toContain('"@fixture/a" has no typecheck target');

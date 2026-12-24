@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * dependency-checks — every project's package.json declares what its shipped
- * source imports, and nothing more (#370). The rule and its exceptions live in
+ * source imports, and nothing more, at the workspace's own versions (#370). The rule and its exceptions live in
  * `lib.mjs` and are unit-tested there; this file asks Nx what each project
  * imports, and reports.
  *
@@ -28,9 +28,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-import nxJsInternal from '@nx/js/internal';
-import nxDevkit from 'nx/src/devkit-exports';
-import nxInternals from 'nx/src/devkit-internals';
+import { findNpmDependencies } from '@nx/js/internal';
+import { createProjectGraphAsync, workspaceRoot } from 'nx/src/devkit-exports';
+import { readFileMapCache } from 'nx/src/devkit-internals';
 import ts from 'typescript';
 
 import { EXEMPT, manifestProblems, NON_SHIPPED_FILES } from './lib.mjs';
@@ -41,8 +41,6 @@ const EXIT_INPUT = 2;
 
 /** The target whose inputs are a project's sources; every project has it. */
 const SOURCES_TARGET = 'typecheck';
-
-const { createProjectGraphAsync, workspaceRoot } = nxDevkit;
 
 /**
  * Whether the project's tsconfig.json turns on `importHelpers`: tsc's output
@@ -80,7 +78,7 @@ async function main(args) {
     // In this process: Nx's daemon answers before it has written the file map.
     process.env.NX_DAEMON = 'false';
     graph = await createProjectGraphAsync();
-    projectFiles = nxInternals.readFileMapCache().fileMap.projectFileMap;
+    projectFiles = readFileMapCache().fileMap.projectFileMap;
   } catch (error) {
     console.error(`dependency-checks: Nx cannot build the project graph: ${error.message}`);
     return EXIT_INPUT;
@@ -97,7 +95,7 @@ async function main(args) {
 
     let problems;
     if (targets[SOURCES_TARGET]) {
-      const imported = nxJsInternal.findNpmDependencies(
+      const imported = findNpmDependencies(
         workspaceRoot,
         project,
         graph,

@@ -12,9 +12,12 @@
  * everything and an undeclared import resolves anyway; in the image pnpm's
  * isolated layout does not, and the container crash-loops on boot.
  *
- * Versions are not checked here. A production range is `catalog:` or
- * `workspace:`, and `pnpm install --frozen-lockfile` refuses a missing catalog
- * entry and a range the lockfile does not satisfy.
+ * A production range is `catalog:` or `workspace:`, so it always names the
+ * version the workspace installs and tests, and `pnpm install
+ * --frozen-lockfile` refuses a catalog entry that does not exist. A range
+ * written out would be checked by nothing in `peerDependencies`: the install
+ * passes while devDependencies brings another version, and a published SDK
+ * could then ask for a release it was never tested with.
  *
  * Zero runtime dependencies — no imports at all.
  */
@@ -116,13 +119,16 @@ export const EXEMPT = {
 
 const PRODUCTION_SECTIONS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 
+/** A range pnpm takes from the workspace. */
+const WORKSPACE_RANGE = /^(?:catalog|workspace):/;
+
 /**
  * What is wrong with one package.json, worded to stand alone.
  *
  * @param {object} manifest the parsed package.json
  * @param {Iterable<string>} imported the packages the project's shipped source imports
- * @param {readonly string[]} [exempt] packages not to report either way
- * @returns {string[]} one line per problem, in name order; empty when it is right
+ * @param {readonly string[]} [exempt] packages not to report as missing or unused
+ * @returns {string[]} one line per problem; empty when it is right
  */
 export function manifestProblems(manifest, imported, exempt = []) {
   const skipped = new Set(exempt);
@@ -147,5 +153,13 @@ export function manifestProblems(manifest, imported, exempt = []) {
           `"${name}" is in ${section} but no shipped source imports it; remove it, or move it to devDependencies`
       )
   );
-  return [...missing, ...unused];
+  const ranges = sections.flatMap(([section, entries]) =>
+    Object.entries(entries)
+      .filter(([, range]) => !WORKSPACE_RANGE.test(range))
+      .map(
+        ([name, range]) =>
+          `"${name}" in ${section} has the range "${range}"; use "catalog:" or "workspace:", the version the workspace installs`
+      )
+  );
+  return [...missing, ...unused, ...ranges];
 }

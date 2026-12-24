@@ -24,20 +24,17 @@
  *
  * What a specifier resolves to, and the graph the checks walk, come from Nx:
  * the project graph every `nx` command caches. With no cached graph the rule
- * warns and reports nothing, as Nx's did; `nx lint` always has one.
+ * warns and reports nothing, as Nx's did; `nx lint` always has one. That is the
+ * only excuse: Nx may rename the internals used here in any release, and the
+ * named imports below then fail the run instead of switching the rule off.
  */
 
 import { dirname, join, posix, resolve } from 'node:path';
 
-import nxJs from '@nx/js';
-import nxJsInternal from '@nx/js/internal';
-import nxDevkit from 'nx/src/devkit-exports';
-import nxInternals from 'nx/src/devkit-internals';
-
-const { getRootTsConfigFileName, resolveModuleByImport } = nxJs;
-const { TargetProjectLocator } = nxJsInternal;
-const { normalizePath, readCachedProjectGraph, workspaceRoot } = nxDevkit;
-const {
+import { getRootTsConfigFileName, resolveModuleByImport } from '@nx/js';
+import { TargetProjectLocator } from '@nx/js/internal';
+import { normalizePath, readCachedProjectGraph, workspaceRoot } from 'nx/src/devkit-exports';
+import {
   checkCircularPath,
   createProjectRootMappings,
   findFilesInCircularPath,
@@ -48,7 +45,7 @@ const {
   pathExists,
   readFileIfExisting,
   readFileMapCache,
-} = nxInternals;
+} from 'nx/src/devkit-internals';
 
 const ROOT = normalizePath(workspaceRoot);
 
@@ -59,28 +56,37 @@ const PATH_INTO_PROJECT = /^\/?(?:apps|libs)\//;
 const TAG = { type: 'string', pattern: '^(?:\\*|[^*/]+)$' };
 const TAGS = { type: 'array', items: TAG };
 
+/** The graph Nx cached, or `undefined`: Nx throws when there is none. */
+function cachedGraph() {
+  try {
+    return readCachedProjectGraph();
+  } catch {
+    return undefined;
+  }
+}
+
 /** What the rule knows of the workspace, read once per Oxlint run. */
 let workspace;
 
 function readWorkspace() {
   // The editor's language server outlives the graph it started with.
   if (workspace && !process.argv.includes('--lsp')) return workspace;
-  try {
-    const graph = readCachedProjectGraph();
-    workspace = {
-      graph,
-      projectFiles: readFileMapCache().fileMap.projectFileMap,
-      projectRoots: createProjectRootMappings(graph.nodes),
-      locator: new TargetProjectLocator(graph.nodes, graph.externalNodes),
-    };
-    return workspace;
-  } catch {
+  const graph = cachedGraph();
+  const files = readFileMapCache();
+  if (!graph || !files) {
     process.stdout.write(
       'warning qauth/enforce-module-boundaries: Nx has no cached project graph, so module ' +
         'boundaries are not checked. Any `nx` command writes one.\n'
     );
     return undefined;
   }
+  workspace = {
+    graph,
+    projectFiles: files.fileMap.projectFileMap,
+    projectRoots: createProjectRootMappings(graph.nodes),
+    locator: new TargetProjectLocator(graph.nodes, graph.externalNodes),
+  };
+  return workspace;
 }
 
 const quoted = (tags) => tags.map((tag) => `"${tag}"`).join(', ');

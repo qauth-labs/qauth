@@ -1190,8 +1190,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **ESLint is gone** ([#1560]). The two rules that still needed it have
   replacements in the repository. `pnpm dependency-checks`
   (`scripts/dependency-checks`) checks that every package.json declares what its
-  project's shipped source imports, and CI's lint job runs it; it replaces the
-  `dependency-checks` target. The module boundaries are now
+  project's shipped source imports, with ranges from the catalog or the
+  workspace, and CI's lint job runs it; it replaces the `dependency-checks`
+  target. The module boundaries are now
   `qauth/enforce-module-boundaries`, a rule of the local Oxlint plugin that
   makes the checks Nx's rule made, with the same messages, inside `lint` as
   before.

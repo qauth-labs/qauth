@@ -61,6 +61,26 @@ describe('manifestProblems', () => {
     expect(manifestProblems({ devDependencies: { vitest: 'catalog:' } }, [])).toEqual([]);
   });
 
+  it.each(['dependencies', 'peerDependencies', 'optionalDependencies'])(
+    'refuses a range written out in %s, also for an exempt package',
+    (section) => {
+      const manifest = { [section]: { fastify: '^4.0.0' } };
+      const problem = `"fastify" in ${section} has the range "^4.0.0"; use "catalog:" or "workspace:", the version the workspace installs`;
+
+      expect(manifestProblems(manifest, ['fastify'])).toEqual([problem]);
+      expect(manifestProblems(manifest, [], ['fastify'])).toEqual([problem]);
+    }
+  );
+
+  it('takes a range from the catalog or the workspace, and any range in devDependencies', () => {
+    const manifest = {
+      dependencies: { '@qauth-labs/shared-errors': 'workspace:*', zod: 'catalog:' },
+      devDependencies: { vitest: '^5.0.0' },
+    };
+
+    expect(manifestProblems(manifest, ['@qauth-labs/shared-errors', 'zod'])).toEqual([]);
+  });
+
   it('reports every problem, missing packages first', () => {
     const manifest = { dependencies: { unused: 'catalog:', fastify: 'catalog:' } };
 
