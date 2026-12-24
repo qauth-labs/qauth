@@ -18,6 +18,7 @@
   "RequiredActions.helpUpdatePassword": "At the next sign-in, the person chooses a new password, after a code mailed to their address when the password is their only factor.",
   "RequiredActions.helpSetupMfa": "At the next sign-in, the person sets up an authenticator app, unless the account already holds a usable one or a passkey.",
   "RequiredActions.helpSetupPasskey": "At the next sign-in, the person registers a passkey, with no way to skip it, unless the account already holds one.",
+  "RequiredActions.helpCompleteProfile": "At the next sign-in, the person checks and fills in the profile fields they edit. The realm's user profile needs at least one such field, or the action is refused.",
   "RequiredActions.askedReport": "Reported by the person on {time}: a sign-in that was not theirs.",
   "RequiredActions.askedYou": "Asked by you on {time}.",
   "RequiredActions.askedAdmin": "Asked by the admin account {accountId} on {time}.",

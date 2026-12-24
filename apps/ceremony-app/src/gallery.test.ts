@@ -28,6 +28,7 @@ vi.mock('./enhance/scripts', () => {
     COPY_SCRIPT_URL: script('copy'),
     RECOVERY_CODES_SCRIPT_URL: script('recovery-codes'),
     PASSKEY_SCRIPT_URL: script('passkey'),
+    PROFILE_SCRIPT_URL: script('profile'),
     WALLET_SCRIPT_URL: script('wallet'),
     APPROVAL_SCRIPT_URL: script('approval'),
     ADMIN_ENROLMENT_SCRIPT_URL: script('admin-enrolment'),

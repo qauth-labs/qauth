@@ -37,10 +37,11 @@ const round = (supported: readonly string[] = FIPA_URNS): FipaRoundContext => ({
   interactionTypesSupported: supported,
 });
 
-/** A step's example params, as offered without an error: `new_password` without `reasons`. */
+/** A step's example params, as offered without an error: no `reasons`, and no `rejected`. */
 function paramsOf(name: StepName): never {
   const params = { ...(stepNamed(name).example.step.params as Record<string, unknown>) };
   delete params['reasons'];
+  delete params['rejected'];
   return params as never;
 }
 const offerOf = (name: StepName, alternatives: readonly StepName[] = []): StepOffer =>

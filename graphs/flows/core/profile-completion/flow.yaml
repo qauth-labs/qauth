@@ -1,0 +1,339 @@
+# The person's profile details, asked for last in a sign-in or a registration (#1506; ADR-020 fork E, §3 and its
+# appendix's "Profile completion" and "First upstream sign-in"): the fields of the realm's user profile schema that
+# the person edits, the profile step of the sign-in engine. Written with the code, so every state cites it (`source:`).
+#
+# - Asked in four cases: the registration just created the account; the first sign-in through an upstream provider just
+#   created it; an admin asked with the required action complete_profile (flows/admin/user-required-actions); or a
+#   required field has no value the person or an admin gave. A provider's claim (#713) is shown as what is known, and
+#   is no such value: the person sends it with the form once, and it is theirs from then on.
+# - Last of everything: after every factor, the address's verification, the forced password update, the set-ups an admin
+#   required (flows/core/required-actions), the passkey offer and the recovery codes. Nothing of an account's profile
+#   shows before its factors, and the time the person takes ages no factor a binding needs fresh.
+# - It proves nothing and matches nothing: the answer is written to the account the transaction proved or created, as
+#   self_reported attributes, never verified, whatever it says. No page of it names, offers or links another account.
+# - A field an admin edits is never in the step, and an answer that names one is refused with the field named, as an
+#   unknown field and a value the validators refuse are. A refused answer stores nothing.
+# - The FiPA endpoint does not serve the step: the fields, their labels and their help text are the realm's own, and
+#   what is known of them is personal data. It answers a redirect, so an app's native sign-in goes on in the browser. A
+#   registration there is redirected from its first round, before anything is mailed or created, while the realm
+#   requires a field the person edits (flows/core/sign-up); with optional fields alone it completes and asks for none.
+# - The step is kept in the interaction without its fields and without the values known; every read of it makes both
+#   again (apps/auth-server/src/app/helpers/profile-step.ts), so a page read again shows the schema as it is.
+schema: delurio-graph/0
+kind: flow
+id: core.profile-completion
+status: captured
+domain: qauth
+ui: core.profile-completion
+title: Ask for the person's profile details, last in a sign-in or a registration
+summary: >-
+  Once nothing else is owed, the engine reads the fields of the realm's user profile schema that the person edits, with
+  the values the account has. It asks for them where this transaction created the account, where an admin required
+  complete_profile, or where a required field has no value; otherwise the sign-in or the registration goes on to its
+  end. The answer is checked with the schema's own validators and stored whole, as the person's own word, or refused
+  whole with each refused field named. An accepted answer clears an owed complete_profile. A transport that cannot
+  serve the step is redirected, but for an account the transaction created.
+
+scope:
+  shows: >-
+    one transaction's last stretch, from the moment every other step is done to the sign-in or the registration going on
+    to its end
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'every step before: the factors and the forced update (flows/core/sign-in), the required set-ups
+      (flows/core/required-actions), the passkey offer (flows/core/passkey), the recovery codes
+      (flows/core/recovery-code), the registrations (flows/core/sign-up, flows/core/passkey-sign-up) and the choice of a
+      new account at the first upstream sign-in (flows/federation/upstream-link)'
+    - 'a password reset: one that keeps the account asks nothing here, since the next sign-in does; one that ended an
+      unclaimed account and registered the address again (flows/core/password-reset) asks, as a registration does'
+    - 'a round that carries no answer to this step: it reads the schema and the account again and shows the step as they
+      are then; where the realm took its last such field away meanwhile, the round goes on and stores nothing'
+    - 'a registration on a transport that cannot serve the step, in a realm that requires a field the person edits: it is
+      redirected at its first round, before an account exists (flows/core/sign-up)'
+    - 'a sign-in with a wallet (flows/federation/wallet-sign-in), which runs no round of the engine: it completes without
+      these details, as without any other required action, and an owed complete_profile stays on the account'
+    - 'the account read again before an answer: one that is gone, disabled or changed since ends the transaction, as in
+      flows/core/sign-in'
+    - 'the cancel, which every interaction has (flows/core/authorization): the client gets access_denied, nothing is
+      stored, and the account stays; its next sign-in asks again while a required field has no value'
+    - "the schema's own rules and its editor (flows/admin/user-profile), and an admin's own fields on the account's page
+      (flows/admin/user-profile-values)"
+    - 'how a value reaches a token: only through an attribute mapper the realm attaches (flows/core/token-mappers)'
+    - 'a store failure while an audit record is written: the round fails, and the transport answers it as a failed
+      round of its own'
+
+context:
+  account:
+    values: [known, registered, upstream]
+    initial: any
+    say:
+      known: 'the account existed before this transaction, which signs the person in to it'
+      registered: 'this transaction registered it, with a password or a passkey'
+      upstream: 'the first sign-in through an upstream provider created it, with what the provider sent'
+  schemaAsks:
+    values: [true, false]
+    initial: any
+    say:
+      'true': "the realm's user profile schema has a field the person edits"
+      'false': 'it has none, or the realm has no schema: nothing is ever asked'
+  profileOwed:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the account owes no complete_profile'
+      'true': 'an admin required complete_profile of the account'
+  requiredMissing:
+    values: [false, true]
+    initial: any
+    say:
+      'false': "every required field the person edits has a value of the account's own"
+      'true': "a required field has none; a provider's claim under its name is not one"
+  stepServed:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the transport serves the profile step (the hosted pages)'
+      'false': 'it does not (the FiPA endpoint)'
+  # The round stored the person's answer
+  saved: { values: [false, true], initial: false }
+  # The engine cleared the account's complete_profile
+  actionCleared: { values: [false, true], initial: false }
+
+guards:
+  created: "account != 'known'"
+  due: "schemaAsks and (account != 'known' or profileOwed or requiredMissing)"
+
+effects:
+  save: { set: { saved: true } }
+  clearAction: { set: { actionCleared: true } }
+
+failures:
+  readingProfile: { from: profiles, store: [unavailable] }
+  savingProfile:
+    { from: profiles, rejected: [profile_rejected], gone: [subject_mismatch], store: [unavailable] }
+  clearingAction: { from: requiredActions, store: [unavailable] }
+
+# The main story: an account made before the realm required a field signs in, gives a value the validators refuse, then
+# one they take.
+main:
+  given:
+    account: known
+    schemaAsks: true
+    profileOwed: false
+    requiredMissing: true
+    stepServed: true
+  events: [STEPS_DONE, DONE, ANSWER, FAIL.rejected, ANSWER, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for every other step
+    description: >-
+      Every factor is proved and nothing else is owed, or the registration created its account and, for a passkey's, its
+      recovery codes are confirmed.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5120
+    on:
+      STEPS_DONE:
+        target: readingProfile
+        say: 'only the profile details may be left'
+
+  readingProfile:
+    title: Read the schema and what the account has
+    description: >-
+      The profiles port reads the realm's schema and the account's rows: the fields the person edits, in the schema's
+      order, each with the value known of it, and whether a required one has no value of the account's own. For a field
+      with none, a provider's claim under its name is known, where the field takes it and it has not expired.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2888
+    invoke: { external: profiles }
+    on:
+      DONE:
+        - guard: not due
+          target: continued
+          say: 'nothing is due: the schema has no field the person edits, or nobody and nothing asks for one'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2895
+        - guard: due and not stepServed and created
+          target: continued
+          say: 'the transport cannot serve the step, but the account exists and no field is required of it: it completes'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2896
+        - guard: due and not stepServed
+          target: redirected
+          say: 'the transport cannot serve the step: the sign-in goes on in the browser'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2896
+        - target: offeringProfile
+          say: 'the details are due'
+      FAIL.store:
+        target: unavailable
+        say: 'the policies or the account cannot be read'
+
+  offeringProfile:
+    title: Ask for the details
+    description: >-
+      The profile step: why it is asked, each field with its type, label, help text and bounds, and, as personal data,
+      the values known. Without JavaScript the page cannot show those, so a form's blank field is left as it is; only a
+      JSON answer empties one.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2921
+    response:
+      kind: step
+      body:
+        current:
+          step: profile
+          params:
+            purpose: 'sign_up, first_upstream, requested or missing'
+            fields: 'the fields the person edits'
+        alternatives: []
+        personalData:
+          {
+            identifier: "the account's address, if it has one",
+            values: 'the value known of each field',
+          }
+    on:
+      ROUND:
+        target: offeringProfile
+        say: 'the next round carries no answer to this step: the same step'
+      MALFORMED:
+        target: answerRefused
+        say: "the answer is not the step's: a value that is no text, or longer than any field takes"
+      ANSWER:
+        target: savingProfile
+        say: 'the person sends the details'
+
+  savingProfile:
+    title: Check the answer and store it
+    description: >-
+      In one database transaction, the port reads the schema and the account's rows again, checks every value with the
+      realm's validators (a required field left with no value, a field only an admin edits and a field the schema does
+      not have are refused too), and writes the values as self_reported attributes, unverified. A value emptied removes
+      its row. Nothing is written unless every value passes.
+    source: apps/auth-server/src/app/helpers/profile-step.ts:167
+    invoke: { external: profiles }
+    on:
+      DONE:
+        - guard: profileOwed
+          target: clearingAction
+          effect: [save]
+          say: 'the details are stored, and an admin had asked for them'
+        - target: continued
+          effect: [save]
+          say: 'the details are stored'
+      FAIL.rejected:
+        target: profileRefused
+        say: 'a field is refused: nothing is stored, and the refusal is audited as profile_rejected'
+      FAIL.gone:
+        target: ended
+        say: 'the account is gone since'
+      FAIL.store:
+        target: unavailable
+        say: 'the database fails: nothing is stored'
+
+  profileRefused:
+    title: Ask again, naming each refused field
+    description: >-
+      The same step with the error profile_rejected and, for each refused field, its name and why. What the person typed
+      comes back as personal data.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2930
+    response:
+      kind: step
+      body:
+        current:
+          step: profile
+          params:
+            purpose: 'as before'
+            fields: 'the fields the person edits'
+            rejected: 'each refused field: required, too_short, too_long, invalid_format, not_allowed, unknown or read_only'
+          error: profile_rejected
+        alternatives: []
+        personalData:
+          { identifier: "the account's address, if it has one", values: 'what the person typed' }
+    on:
+      ROUND:
+        target: offeringProfile
+        say: 'the next round carries no answer to this step: the step as it was first asked'
+      MALFORMED:
+        target: answerRefused
+        say: "the answer is not the step's"
+      ANSWER:
+        target: savingProfile
+        say: 'the person sends the details again'
+
+  clearingAction:
+    title: Clear complete_profile
+    description: >-
+      Through the engine's RequiredActionStore port, as setup_mfa is cleared: the account's complete_profile row is
+      removed.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2942
+    invoke: { external: requiredActions }
+    on:
+      DONE:
+        target: continued
+        effect: [clearAction]
+        say: 'the action is cleared'
+      FAIL.store:
+        target: unavailable
+        say: 'the database fails: the details are stored, and the action asks for them once more'
+
+  # Exits
+
+  continued:
+    type: final
+    title: Go on to the end
+    description: >-
+      Nothing is left to ask: a sign-in completes with its session and its code, and a registration with its code alone.
+      Where complete_profile is owed and the realm has no field to ask for, the action stays on the account.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2943
+
+  redirected:
+    type: final
+    title: Continue elsewhere
+    description: >-
+      The transport cannot serve the step. The FiPA endpoint answers redirect_to_web, and the person signs in and gives
+      the details on the hosted pages. Nothing is minted.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2896
+    response:
+      kind: redirect
+      body: { reason: step_not_available, transaction: null }
+
+  ended:
+    type: final
+    title: End the transaction
+    description: The account the details belong to is gone. A fresh sign-in starts again.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2929
+    response:
+      kind: refused
+      body: { reason: transaction_ended, transaction: null, cause: subject_mismatch }
+
+  answerRefused:
+    type: final
+    title: Refuse an answer that is not the step's
+    description: Audited as invalid_answer; the transaction stays where it was, at the same step.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2925
+    response:
+      kind: refused
+      body: { reason: invalid_answer }
+
+  unavailable:
+    type: final
+    title: Refuse the round while a store is down
+    description: A port fails; the round is refused, and the transaction stays as far as the round took it.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2888
+    response:
+      kind: refused
+      body: { reason: unavailable }
+
+assertions:
+  - id: no-sign-in-past-missing-details
+    never: "state == 'continued' and account == 'known' and schemaAsks and (requiredMissing or profileOwed) and not saved"
+    say: >-
+      A sign-in to an account that lacks a required detail, or whose admin asked for the details, never completes before
+      the person's answer is stored
+  - id: nothing-asked-without-a-field
+    never: "state in ['offeringProfile', 'savingProfile', 'profileRefused'] and not schemaAsks"
+    say: 'A realm whose schema has no field the person edits asks nothing, whatever an admin required'
+  - id: a-complete-account-is-not-asked
+    never: "state == 'offeringProfile' and account == 'known' and not profileOwed and not requiredMissing"
+    say: 'An account that has every required detail, and whose admin asked for nothing, is never asked'
+  - id: cleared-only-once-answered
+    never: 'actionCleared and not saved'
+    say: "complete_profile is cleared only by the person's stored answer"
+  - id: a-new-account-is-not-lost
+    never: "state == 'redirected' and account != 'known'"
+    say: 'Once an account is created, a transport that cannot serve the step completes: the account is never left behind'

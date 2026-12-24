@@ -476,8 +476,11 @@ the first request and answers `changed: false`. The list shows each action
 once, with who asked first (an admin, or the person reporting a sign-in that
 was not theirs) and when. Clearing one an admin asked for answers `204`; an
 `update_password` the person asked for is cleared only by a new password
-(`409`). `complete_profile` is refused with `409` until a realm has a user
-profile schema, and `setup_passkey` while the server signs in with no passkey
+(`409`). `complete_profile` shows the person the
+[profile details](/integrate/hosted-ui/#the-profile-details) that are theirs to
+edit, with what the account has, last in the sign-in; it is refused with `409`
+until the realm's user profile schema has a field the person edits.
+`setup_passkey` is refused while the server signs in with no passkey
 (`WEBAUTHN_ENABLED` off): no sign-in could register one. Turning
 `WEBAUTHN_ENABLED` off while accounts owe `setup_passkey` stops their sign-ins
 at that step until it is cleared or passkey sign-in is on again. An account that holds an admin grant, and a service account's,

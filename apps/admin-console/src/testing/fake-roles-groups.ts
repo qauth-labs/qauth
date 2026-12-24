@@ -101,6 +101,8 @@ export interface FakeRolesGroups {
 }
 
 export interface FakeRolesGroupsOptions {
+  /** Whether the realm's profile schema has a field the person edits (#1506). */
+  readonly asksProfileOfPeople: (realmId: string) => boolean;
   readonly operatorRealmId: string;
   readonly tenantRealmId: string;
   /** Whether the realm holds the account. */
@@ -143,7 +145,7 @@ export const AUDITORS_GROUP_ID = 'f2000000-0000-4000-8000-000000000011';
 export const SUPPORT_RUNNING_JOB_ID = 'f3000000-0000-4000-8000-000000000001';
 export const SUPPORT_COMPLETED_JOB_ID = 'f3000000-0000-4000-8000-000000000002';
 
-/** The actions a required-action job asks; `complete_profile` waits for a profile schema. */
+/** The actions a required-action job asks; `complete_profile` needs a profile field the person edits (#1506). */
 const JOB_ACTIONS: ReadonlySet<string> = new Set([
   'update_password',
   'setup_mfa',
@@ -869,7 +871,7 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
         ) {
           return badRequest();
         }
-        if (action === 'complete_profile') {
+        if (action === 'complete_profile' && !options.asksProfileOfPeople(realmId)) {
           return problem(409, 'profile_schema_missing', 'Conflict');
         }
         if (group === undefined) return missing();

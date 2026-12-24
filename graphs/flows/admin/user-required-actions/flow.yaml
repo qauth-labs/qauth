@@ -18,7 +18,7 @@
 # - Requiring an action opens its diff at once; clearing one, which takes a duty away, and requiring one of a whole
 #   group pass through an alert dialog first.
 # - What the sign-in then asks of the person is flows/core/sign-in (update_password) and flows/core/required-actions
-#   (setup_mfa, setup_passkey).
+#   (setup_mfa, setup_passkey), and flows/core/profile-completion (complete_profile, #1506).
 # - Exits are what the page says once the change ran, named in camelCase: the account's tab, loaded again with ?done=;
 #   and the group's page, loaded again on the job with ?job= and ?done=job-started.
 schema: delurio-graph/0
@@ -28,12 +28,12 @@ status: captured
 title: See, require and clear an account's required actions, and require one of every member of a group, from the admin console
 summary: >-
   An account's Required actions tab lists what its next sign-in asks of the person (a new password, an authenticator
-  app's set-up, a passkey's registration), each with who asked for it and when. Require an action offers the ones the
-  account does not owe yet, and opens its diff; Clear, on one an admin asked for, opens an alert dialog and then its
-  diff; one the person reported says that only a new password clears it. A group's page requires an action of every
-  member: an alert dialog says who is asked and who is skipped, the diff follows, and Save starts the job, which the
-  page then shows: its state, how many members it read of how many, asked, found owing it already and skipped, and a
-  link that reads it again. Each change is a write, which runs at once.
+  app's set-up, a passkey's registration, the profile details), each with who asked for it and when. Require an action
+  offers the ones the account does not owe yet, and opens its diff; Clear, on one an admin asked for, opens an alert
+  dialog and then its diff; one the person reported says that only a new password clears it. A group's page requires
+  an action of every member: an alert dialog says who is asked and who is skipped, the diff follows, and Save starts
+  the job, which the page then shows: its state, how many members it read of how many, asked, found owing it already
+  and skipped, and a link that reads it again. Each change is a write, which runs at once.
 
 scope:
   shows:
@@ -47,10 +47,12 @@ scope:
       next page, a link to the same tab with ?cursor="
     - "the pages' other tabs and sections: the account's Overview, Credentials, Roles, Groups, Sessions, Consents and
       Linked accounts (their own flows), and the group's details, roles, members and deletion (flows/admin/groups)"
-    - "the admin API's own checks (#700): the permissions users.write and groups.read, an account or a group of another
-      realm (404), an admin's or a service account's account (409), an action the person reported (409), profile
-      completion (409 until #697), a passkey while the server signs in with none (409), the job's batches and its takeover, and the events"
-    - 'what the sign-in asks of the person: flows/core/sign-in and flows/core/required-actions'
+    - "the admin API's own checks (#700): the permissions users.write and groups.read, an account or a group of
+      another realm (404), an admin's or a service account's account (409), an action the person reported (409), the
+      profile details while the realm's schema has no field the person edits (409), a passkey while the server signs
+      in with none (409), the job's batches and its takeover, and the events"
+    - 'what the sign-in asks of the person: flows/core/sign-in, flows/core/required-actions and
+      flows/core/profile-completion'
 
 context:
   place:
@@ -82,7 +84,7 @@ context:
     initial: any
     say:
       some: 'an action an admin may require is not owed yet'
-      none: 'the account owes all three'
+      none: 'the account owes every one'
   job:
     values: [none, shown, notFound]
     initial: any
@@ -165,20 +167,20 @@ states:
       or an admin a release before #700 did not record. An action an admin asked for has Clear; one the person
       reported says only a new password clears it. Then Require an action: what each action asks, and a select of the
       ones the account does not owe yet. A service account's account shows the list and no change.
-    source: apps/admin-console/src/components/required-actions.tsx:149
+    source: apps/admin-console/src/components/required-actions.tsx:150
     on:
       ADD:
         target: reviewing
         guard: canAdd
         effect: [askAdd]
         say: 'the admin picks an action and presses Review'
-        source: apps/admin-console/src/components/required-actions.tsx:326
+        source: apps/admin-console/src/components/required-actions.tsx:327
       CLEAR:
         target: confirming
         guard: canClear
         effect: [askClear]
         say: "the admin presses Clear on an action's row"
-        source: apps/admin-console/src/components/required-actions.tsx:289
+        source: apps/admin-console/src/components/required-actions.tsx:290
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by another tab, All users or the navigation'
@@ -191,18 +193,18 @@ states:
       total, and its action, state, members, read so far, asked, owed it already, skipped, who started it and when,
       when it last moved and when it finished, and its ID; or that the group has no such job. Then the group's
       sections, and Require an action of every member: what each action asks, and a select of the three.
-    source: apps/admin-console/src/components/required-actions.tsx:485
+    source: apps/admin-console/src/components/required-actions.tsx:486
     on:
       REQUIRE:
         target: confirming
         effect: [askRequire]
         say: 'the admin picks an action and presses Review'
-        source: apps/admin-console/src/components/required-actions.tsx:429
+        source: apps/admin-console/src/components/required-actions.tsx:430
       READ_AGAIN:
         target: opening
         guard: jobShown
         say: 'the admin follows Read the job again: the page reads the job as it now stands'
-        source: apps/admin-console/src/components/required-actions.tsx:574
+        source: apps/admin-console/src/components/required-actions.tsx:575
       NAVIGATE:
         target: left
         say: 'the admin leaves the page, by Back to the groups or the navigation'
@@ -215,23 +217,23 @@ states:
       which says what it does: the person's next sign-in no longer asks for the action, and nothing else changes; or
       every member is asked for it at their next sign-in, a member who owes it already keeps the first request, and
       service accounts' and admins' accounts are skipped. Cancel, and the change.
-    source: apps/admin-console/src/components/required-actions.tsx:332
+    source: apps/admin-console/src/components/required-actions.tsx:333
     on:
       CONFIRM:
         target: reviewing
         effect: [confirm]
         say: 'the admin presses the change in the dialog: it closes, and nothing is sent yet'
-        source: apps/admin-console/src/components/required-actions.tsx:336
+        source: apps/admin-console/src/components/required-actions.tsx:337
       CANCEL:
         - guard: onAccount
           target: tabShown
           effect: [drop]
           say: 'Cancel or Escape close the dialog: nothing is sent'
-          source: apps/admin-console/src/components/required-actions.tsx:335
+          source: apps/admin-console/src/components/required-actions.tsx:336
         - target: groupShown
           effect: [drop]
           say: 'Cancel or Escape close the dialog: nothing is sent'
-          source: apps/admin-console/src/components/required-actions.tsx:438
+          source: apps/admin-console/src/components/required-actions.tsx:439
 
   reviewing:
     title: Review the change before saving it

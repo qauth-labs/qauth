@@ -26,9 +26,10 @@ import { EPOCH_MS_NOW } from './sql-helpers';
  *   the account holds a usable one or a passkey already.
  * - `setup_passkey` — register a passkey (#700): the engine asks for one,
  *   with no skip, unless the account holds one already.
- * - `complete_profile` — fill in the fields the realm's profile schema
- *   requires (ADR-020 fork E). The schema is #697's; until it exists, no
- *   writer asks for this action and the engine does not act on it.
+ * - `complete_profile` — look over and fill in the person's own fields of the
+ *   realm's user profile schema (#1506, ADR-020 fork E): the engine asks for
+ *   them last in the sign-in. No writer asks for this action in a realm whose
+ *   schema has no such field, and the engine skips it there.
  */
 export const USER_REQUIRED_ACTIONS = [
   'update_password',

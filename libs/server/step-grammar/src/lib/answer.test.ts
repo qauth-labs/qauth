@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { StepAnswerError, type StepAnswerErrorCode } from './answer-error';
 import { createFipaMapper, FIPA_SERVES_ALL } from './fipa-mapper';
 import { createInteractionMapper } from './interaction-mapper';
-import type { StepOffer } from './offer';
+import { declaresAnswerMember, type StepOffer } from './offer';
 import {
   FIPA_STEP_NAMES,
   grammarStep,
@@ -39,9 +39,18 @@ function exampleOffer(name: StepName): StepOffer {
   } as StepOffer;
 }
 
-/** A step's example answer as a form post sends it: every value a string. */
+/**
+ * A step's example answer as a form post sends it: every value a string, and
+ * each value of a map a field of its own, `<member>.<name>`.
+ */
 function asForm(answer: Readonly<Record<string, unknown>>): Record<string, string> {
-  return Object.fromEntries(Object.entries(answer).map(([key, value]) => [key, String(value)]));
+  return Object.fromEntries(
+    Object.entries(answer).flatMap(([key, value]) =>
+      typeof value === 'object' && value !== null
+        ? Object.entries(value).map(([name, inner]) => [`${key}.${name}`, String(inner)])
+        : [[key, String(value)]]
+    )
+  );
 }
 
 const exampleAnswer = (name: StepName) =>
@@ -104,6 +113,58 @@ describe('an answer on the Interaction API', () => {
     expectRefusal(() => read({ decision: 'allow', remember: 'yes' }), 'invalid_answer');
     // A JSON body has real booleans.
     expectRefusal(() => read({ decision: 'allow', remember: 'true' }, 'json'), 'invalid_answer');
+  });
+
+  it('reads the profile’s values from a form’s `values.<name>` fields, and holds their names to the schema', () => {
+    const offer = exampleOffer('profile');
+    const read = (form: Record<string, unknown>, encoding?: 'json' | 'form') =>
+      interaction.readAnswer(offer, STEP_URNS.profile, form, encoding).answer;
+    expect(read({ 'values.department': 'sales', 'values.nickname': 'Ali', csrf: 'x' })).toEqual({
+      values: { department: 'sales', nickname: 'Ali' },
+    });
+    // A blank field of a form says nothing: its page could not show the value the account has.
+    expect(read({ 'values.department': 'sales', 'values.nickname': ' ' })).toEqual({
+      values: { department: 'sales' },
+    });
+    expect(read({ 'values.nickname': '' })).toEqual({});
+    expect(read({ values: { nickname: '' } }, 'json')).toEqual({ values: { nickname: '' } });
+    // A value is text, never a boolean read from it.
+    expect(read({ 'values.optIn': 'true' })).toEqual({ values: { optIn: 'true' } });
+    // An own name of every object is a field like any other.
+    expect(read({ 'values.constructor': 'x' })).toEqual({
+      values: Object.fromEntries([['constructor', 'x']]),
+    });
+    expect(read({})).toEqual({});
+    // A plain `values` field of a form is not the map, and is left out.
+    expect(read({ values: 'sales' })).toEqual({});
+    // The one name no object may carry as its own is dropped, never set.
+    expect(read({ 'values.__proto__': 'sales' })).toEqual({ values: {} });
+    for (const name of ['', 'Department', 'a.b', 'a b', 'x'.repeat(65)]) {
+      expectRefusal(() => read({ [`values.${name}`]: 'sales' }), 'invalid_answer');
+    }
+    const many = Array.from({ length: 65 }, (_, index) => [`values.f${index}`, 'x']);
+    expectRefusal(() => read(Object.fromEntries(many)), 'invalid_answer');
+    // JSON carries the map itself, and no dotted member of it.
+    expect(read({ values: { nickname: 'Ali' } }, 'json')).toEqual({ values: { nickname: 'Ali' } });
+    expect(read({ 'values.nickname': 'Ali' }, 'json')).toEqual({});
+    expectRefusal(() => read({ values: { nickname: null } }, 'json'), 'invalid_answer');
+    expectRefusal(() => read({ values: 'Ali' }, 'json'), 'invalid_answer');
+    // A value too long for its field is the validators' to name, up to the schema's bound.
+    expect(read({ 'values.nickname': 'x'.repeat(1024) })).toBeDefined();
+    expectRefusal(() => read({ 'values.nickname': 'x'.repeat(1025) }), 'invalid_answer');
+  });
+
+  it('says which members a step’s answer declares, as a form and as JSON spell them', () => {
+    expect(declaresAnswerMember('password', 'password', 'form')).toBe(true);
+    expect(declaresAnswerMember('password', 'password', 'json')).toBe(true);
+    expect(declaresAnswerMember('password', 'password.x', 'form')).toBe(false);
+    expect(declaresAnswerMember('password', 'csrf', 'form')).toBe(false);
+    // The profile's map: a field of its own for each value in a form, one member in JSON.
+    expect(declaresAnswerMember('profile', 'values.department', 'form')).toBe(true);
+    expect(declaresAnswerMember('profile', 'values', 'form')).toBe(false);
+    expect(declaresAnswerMember('profile', 'valuesdepartment', 'form')).toBe(false);
+    expect(declaresAnswerMember('profile', 'values', 'json')).toBe(true);
+    expect(declaresAnswerMember('profile', 'values.department', 'json')).toBe(false);
   });
 
   it('reads an account chooser’s answer with no decision as a choice, and signs out only when told to', () => {

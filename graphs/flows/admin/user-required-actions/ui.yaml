@@ -117,21 +117,21 @@ nodes:
     text: { key: RequiredActions.heading }
     when: onAccount
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:250
+    source: apps/admin-console/src/components/required-actions.tsx:251
   tabBody:
     type: text
     component: Text
     text: { key: RequiredActions.body }
     when: onAccount
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:253
+    source: apps/admin-console/src/components/required-actions.tsx:254
   owedNone:
     type: text
     component: Text
     text: { key: RequiredActions.none }
     when: "place == 'account' and owed == 'none'"
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:258
+    source: apps/admin-console/src/components/required-actions.tsx:259
   owedList:
     type: list
     component: List
@@ -139,7 +139,7 @@ nodes:
     name: { key: RequiredActions.heading }
     when: "place == 'account' and owed == 'some'"
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:261
+    source: apps/admin-console/src/components/required-actions.tsx:262
   actionName:
     type: text
     component: Text
@@ -155,7 +155,7 @@ nodes:
       }
     when: "place == 'account' and owed == 'some'"
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:271
+    source: apps/admin-console/src/components/required-actions.tsx:272
   askedBy:
     type: text
     component: Text
@@ -172,14 +172,14 @@ nodes:
       }
     when: "place == 'account' and owed == 'some'"
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:277
+    source: apps/admin-console/src/components/required-actions.tsx:278
   reportedNote:
     type: text
     component: Text
     text: { key: RequiredActions.reported }
     when: "place == 'account' and owed == 'some' and source == 'userReport'"
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:282
+    source: apps/admin-console/src/components/required-actions.tsx:283
   clearButton:
     type: action
     component: Button
@@ -190,7 +190,7 @@ nodes:
     when: canClear
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
     disabledIn: [reviewing, sending, notMade]
-    source: apps/admin-console/src/components/required-actions.tsx:285
+    source: apps/admin-console/src/components/required-actions.tsx:286
   addHeading:
     type: text
     component: Heading
@@ -198,21 +198,21 @@ nodes:
     text: { key: RequiredActions.addHeading }
     when: "place == 'account' and account == 'person'"
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:314
+    source: apps/admin-console/src/components/required-actions.tsx:315
   addBody:
     type: text
     component: Text
     text: { key: RequiredActions.addBody }
     when: "place == 'account' and account == 'person'"
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:317
+    source: apps/admin-console/src/components/required-actions.tsx:318
   allOwed:
     type: text
     component: Text
     text: { key: RequiredActions.allOwed }
     when: "place == 'account' and account == 'person' and offered == 'none'"
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:320
+    source: apps/admin-console/src/components/required-actions.tsx:321
   addSelect:
     type: field
     component: Select
@@ -221,7 +221,7 @@ nodes:
     value: { key: RequiredActions.setupMfa }
     when: canAdd
     in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/components/required-actions.tsx:322
+    source: apps/admin-console/src/components/required-actions.tsx:323
   addButton:
     type: action
     component: Button
@@ -243,7 +243,7 @@ nodes:
     text: { key: RequiredActions.jobHeading }
     when: jobShown
     in: [groupShown, reviewing, sending, notMade, jobStarted]
-    source: apps/admin-console/src/components/required-actions.tsx:510
+    source: apps/admin-console/src/components/required-actions.tsx:511
   jobState:
     type: text
     component: Text
@@ -259,14 +259,14 @@ nodes:
       }
     when: jobShown
     in: [groupShown, reviewing, sending, notMade, jobStarted]
-    source: apps/admin-console/src/components/required-actions.tsx:513
+    source: apps/admin-console/src/components/required-actions.tsx:514
   jobDetails:
     type: list
     component: List
     name: { key: RequiredActions.jobHeading }
     when: "place == 'group' and job == 'shown'"
     in: [groupShown, reviewing, sending, notMade, jobStarted]
-    source: apps/admin-console/src/components/required-actions.tsx:528
+    source: apps/admin-console/src/components/required-actions.tsx:529
   readAgainLink:
     type: action
     component: LinkButton
@@ -276,7 +276,7 @@ nodes:
     emits: READ_AGAIN
     when: jobShown
     in: [groupShown, jobStarted]
-    source: apps/admin-console/src/components/required-actions.tsx:574
+    source: apps/admin-console/src/components/required-actions.tsx:575
   groupHeading:
     type: text
     component: Heading
@@ -284,14 +284,14 @@ nodes:
     text: { key: RequiredActions.groupHeading }
     when: onGroup
     in: [groupShown, reviewing, sending, notMade, jobStarted]
-    source: apps/admin-console/src/components/required-actions.tsx:420
+    source: apps/admin-console/src/components/required-actions.tsx:421
   groupBody:
     type: text
     component: Text
     text: { key: RequiredActions.groupBody }
     when: onGroup
     in: [groupShown, reviewing, sending, notMade, jobStarted]
-    source: apps/admin-console/src/components/required-actions.tsx:423
+    source: apps/admin-console/src/components/required-actions.tsx:424
   requireSelect:
     type: field
     component: Select
@@ -300,7 +300,7 @@ nodes:
     value: { key: RequiredActions.setupMfa }
     when: onGroup
     in: [groupShown, reviewing, sending, notMade, jobStarted]
-    source: apps/admin-console/src/components/required-actions.tsx:425
+    source: apps/admin-console/src/components/required-actions.tsx:426
   requireButton:
     type: action
     component: Button
@@ -328,13 +328,13 @@ nodes:
     role: heading
     text: { oneOf: [RequiredActions.confirmClear, RequiredActions.confirmRequire] }
     in: [confirming]
-    source: apps/admin-console/src/components/required-actions.tsx:333
+    source: apps/admin-console/src/components/required-actions.tsx:334
   confirmBody:
     type: text
     component: Text
     text: { oneOf: [RequiredActions.effectClear, RequiredActions.effectRequire] }
     in: [confirming]
-    source: apps/admin-console/src/components/required-actions.tsx:342
+    source: apps/admin-console/src/components/required-actions.tsx:343
   cancelButton:
     type: action
     component: Button
@@ -379,6 +379,7 @@ nodes:
             RequiredActions.helpUpdatePassword,
             RequiredActions.helpSetupMfa,
             RequiredActions.helpSetupPasskey,
+            RequiredActions.helpCompleteProfile,
             RequiredActions.effectClear,
             RequiredActions.effectRequire,
           ],

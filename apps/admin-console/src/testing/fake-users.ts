@@ -137,7 +137,7 @@ interface FakeRequiredAction {
   readonly requestedAt: string;
 }
 
-/** The actions the admin API names; `complete_profile` is refused until a profile schema exists. */
+/** The actions the admin API names; `complete_profile` needs a profile field the person edits (#1506). */
 const REQUIRED_ACTIONS: ReadonlySet<string> = new Set([
   'update_password',
   'setup_mfa',
@@ -1227,7 +1227,10 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         ) {
           return problem(400, 'invalid_request', 'Bad Request');
         }
-        if (action === 'complete_profile') {
+        if (
+          action === 'complete_profile' &&
+          !options.profileFields(user.realmId).some((field) => field.editor === 'user')
+        ) {
           return problem(409, 'profile_schema_missing', 'Conflict');
         }
         const refused = requiredActionRefusal(user);

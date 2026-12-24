@@ -193,12 +193,12 @@ states:
       stands beside the upstream providers, or alone in the identifier step's place. Without wallet federation, a
       profile, a credential type and the realm's signIn.methods holding wallet it is not in the alternatives, and an
       answer that names it is one the step does not take.
-    source: apps/auth-server/src/app/helpers/interaction.ts:927
+    source: apps/auth-server/src/app/helpers/interaction.ts:935
     always:
       - guard: notOffered
         target: invalid_answer.not_offered
         say: 'the realm takes no wallet credential: no page shows the button'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:672
+        source: apps/auth-server/src/app/routes/interaction-api.ts:693
       - target: choosingDevice
         say: 'the wallet step'
         source: apps/auth-server/src/app/helpers/wallet-steps.ts:64
@@ -591,23 +591,23 @@ states:
       CANCEL:
         target: access_denied.cancelled
         say: '"Cancel sign-in": the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1605
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1626
       ABANDON:
         target: abandoned
         say: 'the person leaves the page, signed in'
 
   goingOn:
     title: Finish the interaction under the session the return leg started
-    source: apps/auth-server/src/app/helpers/interaction.ts:2063
+    source: apps/auth-server/src/app/helpers/interaction.ts:2084
     always:
       - guard: newSessionEnded
         target: sayingSignedIn
         say: >-
           the answer is refused (410, interaction_expired) and the step stays; the page, drawn again, waits for a press
-        source: apps/auth-server/src/app/helpers/interaction.ts:2063
+        source: apps/auth-server/src/app/helpers/interaction.ts:2084
       - target: signed_in.after_return
         say: 'the interaction finishes; the return leg recorded the sign-in already'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2064
+        source: apps/auth-server/src/app/helpers/interaction.ts:2085
 
   sayingRejected:
     title: Say that the sign-in was not completed
@@ -744,7 +744,7 @@ states:
     title: Refuse a wallet answer where no wallet is offered
     description: The turn is given back; the step and its CSRF value stay.
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:672
+    source: apps/auth-server/src/app/routes/interaction-api.ts:693
     response:
       status: 400
       headers:
@@ -875,7 +875,7 @@ assertions:
   - id: no-wallet-flow-without-the-capability
     never: "device != 'unset' and notOffered"
     say: 'No presentation starts in a realm without wallet federation, a verifier profile and a credential type'
-    source: apps/auth-server/src/app/helpers/interaction.ts:934
+    source: apps/auth-server/src/app/helpers/interaction.ts:942
   - id: only-the-starting-browser-comes-back-signed-in
     never: 'signedIn and onReturnLeg and (foreignBrowser or interactionLeft or interactionBusy)'
     say: >-

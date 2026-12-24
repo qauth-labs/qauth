@@ -274,6 +274,26 @@ export function array(
   return { type: 'array', description, items, minItems: min, maxItems: max };
 }
 
+/**
+ * A map of at most `max` members whose names the contract does not fix, such
+ * as the fields of a realm's profile schema: every name matches `names` and
+ * every value `values`, so it is closed as {@link object} is.
+ */
+export function map(
+  names: JsonSchema,
+  values: JsonSchema,
+  max: number,
+  description: string
+): JsonSchema {
+  return {
+    type: 'object',
+    description,
+    propertyNames: names,
+    additionalProperties: values,
+    maxProperties: max,
+  };
+}
+
 /** An object with no members: a step that has no params, or no personal data. */
 export const EMPTY_OBJECT: JsonSchema = {
   type: 'object',

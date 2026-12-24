@@ -76,6 +76,7 @@ import {
   takeInteractionTurn,
   writeInteractionState,
 } from './interaction-record';
+import { recordPasswordChange } from './password-change-cutoff';
 import { answerRouteNotFound } from './request-bounds';
 import { readSessionCookie, SESSION_COOKIE_NAME, verifySessionCookie } from './session-cookie';
 import { emitUserEvent } from './user-events';
@@ -1022,6 +1023,87 @@ describe('a registration that finishes the interaction (#640)', () => {
     const read = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`);
     expect(read.statusCode).toBe(200);
     expect((read.json() as { revision: number }).revision).toBe(0);
+  });
+});
+
+describe('the profile details of a sign-in its account no longer takes (#1506)', () => {
+  const NICKNAME = {
+    name: 'nickname',
+    label: 'Nickname',
+    help: null,
+    type: 'text',
+    required: false,
+    editor: 'user',
+    validators: [],
+  };
+
+  /** A sign-in at the profile step, begun at `createdAt`, whose account goes by Ali. */
+  async function atProfile(createdAt: number) {
+    const listForAccount = vi.fn(async () => [
+      { key: 'nickname', source: 'self_reported', value: 'Ali', expiresAt: null },
+    ]);
+    Object.assign(harness.app, {
+      policyStore: { get: async () => ({ policies: { userProfile: { fields: [NICKNAME] } } }) },
+    });
+    Object.assign(harness.app.repositories, { userAttributes: { listForAccount } });
+    const owner = new Browser();
+    const id = await owner.start();
+    const answered = await owner.answer(id, 0, {
+      kind: 'step',
+      step: {
+        name: stepUrn('profile'),
+        params: { purpose: 'requested', fields: [] },
+        alternatives: [],
+      },
+      personal: { identifier: 'alice@example.com' },
+      signInTransaction: {
+        v: 1,
+        realmId: REALM.id,
+        clientId: AUTHORIZE_REQUEST.client_id,
+        createdAt,
+        subject: USER_A,
+        authTime: createdAt,
+        identifier: 'alice@example.com',
+        verified: [{ step: 'password', params: {} }],
+      },
+    });
+    expect(answered.statusCode, answered.body).toBe(200);
+    const personal = () => owner.request('GET', `${INTERACTION_API_PREFIX}/${id}/personal`);
+    return { personal, listForAccount };
+  }
+
+  it('are read while it does', async () => {
+    const { personal } = await atProfile(Date.now());
+    const read = await personal();
+    expect(read.statusCode, read.body).toBe(200);
+    expect(read.json()).toMatchObject({
+      data: { identifier: 'alice@example.com', values: { nickname: 'Ali' } },
+    });
+  });
+
+  it('are not read once the account is disabled or gone', async () => {
+    const { personal, listForAccount } = await atProfile(Date.now());
+    const findById = vi.mocked(harness.app.repositories.users.findById);
+    for (const user of [{ id: USER_A, enabled: false }, undefined]) {
+      findById.mockResolvedValueOnce(user as never);
+      const read = await personal();
+      expect(read.statusCode).toBe(410);
+      expect(read.body).not.toContain('Ali');
+    }
+    expect(listForAccount).not.toHaveBeenCalled();
+  });
+
+  it('are not read once its password was reset or changed', async () => {
+    const began = Date.now() - 60_000;
+    const { personal, listForAccount } = await atProfile(began);
+    await recordPasswordChange(harness.app, REALM.id, USER_A, began + 30_000);
+    expect((await personal()).statusCode).toBe(410);
+    await recordPasswordChange(harness.app, REALM.id, USER_A, began - 1);
+    expect((await personal()).statusCode).toBe(200);
+    listForAccount.mockClear();
+    harness.sessions.epochs.reset(REALM.id, USER_A, began + 30_000);
+    expect((await personal()).statusCode).toBe(410);
+    expect(listForAccount).not.toHaveBeenCalled();
   });
 });
 
