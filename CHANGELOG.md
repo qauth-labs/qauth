@@ -1151,6 +1151,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **One check says whether a pull request may merge** ([#1543]). CI's new `ci-ok`
+  job passes when every CI job did, and every other workflow that ran on the pull
+  request's head commit; the ruleset of `main` requires it. The new
+  `other-workflows` job waits for those workflows, and `scripts/ci-gate` holds
+  the rules. Two integration tests that failed at random no longer do.
 - **Closed approvals are deleted after 90 days** ([#903], ADR-019 Decision 7). An
   approval for a security operation that was used, denied, withdrawn or left to
   expire stayed in the database for good. The new `approval-purge` job, hourly on
@@ -9865,6 +9870,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
