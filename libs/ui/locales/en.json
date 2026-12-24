@@ -2703,6 +2703,10 @@
     "message": "The app publishes its details at this address.",
     "description": "Under the app's web address, which leads the page: how this service knows the address is the app's. The app's description is published at that address."
   },
+  "ceremony.consent.verified.cimd-url": {
+    "message": "The app publishes its details at <url></url>",
+    "description": "Under the app's web address, in place of \"The app publishes its details at this address.\", when other people may publish on the same site: the full address of the app's description. The page puts it between the <url> tags; keep the tags, with nothing between them."
+  },
   "ceremony.consent.verified.admin": {
     "message": "The operator of this service verified this address.",
     "description": "Under the app's web address: the people who run this sign-in service checked that the address belongs to the app."
