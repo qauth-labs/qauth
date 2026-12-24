@@ -466,8 +466,8 @@ describe('redactLoggedUrl', () => {
 
   it('censors the search query, a token pasted into it included, and leaves its limit (#607)', () => {
     const token = 'eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJ4In0.c2ln';
-    expect(redactLoggedUrl(`/developer/v1-rc.0/search?q=${token}&limit=5`)).toBe(
-      `/developer/v1-rc.0/search?q=${LOG_REDACT_CENSOR}&limit=5`
+    expect(redactLoggedUrl(`/developer/v1-rc.1/search?q=${token}&limit=5`)).toBe(
+      `/developer/v1-rc.1/search?q=${LOG_REDACT_CENSOR}&limit=5`
     );
     expect(redactLoggedUrl('/admin/v1-rc.0/realms/r/search?limit=5&%71=ada%40example.com')).toBe(
       `/admin/v1-rc.0/realms/r/search?limit=5&%71=${LOG_REDACT_CENSOR}`

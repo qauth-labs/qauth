@@ -1449,7 +1449,7 @@ export async function developerPortalToken(
     {
       sub: userId,
       clientId: 'system',
-      aud: 'urn:qauth:aud:developer:v1-rc.0',
+      aud: 'urn:qauth:aud:developer:v1-rc.1',
       scope: 'qauth:developer:read qauth:developer:write',
     }
   );

@@ -567,7 +567,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
   },
   {
     module: 'developer',
-    prefix: '/developer/v1-rc.0',
+    prefix: '/developer/v1-rc.1',
     roles: ['api'],
     // The egress client fetches the document a CIMD validation names (#604).
     plugins: ['egress', 'jwt', 'password'],

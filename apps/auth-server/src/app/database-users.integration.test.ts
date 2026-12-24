@@ -95,7 +95,7 @@ const SCOPES = ['openid', 'email'];
 const MACHINE_CLIENT_ID = 'roles-machine';
 /** A generic upstream provider of the realm, for the account API's linked accounts. */
 const UPSTREAM_TYPE = 'oidc_work';
-const DEVELOPER = '/developer/v1-rc.0';
+const DEVELOPER = '/developer/v1-rc.1';
 const ACCOUNT = '/account/v1-rc.1';
 
 /** The admin process's one AuthMethod plugin, for its plugin operations (#600). */

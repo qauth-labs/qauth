@@ -28,7 +28,7 @@ export type ApiFamily = (typeof API_FAMILIES)[number];
 export const API_FAMILY_PREFIXES: Readonly<Record<ApiFamily, string>> = {
   admin: '/admin/v1-rc.0',
   account: '/account/v1-rc.1',
-  developer: '/developer/v1-rc.0',
+  developer: '/developer/v1-rc.1',
 };
 
 /**

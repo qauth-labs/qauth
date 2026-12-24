@@ -57,7 +57,7 @@ describe('publicRouteProblem', () => {
     for (const url of [
       '/oauth/token',
       '/account/v1-rc.1/consents',
-      '/developer/v1-rc.0/clients',
+      '/developer/v1-rc.1/clients',
       '/administration',
       '/api/clients',
     ]) {

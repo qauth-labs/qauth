@@ -19,11 +19,10 @@ import type { ConsentWithClient } from './consent-management';
 import { toFamilyConsent } from './family-consents';
 
 /**
- * The account and developer APIs' representation of a consent names its
- * client by the client display rules (#915, #691), the rules the consent
- * screen uses (#593, ADR-019 Decision 6). The account console's connected
- * apps and the developer portal's `/consents` page render that member, so a
- * name the client declared about itself is only ever its labelled declared
+ * The account API's representation of a consent names its client by the
+ * client display rules (#915, #691), the rules the consent screen uses (#593,
+ * ADR-019 Decision 6). The account console's connected apps render that
+ * member, so a name the client declared about itself is only ever its labelled declared
  * name, never the app's identity.
  */
 

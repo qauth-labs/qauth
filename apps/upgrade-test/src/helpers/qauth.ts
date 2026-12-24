@@ -29,7 +29,7 @@ import { createPkcePair, type PkcePair } from './pkce';
 /**
  * The public client of `seed/clients.json`, which the script seeds once a
  * server without the legacy routes is up: it may start a sign-up and get a
- * developer API token.
+ * token for the developer API or the account API.
  */
 const CLI_CLIENT = {
   clientId: 'upgrade-cli',
@@ -38,7 +38,10 @@ const CLI_CLIENT = {
 } as const;
 
 /** The audience of the developer API. */
-const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
+
+/** The audience of the account API. */
+const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
 
 /** A client the developer created through `POST /api/clients`. */
 export interface CreatedClient {
@@ -202,27 +205,10 @@ export async function passwordLogin(
   let accessToken: string;
   if (response.status === 404) {
     await response.body?.cancel();
-    const { code, verifier } = await cliAuthorization({
-      baseUrl,
-      email,
-      password,
-      scope: 'openid qauth:developer:read qauth:developer:write',
+    accessToken = await cliToken(baseUrl, email, password, {
       resource: DEVELOPER_AUDIENCE,
+      scope: 'openid qauth:developer:read qauth:developer:write',
     });
-    const label = `POST /oauth/token (${CLI_CLIENT.clientId}) as ${email}`;
-    const exchanged = await fetch(serverPath(baseUrl, '/oauth/token'), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: CLI_CLIENT.redirectUri,
-        code_verifier: verifier,
-        client_id: CLI_CLIENT.clientId,
-        resource: DEVELOPER_AUDIENCE,
-      }),
-    });
-    ({ accessToken } = tokenSet(label, await readJson(label, exchanged, [200])));
   } else {
     const body = await readJson(`POST /auth/login as ${email}`, response, [200]);
     accessToken = stringField('POST /auth/login', body, 'access_token');
@@ -230,6 +216,30 @@ export async function passwordLogin(
   const sub = jwtClaims(accessToken)['sub'];
   expect(typeof sub, 'the developer token carries the user id as sub').toBe('string');
   return { accessToken, userId: sub as string };
+}
+
+/** The person's access token for one of QAuth's APIs, from the code flow of the seeded client. */
+async function cliToken(
+  baseUrl: string,
+  email: string,
+  password: string,
+  api: { readonly resource: string; readonly scope: string }
+): Promise<string> {
+  const { code, verifier } = await cliAuthorization({ baseUrl, email, password, ...api });
+  const label = `POST /oauth/token (${CLI_CLIENT.clientId}) as ${email}`;
+  const exchanged = await fetch(serverPath(baseUrl, '/oauth/token'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: CLI_CLIENT.redirectUri,
+      code_verifier: verifier,
+      client_id: CLI_CLIENT.clientId,
+      resource: api.resource,
+    }),
+  });
+  return tokenSet(label, await readJson(label, exchanged, [200])).accessToken;
 }
 
 /** `POST /api/clients`: a confidential client owned by the signed-in developer. */
@@ -499,26 +509,38 @@ export async function userinfo(
 }
 
 /**
- * The signed-in user's consents, as the developer API lists them. A release
- * before v0.2 has no developer API and answers its path with 404: there,
- * `GET /api/consents`, which v0.4 removed (#691), lists the same consents.
+ * The person's consents. `GET /api/consents` lists them to the developer token
+ * of {@link passwordLogin}. v0.4 removed it (#691) and answers 404: there, the
+ * account API lists them, to a token for it that the seeded client gets.
  */
 export async function listConsents(
   baseUrl: string,
-  managementToken: string
+  person: {
+    readonly email: string;
+    readonly password: string;
+    /** The person's developer API token. */
+    readonly accessToken: string;
+  }
 ): Promise<ReadonlyArray<{ readonly clientId: string; readonly scopes: readonly string[] }>> {
-  const headers = { authorization: `Bearer ${managementToken}` };
-  const path = '/developer/v1-rc.0/consents';
-  const response = await fetch(serverPath(baseUrl, path), { headers });
-  if (response.status === 404) {
-    await response.body?.cancel();
-    const old = await fetch(serverPath(baseUrl, '/api/consents'), { headers });
+  const old = await fetch(serverPath(baseUrl, '/api/consents'), {
+    headers: { authorization: `Bearer ${person.accessToken}` },
+  });
+  if (old.status !== 404) {
     const body = await readJson('GET /api/consents', old, [200]);
     expect(Array.isArray(body['consents']), `GET /api/consents: ${JSON.stringify(body)}`).toBe(
       true
     );
     return body['consents'] as { clientId: string; scopes: string[] }[];
   }
+  await old.body?.cancel();
+  const accountToken = await cliToken(baseUrl, person.email, person.password, {
+    resource: ACCOUNT_AUDIENCE,
+    scope: 'openid qauth:account:read',
+  });
+  const path = '/account/v1-rc.1/consents';
+  const response = await fetch(serverPath(baseUrl, path), {
+    headers: { authorization: `Bearer ${accountToken}` },
+  });
   const body = await readJson(`GET ${path}`, response, [200]);
   expect(Array.isArray(body['items']), `GET ${path}: ${JSON.stringify(body)}`).toBe(true);
   return (body['items'] as { client_id: string; scopes: string[] }[]).map((item) => ({

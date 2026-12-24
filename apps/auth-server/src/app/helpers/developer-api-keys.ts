@@ -8,7 +8,7 @@ import { emitUserEvent } from './user-events';
 /**
  * Static developer API keys (ADR-008 §6, issue #97): the domain logic of the
  * legacy `/api/clients/:clientId/api-keys` routes and of the developer API's
- * `/developer/v1-rc.0/clients/{clientId}/api-keys` (#524), shared so the two
+ * `/developer/v1-rc.1/clients/{clientId}/api-keys` (#524), shared so the two
  * cannot drift. Each route keeps only its own representation.
  *
  * A key hangs off a client the caller owns: a client owned by another

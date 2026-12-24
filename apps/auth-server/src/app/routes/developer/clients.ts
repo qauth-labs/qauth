@@ -53,7 +53,7 @@ import {
 } from '../../schemas/developer-api';
 
 /**
- * The developer API's clients (#524): `/developer/v1-rc.0/clients`.
+ * The developer API's clients (#524): `/developer/v1-rc.1/clients`.
  *
  *   GET    /clients                               — list, a page at a time
  *   POST   /clients                               — create

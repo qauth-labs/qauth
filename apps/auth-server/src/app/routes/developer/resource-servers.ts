@@ -44,7 +44,7 @@ import {
 
 /**
  * The developer API's resource servers (#605; ADR-020 §3, ADR-012):
- * `/developer/v1-rc.0/resource-servers`. A developer registers the MCP server
+ * `/developer/v1-rc.1/resource-servers`. A developer registers the MCP server
  * (or any API) their tokens are for as a protected resource of the realm.
  *
  *   GET    /resource-servers        — list the developer's own, a page at a time

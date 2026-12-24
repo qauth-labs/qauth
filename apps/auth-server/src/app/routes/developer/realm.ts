@@ -9,7 +9,7 @@ import { requestRealm } from '../../helpers/request-realm';
 import { flowTestEnvironments } from '../../helpers/sandbox-realm';
 
 /**
- * The developer API's realm (#715): `GET /developer/v1-rc.0/realm`.
+ * The developer API's realm (#715): `GET /developer/v1-rc.1/realm`.
  *
  * The realm the developer works in, as the developer portal shows it: its
  * name and issuer, its environment ceiling (ADR-008), whether it is a paired

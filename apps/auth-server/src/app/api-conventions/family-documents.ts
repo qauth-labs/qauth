@@ -74,7 +74,7 @@ const BEARER_SCHEME_TEXT = {
   account:
     "An access token (RFC 9068) whose only audience is `urn:qauth:aud:account:v1-rc.1`, whose subject is an enabled user of the realm, and which carries the account scope of the operation's `x-qauth-class`: `Authorization: Bearer <token>`.",
   developer:
-    "An access token (RFC 9068) whose only audience is `urn:qauth:aud:developer:v1-rc.0`, with no `act` claim, whose subject is an enabled user of the realm, and which carries the developer scope of the operation's `x-qauth-class`: `Authorization: Bearer <token>`.",
+    "An access token (RFC 9068) whose only audience is `urn:qauth:aud:developer:v1-rc.1`, with no `act` claim, whose subject is an enabled user of the realm, and which carries the developer scope of the operation's `x-qauth-class`: `Authorization: Bearer <token>`.",
 } as const;
 
 const DPOP_FAMILY_SCHEME_TEXT =
@@ -108,7 +108,7 @@ export const FAMILY_DOCUMENT_INFO: Readonly<
   developer: {
     title: 'QAuth Developer API',
     description:
-      "The developer API of QAuth (ADR-019 Decision 7), `/developer/v1-rc.0`: a developer manages their OAuth clients, the clients' API keys and, until the account console takes them over, their own consents. Every operation needs an access token whose only audience is `urn:qauth:aud:developer:v1-rc.0`, sent as a Bearer token or, while DPOP_ENABLED is on, a DPoP-bound one, carrying the developer scope of the operation's `x-qauth-class`: `qauth:developer:read` or `qauth:developer:write`.",
+      "The developer API of QAuth (ADR-019 Decision 7), `/developer/v1-rc.1`: a developer manages their OAuth clients, the clients' secrets, API keys and sessions, and their resource servers. Every operation needs an access token whose only audience is `urn:qauth:aud:developer:v1-rc.1`, sent as a Bearer token or, while DPOP_ENABLED is on, a DPoP-bound one, carrying the developer scope of the operation's `x-qauth-class`: `qauth:developer:read` or `qauth:developer:write`.",
   },
 });
 

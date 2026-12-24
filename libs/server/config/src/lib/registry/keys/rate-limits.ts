@@ -251,7 +251,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     owner: 'rate-limits',
     default: '30',
     since: '0.3.2',
-    docs: 'Per client address, the most CIMD validations (`POST /developer/v1-rc.0/cimd/validate`) per window, each of which fetches the URL its caller names through the egress client.',
+    docs: 'Per client address, the most CIMD validations (`POST /developer/v1-rc.1/cimd/validate`) per window, each of which fetches the URL its caller names through the egress client.',
   },
   {
     name: 'CIMD_VALIDATE_USER_RATE_LIMIT',
@@ -281,7 +281,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     owner: 'rate-limits',
     default: '30',
     since: '0.3.2',
-    docs: 'The most tokens one caller may inspect per window: one admin at `POST /admin/v1-rc.0/realms/{realmId}/tokens/inspect`, or one signed-in developer at `POST /developer/v1-rc.0/tokens/inspect`.',
+    docs: 'The most tokens one caller may inspect per window: one admin at `POST /admin/v1-rc.0/realms/{realmId}/tokens/inspect`, or one signed-in developer at `POST /developer/v1-rc.1/tokens/inspect`.',
   },
   {
     name: 'TOKEN_INSPECT_RATE_WINDOW',

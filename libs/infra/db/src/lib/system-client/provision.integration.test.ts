@@ -102,7 +102,7 @@ describe('provisionSystemClient (real Postgres)', () => {
       clientId: 'system',
       // The developer API's audience from the start (#524), as the auth
       // server's getOrCreateSystemClient creates the row.
-      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      audience: ['urn:qauth:aud:developer:v1-rc.1'],
       // What the portal's redirect sign-in asks for and comes back to (#710).
       scopes: ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'],
       postLogoutRedirectUris: ['https://portal.example.com/login'],
@@ -154,7 +154,7 @@ describe('provisionSystemClient (real Postgres)', () => {
       requirePkce: false,
       developerId: null,
       provisionedByOperator: true,
-      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      audience: ['urn:qauth:aud:developer:v1-rc.1'],
       scopes: ['openid'],
     });
     await db()
@@ -174,7 +174,7 @@ describe('provisionSystemClient (real Postgres)', () => {
       requirePkce: true,
       firstPartyProfile: 'web_redirect',
       // The portal's redirect sign-in needs them (#710).
-      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      audience: ['urn:qauth:aud:developer:v1-rc.1'],
       scopes: ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'],
       postLogoutRedirectUris: ['https://portal.example.com/login'],
       hostedFlows: ['register'],

@@ -6,7 +6,7 @@ vi.mock('../../config/env', () => ({ env: { SYSTEM_CLIENT_ID: 'system' } }));
 import { getOrCreateSystemClient, SYSTEM_CLIENT_AUDIENCE } from './oauth-client';
 import { giveSystemClientsTheDeveloperAudience } from './system-client-boot';
 
-const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 
 function makeFastify(existing: unknown) {
   return {
