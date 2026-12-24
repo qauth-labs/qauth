@@ -135,6 +135,7 @@ describe('the test locale', () => {
       site: 'S',
       host: (chunks) => chunks,
       scheme: (chunks) => chunks,
+      url: (chunks) => chunks,
       name: (chunks) => chunks,
       id: (chunks) => chunks,
       issuer: (chunks) => chunks,
