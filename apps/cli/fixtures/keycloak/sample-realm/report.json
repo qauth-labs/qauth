@@ -6,11 +6,11 @@
     "export": "full"
   },
   "summary": {
-    "needs-operator": 18,
-    "unsupported": 6,
+    "needs-operator": 17,
+    "unsupported": 1,
     "needs-secret": 4,
     "changed": 21,
-    "mapped": 43,
+    "mapped": 47,
     "dropped": 247
   },
   "realm": [
@@ -511,9 +511,9 @@
     {
       "element": "users",
       "status": "mapped",
-      "value": 7,
+      "value": 8,
       "target": "users.jsonl",
-      "detail": "The people in `users.jsonl`, each with their address, whether Keycloak verified it, their name, their password’s hash and whether they are disabled. Each keeps their id in Keycloak as the `sub`, so an app changes the issuer alone. 2 more cannot be imported: each has a line."
+      "detail": "The people in `users.jsonl`, each with their address, whether Keycloak verified it, their name, whether they are disabled, how they sign in, what they must do at the next sign-in, and their roles, groups and attributes. Each keeps their id in Keycloak as the `sub`, so an app changes the issuer alone. 1 more cannot be imported: each has a line."
     },
     {
       "element": "users.credentials[\"password\"].argon2",
@@ -524,17 +524,17 @@
     },
     {
       "element": "users.realmRoles",
-      "status": "unsupported",
-      "value": 7,
-      "issue": 1343,
-      "detail": "The roles and groups of people are not carried over yet. Every imported account joins the default groups that the realm has by then."
+      "status": "mapped",
+      "value": 8,
+      "target": "users.jsonl",
+      "detail": "The roles and groups as realm.json has them: every role within a composite, and every group on the path of a group. The import gives them, so import realm.json first. What realm.json leaves out has a line under `roles` or `groups`, and nobody gets it."
     },
     {
       "element": "users.groups",
-      "status": "unsupported",
+      "status": "mapped",
       "value": 2,
-      "issue": 1343,
-      "detail": "The roles and groups of people are not carried over yet. Every imported account joins the default groups that the realm has by then."
+      "target": "users.jsonl",
+      "detail": "The roles and groups as realm.json has them: every role within a composite, and every group on the path of a group. The import gives them, so import realm.json first. What realm.json leaves out has a line under `roles` or `groups`, and nobody gets it."
     },
     {
       "element": "users.username",
@@ -545,7 +545,7 @@
     {
       "element": "users.createdTimestamp",
       "status": "dropped",
-      "value": 7,
+      "value": 8,
       "detail": "An imported account is as old as its import."
     },
     {
@@ -570,11 +570,11 @@
       "detail": "PBKDF2 hashes. The people sign in with the password they have, and the first sign-in replaces the hash with an Argon2id one. If the PBKDF2 providers of this Keycloak have a `max-padding-length`, as in FIPS mode, convert again with `--keycloak-max-padding-length`: without it no password would match."
     },
     {
-      "element": "users.federatedIdentities",
-      "status": "unsupported",
-      "value": 1,
-      "issue": 1343,
-      "detail": "Links to identity providers are not carried over yet: the person signs in with the password."
+      "element": "users.federatedIdentities[\"corp\"]",
+      "status": "mapped",
+      "value": 2,
+      "target": "users.jsonl: upstream_links[\"corp\"]",
+      "detail": "They go on signing in with this provider, to the same account. The realm needs the provider, with this alias and the same issuer, before the import: without it the import leaves the link out and says so."
     },
     {
       "element": "users.serviceAccountClientId",
@@ -583,34 +583,22 @@
       "detail": "Service accounts are not people. Each carries over as its client."
     },
     {
+      "element": "users.credentials[\"otp\"]",
+      "status": "mapped",
+      "value": 1,
+      "target": "users.jsonl",
+      "detail": "The people keep their authenticator app, and QAuth asks for its code. A person has one app in QAuth: the first that Keycloak lists of those it can use. The import seals the key, so it needs the key-encryption key of the server."
+    },
+    {
       "element": "users.totp",
       "status": "dropped",
       "value": 1,
       "detail": "It says that the person has an authenticator app: see `users.credentials`."
     },
     {
-      "element": "users.credentials[\"otp\"]",
-      "status": "unsupported",
-      "value": 1,
-      "issue": 1343,
-      "detail": "An authenticator app is not carried over yet, so a password alone signs the person in until they set one up again. Each of them has a line."
-    },
-    {
-      "element": "users[\"63cf72b8-d064-41d3-929a-84b1d0f63707\"]",
-      "status": "unsupported",
-      "issue": 1343,
-      "detail": "The person has no password and signs in with an identity provider. Such accounts are not carried over yet."
-    },
-    {
       "element": "users[\"85e194da-f286-43f5-b4bc-a6d3f2185909\"]",
       "status": "needs-operator",
       "detail": "The person has no email address, which is what people sign in to QAuth with. Give them one in Keycloak and convert a new export."
-    },
-    {
-      "element": "users[\"41ad5096-be42-4fb1-b078-629fbed41505\"]",
-      "status": "needs-operator",
-      "value": "setup_mfa",
-      "detail": "The person is in `users.jsonl`, but not what Keycloak asks of them beside the password. Require these actions of them in QAuth once the import has ended, and before the apps move: until then the password alone signs them in."
     },
     {
       "element": "scopeMappings[\"offline_access\"]",
