@@ -154,13 +154,18 @@ export default async function signerServiceRoutes(fastify: FastifyInstance) {
   fastify.removeAllContentTypeParsers();
   const parseJson = fastify.getDefaultJsonParser('error', 'error');
   fastify.addContentTypeParser(JSON_MEDIA_TYPE, { parseAs: 'string' }, (request, body, done) => {
-    parseJson(request, typeof body === 'string' ? body : body.toString('utf8'), (error, value) => {
-      if (error) {
-        done(new BadRequestError('The request body is not a JSON object'), undefined);
-        return;
+    // Answers through its callback; only a parser that takes none returns a promise.
+    void parseJson(
+      request,
+      typeof body === 'string' ? body : body.toString('utf8'),
+      (error, value) => {
+        if (error) {
+          done(new BadRequestError('The request body is not a JSON object'), undefined);
+          return;
+        }
+        done(null, value);
       }
-      done(null, value);
-    });
+    );
   });
   fastify.addContentTypeParser('*', (_request, _payload, done) => {
     done(new UnsupportedMediaTypeError('A signer call is sent as application/json.'), undefined);

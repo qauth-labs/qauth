@@ -1149,6 +1149,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `node keys-create.js`, and install a KEK adapter from its build output, not
   from source. See
   [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-a-bundle).
+- **The images are built on Debian 13, not Alpine** ([#1550]). The auth server
+  runs on `node:26-trixie-slim`. The migration runner, the ceremony app, the
+  consoles and the developer portal run on distroless Node, with no shell and no
+  package manager. Native addons are built and tested mostly for glibc, which
+  every image now has. The user stays uid 1001; its group is 1001 (`nodejs`),
+  and was 65533. The native ML-DSA binding of the auth server's image is
+  `linux-x64-gnu` or `linux-arm64-gnu`, and the `crypto-native` workflow builds
+  and attests those two through the image, and none for musl any more.
+  **Upgrading:** a healthcheck or script of your own that calls `wget` in any of
+  the images, or a shell in one of the five, calls `node` instead, and an image
+  of your own on `auth-server` uses `apt-get` and builds its native addons
+  again. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-images-are-built-on-debian-not-alpine).
 - **The developer API moves to `v1-rc.1`** ([#1512], ADR-018 §5). **Breaking.**
   `GET` and `DELETE /developer/v1-rc.0/consents` are gone (under Removed), and
   before 1.0.0 removing an operation raises the release candidate: the
@@ -9836,6 +9849,7 @@ It adds migrations 0068 and 0069.
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
+[#1550]: https://github.com/qauth-labs/qauth/issues/1550
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702

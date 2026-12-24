@@ -115,7 +115,7 @@ services:
       - 127.0.0.1:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}:3000
 
   admin-relay:
-    image: node:26-alpine
+    image: node:26-trixie-slim
     network_mode: service:auth-server
     environment:
       RELAY_PORT: '3003'

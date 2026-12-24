@@ -44,11 +44,11 @@ describe('the memory store', () => {
     });
   }
 
-  it('keeps at most maxEntries, dropping the oldest and its sid entry', () => {
+  it('keeps at most maxEntries, dropping the oldest and its sid entry', async () => {
     const store = createMemorySessionStore({ maxEntries: 2 });
-    store.set('a', RECORD, 60);
-    store.set('b', RECORD, 60);
-    store.set('c', RECORD, 60);
+    await store.set('a', RECORD, 60);
+    await store.set('b', RECORD, 60);
+    await store.set('c', RECORD, 60);
     expect(store.get('a')).toBeUndefined();
     expect(store.findBySid('sid-1')).toEqual(['b', 'c']);
   });

@@ -41,9 +41,9 @@ function pool(options: Parameters<typeof createSlhDsaSigningPool>[0]): SlhDsaSig
   return created;
 }
 
-function verifies(message: Uint8Array, signature: Uint8Array): boolean {
+async function verifies(message: Uint8Array, signature: Uint8Array): Promise<boolean> {
   try {
-    getSignatureBackend(ALG, ENABLED).verify(publicKey, message, signature);
+    await getSignatureBackend(ALG, ENABLED).verify(publicKey, message, signature);
     return true;
   } catch {
     return false;
@@ -60,7 +60,7 @@ describe('createSlhDsaSigningPool (#1248)', () => {
     );
     for (const [n, signature] of signatures.entries()) {
       expect(signature).toHaveLength(SLH_DSA_LENGTHS[ALG].signature);
-      expect(verifies(message(n), signature)).toBe(true);
+      expect(await verifies(message(n), signature)).toBe(true);
     }
     expect(signing.stats()).toMatchObject({ signed: 3, refused: 0, queued: 0, running: 0 });
   });
@@ -142,7 +142,9 @@ describe('createSlhDsaSigningPool (#1248)', () => {
     );
     expect(full).toEqual([expect.objectContaining({ realmId: 'realm-a', closing: true })]);
     const signatures = await Promise.all(queued);
-    expect(signatures.every((signature, n) => verifies(message(n), signature))).toBe(true);
+    for (const [n, signature] of signatures.entries()) {
+      expect(await verifies(message(n), signature)).toBe(true);
+    }
     await closed;
     expect(signing.stats().threads).toBe(0);
     // A second close waits for the same.
@@ -162,7 +164,7 @@ describe('createSlhDsaSigningPool (#1248)', () => {
       { realmId: 'realm-a', queued: 0, capacity: 32, closing: false, expired: true },
     ]);
     // The one a thread took is not cut off.
-    expect(verifies(message(0), await first)).toBe(true);
+    expect(await verifies(message(0), await first)).toBe(true);
     expect(signing.stats()).toMatchObject({ queued: 0, signed: 1, refused: 1 });
   });
 

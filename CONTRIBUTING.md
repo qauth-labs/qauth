@@ -63,6 +63,10 @@ pnpm format:check
 `.oxfmtrc.json`. `typecheck` runs TypeScript 7's `tsgo` (`"compiler": "tsgo"` in `nx.json`),
 except on the docs site, where it runs `astro check`.
 
+Oxlint also runs rules that read types, through `oxlint-tsgolint`. One of them,
+`typescript/no-floating-promises`, refuses a promise nobody awaits: await it, handle its
+rejection, or write `void` before it where nothing may wait for it.
+
 Your local runs use Nx's local cache only. CI's `affected` legs also read a self-hosted
 remote cache that only runs on main write to (`.github/actions/nx-remote-cache`), so a pull
 request replays the tasks main already ran; a fork's pull request gets no cache token and
