@@ -141,6 +141,25 @@ describe('the build output (#1549)', () => {
     }
   });
 
+  it('names every npm package inside the bundles, for a scan of the image', () => {
+    const bundled = new Set(
+      Object.values(metafile.outputs)
+        .flatMap((output) => Object.entries(output.inputs))
+        .filter(([, { bytesInOutput }]) => bytesInOutput > 0)
+        .flatMap(([file]) => /^.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(file)?.[1] ?? [])
+    );
+    const named = globSync('bundled-packages/**/package.json', { cwd: out }).map((file) => {
+      const { name, version } = JSON.parse(readFileSync(join(out, file), 'utf8')) as {
+        name: string;
+        version: string;
+      };
+      expect(file).toBe(join('bundled-packages', `${name}@${version}`, 'package.json'));
+      return name;
+    });
+    expect(bundled).toContain('fastify');
+    expect(new Set(named)).toEqual(bundled);
+  });
+
   it('carries the files the server reads at run time', () => {
     for (const file of [
       'swagger-ui/static/swagger-ui.css',

@@ -126,10 +126,12 @@ add `--format json` to read it. Run the same commands for the digest of every im
 release runs them too, on each digest it published.
 
 The SBOM lists what a scan of the image finds: the base image's packages, and
-the npm packages installed in it. Every image's program is a bundle, so its
-SBOM does not list the libraries inside. The auth server's names only the
-packages that lie beside its bundle: Zod and the Argon2 binding.
-`pnpm-lock.yaml` at the release's tag names the rest.
+the npm packages it holds a `package.json` of. The auth server is a bundle, and
+the image keeps the `package.json` and the licence of each library in it under
+`/app/bundled-packages`, so its SBOM lists them. The migration runner, the
+ceremony app, the consoles and the portal are bundles too, and their SBOM does
+not list the libraries inside. `pnpm-lock.yaml` at the release's tag names
+those.
 
 ## The native ML-DSA-65 binding
 

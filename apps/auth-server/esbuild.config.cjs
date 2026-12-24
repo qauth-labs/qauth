@@ -97,14 +97,45 @@ function copyRuntimeFiles(out) {
   }
 }
 
+/**
+ * Name the npm packages inside the bundles: `bundled-packages/` holds the
+ * package.json of each, with its licence files. A scan of the image lists the
+ * packages whose package.json it finds, so without them neither the release's
+ * SBOM nor an operator's scanner would know what the server is made of.
+ */
+function nameBundledPackages(out, { outputs }) {
+  const folders = new Set();
+  for (const { inputs } of Object.values(outputs)) {
+    for (const [file, { bytesInOutput }] of Object.entries(inputs)) {
+      const folder = /^.*node_modules\/(?:@[^/]+\/)?[^/]+/.exec(file)?.[0];
+      if (folder !== undefined && bytesInOutput > 0) folders.add(join(WORKSPACE, folder));
+    }
+  }
+  rmSync(join(out, 'bundled-packages'), { recursive: true, force: true });
+  for (const folder of folders) {
+    const { name, version } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
+    const files = globSync('*', { cwd: folder }).filter((file) =>
+      /^(?:package\.json|(?:licen[cs]e|notice|copying)(?:[.-].*)?)$/i.test(file)
+    );
+    for (const file of files) {
+      cpSync(join(folder, file), join(out, 'bundled-packages', `${name}@${version}`, file), {
+        recursive: true,
+        dereference: true,
+      });
+    }
+  }
+}
+
 const runtimeFiles = {
   name: 'runtime-files',
   setup(build) {
     const { absWorkingDir = WORKSPACE, outdir } = build.initialOptions;
     const out = resolve(absWorkingDir, outdir);
-    build.onEnd(async ({ errors }) => {
+    build.initialOptions.metafile = true;
+    build.onEnd(async ({ errors, metafile }) => {
       if (errors.length > 0) return;
       copyRuntimeFiles(out);
+      nameBundledPackages(out, metafile);
       await build.esbuild.build({
         entryPoints: [join(WORKSPACE, 'libs/server/egress/src/lib/exchange.ts')],
         outfile: join(out, 'egress-exchange.js'),
