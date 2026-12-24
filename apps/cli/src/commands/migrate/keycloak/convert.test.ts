@@ -285,7 +285,7 @@ describe('the second factor of the browser sign-in', () => {
   it.each([
     ['asks everyone when its flow is required', 'REQUIRED', 'asks everyone'],
     ['asks those who have one when its flow is conditional', 'CONDITIONAL', 'when they have one'],
-  ])('%s, and the report says the file asks nobody', async (_, requirement, words) => {
+  ])('%s, and the report says that the file sets it to off', async (_, requirement, words) => {
     const result = await convert({
       browserFlow: 'browser',
       authenticationFlows: flows(requirement, [step('auth-otp-form', 'REQUIRED')]),

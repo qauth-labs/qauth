@@ -1,4 +1,12 @@
-import { dropped, type MemberRule, ruleIn, type RuleTable, unless, whenSet } from './rules';
+import {
+  dropped,
+  type MemberRule,
+  ruleByPattern,
+  ruleIn,
+  type RuleTable,
+  unless,
+  whenSet,
+} from './rules';
 
 /**
  * What becomes of the realm's settings that no realm policy takes from the
@@ -243,7 +251,7 @@ const ciba = dropped(
 );
 
 /** What becomes of the realm's `attributes`. Keycloak also writes some of its settings there, by their own names. */
-const REALM_ATTRIBUTE_RULES: RuleTable = Object.freeze({
+export const REALM_ATTRIBUTE_RULES: RuleTable = Object.freeze({
   cibaBackchannelTokenDeliveryMode: ciba,
   cibaExpiresIn: ciba,
   cibaInterval: ciba,
@@ -267,16 +275,21 @@ const REALM_ATTRIBUTE_RULES: RuleTable = Object.freeze({
   userProfileEnabled: dropped('Every realm has a user profile in Keycloak 24 to 26, and in QAuth.'),
 });
 
-const PASSKEY_POLICY = /^webAuthnPolicy/;
+/** What becomes of the members of the realm whose names begin alike. */
+export const REALM_PATTERN_RULES: RuleTable = Object.freeze({ 'webAuthnPolicy*': passkeys });
+
+/** The same for the realm's `attributes`. */
+export const REALM_ATTRIBUTE_PATTERN_RULES: RuleTable = Object.freeze({
+  // A lifetime of one kind of mailed action, `actionTokenGeneratedByUserLifespan.verify-email`.
+  'actionTokenGeneratedByUserLifespan*': mailedCode,
+});
 
 /** The rule for a member of the realm. */
-export function realmRule(member: string): MemberRule | undefined {
-  return PASSKEY_POLICY.test(member) ? passkeys : ruleIn(REALM_RULES, member);
-}
+export const realmRule = (member: string): MemberRule | undefined =>
+  ruleByPattern(REALM_PATTERN_RULES, member) ?? ruleIn(REALM_RULES, member);
 
 /** The rule for one of the realm's `attributes`. */
-export function realmAttributeRule(name: string): MemberRule | undefined {
-  // A lifetime of one kind of mailed action, `actionTokenGeneratedByUserLifespan.verify-email`.
-  if (name.startsWith('actionTokenGeneratedByUserLifespan')) return mailedCode;
-  return ruleIn(REALM_ATTRIBUTE_RULES, name) ?? ruleIn(REALM_RULES, name);
-}
+export const realmAttributeRule = (name: string): MemberRule | undefined =>
+  ruleByPattern(REALM_ATTRIBUTE_PATTERN_RULES, name) ??
+  ruleIn(REALM_ATTRIBUTE_RULES, name) ??
+  ruleIn(REALM_RULES, name);

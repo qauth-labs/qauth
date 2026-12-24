@@ -1,4 +1,12 @@
-import { dropped, type MemberRule, ruleIn, type RuleTable, unless, whenSet } from './rules';
+import {
+  dropped,
+  type MemberRule,
+  ruleByPattern,
+  ruleIn,
+  type RuleTable,
+  unless,
+  whenSet,
+} from './rules';
 
 /**
  * What becomes of a client's settings that its entry in `realm.json` does not
@@ -165,7 +173,8 @@ const deviceTimes = whenSet({
 });
 const keySource = dropped('It says which key Keycloak reads.');
 
-const CLIENT_ATTRIBUTE_RULES: RuleTable = Object.freeze({
+/** What becomes of a client's `attributes`. */
+export const CLIENT_ATTRIBUTE_RULES: RuleTable = Object.freeze({
   // Keys of the app: `clients.ts` takes one for `client-jwt`.
   'jwks.url': whenSet({ status: 'dropped', detail: 'The client signs in without this key.' }),
   'jwks.string': whenSet({ status: 'dropped', detail: 'The client signs in without this key.' }),
@@ -344,13 +353,17 @@ const privateKey = whenSet({
   detail: 'A private key of the app: a secret. It stays in the export, and QAuth never needs it.',
 });
 
+/** What becomes of the attributes of a client whose names begin or end alike. */
+export const CLIENT_ATTRIBUTE_PATTERN_RULES: RuleTable = Object.freeze({
+  '*private.key': privateKey,
+  'saml.*': samlSetting,
+  'saml_*': samlSetting,
+  'x509.*': certificateSignIn,
+});
+
 /** The rule for a member of a client. */
 export const clientRule = (member: string): MemberRule | undefined => ruleIn(CLIENT_RULES, member);
 
 /** The rule for one of a client's `attributes`. */
-export function clientAttributeRule(name: string): MemberRule | undefined {
-  if (name.endsWith('private.key')) return privateKey;
-  if (/^saml[._]/.test(name)) return samlSetting;
-  if (name.startsWith('x509.')) return certificateSignIn;
-  return ruleIn(CLIENT_ATTRIBUTE_RULES, name);
-}
+export const clientAttributeRule = (name: string): MemberRule | undefined =>
+  ruleByPattern(CLIENT_ATTRIBUTE_PATTERN_RULES, name) ?? ruleIn(CLIENT_ATTRIBUTE_RULES, name);

@@ -1050,7 +1050,7 @@
       "status": "needs-operator",
       "value": "browser",
       "target": "policies.signIn.mfa",
-      "detail": "It asks people for a second factor when they have one, or on another condition. realm.json sets `signIn.mfa` to `off`, so QAuth asks nobody. QAuth cannot ask only some people: set it to `required` if everyone should use one."
+      "detail": "It asks people for a second factor when they have one, or on another condition. realm.json sets `signIn.mfa` to `off`, so QAuth asks only those who have one there, such as an authenticator app that carries over. Set it to `required` if everyone should use one, or to `required_for_admins`."
     },
     {
       "element": "registrationFlow",

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A guide for migrating from Keycloak** ([#1345]). The new docs page
+  `operate/keycloak-migration.md` takes an operator from a running Keycloak to a
+  QAuth realm in ten steps, from the export to turning Keycloak off, and tells each
+  app's owner what changes: the issuer and the discovery URL, the client secret, the
+  `sub`, the scopes to request, and the grants that are gone. It lists what does not
+  carry over, with the reasons. Its tables of what becomes of each Keycloak setting
+  are generated from the rules of `qauth migrate keycloak`, and a test fails when the
+  page and the rules disagree.
 - **Linked sign-ins in the account console** ([#1507], ADR-020 §1 and §3). A
   page under Sign-in and security, `/security/linked-sign-ins`, lists the
   accounts at the realm's upstream providers and the wallets that sign the
@@ -9722,6 +9730,7 @@ It adds migrations 0068 and 0069.
 [#1341]: https://github.com/qauth-labs/qauth/issues/1341
 [#1342]: https://github.com/qauth-labs/qauth/issues/1342
 [#1343]: https://github.com/qauth-labs/qauth/issues/1343
+[#1345]: https://github.com/qauth-labs/qauth/issues/1345
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
