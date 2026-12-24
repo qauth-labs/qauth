@@ -837,7 +837,7 @@ these differences:
 - the person is the actor of the events: one `user.signed_out` that covers
   every session, a `client.deleted` per client, then `user.deleted`;
 - the mail "Your account was deleted" goes to the account's address, if it has
-  one. No realm switches it off.
+  one. No realm switches it off ([Security notices](/operate/security-notices/)).
 
 The realm policy `accounts.allowSelfDeletion` lets a person do this, and it is
 on by default ([Realm policies](/reference/realm-policies/)). Off, the account

@@ -3641,6 +3641,45 @@ the last release, and any change to a migration a release has shipped. Until
 a reason; the 1.0 release candidate freezes that list. The
 [migration policy](/extend/migration-policy/) describes both.
 
+### Security notices, and mail in the realm's brand
+
+QAuth now emails a person about every change to how their account signs in, and
+about a sign-in from a new browser
+([#693](https://github.com/qauth-labs/qauth/issues/693),
+[Security notices](/operate/security-notices/)). There is no migration. After the upgrade:
+
+- **Every realm sends the new-device notice.** Where the release you come from
+  did not recognise devices yet
+  ([migration 0118](#the-security-log-and-device-recognition-migration-0118)),
+  every browser is new, so each person gets one at their next sign-in. To send
+  none, set the realm policy `notices.newDevice` to `false`.
+- **An account with no password that has a proved contact address is now told
+  too.** Until now these notices went to a password's address alone.
+- **Every mail takes the realm's brand**: its light logo and colours, and its
+  English `name` and `footer`. A realm that set them for its sign-in pages sees
+  them in its mail.
+- **To link notices to the security log**, set `accounts.consoleUrl` to the
+  account console's origin. Until then they carry no link to it.
+
+The `web` role now reads an account's contact address, and the `web` and `api`
+roles read the brand logos. A deployment whose migration runner grants the
+roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)) runs it again; one
+whose roles connect as the one user that owns the tables needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "users_own_contact_address"(uuid, uuid) TO <web_role>;
+GRANT SELECT ON "realm_brand_logos" TO <web_role>, <api_role>;
+```
+
+Without the first, the notices the hosted pages raise are not sent, each logged as
+`an account changed, but its security notice failed`. Without the second, mail
+goes out without the logo, with a warning.
+
+A proxy that lists the paths of the `web` role adds `/auth/security-log`
+(the reference proxy's `realms.conf` has it).
+
 ## History: the migration 0011 runbook (ADR-002)
 
 This runbook predates the migration runner: where it says

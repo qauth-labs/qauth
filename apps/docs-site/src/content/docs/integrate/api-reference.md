@@ -221,6 +221,15 @@ account) and is only reachable under the `issuer-scoped-claim` strategy; every
 other failure renders one uniform refusal. See
 [Wallet sign-in](/integrate/wallet-login/#account-linking-238).
 
+### `GET /auth/security-log`
+
+Where the link of a [security notice](/operate/security-notices/#the-link-to-the-security-log) leads.
+It redirects to the security log of the realm's account console, at the address the realm policy
+`accounts.consoleUrl` names. It reads no cookie, sets none, and takes nothing from the request.
+
+**`303 See Other`** with `Location: <accounts.consoleUrl>/security-log`. **`404 Not Found`**, an HTML
+page, for a realm that names no console.
+
 ### `GET /auth/pass`
 
 The page a mailed pass link opens: `<issuer>/auth/pass?pass=<43-char base64url>`,
@@ -1583,6 +1592,15 @@ admin changed since the start, is `404`; a realm that blocked sign-in address ch
 start is `403` `disabled_by_realm`, and an address another account's password took since the start
 `409` `conflict`. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain
 token. Errors: `400`, `401`, `403`, `404`, `409`, `503`.
+
+### `GET /account/v1-rc.1/notification-preferences`
+
+The [security notices](/operate/security-notices/) the account gets (#693). `delivery` is `email`, or
+`security_log` for an account with no contact address, which is mailed nothing. `notices` lists every
+notice the server sends, in a fixed order, each with its `notice` name, whether it is `mandatory`, and
+whether the account receives it now (`enabled`). Only one that is not mandatory can be off, and only
+the realm switches it (`notices.*`): there is no operation that changes them. A later release may add a
+notice, so ignore a name you do not know. Takes an act-chain token. Errors: `401`, `403`.
 
 ### `GET /account/v1-rc.1/deletion`
 
