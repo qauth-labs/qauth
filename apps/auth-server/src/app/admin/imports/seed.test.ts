@@ -141,6 +141,21 @@ describe('selectSeedClients', () => {
     expect(selectSeedClients(STATE, [LIMITED], 'sync').converged).toEqual(['limited']);
   });
 
+  it('refuses to converge an entry that would drop a stored sign_in_policy (#1511)', () => {
+    const strict = entry({ client_id: 'strict', sign_in_policy: { mfa: 'required' } });
+    const state = stateOf([strict]);
+    expect(selectSeedClients(state, [entry({ client_id: 'strict' })], 'sync').refused).toEqual([
+      {
+        clientId: 'strict',
+        kind: 'sign_in_policy_dropped',
+        reason: 'the client has a sign_in_policy of its own, and the entry does not',
+      },
+    ]);
+    // An entry that names one is the operator's word on it.
+    const named = entry({ client_id: 'strict', sign_in_policy: { mfa: 'optional' } });
+    expect(selectSeedClients(state, [named], 'sync').converged).toEqual(['strict']);
+  });
+
   it('retires, under --sync, the secret of a converged client its entry moves off a secret', () => {
     const keys = { jwks_uri: 'https://kept.example.com/jwks.json' };
     const moved = entry({

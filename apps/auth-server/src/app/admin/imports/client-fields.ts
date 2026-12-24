@@ -1,5 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 
+import {
+  type ClientSignInPolicy,
+  clientSignInPolicyDirection,
+  storedClientSignInPolicy,
+} from '@qauth-labs/fastify-plugin-realm-policy';
 import type { RealmFileClient } from '@qauth-labs/realm-file';
 import {
   ADMIN_API_AUDIENCE,
@@ -49,7 +54,8 @@ import { type AdminClient, shownFirstPartyPolicy } from '../clients/representati
  *   agent and the agent mode loosen as they rise; an environment loosens
  *   toward `development`; a key set, a key set's URL and the first-party and
  *   domain fields have no known direction, so any change loosens; the name
- *   and the description are neutral.
+ *   and the description are neutral; a client's own sign-in policy moves
+ *   as `clients.update` judges it, member by member (#1511).
  *
  * {@link IMPORT_CLIENT_FIELDS} is typed by the realm file's client, so a
  * member the seed manifest adds fails the build until it has an entry here.
@@ -109,6 +115,36 @@ function storedFirstPartyPolicyOf(entry: RealmFileClient): unknown {
   if (entry.first_party_profile !== 'native_backend') return null;
   const policy = entry.first_party_policy ?? firstPartyPolicySchema.parse({});
   return { ...policy, flows: sortedSet(policy.flows) };
+}
+
+/** A client's sign-in policy as an entry gives it, in the names the column stores; `null` for none. */
+export function signInPolicyOfEntry(
+  policy: RealmFileClient['sign_in_policy'] | null
+): ClientSignInPolicy | null {
+  if (policy === undefined || policy === null) return null;
+  return storedClientSignInPolicy({
+    methods: policy.methods ?? null,
+    mfa: policy.mfa ?? null,
+    passkeyFirst: policy.passkey_first ?? null,
+    stepUp: { freshSignInSeconds: policy.step_up?.fresh_sign_in_seconds ?? null },
+  });
+}
+
+/** {@link signInPolicyOfEntry} undone: only the members the client sets, `null` when it sets none. */
+export function entrySignInPolicyOf(
+  policy: ClientSignInPolicy | null
+): NonNullable<RealmFileClient['sign_in_policy']> | null {
+  const stored = policy === null ? null : storedClientSignInPolicy(policy);
+  if (stored === null) return null;
+  const { methods, mfa, passkeyFirst, stepUp } = stored;
+  return {
+    ...(methods === null ? {} : { methods: sortedSet(methods) as typeof methods }),
+    ...(mfa === null ? {} : { mfa }),
+    ...(passkeyFirst === null ? {} : { passkey_first: passkeyFirst }),
+    ...(stepUp.freshSignInSeconds === null
+      ? {}
+      : { step_up: { fresh_sign_in_seconds: stepUp.freshSignInSeconds } }),
+  };
 }
 
 /** No change moves. */
@@ -392,6 +428,16 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
     direction: environmentDirection,
     environmentBound: alwaysBound,
   },
+  sign_in_policy: {
+    admin: 'signInPolicy',
+    // In the entry's own names, one that sets nothing as none.
+    stored: (entry) => entrySignInPolicyOf(signInPolicyOfEntry(entry.sign_in_policy)),
+    direction: (before, after): ChangeDirection =>
+      clientSignInPolicyDirection(
+        signInPolicyOfEntry(before as RealmFileClient['sign_in_policy'] | null),
+        signInPolicyOfEntry(after as RealmFileClient['sign_in_policy'] | null)
+      ),
+  },
 } satisfies Record<ImportClientFieldName, ImportClientField>);
 
 /** The members, in table order. */
@@ -416,7 +462,7 @@ export function storedClientOf(entry: RealmFileClient): StoredClient {
 /**
  * The admin API's client representation of a stored entry, as far as the
  * client field table reads it: every member the table maps, the first-party
- * policy in the representation's member names. The read-only members, which
+ * policy and the sign-in policy in the representation's member names. The read-only members, which
  * no change touches, are left at placeholders. The apply (#531) checks a
  * client it writes through it, as `clients.create` and `clients.update` check
  * theirs.
@@ -443,8 +489,10 @@ export function adminViewOf(client: StoredClient): AdminClient {
   for (const name of IMPORT_CLIENT_FIELD_NAMES) {
     const admin = (IMPORT_CLIENT_FIELDS[name] as ImportClientField).admin;
     if (admin === undefined) continue;
-    view[admin] =
-      name === 'first_party_policy' ? shownFirstPartyPolicy(client[name]) : client[name];
+    if (name === 'first_party_policy') view[admin] = shownFirstPartyPolicy(client[name]);
+    else if (name === 'sign_in_policy') {
+      view[admin] = signInPolicyOfEntry(client[name] as RealmFileClient['sign_in_policy'] | null);
+    } else view[admin] = client[name];
   }
   return view as AdminClient;
 }

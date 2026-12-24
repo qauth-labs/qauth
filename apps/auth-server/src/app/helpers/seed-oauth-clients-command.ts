@@ -326,6 +326,19 @@ function reportRefusals(result: SeedResult, io: SeedIo): boolean {
         '\n'
     );
   }
+  // #1511: the stored client asks for a stricter sign-in than its realm, and
+  // the entry would drop that.
+  const policyDropped = refused.filter((r) => r.kind === 'sign_in_policy_dropped');
+  if (policyDropped.length > 0) {
+    io.err(
+      'Refused, and left unchanged: these clients have a sign-in policy of their own ' +
+        '(sign_in_policy), and their entries do not, so --rotate or --sync would drop it. Add ' +
+        'sign_in_policy to the entry, or to drop it on purpose remove it in the admin console ' +
+        'first:\n  ' +
+        policyDropped.map((r) => r.clientId).join(', ') +
+        '\n'
+    );
+  }
   return refused.length > 0;
 }
 

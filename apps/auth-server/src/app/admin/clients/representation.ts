@@ -2,6 +2,10 @@ import { createHash } from 'node:crypto';
 
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
 import {
+  CLIENT_SIGN_IN_POLICY_SCHEMA,
+  storedClientSignInPolicy,
+} from '@qauth-labs/fastify-plugin-realm-policy';
+import {
   FIRST_PARTY_FLOWS,
   FIRST_PARTY_PROFILES,
   FIRST_PARTY_REASON_MAX_LENGTH,
@@ -103,6 +107,33 @@ export const adminFirstPartyPolicySchema = z
   })
   .meta({ id: 'AdminClientFirstPartyPolicy' });
 
+/**
+ * A client's own sign-in policy (ADR-020 §2 B, #1511): the settings of the
+ * realm's `signIn` group, each `null` where the client sets none. The names
+ * are the ones the column stores (`oauth_clients.sign_in_policy`).
+ */
+export const adminSignInPolicySchema = CLIENT_SIGN_IN_POLICY_SCHEMA.extend({
+  methods: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.methods.meta({
+    description:
+      'The only methods that sign a person in to this client, each one the realm allows; null for every method the realm allows.',
+  }),
+  mfa: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.mfa.meta({
+    description: 'Who needs a second factor to sign in to this client; null for the realm’s value.',
+  }),
+  passkeyFirst: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.passkeyFirst.meta({
+    description:
+      'Whether a sign-in to this client starts at a passkey, while passkeys may sign in to it; null for the realm’s value.',
+  }),
+  stepUp: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.stepUp
+    .extend({
+      freshSignInSeconds: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.stepUp.shape.freshSignInSeconds.meta({
+        description:
+          'How many seconds a sign-in counts as fresh when this client asks for a dangerous scope or for a new sign-in; null for the realm’s value.',
+      }),
+    })
+    .meta({ id: 'AdminClientStepUpPolicy' }),
+}).meta({ id: 'AdminClientSignInPolicy' });
+
 /** The client representation. */
 export const adminClientSchema = z
   .object({
@@ -197,6 +228,10 @@ export const adminClientSchema = z
       description:
         'OpenID Connect id_token_signed_response_alg: the algorithm the client’s ID tokens, and the logout tokens it is sent, are signed with, one the realm signs ID tokens with now; null for the realm’s own. An ML-DSA value gives a plain ML-DSA JWS (RFC 9964) with no classical signature. A token request the realm can no longer sign it for fails (server_error): no token of another algorithm is issued in its place.',
     }),
+    signInPolicy: adminSignInPolicySchema.nullable().meta({
+      description:
+        'The client’s own sign-in policy, never looser than the realm’s; null when it sets none. Every sign-in to the client is held to the stricter of the two, whatever the realm’s becomes later.',
+    }),
     createdAt: isoTime,
     updatedAt: isoTime,
     lastUsedAt: isoTime.nullable().meta({
@@ -281,6 +316,36 @@ function firstPartyPolicyOf(policy: unknown): AdminClient['firstPartyPolicy'] {
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * A sign-in policy with every member present, `null` for one left out, as a
+ * merge patch leaves it, and in the form it is stored: `null` for one that
+ * sets nothing. A value that is no policy is kept as it is, so the check
+ * still refuses it.
+ */
+export function clientSignInPolicyOf(policy: unknown): unknown {
+  if (typeof policy !== 'object' || policy === null || Array.isArray(policy)) return policy;
+  const { methods, mfa, passkeyFirst, stepUp, ...rest } = policy as Record<string, unknown>;
+  const parsed = CLIENT_SIGN_IN_POLICY_SCHEMA.safeParse({
+    ...rest,
+    methods: methods ?? null,
+    mfa: mfa ?? null,
+    passkeyFirst: passkeyFirst ?? null,
+    stepUp: { freshSignInSeconds: null, ...(stepUp as Record<string, unknown> | undefined) },
+  });
+  return parsed.success ? storedClientSignInPolicy(parsed.data) : policy;
+}
+
+/**
+ * A stored sign-in policy, as the representation shows it, or `null`. One
+ * this release cannot read shows as none, so the admin API can still list the
+ * client and set another; no one signs in to the client until then, as the
+ * sign-in engine refuses to run under it.
+ */
+export function shownSignInPolicy(policy: unknown): AdminClient['signInPolicy'] {
+  const parsed = CLIENT_SIGN_IN_POLICY_SCHEMA.safeParse(policy);
+  return parsed.success ? storedClientSignInPolicy(parsed.data) : null;
+}
+
 /** The representation of a stored client. Never its secret hash. */
 export function adminClientOf(row: OAuthClientRecord): AdminClient {
   return {
@@ -325,6 +390,7 @@ export function adminClientOf(row: OAuthClientRecord): AdminClient {
     idTokenSignedResponseAlg: isIdTokenSignedResponseAlg(row.idTokenSignedResponseAlg)
       ? row.idTokenSignedResponseAlg
       : null,
+    signInPolicy: shownSignInPolicy(row.signInPolicy),
     createdAt: rfc3339(row.createdAt),
     updatedAt: rfc3339(row.updatedAt),
     lastUsedAt: rfc3339OrNull(row.lastUsedAt),

@@ -69,6 +69,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
     introspectionRateLimit: null,
+    signInPolicy: null,
     createdAt: Date.UTC(2026, 10, 1),
     updatedAt: Date.UTC(2026, 10, 2),
     lastUsedAt: null,
@@ -112,6 +113,18 @@ const ROWS: readonly [string, OAuthClientRecord][] = [
       redirectUris: ['http://127.0.0.1/callback'],
       environment: 'development',
       idJagTargets: ['https://as.example.com'],
+    }),
+  ],
+  [
+    'a client with its own sign-in policy (#1511)',
+    row({
+      clientId: 'payroll',
+      signInPolicy: {
+        methods: ['password', 'passkey'],
+        mfa: 'required',
+        passkeyFirst: null,
+        stepUp: { freshSignInSeconds: 60 },
+      },
     }),
   ],
 ];

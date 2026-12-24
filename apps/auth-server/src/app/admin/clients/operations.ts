@@ -1,3 +1,7 @@
+import {
+  clientSignInPolicyIssues,
+  type RealmSignInSettings,
+} from '@qauth-labs/fastify-plugin-realm-policy';
 import { InvalidClientError, NotFoundError } from '@qauth-labs/shared-errors';
 import {
   backchannelLogoutUriProblem,
@@ -182,6 +186,8 @@ export interface ClientCheckContext {
    * values a client's `idTokenSignedResponseAlg` takes.
    */
   readonly idTokenSigningAlgorithms: readonly string[];
+  /** The realm's own sign-in policy, which a client's may only be stricter than (#1511). */
+  readonly realmSignIn: RealmSignInSettings;
 }
 
 /** The context of the checks, for the realm `realm` of the request. */
@@ -201,6 +207,7 @@ export async function clientCheckContext(
         : lifetimes.accessTokenLifespanSeconds,
     realmRefreshLifetime: lifetimes.refreshTokenLifespanSeconds,
     idTokenSigningAlgorithms: await request.server.jwtUtils.getIdTokenSigningAlgorithms(realm),
+    realmSignIn: request.server.policyStore.ofRealm(realm).policies.signIn,
   };
 }
 
@@ -429,6 +436,30 @@ export function clientSettingsProblems(
         `refreshTokenLifespanSeconds is longer than the realm's refresh token lifetime, ${realm} seconds: a client's own lifetime may only be shorter`
       );
     }
+  }
+
+  // ADR-020 §2 B (#1511): a client's own sign-in policy is never looser than
+  // the realm's. Checked when it is set: a realm tightened later leaves the
+  // stored value, and every sign-in takes the stricter of the two.
+  if (named('signInPolicy') && client.signInPolicy !== null) {
+    for (const { path, message } of clientSignInPolicyIssues(
+      client.signInPolicy,
+      context.realmSignIn
+    )) {
+      refuse(`/signInPolicy/${path.replace('.', '/')}`, `signInPolicy.${path} ${message}`);
+    }
+  }
+  // An admin signs in with a passkey alone (ADR-020 §2 B): without it, no
+  // one could obtain the admin token that would undo the change.
+  if (
+    named('signInPolicy', 'scopes') &&
+    holdsAdminScope(client) &&
+    client.signInPolicy?.methods?.includes('passkey') === false
+  ) {
+    refuse(
+      '/signInPolicy/methods',
+      'signInPolicy.methods must keep passkey for a client that obtains admin tokens: admins sign in with nothing else'
+    );
   }
   return problems;
 }
@@ -936,7 +967,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
   {
     id: CLIENT_OPERATION_IDS.update,
     class: 'security',
-    effects: ['token-content', 'posture-loosening', 'administration'],
+    effects: ['token-content', 'posture-loosening', 'credential-path', 'administration'],
     permissions: ['clients.write', 'clients.security', 'clients.read'],
     description:
       'Change a client with a JSON Merge Patch against the version it names; each field it changes needs what the client field table says, and every change of a client that holds an admin scope is a security change; a security change needs an approval; a CIMD client is refused; it answers the client, so it needs clients.read too.',

@@ -96,6 +96,7 @@ function clientRow(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
     introspectionRateLimit: null,
+    signInPolicy: null,
     createdAt: Date.UTC(2026, 10, 1),
     updatedAt: Date.UTC(2026, 10, 2),
     lastUsedAt: null,
@@ -127,7 +128,22 @@ const context: ClientCheckContext = {
   realmAccessLifetime: (environment) => (environment === 'development' ? 3600 : 900),
   realmRefreshLifetime: 2_592_000,
   idTokenSigningAlgorithms: ['EdDSA', 'ES384', 'ML-DSA-65'],
+  realmSignIn: {
+    methods: ['password', 'passkey', 'upstream'],
+    mfa: 'optional',
+    passkeyFirst: true,
+    stepUp: { freshSignInSeconds: 300 },
+  },
 };
+
+/** A client's own sign-in policy with what `members` sets (#1511). */
+const signIn = (members: Record<string, unknown> = {}) => ({
+  methods: null,
+  mfa: null,
+  passkeyFirst: null,
+  stepUp: { freshSignInSeconds: null },
+  ...members,
+});
 
 const operation = (id: string) => {
   const found = OPERATION_REGISTRY.get(id);
@@ -195,6 +211,7 @@ describe('the client field table (#632)', () => {
       accessTokenLifespanSeconds: 'security-when',
       refreshTokenLifespanSeconds: 'security-when',
       introspectionRateLimit: 'security-when',
+      signInPolicy: 'security-when',
       createdAt: 'read-only',
       updatedAt: 'read-only',
       lastUsedAt: 'read-only',
@@ -331,6 +348,31 @@ describe('the classification of a client update (#632)', () => {
     expect(classify(own, { introspectionRateLimit: null }).class).toBe('security');
     // The deployment's budget is not known here: a first budget may be a raise.
     expect(classify(client(), { introspectionRateLimit: 300 }).class).toBe('security');
+  });
+
+  it('makes a stricter sign-in policy of the client’s own a write, and any loosening of it a security change (#1511)', () => {
+    const own = client({ signInPolicy: signIn({ methods: ['passkey'], mfa: 'required' }) });
+    const loosened = {
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['clients.read', 'clients.security'],
+    };
+    expect(classify(client(), { signInPolicy: { mfa: 'required' } }).class).toBe('write');
+    expect(classify(own, { signInPolicy: { stepUp: { freshSignInSeconds: 60 } } }).class).toBe(
+      'write'
+    );
+    expect(classify(own, { signInPolicy: { mfa: 'required' } }).class).toBe('write');
+    for (const signInPolicy of [
+      null,
+      { mfa: null },
+      { mfa: 'optional' },
+      { methods: ['passkey', 'password'] },
+      { methods: null },
+      // Stricter in one member and looser in another.
+      { mfa: null, stepUp: { freshSignInSeconds: 60 } },
+    ]) {
+      expect(classify(own, { signInPolicy }), JSON.stringify(signInPolicy)).toEqual(loosened);
+    }
   });
 
   it('makes a scope a write, unless the patch adds one of the qauth: namespace', () => {
@@ -660,6 +702,24 @@ describe('a merge patch of a client (#632)', () => {
     expect(cleared.client.backchannelLogoutUriSource).toBeNull();
   });
 
+  it('merges a sign-in policy member by member, and stores one that sets nothing as none (#1511)', () => {
+    const first = applyClientPatch(client(), {
+      signInPolicy: { methods: ['passkey', 'password'], stepUp: { freshSignInSeconds: 60 } },
+    }).client;
+    // The methods in the realm's order, whatever order the patch gives.
+    expect(first.signInPolicy).toEqual(
+      signIn({ methods: ['password', 'passkey'], stepUp: { freshSignInSeconds: 60 } })
+    );
+    const second = applyClientPatch(first, { signInPolicy: { methods: null, mfa: 'required' } });
+    expect(second.client.signInPolicy).toEqual(
+      signIn({ mfa: 'required', stepUp: { freshSignInSeconds: 60 } })
+    );
+    for (const signInPolicy of [null, { mfa: null, stepUp: null }]) {
+      expect(applyClientPatch(second.client, { signInPolicy }).client.signInPolicy).toBeNull();
+    }
+    expect(applyClientPatch(client(), { signInPolicy: {} }).client.signInPolicy).toBeNull();
+  });
+
   it('changes neither the state nor the body', () => {
     const state = client();
     const body = { redirectUris: ['https://b.example/cb'] };
@@ -702,6 +762,48 @@ describe('the checks of a client’s settings (#632)', () => {
     expect(problems(client(), { idTokenSignedResponseAlg: null })).toEqual([]);
     // A value stored before the realm lost its key is checked only when named.
     expect(problems(client({ idTokenSignedResponseAlg: 'RS256' }), { name: 'x' })).toEqual([]);
+  });
+
+  it('refuses a sign-in policy looser than the realm’s, member by member (#1511)', () => {
+    const own = (signInPolicy: unknown) => problems(client(), { signInPolicy });
+    expect(own({ methods: ['passkey'], mfa: 'required', passkeyFirst: true })).toEqual([]);
+    expect(own({ mfa: 'optional', stepUp: { freshSignInSeconds: 300 } })).toEqual([]);
+    expect(own(null)).toEqual([]);
+    expect(
+      own({
+        methods: ['passkey', 'wallet'],
+        mfa: 'off',
+        passkeyFirst: false,
+        stepUp: { freshSignInSeconds: 301 },
+      }).map(({ pointer }) => pointer)
+    ).toEqual([
+      '/signInPolicy/methods',
+      '/signInPolicy/mfa',
+      '/signInPolicy/passkeyFirst',
+      '/signInPolicy/stepUp/freshSignInSeconds',
+    ]);
+    expect(own({ mfa: 'off' })).toEqual([
+      {
+        pointer: '/signInPolicy/mfa',
+        message:
+          "signInPolicy.mfa asks for less MFA than the realm does; a client's sign-in policy can only be stricter",
+      },
+    ]);
+    // A realm tightened after it was set does not block another change.
+    expect(problems(client({ signInPolicy: signIn({ mfa: 'off' }) }), { name: 'x' })).toEqual([]);
+  });
+
+  it('keeps passkey among the methods of a client that obtains admin tokens (#1511)', () => {
+    const admin = client({ scopes: ['openid', 'qauth:admin:read'] });
+    const refusal = [{ pointer: '/signInPolicy/methods' }];
+    expect(problems(admin, { signInPolicy: { methods: ['password'] } })).toMatchObject(refusal);
+    expect(problems(admin, { signInPolicy: { methods: ['passkey'] } })).toEqual([]);
+    expect(problems(admin, { signInPolicy: { mfa: 'required' } })).toEqual([]);
+    expect(
+      problems(client({ signInPolicy: signIn({ methods: ['password'] }) }), {
+        scopes: ['openid', 'qauth:admin:read'],
+      })
+    ).toMatchObject(refusal);
   });
 
   it('checks the redirect URIs as every registration path does', () => {
@@ -937,7 +1039,7 @@ describe('the client operations in the registry (#632)', () => {
       [
         'clients.update',
         'security',
-        ['token-content', 'posture-loosening', 'administration'],
+        ['token-content', 'posture-loosening', 'credential-path', 'administration'],
         ['clients.write', 'clients.security', 'clients.read'],
       ],
       ['clients.preview', 'read', [], ['clients.read']],

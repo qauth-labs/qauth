@@ -6,7 +6,11 @@ import {
   resourceSpecSchema,
 } from '@qauth-labs/infra-db/seed-manifest';
 import { systemClientSpecSchema } from '@qauth-labs/infra-db/system-client';
-import { isSetDirection, REALM_POLICY_REGISTRY } from '@qauth-labs/server-realm-policy';
+import {
+  CLIENT_SIGN_IN_POLICY_SCHEMA,
+  isSetDirection,
+  REALM_POLICY_REGISTRY,
+} from '@qauth-labs/server-realm-policy';
 import {
   checkTokenMapper,
   CLAIM_TRANSFORMS,
@@ -71,9 +75,43 @@ const realmFileKeySetSchema = z.strictObject({
  */
 export const realmFileResourceSchema = resourceSpecSchema;
 
+const { methods, mfa, passkeyFirst, stepUp } = CLIENT_SIGN_IN_POLICY_SCHEMA.shape;
+
+/**
+ * A client's own sign-in policy (ADR-020 §2 B, #1511), in the names of a
+ * client entry. A member left out is one the client leaves to its realm.
+ */
+export const realmFileClientSignInPolicySchema = z.strictObject({
+  methods: methods
+    .unwrap()
+    .optional()
+    .describe(
+      'The only methods that sign a person in to this client, each one the realm allows. Left out: every method the realm allows.'
+    ),
+  mfa: mfa
+    .unwrap()
+    .optional()
+    .describe('Who needs a second factor to sign in to this client. Left out: as the realm asks.'),
+  passkey_first: passkeyFirst
+    .unwrap()
+    .optional()
+    .describe('Whether a sign-in to this client starts at a passkey. Left out: as the realm asks.'),
+  step_up: z
+    .strictObject({
+      fresh_sign_in_seconds: stepUp.shape.freshSignInSeconds
+        .unwrap()
+        .optional()
+        .describe(
+          'How many seconds a sign-in counts as fresh when this client asks for a dangerous scope or for a new sign-in. Left out: as the realm asks.'
+        ),
+    })
+    .optional(),
+});
+
 /**
  * A `clients` entry: a seed-manifest client, with its OAuth metadata names
- * (RFC 7591), and its ADR-008 environment, which the manifest does not set.
+ * (RFC 7591), and what the manifest does not set: its ADR-008 environment and
+ * its own sign-in policy (#1511).
  * Strict, like the manifest's: a member it does not name is refused, a secret
  * among them, and so is a member of `jwks` beside `keys`.
  */
@@ -84,6 +122,11 @@ export const realmFileClientSchema = clientSpecSchema.safeExtend({
     .optional()
     .describe(
       "The client's environment profile (ADR-008): development, staging or production. Left out, the client is production, the fail-safe default; the realm's posture.maxEnvironmentLaxity caps it. A sandbox realm's client says staging here."
+    ),
+  sign_in_policy: realmFileClientSignInPolicySchema
+    .optional()
+    .describe(
+      "The client's own sign-in policy, never looser than the realm's: every sign-in to the client is held to the stricter of the two. Left out, the client sets none."
     ),
 });
 
@@ -725,7 +768,7 @@ export const REALM_FILE_SECTIONS: readonly RealmFileSection[] = Object.freeze([
     kind: 'list',
     naturalKey: 'client_id',
     summary:
-      'The operator-managed OAuth clients, each a seed-manifest client with its OAuth metadata names (RFC 7591) and an optional environment, matched by client_id.',
+      'The operator-managed OAuth clients, each a seed-manifest client with its OAuth metadata names (RFC 7591) an optional environment and an optional sign-in policy, matched by client_id.',
     schema: () => realmFileClientSchema,
     canonical: (value) => sortedEntries(value, 'client_id', canonicalClient),
   },

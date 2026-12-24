@@ -15,7 +15,7 @@ import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { updateRealmPolicies } from '../../helpers/realm-policy-update';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
-import { type ClientCheckContext, clientCheckContext } from '../clients/operations';
+import type { ClientCheckContext } from '../clients/operations';
 import {
   ADMIN_SECURITY_SCHEME,
   adminEventActor,
@@ -32,6 +32,7 @@ import {
   PlanChangedError,
 } from './apply';
 import { auditedImport } from './audit';
+import { importCheckContext } from './client-checks';
 import { IMPORT_OPERATION_IDS } from './operations';
 import { importPlanSchema } from './plan';
 import {
@@ -364,7 +365,7 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
           tx,
           plan,
           adminEventActor(caller),
-          applyDependencies(request, realm.id, await clientCheckContext(request, realm))
+          applyDependencies(request, realm.id, await importCheckContext(request, realm, plan))
         );
       } catch (error) {
         throw refusal(storeRefusal(error, realm.id));

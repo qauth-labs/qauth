@@ -100,6 +100,45 @@ function filePointerOf(pointer: string, index: number): string {
 }
 
 /**
+ * The context of the client checks once `plan` is applied: the realm's own,
+ * with the sign-in policy the plan leaves it with (#1511). The policies are
+ * applied first, so a client's sign-in policy is held to the file's.
+ */
+export async function importCheckContext(
+  request: FastifyRequest,
+  realm: RealmRow,
+  plan: ImportPlan
+): Promise<ClientCheckContext> {
+  const context = await clientCheckContext(request, realm);
+  return { ...context, realmSignIn: signInAfter(context.realmSignIn, plan) };
+}
+
+/** The realm's sign-in policy once the changes `plan` makes of it are applied. */
+export function signInAfter(
+  before: ClientCheckContext['realmSignIn'],
+  plan: Pick<ImportPlan, 'changes'>
+): ClientCheckContext['realmSignIn'] {
+  const changed = new Map(
+    plan.changes
+      .filter((change) => change.section === 'policies')
+      .map((change) => [change.path, change.after] as const)
+  );
+  const after = <T>(path: string, value: T): T =>
+    changed.has(path) ? (changed.get(path) as T) : value;
+  return {
+    methods: after('signIn.methods', before.methods),
+    mfa: after('signIn.mfa', before.mfa),
+    passkeyFirst: after('signIn.passkeyFirst', before.passkeyFirst),
+    stepUp: {
+      freshSignInSeconds: after(
+        'signIn.stepUp.freshSignInSeconds',
+        before.stepUp.freshSignInSeconds
+      ),
+    },
+  };
+}
+
+/**
  * What the admin API's client checks refuse of the clients `plan` creates or
  * changes, each a JSON Pointer into the request's body: empty when nothing.
  * A changed client's stored row is read in `tx`, the handler's transaction
@@ -124,7 +163,7 @@ export async function importedClientProblems(
   }
   if (created.size === 0 && changed.size === 0) return [];
 
-  const context = await clientCheckContext(request, realm);
+  const context = await importCheckContext(request, realm, plan);
   const clients = request.server.repositories.oauthClients;
   const problems: UnprocessableField[] = [];
   for (const [index, entry] of entries.entries()) {

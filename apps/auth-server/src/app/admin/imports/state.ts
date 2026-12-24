@@ -23,8 +23,10 @@ import {
   metadataDocumentOf,
   type OAuthClientRecord,
   PRIVATE_JWK_MEMBERS,
+  shownSignInPolicy,
 } from '../clients/representation';
 import { readPolicyStateOf, setSecretsOf } from '../realms/operations';
+import { entrySignInPolicyOf } from './client-fields';
 import {
   canonicalProviderMapper,
   type ImportIdentityProvider,
@@ -108,6 +110,8 @@ export function realmFileClientOf(row: OAuthClientRecord): RealmFileClient {
     hosted_flows: row.hostedFlows !== null && row.hostedFlows.length > 0 ? row.hostedFlows : null,
     registration_challenge: row.registrationChallenge === true ? true : null,
     management_api_access: row.managementApiAccess === true ? true : null,
+    // As the admin API shows it: one this release cannot read is none.
+    sign_in_policy: entrySignInPolicyOf(shownSignInPolicy(row.signInPolicy)),
   };
   for (const [member, value] of Object.entries(optional)) {
     if (value !== null && value !== undefined) entry[member] = structuredClone(value);

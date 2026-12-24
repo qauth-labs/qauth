@@ -433,6 +433,16 @@ const DIRECTION_CASES: readonly DirectionCase[] = [
     stricter: { ...BASE, environment: 'production' },
     looser: { ...BASE, environment: 'staging' },
   },
+  {
+    field: 'sign_in_policy',
+    stricter: { ...BASE, sign_in_policy: { mfa: 'required' } },
+    looser: BASE,
+  },
+  {
+    field: 'sign_in_policy',
+    stricter: { ...BASE, sign_in_policy: { methods: ['passkey'] } },
+    looser: { ...BASE, sign_in_policy: { methods: ['password', 'passkey'] } },
+  },
 ];
 
 describe('the direction of each client field of #518’s table, both ways', () => {

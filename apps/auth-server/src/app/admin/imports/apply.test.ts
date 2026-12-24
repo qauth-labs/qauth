@@ -56,6 +56,12 @@ const CLIENT_CHECKS: ClientCheckContext = {
   realmAccessLifetime: (environment) => (environment === 'development' ? 28_800 : 900),
   realmRefreshLifetime: 2_592_000,
   idTokenSigningAlgorithms: ['EdDSA', 'ML-DSA-65'],
+  realmSignIn: {
+    methods: ['password', 'passkey'],
+    mfa: 'optional',
+    passkeyFirst: false,
+    stepUp: { freshSignInSeconds: 300 },
+  },
 };
 
 let ids = 0;
@@ -107,6 +113,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
     introspectionRateLimit: null,
+    signInPolicy: null,
     createdAt: Date.UTC(2026, 10, 1),
     updatedAt: Date.UTC(2026, 10, 2),
     lastUsedAt: null,
@@ -448,6 +455,32 @@ describe('applyPlan (#531)', () => {
     realm.clients.set('app', { ...stored, accessTokenLifespanSeconds: 600 });
     await realm.apply(plan, CLIENT_CHECKS);
     expect(realm.clients.get('app')?.environment).toBe('production');
+  });
+
+  it('stores a client’s own sign-in policy, and refuses one looser than the realm’s (#1511)', async () => {
+    const realm = new FakeRealm([rowOf(APP)]);
+    const strict = { mfa: 'required', step_up: { fresh_sign_in_seconds: 60 } };
+    await realm.apply(realm.plan({ clients: [{ ...APP, sign_in_policy: strict }] }), CLIENT_CHECKS);
+    expect(realm.clients.get('app')?.signInPolicy).toEqual({
+      methods: null,
+      mfa: 'required',
+      passkeyFirst: null,
+      stepUp: { freshSignInSeconds: 60 },
+    });
+    expect(realm.plan({ clients: [{ ...APP, sign_in_policy: strict }] }).changes).toEqual([]);
+
+    const looser = realm.plan({ clients: [{ ...APP, sign_in_policy: { mfa: 'off' } }] });
+    await expect(realm.apply(looser, CLIENT_CHECKS)).rejects.toThrow(
+      'The client app fails the checks clients.update makes: signInPolicy.mfa asks for less MFA than the realm does'
+    );
+
+    // An entry without one drops it, a change the plan shows as loosening.
+    const dropped = realm.plan({ clients: [APP] });
+    expect(dropped.changes).toMatchObject([
+      { path: 'sign_in_policy', after: null, direction: 'loosening', effects: ['credential-path'] },
+    ]);
+    await realm.apply(dropped, CLIENT_CHECKS);
+    expect(realm.clients.get('app')?.signInPolicy).toBeNull();
   });
 
   it('refuses an ID-token algorithm the realm does not sign with, as clients.update does (#1241)', async () => {

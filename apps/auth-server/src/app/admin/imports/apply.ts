@@ -19,6 +19,7 @@ import {
   authenticatesWithSecret,
   IMPORT_CLIENT_FIELDS,
   type ImportClientFieldName,
+  signInPolicyOfEntry,
   type StoredClient,
   storedClientOf,
 } from './client-fields';
@@ -338,6 +339,7 @@ function columnsOf(client: StoredClient) {
     // The same for the management API's allowlist (#656): listed, or not.
     managementApiAccess: client.management_api_access === true ? true : null,
     environment: client.environment as never,
+    signInPolicy: signInPolicyOfEntry(client.sign_in_policy as never) as never,
   };
 }
 
