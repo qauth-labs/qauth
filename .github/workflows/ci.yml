@@ -393,10 +393,11 @@ jobs:
           PROJECTS: ${{ needs.ui-checks-project.result }}
           AFFECTED: ${{ needs.ui-checks-plan.outputs.projects }}
 
-  # Unit tests and the coverage gate: a single repo-wide vitest run runs every
-  # unit test (each project's `test` target runs a subset of the same files
-  # under the same settings, so CI has no `test` leg) and enforces the global
-  # thresholds in vitest.config.mts, failing CI on a regression. The threshold
+  # Unit tests and the coverage gate: a single repo-wide vitest run
+  # (vitest.unit.config.mts) runs every unit test, the UI projects' browser
+  # tests included (each project's `test` target runs a subset of the same
+  # files under the same settings, so CI has no `test` leg), and enforces the
+  # global thresholds in vitest.config.mts, failing CI on a regression. The threshold
   # is evaluated once across the whole fast unit suite. The Docker-backed
   # integration suite (#167,
   # `*.integration.test.ts`) is excluded here, so no Postgres/Redis is
@@ -448,10 +449,17 @@ jobs:
           sudo apt-get install --yes --no-install-recommends softhsm2
           pnpm exec nx run keys-pkcs11:binding
 
+      # The browser tests (#1556, `*.browser.test.*`) run in the headless
+      # Chromium of the pinned Playwright (`playwright` in the catalog), the
+      # build that version downloads. They compare no pixels, so they need
+      # neither the fonts nor the image of the `ui-checks` job.
+      - name: Install Chromium for the browser tests
+        run: pnpm exec playwright install --with-deps chromium-headless-shell
+
       # `--reporter=default --reporter=json` keeps the human output AND emits the
       # machine report the conformance matrix joins against, so the suite is not
       # run twice (#400).
-      - run: pnpm exec vitest run --coverage --reporter=default --reporter=json --outputFile.json=dist/vitest-report.json
+      - run: pnpm exec vitest run --config vitest.unit.config.mts --coverage --reporter=default --reporter=json --outputFile.json=dist/vitest-report.json
 
       # Handed to the `conformance-matrix` job, which joins it with the wire
       # suite's report (#450). Deliberately NOT `if: always()`: when the suite

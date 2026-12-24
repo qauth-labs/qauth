@@ -12,7 +12,14 @@
         "^default",
         { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
         "{workspaceRoot}/libs/sdk/resource-guard/src/**/*",
-        { "externalDependencies": ["vitest"] },
+        {
+          "externalDependencies": [
+            "vitest",
+            "@vitest/browser-playwright",
+            "playwright",
+            "vitest-browser-react"
+          ]
+        },
         { "env": "CI" },
         { "dependentTasksOutputFiles": "**/*.js", "transitive": true }
       ],

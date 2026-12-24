@@ -41,7 +41,7 @@ ENV PATH=/root/.cargo/bin:${PATH}
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY nx.json tsconfig.base.json ./
-COPY vitest.config.mts ./
+COPY vitest.config.mts vitest.browser.mts ./
 COPY libs ./libs
 COPY apps ./apps
 

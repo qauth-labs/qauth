@@ -8,6 +8,26 @@
     "build": {
       "outputs": ["{workspaceRoot}/dist/apps/developer-portal"]
     },
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
+        {
+          "externalDependencies": [
+            "vitest",
+            "@vitest/browser-playwright",
+            "playwright",
+            "vitest-browser-react"
+          ]
+        },
+        { "env": "CI" },
+        { "dependentTasksOutputFiles": "**/*.js", "transitive": true }
+      ],
+      "metadata": {
+        "description": "The inferred Vitest run, with what drives its browser tests (#1556) among its inputs beside Vitest itself: a new Playwright brings a new Chromium."
+      }
+    },
     "dev": {
       "executor": "nx:run-commands",
       "continuous": true,
