@@ -146,7 +146,8 @@ describe('the recovery codes page', () => {
     await expect.poll(() => document.activeElement?.matches('h2')).toBe(true);
     expect(shownCodes()).toHaveLength(10);
     window.dispatchEvent(new Event('pagehide'));
-    await expect.poll(() => document.querySelector('[data-codes]')).toBeNull();
+    // At once: the page may be frozen as soon as the event is handled.
+    expect(document.querySelector('[data-codes]')).toBeNull();
   });
 
   it('downloads the codes as a text file the page makes itself, one a line', async () => {
