@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,7 @@ import { TLSSocket } from 'node:tls';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { DatabaseInstance, Logger } from '../types';
+import type { DatabaseInstance, DatabasePoolConfig, Logger } from '../types';
 import { createDatabase } from './db';
 
 function createSpyLogger(): Logger {
@@ -124,6 +125,118 @@ async function startTlsPostgres(
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+/** A PostgreSQL server that keeps the parameters of each startup message and accepts it. */
+async function startStartupRecorder(): Promise<{
+  port: number;
+  startups: Record<string, string>[];
+  close(): Promise<void>;
+}> {
+  const startups: Record<string, string>[] = [];
+  const server: Server = createServer((socket) => {
+    socket.on('error', () => undefined);
+    socket.once('data', (message: Buffer) => {
+      // Length and protocol version, then name and value, each NUL-terminated.
+      const parts = message.subarray(8).toString('utf8').split('\0');
+      const parameters: Record<string, string> = {};
+      for (let i = 0; parts[i]; i += 2) parameters[parts[i] as string] = parts[i + 1] ?? '';
+      startups.push(parameters);
+      // AuthenticationOk, then ReadyForQuery (idle).
+      socket.write(Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0]));
+      socket.write(Buffer.from([0x5a, 0, 0, 0, 5, 0x49]));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('no port');
+  return {
+    port: address.port,
+    startups,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+describe('createDatabase time limits (#1548)', () => {
+  /** The startup parameters of one connection a pool with these settings opens. */
+  async function startupOf(
+    pool: DatabasePoolConfig,
+    query = ''
+  ): Promise<Record<string, string> | undefined> {
+    const server = await startStartupRecorder();
+    const database = createDatabase({
+      connectionString: `postgresql://user@127.0.0.1:${server.port}/db${query}`,
+      pool: { min: 0, ...pool },
+      logger: createSpyLogger(),
+    });
+    try {
+      const client = await database.pool.connect();
+      client.release();
+      return server.startups[0];
+    } finally {
+      await database.close();
+      await server.close();
+    }
+  }
+
+  const LIMITS = {
+    statementTimeoutMillis: 30_000,
+    lockTimeoutMillis: 10_000,
+    idleInTransactionSessionTimeoutMillis: 60_000,
+    applicationName: 'qauth-test',
+  };
+
+  it('starts each connection with the limits and the name', async () => {
+    expect(await startupOf(LIMITS)).toMatchObject({
+      statement_timeout: '30000',
+      lock_timeout: '10000',
+      idle_in_transaction_session_timeout: '60000',
+      application_name: 'qauth-test',
+    });
+  });
+
+  it("sends no limit that is 0 or not given, so the database's own applies", async () => {
+    for (const pool of [
+      {},
+      { statementTimeoutMillis: 0, lockTimeoutMillis: 0, idleInTransactionSessionTimeoutMillis: 0 },
+    ]) {
+      const startup = await startupOf(pool);
+      expect(Object.keys(startup ?? {}).filter((name) => name.endsWith('_timeout'))).toEqual([]);
+      expect(startup?.['application_name']).toBe('qauth');
+    }
+  });
+
+  it('lets the connection string set a limit itself', async () => {
+    expect(await startupOf(LIMITS, '?lock_timeout=1234')).toMatchObject({
+      statement_timeout: '30000',
+      lock_timeout: '1234',
+    });
+  });
+
+  it('logs the loss of a connection in use instead of letting it throw', () => {
+    const logger = createSpyLogger();
+    const database = createDatabase({
+      connectionString: 'postgresql://user:pass@127.0.0.1:1/db',
+      pool: { min: 0 },
+      logger,
+    });
+    const client = new EventEmitter();
+
+    // What pg does when Postgres ends a transaction that sat idle. Unhandled,
+    // it ends the process.
+    database.pool.emit('acquire', client);
+    expect(() =>
+      client.emit('error', new Error('terminating connection due to idle-in-transaction timeout'))
+    ).not.toThrow();
+    expect(logger.error).toHaveBeenCalledWith(
+      'PostgreSQL: connection lost while in use: ' +
+        'terminating connection due to idle-in-transaction timeout'
+    );
+
+    // Back in the pool, whose own listener takes over.
+    database.pool.emit('release', undefined, client);
+    expect(client.listenerCount('error')).toBe(0);
+  });
+});
 
 describe('createDatabase TLS key exchange (#1188)', () => {
   let database: DatabaseInstance | undefined;

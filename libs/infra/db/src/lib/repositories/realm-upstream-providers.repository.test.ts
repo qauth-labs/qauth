@@ -139,14 +139,17 @@ describe('realmUpstreamProviders (#639)', () => {
 
   it('ends a provider’s links through the definer function, and answers them (#714)', async () => {
     const { db, queries } = createRecordingDb([
+      [],
       [{ credential_id: 'credential', user_id: 'user' }] as unknown as unknown[][],
     ]);
 
     await expect(
       createRealmUpstreamProvidersRepository(db).endLinks(REALM_ID, 'oidc_corp', db)
     ).resolves.toEqual([{ credentialId: 'credential', userId: 'user' }]);
-    expect(queries[0].text).toContain('"upstream_provider_end_links"($1::uuid, $2::text)');
-    expect(queries[0].values).toEqual([REALM_ID, 'oidc_corp']);
+    // Every account's link at once, so its time limits are raised first (#1548).
+    expect(queries[0].text).toContain('set_config(name');
+    expect(queries[1].text).toContain('"upstream_provider_end_links"($1::uuid, $2::text)');
+    expect(queries[1].values).toEqual([REALM_ID, 'oidc_corp']);
   });
 
   it('says whether a delete removed a row', async () => {

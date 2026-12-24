@@ -41,6 +41,10 @@ await fastify.register(databasePlugin, {
       min: env.DB_POOL_MIN,
       idleTimeoutMillis: env.DB_POOL_IDLE_TIMEOUT,
       connectionTimeoutMillis: env.DB_POOL_CONNECTION_TIMEOUT,
+      statementTimeoutMillis: env.DB_STATEMENT_TIMEOUT,
+      lockTimeoutMillis: env.DB_LOCK_TIMEOUT,
+      idleInTransactionSessionTimeoutMillis: env.DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT,
+      applicationName: env.DB_APPLICATION_NAME,
     },
   },
 });
@@ -338,6 +342,10 @@ DB_POOL_MAX=20
 DB_POOL_MIN=2
 DB_POOL_IDLE_TIMEOUT=10000
 DB_POOL_CONNECTION_TIMEOUT=2000
+DB_STATEMENT_TIMEOUT=30000
+DB_LOCK_TIMEOUT=10000
+DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT=60000
+DB_APPLICATION_NAME=qauth-auth-server
 ```
 
 For detailed configuration options, see the [`@qauth-labs/infra-db` README](../../../infra/db/README.md).

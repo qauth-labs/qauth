@@ -44,6 +44,7 @@ import type { EventDeliveryStatus } from '../schema/event-deliveries';
 import { sessionClients, type SessionRevokedReason, sessions } from '../schema/sessions';
 import { authorizationCodes } from '../schema/tokens';
 import { createEventsRepository } from './events.repository';
+import { allowLongStatement, withLongStatement } from './long-statement';
 
 /**
  * The event a revocation writes for each client to notify by back-channel
@@ -155,16 +156,24 @@ export function createSessionsRepository(
    * cannot deadlock among themselves; deleting a client or a realm cascades
    * through `session_clients` in another order and can. In a caller's
    * transaction the error is the caller's.
+   *
+   * It outwaits a revocation of a whole client or realm that holds the same
+   * sessions (`allowLongStatement`): given up, it would leave them live, and
+   * a password change goes on without it.
    */
   async function inReadCommitted<T>(
     method: string,
     work: (t: DbClient) => Promise<T>,
     tx?: DbClient
   ): Promise<T> {
+    const outwait = async (t: DbClient): Promise<T> => {
+      await allowLongStatement(t);
+      return work(t);
+    };
     if (tx === undefined) {
       for (let attempt = 1; ; attempt++) {
         try {
-          return await defaultDb.transaction(work, { isolationLevel: 'read committed' });
+          return await defaultDb.transaction(outwait, { isolationLevel: 'read committed' });
         } catch (error) {
           if (attempt >= DEADLOCK_ATTEMPTS || !isDeadlock(error)) throw error;
         }
@@ -179,7 +188,7 @@ export function createSessionsRepository(
         `${method} needs a READ COMMITTED transaction, and the caller's runs ${String(level)}`
       );
     }
-    return tx.transaction(work);
+    return tx.transaction(outwait);
   }
 
   /**
@@ -741,16 +750,18 @@ export function createSessionsRepository(
     },
 
     async countLiveForRealm(realmId, at, tx) {
-      const [row] = await (tx ?? defaultDb)
-        .select({ value: count() })
-        .from(sessions)
-        .innerJoin(realms, eq(realms.id, sessions.realmId))
-        .where(
-          and(
-            liveSessionsOf(realmId, at),
-            at.activeSince === undefined ? undefined : gte(sessions.lastSeenAt, at.activeSince)
+      const [row] = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .select({ value: count() })
+          .from(sessions)
+          .innerJoin(realms, eq(realms.id, sessions.realmId))
+          .where(
+            and(
+              liveSessionsOf(realmId, at),
+              at.activeSince === undefined ? undefined : gte(sessions.lastSeenAt, at.activeSince)
+            )
           )
-        );
+      );
       return row?.value ?? 0;
     },
 

@@ -62,6 +62,14 @@
   }
 
   /*
+   * A header cell starts where its column does, in either direction. Without this the browser
+   * centres it: a <th> takes its table's alignment unless that is `start`, the initial value.
+   */
+  th {
+    text-align: start;
+  }
+
+  /*
    * A long identifier (a client id, a URL, a token, a JSON value) breaks where it must rather
    * than push the page sideways on a phone (ADR-020 §5, criterion 7; WCAG 1.4.10). A <pre> keeps
    * its lines and scrolls in its own box instead.

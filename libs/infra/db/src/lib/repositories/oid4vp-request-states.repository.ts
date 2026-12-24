@@ -19,6 +19,7 @@ import type {
 } from '../../types';
 import { DbClient } from '../db';
 import { oid4vpRequestStates } from '../schema/oid4vp';
+import { withLongStatement } from './long-statement';
 
 /**
  * The SET fragment every redemption carries besides `redeemed_at`: the three
@@ -387,21 +388,22 @@ export function createOid4vpRequestStatesRepository(
      * @returns count of deleted rows
      */
     async deleteExpired(tx?: DbClient): Promise<number> {
-      const invoker = tx ?? defaultDb;
       const now = Date.now();
 
-      const deleted = await invoker
-        .delete(oid4vpRequestStates)
-        .where(
-          and(
-            lt(oid4vpRequestStates.expiresAt, now),
-            or(
-              isNull(oid4vpRequestStates.responseCodeExpiresAt),
-              lt(oid4vpRequestStates.responseCodeExpiresAt, now)
+      const deleted = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .delete(oid4vpRequestStates)
+          .where(
+            and(
+              lt(oid4vpRequestStates.expiresAt, now),
+              or(
+                isNull(oid4vpRequestStates.responseCodeExpiresAt),
+                lt(oid4vpRequestStates.responseCodeExpiresAt, now)
+              )
             )
           )
-        )
-        .returning({ id: oid4vpRequestStates.id });
+          .returning({ id: oid4vpRequestStates.id })
+      );
 
       return deleted.length;
     },

@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 
 import { checkPage } from '../src/axe.js';
 import { checkKeyboard } from '../src/keyboard.js';
+import { checkMirror } from '../src/mirror.js';
 import { checkPhone, PHONE_WIDTHS } from '../src/phone.js';
 import { type AllowlistEntry, UI_CHECKS_ROOT } from '../src/registry.js';
 
@@ -45,6 +46,7 @@ async function failureOf(check: Promise<void>): Promise<string> {
 test('a page with none of the defects passes every check', async ({ page }) => {
   await checkPage(page, url('good'), { allowlist: NONE });
   await checkKeyboard(page, url('good'));
+  await checkMirror(page, url('good'));
   for (const width of PHONE_WIDTHS) await checkPhone(page, url('good'), width, { allowlist: NONE });
 });
 
@@ -117,6 +119,14 @@ test.describe('the phone check', () => {
     const message = await failureOf(checkPhone(page, url('fixed-text'), 360, { allowlist: NONE }));
     expect(message).toContain("the text does not follow the browser's text size");
   });
+});
+
+test('the mirror check fails what a style puts on the left or the right', async ({ page }) => {
+  const message = await failureOf(checkMirror(page, url('physical-side')));
+  expect(message).toContain('- <li> "A list item" spans');
+  expect(message).toContain('- a line of <p> "A note." spans');
+  expect(message).toContain('- <div> "A corner" spans');
+  expect(message.split('\n')).toHaveLength(4);
 });
 
 test.describe('the keyboard check', () => {

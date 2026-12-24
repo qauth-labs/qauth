@@ -272,7 +272,7 @@ function OverridesControl({
               <li
                 key={key}
                 data-override={key}
-                className="border-border flex flex-col gap-1.5 border-l-2 pl-3"
+                className="border-border flex flex-col gap-1.5 border-s-2 ps-3"
               >
                 <label htmlFor={`${id}-${key}`} className="text-foreground text-sm font-medium">
                   <code className="font-mono wrap-anywhere">{key}</code>

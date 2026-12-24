@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Time limits on the database's work** ([#1548]). Postgres now ends a
+  statement of the auth server after 30 seconds, a wait for a lock after 10 and
+  a transaction left idle after 60, so a stuck query no longer holds a pool
+  connection for good: `DB_STATEMENT_TIMEOUT`, `DB_LOCK_TIMEOUT` and
+  `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`, in milliseconds, `0` for none. Work
+  on a whole table, realm or client, such as the purge of expired rows, a
+  realm's deletion or sign-out and a client's suspension, gets an hour, and so
+  does the end of a person's sessions. A
+  connection lost inside a transaction is now logged; before, it ended the
+  process. The migration runner has longer limits of its own: an hour for a
+  statement, two minutes for a lock and ten for an idle transaction
+  (`DB_MIGRATION_STATEMENT_TIMEOUT`, `DB_MIGRATION_LOCK_TIMEOUT`,
+  `DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`). `DB_APPLICATION_NAME`
+  names the server's connections in `pg_stat_activity`, `qauth-auth-server`
+  unless set. **Upgrading:** a connection pooler such as PgBouncer may refuse
+  the new settings, and limits set on the database or its user no longer apply
+  to the server; see
+  [Database time limits](https://docs.qauth.dev/operate/database-limits/).
 - **Every image a deployment runs, and the `qauth` command, with each release**
   ([#1513], ADR-018 §2, ADR-019 Decision 5). A release publishes the images
   `ceremony-app`, `account-console`, `admin-console` and `developer-portal`
@@ -1444,6 +1462,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A page in a right-to-left language mirrors** ([#1559], ADR-020 fork F). The
+  components of `libs/ui` and the pages of the admin console put margins,
+  borders and text on the left or the right by name, so a language added as
+  [the guide](https://docs.qauth.dev/extend/add-a-language/) says, such as
+  Arabic, kept lists, tables and the switch on the wrong side. They now name the
+  start and the end, and a lint rule and a browser check keep it so. The
+  developer portal does the same, for when it is translated. Pages in English
+  look the same.
 - **An account that signs in only through an upstream provider can meet a
   required MFA policy** ([#1466], ADR-017 Decision 4). Where `signIn.mfa`, the
   realm's or the client's, required a second factor of such an account, its
@@ -9838,6 +9864,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
@@ -10673,6 +10700,7 @@ token carries; see Changed.
 [#1466]: https://github.com/qauth-labs/qauth/issues/1466
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
+[#1548]: https://github.com/qauth-labs/qauth/issues/1548
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

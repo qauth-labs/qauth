@@ -106,7 +106,7 @@ export function Select({
       </AriaLabel>
       <AriaButton
         className={cn(
-          'rounded-control border-input text-foreground flex h-9 w-full min-w-0 cursor-pointer items-center justify-between gap-2 border bg-transparent px-3 text-left text-base md:text-sm',
+          'rounded-control border-input text-foreground flex h-9 w-full min-w-0 cursor-pointer items-center justify-between gap-2 border bg-transparent px-3 text-start text-base md:text-sm',
           'ease-standard transition-colors duration-(--duration-fast)',
           'focus-visible:border-ring',
           'disabled:bg-muted disabled:cursor-not-allowed disabled:opacity-50',

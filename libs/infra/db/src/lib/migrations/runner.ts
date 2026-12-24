@@ -3,6 +3,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client } from 'pg';
 
 import { type MigrationEntry, QAUTH_MIGRATIONS_FOLDER, readMigrationJournal } from './journal';
+import { DEFAULT_MIGRATION_LIMITS, type MigrationLimits } from './limits';
 import {
   describePending,
   type MigrationQueryable,
@@ -38,6 +39,9 @@ const APPLICATION_NAME = 'qauth-migration-runner';
 /**
  * Take the migration lock on a session, waiting while another session holds
  * it. `onWait` is called once, before the wait, when the lock is taken.
+ *
+ * The wait is as long as the other run: the session's statement and lock
+ * limits are off for it, and back at what the session started with after it.
  */
 export async function acquireMigrationLock(
   db: MigrationQueryable,
@@ -49,7 +53,11 @@ export async function acquireMigrationLock(
   );
   if (rows[0]?.['locked'] === true) return;
   onWait?.();
+  await db.query('SET statement_timeout = 0');
+  await db.query('SET lock_timeout = 0');
   await db.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [MIGRATION_LOCK_NAME]);
+  await db.query('RESET statement_timeout');
+  await db.query('RESET lock_timeout');
 }
 
 /** Release the migration lock a session holds. Closing the session releases it too. */
@@ -65,6 +73,8 @@ export interface MigrationTarget {
   readonly migrationsFolder?: string;
   /** How long to wait for a connection, in milliseconds. Ten seconds unless set. */
   readonly connectTimeoutMs?: number;
+  /** The session's time limits; {@link DEFAULT_MIGRATION_LIMITS} unless set. */
+  readonly limits?: MigrationLimits;
 }
 
 /** Options for {@link runMigrations}. */
@@ -126,11 +136,19 @@ export function describeDatabaseError(error: unknown): string {
 }
 
 async function connect(target: MigrationTarget): Promise<Client> {
+  const limits = target.limits ?? DEFAULT_MIGRATION_LIMITS;
   const client = new Client({
     connectionString: target.connectionString,
     connectionTimeoutMillis: target.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
+    // Sent as the session starts; pg sends no limit of 0.
+    statement_timeout: limits.statementTimeoutMs,
+    lock_timeout: limits.lockTimeoutMs,
+    idle_in_transaction_session_timeout: limits.idleInTransactionSessionTimeoutMs,
     application_name: APPLICATION_NAME,
   });
+  // A connection Postgres ends between two statements emits on the client,
+  // which would end the process; the next query fails instead.
+  client.on('error', () => undefined);
   try {
     await client.connect();
   } catch (error) {

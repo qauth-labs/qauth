@@ -41,6 +41,24 @@
         font: inherit;
         min-height: 2.75rem;
       }
+      .with-icon {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .icon {
+        width: 1rem;
+        height: 1rem;
+        background: currentcolor;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
       :focus-visible {
         outline: 0.125rem solid var(--ring);
         outline-offset: 0.125rem;
@@ -56,6 +74,10 @@
       <button type="button">Continue</button>
       <label><input type="checkbox" /> Remember me</label>
       <p id="more">More text.</p>
+      <p>
+        Press <button type="button" class="with-icon"><span class="icon"></span>Save</button> to
+        keep <span class="sr-only">all of</span> it.
+      </p>
     </main>
   </body>
 </html>
