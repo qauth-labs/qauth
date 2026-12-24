@@ -1,0 +1,244 @@
+# Signing a whole realm out through the admin API (#1510, ADR-019 Decision 7, ADR-020 Appendix "Active sessions"): who
+# may start it, what each refusal answers, and what has ended by the time the call is answered.
+#
+# - Written with the operation, so every state cites the code (`source:`): the admin pipeline's permission check and
+#   approval gate (apps/auth-server/src/app/admin/pipeline.ts), the route
+#   (apps/auth-server/src/app/admin/sessions/routes.ts) and what it does in its transaction
+#   (apps/auth-server/src/app/admin/sessions/sign-out.ts).
+# - The sessions end after the answer, in batches: flows/admin/realm-sign-out-run. A key's emergency retirement starts
+#   the same run (flows/admin/key-custody).
+# - Filing and giving the approval (approvals.create, the approval page, the factor, the second admin where the realm
+#   asks for one) are drawn as the precondition `approval`.
+# - The operation reads no state, so it takes no If-Match: it ends what there is when it runs.
+# - Exits are HTTP answers of the admin API, named `<error>.<cause>` (graphs/README.md, "Protocol exits").
+schema: delurio-graph/0
+kind: flow
+id: admin.realm-sign-out
+status: captured
+title: Sign a whole realm out through the admin API
+summary: >-
+  An admin of the realm asks the admin API to sign everyone out of it (realms.sessions.revokeAll), or, with
+  activeSince, only what was used in it since that time. The call needs the permission realms.sessions.security, which
+  only a token with qauth:admin:security uses, and an approval of exactly this bound. In its transaction the refresh
+  tokens it covers are revoked, the unredeemed authorization codes spent and the sign-out recorded; the sessions end
+  after it, in batches, each client with a back-channel logout URI told. The answer is 202 with the sign-out's record,
+  whose address Location names.
+
+scope:
+  shows: one call of realms.sessions.revokeAll on one realm, to its answer
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'filing and giving the approval: the approver is shown the bound and what ends, themselves included'
+    - "the token guard, the DPoP check, the request ceilings, the realm lookup, the authority stage and the fresh
+      sign-in of the admin pipeline; a realm outside the caller's grants answers 404 there, so no admin of one realm
+      signs another out"
+    - 'the reads (realms.sessions.list, realms.sessionRevocations.get), which the console draws
+      (flows/admin/realm-sessions)'
+    - 'access tokens issued before: they stay valid until they expire, minutes later, as after every sign-out'
+    - 'ending the sessions, which goes on after the answer (flows/admin/realm-sign-out-run)'
+
+context:
+  # What the caller's grants and token give it.
+  caller:
+    values: [securityAdmin, writeScopeOnly, noPermission]
+    initial: any
+    say:
+      securityAdmin: 'its role holds realms.sessions.security on the realm and its token carries qauth:admin:security'
+      writeScopeOnly: 'its role holds realms.sessions.security, and its token carries qauth:admin:write but not qauth:admin:security'
+      noPermission: 'its role does not hold the permission, whatever its token carries'
+  bound:
+    values: [everyone, past, refused]
+    initial: any
+    say:
+      everyone: 'the body is empty: the sign-out covers every session'
+      past: 'activeSince is a time in the past: it covers what was used since then'
+      refused: 'activeSince is no RFC 3339 time, or lies in the future'
+  approval:
+    values: [approved, missing]
+    initial: any
+    say:
+      approved: 'QAuth-Approval names an approval filed for exactly this bound by this caller, given by as many admins as the realm asks for, and unused'
+      missing: 'it names none, or one for another bound, or one not approved yet, expired or used'
+  tokensRevoked: { values: [false, true], initial: false }
+  recorded: { values: [false, true], initial: false }
+
+guards:
+  boundRefused: "bound == 'refused'"
+  roleLacksPermission: "caller == 'noPermission'"
+  scopeLacksSecurity: "caller == 'writeScopeOnly'"
+  noApproval: "approval == 'missing'"
+
+effects:
+  start: { set: { tokensRevoked: true, recorded: true } }
+
+failures:
+  startingSignOut:
+    from: tokenStore
+    server: [internal_error]
+
+# The main story: a security admin signs everyone out of the realm with an approval.
+main:
+  given:
+    caller: securityAdmin
+    bound: everyone
+    approval: approved
+  events: [REVOKE_ALL, DONE]
+
+initial: realmSignedIn
+states:
+  realmSignedIn:
+    title: The realm, with whoever is signed in to it
+    source: apps/auth-server/src/app/admin/sessions/operations.ts:8
+    on:
+      REVOKE_ALL:
+        target: checkingBound
+        say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/sessions/revoke-all'
+        source: apps/auth-server/src/app/admin/sessions/routes.ts:142
+
+  checkingBound:
+    title: Check the bound the call names
+    source: apps/auth-server/src/app/admin/sessions/routes.ts:55
+    always:
+      - guard: boundRefused
+        target: bad_request.active_since
+        say: 'activeSince is no time, or lies in the future: it is never read as everyone'
+        source: apps/auth-server/src/app/admin/sessions/routes.ts:59
+      - target: authorizing
+        say: 'no bound, or a time in the past'
+
+  authorizing:
+    title: Check the permission and the approval
+    description: >-
+      The operation is a security operation with the effect bulk-revocation. It needs realms.sessions.security, a
+      permission of class security that a role of the realm itself may hold, and the approval its request names. Two
+      admins give it where the realm's admin.twoAdminMandatoryOperations lists it, or lists users.sessions.revokeAll
+      or clients.sessions.revokeAll, which it would stand in for.
+    source: apps/auth-server/src/app/admin/pipeline.ts:790
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks the permission: no token would pass, and the challenge names no scope'
+        source: apps/auth-server/src/app/admin/pipeline.ts:811
+      - guard: scopeLacksSecurity
+        target: insufficient_scope.no_security_scope
+        say: 'only the token withholds the permission: qauth:admin:write is refused'
+        source: apps/auth-server/src/app/admin/pipeline.ts:811
+      - guard: noApproval
+        target: approval_required.no_approval
+        say: 'no approval for exactly this request: the operation never runs'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1009
+      - target: startingSignOut
+        say: 'the caller holds the permission and the approval, which the transaction consumes'
+
+  startingSignOut:
+    title: Revoke the refresh tokens, spend the codes and record the sign-out
+    description: >-
+      In the call's transaction, with its approval and its audit row: the unredeemed authorization codes it covers are
+      spent, then the refresh-token families, and the sign-out is recorded with its bound, who asked for it and how
+      many sessions it covers. Once it commits, no refresh token it covers works.
+    source: apps/auth-server/src/app/admin/sessions/sign-out.ts:36
+    invoke: { external: tokenStore }
+    on:
+      DONE:
+        target: accepted
+        effect: [start]
+        starts: { flow: admin.realm-sign-out-run }
+        say: 'the transaction commits, and this process starts to end the sessions'
+        source: apps/auth-server/src/app/admin/sessions/routes.ts:172
+      FAIL.server:
+        target: internal_error.token_store
+        say: 'the database fails: nothing is revoked, and the approval stays unused'
+
+  # The answers.
+
+  accepted:
+    type: final
+    title: Answer the sign-out that goes on
+    source: apps/auth-server/src/app/admin/sessions/routes.ts:186
+    response:
+      status: 202
+      headers:
+        Location: the address of the sign-out, /admin/v1-rc.0/realms/:realmId/session-revocations/:id
+        Cache-Control: no-store
+      body:
+        id: the sign-out
+        state: running
+        total: the sessions it covers
+        ended: the sessions it ended so far
+        refreshFamilies: the refresh-token families it revoked
+
+  bad_request.active_since:
+    type: final
+    title: Refuse a bound that is no time in the past
+    source: apps/auth-server/src/app/admin/sessions/routes.ts:59
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        status: 400
+        code: bad_request
+
+  forbidden.no_permission:
+    type: final
+    title: Refuse a caller whose role lacks the permission
+    source: apps/auth-server/src/app/admin/pipeline.ts:811
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  insufficient_scope.no_security_scope:
+    type: final
+    title: Refuse a token without qauth:admin:security, naming the scope
+    description: >-
+      The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
+      scope="qauth:admin:security".
+    source: apps/auth-server/src/app/admin/pipeline.ts:811
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  approval_required.no_approval:
+    type: final
+    title: Refuse a security operation without its approval
+    source: apps/auth-server/src/app/admin/pipeline.ts:1009
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+
+  internal_error.token_store:
+    type: final
+    title: Fail with nothing revoked
+    source: apps/auth-server/src/app/admin/sessions/sign-out.ts:36
+    response:
+      status: 500
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+
+assertions:
+  - id: write-scope-signs-nobody-out
+    never: 'tokensRevoked and scopeLacksSecurity'
+    say: 'A token that carries qauth:admin:write but not qauth:admin:security never signs a realm out'
+    source: apps/auth-server/src/app/admin/sessions/operations.ts:76
+  - id: no-sign-out-without-approval
+    never: 'tokensRevoked and noApproval'
+    say: 'A realm is signed out only by a request an approval was given for'
+    source: apps/auth-server/src/app/admin/pipeline.ts:1009
+  - id: a-refused-bound-is-never-everyone
+    never: 'tokensRevoked and boundRefused'
+    say: 'A bound the call gets wrong signs nobody out'
+    source: apps/auth-server/src/app/admin/sessions/routes.ts:55
+  - id: refresh-tokens-go-before-the-answer
+    never: "state == 'accepted' and not (tokensRevoked and recorded)"
+    say: 'Once the call is answered, no refresh token the sign-out covers works, and its progress can be read'
+    source: apps/auth-server/src/app/admin/sessions/sign-out.ts:36

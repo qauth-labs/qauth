@@ -1,0 +1,530 @@
+# Rotating a realm's key before it is due and retiring one in an emergency, through the admin API (#1510, ADR-019
+# Decisions 7 and 9): who may do it, what each refusal answers, which process can, and what each change ends.
+#
+# - Written with the operations, so every state cites the code (`source:`): the If-Match and classification stage
+#   (apps/auth-server/src/app/plugins/admin-operations.ts), the admin pipeline's permission check and approval gate
+#   (apps/auth-server/src/app/admin/pipeline.ts), the key both operations read and their refusals
+#   (apps/auth-server/src/app/admin/keys/key-state.ts), the approval the key library consumes
+#   (apps/auth-server/src/app/admin/keys/approved-key-operation.ts) and the routes
+#   (apps/auth-server/src/app/admin/keys/routes.ts).
+# - Filing and giving the approval (approvals.create, the approval page, the factor, the second admin where the realm
+#   asks for one) are drawn as the precondition `approval`.
+# - The scheduled rotation (#544) and the break-glass command (auth-server:keys:retire, #551) change the same keys
+#   through the same library and are not drawn. The KEK rotation has no route: it stays a command on the host.
+# - Exits are HTTP answers of the admin API, named `<error>.<cause>` (graphs/README.md, "Protocol exits"). A refused
+#   rotation and a refused retirement with the same cause are one exit: the keys are left as they were.
+schema: delurio-graph/0
+kind: flow
+id: admin.key-custody
+status: captured
+title: Rotate and retire a realm's key through the admin API
+summary: >-
+  An admin of the realm asks the admin API to rotate an active key before its schedule does (keys.rotate), or to
+  retire a token-signing key that may be compromised (keys.retire), naming the key by its kid, its version in If-Match
+  and an approval. The pipeline checks the permission keys.security, which only a token with qauth:admin:security
+  uses, reads the key and refuses one the operation does not take, checks If-Match against the key as it stands, and
+  runs the call only with its approval. A key can be sealed only where the KEK is, so a process of the admin role
+  without the signer answers 503 and leaves the approval unused. A rotation publishes the next key, or answers the
+  one that waits, and it signs only after the pre-publication window; nothing ends. A retirement takes the key and its
+  hybrid set out of the JWKS at once, puts a new key in the active one's place, has every node refuse its tokens, and
+  signs out what was used since the key began to sign.
+
+scope:
+  shows: one call of keys.rotate or keys.retire on one key of one realm, from the If-Match check to the answer
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'filing and giving the approval: approvals.create reads the key as this call does and refuses what it refuses,
+      and shows the approver every key that rotates, or goes, with the one named, and what a retirement ends'
+    - "the token guard, the DPoP check, the request ceilings, the realm lookup, the authority stage and the fresh
+      sign-in of the admin pipeline; a realm outside the caller's grants answers 404 there, so no admin of one realm
+      reaches another realm's keys"
+    - "the reads (keys.list, keys.get), which any process of the admin role answers from the keys' metadata: the
+      console draws them (flows/admin/realm-keys)"
+    - 'the scheduled job that lets the next key sign once it has been published for KEY_PREPUBLISH_DAYS, and later
+      takes the retired key out of the JWKS'
+    - 'the end of the sessions a retirement signs out, which goes on after the answer (flows/admin/realm-sign-out-run)'
+
+context:
+  # What the caller's grants and token give it.
+  caller:
+    values: [securityAdmin, writeScopeOnly, noPermission]
+    initial: any
+    say:
+      securityAdmin: 'its role holds keys.security on the realm and its token carries qauth:admin:security'
+      writeScopeOnly: 'its role holds keys.security, and its token carries qauth:admin:write but not qauth:admin:security'
+      noPermission: 'its role holds no permission of the key operations, whatever its token carries'
+  operation:
+    values: [none, rotate, retire]
+    initial: none
+    say:
+      none: 'nothing is asked yet'
+      rotate: 'the call is keys.rotate'
+      retire: 'the call is keys.retire'
+  ifMatch:
+    values: [current, stale, missing]
+    initial: any
+    say:
+      current: 'If-Match names the ETag of the key as it stands, or is *'
+      stale: 'If-Match names another ETag: the key, or another of its purpose, changed state since the caller read it'
+      missing: 'the request sends no If-Match'
+  key:
+    values: [activeToken, otherToken, compromised, activeScheduled, unscheduled, notHeld]
+    initial: any
+    say:
+      activeToken: 'an active token-signing key of the realm'
+      otherToken: 'a token-signing key that waits or was retired by a rotation, and may have signed'
+      compromised: 'a token-signing key retired in an emergency already'
+      activeScheduled: 'an active key of another purpose the schedule rotates, such as the event or the cookie key'
+      unscheduled: 'a key of a purpose no schedule rotates, such as the key of a webhook subscription'
+      notHeld: "the realm holds no key with that kid: unknown, or another realm's"
+  nextKey:
+    values: [none, waits]
+    initial: any
+    say:
+      none: 'no next key of the purpose waits'
+      waits: 'a next key waits already, from an earlier rotation or the schedule'
+  signed:
+    values: [yes, no]
+    initial: any
+    say:
+      'yes': 'the key signed at some time'
+      'no': 'it never did'
+  approval:
+    values: [approved, missing]
+    initial: any
+    say:
+      approved: 'QAuth-Approval names an approval filed for exactly this request by this caller, given by as many admins as the realm asks for, and unused'
+      missing: 'it names none, or one for another key or request, or one not approved yet, expired or used'
+  process:
+    values: [withSigner, adminAlone]
+    initial: any
+    say:
+      withSigner: 'the process that answers runs the signer role too, which alone holds the KEK'
+      adminAlone: 'it runs the admin role without the signer, as in a deployment with split roles: it holds no private key'
+  nextPublished: { values: [false, true], initial: false }
+  retired: { values: [false, true], initial: false }
+  approvalUsed: { values: [false, true], initial: false }
+  signOutStarted: { values: [false, true], initial: false }
+
+guards:
+  noIfMatch: "ifMatch == 'missing'"
+  roleLacksPermission: "caller == 'noPermission'"
+  scopeLacksSecurity: "caller == 'writeScopeOnly'"
+  keyNotHeld: "key == 'notHeld'"
+  rotationRefused: "operation == 'rotate' and key in ['otherToken', 'compromised', 'unscheduled']"
+  retirementRefused: "operation == 'retire' and key in ['compromised', 'activeScheduled', 'unscheduled']"
+  staleIfMatch: "ifMatch == 'stale'"
+  noApproval: "approval == 'missing'"
+  noSigner: "process == 'adminAlone'"
+  rotating: "operation == 'rotate'"
+  nextWaits: "nextKey == 'waits'"
+  neverSigned: "signed == 'no'"
+
+effects:
+  askRotation: { set: { operation: rotate } }
+  askRetirement: { set: { operation: retire } }
+  publishNext: { set: { nextPublished: true, approvalUsed: true } }
+  keepNext: { set: { approvalUsed: true } }
+  takeOut: { set: { retired: true, approvalUsed: true } }
+  signOut: { set: { signOutStarted: true } }
+
+failures:
+  rotatingKey:
+    from: keyLibrary
+    moved: [precondition_failed]
+    server: [internal_error]
+  retiringKey:
+    from: keyLibrary
+    moved: [precondition_failed]
+    server: [internal_error]
+
+# The main story: a security admin retires the active token key with an approval, on a node that runs the signer, and
+# the realm is signed out as far back as the key signed.
+main:
+  given:
+    caller: securityAdmin
+    ifMatch: current
+    key: activeToken
+    nextKey: none
+    signed: 'yes'
+    approval: approved
+    process: withSigner
+  events: [RETIRE, DONE]
+
+initial: keyInRealm
+states:
+  keyInRealm:
+    title: The key, before the call
+    description: >-
+      The key the path names, or none. The ETag of keys.get covers the state of every key of its purpose, since either
+      operation acts on more than the key it names.
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:81
+    on:
+      ROTATE:
+        target: checkingIfMatch
+        effect: [askRotation]
+        say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/keys/:kid/rotate'
+        source: apps/auth-server/src/app/admin/keys/routes.ts:289
+      RETIRE:
+        target: checkingIfMatch
+        effect: [askRetirement]
+        say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/keys/:kid/retire'
+        source: apps/auth-server/src/app/admin/keys/routes.ts:355
+
+  checkingIfMatch:
+    title: Check that the request names the state it was written against
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:268
+    always:
+      - guard: noIfMatch
+        target: precondition_required.no_if_match
+        say: 'no If-Match: the call is not classified and no key is read'
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:269
+      - target: preauthorizing
+        say: 'If-Match is present'
+
+  preauthorizing:
+    title: Check the permission before the key is read
+    description: >-
+      Both operations are security operations with the effect key-custody, and need keys.security, a permission of
+      class security, which a token uses only with qauth:admin:security. A caller that holds none is refused before
+      the key is read.
+    source: apps/auth-server/src/app/admin/pipeline.ts:826
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks the permission: no token would pass, and the challenge names no scope'
+        source: apps/auth-server/src/app/admin/pipeline.ts:845
+      - guard: scopeLacksSecurity
+        target: insufficient_scope.no_security_scope
+        say: 'only the token withholds the permission: qauth:admin:write is refused'
+        source: apps/auth-server/src/app/admin/pipeline.ts:845
+      - target: readingKey
+        say: 'the caller holds the permission, and its token the scope'
+
+  readingKey:
+    title: Read the key, and refuse one the operation does not take
+    description: >-
+      The realm's keys are read by their metadata alone. A rotation takes an active key of a purpose the schedule
+      rotates; a retirement takes a token-signing key that was not retired in an emergency yet. Both refusals come
+      before an approval could be filed or used.
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:58
+    always:
+      - guard: keyNotHeld
+        target: not_found.key
+        say: "the realm holds no key with that kid; another realm's key is not found either"
+        source: apps/auth-server/src/app/admin/keys/key-state.ts:66
+      - guard: rotationRefused
+        target: conflict.not_rotatable
+        say: 'the key is not active, or its purpose rotates with its owner or by hand'
+        source: apps/auth-server/src/app/admin/keys/key-state.ts:98
+      - guard: retirementRefused
+        target: conflict.not_retirable
+        say: 'the key signs no tokens, or it was retired in an emergency already'
+        source: apps/auth-server/src/app/admin/keys/key-state.ts:132
+      - guard: staleIfMatch
+        target: precondition_failed.key_moved
+        say: 'If-Match names another version than the key as it stands'
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:297
+      - target: checkingApproval
+        say: 'the key is classified at this version'
+
+  checkingApproval:
+    title: Check the approval of the change
+    description: >-
+      A security operation runs only with the approval its request names, filed for exactly this key at this version.
+      Where the realm's admin.twoAdminMandatoryOperations lists the operation, two admins give it; for a retirement,
+      also where it lists keys.rotate or a bulk sign-out.
+    source: apps/auth-server/src/app/admin/pipeline.ts:1009
+    always:
+      - guard: noApproval
+        target: approval_required.no_approval
+        say: 'no approval for exactly this request: the operation never runs'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1009
+      - target: findingSigner
+        say: "the approval holds, and the call's transaction consumes it"
+
+  findingSigner:
+    title: Find the key library on this process
+    description: >-
+      A rotation and a retirement seal a new private key under the KEK, which ADR-019 Decision 9 keeps with the signer
+      role. The admin role holds no private key and reaches none.
+    source: apps/auth-server/src/app/admin/keys/routes.ts:173
+    always:
+      - guard: noSigner
+        target: service_unavailable.no_signer
+        say: 'the process runs no signer: the transaction rolls back, so the approval stays unused'
+        source: apps/auth-server/src/app/admin/keys/routes.ts:176
+      - guard: rotating
+        target: rotatingKey
+        say: 'the call is a rotation'
+        source: apps/auth-server/src/app/admin/keys/routes.ts:316
+      - target: retiringKey
+        say: 'the call is a retirement'
+        source: apps/auth-server/src/app/admin/keys/routes.ts:382
+
+  rotatingKey:
+    title: Publish the next key, or keep the one that waits
+    description: >-
+      Under the realm's key lock, in the call's transaction: the approval is consumed against the record of exactly
+      this rotation, and the keys are read again. Every active key of the purpose rotates with the one named, both
+      keys of a hybrid set and each algorithm. A key created is published at once and recorded as key.next_created
+      with the admin as its actor.
+    source: apps/auth-server/src/app/admin/keys/routes.ts:316
+    invoke: { external: keyLibrary }
+    on:
+      DONE:
+        - guard: nextWaits
+          target: rotated.waiting
+          effect: [keepNext]
+          say: 'a next key waits already: it is answered, and no second one is made'
+          source: apps/auth-server/src/app/admin/keys/routes.ts:342
+        - target: rotated
+          effect: [publishNext]
+          say: 'the next key is created and published'
+          source: apps/auth-server/src/app/admin/keys/routes.ts:342
+      FAIL.moved:
+        target: precondition_failed.key_moved
+        say: "the keys moved between the approval's check and the lock"
+        source: apps/auth-server/src/app/admin/keys/routes.ts:204
+      FAIL.server:
+        target: internal_error.key_store
+        say: 'the database fails: the transaction rolls back, with the approval'
+
+  retiringKey:
+    title: Take the key out, and sign out what it served
+    description: >-
+      Under the realm's key lock, in the call's transaction: the key and the rest of its hybrid set become compromised
+      and leave the JWKS, a new key signs at once in place of an active one, one key.emergency_retired is recorded per
+      key, and, where the key ever signed, the refresh tokens and unredeemed codes used since it began to are revoked
+      and a sign-out of the realm's sessions used since then starts.
+    source: apps/auth-server/src/app/admin/keys/routes.ts:382
+    invoke: { external: keyLibrary }
+    on:
+      DONE:
+        - guard: neverSigned
+          target: retired.never_signed
+          effect: [takeOut]
+          say: 'the key never signed: no session ends'
+          source: apps/auth-server/src/app/admin/keys/routes.ts:400
+        - target: retired
+          effect: [takeOut, signOut]
+          starts: { flow: admin.realm-sign-out-run }
+          say: 'the call commits; every node refuses the key within seconds, and the sessions end after the answer'
+          source: apps/auth-server/src/app/admin/keys/routes.ts:440
+      FAIL.moved:
+        target: precondition_failed.key_moved
+        say: "the keys moved between the approval's check and the lock"
+        source: apps/auth-server/src/app/admin/keys/routes.ts:204
+      FAIL.server:
+        target: internal_error.key_store
+        say: 'the database fails: the transaction rolls back, with the approval'
+
+  # The answers.
+
+  rotated:
+    type: final
+    title: Answer the next key, with the earliest moment it signs
+    description: >-
+      The next key is in the JWKS now. The active key goes on signing until the next one has been published for
+      KEY_PREPUBLISH_DAYS, and no token or session ends.
+    source: apps/auth-server/src/app/admin/keys/routes.ts:350
+    response:
+      status: 200
+      headers: { Cache-Control: no-store }
+      body:
+        purpose: the purpose of the key
+        rotations: 'one per key or hybrid set: its next keys, created true, and signsAt'
+
+  rotated.waiting:
+    type: final
+    title: Answer the next key that waits already
+    source: apps/auth-server/src/app/admin/keys/routes.ts:350
+    response:
+      status: 200
+      headers: { Cache-Control: no-store }
+      body:
+        purpose: the purpose of the key
+        rotations: 'one per key or hybrid set: its next keys, created false, and signsAt'
+
+  retired:
+    type: final
+    title: Answer the keys that went, and the sign-out that goes on
+    description: >-
+      Every node drops the keys from its JWKS and refuses every token they signed within seconds, whatever its expiry.
+      The answer's sessionRevocation is the sign-out of the sessions used since the key began to sign, whose progress
+      realms.sessionRevocations.get reads.
+    source: apps/auth-server/src/app/admin/keys/routes.ts:448
+    response:
+      status: 200
+      headers: { Cache-Control: no-store }
+      body:
+        retired: 'the key, and the rest of its hybrid set'
+        retiredAt: the moment
+        replacements: 'the new keys, when an active one went'
+        signedSince: since when they signed
+        sessionRevocation: 'the sign-out, with its id and its state running'
+
+  retired.never_signed:
+    type: final
+    title: Answer the keys that went, with no session to end
+    source: apps/auth-server/src/app/admin/keys/routes.ts:448
+    response:
+      status: 200
+      headers: { Cache-Control: no-store }
+      body:
+        retired: 'the key, and the rest of its hybrid set'
+        retiredAt: the moment
+        replacements: 'the new keys, when an active one went'
+        signedSince: 'null'
+        sessionRevocation: 'null'
+
+  precondition_required.no_if_match:
+    type: final
+    title: Refuse a request that names no state
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:269
+    response:
+      status: 428
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#precondition-required
+        status: 428
+        code: precondition_required
+
+  forbidden.no_permission:
+    type: final
+    title: Refuse a caller whose role lacks the permission
+    source: apps/auth-server/src/app/admin/pipeline.ts:845
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  insufficient_scope.no_security_scope:
+    type: final
+    title: Refuse a token without qauth:admin:security, naming the scope
+    description: >-
+      The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
+      scope="qauth:admin:security".
+    source: apps/auth-server/src/app/admin/pipeline.ts:845
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  not_found.key:
+    type: final
+    title: Refuse a key the realm does not hold
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:66
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+
+  conflict.not_rotatable:
+    type: final
+    title: Refuse to rotate a key no rotation takes
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:98
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  conflict.not_retirable:
+    type: final
+    title: Refuse to retire a key that signs no tokens, or went already
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:132
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  precondition_failed.key_moved:
+    type: final
+    title: Refuse a request written against another state of the key
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:297
+    response:
+      status: 412
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#precondition-failed
+        status: 412
+        code: precondition_failed
+
+  approval_required.no_approval:
+    type: final
+    title: Refuse a security operation without its approval
+    source: apps/auth-server/src/app/admin/pipeline.ts:1009
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+
+  service_unavailable.no_signer:
+    type: final
+    title: Refuse a key change on a process that holds no private key
+    description: >-
+      The same call to a node that runs the signer too takes the same approval. Where no node runs both roles, the
+      schedule rotates the keys and auth-server:keys:retire on the signer's host retires one.
+    source: apps/auth-server/src/app/admin/keys/routes.ts:176
+    response:
+      status: 503
+      headers: { Retry-After: '60' }
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+
+  internal_error.key_store:
+    type: final
+    title: Fail with nothing changed
+    source: apps/auth-server/src/app/admin/keys/routes.ts:189
+    response:
+      status: 500
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+
+assertions:
+  - id: write-scope-changes-no-key
+    never: '(nextPublished or retired) and scopeLacksSecurity'
+    say: 'A token that carries qauth:admin:write but not qauth:admin:security never rotates nor retires a key'
+    source: apps/auth-server/src/app/admin/keys/operations.ts:213
+  - id: no-key-change-without-approval
+    never: '(nextPublished or retired) and noApproval'
+    say: 'A key is rotated or retired only by a request an approval was given for'
+    source: apps/auth-server/src/app/admin/pipeline.ts:1009
+  - id: the-admin-role-alone-changes-no-key
+    never: '(nextPublished or retired) and noSigner'
+    say: 'A process of the admin role without the signer creates and retires no key, as it holds no private key'
+    source: apps/auth-server/src/app/admin/keys/routes.ts:173
+  - id: an-approval-is-kept-when-no-signer-answers
+    never: "state == 'service_unavailable.no_signer' and approvalUsed"
+    say: 'An approval is not used up by a process that cannot run what it approves'
+    source: apps/auth-server/src/app/admin/keys/routes.ts:173
+  - id: a-rotation-ends-nothing
+    never: "operation == 'rotate' and (retired or signOutStarted)"
+    say: 'A rotation retires no key and signs nobody out'
+    source: apps/auth-server/src/app/admin/keys/operations.ts:144
+  - id: a-second-rotation-makes-no-second-key
+    never: 'nextPublished and nextWaits'
+    say: 'A rotation makes no key while a next one waits'
+    source: apps/auth-server/src/app/admin/keys/routes.ts:342
+  - id: a-key-that-signed-is-retired-with-its-sessions
+    never: "retired and signed == 'yes' and not signOutStarted and state == 'retired'"
+    say: 'Retiring a key that signed signs out what was used since it began to'
+    source: apps/auth-server/src/app/admin/keys/routes.ts:401
+  - id: only-a-token-key-is-retired
+    never: "retired and key not in ['activeToken', 'otherToken']"
+    say: 'An emergency retirement takes out a token-signing key alone, and once'
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:133

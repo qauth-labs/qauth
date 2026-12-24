@@ -1,0 +1,174 @@
+# Ending the sessions of a realm-wide sign-out (#1510, ADR-019 Decisions 4 and 7): what goes on after
+# realms.sessions.revokeAll (flows/admin/realm-sign-out) or keys.retire (flows/admin/key-custody) was answered.
+#
+# - Written with the code, so every state cites it (`source:`): the run
+#   (apps/auth-server/src/app/helpers/realm-sign-out.ts), the job that takes a stopped one over
+#   (apps/auth-server/src/app/jobs/realm-sign-out.ts) and the record both move
+#   (libs/infra/db/src/lib/repositories/realm-session-revocations.repository.ts).
+# - It is a background flow: no HTTP caller waits for it, so its exit is camelCase (graphs/README.md, "Protocol
+#   exits"). An admin reads how far it is with realms.sessionRevocations.get.
+# - It passes over the sessions in id order, one batch of 100 per transaction, and ends only on a pass from the first
+#   id that finds less than one batch. The graph draws one round per batch.
+schema: delurio-graph/0
+kind: flow
+id: admin.realm-sign-out-run
+status: captured
+title: End the sessions a realm-wide sign-out covers, in batches
+summary: >-
+  A sign-out of a realm is recorded and running. Its process ends the sessions it covers batch by batch, each batch in
+  one transaction that also moves the record's count and cursor: every session's codes are spent, and each client it
+  signed in to with a back-channel logout URI is queued a logout token. Once no session is left, the refresh-token
+  families that a session opened while it waited for its turn are revoked and the record is completed. A batch that
+  fails is tried again, five times; a process that stops, or gives up, leaves the record running with its cursor, and
+  a job on any node of the admin role goes on with it once no batch moved it for a minute.
+
+scope:
+  shows: one sign-out, from its record to the last session it covers
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the delivery of the logout tokens: the delivery role sends them from the rows a batch wrote
+      (flows/core/backchannel-logout), and realms.sessions.list shows where each stands'
+    - 'the events: a user.session_revoked with the reason realm_signed_out per session of a sign-out an admin asked
+      for; a retirement is announced by its own key.emergency_retired, once per key'
+    - 'the session cache, told of every session that ended after each batch commits; a failure there is logged, and a
+      node may serve one from its cache until the entry lapses'
+    - 'a session created more than five seconds after the call: the sign-out does not cover it'
+    - 'a device approved in a session the sign-out ended, which collects no tokens (flows/core/device-grant)'
+
+context:
+  left:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the sign-out covers a session that has not ended'
+      none: 'no session it covers is left'
+  process:
+    values: [serving, stopping]
+    initial: serving
+    say:
+      serving: 'the process that ends the sessions goes on'
+      stopping: "it shuts down, was killed, or ran out of the job's time"
+  attempt:
+    values: [first, last]
+    initial: first
+    say:
+      first: 'the step may be tried again'
+      last: 'it failed five times'
+  lateRevoked: { values: [false, true], initial: false }
+
+guards:
+  moreLeft: "left == 'some'"
+  stopping: "process == 'stopping'"
+  triedOut: "attempt == 'last'"
+
+effects:
+  # a batch may have been the last, a sign-in in flight may add one behind the cursor, and the process may stop
+  moveOn: { set: { attempt: first }, havoc: [left, process] }
+  failOnce: { havoc: [attempt] }
+  revokeLate: { set: { lateRevoked: true } }
+  takeOver: { set: { process: serving, attempt: first } }
+
+failures:
+  endingBatch: { from: sessionStore, server: [database_error] }
+  completing: { from: tokenStore, server: [database_error] }
+
+main:
+  given: { left: some }
+  events: [DONE, DONE]
+
+initial: deciding
+states:
+  deciding:
+    title: See whether a session is left, and whether this process goes on
+    source: apps/auth-server/src/app/helpers/realm-sign-out.ts:134
+    always:
+      - guard: stopping
+        target: leftRunning
+        say: 'the process stops between two batches, so no shutdown waits for a large realm'
+        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:141
+      - guard: moreLeft
+        target: endingBatch
+        say: 'a session the sign-out covers is left'
+        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:143
+      - target: completing
+        say: 'a pass from the first id found less than one batch'
+        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:143
+
+  endingBatch:
+    title: End the next batch of sessions
+    description: >-
+      One transaction locks the record, ends up to 100 sessions in id order, each with its codes spent and its logout
+      tokens queued, and moves the record's count and cursor. Two runs of one sign-out are safe: each batch waits for
+      the record, and a session ends once.
+    source: apps/auth-server/src/app/helpers/realm-sign-out.ts:166
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        target: deciding
+        effect: [moveOn]
+        say: 'the batch commits'
+        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:203
+      FAIL.server:
+        target: retrying
+        effect: [failOnce]
+        say: 'the batch fails, such as on a deadlock with a sign-in: nothing of it is kept'
+        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:159
+
+  completing:
+    title: Revoke what was opened meanwhile, and complete the record
+    description: >-
+      A session not reached yet could open a refresh-token family after the call revoked the others, so the last step
+      revokes the families opened since the start by a sign-in from before it, and completes the record with its counts.
+    source: apps/auth-server/src/app/helpers/realm-sign-out.ts:255
+    invoke: { external: tokenStore }
+    on:
+      DONE:
+        target: completed
+        effect: [revokeLate]
+        say: 'the record is completed'
+        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:274
+      FAIL.server:
+        target: retrying
+        effect: [failOnce]
+        say: 'the step fails: the record stays running'
+        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:159
+
+  retrying:
+    title: Wait, and try the step again
+    source: apps/auth-server/src/app/helpers/realm-sign-out.ts:154
+    always:
+      - guard: triedOut
+        target: leftRunning
+        say: 'the step failed five times: it is logged, and the job goes on with the sign-out'
+        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:159
+      - target: deciding
+        say: 'the wait doubles at each attempt, from 200 ms'
+        source: apps/auth-server/src/app/helpers/realm-sign-out.ts:160
+
+  leftRunning:
+    title: Leave the record running, with its cursor
+    source: apps/auth-server/src/app/jobs/realm-sign-out.ts:34
+    on:
+      TAKE_OVER:
+        target: deciding
+        effect: [takeOver]
+        say: 'no batch moved the record for a minute: the job realm-sign-out, on any node of the admin role, goes on from its cursor'
+        source: apps/auth-server/src/app/jobs/realm-sign-out.ts:52
+
+  completed:
+    type: final
+    title: No session the sign-out covers is left
+    source: apps/auth-server/src/app/helpers/realm-sign-out.ts:274
+    response:
+      body:
+        outcome: 'completed: the record holds the sessions ended, the refresh-token families revoked and when it finished'
+
+assertions:
+  - id: completes-only-with-no-session-left
+    never: "state == 'completed' and left == 'some'"
+    say: 'A sign-out completes only once no session it covers is left'
+    source: apps/auth-server/src/app/helpers/realm-sign-out.ts:203
+  - id: late-families-go-before-it-completes
+    never: "state == 'completed' and not lateRevoked"
+    say: 'A refresh token opened by a session that waited for its turn does not outlive the sign-out'
+    source: apps/auth-server/src/app/helpers/realm-sign-out.ts:255

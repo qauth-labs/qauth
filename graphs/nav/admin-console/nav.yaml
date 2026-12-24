@@ -32,7 +32,8 @@
 #   flows/admin/identity-providers, the new-provider page flows/admin/identity-provider-create, and a provider's page
 #   flows/admin/identity-provider (its Settings tab) and flows/admin/identity-provider-mappers (its Mappers tab)
 #   (#714), and the realm list and the new-realm page flows/admin/realms, and a realm's page
-#   flows/admin/realm-lifecycle (#1505).
+#   flows/admin/realm-lifecycle (#1505), and the realm sessions page flows/admin/realm-sessions, and the keys page and a
+#   key's page flows/admin/realm-keys (#1510).
 # - An account's page has eight tabs, links that load the page again: the Overview (/users/{userId}), the Credentials
 #   tab (?tab=credentials), the Required actions tab (?tab=required-actions), the Sessions tab (?tab=sessions), the
 #   Consents tab (?tab=consents), the Linked accounts tab (?tab=linked-accounts), the Roles tab (?tab=roles) and the
@@ -49,6 +50,8 @@
 #   ?source=sandbox, which plans the sandbox's promotion (#707). Whether a realm has a pair is data, not a fact of the
 #   persona, so each is offered when the admin can pick a realm and the realm has one (`data`); the Live and Sandbox
 #   links are drawn on the realm file's pages (see notModeled).
+# - The realm sessions page has two tabs, links that load the page again: Live (/sessions) and Ended (?state=ended), and
+#   shows how far a sign-out of the realm is on the same page (?revocation=<id>); it is drawn as one page.
 # - The personas are signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
 schema: delurio-graph/0
@@ -62,9 +65,9 @@ summary: >-
   The pages an admin manages a realm in: the overview, which names the realm the pages act on, the realm's accounts
   and each account's page, with its overview, its credentials, its sessions, its consents, its linked accounts, its
   roles and its groups, the realm's roles and its
-  flat groups, each with its page, the realm's clients, a new client and each client's page, with its settings, its
+  flat groups, each with its page, the realm's sessions, with the sign-out of the whole realm, the realm's clients, a new client and each client's page, with its settings, its
   access, its credentials, its sessions, its roles, its token mappers and its danger zone, the realm's scope catalog and each scope's page, with its settings and its token mappers, its resource servers, with the queue of those waiting for approval, and each resource server's page, its identity providers, a new one and each provider's page, with its settings and its claim mappers, its user events and its admin
-  events, the approval requests,
+  events, its keys and each key's page, the approval requests,
   the realm's admins, its admin roles and its two-admin rule, its settings (login, sign-in methods, password policy, brute force,
   environment, self-registration, resource server approval, sessions and tokens, email, event retention, brand, localization and the user profile schema) and the security headers, read-only, the realm file (its export, and the review and import of one) and, for an admin of the operator realm, the deployment's realms, a new realm and each realm's page, with its hosts, its paired sandbox, its state and its deletion, the service accounts and the server info of the whole
   deployment. An operator-realm admin picks the realm the pages act
@@ -80,10 +83,10 @@ frames:
   shell:
     title: Every signed-in page (the console's name, the sections, the realm selector, who is signed in and Sign out)
     menu: Sections
-    source: apps/admin-console/src/components/console-shell.tsx:208
+    source: apps/admin-console/src/components/console-shell.tsx:218
   bare:
     title: The console's name alone (the signed-out page and the error pages)
-    source: apps/admin-console/src/components/console-shell.tsx:227
+    source: apps/admin-console/src/components/console-shell.tsx:237
   realm:
     title: The realm's own pages, outside the console
   docs:
@@ -205,6 +208,13 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:63
+  # The realm's sessions, live and ended, and the sign-out of the whole realm (#1510).
+  realmSessions:
+    route: /sessions
+    title: Nav.realmSessions
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/sessions.tsx:17
   # The realm's clients (#701), the page that adds one, and the page of each, with its six other tabs. A tab's title
   # is the page's, Client.
   clients:
@@ -347,6 +357,19 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:18
+  # The realm's keys, and the page of each (#1510).
+  keys:
+    route: /keys
+    title: Nav.keys
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/keys.tsx:16
+  key:
+    route: /keys/{kid}
+    title: Nav.key
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/keys_.$kid.tsx:16
   approvals:
     route: /approvals
     title: Nav.approvals
@@ -567,6 +590,11 @@ pages:
     title: Nav.eventsReference
     kind: external
     frame: docs
+  keysGuide:
+    route: https://docs.qauth.dev/operate/keys/
+    title: Nav.keysGuide
+    kind: external
+    frame: docs
   notFound:
     route: /{...path}
     title: Nav.notFound
@@ -580,177 +608,187 @@ entries:
     to: start
     how: menu
     label: Nav.overview
-    source: apps/admin-console/src/components/console-shell.tsx:258
+    source: apps/admin-console/src/components/console-shell.tsx:268
   - from: frame:shell
     to: users
     how: menu
     label: Nav.users
-    source: apps/admin-console/src/components/console-shell.tsx:54
+    source: apps/admin-console/src/components/console-shell.tsx:56
   - from: frame:shell
     to: roles
     how: menu
     label: Nav.roles
-    source: apps/admin-console/src/components/console-shell.tsx:56
+    source: apps/admin-console/src/components/console-shell.tsx:58
   - from: frame:shell
     to: groups
     how: menu
     label: Nav.groups
-    source: apps/admin-console/src/components/console-shell.tsx:57
+    source: apps/admin-console/src/components/console-shell.tsx:59
+  - from: frame:shell
+    to: realmSessions
+    how: menu
+    label: Nav.realmSessions
+    source: apps/admin-console/src/components/console-shell.tsx:61
   - from: frame:shell
     to: clients
     how: menu
     label: Nav.clients
-    source: apps/admin-console/src/components/console-shell.tsx:59
+    source: apps/admin-console/src/components/console-shell.tsx:63
   - from: frame:shell
     to: scopes
     how: menu
     label: Nav.scopes
-    source: apps/admin-console/src/components/console-shell.tsx:61
+    source: apps/admin-console/src/components/console-shell.tsx:65
   - from: frame:shell
     to: resourceServers
     how: menu
     label: Nav.resourceServers
-    source: apps/admin-console/src/components/console-shell.tsx:63
+    source: apps/admin-console/src/components/console-shell.tsx:67
   - from: frame:shell
     to: identityProviders
     how: menu
     label: Nav.identityProviders
-    source: apps/admin-console/src/components/console-shell.tsx:65
+    source: apps/admin-console/src/components/console-shell.tsx:69
   - from: frame:shell
     to: userEvents
     how: menu
     label: Nav.userEvents
-    source: apps/admin-console/src/components/console-shell.tsx:67
+    source: apps/admin-console/src/components/console-shell.tsx:71
   - from: frame:shell
     to: adminEvents
     how: menu
     label: Nav.adminEvents
-    source: apps/admin-console/src/components/console-shell.tsx:68
+    source: apps/admin-console/src/components/console-shell.tsx:72
   # The token inspector's section of the menu (#607), and the search box in the header of every signed-in page, a link
   # to the search page that opens the command palette in place of it where there is JavaScript.
   - from: frame:shell
     to: tokenInspector
     how: menu
     label: Nav.tokenInspector
-    source: apps/admin-console/src/components/console-shell.tsx:70
+    source: apps/admin-console/src/components/console-shell.tsx:74
   - from: frame:shell
     to: search
     how: link
     label: Nav.search
-    source: apps/admin-console/src/components/console-shell.tsx:238
+    source: apps/admin-console/src/components/console-shell.tsx:248
+  - from: frame:shell
+    to: keys
+    how: menu
+    label: Nav.keys
+    source: apps/admin-console/src/components/console-shell.tsx:76
   - from: frame:shell
     to: approvals
     how: menu
     label: Nav.approvals
-    source: apps/admin-console/src/components/console-shell.tsx:72
+    source: apps/admin-console/src/components/console-shell.tsx:78
   - from: frame:shell
     to: admins
     how: menu
     label: Nav.admins
-    source: apps/admin-console/src/components/console-shell.tsx:73
+    source: apps/admin-console/src/components/console-shell.tsx:79
   - from: frame:shell
     to: adminRoles
     how: menu
     label: Nav.adminRoles
-    source: apps/admin-console/src/components/console-shell.tsx:74
+    source: apps/admin-console/src/components/console-shell.tsx:80
   - from: frame:shell
     to: twoAdmin
     how: menu
     label: Nav.twoAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:75
+    source: apps/admin-console/src/components/console-shell.tsx:81
   - from: frame:shell
     to: realmFile
     how: menu
     label: Nav.realmFile
-    source: apps/admin-console/src/components/console-shell.tsx:77
+    source: apps/admin-console/src/components/console-shell.tsx:83
   - from: frame:shell
     to: settingsLogin
     how: menu
     label: Nav.settingsLogin
-    source: apps/admin-console/src/components/console-shell.tsx:79
+    source: apps/admin-console/src/components/console-shell.tsx:85
   - from: frame:shell
     to: settingsSignIn
     how: menu
     label: Nav.settingsSignIn
-    source: apps/admin-console/src/components/console-shell.tsx:81
+    source: apps/admin-console/src/components/console-shell.tsx:87
   - from: frame:shell
     to: settingsPassword
     how: menu
     label: Nav.settingsPassword
-    source: apps/admin-console/src/components/console-shell.tsx:82
+    source: apps/admin-console/src/components/console-shell.tsx:88
   - from: frame:shell
     to: settingsBruteForce
     how: menu
     label: Nav.settingsBruteForce
-    source: apps/admin-console/src/components/console-shell.tsx:83
+    source: apps/admin-console/src/components/console-shell.tsx:89
   - from: frame:shell
     to: settingsEnvironment
     how: menu
     label: Nav.settingsEnvironment
-    source: apps/admin-console/src/components/console-shell.tsx:84
+    source: apps/admin-console/src/components/console-shell.tsx:90
   - from: frame:shell
     to: settingsSelfRegistration
     how: menu
     label: Nav.settingsSelfRegistration
-    source: apps/admin-console/src/components/console-shell.tsx:85
+    source: apps/admin-console/src/components/console-shell.tsx:91
   - from: frame:shell
     to: settingsResourceServers
     how: menu
     label: Nav.settingsResourceServers
-    source: apps/admin-console/src/components/console-shell.tsx:87
+    source: apps/admin-console/src/components/console-shell.tsx:93
   - from: frame:shell
     to: settingsSessions
     how: menu
     label: Nav.settingsSessions
-    source: apps/admin-console/src/components/console-shell.tsx:88
+    source: apps/admin-console/src/components/console-shell.tsx:94
   - from: frame:shell
     to: settingsEmail
     how: menu
     label: Nav.settingsEmail
-    source: apps/admin-console/src/components/console-shell.tsx:89
+    source: apps/admin-console/src/components/console-shell.tsx:95
   - from: frame:shell
     to: settingsRetention
     how: menu
     label: Nav.settingsRetention
-    source: apps/admin-console/src/components/console-shell.tsx:90
+    source: apps/admin-console/src/components/console-shell.tsx:96
   - from: frame:shell
     to: settingsBrand
     how: menu
     label: Nav.settingsBrand
-    source: apps/admin-console/src/components/console-shell.tsx:91
+    source: apps/admin-console/src/components/console-shell.tsx:97
   - from: frame:shell
     to: settingsLocalization
     how: menu
     label: Nav.settingsLocalization
-    source: apps/admin-console/src/components/console-shell.tsx:92
+    source: apps/admin-console/src/components/console-shell.tsx:98
   - from: frame:shell
     to: settingsUserProfile
     how: menu
     label: Nav.settingsUserProfile
-    source: apps/admin-console/src/components/console-shell.tsx:94
+    source: apps/admin-console/src/components/console-shell.tsx:100
   - from: frame:shell
     to: settingsSecurityHeaders
     how: menu
     label: Nav.settingsSecurityHeaders
-    source: apps/admin-console/src/components/console-shell.tsx:95
+    source: apps/admin-console/src/components/console-shell.tsx:101
   - from: frame:shell
     to: realms
     how: menu
     label: Nav.realms
     when: operatorAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:97
+    source: apps/admin-console/src/components/console-shell.tsx:103
   - from: frame:shell
     to: serviceAccounts
     how: menu
     label: Nav.serviceAccounts
     when: operatorAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:99
+    source: apps/admin-console/src/components/console-shell.tsx:105
   - from: frame:shell
     to: serverInfo
     how: menu
     label: Nav.serverInfo
     when: operatorAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:225
+    source: apps/admin-console/src/components/console-shell.tsx:235
   # The Sandbox/Live switch's Promote to live: the import page on the live realm of the pair, promoting its sandbox.
   - from: frame:shell
     to: realmFileImport
@@ -758,7 +796,7 @@ entries:
     label: Nav.promoteToLive
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:326
+    source: apps/admin-console/src/components/console-shell.tsx:336
   # The realm selector: the same page again, for the realm picked (?realm=<id>); the sections keep it picked.
   - from: start
     to: start
@@ -766,126 +804,140 @@ entries:
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: serverInfo
     to: serverInfo
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: admins
     to: admins
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: adminRoles
     to: adminRoles
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: realms
     to: realms
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: serviceAccounts
     to: serviceAccounts
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: approvals
     to: approvals
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: users
     to: users
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: roles
     to: roles
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: groups
     to: groups
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: clients
     to: clients
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: scopes
     to: scopes
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: resourceServers
     to: resourceServers
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: identityProviders
     to: identityProviders
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: userEvents
     to: userEvents
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: adminEvents
     to: adminEvents
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: search
     to: search
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: tokenInspector
     to: tokenInspector
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
+  - from: realmSessions
+    to: realmSessions
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:250
+  - from: keys
+    to: keys
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:250
   # What a search finds, and where the page and the palette lead from it (#607): an account, a client's user events, a
   # session's account on its Sessions tab, a revoked token's own search, and the token inspector where a query reads as
   # a token.
@@ -920,14 +972,14 @@ entries:
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: realmFileImport
     to: realmFileImport
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   # The Sandbox/Live switch's Live and Sandbox: the same page for the other realm of the pair (?realm=<id>).
   - from: realmFile
     to: realmFile
@@ -935,14 +987,14 @@ entries:
     label: Nav.environmentSwitch
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:308
+    source: apps/admin-console/src/components/console-shell.tsx:318
   - from: realmFileImport
     to: realmFileImport
     how: link
     label: Nav.environmentSwitch
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:308
+    source: apps/admin-console/src/components/console-shell.tsx:318
   # An account's page: each account of the list, and the account an invitation created, open it.
   - from: users
     to: user
@@ -1115,6 +1167,44 @@ entries:
     how: link
     label: Nav.backToGroups
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:81
+  # The realm sessions page (#1510): a session's person opens their account on its Sessions tab, and a sign-out that a
+  # key's retirement started links the key.
+  - from: realmSessions
+    to: userSessions
+    how: link
+    label: Nav.openSessionAccount
+    data: true
+    source: apps/admin-console/src/components/realm-sessions.tsx:187
+  - from: realmSessions
+    to: key
+    how: link
+    label: Nav.openKey
+    data: true
+    source: apps/admin-console/src/components/realm-sessions.tsx:615
+  # A key's page (#1510): each key of the keys page opens it. After an emergency retirement it links to the sign-out of
+  # the sessions the key served, on the realm sessions page.
+  - from: keys
+    to: key
+    how: link
+    label: Nav.openKey
+    data: true
+    source: apps/admin-console/src/components/realm-keys.tsx:304
+  - from: key
+    to: keys
+    how: link
+    label: Nav.backToKeys
+    source: apps/admin-console/src/components/realm-keys.tsx:359
+  - from: key
+    to: realmSessions
+    how: link
+    label: Nav.keySignOut
+    data: true
+    source: apps/admin-console/src/components/realm-keys.tsx:795
+  - from: keys
+    to: keysGuide
+    how: link
+    label: Nav.keysGuide
+    source: apps/admin-console/src/components/realm-keys.tsx:230
   # A client's page: each client of the list opens it, and the new-client page adds one.
   - from: clients
     to: client
@@ -1343,105 +1433,105 @@ entries:
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsLogin
     to: settingsLogin
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsSignIn
     to: settingsSignIn
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsPassword
     to: settingsPassword
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsBruteForce
     to: settingsBruteForce
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsEnvironment
     to: settingsEnvironment
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsSelfRegistration
     to: settingsSelfRegistration
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsResourceServers
     to: settingsResourceServers
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsSessions
     to: settingsSessions
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsEmail
     to: settingsEmail
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsRetention
     to: settingsRetention
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsBrand
     to: settingsBrand
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsLocalization
     to: settingsLocalization
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsUserProfile
     to: settingsUserProfile
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   - from: settingsSecurityHeaders
     to: settingsSecurityHeaders
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:250
   # The Export page links to the import page: to review a file, and, on a realm paired with a sandbox, to promote it.
   - from: realmFile
     to: realmFileImport
@@ -1490,7 +1580,7 @@ entries:
     to: signOut
     how: user
     label: Nav.signOut
-    source: apps/admin-console/src/components/console-shell.tsx:368
+    source: apps/admin-console/src/components/console-shell.tsx:378
   - from: signOut
     to: realmEndSession
     how: auto
@@ -1555,6 +1645,11 @@ goals:
     page: group
     for: [operatorAdmin, realmLocalAdmin]
     within: 2
+  - id: admin-reaches-the-realms-sessions
+    say: 'An admin sees who is signed in to the realm, and signs the whole realm out, from a page one click away'
+    page: realmSessions
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
   - id: admin-reaches-the-clients
     say: "An admin sees the realm's clients, and searches them, in one click"
     page: clients
@@ -1755,6 +1850,16 @@ goals:
     page: tokenInspector
     for: [operatorAdmin, realmLocalAdmin]
     within: 1
+  - id: admin-reaches-the-keys
+    say: "An admin sees the realm's keys, and when each rotates next, in one click"
+    page: keys
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
+  - id: admin-reaches-a-key
+    say: "An admin opens a key's page, where it is rotated or retired, in two clicks"
+    page: key
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 2
   - id: operator-reaches-the-realms
     say: "An operator-realm admin sees the deployment's realms, and searches them, in one click"
     page: realms
@@ -1872,6 +1977,16 @@ notModeled:
   - "the identity provider list, a provider's page and its Mappers tab say so in place of their content when the admin's
     role does not let them read them; a provider's page links an uploaded icon at the realm's own address, in a new tab,
     and the empty list's SDK code opens no page"
+  - "the realm sessions page's tabs (?state=ended), its next page (?cursor=) and the links of the sign-out it shows
+    (?revocation=<id>) are links to the same page; after a sign-out of the realm started, the page loads again with
+    ?revocation=<its id>"
+  - "after a change on a key's page, the page loads again with ?done=<what it did>, and its link that loads a key that
+    changed since is a link to the same page; when the server that answered holds no keys, the page links the keys guide
+    too"
+  - "the realm selector on a key's page opens the same address for the realm picked, where the key is not found unless
+    that realm holds it; the page then links back to that realm's keys"
+  - "the realm sessions page, the keys page and a key's page say so in place of their content when the admin's role does
+    not let them read the realm's sessions or its keys"
   - 'the filters of the user events and admin events pages are a GET form to the same page, an event opens in the
     detail drawer by a link to the same page (?event=<id>), and its next page (?cursor=) and Back to the oldest events
     are links to the same page'
