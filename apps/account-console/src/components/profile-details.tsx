@@ -1,4 +1,4 @@
-import { Alert, Button, FormField, Heading, Input, KeyValueList, Text } from '@qauth-labs/ui';
+import { Alert, Button, FormField, Heading, Input, KeyValueList, Link, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
@@ -277,9 +277,9 @@ function DetailsOutcome({
       return (
         <Alert variant="warning" title={t('account.profile.details.conflict.title')}>
           {t('account.profile.details.conflict.body')}{' '}
-          <a href="/profile" onClick={onReload}>
+          <Link href="/profile" onClick={onReload}>
             {t('account.profile.details.conflict.reload')}
-          </a>
+          </Link>
         </Alert>
       );
     case 'result':
