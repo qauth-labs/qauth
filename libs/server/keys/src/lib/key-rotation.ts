@@ -38,10 +38,10 @@ import {
   type KeyRotationNowPlan,
   type KeyRotationSettings,
   type KeyRotationStep,
-  keySignedSince,
   type NextKeyCreatedStep,
   pairCompanionOf,
   pairHasHashBasedKey,
+  planKeyRetirement,
   planKeyRotation,
   planKeyRotationNow,
   type ResolvedKeyRotationSettings,
@@ -169,6 +169,13 @@ export interface RotateNowInput<Tx> {
    * the transaction that creates the keys.
    */
   readonly approval: ApprovedOperation<KeyRotateOperation, Tx>;
+  /**
+   * The caller's open transaction, to rotate inside it as a savepoint: the
+   * admin API's (#1510), which consumed its approval in it. The realm's key
+   * lock is then held until that transaction ends. Absent: a transaction of
+   * the operation's own.
+   */
+  readonly tx?: Tx;
   /** The clock, in epoch ms. Defaults to `Date.now`. */
   readonly now?: () => number;
   /**
@@ -227,6 +234,8 @@ export interface RetireNowInput<Tx> {
    * the transaction that retires the key.
    */
   readonly approval: ApprovedOperation<KeyRetireOperation, Tx>;
+  /** The caller's open transaction, as {@link RotateNowInput.tx}. */
+  readonly tx?: Tx;
   /** The clock, in epoch ms. Defaults to `Date.now`. */
   readonly now?: () => number;
   /**
@@ -274,7 +283,7 @@ export interface KeyRetirementRecord {
   readonly replacements: readonly RotatedKey[];
   /**
    * Epoch ms. The earliest moment a retired key may have signed
-   * ({@link keySignedSince}), never later than {@link retiredAt}: every
+   * (`planKeyRetirement`), never later than {@link retiredAt}: every
    * session and refresh family created or used since then may rest on a
    * token it signed, so the caller revokes them. `null` when no retired key
    * ever signed (a `next` key), and nothing is revoked.
@@ -747,7 +756,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       });
       await input.onAudit(record, tx);
       return record;
-    });
+    }, input.tx);
   }
 
   async function retireNow(input: RetireNowInput<Tx>): Promise<KeyRetirementRecord> {
@@ -793,18 +802,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           'The key is compromised already; nothing was changed'
         );
       }
-      // Both keys of a hybrid pair go (ADR-019 Decision 9): the named key
-      // first, then its partner, unless the partner went already.
-      const retiring = [
-        named,
-        ...keys.filter(
-          (key) =>
-            named.pairId !== null &&
-            key.pairId === named.pairId &&
-            key.kid !== named.kid &&
-            key.status !== 'compromised'
-        ),
-      ];
+      const { retiring } = planKeyRetirement(named, keys, now(), settings.activationDelayMs);
       // The algorithms the realm loses its active key of: each gets a new
       // one. A hybrid companion comes with its lead key's.
       const replaced = [
@@ -826,13 +824,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       }
 
       const at = now();
-      const signed = retiring.filter((key) => key.status === 'active' || key.status === 'retired');
-      // Never later than now: an active key whose switch is still ahead may
-      // sign already (`keySignedSince`).
-      const signedSince =
-        signed.length === 0
-          ? null
-          : Math.min(at, ...signed.map((key) => keySignedSince(key, settings.activationDelayMs)));
+      const { signedSince } = planKeyRetirement(named, keys, at, settings.activationDelayMs);
       // Out first: the one-active index allows no moment with two.
       for (const key of retiring) {
         const moved = await store.markCompromised(realmId, key.kid, at, tx);
@@ -915,7 +907,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       });
       await input.onRetired(record, tx);
       return record;
-    });
+    }, input.tx);
   }
 
   return Object.freeze({

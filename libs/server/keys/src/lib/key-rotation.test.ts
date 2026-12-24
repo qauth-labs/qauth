@@ -1337,6 +1337,17 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
     expect(again.mock.calls[0][0]).toMatchObject({ next: [{ created: false }] });
   });
 
+  it('runs inside the caller’s transaction when it is given one, and in its own otherwise (#1510)', async () => {
+    const w = await world();
+    const outer: MemoryTx = { id: 9_000 };
+    w.keys.outerTransactions.length = 0;
+    await rotateNow(w, 'token_signing', { tx: outer });
+    expect(w.keys.outerTransactions[0]).toBe(outer);
+    w.keys.outerTransactions.length = 0;
+    await rotateNow(w, 'token_signing');
+    expect(w.keys.outerTransactions[0]).toBeUndefined();
+  });
+
   it('rolls the new key back when the audit hook fails', async () => {
     const w = await world();
     const before = snapshot(w);
@@ -1916,6 +1927,14 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     expect(report.failures).toEqual([]);
     expect(stepOf(report.steps, 'token_signing', 'rotated')).toEqual([]);
     expect(activeKid(w)).toBe(record.replacements[0].kid);
+  });
+
+  it('runs inside the caller’s transaction when it is given one (#1510)', async () => {
+    const w = await world();
+    const outer: MemoryTx = { id: 9_000 };
+    w.keys.outerTransactions.length = 0;
+    await retireNow(w, activeKid(w), { tx: outer });
+    expect(w.keys.outerTransactions[0]).toBe(outer);
   });
 
   it('calls its hook once, in its transaction, and rolls everything back when the hook fails', async () => {

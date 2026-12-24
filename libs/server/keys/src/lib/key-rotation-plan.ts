@@ -105,6 +105,53 @@ export function keySignedSince(
   return Math.max(key.createdAt, key.activateAt - activationDelayMs);
 }
 
+/** What an emergency retirement takes out, and what it ends. See {@link planKeyRetirement}. */
+export interface KeyRetirementPlan<Key extends StoredKeySummary = StoredKeySummary> {
+  /** The keys that go: the named one first, then the rest of its hybrid set. */
+  readonly retiring: readonly Key[];
+  /**
+   * Epoch ms. The earliest moment one of them may have signed
+   * ({@link keySignedSince}), never later than the retirement; `null` when
+   * none ever signed (a `next` key), and nothing is revoked.
+   */
+  readonly signedSince: number | null;
+}
+
+/**
+ * What the emergency retirement (#551) of `named`, one of the realm's
+ * `token_signing` keys `keys`, takes out at `now`. Pure: the retirement itself
+ * runs on it, and the admin API shows it before one (#1510), so an admin is
+ * told what the operation then does.
+ *
+ * Both keys of a hybrid pair go (ADR-019 Decision 9), and an SLH-DSA key with
+ * them, but for a partner that was retired in an emergency already.
+ */
+export function planKeyRetirement<Key extends StoredKeySummary>(
+  named: Key,
+  keys: readonly Key[],
+  now: number,
+  activationDelayMs: number = KEY_ACTIVATION_DELAY_MS
+): KeyRetirementPlan<Key> {
+  const retiring = [
+    named,
+    ...keys.filter(
+      (key) =>
+        named.pairId !== null &&
+        key.pairId === named.pairId &&
+        key.kid !== named.kid &&
+        key.status !== 'compromised'
+    ),
+  ];
+  const signed = retiring.filter((key) => key.status === 'active' || key.status === 'retired');
+  // Never later than now: an active key whose switch is still ahead may sign
+  // already (`keySignedSince`).
+  const signedSince =
+    signed.length === 0
+      ? null
+      : Math.min(now, ...signed.map((key) => keySignedSince(key, activationDelayMs)));
+  return { retiring, signedSince };
+}
+
 /**
  * Purposes whose consumer holds one retired key at a time: the cookie ring
  * has one previous key (`CookieSecrets.previous`). Their next switch waits
@@ -804,5 +851,60 @@ export function planKeyRotationNow(input: PlanKeyRotationInput): KeyRotationNowP
     action: 'keep',
     keys: incoming,
     activatesAt: Math.max(startedAt, switchNotBefore(incoming, startedAt, hold, settings)),
+  };
+}
+
+/** The next rotation of one key place. See {@link plannedKeyRotation}. */
+export interface PlannedKeyRotation {
+  /** The `next` keys that wait to sign; empty while the rotation has not begun. */
+  readonly next: readonly StoredKeySummary[];
+  /** Epoch ms. When the `next` keys were, or are to be, created and published. */
+  readonly publishAt: number;
+  /** Epoch ms. The earliest moment they sign in place of the active key. */
+  readonly switchAt: number;
+}
+
+/**
+ * When the scheduled rotation next replaces the active key of the place
+ * `algorithm` names, for a page that shows it (#1510): pure, by the windows
+ * {@link planKeyRotation} rotates with, whether a `next` key waits or none is
+ * due yet. A date is the earliest one: the job runs at intervals, and each
+ * step it takes comes at its first run after the date.
+ *
+ * `null` when no rotation is planned: a purpose the job does not rotate
+ * ({@link AUTOMATIC_ROTATION_PURPOSES}), a place with no active key, and keys
+ * the job refuses to choose between.
+ */
+export function plannedKeyRotation(input: PlanKeyRotationInput): PlannedKeyRotation | null {
+  const { purpose, algorithm, keys, settings, now } = input;
+  if (!AUTOMATIC_ROTATION_PURPOSES.includes(purpose)) return null;
+  const plan = planKeyRotationNow(input);
+  if (plan.action === 'keep') {
+    return {
+      next: plan.keys,
+      publishAt: Math.max(...plan.keys.map((key) => key.publishAt ?? key.createdAt)),
+      switchAt: plan.activatesAt,
+    };
+  }
+  if (plan.action !== 'create') return null;
+  // A realm that moves to the mode's set (#1195) begins now, whatever the
+  // active key's age; any other rotation begins a window before its period
+  // ends, or now when that moment has passed.
+  if (plan.move) return { next: [], publishAt: now, switchAt: plan.activatesAt };
+  const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
+  const inPlace = keys.filter((key) => shareKeyPlace(definition, key.algorithm, algorithm));
+  // `create` means the place has exactly one active key.
+  const current = inPlace.find((key) => key.status === 'active');
+  if (current === undefined) return null;
+  const periodEnd = (current.activateAt ?? current.createdAt) + settings.periodMs;
+  const publishAt = Math.max(now, periodEnd - settings.prepublishMs);
+  return {
+    next: [],
+    publishAt,
+    switchAt: Math.max(
+      periodEnd,
+      publishAt + settings.prepublishMs,
+      previousKeyHold(purpose, inPlace)
+    ),
   };
 }

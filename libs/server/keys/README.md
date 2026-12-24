@@ -329,6 +329,9 @@ const record = await rotation.rotateNow({
   realm, purpose, requester and nonce and whose hash the passkey challenge is derived from; the
   admin route rebuilds this record from that request. To refuse, `consume` rejects with an
   `OperationApprovalError`; any other error is a fault, passed on as it is.
+- `tx`, a transaction of the store, runs the rotation inside the caller's own (#1510): the admin API
+  gives its call's, so the keys, the approval's use and the audit row commit together. `retireNow`
+  takes one too.
 - For each algorithm the realm holds an active key of, it creates the `next` key at once (both keys
   of a hybrid pair together), which is published at once and signs nothing. The windows hold: the
   new key carries the moment it may sign as its `activateAt`, and the scheduled rotation switches
@@ -342,6 +345,18 @@ const record = await rotation.rotateNow({
   operation, with the actor and the approval id, after the keys changed. Everything runs in one
   transaction under the realm's key lock: a refusal of `consume`, or a throw of either hook, leaves
   the keys as they were.
+
+### What an operation would do
+
+Two pure functions answer it from the keys' metadata alone, with no KEK, for a page that shows the
+keys (#1510). Each is the plan the operation itself runs on, so what an admin reads is what then
+happens.
+
+- `plannedKeyRotation({ purpose, algorithm, keys, settings, hybridSigning, now })`: the `next` keys
+  that wait, when they were or are to be published, and the earliest moment they sign; `null` for a
+  key that nothing rotates on a schedule.
+- `planKeyRetirement(named, keys, now)`: the keys an emergency retirement takes out with the one it
+  names, and since when one of them may have signed: what the retirement revokes from.
 
 ### What is stored
 
