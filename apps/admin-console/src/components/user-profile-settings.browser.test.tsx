@@ -1,8 +1,8 @@
-// @vitest-environment jsdom
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { act, type ReactNode } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import type { ConsoleView } from '../server/console-data';
 import { createFakeRealmPolicies, type FakeRealmPolicies } from '../testing/fake-realm-policies';
@@ -19,8 +19,6 @@ import {
   profileChangeProblems,
   profileDraftsOf,
 } from './user-profile-values';
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /**
  * THE USER PROFILE SCREEN (#697), mounted over the fake realm's policies: a
@@ -59,19 +57,6 @@ const DEPARTMENT = {
     },
   ],
 } as const;
-
-const roots: Root[] = [];
-
-afterEach(async () => {
-  act(() => {
-    for (const root of roots.splice(0)) root.unmount();
-  });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
-  vi.unstubAllGlobals();
-  document.body.innerHTML = '';
-});
 
 /** The step-up function over the fake realm's policies: a preview, then a write that runs at once. */
 function stepUpOver(store: FakeRealmPolicies) {
@@ -114,57 +99,22 @@ function stepUpOver(store: FakeRealmPolicies) {
   return posted;
 }
 
-function mount(node: ReactNode): HTMLElement {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const root = createRoot(container);
-  roots.push(root);
-  act(() => {
-    root.render(<I18nProvider locale="en">{node}</I18nProvider>);
-  });
+async function mount(node: ReactNode): Promise<HTMLElement> {
+  const { container } = await render(<I18nProvider locale="en">{node}</I18nProvider>);
   return container;
 }
 
 /** The control labelled `label`. */
-function control(label: string): HTMLElement {
-  const found = [...document.querySelectorAll('label')].find((l) => l.textContent === label);
-  const element = found === undefined ? null : document.getElementById(found.htmlFor);
-  if (element === null) throw new Error(`no control labelled ${label}`);
-  return element;
-}
-
-/** Type `value` into a field, as React reads a change. */
-function type(element: HTMLElement, value: string) {
-  const prototype =
-    element instanceof HTMLTextAreaElement
-      ? HTMLTextAreaElement.prototype
-      : element instanceof HTMLSelectElement
-        ? HTMLSelectElement.prototype
-        : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
-  act(() => {
-    setter?.call(element, value);
-    element.dispatchEvent(
-      new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })
-    );
-  });
-}
-
-function click(element: Element | null | undefined) {
-  if (!(element instanceof HTMLElement)) throw new Error('nothing to click');
-  act(() => element.click());
-}
-
-const button = (text: string) =>
-  [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === text);
-
-async function settle() {
-  for (let round = 0; round < 5; round += 1) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
-}
+const control = (label: string) => page.getByLabelText(label, { exact: true });
+const fill = (label: string, value: string) => userEvent.fill(control(label), value);
+const choose = (label: string, value: string) => userEvent.selectOptions(control(label), value);
+const button = (name: string) => page.getByRole('button', { name });
+const press = (name: string) => userEvent.click(button(name));
+/** A field's remove button, found by its accessible name. */
+const removeOf = (label: string) =>
+  button(en.t('admin.user-profile.remove-label', { field: label }));
+const alertdialog = page.getByRole('alertdialog');
+const text = () => document.body.textContent;
 
 function shown(store: FakeRealmPolicies, stored: readonly string[] | null = []): ShownUserProfile {
   return {
@@ -182,20 +132,23 @@ describe('the user profile screen', () => {
   it('adds a required field through its form, previews the change, and saves it as a write', async () => {
     const store = newStore();
     const posted = stepUpOver(store);
-    const container = mount(<UserProfileScreen data={shown(store)} view={VIEW} />);
+    const container = await mount(<UserProfileScreen data={shown(store)} view={VIEW} />);
     expect(container.textContent).toContain(en.t('admin.user-profile.none'));
 
-    click(button(en.t('admin.user-profile.add')));
-    type(control(en.t('admin.user-profile.form.name')), 'costCenter');
-    type(control(en.t('admin.user-profile.form.label')), 'Cost center');
-    type(control(en.t('admin.user-profile.form.editor')), 'admin');
-    click(control(en.t('admin.user-profile.form.required')));
-    type(control(en.t('admin.user-profile.form.max-length')), '16');
-    click(button(en.t('admin.user-profile.form.save-add')));
-    expect(container.querySelector('[data-profile-field="costCenter"]')).not.toBeNull();
+    await press(en.t('admin.user-profile.add'));
+    await fill(en.t('admin.user-profile.form.name'), 'costCenter');
+    await fill(en.t('admin.user-profile.form.label'), 'Cost center');
+    await choose(en.t('admin.user-profile.form.editor'), 'admin');
+    await userEvent.click(control(en.t('admin.user-profile.form.required')));
+    await fill(en.t('admin.user-profile.form.max-length'), '16');
+    await press(en.t('admin.user-profile.form.save-add'));
+    await expect
+      .poll(() => container.querySelector('[data-profile-field="costCenter"]'))
+      .not.toBeNull();
 
-    click(button(en.t('admin.administration.review')));
-    await settle();
+    await press(en.t('admin.administration.review'));
+    const change = () => container.querySelector('tr[data-path="userProfile.fields"]');
+    await expect.poll(change).not.toBeNull();
     expect(posted[0]).toMatchObject({
       action: 'preview',
       request: {
@@ -216,54 +169,54 @@ describe('the user profile screen', () => {
         },
       },
     });
-    const change = container.querySelector('tr[data-path="userProfile.fields"]');
-    expect(change?.getAttribute('data-class')).toBe('write');
+    expect(change()?.getAttribute('data-class')).toBe('write');
 
-    click(button(en.t('ui.diff-before-save.save')));
-    await settle();
+    await press(en.t('ui.diff-before-save.save'));
+    await expect.poll(text).toContain(en.t('admin.realm-settings.saved'));
     expect(posted[1]).toMatchObject({ action: 'start', operation: 'realms.policies.update' });
     expect(store.valueOf(REALM_ID, 'userProfile.fields')).toEqual([
       expect.objectContaining({ name: 'costCenter', required: true }),
     ]);
   });
 
-  it('refuses a name the server sets a claim of, or one another field holds, before anything is sent', () => {
+  it('refuses a name the server sets a claim of, or one another field holds, before anything is sent', async () => {
     const store = newStore();
     store.seed(REALM_ID, 'userProfile.fields', [DEPARTMENT]);
-    mount(<UserProfileScreen data={shown(store)} view={VIEW} />);
-    click(button(en.t('admin.user-profile.add')));
-    type(control(en.t('admin.user-profile.form.label')), 'Mail');
+    await mount(<UserProfileScreen data={shown(store)} view={VIEW} />);
+    await press(en.t('admin.user-profile.add'));
+    await fill(en.t('admin.user-profile.form.label'), 'Mail');
     for (const name of ['email', 'emailVerified', 'authTime', 'sub']) {
-      type(control(en.t('admin.user-profile.form.name')), name);
-      expect(document.body.textContent, name).toContain(
-        en.t('admin.user-profile.problem.reserved')
-      );
-      expect(button(en.t('admin.user-profile.form.save-add'))?.disabled, name).toBe(true);
+      await fill(en.t('admin.user-profile.form.name'), name);
+      await expect
+        .poll(text, { message: name })
+        .toContain(en.t('admin.user-profile.problem.reserved'));
+      await expect
+        .element(button(en.t('admin.user-profile.form.save-add')), { message: name })
+        .toBeDisabled();
     }
-    type(control(en.t('admin.user-profile.form.name')), 'Department');
-    expect(document.body.textContent).toContain(en.t('admin.user-profile.problem.name'));
-    type(control(en.t('admin.user-profile.form.name')), 'department');
-    expect(document.body.textContent).toContain(en.t('admin.user-profile.problem.duplicate'));
+    await fill(en.t('admin.user-profile.form.name'), 'Department');
+    await expect.poll(text).toContain(en.t('admin.user-profile.problem.name'));
+    await fill(en.t('admin.user-profile.form.name'), 'department');
+    await expect.poll(text).toContain(en.t('admin.user-profile.problem.duplicate'));
   });
 
-  it('tries a value against the field as the server’s check would', () => {
-    mount(<UserProfileScreen data={shown(newStore())} view={VIEW} />);
-    click(button(en.t('admin.user-profile.add')));
-    type(control(en.t('admin.user-profile.form.name')), 'workMail');
-    type(control(en.t('admin.user-profile.form.label')), 'Work mail');
-    type(control(en.t('admin.user-profile.form.format')), 'email');
-    const sample = control(en.t('admin.user-profile.preview.label'));
-    type(sample, 'not a mail address');
-    expect(document.body.textContent).toContain(
+  it('tries a value against the field as the server’s check would', async () => {
+    await mount(<UserProfileScreen data={shown(newStore())} view={VIEW} />);
+    await press(en.t('admin.user-profile.add'));
+    await fill(en.t('admin.user-profile.form.name'), 'workMail');
+    await fill(en.t('admin.user-profile.form.label'), 'Work mail');
+    await choose(en.t('admin.user-profile.form.format'), 'email');
+    await fill(en.t('admin.user-profile.preview.label'), 'not a mail address');
+    await expect.poll(text).toContain(
       en.t('admin.user-profile.preview.refused', {
         reason: en.t('admin.user-profile.value.invalid-format'),
       })
     );
-    type(sample, 'ada@example.com');
-    expect(document.body.textContent).toContain(en.t('admin.user-profile.preview.accepted'));
+    await fill(en.t('admin.user-profile.preview.label'), 'ada@example.com');
+    await expect.poll(text).toContain(en.t('admin.user-profile.preview.accepted'));
   });
 
-  it('asks before removing a field accounts hold values of, and removes one they hold none of at once', () => {
+  it('asks before removing a field accounts hold values of, and removes one they hold none of at once', async () => {
     const store = newStore();
     const nickname = {
       ...DEPARTMENT,
@@ -273,47 +226,52 @@ describe('the user profile screen', () => {
       validators: [],
     };
     store.seed(REALM_ID, 'userProfile.fields', [DEPARTMENT, nickname]);
-    const container = mount(<UserProfileScreen data={shown(store, ['department'])} view={VIEW} />);
-    click(removeOf('Nickname'));
-    expect(container.querySelector('[data-profile-field="nickname"]')).toBeNull();
-    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
-
-    click(removeOf('Department'));
-    const dialog = document.querySelector('[role="alertdialog"]');
-    expect(dialog?.textContent).toContain(
-      en.t('admin.user-profile.confirm-remove.body-stored', { field: 'department' })
+    const container = await mount(
+      <UserProfileScreen data={shown(store, ['department'])} view={VIEW} />
     );
+    await userEvent.click(removeOf('Nickname'));
+    await expect.poll(() => container.querySelector('[data-profile-field="nickname"]')).toBeNull();
+    await expect.element(alertdialog).not.toBeInTheDocument();
+
+    await userEvent.click(removeOf('Department'));
+    await expect
+      .element(alertdialog)
+      .toMatchTextContent(
+        en.t('admin.user-profile.confirm-remove.body-stored', { field: 'department' })
+      );
     expect(container.querySelector('[data-profile-field="department"]')).not.toBeNull();
   });
 
   it('asks before removing a field saved since the page loaded, which the console never asked about', async () => {
     const store = newStore();
     stepUpOver(store);
-    mount(<UserProfileScreen data={shown(store, [])} view={VIEW} />);
-    click(button(en.t('admin.user-profile.add')));
-    type(control(en.t('admin.user-profile.form.name')), 'nickname');
-    type(control(en.t('admin.user-profile.form.label')), 'Nickname');
-    click(button(en.t('admin.user-profile.form.save-add')));
+    await mount(<UserProfileScreen data={shown(store, [])} view={VIEW} />);
+    await press(en.t('admin.user-profile.add'));
+    await fill(en.t('admin.user-profile.form.name'), 'nickname');
+    await fill(en.t('admin.user-profile.form.label'), 'Nickname');
+    await press(en.t('admin.user-profile.form.save-add'));
     // Not saved yet: it holds no value, and goes at once.
-    click(removeOf('Nickname'));
-    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    await userEvent.click(removeOf('Nickname'));
+    await expect.element(removeOf('Nickname')).not.toBeInTheDocument();
+    await expect.element(alertdialog).not.toBeInTheDocument();
 
-    click(button(en.t('admin.user-profile.add')));
-    type(control(en.t('admin.user-profile.form.name')), 'nickname');
-    type(control(en.t('admin.user-profile.form.label')), 'Nickname');
-    click(button(en.t('admin.user-profile.form.save-add')));
-    click(button(en.t('admin.administration.review')));
-    await settle();
-    click(button(en.t('ui.diff-before-save.save')));
-    await settle();
+    await press(en.t('admin.user-profile.add'));
+    await fill(en.t('admin.user-profile.form.name'), 'nickname');
+    await fill(en.t('admin.user-profile.form.label'), 'Nickname');
+    await press(en.t('admin.user-profile.form.save-add'));
+    await press(en.t('admin.administration.review'));
+    await press(en.t('ui.diff-before-save.save'));
+    await expect.poll(text).toContain(en.t('admin.realm-settings.saved'));
     // Saved: values written under the name before, by a field removed earlier, may show again.
-    click(removeOf('Nickname'));
-    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
-      en.t('admin.user-profile.confirm-remove.body-unknown', { field: 'nickname' })
-    );
+    await userEvent.click(removeOf('Nickname'));
+    await expect
+      .element(alertdialog)
+      .toMatchTextContent(
+        en.t('admin.user-profile.confirm-remove.body-unknown', { field: 'nickname' })
+      );
   });
 
-  it('holds the list and Review while a field’s form is open', () => {
+  it('holds the list and Review while a field’s form is open', async () => {
     const store = newStore();
     const nickname = {
       ...DEPARTMENT,
@@ -323,42 +281,31 @@ describe('the user profile screen', () => {
       validators: [],
     };
     store.seed(REALM_ID, 'userProfile.fields', [DEPARTMENT, nickname]);
-    mount(<UserProfileScreen data={shown(store)} view={VIEW} />);
-    click(removeOf('Nickname'));
-    const edit = [...document.querySelectorAll('button')].find(
-      (candidate) =>
-        candidate.getAttribute('aria-label') ===
-        en.t('admin.user-profile.edit-label', { field: 'Department' })
-    );
-    click(edit);
-    expect(removeOf('Department').hasAttribute('disabled')).toBe(true);
-    expect(edit?.hasAttribute('disabled')).toBe(true);
-    expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
-    click(button(en.t('admin.user-profile.form.cancel')));
-    expect(removeOf('Department').hasAttribute('disabled')).toBe(false);
-    expect(button(en.t('admin.administration.review'))?.disabled).toBe(false);
+    await mount(<UserProfileScreen data={shown(store)} view={VIEW} />);
+    await userEvent.click(removeOf('Nickname'));
+    const edit = button(en.t('admin.user-profile.edit-label', { field: 'Department' }));
+    const review = button(en.t('admin.administration.review'));
+    await userEvent.click(edit);
+    await expect.element(removeOf('Department')).toBeDisabled();
+    await expect.element(edit).toBeDisabled();
+    await expect.element(review).toBeDisabled();
+    await press(en.t('admin.user-profile.form.cancel'));
+    await expect.element(removeOf('Department')).toBeEnabled();
+    await expect.element(review).toBeEnabled();
   });
 
-  it('asks before removing any saved field when the console could not tell which hold values', () => {
+  it('asks before removing any saved field when the console could not tell which hold values', async () => {
     const store = newStore();
     store.seed(REALM_ID, 'userProfile.fields', [DEPARTMENT]);
-    mount(<UserProfileScreen data={shown(store, null)} view={VIEW} />);
-    click(removeOf('Department'));
-    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
-      en.t('admin.user-profile.confirm-remove.body-unknown', { field: 'department' })
-    );
+    await mount(<UserProfileScreen data={shown(store, null)} view={VIEW} />);
+    await userEvent.click(removeOf('Department'));
+    await expect
+      .element(alertdialog)
+      .toMatchTextContent(
+        en.t('admin.user-profile.confirm-remove.body-unknown', { field: 'department' })
+      );
   });
 });
-
-/** A field's remove button, found by its accessible name. */
-function removeOf(label: string): HTMLElement {
-  const name = en.t('admin.user-profile.remove-label', { field: label });
-  const found = [...document.querySelectorAll('button')].find(
-    (candidate) => candidate.getAttribute('aria-label') === name
-  );
-  if (found === undefined) throw new Error(`no remove button for ${label}`);
-  return found;
-}
 
 describe('a field’s form', () => {
   it('describes the field it was filled from', () => {

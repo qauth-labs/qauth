@@ -1,9 +1,8 @@
-// @vitest-environment jsdom
 import type { AdminSchemas } from '@qauth-labs/admin';
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import { type ServiceAccountRoles, takesServiceRoles } from '../server/clients';
 import { ServiceAccountRolesSection } from './client-service-roles';
@@ -13,11 +12,10 @@ import { ServiceAccountRolesSection } from './client-service-roles';
  * offered a role, and the review each change opens.
  */
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-afterEach(() => {
-  document.body.innerHTML = '';
-});
+// The components take values from the server's modules, whose import chain loads Node's crypto and
+// async hooks, which a browser lacks. Nothing here signs or reads a request.
+vi.mock('../server/csrf', () => ({ csrfValue: vi.fn(), isCsrfValue: vi.fn() }));
+vi.mock('../server/request-context', () => ({ currentRequest: vi.fn() }));
 
 const en = translatorFor('en');
 
@@ -40,7 +38,7 @@ const MACHINE = {
   metadataDocument: null,
 } satisfies Partial<AdminSchemas.AdminClient>;
 
-function section(
+async function section(
   data: ServiceAccountRoles,
   client: Pick<
     AdminSchemas.AdminClient,
@@ -48,40 +46,30 @@ function section(
   > = MACHINE as never
 ) {
   const onReview = vi.fn();
-  const container = document.createElement('div');
-  document.body.append(container);
-  act(() => {
-    createRoot(container).render(
-      <I18nProvider locale="en">
-        <ServiceAccountRolesSection
-          client={client}
-          realmId="7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
-          data={data}
-          security={{}}
-          href={(path) => path}
-          locked={false}
-          onReview={onReview}
-        />
-      </I18nProvider>
-    );
-  });
-  const press = (name: string) => {
-    const button = [...container.querySelectorAll('button')].find(
-      (candidate) => (candidate.getAttribute('aria-label') ?? candidate.textContent) === name
-    );
-    if (button === undefined) throw new Error(`no button ${name}`);
-    act(() => button.click());
-  };
+  const { container } = await render(
+    <I18nProvider locale="en">
+      <ServiceAccountRolesSection
+        client={client}
+        realmId="7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
+        data={data}
+        security={{}}
+        href={(path) => path}
+        locked={false}
+        onReview={onReview}
+      />
+    </I18nProvider>
+  );
+  const press = (name: string) => userEvent.click(page.getByRole('button', { name }));
   return { container, onReview, press };
 }
 
 describe('the service-account roles of a client', () => {
-  it('opens the review of an assignment and of a removal, naming the role and the state as it is', () => {
-    const { onReview, press } = section({
+  it('opens the review of an assignment and of a removal, naming the role and the state as it is', async () => {
+    const { onReview, press } = await section({
       held: { kind: 'shown', roles: [AUDITOR] },
       offered: [AUDITOR, EXPORTER],
     });
-    press(en.t('admin.administration.review'));
+    await press(en.t('admin.administration.review'));
     expect(onReview).toHaveBeenLastCalledWith(
       expect.objectContaining({
         change: expect.objectContaining({
@@ -108,7 +96,7 @@ describe('the service-account roles of a client', () => {
       }),
       'service-role-assigned'
     );
-    press(en.t('admin.users.roles.remove-label', { role: 'auditor' }));
+    await press(en.t('admin.users.roles.remove-label', { role: 'auditor' }));
     expect(onReview).toHaveBeenLastCalledWith(
       expect.objectContaining({
         change: expect.objectContaining({ operation: 'clients.serviceAccountRoles.remove' }),
@@ -117,24 +105,23 @@ describe('the service-account roles of a client', () => {
     );
   });
 
-  it('lets a role be taken from a client that lost the grant, and offers it none', () => {
+  it('lets a role be taken from a client that lost the grant, and offers it none', async () => {
     const web = { ...MACHINE, grantTypes: ['authorization_code'] } as never;
-    const { container, press, onReview } = section(
+    const { container, press, onReview } = await section(
       { held: { kind: 'shown', roles: [AUDITOR] }, offered: null },
       web
     );
     expect(container.textContent).toContain(en.t('admin.clients.service-roles.dormant'));
     expect(container.querySelector('select')).toBeNull();
-    press(en.t('admin.users.roles.remove-label', { role: 'auditor' }));
+    await press(en.t('admin.users.roles.remove-label', { role: 'auditor' }));
     expect(onReview).toHaveBeenCalledOnce();
   });
 
-  it('says when the roles could not be read', () => {
-    const { container } = section({ held: { kind: 'refused' }, offered: null });
+  it('says when the roles could not be read', async () => {
+    const { container } = await section({ held: { kind: 'refused' }, offered: null });
     expect(container.textContent).toContain(en.t('admin.clients.service-roles.refused'));
-    expect(
-      section({ held: { kind: 'shown', roles: [] }, offered: null }).container.textContent
-    ).toContain(en.t('admin.users.roles.unreadable'));
+    const empty = await section({ held: { kind: 'shown', roles: [] }, offered: null });
+    expect(empty.container.textContent).toContain(en.t('admin.users.roles.unreadable'));
   });
 
   it('are given only with the client_credentials grant, and never to a document’s client', () => {

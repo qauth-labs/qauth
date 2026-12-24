@@ -1,9 +1,9 @@
-// @vitest-environment jsdom
 import type { AdminSchemas } from '@qauth-labs/admin';
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { act, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
 
 import type { RealmClientLimits } from '../server/clients';
 import {
@@ -32,11 +32,10 @@ import { StepUpOutcome } from './step-up';
  * before it asks the admin API anything.
  */
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-afterEach(() => {
-  document.body.innerHTML = '';
-});
+// The components take values from the server's modules, whose import chain loads Node's crypto and
+// async hooks, which a browser lacks. Nothing here signs or reads a request.
+vi.mock('../server/csrf', () => ({ csrfValue: vi.fn(), isCsrfValue: vi.fn() }));
+vi.mock('../server/request-context', () => ({ currentRequest: vi.fn() }));
 
 const en = translatorFor('en');
 
@@ -99,88 +98,43 @@ const LIMITS: RealmClientLimits = {
   },
 };
 
-function render(node: ReactNode) {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const root = createRoot(container);
-  act(() => {
-    root.render(<I18nProvider locale="en">{node}</I18nProvider>);
-  });
+async function mount(node: ReactNode) {
+  const { container } = await render(<I18nProvider locale="en">{node}</I18nProvider>);
   return container;
 }
 
-/** Type `value` into the input React renders: its native setter, then an input event. */
-function type(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
-  const prototype =
-    input instanceof HTMLTextAreaElement
-      ? HTMLTextAreaElement.prototype
-      : HTMLInputElement.prototype;
-  act(() => {
-    Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-}
+// By role: a setting's row is a group of the same name as its control.
+const textbox = (name: string) => page.getByRole('textbox', { name, exact: true });
 
-function select(element: HTMLSelectElement, value: string) {
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(
-      element,
-      value
-    );
-    element.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-}
-
-const fieldOf = (container: HTMLElement, label: string) => {
-  const found = [...container.querySelectorAll('label')].find(
-    (candidate) => candidate.textContent?.trim() === label
-  );
-  const id = found?.getAttribute('for');
-  expect(id, label).toBeTruthy();
-  return container.querySelector(`#${CSS.escape(id as string)}`) as HTMLElement;
-};
-
-const review = (container: HTMLElement) => {
-  const button = [...container.querySelectorAll('button')].find(
-    (candidate) => candidate.textContent === en.t('admin.clients.review')
-  ) as HTMLButtonElement;
-  act(() => {
-    button.click();
-  });
-};
+const review = () =>
+  userEvent.click(page.getByRole('button', { name: en.t('admin.clients.review') }));
 
 describe('the Settings form', () => {
-  it('blocks a token lifetime longer than the realm’s before anything is asked', () => {
+  it('blocks a token lifetime longer than the realm’s before anything is asked', async () => {
     const onReview = vi.fn(() => true);
-    const container = render(
+    const container = await mount(
       <ClientSettingsForm client={CLIENT} limits={LIMITS} locked={false} onReview={onReview} />
     );
-    type(
-      fieldOf(container, en.t('admin.clients.field.access-lifetime')) as HTMLInputElement,
-      '1200'
-    );
-    review(container);
+    await userEvent.fill(textbox(en.t('admin.clients.field.access-lifetime')), '1200');
+    await review();
+    await expect
+      .poll(() => container.textContent)
+      .toContain(en.t('admin.clients.problem.longer-than-realm', { seconds: '900' }));
     expect(onReview).not.toHaveBeenCalled();
-    expect(container.textContent).toContain(
-      en.t('admin.clients.problem.longer-than-realm', { seconds: '900' })
-    );
     expect(container.textContent).toContain(en.t('admin.clients.problem.summary'));
   });
 
-  it('holds a development client to the realm’s development lifetime', () => {
+  it('holds a development client to the realm’s development lifetime', async () => {
     const onReview = vi.fn(() => true);
-    const container = render(
+    await mount(
       <ClientSettingsForm client={CLIENT} limits={LIMITS} locked={false} onReview={onReview} />
     );
-    select(
-      fieldOf(container, en.t('admin.clients.field.environment')) as HTMLSelectElement,
+    await userEvent.selectOptions(
+      page.getByRole('combobox', { name: en.t('admin.clients.field.environment') }),
       'development'
     );
-    type(
-      fieldOf(container, en.t('admin.clients.field.access-lifetime')) as HTMLInputElement,
-      '1200'
-    );
-    review(container);
+    await userEvent.fill(textbox(en.t('admin.clients.field.access-lifetime')), '1200');
+    await review();
     expect(onReview).toHaveBeenCalledWith({
       environment: 'development',
       accessTokenLifespanSeconds: 1200,
@@ -219,11 +173,11 @@ describe('the Settings form', () => {
     ).toEqual({ name: 'Docs', description: null, accessTokenLifespanSeconds: null });
   });
 
-  it('gives every field an explanation and a docs.qauth.dev link', () => {
+  it('gives every field an explanation and a docs.qauth.dev link', async () => {
     for (const [field, docs] of Object.entries(CLIENT_FIELD_DOCS)) {
       expect(docs, field).toMatch(/^https:\/\/docs\.qauth\.dev\/\S+$/);
     }
-    const container = render(
+    const container = await mount(
       <ClientSettingsForm client={CLIENT} limits={LIMITS} locked={false} onReview={() => true} />
     );
     const links = [...container.querySelectorAll('a[href^="https://docs.qauth.dev/"]')];
@@ -232,14 +186,14 @@ describe('the Settings form', () => {
 });
 
 describe('the Access form', () => {
-  it('offers the device grant and ID-JAG only where the deployment advertises them', () => {
+  it('offers the device grant and ID-JAG only where the deployment advertises them', async () => {
     const none = { deviceCode: false, idJag: false };
     expect(offeredGrants(CLIENT.grantTypes, none)).not.toContain(DEVICE);
     expect(offeredGrants(CLIENT.grantTypes, none)).not.toContain(ID_JAG);
     expect(offeredGrants(CLIENT.grantTypes, { deviceCode: true, idJag: false })).toContain(DEVICE);
     // A grant the client holds stays, so it can be taken away.
     expect(offeredGrants([...CLIENT.grantTypes, ID_JAG], none)).toContain(ID_JAG);
-    const container = render(
+    const container = await mount(
       <ClientAccessForm client={CLIENT} grants={none} locked={false} onReview={() => true} />
     );
     expect(container.textContent).not.toContain(en.t('admin.clients.grant.device'));
@@ -394,7 +348,7 @@ describe('the full new-client form', () => {
 });
 
 describe('a refused change', () => {
-  it('lists the fields the admin API named, by their names where the page has them', () => {
+  it('lists the fields the admin API named, by their names where the page has them', async () => {
     function Refusal() {
       const label = useClientFieldLabel();
       return (
@@ -412,7 +366,7 @@ describe('a refused change', () => {
         />
       );
     }
-    const container = render(<Refusal />);
+    const container = await mount(<Refusal />);
     const items = [...container.querySelectorAll('[data-refusal-issues] li')].map(
       (item) => item.textContent
     );
