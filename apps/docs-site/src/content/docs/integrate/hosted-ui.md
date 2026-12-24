@@ -670,11 +670,11 @@ A request the authorization endpoint's schema refuses (a parameter missing,
 repeated, malformed or over its bound) goes to the page with `reason=request`
 when its `client_id` or `redirect_uri` is what the schema refuses. When both
 pass, the endpoint checks the client and the redirect URI as for any request:
-one it refuses goes to the page as the first two rows say, and a request whose
-client and redirect URI check out keeps its `400` in JSON, since its error
-could go back to the client (RFC 6749 §4.1.2.1). A request over the rate limit
-goes to the page with no `Retry-After`, which on a redirect would ask the
-browser to wait before it shows the page.
+one it refuses goes to the page as the first two rows say. When they check out,
+the browser never comes to this page: the error goes back to the client, in
+every realm ([Errors](/integrate/oauth-flow/#errors), #1402). A request over the
+rate limit goes to the page, never to the client, and with no `Retry-After`,
+which on a redirect would ask the browser to wait before it shows the page.
 
 `host` is the app's host, for an app the operator did not set up whose return
 URI is a web URL: text for the page to show, never a link. Anyone can write the
