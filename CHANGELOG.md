@@ -1301,6 +1301,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Every container image is pinned by digest** ([#1547]). The Dockerfiles, the
+  Compose files and the workflows named their images by tag alone, so the same
+  checkout could build on, or run, other content the next day. Each now carries
+  `tag@sha256:…`, and Dependabot proposes the newer digest of the same tag every
+  week. **Upgrading:** `docker compose pull` brings no newer PostgreSQL, Redis or
+  nginx build any more; a newer checkout does, or an override file that names one
+  ([Docker guide](https://docs.qauth.dev/operate/docker/#overview)).
 - **The consent screen shows a CIMD client's whole `client_id` URL when its host
   is not on the realm's allowlist** ([#917], ADR-019 Decision 6). With the
   default `accept-any-https` trust policy, anyone who can publish a file on a
@@ -9824,6 +9831,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
