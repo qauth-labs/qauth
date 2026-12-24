@@ -7,7 +7,7 @@ Decision 7, as a default deployment serves it (#525). Generated; never edit thes
 | ------------------------ | ------------------------------------------------------------------------------------------- |
 | `openapi-admin.json`     | The admin API. The admin listener is off by default (`ADMIN_API_ENABLED`), so it lists none |
 | `openapi-account.json`   | The account API's operations the server serves, `/account/v1-rc.1`                          |
-| `openapi-developer.json` | The developer API, `/developer/v1-rc.0`                                                     |
+| `openapi-developer.json` | The developer API, `/developer/v1-rc.1`                                                     |
 
 Each is the family's operations cut from its listener's document, with the family's own `info`,
 contract version (`v1-rc.0`), server entry and security schemes. A listener serves the same
