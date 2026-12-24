@@ -1101,6 +1101,21 @@ export async function answerInteractionStep(
   });
 }
 
+/** Cancel the interaction at its current step, as the page's "Cancel" does. */
+export async function cancelInteractionStep(
+  app: FastifyInstance,
+  { jar, interactionId }: InteractionInBrowser,
+  send: SendAsBrowser = browserOf(app)
+): Promise<LightMyRequestResponse> {
+  const { csrf } = await readInteractionStep(app, interactionId, send);
+  return send(jar, {
+    method: 'POST',
+    url: `${INTERACTION_API_PREFIX}/${interactionId}/cancel`,
+    headers: { ...pageHeaders(jar), 'content-type': 'application/json' },
+    payload: JSON.stringify({ csrf }),
+  });
+}
+
 /** What a started wallet flow gives the browser. */
 export interface StartedWalletFlow extends InteractionInBrowser {
   /** The flow's handle, read from the interaction's record: no page ever holds it. */
