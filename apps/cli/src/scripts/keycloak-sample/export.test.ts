@@ -49,6 +49,27 @@ const exported = (run: number) => {
 };
 
 describe('withoutKeys', () => {
+  it('replaces a setting it does not know, which may hold a key', () => {
+    const provider = {
+      name: 'ec',
+      config: { ellipticPrivateKey: ['a key'], keyUse: ['SIG'], active: ['true'] },
+    };
+    expect(withoutKeys({ components: { [KEY_PROVIDER]: [provider] } })).toEqual({
+      components: {
+        [KEY_PROVIDER]: [
+          {
+            name: 'ec',
+            config: {
+              ellipticPrivateKey: ['fixture-only-ec-ellipticPrivateKey'],
+              keyUse: ['SIG'],
+              active: ['true'],
+            },
+          },
+        ],
+      },
+    });
+  });
+
   it('replaces each of the realm’s own keys with a text that names it, and nothing else', () => {
     const realm = exported(1);
     const [rsa, hmac] = realm.components[KEY_PROVIDER];

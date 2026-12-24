@@ -4,8 +4,11 @@
  */
 
 const KEY_PROVIDER = 'org.keycloak.keys.KeyProvider';
-/** The settings of a key provider that hold a key, or name one. */
-const KEY_SETTINGS = ['privateKey', 'certificate', 'secret', 'kid'];
+/**
+ * The settings of a key provider that say how a key is used. Any other one may
+ * hold the key, under a name that differs from one kind of key to the next.
+ */
+const PLAIN_SETTINGS = ['active', 'algorithm', 'enabled', 'keySize', 'keyUse', 'priority'];
 
 type Members = Readonly<Record<string, unknown>>;
 
@@ -30,9 +33,9 @@ export function withoutKeys(realm: unknown): Members {
     const config = Object.fromEntries(
       Object.entries(provider['config']).map(([setting, value]) => [
         setting,
-        KEY_SETTINGS.includes(setting)
-          ? [`fixture-only-${String(provider['name'])}-${setting}`]
-          : value,
+        PLAIN_SETTINGS.includes(setting)
+          ? value
+          : [`fixture-only-${String(provider['name'])}-${setting}`],
       ])
     );
     return { ...provider, config };

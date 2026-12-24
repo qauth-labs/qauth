@@ -31,8 +31,17 @@ export interface Keycloak {
 
 const run = promisify(execFile);
 
-const adminEnvironment = ({ username, password }: Admin) => ({
-  ...process.env,
+/**
+ * This process's environment without the settings of a Keycloak, which would
+ * point the throwaway one at a database that is in use, for example.
+ */
+const environment = (): NodeJS.ProcessEnv =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !/^(KC|KEYCLOAK|QUARKUS)_/.test(name))
+  );
+
+const adminEnvironment = ({ username, password }: Admin): NodeJS.ProcessEnv => ({
+  ...environment(),
   KC_BOOTSTRAP_ADMIN_USERNAME: username,
   KC_BOOTSTRAP_ADMIN_PASSWORD: password,
 });
@@ -141,7 +150,7 @@ export function unpacked(home: string, workDirectory: string): Keycloak {
     },
     async exportRealm(realm, target) {
       await stop();
-      await run(script, ['export', '--file', target, '--realm', realm]);
+      await run(script, ['export', '--file', target, '--realm', realm], { env: environment() });
     },
     // The copy goes with the working directory.
     remove: stop,

@@ -38,4 +38,5 @@ it('writes the golden report of the sample realm, and no secret outside the user
   for (const text of [...written, test.stdout(), test.stderr()]) {
     expect(text).not.toContain('fixture-only-');
   }
-});
+  // The first run loads the command, which takes seconds on a busy machine.
+}, 60_000);
