@@ -30,7 +30,8 @@ import { USERS_FILE } from './users';
  * realm file for `policies`, `scopes`, `clients`, `mappers`, `roles` and
  * `groups`, its people as a file for `db:import-users` (#1341), and a report of
  * what became of each element of the export. It works offline. The users file
- * alone holds a secret: the hashes of the passwords.
+ * alone holds secrets: the hashes of the passwords, and the keys of the
+ * authenticator apps (#1343).
  */
 
 const FLAGS = Object.freeze({
@@ -121,7 +122,7 @@ function summaryText({ report, users, people }: Conversion, directory: string): 
     ...(users.length === 0
       ? []
       : [
-          `${USERS_FILE} holds the hashes of their passwords. Import it on the server host with db:import-users once the realm is imported, then delete it.`,
+          `${USERS_FILE} holds the hashes of their passwords and the keys of their authenticator apps. Import it on the server host with db:import-users once the realm is imported, then delete it.`,
         ]),
     '',
   ].join('\n');
@@ -140,7 +141,8 @@ export const keycloakCommand: Command = {
     '               the clients, the protocol mappers as token mappers, the roles and',
     '               the groups',
     '  users.jsonl  the people QAuth can import, for db:import-users: only you can read it,',
-    '               since it holds the hashes of their passwords. Not written when there are none',
+    '               since it holds the hashes of their passwords and the keys of their',
+    '               authenticator apps. Not written when there are none',
     '  report.json  what became of each element of the export, for a program',
     '  report.md    the same, for people, grouped by client',
     '',
@@ -148,8 +150,8 @@ export const keycloakCommand: Command = {
     'export from the admin console, which has no users and masks its secrets. The command',
     'calls neither Keycloak nor QAuth.',
     '',
-    'No client secret, password, hash or private key of the export is in realm.json or in',
-    'the report: that names each one, and the export keeps it. A full export holds them in',
+    'No client secret, password, hash or key of the export is in realm.json or in the',
+    'report: that names each one, and the export keeps it. A full export holds them in',
     'clear, so guard it like a password, and users.jsonl too: delete it once it is imported.',
     'A secret that somebody wrote in a text of their own, such as an attribute of a group,',
     'may be in realm.json: read it before you commit it.',

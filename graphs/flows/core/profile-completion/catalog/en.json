@@ -1,0 +1,16 @@
+{
+  "Profile.task": "Give your details",
+  "Profile.changes": "Your details are saved on your account and may be shared with the apps you use, as your organisation decides. Leaving an optional field empty saves nothing for it. If you cancel, nothing is saved, and you are asked again the next time you sign in if a needed detail is missing.",
+  "Profile.heading": "Your details",
+  "Profile.lead.signUp": "Your account is created. Add your details to finish.",
+  "Profile.lead.firstUpstream": "Your account is created. Check the details the other service sent, and add what is missing.",
+  "Profile.lead.requested": "Your administrator asked you to check your details. Check them, then continue.",
+  "Profile.lead.missing": "Your account needs a few more details before you continue.",
+  "Profile.account": "For {account}",
+  "Profile.field.required": "{requiredLabel}",
+  "Profile.field.optional": "{label} (optional)",
+  "Profile.refused.title": "Some details need another look",
+  "Profile.refused.body": "Nothing was saved. Correct what is marked below, then continue.",
+  "Profile.submit": "Continue",
+  "Profile.cancel": "Cancel sign-in"
+}

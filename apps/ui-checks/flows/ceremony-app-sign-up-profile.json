@@ -1,0 +1,73 @@
+{
+  "page": "ceremony-app/sign-up",
+  "description": "A registration in a realm with a user profile schema, with JavaScript off (#1506): after the address, the code and the password, the person's details, each field a plain control; a job title too short brings the step back with why beside the field, and the form, whose optional fields stay empty, sends the browser on to the client.",
+  "steps": [
+    {
+      "goto": "/ui/interaction/c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0"
+    },
+    {
+      "fill": {
+        "label": "Email address",
+        "value": "new@example.com"
+      }
+    },
+    {
+      "submit": "Continue"
+    },
+    {
+      "fill": {
+        "label": "Code",
+        "value": "12345678"
+      }
+    },
+    {
+      "submit": "Verify"
+    },
+    {
+      "fill": {
+        "label": "New password",
+        "value": "tell us more about yourself"
+      }
+    },
+    {
+      "submit": "Create account"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/cHJvZmlsZS1zaWduLXVwLWludGVyYWN0aW9uLW9mcy0",
+        "heading": "Your details",
+        "text": "Your account is created. Add your details to finish."
+      }
+    },
+    {
+      "fill": {
+        "label": "Job title",
+        "value": "x"
+      }
+    },
+    {
+      "submit": "Continue"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/cHJvZmlsZS1yZWZ1c2VkLWludGVyYWN0aW9uLTMyYi0",
+        "heading": "Your details",
+        "text": "Use at least 2 characters."
+      }
+    },
+    {
+      "fill": {
+        "label": "Job title",
+        "value": "Site engineer"
+      }
+    },
+    {
+      "submit": "Continue"
+    },
+    {
+      "expect": {
+        "heading": "Signed in to the example client"
+      }
+    }
+  ]
+}

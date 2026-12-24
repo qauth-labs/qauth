@@ -1975,6 +1975,126 @@
     "message": "Cancel",
     "description": "A button that leaves the page without saving anything. The link the person was sent keeps working until it expires."
   },
+  "ceremony.profile.title": {
+    "message": "Your details",
+    "description": "The title of the browser tab on the page that asks a person for details about themselves, such as a department or a nickname. The organisation chose which details."
+  },
+  "ceremony.profile.heading": {
+    "message": "Your details",
+    "description": "The heading of that page."
+  },
+  "ceremony.profile.lead.sign-up": {
+    "message": "Your account is created. Add your details to finish.",
+    "description": "Under the heading, when the person just created the account."
+  },
+  "ceremony.profile.lead.first-upstream": {
+    "message": "Your account is created. Check the details the other service sent, and add what is missing.",
+    "description": "Under the heading, when the person just created the account by signing in with another service, such as their company's sign-in. That service may have sent some of the details."
+  },
+  "ceremony.profile.lead.requested": {
+    "message": "Your administrator asked you to check your details. Check them, then continue.",
+    "description": "Under the heading, during a sign-in, when an administrator asked this person to go over their details."
+  },
+  "ceremony.profile.lead.missing": {
+    "message": "Your account needs a few more details before you continue.",
+    "description": "Under the heading, during a sign-in, when a detail every account must have is empty."
+  },
+  "ceremony.profile.account": {
+    "message": "For <account></account>",
+    "description": "Under the heading: the account the details are about. The page puts the address between the <account> tags; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.profile.needs-script": {
+    "message": "JavaScript is off, so this page cannot show the details your account already has. A field you leave empty keeps what it has.",
+    "description": "Above the form, only in a browser with JavaScript turned off."
+  },
+  "ceremony.profile.needs-script.upstream": {
+    "message": "JavaScript is off, so this page cannot show the details the other service sent. Fill them in yourself.",
+    "description": "Above the form, only in a browser with JavaScript turned off, when the person just created the account by signing in with another service."
+  },
+  "ceremony.profile.optional": {
+    "message": "{label} (optional)",
+    "description": "The label of a field the person may leave empty. {label} is the name the organisation gave the field, such as Nickname."
+  },
+  "ceremony.profile.choose": {
+    "message": "Choose one",
+    "description": "The first entry of a list, before the person chooses one of the organisation's entries. Choosing it leaves the field empty."
+  },
+  "ceremony.profile.rule.between": {
+    "message": "{min} to {max} characters.",
+    "description": "Under a text field: how short and how long its value may be. {min} and {max} are numbers."
+  },
+  "ceremony.profile.rule.up-to": {
+    "message": "{max, plural, one {Up to # character.} other {Up to # characters.}}",
+    "description": "Under a text field: how long its value may be. {max} is a number."
+  },
+  "ceremony.profile.submit": {
+    "message": "Continue",
+    "description": "The button under the form: it saves the details and goes on."
+  },
+  "ceremony.profile.cancel": {
+    "message": "Cancel sign-in",
+    "description": "A button under the form: it ends the sign-in without saving the details. The app the person came from is told it was cancelled; the account stays."
+  },
+  "ceremony.profile.refused.title": {
+    "message": "Some details need another look",
+    "description": "The first line of the message shown when this service refused one or more of the details."
+  },
+  "ceremony.profile.refused.body": {
+    "message": "Nothing was saved. Correct what is marked below, then continue.",
+    "description": "Under that line. Each refused field says what is wrong with it."
+  },
+  "ceremony.profile.refused.unshown": {
+    "message": "{field}: this page no longer asks for it.",
+    "description": "One line of that message, for a refused detail the page does not show, because the organisation changed its fields meanwhile. {field} is the field's technical name, such as costCenter."
+  },
+  "ceremony.profile.refused.required": {
+    "message": "Fill in this field.",
+    "description": "Beside a refused field that was left empty but needs a value."
+  },
+  "ceremony.profile.refused.required.choice": {
+    "message": "Choose one of the entries in the list.",
+    "description": "Beside a refused list, when nothing on it was chosen or the entry is no longer offered."
+  },
+  "ceremony.profile.refused.too-short": {
+    "message": "{min, plural, one {Use at least # character.} other {Use at least # characters.}}",
+    "description": "Beside a refused text field. {min} is a number."
+  },
+  "ceremony.profile.refused.too-long": {
+    "message": "{max, plural, one {Use at most # character.} other {Use at most # characters.}}",
+    "description": "Beside a refused text field. {max} is a number."
+  },
+  "ceremony.profile.refused.text": {
+    "message": "Use plain text on one line, without the characters < and >.",
+    "description": "Beside a refused text field that held line breaks, angle brackets or characters that cannot be shown."
+  },
+  "ceremony.profile.refused.email": {
+    "message": "Enter an email address, such as name@example.com.",
+    "description": "Beside a refused field that takes an email address."
+  },
+  "ceremony.profile.refused.url": {
+    "message": "Enter a web address that starts with http:// or https://.",
+    "description": "Beside a refused field that takes a web address."
+  },
+  "ceremony.profile.refused.date": {
+    "message": "Enter a full date: day, month and year.",
+    "description": "Beside a refused date field."
+  },
+  "ceremony.profile.refused.day-between": {
+    "message": "Choose a day from {min} to {max}.",
+    "description": "Beside a refused date field. {min} and {max} are dates, written out in the page's language."
+  },
+  "ceremony.profile.refused.day-from": {
+    "message": "Choose {min} or a later day.",
+    "description": "Beside a refused date field. {min} is a date, written out in the page's language."
+  },
+  "ceremony.profile.refused.day-until": {
+    "message": "Choose {max} or an earlier day.",
+    "description": "Beside a refused date field. {max} is a date, written out in the page's language."
+  },
+  "ceremony.profile.refused.other": {
+    "message": "This value was not accepted. Check it and try again.",
+    "description": "Beside a refused field, for a reason this page has no other words for."
+  },
   "ceremony.device.code.title": {
     "message": "Connect a device",
     "description": "The title of the page where a person types the code their TV, console or command line shows, to sign in there."
@@ -8205,7 +8325,7 @@
   },
   "admin.users.required-actions.action.complete-profile": {
     "message": "Complete the profile",
-    "description": "The name of the required action that asks the person to fill in what the realm's profile requires; the console does not offer it yet (#700)."
+    "description": "The name of the required action that asks the person to check and fill in their profile details (#700, #1506)."
   },
   "admin.users.required-actions.help.update-password": {
     "message": "At the next sign-in, the person chooses a new password, after a code mailed to their address when the password is their only factor.",
@@ -8220,8 +8340,8 @@
     "description": "What the required action 'Register a passkey' asks of the person (#700)."
   },
   "admin.users.required-actions.help.complete-profile": {
-    "message": "At the next sign-in, the person fills in what the realm's profile requires.",
-    "description": "What the required action 'Complete the profile' asks of the person (#700)."
+    "message": "At the next sign-in, the person checks and fills in the profile fields they edit. The realm's user profile needs at least one such field, or the action is refused.",
+    "description": "What the required action 'Complete the profile' asks of the person, and when the admin API refuses it (#700, #1506)."
   },
   "admin.users.required-actions.asked.report": {
     "message": "Reported by the person on {time}: a sign-in that was not theirs.",

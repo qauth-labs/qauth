@@ -14,6 +14,8 @@ import { LogoutConfirmScreen } from './logout/logout-confirm-screen';
 import { LOGOUT_CONFIRM_STEP } from './logout/steps';
 import { PasskeyCreateScreen } from './passkey/enrol-screen';
 import { PasskeyGetScreen } from './passkey/passkey-screen';
+import { ProfileScreen } from './profile/profile-screen';
+import { PROFILE_STEP } from './profile/steps';
 import { RecoveryCodeScreen } from './recovery/recovery-code-screen';
 import { RecoveryCodesScreen } from './recovery/recovery-codes-screen';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
@@ -113,7 +115,8 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * confirmation, which the consent always follows. The upstream identity
  * providers' (#639, #670): `upstream`, a sign-in a provider did not complete,
  * and `upstream_link`, whether the identity it proved starts an account or
- * joins one.
+ * joins one. The person's profile details (#1506): `profile`, the fields of
+ * the realm's user profile schema the person edits.
  *
  * `registry.test.ts` holds the map to the contract: every step the
  * Interaction API serves has a screen here, save the path markers.
@@ -145,6 +148,7 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [DEVICE_CONFIRM_STEP, DeviceConfirmScreen],
   [UPSTREAM_STEP, UpstreamScreen],
   [UPSTREAM_LINK_STEP, UpstreamLinkScreen],
+  [PROFILE_STEP, ProfileScreen],
 ]);
 
 /**
@@ -156,7 +160,8 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
  * offers; the approval and the admin enrolment their passkey's options;
  * the wallet's wait and its result what they are about; and the device's
  * code how many letters it has, and its confirmation the code to compare;
- * and the upstream steps the providers they name.
+ * and the upstream steps the providers they name; and the profile its
+ * fields.
  */
 const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   CONSENT_STEP,
@@ -172,6 +177,7 @@ const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   DEVICE_CONFIRM_STEP,
   UPSTREAM_STEP,
   UPSTREAM_LINK_STEP,
+  PROFILE_STEP,
 ]);
 
 /**

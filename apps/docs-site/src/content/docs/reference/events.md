@@ -304,6 +304,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:admin.change_applied:v1-rc.0`](#adminchange_applied-v1-rc0)                                       | admin    | info     | v0.2.0  |
 | [`urn:qauth:event:admin.break_glass_used:v1-rc.0`](#adminbreak_glass_used-v1-rc0)                                   | admin    | critical | v0.2.8  |
 | [`urn:qauth:event:admin.enrolment_completed:v1-rc.0`](#adminenrolment_completed-v1-rc0)                             | admin    | info     | v0.2.10 |
+| [`urn:qauth:event:admin.access_imported:v1-rc.0`](#adminaccess_imported-v1-rc0)                                     | admin    | info     | v0.3.2  |
 | [`urn:qauth:event:webhook.test:v1-rc.0`](#webhooktest-v1-rc0)                                                       | user     | info     | v0.2.10 |
 | [`urn:qauth:event:webhook.subscription_disabled:v1-rc.0`](#webhooksubscription_disabled-v1-rc0)                     | admin    | warning  | v0.2.11 |
 
@@ -791,7 +792,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.imported v1-rc.0
 
-**Account imported.** An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the hash of the password the person already has, an Argon2id or a PBKDF2 one. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.
+**Account imported.** An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the ways to sign in the person already has: the hash of a password, an Argon2id or a PBKDF2 one, the identities at the realm’s upstream providers, or both, and an authenticator app (TOTP) when the record has one. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address, the hash, an upstream identity nor the TOTP secret. The roles and groups of a batch’s accounts are counted in an `admin.access_imported` event. A record the command refused or skipped records no event, and neither does a dry run.
 
 - Identifier: `urn:qauth:event:user.imported:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.3.2
@@ -1638,6 +1639,22 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | Member         | Type | Required | Meaning                                                  |
 | -------------- | ---- | -------- | -------------------------------------------------------- |
 | `credentialId` | UUID | yes      | The id of the passkey credential the account registered. |
+
+### admin.access_imported v1-rc.0
+
+**Roles and groups imported.** An operator gave accounts their roles and groups as they imported them with the `db:import-users` command, on a host that holds the database credentials. Giving a role or a group is a security operation; the command records one event for each batch of at most 100 accounts that gives any, with the counts, in the transaction that creates the accounts. Each of those accounts has its own `user.imported` event beside it. The actor is `operator_cli`, with the operating-system user when the host names one. A default group an account joins as every new account does is counted only when its record names the group. A dry run records no event.
+
+- Identifier: `urn:qauth:event:admin.access_imported:v1-rc.0`
+- Category: `admin` · Severity: `info` · Since: v0.3.2
+- Subject: none: the event never carries one
+- Schema: [admin.access_imported.v1-rc.0.json](/schemas/events/admin.access_imported.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member     | Type    | Required | Meaning                                                                                                                  |
+| ---------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `accounts` | integer | yes      | How many of the batch’s accounts were given at least one role or group.                                                  |
+| `roles`    | integer | yes      | How many roles were given to the accounts directly, realm roles and client roles, counted once per account that got one. |
+| `groups`   | integer | yes      | How many group memberships were given, counted once per account that got one.                                            |
 
 ### webhook.test v1-rc.0
 

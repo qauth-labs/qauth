@@ -77,7 +77,7 @@ describe('migration 0113 (an account’s profile values)', () => {
     expect(statements[1]).toBe(`REVOKE ALL ON FUNCTION ${SIGNATURE} FROM PUBLIC;`);
   });
 
-  it('runs as a definer with a pinned search path, the admin role alone executing it', () => {
+  it('runs as a definer with a pinned search path, only the admin and web roles executing it', () => {
     expect(body).toContain('SECURITY DEFINER');
     expect(body).toContain('SET search_path = pg_catalog, pg_temp');
     // Every table it names is schema-qualified: the search path holds none of ours.
@@ -85,7 +85,8 @@ describe('migration 0113 (an account’s profile values)', () => {
       ...body.matchAll(/\b(?:FROM|INTO|UPDATE|JOIN)\s+(?!public\.)("?[a-z_]+"?)\b(?!\s*\()/g),
     ].map((match) => match[1]);
     expect(unqualified).toEqual([]);
-    expect(FUNCTION_GRANTS[SIGNATURE]).toEqual(['admin']);
+    // `web` for the person's own values, the sign-in's `profile` step (#1506).
+    expect(FUNCTION_GRANTS[SIGNATURE]).toEqual(['admin', 'web']);
   });
 
   it('writes for a person’s account of the realm alone', () => {

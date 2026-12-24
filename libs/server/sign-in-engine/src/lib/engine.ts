@@ -67,6 +67,8 @@ import { readIdentifier } from './identifier';
 import { checkNewPassword, readPasswordMinLength } from './new-password';
 import {
   type AccountDirectory,
+  type AccountProfileForm,
+  type AccountProfiles,
   type AccountRegistrations,
   type AccountResets,
   type AddressVerifier,
@@ -77,6 +79,7 @@ import {
   type EmailCodeDigest,
   type IdentifierDigest,
   type LadderCounter,
+  type MeetableRequiredAction,
   MFA_MODES,
   NO_HARD_ACTION,
   NO_PASSWORD_REHASH,
@@ -207,7 +210,9 @@ import {
  *    show the first set of recovery codes it owes; and that set (#649). A
  *    first passkey or TOTP binds to a verified account with no mailed code:
  *    the account decides, never a channel (ADR-017 Decision 8, amended
- *    2026-11-08); an unclaimed account binds none.
+ *    2026-11-08); an unclaimed account binds none. Last, with `profiles`, the
+ *    person's profile details (#1506): when a required one has no value, when
+ *    an admin asked for them, or when this transaction created the account.
  * 9. Complete: the transport mints the session or the code.
  *
  * A registration (#640; `RoundContext.flow` `register`, from `prompt=create`)
@@ -215,8 +220,10 @@ import {
  * client must both allow it, on every round. Rule 6 asks for the address
  * alone; then its mailbox is proved with an 8-digit code, the same step for a
  * new address and an existing one, and a new address sets its password and
- * the account is created (ADR-017 Decision 8). An account that holds the
- * address is helped to sign in to it: rule 7 on. The flow is graphed in
+ * the account is created (ADR-017 Decision 8); then the person's profile
+ * details are asked for, when the realm's schema has any (#1506). An account
+ * that holds the address is helped to sign in to it: rule 7 on. The flow is
+ * graphed in
  * `graphs/flows/core/sign-up/flow.yaml`. On a transport that lets the
  * person switch (`RoundContext.switchFlows`, #1079), a sign-in's first step
  * offers the `register` path marker under the same gate, and a
@@ -316,11 +323,24 @@ export interface SignInEngineDependencies {
   /**
    * Where a required action the account has met is cleared (#700):
    * `setup_mfa` and `setup_passkey`, once the sign-in bound what they ask
-   * for or found it bound. Without it, the sign-in still asks for what is
-   * owed and still completes once it is met; the action stays listed until a
-   * sign-in with the port clears it.
+   * for or found it bound, and `complete_profile`, once the person answered
+   * the `profile` step (#1506). Without it, the sign-in still asks for what
+   * is owed and still completes once it is met; the action stays listed until
+   * a sign-in with the port clears it.
    */
   readonly requiredActions?: RequiredActionStore;
+  /**
+   * The accounts' profile details (#1506; ADR-020 fork E). With them the
+   * engine serves `profile` as the last step of rule 8: once for an account
+   * with a required field that has no value, for one that owes
+   * `complete_profile`, and for one this transaction created, while the
+   * realm's schema has a field the person edits. A sign-in that owes it on a
+   * transport that cannot serve the step is answered with a redirect; so is a
+   * registration there, before anything is mailed or written, while a field
+   * is required. A reset of a password asks for none: the next sign-in does.
+   * Without them nothing is asked.
+   */
+  readonly profiles?: AccountProfiles;
   /**
    * Registration (#640; ADR-017 Decision 8): its gate and the write that
    * creates an account. A registration also needs `emailCodes` and
@@ -521,8 +541,8 @@ function withErrorProvider(offer: StepOffer, entry: UpstreamProviderEntry): Step
  * The steps no role may take: an email code is never an authenticator
  * (ADR-017 Decision 5), a new password proves nothing, and a recovery code
  * stands in for a factor without being one (ADR-017 Decision 8); all are the
- * engine's own, as are showing a new set of recovery codes and the
- * enrolments of a passkey (#651) and of a TOTP (#653).
+ * engine's own, as are showing a new set of recovery codes, the enrolments
+ * of a passkey (#651) and of a TOTP (#653) and the profile details (#1506).
  */
 const NEVER_A_FACTOR: readonly StepName[] = Object.freeze([
   'email_code',
@@ -531,6 +551,7 @@ const NEVER_A_FACTOR: readonly StepName[] = Object.freeze([
   'recovery_codes',
   'totp_setup',
   'webauthn_create',
+  'profile',
 ]);
 
 /**
@@ -890,6 +911,29 @@ function checkedRegistrationStart(
   };
 }
 
+/** Whether the `profile` step may show `value`: its personal data's display rule. */
+const showsProfileValue = (value: string): boolean =>
+  grammarStep('profile').personal.safeParse({ values: { value } }).success;
+
+/**
+ * What the `profile` step shows after a refused answer (#1506): what the
+ * person typed for each of its fields, and the known value of a field they
+ * did not name. A typed value the step's display rule refuses is left out,
+ * and so is a field the form does not list.
+ */
+function typedProfile(
+  form: AccountProfileForm,
+  typed: Readonly<Record<string, string>>
+): Readonly<Record<string, string>> {
+  const shown: [string, string][] = [];
+  for (const { name } of form.fields) {
+    const known = Object.hasOwn(form.values, name) ? form.values[name] : undefined;
+    const value = Object.hasOwn(typed, name) ? typed[name]?.trim() : known;
+    if (value !== undefined && showsProfileValue(value)) shown.push([name, value]);
+  }
+  return Object.freeze(Object.fromEntries(shown));
+}
+
 /** Build a sign-in engine. */
 export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine {
   const handlers = buildHandlers(deps);
@@ -902,8 +946,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
   const ladder = deps.hooks?.ladder ?? NO_LADDER;
   /**
    * Whether the engine answers `step` itself: a handler's, the email code of
-   * the inline verification, the new password of the forced update, or a
-   * set-up the engine runs (a passkey's, a TOTP's).
+   * the inline verification, the new password of the forced update, a set-up
+   * the engine runs (a passkey's, a TOTP's), or the profile details.
    */
   const knows = (step: StepName) =>
     handlers.byStep.has(step) ||
@@ -914,7 +958,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     (isFlowSwitch(step) && deps.registrations !== undefined) ||
     ((step === 'recovery_code' || step === 'recovery_codes') && recoveryCodes !== undefined) ||
     (step === 'webauthn_create' && deps.passkeys !== undefined) ||
-    (step === 'totp_setup' && deps.totp !== undefined);
+    (step === 'totp_setup' && deps.totp !== undefined) ||
+    (step === 'profile' && deps.profiles !== undefined);
   /** Report a failure that changes no answer: a reporter that throws changes nothing either. */
   const report = (port: string, error: unknown) => {
     try {
@@ -1885,6 +1930,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           provider: proof.provider.provider,
           ...(address === null || address === undefined ? {} : { address }),
         },
+        ...(proof.created === true ? { newAccount: true as const } : {}),
       };
       await audit('passed', 'upstream');
       return null;
@@ -2747,8 +2793,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * proved the mailbox (ADR-017 Decision 8), and a claimed one sends the
      * person to sign in. An unclaimed account already gone (an earlier round of this transaction
      * ended it, and the write after it failed) leaves the address free to
-     * register. It completes with no `amr` and no `auth_time` (ADR-017
-     * Decision 10).
+     * register. Once the account is created, the person's profile details
+     * are asked for ({@link finishRegistration}, #1506). It completes with no
+     * `amr` and no `auth_time` (ADR-017 Decision 10).
      */
     const registerAddress = async (
       registrations: AccountRegistrations,
@@ -2788,6 +2835,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             ...state.transaction,
             subject: created.userId,
             unclaimedProved: undefined,
+            newAccount: true,
           };
           return null;
         }
@@ -2796,10 +2844,125 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const { subject } = state.transaction;
       if (subject === undefined)
         throw new Error('sign-in engine: a registration without its account');
+      return finishRegistration({ userId: subject, identifier, requiredActions: [] });
+    };
+
+    /** Clear a required action the account has met (#700), where the port is. */
+    const clearRequiredAction = async (
+      userId: string,
+      action: MeetableRequiredAction
+    ): Promise<void> => {
+      const store = deps.requiredActions;
+      if (store === undefined) return;
+      await fromStore('requiredActions', () => store.clear({ realmId, userId, action }));
+    };
+
+    /**
+     * The person's profile details (#1506; ADR-020 fork E,
+     * `graphs/flows/core/profile-completion/flow.yaml`): the last thing asked
+     * before a sign-in or a registration completes, after every factor and
+     * every other step, so nothing about the account's profile shows before
+     * them. Asked when this transaction created the account, when it owes
+     * `complete_profile`, or when a required field has no value; never while
+     * the realm's schema has no field the person edits, which leaves an owed
+     * action on the account.
+     *
+     * The port checks an answer with the realm's validators and stores it
+     * whole or not at all. A refused one names each refused field, and the
+     * step comes back with what the person typed. It proves nothing and
+     * matches nothing: the values are the subject's own, whatever they say.
+     *
+     * A transport that cannot serve the step gets a redirect, but for an
+     * account this transaction created: that registration completes, and the
+     * next sign-in asks. Returns the round's result, or `null` once nothing is
+     * asked.
+     */
+    const askProfile = async (
+      current: Pick<SignInAccount, 'userId' | 'identifier' | 'requiredActions'>
+    ): Promise<RoundResult | null> => {
+      const { profiles } = deps;
+      if (profiles === undefined) return null;
+      const { userId } = current;
+      const created = state.transaction.newAccount === true;
+      const requested = current.requiredActions.includes('complete_profile');
+      const form: AccountProfileForm = await fromStore('profiles', async () => {
+        const read = await profiles.read({ realmId, userId });
+        if (!Array.isArray(read?.fields) || typeof read.incomplete !== 'boolean') {
+          throw new Error('not profile details');
+        }
+        return read;
+      });
+      if (form.fields.length === 0 || !(created || requested || form.incomplete)) return null;
+      if (!served.has('profile')) return created ? null : redirect('step_not_available');
+      const params: StepParams<'profile'> = Object.freeze({
+        purpose: !created
+          ? requested
+            ? 'requested'
+            : 'missing'
+          : state.transaction.flow === undefined
+            ? 'first_upstream'
+            : 'sign_up',
+        fields: form.fields,
+      });
+      const offerWith = (rejected?: StepParams<'profile'>['rejected']): StepOffer =>
+        Object.freeze({
+          current: Object.freeze({
+            step: 'profile',
+            params: Object.freeze(rejected === undefined ? params : { ...params, rejected }),
+          }),
+          alternatives: Object.freeze([]),
+        }) as StepOffer;
+      const identifier = state.transaction.identifier ?? current.identifier;
+      const show = (values: Readonly<Record<string, string>>) => ({
+        ...(identifier === undefined ? {} : { identifier }),
+        values,
+      });
+      // An answer to another step is ignored, as every eager answer is.
+      if (turn.pending?.name !== 'profile') {
+        return offerStep(offerWith(), undefined, show(form.values));
+      }
+      const read = readPending(offerWith());
+      if (read === null) return invalidAnswer('profile');
+      turn.pending = null;
+      const values = (read.answer as StepAnswer<'profile'>).values ?? {};
+      const outcome = await fromStore('profiles', () => profiles.save({ realmId, userId, values }));
+      if (outcome?.kind === 'gone') return ended('profile', 'subject_mismatch');
+      if (outcome?.kind === 'rejected' && outcome.rejected.length > 0) {
+        await audit('refused', 'profile', 'profile_rejected');
+        return offerStep(
+          offerWith(outcome.rejected),
+          'profile_rejected',
+          show(typedProfile(form, values))
+        );
+      }
+      if (outcome?.kind !== 'saved') {
+        throw new SignInStoreUnavailableError('profiles', new Error('not a saved profile'));
+      }
+      await audit('passed', 'profile');
+      if (requested) await clearRequiredAction(userId, 'complete_profile');
+      return null;
+    };
+
+    /**
+     * Complete a registration whose account this transaction created, once
+     * the person answered their profile details, where the realm asks for any
+     * (#1506). The account exists either way: a person who leaves here signs
+     * in to it, and is asked again while a required field has no value.
+     */
+    const finishRegistration = async (
+      current: Pick<SignInAccount, 'userId' | 'identifier' | 'requiredActions'>
+    ): Promise<RoundResult> => {
+      const asked = await askProfile(current);
+      if (asked !== null) return asked;
+      const { identifier } = state.transaction;
       return Object.freeze({
         kind: 'complete',
         transaction: null,
-        signIn: Object.freeze({ subject, identifier, registered: true as const }),
+        signIn: Object.freeze({
+          subject: current.userId,
+          ...(identifier === undefined ? {} : { identifier }),
+          registered: true as const,
+        }),
       });
     };
 
@@ -2922,6 +3085,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       state.transaction = {
         ...state.transaction,
         subject: created.userId,
+        newAccount: true,
         verified: [
           ...state.transaction.verified,
           { step: 'webauthn_create', params: read.params } as OfferedStep,
@@ -3454,6 +3618,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       ) {
         return redirect('step_not_available');
       }
+    }
+    // An account this transaction created (#1506) is past the gate: it exists,
+    // and only its profile details are left to ask for.
+    if (registering && state.transaction.newAccount !== true) {
       if (!(await signUpAllowed())) {
         await audit('refused', roundStep(), 'registration_closed');
         return Object.freeze({
@@ -3462,6 +3630,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           code: REGISTRATION_NOT_ALLOWED,
           transaction: freezeTransaction(state.transaction),
         });
+      }
+      // An account of this realm needs a detail only the person can give
+      // (#1506), and this transport cannot ask for it: the registration goes
+      // on where it can, the same for every address.
+      const { profiles } = deps;
+      if (profiles !== undefined && !served.has('profile')) {
+        const required: unknown = await fromStore('profiles', () => profiles.required({ realmId }));
+        if (typeof required !== 'boolean') {
+          throw new SignInStoreUnavailableError('profiles', new Error('not a requirement'));
+        }
+        if (required) return redirect('step_not_available');
       }
       // A registration that holds an address sets a password, which the realm
       // turned off since it began (#1504): it ends, and one that starts again
@@ -3476,7 +3655,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // must allow the password it sets (#1504). A request that asks for a fresh
     // sign-in is never reset: a reset proves no authenticator. A transport or
     // an engine that cannot serve its steps sends the person elsewhere.
-    if (resetting) {
+    if (resetting && state.transaction.newAccount !== true) {
       const { resets } = deps;
       if (
         resets === undefined ||
@@ -3793,6 +3972,26 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
     }
 
+    // An address this transaction registered (#1506), as a registration or as
+    // a reset that ended an unclaimed account: only its profile details are
+    // left. A passkey's registration shows its recovery codes first, below.
+    if (
+      state.transaction.newAccount === true &&
+      (registering || resetting) &&
+      state.transaction.identifier !== undefined
+    ) {
+      const userId = state.transaction.subject;
+      if (userId === undefined) throw new Error('sign-in engine: a new account without its id');
+      const created = await fromStore('accounts', () =>
+        deps.accounts.findByUserId(realmId, userId)
+      );
+      if (created === null || created.userId !== userId) {
+        return ended('profile', 'subject_mismatch');
+      }
+      if (!created.enabled) return ended('profile', 'account_disabled');
+      return finishRegistration(created);
+    }
+
     // A reset (#642): its own rounds, from its address to the new password.
     if (resetting) return recover(beforeIdentifier);
 
@@ -4012,11 +4211,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       const shown = await showRecoveryCodes(recoveryCodes, provenAccount, subject, { owed: true });
       if (shown !== null) return shown;
-      return Object.freeze({
-        kind: 'complete',
-        transaction: null,
-        signIn: Object.freeze({ subject, registered: true as const }),
-      });
+      return finishRegistration(provenAccount);
     }
     let account: SignInAccount = provenAccount;
     // An `update_password` this transaction saw stays owed to it (#635):
@@ -4171,16 +4366,6 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * as `passkeyEnrolment: 'bound'`, not among its verified steps (it adds no
      * amr value). Returns the round's result, or `null` once nothing is owed.
      */
-    /** Clear a required action the account has met (#700), where the port is. */
-    const clearRequiredAction = async (
-      userId: string,
-      action: 'setup_mfa' | 'setup_passkey'
-    ): Promise<void> => {
-      const store = deps.requiredActions;
-      if (store === undefined) return;
-      await fromStore('requiredActions', () => store.clear({ realmId, userId, action }));
-    };
-
     /**
      * Whether the realm keeps the optional passkey offer (#1083):
      * {@link PasskeyCeremonies.offerAfterSignIn}, on this round. A port
@@ -4931,6 +5116,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const result = await showRecoveryCodes(recoveryCodes, account, subject);
       if (result !== null) return result;
     }
+
+    // Rule 8: the person's profile details (#1506; ADR-020 fork E), last, so
+    // the time they take ages no factor a binding above needs fresh.
+    const details = await askProfile(account);
+    if (details !== null) return details;
 
     // Rule 9: complete. The transport mints the session or the code, and the
     // transaction ends with it. An upstream sign-in adds no `amr` value

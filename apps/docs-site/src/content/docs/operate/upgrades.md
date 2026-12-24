@@ -3543,10 +3543,28 @@ The account console lists, links and removes upstream accounts and wallets
   `POST /auth/link/wallet` gets `401` for an older one and signs the person in
   again first; `/interaction/v1-rc.0/wallet/link` does that by itself. The
   account's owner is told by email when a wallet is linked or removed.
-- An upstream account linked before this release shows the provider and the date
-  alone: the server did not keep what identifies it there. Removing and linking it
-  again adds that.
+- An upstream account linked before this release, or brought by an import of
+  users, shows the provider and the date alone: the server does not hold what
+  identifies it there. Removing and linking it again adds that.
 - There is no migration.
+
+### An import brings more than a password: migration 0123
+
+A record of `db:import-users` may now hold an authenticator app, upstream
+identities, required actions, roles, groups and attributes
+([#1343](https://github.com/qauth-labs/qauth/issues/1343),
+[Importing users](/operate/importing-users/#more-than-a-password)).
+
+- **Import such a file only once every node runs this release.** A node of the
+  previous one neither shows an imported attribute nor puts it in a token.
+- **`imported` is a source of attributes now,** beside `self_reported` and
+  `admin_reported`. An authentication method plugin cannot have that name.
+- **The command exits `1` when something of a record was left out,** also when
+  every account was made. A file of an earlier release has none of the new
+  members, so nothing of it is.
+- **Migration 0123** replaces the function that writes an edited profile value, so
+  that the edit replaces an imported value too. It changes no table, and a node of
+  the previous release calls the function as before.
 
 ## Upgrading within 1.x
 

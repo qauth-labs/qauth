@@ -93,6 +93,8 @@ export {
 } from './lib/new-password';
 export {
   type AccountDirectory,
+  type AccountProfileForm,
+  type AccountProfiles,
   type AccountRegistration,
   type AccountRegistrations,
   type AccountReset,
@@ -133,6 +135,7 @@ export {
   type PasswordReplacement,
   type PasswordUpdates,
   type PasswordVerifier,
+  type ProfileSaveOutcome,
   type ProvedPassword,
   type RealmSignInPolicy,
   type RecoveryCodeAccount,
@@ -272,7 +275,6 @@ export { createPasskeyStep, holdsUsablePasskey } from './lib/steps/passkey';
 export { createTotpStep, holdsTotp, holdsUsableTotp } from './lib/steps/totp';
 export { fromStore, SignInStoreUnavailableError } from './lib/store';
 export {
-  base32Encode,
   createTotpService,
   hotp,
   matchTotpCode,

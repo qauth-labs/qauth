@@ -1032,7 +1032,7 @@ export const userVerified = defineEventType({
  * that created the account. `sourceSubject` is the one record in QAuth of who
  * the account was at the source, so a rerun, and an app that re-keys its own
  * rows, can tell the account by it and never by its address. Never the
- * address or the password's hash.
+ * address, the password's hash, an upstream identity or a TOTP secret (#1343).
  */
 export const userImported = defineEventType({
   name: 'user.imported',
@@ -1040,7 +1040,7 @@ export const userImported = defineEventType({
   rc: 0,
   title: 'Account imported',
   description:
-    'An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the hash of the password the person already has, an Argon2id or a PBKDF2 one. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.',
+    'An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the ways to sign in the person already has: the hash of a password, an Argon2id or a PBKDF2 one, the identities at the realm’s upstream providers, or both, and an authenticator app (TOTP) when the record has one. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address, the hash, an upstream identity nor the TOTP secret. The roles and groups of a batch’s accounts are counted in an `admin.access_imported` event. A record the command refused or skipped records no event, and neither does a dry run.',
   category: 'admin',
   severity: 'info',
   since: 'v0.3.2',

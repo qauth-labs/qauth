@@ -822,6 +822,8 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     const ownerAttributes = createUserAttributesRepository(ownerDb);
     await ownerAttributes.upsertMany(person.id, [
       { source: 'self_reported', attrKey: 'department', attrValue: 'ops', verified: false },
+      // What an import brought (#1343): the first edit replaces it, too.
+      { source: 'imported', attrKey: 'department', attrValue: 'old', verified: false },
       { source: 'self_reported', attrKey: 'email', attrValue: 'p@example.com', verified: false },
       { source: 'oidc_example', attrKey: 'department', attrValue: 'idp', verified: false },
     ]);
@@ -843,7 +845,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       'department oidc_example idp false',
       'email self_reported p@example.com false',
     ]);
-    // Emptied: both profile rows go, no other.
+    // Emptied: every profile row goes, no other.
+    await ownerAttributes.upsertMany(person.id, [
+      { source: 'imported', attrKey: 'department', attrValue: 'old', verified: false },
+    ]);
     expect(
       await adminDb.transaction((tx) =>
         attributes.setProfileValue(realmId, person.id, 'department', 'admin_reported', null, tx)
@@ -869,6 +874,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     for (const [key, source, value] of [
       ['department', 'oidc_example', 'x'],
       ['department', 'wallet', 'x'],
+      ['department', 'imported', 'x'],
       ['email', 'admin_reported', 'x'],
       ['emailVerified', 'admin_reported', 'true'],
       ['Sub', 'admin_reported', 'x'],
@@ -889,8 +895,24 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     ]) {
       expect(await sqlState(roleUser('admin').query(statement)), statement).toBe(DENIED);
     }
+    // The person's own value at a sign-in or a registration (#1506), on `web`.
+    const webDb = drizzle(roleUser('web')) as unknown as Database;
+    const ownAttributes = createUserAttributesRepository(webDb);
+    expect(
+      await webDb.transaction((tx) =>
+        ownAttributes.setProfileValue(
+          realmId,
+          person.id,
+          'department',
+          'self_reported',
+          'ports',
+          tx
+        )
+      )
+    ).toBe(true);
+    expect(await rows()).toContain('department self_reported ports false');
     // No other role runs the function.
-    for (const role of DATABASE_ROLES.filter((role) => role !== 'admin')) {
+    for (const role of DATABASE_ROLES.filter((role) => role !== 'admin' && role !== 'web')) {
       expect(
         await sqlState(
           roleUser(role).query(

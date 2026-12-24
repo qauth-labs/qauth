@@ -23,6 +23,8 @@ export * from './lib/totp';
 export * from './lib/unclaimed-accounts';
 // What the auth server works with, from the engine library it may not import.
 export {
+  type AccountProfileForm,
+  type AccountProfiles,
   type AccountRegistration,
   type AccountRegistrations,
   type AccountReset,
@@ -30,7 +32,6 @@ export {
   type AccountResets,
   type AddressVerifier,
   type AuditSink,
-  base32Encode,
   type BotChallengeProvider,
   BREACH_CHECK_FAILURES,
   type BreachCheckFailure,
@@ -78,6 +79,7 @@ export {
   type PasswordRehash,
   type PasswordReplacement,
   type PasswordUpdates,
+  type ProfileSaveOutcome,
   PROOF_OF_WORK_DEFAULT_DIFFICULTY,
   PROOF_OF_WORK_MAX_DIFFICULTY,
   PROOF_OF_WORK_MIN_DIFFICULTY,

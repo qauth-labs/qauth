@@ -160,6 +160,7 @@ export const RESERVED_AUTH_METHOD_TYPES: readonly string[] = Object.freeze([
   'webauthn',
   'self_reported',
   'admin_reported',
+  'imported',
   'totp',
   'recovery_code',
   'email_code',

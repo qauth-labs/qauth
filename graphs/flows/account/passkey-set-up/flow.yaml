@@ -186,7 +186,7 @@ states:
       account's strongest bound factor. Passkey-first when the request has no login_hint and the realm keeps
       signIn.passkeyFirst (#1504); no upstream provider creates an account here. A realm that turns passkeys off during
       the sign-in is asked for none: the set-up ends without a passkey.
-    source: apps/auth-server/src/app/helpers/interaction-engines.ts:539
+    source: apps/auth-server/src/app/helpers/interaction-engines.ts:540
     invoke: { flow: core.sign-in }
     on:
       DONE:
@@ -199,13 +199,13 @@ states:
 
   checkingAccount:
     title: Bind no passkey to an unclaimed account
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4157
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4352
     always:
       - guard: unclaimed
         target: code_issued.unclaimed
         effect: [signInFresh]
         say: 'the account is not claimed: the sign-in completes with no enrolment'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4157
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4352
       - target: offeringPasskey
         say: 'the account is claimed'
 
@@ -215,7 +215,7 @@ states:
       The webauthn_create step, drawn on the ceremony app's "add a passkey" page, with the
       realm's relying party. It is asked for, so the realm's passkeys.offerAfterSignIn does not turn it off; it stays
       optional.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4813
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4998
     always:
       - guard: declined
         target: code_issued.declined
@@ -226,7 +226,7 @@ states:
 
   bindingPasskey:
     title: Verify and bind the passkey
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4818
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5003
     invoke: { flow: core.passkey }
     on:
       DONE:
@@ -328,7 +328,7 @@ states:
       the code.
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:482
+    source: apps/auth-server/src/app/routes/interaction-api.ts:503
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -341,7 +341,7 @@ states:
     title: Send the code with no passkey, which the person declined
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:482
+    source: apps/auth-server/src/app/routes/interaction-api.ts:503
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -354,7 +354,7 @@ states:
     title: Send the code with no passkey, which an unclaimed account cannot bind
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:482
+    source: apps/auth-server/src/app/routes/interaction-api.ts:503
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -399,8 +399,8 @@ assertions:
   - id: no-passkey-for-an-unclaimed-account
     never: 'bound and unclaimed'
     say: 'An unclaimed account binds no passkey'
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4157
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4352
   - id: no-passkey-the-person-declined
     never: 'bound and declined'
     say: 'A passkey the person declined is never bound'
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4813
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4998

@@ -30,6 +30,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answers an older session `401`, and `GET /interaction/v1-rc.0/wallet/link`
   sends it to sign in again first. **Upgrade the auth server before the
   console**, which needs the new members.
+- **The person's profile details, at sign-up and at sign-in** ([#1506], ADR-020
+  §2 E, §3 and Appendix). The hosted pages ask for the fields of the realm's user
+  profile schema that the person edits, with the new step
+  `urn:qauth:ia:profile:v1-rc.0` of the Interaction API: at sign-up, at the first
+  sign-in through an upstream provider, whose claims the page starts with, once at
+  a sign-in while a required field has no value, and when an admin asks. It comes
+  last, before the app gets its code. An optional field can stay empty. The answer
+  is checked by the schema's own validators and stored as `self_reported`, never
+  verified; a refused one stores nothing and comes back with `profile_rejected` and
+  each refused field. A field an admin edits is never shown, and an answer for it
+  is refused. An admin may now require `complete_profile` of an account, or of every
+  member of a group, once the realm's schema has a field the person edits; until
+  then it is still a 409. The ceremony app's "Your details" page works without
+  JavaScript. `POST /oauth/authorize-challenge` does not serve the step: it answers
+  `redirect_to_web`. A realm with no such field asks nothing. With per-service
+  database users, run the migration runner again: the web role now writes profile
+  values.
 - **Realm screens in the admin console** ([#1505], ADR-019 Decisions 1 and 11,
   ADR-020 §3). An operator-realm admin manages the deployment's realms without
   calling the admin API: `/realms` lists them, with a search and a state
@@ -44,6 +61,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   realm's page offers no sandbox, no disable and no delete. In simple mode the
   pages explain the operator-realm split and show the `qauth realm split`
   command. A realm-local admin does not see the section.
+- **More than a password in `db:import-users` and `qauth migrate keycloak`**
+  ([#1343], ADR-017 F1d). A record may now hold the key of an authenticator app,
+  the person's identities at the realm's upstream providers, required actions,
+  roles, groups and values of the realm's user profile fields. All are optional.
+  A record with an upstream identity needs no password: that person signs in
+  through the provider, to the imported account. What the realm has no place for
+  is left out and named in the report's new `left_out`, and the command then
+  exits `1`; a record that would leave nobody a way in is refused. An
+  authenticator app's key is sealed as the server seals its own, so a file with
+  one needs the server's `KEK`. Each batch that gives roles or groups writes one
+  `admin.access_imported` event with the counts, a new event type. Imported
+  profile values have a source of their own, `imported`, until somebody edits
+  them. The converter fills all of it from a Keycloak realm's people: composite
+  roles are taken apart and groups flattened as `realm.json` has them, and a
+  person whose second factor does not carry over must set one up at the next
+  sign-in. Passkeys, recovery codes and consents are counted in the report and
+  not imported. Migration 0123 lets the edit of a profile value replace an
+  imported one.
 - **Import of PBKDF2 password hashes, replaced at the first sign-in** ([#1342],
   ADR-017 F1d and question 5). `db:import-users` takes over `pbkdf2-sha1`,
   `pbkdf2-sha256` and `pbkdf2-sha512` hashes of 10,000 to 2,000,000 iterations
@@ -114,9 +149,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--new-ids` gives them new ones. Argon2id and PBKDF2 hashes carry over,
   a PBKDF2 one with the padding of `--keycloak-max-padding-length` ([#1342]). The report has a line for everyone who
   is not in the file: no address, a shared one, a directory's account, no
-  password, or a hash QAuth does not take. It also names, by id, who had a second
-  factor in Keycloak and so signs in with the password alone until an admin
-  requires `setup_mfa`. A client whose `client_id` is a person's id is not
+  password, or a hash QAuth does not take. A client whose `client_id` is a person's id is not
   converted. For any source, a record of
   `db:import-users` may now carry `id`, `first_name`, `last_name` and
   `enabled`. An `id` that an account of any realm has, that a deleted account of
@@ -9546,6 +9579,7 @@ It adds migrations 0068 and 0069.
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#696]: https://github.com/qauth-labs/qauth/issues/696
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
+[#1506]: https://github.com/qauth-labs/qauth/issues/1506
 [#1505]: https://github.com/qauth-labs/qauth/issues/1505
 [#1507]: https://github.com/qauth-labs/qauth/issues/1507
 [#700]: https://github.com/qauth-labs/qauth/issues/700
@@ -9687,6 +9721,7 @@ It adds migrations 0068 and 0069.
 [#1340]: https://github.com/qauth-labs/qauth/issues/1340
 [#1341]: https://github.com/qauth-labs/qauth/issues/1341
 [#1342]: https://github.com/qauth-labs/qauth/issues/1342
+[#1343]: https://github.com/qauth-labs/qauth/issues/1343
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369

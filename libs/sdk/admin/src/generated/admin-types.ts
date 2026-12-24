@@ -426,7 +426,7 @@ export interface AdminIdJagSubjectImportApplyRequestInput {
   links: AdminIdJagSubjectImportLinkInput[];
 }
 
-/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: fill in what the realm’s profile schema requires; refused 409 until a realm has one. */
+/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field. */
 export type AdminRequiredActionNameInput =
   | 'update_password'
   | 'setup_mfa'
@@ -1554,8 +1554,8 @@ export interface AdminUserProfileField {
   >;
   /** The account’s value; null for none. */
   value: string | null;
-  /** Who last edited the value: self_reported for the person, admin_reported for an admin; null with no value. */
-  source: 'self_reported' | 'admin_reported' | null;
+  /** Who last edited the value: self_reported for the person, admin_reported for an admin, imported for a value db:import-users brought from another provider that nobody has edited since; null with no value. */
+  source: 'self_reported' | 'admin_reported' | 'imported' | null;
 }
 
 export interface AdminUserDetail {
@@ -3077,7 +3077,7 @@ export interface AdminIdJagSubjectImportResult {
   }>;
 }
 
-/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: fill in what the realm’s profile schema requires; refused 409 until a realm has one. */
+/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: check and fill in the fields of the realm’s user profile schema that the person edits; refused 409 while the schema has no such field. */
 export type AdminRequiredActionName =
   | 'update_password'
   | 'setup_mfa'

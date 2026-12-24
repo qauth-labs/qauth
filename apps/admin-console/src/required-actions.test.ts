@@ -124,7 +124,8 @@ describe('the Required actions tab', () => {
     expect(html).toContain('<option value="setup_mfa"');
     expect(html).not.toContain('<option value="setup_passkey"');
     expect(html).not.toContain('<option value="update_password"');
-    expect(html).not.toContain('complete_profile');
+    expect(html).toContain('<option value="complete_profile"');
+    expect(html).toContain(escaped(en.t('admin.users.required-actions.help.complete-profile')));
   });
 
   it('names a service account that asked by its client ID', async () => {
@@ -141,7 +142,7 @@ describe('the Required actions tab', () => {
     const { tab } = await signedIn();
     const html = await tab(OPERATOR_REALM_ID, ALAN_USER_ID);
     expect(html).toContain(escaped(en.t('admin.users.required-actions.none')));
-    for (const action of ['update_password', 'setup_mfa', 'setup_passkey']) {
+    for (const action of ['update_password', 'setup_mfa', 'setup_passkey', 'complete_profile']) {
       expect(html, action).toContain(`<option value="${action}"`);
     }
   });
@@ -191,7 +192,7 @@ describe('the Required actions tab', () => {
     ).toMatchObject({ kind: 'done', status: 200, data: { changed: false } });
   });
 
-  it('refuses profile completion, an admin’s account and a service account’s', async () => {
+  it('refuses profile completion where the person edits no field, an admin’s account and a service account’s', async () => {
     const { write } = await signedIn();
     expect(
       await write('users.requiredActions.add', {
@@ -211,6 +212,20 @@ describe('the Required actions tab', () => {
         body: { action: 'setup_mfa' },
       })
     ).toMatchObject({ kind: 'refused', status: 409, code: 'service_account' });
+  });
+
+  it('requires profile completion in a realm whose schema has a field the person edits (#1506)', async () => {
+    const { write } = await signedIn();
+    expect(
+      await write('users.requiredActions.add', {
+        path: { realmId: TENANT_REALM_ID, userId: ANNIE_USER_ID },
+        body: { action: 'complete_profile' },
+      })
+    ).toMatchObject({
+      kind: 'done',
+      status: 200,
+      data: { action: 'complete_profile', source: 'admin', changed: true },
+    });
   });
 
   it('clears an action an admin asked for, a write, and never one the person reported', async () => {
@@ -234,14 +249,13 @@ describe('the Required actions tab', () => {
 });
 
 describe('a group’s required actions', () => {
-  it('offers the three actions to require of every member', async () => {
+  it('offers each action to require of every member', async () => {
     const { page } = await signedIn();
     const html = await page(`/groups/${SUPPORT_GROUP_ID}`);
     expect(html).toContain(en.t('admin.groups.required-actions.heading'));
-    for (const action of ['update_password', 'setup_mfa', 'setup_passkey']) {
+    for (const action of ['update_password', 'setup_mfa', 'setup_passkey', 'complete_profile']) {
       expect(html, action).toContain(`<option value="${action}"`);
     }
-    expect(html).not.toContain('complete_profile');
     // No job is named: none is shown.
     expect(html).not.toContain('data-job=');
   });
@@ -336,7 +350,7 @@ describe('a group’s required actions', () => {
     });
   });
 
-  it('refuses profile completion, and another realm’s group', async () => {
+  it('refuses profile completion where the person edits no field, and another realm’s group', async () => {
     const { write } = await signedIn();
     expect(
       await write('groups.requiredActionJobs.create', {

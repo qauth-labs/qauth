@@ -14,7 +14,6 @@ import {
 } from './required-action-operations';
 import { jobLocation, runRequiredActionJob } from './required-action-routes';
 import {
-  ADMIN_REQUIRED_ACTIONS,
   adminRequiredActionJobOf,
   adminRequiredActionJobSchema,
   adminRequiredActionOf,
@@ -67,32 +66,44 @@ describe('the operations on required actions (#700)', () => {
     }
   });
 
-  it('asks for every action but profile completion, which waits for the profile schema', async () => {
+  it('asks for every action, and for profile completion only where the schema has a field the person edits (#1506)', async () => {
     expect(USER_REQUIRED_ACTIONS).toEqual([
       'update_password',
       'setup_mfa',
       'setup_passkey',
       'complete_profile',
     ]);
-    expect(ADMIN_REQUIRED_ACTIONS).toEqual(['update_password', 'setup_mfa', 'setup_passkey']);
-    const passkeys = async () => true;
-    for (const action of ADMIN_REQUIRED_ACTIONS) {
-      await expect(requireAskableAction(action, passkeys)).resolves.toBeUndefined();
+    const yes = async () => true;
+    for (const action of USER_REQUIRED_ACTIONS) {
+      await expect(
+        requireAskableAction(action, { passkeys: yes, profileFields: yes })
+      ).resolves.toBeUndefined();
     }
-    await expect(requireAskableAction('complete_profile', passkeys)).rejects.toThrow(
+    const profileFields = vi.fn(async () => false);
+    await expect(
+      requireAskableAction('complete_profile', { passkeys: yes, profileFields })
+    ).rejects.toThrow(
       expect.objectContaining({ statusCode: 409, refusal: 'profile_schema_missing' })
     );
+    // The other actions read no schema.
+    await requireAskableAction('setup_mfa', { passkeys: yes, profileFields });
+    expect(profileFields).toHaveBeenCalledOnce();
   });
 
   it('asks for no passkey while the realm signs in with none (#1504)', async () => {
     const passkeys = vi.fn(async () => false);
-    await expect(requireAskableAction('setup_passkey', passkeys)).rejects.toThrow(
-      expect.objectContaining({ statusCode: 409, refusal: 'passkey_sign_in_off' })
-    );
+    const profileFields = async () => true;
+    await expect(
+      requireAskableAction('setup_passkey', { passkeys, profileFields })
+    ).rejects.toThrow(expect.objectContaining({ statusCode: 409, refusal: 'passkey_sign_in_off' }));
     expect(passkeys).toHaveBeenCalledOnce();
     // The other actions need no passkey, and read no policy.
-    await expect(requireAskableAction('update_password', passkeys)).resolves.toBeUndefined();
-    await expect(requireAskableAction('setup_mfa', passkeys)).resolves.toBeUndefined();
+    await expect(
+      requireAskableAction('update_password', { passkeys, profileFields })
+    ).resolves.toBeUndefined();
+    await expect(
+      requireAskableAction('setup_mfa', { passkeys, profileFields })
+    ).resolves.toBeUndefined();
     expect(passkeys).toHaveBeenCalledOnce();
   });
 

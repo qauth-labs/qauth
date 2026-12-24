@@ -187,19 +187,49 @@ export const TOTP_SETUP_STEP = stepUrn('totp_setup');
  */
 export const RECOVERY_CODES_STEP = stepUrn('recovery_codes');
 
+/** The person's profile details, last in a sign-in or a registration (#1506). */
+export const PROFILE_STEP = stepUrn('profile');
+
+/**
+ * The most a record keeps of what the person typed in a refused `profile`
+ * answer, as JSON: a few long values fit, so a mistake in one field loses
+ * none of the others. Past it the form starts again from the known values.
+ */
+const KEPT_PROFILE_VALUES_MAX_BYTES = 8 * 1024;
+
+/**
+ * The step a record keeps: as it is, but for the `profile` step's fields
+ * (#1506). They are the realm's schema, which may be larger than a record
+ * allows, and every read of the step takes them from the realm
+ * (`shownProfileStep`).
+ */
+export function keptStep(step: InteractionStep): InteractionStep {
+  return step.name === PROFILE_STEP ? { ...step, params: { ...step.params, fields: [] } } : step;
+}
+
 /** What a record never keeps of the set-up step's personal data: the secret and its URI. */
 const UNKEPT_TOTP_SETUP_DATA: ReadonlySet<string> = new Set(['secret', 'otpauth_uri']);
 
 /**
  * What a record keeps of a step's personal data: all of it, but for the TOTP
  * set-up's secret and its `otpauth://` URI (#653: the secret is never stored
- * in clear). A read of the step's personal data builds them again from the
- * ciphertext the sign-in transaction holds (`readInteractionPersonalData`).
+ * in clear), and the `profile` step's values (#1506), of which it keeps only
+ * what a refused answer typed. A read of the step's personal data builds them
+ * again, from the ciphertext the sign-in transaction holds and from the
+ * account (`readInteractionPersonalData`).
  */
 export function keptPersonalData(
-  step: Pick<InteractionStep, 'name'>,
+  step: Pick<InteractionStep, 'name' | 'params'>,
   personal: InteractionPersonalData
 ): InteractionPersonalData {
+  if (step.name === PROFILE_STEP) {
+    const { values, ...rest } = personal;
+    return values !== undefined &&
+      step.params['rejected'] !== undefined &&
+      Buffer.byteLength(JSON.stringify(values), 'utf8') <= KEPT_PROFILE_VALUES_MAX_BYTES
+      ? { ...rest, values }
+      : rest;
+  }
   if (step.name !== TOTP_SETUP_STEP) return personal;
   return Object.fromEntries(
     Object.entries(personal).filter(([key]) => !UNKEPT_TOTP_SETUP_DATA.has(key))
@@ -966,11 +996,13 @@ export class InteractionRecordTooLargeError extends Error {
  * The record as stored, refused when its request is larger than
  * {@link INTERACTION_MAX_REQUEST_BYTES} or the whole is larger than
  * {@link INTERACTION_MAX_RECORD_BYTES}. Its personal data is what
- * {@link keptPersonalData} keeps: never a TOTP secret.
+ * {@link keptPersonalData} keeps, never a TOTP secret, and its step is what
+ * {@link keptStep} keeps.
  */
 function serialize(record: InteractionRecord): string {
   const parsed = interactionRecordSchema.parse({
     ...record,
+    step: keptStep(record.step),
     personal: keptPersonalData(record.step, record.personal),
   });
   if (Buffer.byteLength(JSON.stringify(parsed.request), 'utf8') > INTERACTION_MAX_REQUEST_BYTES) {

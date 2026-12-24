@@ -553,6 +553,28 @@ provider's name, which the operator sets, is shown as text.
   leads to a sign-in whose every page says which provider it links (the read's `upstreamLink`). A
   link that was refused shows why, and its one button ends the sign-in.
 
+### Profile details ([#1506])
+
+The `profile` step (`src/screens/profile/`), whose UI graph is
+`graphs/flows/core/profile-completion/ui.yaml`: the fields of the realm's user profile schema that
+the person edits, asked for last. "Your details" says why it asks, from the read's `purpose`: the
+account was just created, at sign-up or through an upstream provider; an admin asked; or a detail
+every account needs is missing. Each field is a plain control for its type (a line of text, a date,
+a native list), with the realm's label and help text shown as text, "(optional)" where it may stay
+empty and the length rule in words.
+
+- **Known values** are personal data, so the app's server never holds them: the profile script,
+  `src/enhance/profile.js`, fills them in from the personal read, and hands the sign-in script the
+  answer to send as JSON (`form.qauthAnswer()`). A field the person clears is emptied.
+- **Without JavaScript** the form comes empty and says so, and posts each value as `values.<name>`;
+  the auth server takes a blank one as left out, so it keeps what the account has. The browser
+  holds a required field to a value only on a new account, which can have none yet.
+- **A refused answer** (`profile_rejected`) stored nothing: each refused field is marked with why
+  beside it, and the message at the top names a field the page no longer shows. What the person
+  typed comes back from the personal read.
+- **"Cancel sign-in"** ends the interaction. The account stays, and its next sign-in asks again
+  while a required field has no value.
+
 ### Approval and admin enrolment ([#622])
 
 The `approval` and `admin_enrolment` steps (`src/screens/approval/`, `src/screens/admin-enrolment/`),
@@ -651,3 +673,4 @@ which a tag rule cannot tell from the static one.
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
+[#1506]: https://github.com/qauth-labs/qauth/issues/1506

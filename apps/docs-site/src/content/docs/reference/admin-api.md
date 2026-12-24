@@ -535,7 +535,8 @@ and its linked accounts.
 [policies](/reference/realm-policies/#userprofile)) names the fields an account has beyond its
 identifiers, and who edits each: the person or an admin. `users.get` answers every field of the
 schema with the account's value and who wrote it (`self_reported` for the person, `admin_reported`
-for an admin), and `users.update` takes `profile`, an object of field names and values, for the
+for an admin, `imported` for a value [a user import](/operate/importing-users/#attributes) brought
+and nobody has edited since), and `users.update` takes `profile`, an object of field names and values, for the
 fields an admin edits: `null` or an empty value clears one, and a field the person edits, a field
 the schema does not have, or a value its validators refuse is 422, with a pointer to each field,
 and nothing changes; a name no field could have (a letter, then up to 63 letters and digits) is a
@@ -544,15 +545,16 @@ malformed body, 400. A value is never verified; it reaches a token only through 
 schema deletes no value: a field added again under the same name shows it.
 
 **Required actions** (#700). An admin requires of an account what it must do at its next sign-in:
-choose a new password (`update_password`), set up an authenticator app (`setup_mfa`) or register a
-passkey (`setup_passkey`). The sign-in asks for it after every factor the account's sign-in needs
-and the verification of its address, and before the offer of a passkey; a person with no usable
+choose a new password (`update_password`), set up an authenticator app (`setup_mfa`), register a
+passkey (`setup_passkey`) or look over their profile details (`complete_profile`, #1506). The sign-in
+asks for it after every factor the account's sign-in needs and the verification of its address, and
+before the offer of a passkey, but for the profile details, which come last; a person with no usable
 second factor still sets one up, and is never asked for a code. An account that holds a usable
 authenticator app or a passkey has done `setup_mfa`, one that holds a passkey has done
 `setup_passkey`, and the sign-in clears either; an action leaves the list once the person has done
 it. A required action adds a duty and takes no protection away, so it is a write. Requiring it
-again keeps the first request. `complete_profile` is refused (409) until a realm has a user profile
-schema, and `setup_passkey` while the server signs in with no passkey (`WEBAUTHN_ENABLED` off). An `update_password` the person asked for, reporting a sign-in that was not theirs, is
+again keeps the first request. `complete_profile` is refused (409) until the realm's user profile
+schema has a field the person edits, and `setup_passkey` while the server signs in with no passkey (`WEBAUTHN_ENABLED` off). An `update_password` the person asked for, reporting a sign-in that was not theirs, is
 cleared only by a new password (409). An account that holds an admin grant, or a service account's,
 is refused (409). For every member of a group at once, see `groups.requiredActionJobs.create`.
 

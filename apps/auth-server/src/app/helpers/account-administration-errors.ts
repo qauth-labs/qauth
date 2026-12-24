@@ -35,9 +35,9 @@
  *   revoked. What an admin must do at the next sign-in, and an admin's
  *   credentials, are the administration's own matter, under the two-admin
  *   rule: a write asks no action of an admin, and clears none.
- * - `profile_schema_missing`: `complete_profile` fills in what the realm's
- *   profile schema requires (ADR-020 fork E), and no realm has one yet
- *   (#697): the step would ask for nothing.
+ * - `profile_schema_missing`: `complete_profile` asks for the fields of the
+ *   realm's user profile schema that the person edits (ADR-020 fork E,
+ *   #1506), and the schema has none: the step would ask for nothing.
  * - `passkey_sign_in_off`: `setup_passkey` asks for a passkey, and this
  *   server signs in with none (`WEBAUTHN_ENABLED` off), so every sign-in that
  *   owes it would stop at a step no page can serve, or the realm does not
@@ -98,7 +98,7 @@ const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.
   administrator_required_actions:
     "The account holds an admin grant: what an admin must do at the next sign-in, and an admin's credentials, change through the admin operations, under the two-admin rule.",
   profile_schema_missing:
-    'The realm has no user profile schema, so there is no required field for a profile completion to ask for.',
+    'The realm’s user profile schema has no field the person edits, so a profile completion would ask for nothing: add one first.',
   passkey_sign_in_off:
     'This server signs in with no passkey (WEBAUTHN_ENABLED is off), or the realm does not allow passkeys (signIn.methods), so no sign-in could register the passkey this action asks for.',
   required_action_reported:

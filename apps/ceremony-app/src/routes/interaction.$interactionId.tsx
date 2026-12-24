@@ -11,6 +11,7 @@ import { CONSENT_STEP } from '../screens/consent/steps';
 import { DEVICE_CODE_STEP, DEVICE_CONFIRM_STEP } from '../screens/device/steps';
 import { LOGOUT_CONFIRM_STEP } from '../screens/logout/steps';
 import { pageScripts } from '../screens/page-scripts';
+import { PROFILE_STEP } from '../screens/profile/steps';
 import { RECOVERY_CODES_STEP } from '../screens/recovery/steps';
 import { screenFor } from '../screens/registry';
 import { isResetStep } from '../screens/reset/steps';
@@ -51,21 +52,23 @@ export const Route = createFileRoute('/interaction/$interactionId')({
                         ? translator().t('ceremony.recovery-codes.title')
                         : loaderData.interaction.step === ACCOUNT_SETUP_STEP
                           ? translator().t('ceremony.setup.title')
-                          : loaderData.interaction.step === APPROVAL_STEP
-                            ? translator().t('ceremony.approval.title')
-                            : loaderData.interaction.step === ADMIN_ENROLMENT_STEP
-                              ? translator().t('ceremony.admin-enrolment.title')
-                              : loaderData.interaction.step === DEVICE_CODE_STEP
-                                ? translator().t('ceremony.device.code.title')
-                                : loaderData.interaction.step === DEVICE_CONFIRM_STEP
-                                  ? translator().t('ceremony.device.confirm.title')
-                                  : isRegistrationStep(loaderData.interaction)
-                                    ? translator().t('ceremony.sign-up.title')
-                                    : isResetStep(loaderData.interaction)
-                                      ? translator().t('ceremony.reset.title')
-                                      : isWalletLink(loaderData.interaction)
-                                        ? translator().t('ceremony.wallet.link.title')
-                                        : translator().t('ceremony.title'),
+                          : loaderData.interaction.step === PROFILE_STEP
+                            ? translator().t('ceremony.profile.title')
+                            : loaderData.interaction.step === APPROVAL_STEP
+                              ? translator().t('ceremony.approval.title')
+                              : loaderData.interaction.step === ADMIN_ENROLMENT_STEP
+                                ? translator().t('ceremony.admin-enrolment.title')
+                                : loaderData.interaction.step === DEVICE_CODE_STEP
+                                  ? translator().t('ceremony.device.code.title')
+                                  : loaderData.interaction.step === DEVICE_CONFIRM_STEP
+                                    ? translator().t('ceremony.device.confirm.title')
+                                    : isRegistrationStep(loaderData.interaction)
+                                      ? translator().t('ceremony.sign-up.title')
+                                      : isResetStep(loaderData.interaction)
+                                        ? translator().t('ceremony.reset.title')
+                                        : isWalletLink(loaderData.interaction)
+                                          ? translator().t('ceremony.wallet.link.title')
+                                          : translator().t('ceremony.title'),
       },
     ],
     // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with

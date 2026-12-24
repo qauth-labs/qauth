@@ -200,3 +200,27 @@ describe('the grammar’s own values', () => {
     expect(Object.isFrozen(f1.serves)).toBe(true);
   });
 });
+
+describe('profile', () => {
+  // #1506: the screen names each refused field, so the refusal carries them.
+  it('names refused fields exactly when its last answer was refused with profile_rejected', () => {
+    const params = { purpose: 'missing', fields: [] };
+    const rejected = [{ field: 'department', code: 'required' }];
+    const offer = (current: object) => ({
+      current: { step: 'profile', ...current },
+      alternatives: [],
+    });
+    const refused = { params: { ...params, rejected }, error: 'profile_rejected' };
+    expect(interaction.stepView(offer({ params }) as unknown as StepOffer).error).toBeUndefined();
+    expect(interaction.stepView(offer(refused) as unknown as StepOffer)).toMatchObject({
+      error: 'profile_rejected',
+      params: { [STEP_GRAMMAR.profile.urn]: { rejected } },
+    });
+    refusedOnBoth(offer({ params, error: 'profile_rejected' }), 'invalid_error');
+    refusedOnBoth(offer({ params: { ...params, rejected } }), 'invalid_error');
+    refusedOnBoth(
+      offer({ params: { ...params, rejected: [] }, error: 'profile_rejected' }),
+      'invalid_params'
+    );
+  });
+});
