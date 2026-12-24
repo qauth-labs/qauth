@@ -148,6 +148,15 @@ context:
       'yes': >-
         it turns one off (#1504): an account whose only way in is that method cannot sign in until the realm allows it
         again, and nothing of it is deleted
+  upstreamOnlyMfa:
+    values: [none, passkey, lockedOut]
+    initial: any
+    say:
+      none: 'the draft requires no second factor, or allows no upstream sign-in'
+      passkey: >-
+        it requires one, of admins or of everyone, and allows upstream sign-in and passkeys: an account with only an
+        upstream identity sets up a passkey at its next sign-in (#1466)
+      lockedOut: 'the same, but it allows no passkey: such an account cannot finish signing in'
 
 guards:
   reviewable: "edit == 'valid' or (screen == 'email' and password == 'new' and edit != 'invalid')"

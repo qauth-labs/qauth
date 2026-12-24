@@ -1419,6 +1419,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An account that signs in only through an upstream provider can meet a
+  required MFA policy** ([#1466], ADR-017 Decision 4). Where `signIn.mfa`, the
+  realm's or the client's, required a second factor of such an account, its
+  sign-in ended with nothing to set up, and the account stayed locked out until
+  the policy was lowered. The sign-in now asks the person to set up a passkey,
+  with no way to skip it, and then to use it, so the tokens' `amr` is
+  `["pop","mfa"]`. This needs passkeys: where the policy does not allow them, or
+  the server has them off (`WEBAUTHN_ENABLED`), such an account still cannot
+  finish signing in. The admin console now says what the policy asks of these
+  accounts beside it, before the change is saved.
 - **A split deployment's `web` nodes mail their codes** ([#711], ADR-019
   Decisions 8 and 9). The `web` role serves the hosted sign-up, sign-in and
   password reset, but could not read a realm's SMTP password or Resend API
@@ -10633,6 +10643,7 @@ token carries; see Changed.
 [#691]: https://github.com/qauth-labs/qauth/issues/691
 [#692]: https://github.com/qauth-labs/qauth/issues/692
 [#693]: https://github.com/qauth-labs/qauth/issues/693
+[#1466]: https://github.com/qauth-labs/qauth/issues/1466
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 

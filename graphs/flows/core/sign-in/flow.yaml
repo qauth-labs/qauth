@@ -1030,7 +1030,7 @@ states:
         guard: providersListed
         target: providerPicked
         say: "the person picks one of the realm's upstream identity providers (#639)"
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1838
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1843
 
   offeringPassword:
     title: Ask for the password
@@ -1212,7 +1212,7 @@ states:
       (signIn.passkeyFirst off). A transport that can serve none of them is answered a redirect
       (step_not_available); the hosted pages keep the identifier step, where the wallet's own sign-in is offered. A
       reset is refused, and a registration is offered a passkey alone (flows/core/password-reset, flows/core/sign-up).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4044
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4050
     response:
       kind: continue
       body: { next: "the first step of the realm's allowed methods, from rule 6; else a redirect" }
@@ -1224,7 +1224,7 @@ states:
       Before any other rule of the round, whatever the transaction still owes: nothing it proved with that method signs
       anyone in. Audited as method_not_allowed under the subject. The Interaction API starts the sign-in again at its
       first step, with the methods the realm allows now and the notice expired.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3531
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3537
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null, cause: method_not_allowed }
@@ -1247,7 +1247,7 @@ states:
       One subject per transaction: a different identifier, or a factor of another user once one is proven, ends it.
       The transport discards it; the FiPA endpoint answers invalid_session. The Interaction API starts the sign-in
       again at its first step, with the notice subject_mismatch (#1081).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:509
+    source: libs/server/sign-in-engine/src/lib/engine.ts:514
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null, cause: subject_mismatch }
@@ -1270,7 +1270,7 @@ states:
       again; the email-code ladder counts on across transactions. The first step's read carries the notice
       code_burned for the fifth wrong code, subject_mismatch for an address that now names another account, and
       expired for a disabled account (#1081): no notice says what became of an account.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:509
+    source: libs/server/sign-in-engine/src/lib/engine.ts:514
     response:
       kind: refused
       body:
