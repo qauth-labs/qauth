@@ -181,6 +181,18 @@ describe('profileValueOf', () => {
     ).toEqual({ value: 'Ops', source: 'self_reported' });
   });
 
+  it('reads the row an import wrote until somebody edits the value (#1343)', () => {
+    const imported = { key: 'department', source: 'imported', value: 'Old' };
+    expect(profileValueOf(field, [imported])).toEqual({ value: 'Old', source: 'imported' });
+    const person = { key: 'department', source: 'self_reported', value: 'Ops' };
+    for (const rows of [
+      [imported, person],
+      [person, imported],
+    ]) {
+      expect(profileValueOf(field, rows)).toEqual({ value: 'Ops', source: 'self_reported' });
+    }
+  });
+
   it('never reads an upstream or wallet row as a profile value', () => {
     expect(
       profileValueOf(field, [

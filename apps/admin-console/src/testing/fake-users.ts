@@ -177,6 +177,8 @@ export interface FakeProfileField {
 
 /** The sources of a profile value (#697): the person's, and an admin's. */
 const PROFILE_SOURCES = { user: 'self_reported', admin: 'admin_reported' } as const;
+/** The source of a profile value a user import brought (#1343). */
+const IMPORTED_SOURCE = 'imported';
 
 /** Grace Hopper: the operator realm's account a screen opens, with a password, a passkey and an attribute. */
 export const GRACE_USER_ID = 'e1000000-0000-4000-8000-000000000001';
@@ -799,7 +801,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         );
       const row =
         held(PROFILE_SOURCES[field.editor]) ??
-        held(PROFILE_SOURCES[field.editor === 'user' ? 'admin' : 'user']);
+        held(PROFILE_SOURCES[field.editor === 'user' ? 'admin' : 'user']) ??
+        held(IMPORTED_SOURCE);
       return { ...field, value: row?.value ?? null, source: row?.source ?? null };
     });
   }
@@ -843,7 +846,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       const others = user.attributes.filter(
         (attribute) =>
           attribute.key !== name ||
-          (attribute.source !== PROFILE_SOURCES.user && attribute.source !== PROFILE_SOURCES.admin)
+          (attribute.source !== PROFILE_SOURCES.user &&
+            attribute.source !== PROFILE_SOURCES.admin &&
+            attribute.source !== IMPORTED_SOURCE)
       );
       user.attributes.splice(0, user.attributes.length, ...others);
       if (value !== null && value !== '') {

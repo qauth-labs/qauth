@@ -1,4 +1,5 @@
 import {
+  IMPORTED_PROFILE_SOURCE,
   isDisplayText,
   isFullDate,
   lengthOf,
@@ -6,6 +7,7 @@ import {
   PROFILE_SOURCES,
   PROFILE_VALUE_MAX_LENGTH,
   type ProfileEditor,
+  type ProfileEditorSource,
   type ProfileField,
   type ProfileSource,
 } from './schema';
@@ -160,13 +162,16 @@ export function validateProfileChange(
 }
 
 /** The `user_attributes.source` a value `editor` writes is stored under. */
-export function profileSourceOf(editor: ProfileEditor): ProfileSource {
+export function profileSourceOf(editor: ProfileEditor): ProfileEditorSource {
   return PROFILE_SOURCES[editor];
 }
 
-const PROFILE_SOURCE_SET: ReadonlySet<string> = new Set(Object.values(PROFILE_SOURCES));
+const PROFILE_SOURCE_SET: ReadonlySet<string> = new Set([
+  ...Object.values(PROFILE_SOURCES),
+  IMPORTED_PROFILE_SOURCE,
+]);
 
-/** Whether `source` is one a profile value is written under. */
+/** Whether `source` is one a profile value is held under: an editor's, or an import's. */
 export function isProfileSource(source: string): source is ProfileSource {
   return PROFILE_SOURCE_SET.has(source);
 }
@@ -178,7 +183,7 @@ export interface ProfileAttributeRow {
   readonly value: string;
 }
 
-/** A field's value on an account, and who last edited it. */
+/** A field's value on an account, and who last edited it, or that an import wrote it. */
 export interface ProfileValue {
   readonly value: string | null;
   /** The source of the row that holds it, `null` with no value. */
@@ -188,8 +193,9 @@ export interface ProfileValue {
 /**
  * The value of `field` among an account's attribute rows: the row of the
  * field's editor's source, or, when the editor changed since the value was
- * written, the other profile source's row. A write keeps one of the two
- * (`apps/auth-server`, `helpers/user-profile.ts`), so both are there only
+ * written, the other editor's row, or, when nobody has edited it here, the row
+ * an import wrote (#1343). A write keeps one of the three
+ * (`apps/auth-server`, `helpers/user-profile.ts`), so two are there only
  * after a store failed between its two statements, which one transaction
  * prevents. Rows of any other source (an upstream provider's, a wallet's)
  * are never a profile value.
@@ -203,7 +209,7 @@ export function profileValueOf(
   for (const row of rows) {
     if (row.key !== field.name || !isProfileSource(row.source)) continue;
     if (row.source === own) return { value: row.value, source: own };
-    other = row;
+    if (other === undefined || other.source === IMPORTED_PROFILE_SOURCE) other = row;
   }
   return other === undefined
     ? { value: null, source: null }

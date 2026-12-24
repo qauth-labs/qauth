@@ -27,10 +27,11 @@ import { UnprocessableContentError, type UnprocessableField } from './api-reques
  *
  * A value is one `user_attributes` row under the field's name, unverified:
  * `self_reported` when the person last edited it, `admin_reported` when an
- * admin did. Each side edits only the fields the schema gives it, so an
+ * admin did, `imported` when `db:import-users` brought it and nobody edited it
+ * since (#1343). Each side edits only the fields the schema gives it, so an
  * admin never edits a field the person edits, nor the person one an admin
- * edits. A write keeps one row of the two sources per field
- * (`user_attributes_set_profile_value`, migration 0113), and claim resolution
+ * edits. A write keeps one row of the three sources per field
+ * (`user_attributes_set_profile_value`, migration 0123), and claim resolution
  * reads only verified rows: a value reaches a token only through an
  * attribute mapper the realm attaches (#703, `token-claims.ts`). Removing a field
  * from the schema deletes nothing: its rows stay, unread, and a field added
@@ -125,8 +126,8 @@ export function profileChangeRefusal(
  * field keeps its own. Every member is checked against the realm's schema
  * first, and nothing is written unless every one passes. A value the field
  * already holds is not written again. Each written value goes under the
- * editor's source, unverified, and the field's row of the other profile
- * source goes.
+ * editor's source, unverified, and the field's rows of the other profile
+ * sources go.
  *
  * @returns the names of the fields whose value changed
  * @throws UnprocessableContentError naming each refused member: a field the

@@ -21,6 +21,8 @@ describe('rankAttributeSource (ADR-002 trust order)', () => {
     expect(rankAttributeSource('self_reported')).toBe(1);
     // A profile value an admin entered (#697) ranks with the person's own.
     expect(rankAttributeSource('admin_reported')).toBe(1);
+    // And so does one an import brought (#1343).
+    expect(rankAttributeSource('imported')).toBe(1);
     expect(rankAttributeSource('carrier_pigeon')).toBe(0);
   });
 

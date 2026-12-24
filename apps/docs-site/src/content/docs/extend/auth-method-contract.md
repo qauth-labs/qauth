@@ -55,7 +55,8 @@ AuthMethod and stays a plain provider whose `verify()` rejects; wallet sign-in k
 The type rules are strict because `type` lands in four places: lower-case ASCII letters, digits
 and `_`, starting with a letter, at most 63 characters. A type with `:` or `/` (an ID-JAG issuer
 type, `oidc_<issuer URL>`) never matches, and the types QAuth writes itself (`password`, `wallet`,
-`webauthn`, `self_reported`, `admin_reported`, `totp`, `recovery_code`, `email_code`) are reserved.
+`webauthn`, `self_reported`, `admin_reported`, `imported`, `totp`, `recovery_code`, `email_code`)
+are reserved.
 
 ## The upstream step
 

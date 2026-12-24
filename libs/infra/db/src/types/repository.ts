@@ -789,9 +789,10 @@ export interface UserAttributesRepository {
   ): Promise<UserAttributeRow | undefined>;
   /**
    * Write one profile value of a person's account of the realm (#697),
-   * through `user_attributes_set_profile_value` (migration 0113): `value`
-   * under `source`, unverified, and the field's row of the other profile
-   * source deleted, so one row holds it; `null` deletes both. The admin role
+   * through `user_attributes_set_profile_value` (migration 0123): `value`
+   * under `source`, the editor's, unverified, and the field's rows of the
+   * other profile sources deleted, an import's `imported` one (#1343)
+   * included, so one row holds it; `null` deletes them all. The admin role
    * holds no write on `user_attributes`. The database refuses another
    * source, and a key that is not a field name or names a claim the server
    * sets itself.

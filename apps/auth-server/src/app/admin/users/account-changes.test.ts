@@ -164,7 +164,10 @@ function requestWith(fakes: Fakes = {}) {
             );
             for (let index = attributes.length - 1; index >= 0; index -= 1) {
               const row = attributes[index];
-              if (row?.key === key && ['self_reported', 'admin_reported'].includes(row.source)) {
+              if (
+                row?.key === key &&
+                ['self_reported', 'admin_reported', 'imported'].includes(row.source)
+              ) {
                 attributes.splice(index, 1);
               }
             }

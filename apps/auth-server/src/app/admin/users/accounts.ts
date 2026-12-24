@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
 import { USER_PROFILE_FIELD_SCHEMA } from '@qauth-labs/fastify-plugin-realm-policy';
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
+import { IMPORTED_PROFILE_SOURCE, PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -157,10 +157,13 @@ export const adminUserAttributeSchema = z
  */
 export const adminUserProfileFieldSchema = USER_PROFILE_FIELD_SCHEMA.extend({
   value: z.string().nullable().meta({ description: 'The account’s value; null for none.' }),
-  source: z.enum([PROFILE_SOURCES.user, PROFILE_SOURCES.admin]).nullable().meta({
-    description:
-      'Who last edited the value: self_reported for the person, admin_reported for an admin; null with no value.',
-  }),
+  source: z
+    .enum([PROFILE_SOURCES.user, PROFILE_SOURCES.admin, IMPORTED_PROFILE_SOURCE])
+    .nullable()
+    .meta({
+      description:
+        'Who last edited the value: self_reported for the person, admin_reported for an admin, imported for a value db:import-users brought from another provider that nobody has edited since; null with no value.',
+    }),
 }).meta({ id: 'AdminUserProfileField' });
 
 /** An account with its attributes, as `users.get` reads it. */
@@ -220,7 +223,7 @@ export interface AccountState {
   readonly recoveryCodes: { readonly issuedAt: number } | null;
   /**
    * The account's profile values (#697), by name and then source: its rows
-   * of a profile source (`self_reported`, `admin_reported`) under a name no
+   * of a profile source (`self_reported`, `admin_reported`, `imported`) under a name no
    * server-set claim takes. Absent while it holds none.
    */
   readonly profile?: readonly {
