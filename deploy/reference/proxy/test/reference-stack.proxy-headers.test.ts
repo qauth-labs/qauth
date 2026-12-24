@@ -40,13 +40,10 @@ import { promisify } from 'node:util';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { NGINX_IMAGE, NODE_IMAGE } from './images';
+
 const run = promisify(execFile);
 
-/** The images the stack runs, as the #482 suite runs them. */
-const NGINX_IMAGE =
-  'nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce';
-const NODE_IMAGE =
-  'node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33';
 /** The image built from the checkout when `QAUTH_CEREMONY_APP_IMAGE` names none. */
 const LOCAL_IMAGE = 'qauth/ceremony-app:proxy-headers-local';
 
