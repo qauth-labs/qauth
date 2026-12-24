@@ -1696,7 +1696,7 @@ here. The credential is a cookie, so the answer carries no `WWW-Authenticate` ch
 
 :::caution[Deprecated]
 Deprecated since #524, with the same `Deprecation` header: use the
-[Developer API](#developer-api-developer-family-v1-rc0), which serves the same clients and API keys
+[Developer API](#developer-api-developer-family-v1-rc1), which serves the same clients and API keys
 in the API conventions' representation. These routes accept only the developer portal's token and
 that of a client the operator listed for scripts ([Tokens for scripts and CI](#tokens-for-scripts-and-ci),
 #656), whose audience is `urn:qauth:aud:developer:v1-rc.1` since #524. The shapes below stay as they are until

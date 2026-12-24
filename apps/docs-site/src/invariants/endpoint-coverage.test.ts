@@ -244,7 +244,7 @@ describe('the API families — extractConstantPathRoutes (fixtures)', () => {
 
 describe('the API families — each family document against its routes and its page (fixtures)', () => {
   const document: FamilyDocument = {
-    info: { version: 'v1-rc.0' },
+    info: { version: 'v1-rc.1' },
     paths: {
       '/developer/v1-rc.1/widgets': { get: {}, post: {} },
       '/developer/v1-rc.1/widgets/{widgetId}': { delete: {} },
