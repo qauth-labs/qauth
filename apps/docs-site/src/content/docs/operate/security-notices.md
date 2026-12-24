@@ -16,7 +16,7 @@ The **notice** is its name in the account API and in the metric.
 
 | Notice                       | Sent when                                                                                                                           | A realm may switch it off     |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `new_device`                 | a browser the account had not been used in before signs in to it; the browser an account was made in is not new                     | `notices.newDevice`           |
+| `new_device`                 | a browser the account had not been used in before signs in to it; the browser a person signed up in is not new                      | `notices.newDevice`           |
 | `password_changed`           | the password was changed or reset, also when a sign-in asked for a new one                                                          | no                            |
 | `credential_disabled`        | the password or the authenticator app was disabled after 100 wrong attempts; at most once a day                                     | no                            |
 | `credential_added`           | a passkey or an authenticator app was added                                                                                         | no                            |
