@@ -247,6 +247,7 @@ with `--update-snapshots=changed` and uploads the result as the artifact
 The browsers come from the CI job's container image (Playwright's own, pinned by digest), not
 from a download: there is nothing to cache, and the job starts with the browser `@playwright/test`
 expects. A Playwright bump changes three places together: the version in
-`pnpm-workspace.yaml`'s catalog, the job's `container.image` in the CI workflow, and `IMAGE` in
+`pnpm-workspace.yaml`'s catalog (`@playwright/test`, and `playwright`, which the unit suite's
+browser tests run on), the job's `container.image` in the CI workflow, and `IMAGE` in
 [`scripts/update-snapshots.mjs`](./scripts/update-snapshots.mjs) (a test compares the last with
-the catalog). Then regenerate the baselines, since a new Chromium draws text a little differently.
+the catalog, and the catalog's two pins with each other). Then regenerate the baselines, since a new Chromium draws text a little differently.

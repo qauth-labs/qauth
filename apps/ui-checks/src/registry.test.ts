@@ -265,4 +265,11 @@ describe('the Playwright image', () => {
     expect(image?.[1]).toBeDefined();
     expect(image?.[1]).toBe(pin?.[1]);
   });
+
+  it('is the version the unit suite’s browser tests run on (vitest.browser.mts)', () => {
+    const catalog = readFileSync(join(WORKSPACE_ROOT, 'pnpm-workspace.yaml'), 'utf8');
+    const pins = [...catalog.matchAll(/^\s+'?(@playwright\/test|playwright)'?: '([^']+)'$/gm)];
+    expect(pins.map(([, name]) => name).sort()).toEqual(['@playwright/test', 'playwright']);
+    expect(new Set(pins.map(([, , version]) => version)).size).toBe(1);
+  });
 });
