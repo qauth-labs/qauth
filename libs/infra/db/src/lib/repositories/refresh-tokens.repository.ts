@@ -34,6 +34,7 @@ import { DbClient } from '../db';
 import { oauthClients } from '../schema/core';
 import { sessionRefreshFamilies, sessions } from '../schema/sessions';
 import { authorizationCodes, refreshTokens } from '../schema/tokens';
+import { allowLongStatement, withLongStatement } from './long-statement';
 
 /**
  * Serialise refresh-token rotation against bulk revocation for one user.
@@ -677,6 +678,7 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       tx?: DbClient
     ): Promise<number> {
       const run = async (invoker: DbClient): Promise<number> => {
+        await allowLongStatement(invoker);
         await lockClientTokens(invoker, 'revoke', oauthClientId);
         const updated = await invoker
           .update(refreshTokens)
@@ -862,6 +864,7 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       tx?: DbClient
     ): Promise<RealmFamiliesRevocation> {
       const run = async (invoker: DbClient): Promise<RealmFamiliesRevocation> => {
+        await allowLongStatement(invoker);
         // The realm's token lock, exclusive: every issue and rotation of the
         // realm's clients holds it shared, so the UPDATE below takes its
         // snapshot only once each one in flight has committed, and no child a
@@ -943,6 +946,7 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       tx?: DbClient
     ): Promise<RealmFamiliesRevocation> {
       const revoke = async (invoker: DbClient): Promise<RealmFamiliesRevocation> => {
+        await allowLongStatement(invoker);
         // As `revokeFamiliesOfRealmActiveSince`: each issue and rotation in
         // flight commits first, and its token is revoked with its family.
         await lockRealmTokens(invoker, realmId);
@@ -1007,24 +1011,25 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
      * @returns Count of deleted tokens
      */
     async deleteExpired(tx?: DbClient): Promise<number> {
-      const invoker = tx ?? defaultDb;
       const now = Date.now();
       const live = alias(refreshTokens, 'live');
 
-      const deleted = await invoker
-        .delete(refreshTokens)
-        .where(
-          and(
-            lt(refreshTokens.expiresAt, now),
-            notExists(
-              invoker
-                .select({ one: sql`1` })
-                .from(live)
-                .where(and(eq(live.familyId, refreshTokens.familyId), gte(live.expiresAt, now)))
+      const deleted = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .delete(refreshTokens)
+          .where(
+            and(
+              lt(refreshTokens.expiresAt, now),
+              notExists(
+                invoker
+                  .select({ one: sql`1` })
+                  .from(live)
+                  .where(and(eq(live.familyId, refreshTokens.familyId), gte(live.expiresAt, now)))
+              )
             )
           )
-        )
-        .returning({ id: refreshTokens.id });
+          .returning({ id: refreshTokens.id })
+      );
 
       return deleted.length;
     },

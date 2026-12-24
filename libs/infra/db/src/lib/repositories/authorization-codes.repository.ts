@@ -9,6 +9,7 @@ import type {
 import { DbClient } from '../db';
 import { oauthClients } from '../schema/core';
 import { authorizationCodes } from '../schema/tokens';
+import { withLongStatement } from './long-statement';
 
 /**
  * Factory function that creates an authorization codes repository
@@ -296,13 +297,14 @@ export function createAuthorizationCodesRepository(
      * @returns Count of deleted codes
      */
     async deleteExpired(tx?: DbClient): Promise<number> {
-      const invoker = tx ?? defaultDb;
       const now = Date.now();
 
-      const deleted = await invoker
-        .delete(authorizationCodes)
-        .where(lt(authorizationCodes.expiresAt, now))
-        .returning({ id: authorizationCodes.id });
+      const deleted = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .delete(authorizationCodes)
+          .where(lt(authorizationCodes.expiresAt, now))
+          .returning({ id: authorizationCodes.id })
+      );
 
       return deleted.length;
     },

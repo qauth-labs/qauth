@@ -291,17 +291,19 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
     expect(sql[0]).toBe('begin');
     // One lock, however many clients the realm has: never one per client.
     expect(sql.filter((t) => t.includes('pg_advisory'))).toHaveLength(1);
-    expect(sql[1]).toMatch(/pg_advisory_xact_lock\(/);
-    expect(sql[1]).toContain(REALM_KEY);
-    expect(sql[1]).not.toContain(CLIENT_KEY);
-    expect(queries[1].values).toContain(REALM_ID);
-    expect(sql[2].startsWith('update "refresh_tokens"')).toBe(true);
+    // A realm's tokens may need longer than a request's statement (#1548).
+    expect(sql[1]).toContain("set_config('statement_timeout'");
+    expect(sql[2]).toMatch(/pg_advisory_xact_lock\(/);
+    expect(sql[2]).toContain(REALM_KEY);
+    expect(sql[2]).not.toContain(CLIENT_KEY);
+    expect(queries[2].values).toContain(REALM_ID);
+    expect(sql[3].startsWith('update "refresh_tokens"')).toBe(true);
     // The realm's clients by a subquery, not a list of their ids.
-    expect(sql[2]).toContain('from "oauth_clients" where "oauth_clients"."realm_id" =');
-    expect(sql[2]).toContain('"created_at" >=');
-    expect(sql[2]).toContain('"last_used_at" >=');
-    expect(sql[3]).toBe('commit');
-    expect(sql).toHaveLength(4);
+    expect(sql[3]).toContain('from "oauth_clients" where "oauth_clients"."realm_id" =');
+    expect(sql[3]).toContain('"created_at" >=');
+    expect(sql[3]).toContain('"last_used_at" >=');
+    expect(sql[4]).toBe('commit');
+    expect(sql).toHaveLength(5);
   });
 
   it('takes every family of the realm for no moment', async () => {
@@ -325,19 +327,19 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
     );
 
     const sql = texts(queries);
-    expect(sql[1]).toMatch(/pg_advisory_xact_lock\(/);
-    expect(sql[1]).toContain(REALM_KEY);
-    expect(sql[2].startsWith('update "refresh_tokens"')).toBe(true);
-    expect(sql[2]).toContain('from "oauth_clients" where "oauth_clients"."realm_id" =');
-    expect(sql[2]).toContain('"family_created_at" >=');
-    expect(sql[2]).toContain('"auth_time" <=');
+    expect(sql[2]).toMatch(/pg_advisory_xact_lock\(/);
+    expect(sql[2]).toContain(REALM_KEY);
+    expect(sql[3].startsWith('update "refresh_tokens"')).toBe(true);
+    expect(sql[3]).toContain('from "oauth_clients" where "oauth_clients"."realm_id" =');
+    expect(sql[3]).toContain('"family_created_at" >=');
+    expect(sql[3]).toContain('"auth_time" <=');
     // A family that names no sign-in goes with the session it is linked to.
-    expect(sql[2]).toContain('"auth_time" is null and exists (select 1 from');
-    expect(sql[2]).toContain('"sessions"."revoked_at" is not null');
-    expect(queries[2].values).toEqual(
+    expect(sql[3]).toContain('"auth_time" is null and exists (select 1 from');
+    expect(sql[3]).toContain('"sessions"."revoked_at" is not null');
+    expect(queries[3].values).toEqual(
       expect.arrayContaining([1_800_000_000_000, 1_800_000_005_000])
     );
-    expect(sql).toHaveLength(4);
+    expect(sql).toHaveLength(5);
   });
 
   it("counts the realm's live families used since a time, every one without it (#1510)", async () => {
@@ -394,16 +396,18 @@ describe('refresh-token purge', () => {
 
     await createRefreshTokensRepository(db).deleteExpired();
 
+    // In a transaction whose statement limit it raised (#1548).
     const sql = texts(queries);
-    expect(sql).toHaveLength(1);
-    const [statement] = sql;
+    expect(sql).toHaveLength(4);
+    expect(sql[1]).toContain("set_config('statement_timeout'");
+    const statement = sql[2];
     expect(statement.startsWith('delete from "refresh_tokens"')).toBe(true);
     // The family test is correlated on family_id and asks for a live row,
     // so a rotated token outlives its own expiry while its family is live.
     expect(statement).toMatch(/not exists \(select 1 from "refresh_tokens" "live"/);
     expect(statement).toContain('"live"."family_id" = "refresh_tokens"."family_id"');
     expect(statement).toContain('"live"."expires_at" >=');
-    const [before, after] = queries[0].values;
+    const [before, after] = queries[2].values;
     expect(before).toBe(after);
   });
 });
