@@ -38,20 +38,43 @@ describe('jobs.mjs', () => {
   beforeAll(() => {
     directory = mkdtempSync(join(tmpdir(), 'ci-gate-'));
     workflow = join(directory, 'ci.yml');
-    writeFileSync(workflow, 'jobs:\n  lint:\n    x: y\n  ci-ok:\n    x: y\n');
+    const jobs = ['lint', 'gitleaks', 'ci-ok'];
+    writeFileSync(workflow, `jobs:\n${jobs.map((job) => `  ${job}:\n    x: y\n`).join('')}`);
   });
 
   afterAll(() => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  const check = (needs: string, args: readonly string[] = [workflow]) =>
-    run('jobs.mjs', args, { NEEDS: needs, GITHUB_JOB: 'ci-ok' });
+  const check = (
+    needs: string,
+    args: readonly string[] = [workflow],
+    environment: Record<string, string> = {}
+  ) =>
+    run('jobs.mjs', args, {
+      NEEDS: needs,
+      GITHUB_JOB: 'ci-ok',
+      GITHUB_EVENT_NAME: 'pull_request',
+      ...environment,
+    });
 
   it('passes when every job did', async () => {
-    const { status, output } = await check('{"lint":{"result":"success","outputs":{}}}');
+    const { status, output } = await check(
+      '{"lint":{"result":"success","outputs":{}},"gitleaks":{"result":"success"}}'
+    );
 
     expect(status, output).toBe(EXIT_OK);
+  });
+
+  it('takes a job that runs on pull requests only as skipped on a push alone', async () => {
+    const needs = '{"lint":{"result":"success"},"gitleaks":{"result":"skipped"}}';
+
+    const push = await check(needs, undefined, { GITHUB_EVENT_NAME: 'push' });
+    const pullRequest = await check(needs);
+
+    expect(push.status, push.output).toBe(EXIT_OK);
+    expect(pullRequest.status).toBe(EXIT_REFUSED);
+    expect(pullRequest.output).toContain('::error::`gitleaks` ended as skipped');
   });
 
   it('refuses a cancelled job', async () => {
@@ -75,6 +98,12 @@ describe('jobs.mjs', () => {
     ['needs that are not JSON', '{', undefined],
   ])('exits 2 on %s', async (_label, needs, args) => {
     expect((await check(needs, args)).status).toBe(EXIT_INPUT);
+  });
+
+  it('exits 2 without the name of the event', async () => {
+    const { status } = await check('{}', undefined, { GITHUB_EVENT_NAME: '' });
+
+    expect(status).toBe(EXIT_INPUT);
   });
 });
 

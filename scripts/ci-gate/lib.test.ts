@@ -8,7 +8,14 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { jobProblems, jobsOf, MAY_SKIP, otherWorkflows, waitForOtherWorkflows } from './lib.mjs';
+import {
+  jobProblems,
+  jobsOf,
+  MAY_SKIP,
+  otherWorkflows,
+  PULL_REQUEST_ONLY,
+  waitForOtherWorkflows,
+} from './lib.mjs';
 
 const CI = readFileSync(join(import.meta.dirname, '../../.github/workflows/ci.yml'), 'utf8');
 
@@ -28,7 +35,7 @@ describe('ci.yml', () => {
   });
 
   it('lets only jobs it has be skipped', () => {
-    expect(jobsOf(CI)).toEqual(expect.arrayContaining([...MAY_SKIP]));
+    expect(jobsOf(CI)).toEqual(expect.arrayContaining([...MAY_SKIP, ...PULL_REQUEST_ONLY]));
   });
 });
 
@@ -67,11 +74,11 @@ describe('jobProblems', () => {
   const passed = { lint: { result: 'success' }, 'ui-checks-project': { result: 'success' } };
 
   it('passes when every job did', () => {
-    expect(jobProblems(passed, jobs, 'ci-ok')).toEqual([]);
+    expect(jobProblems(passed, jobs, 'ci-ok', 'pull_request')).toEqual([]);
   });
 
   it.each(['failure', 'cancelled', 'skipped'])('refuses a job that ended as %s', (result) => {
-    expect(jobProblems({ ...passed, lint: { result } }, jobs, 'ci-ok')).toEqual([
+    expect(jobProblems({ ...passed, lint: { result } }, jobs, 'ci-ok', 'push')).toEqual([
       `\`lint\` ended as ${result}`,
     ]);
   });
@@ -79,18 +86,27 @@ describe('jobProblems', () => {
   it('takes a skipped ui-checks-project, and no failed one', () => {
     const with_ = (result: string) => ({ ...passed, 'ui-checks-project': { result } });
 
-    expect(jobProblems(with_('skipped'), jobs, 'ci-ok')).toEqual([]);
-    expect(jobProblems(with_('cancelled'), jobs, 'ci-ok')).toHaveLength(1);
+    expect(jobProblems(with_('skipped'), jobs, 'ci-ok', 'pull_request')).toEqual([]);
+    expect(jobProblems(with_('cancelled'), jobs, 'ci-ok', 'pull_request')).toHaveLength(1);
+  });
+
+  it('takes a skipped gitleaks on a push, and not on a pull request', () => {
+    const needs = { ...passed, gitleaks: { result: 'skipped' } };
+
+    expect(jobProblems(needs, [...jobs, 'gitleaks'], 'ci-ok', 'push')).toEqual([]);
+    expect(jobProblems(needs, [...jobs, 'gitleaks'], 'ci-ok', 'pull_request')).toEqual([
+      '`gitleaks` ended as skipped',
+    ]);
   });
 
   it('refuses a job the gate does not wait for', () => {
-    expect(jobProblems(passed, [...jobs, 'new-job'], 'ci-ok')).toEqual([
+    expect(jobProblems(passed, [...jobs, 'new-job'], 'ci-ok', 'pull_request')).toEqual([
       '`new-job` is not in the `needs` of `ci-ok`: add it there',
     ]);
   });
 
   it('refuses a workflow without the gate', () => {
-    expect(jobProblems(passed, ['lint'], 'ci-ok')).toHaveLength(1);
+    expect(jobProblems(passed, ['lint'], 'ci-ok', 'pull_request')).toHaveLength(1);
   });
 });
 
