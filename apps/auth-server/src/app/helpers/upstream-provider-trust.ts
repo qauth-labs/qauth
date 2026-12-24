@@ -29,7 +29,9 @@ import type { EventTransaction } from './user-events';
  * it joins. So each proof carries the digest of the trust it stands on
  * ({@link upstreamProviderTrustOf}), and whoever writes a credential holds the
  * trust first ({@link holdUpstreamProviderTrust}): it takes the lock the
- * admin's change takes, and reads the provider again.
+ * admin's change takes, and reads the provider again. The user import (#1343)
+ * takes neither: it links by the operator's file, under the issuer the
+ * provider has, and no provider proved anything to it.
  */
 
 /** The digest of what `parts` say, base64url: one value to compare, and to keep in a record. */

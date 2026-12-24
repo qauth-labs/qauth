@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
-import { base32Encode, type TotpCredentials } from '@qauth-labs/fastify-plugin-sign-in-engine';
+import type { TotpCredentials } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { type ProofOfWorkParams, solveProofOfWork } from '@qauth-labs/shared-interaction-client';
 import {
   CEREMONY_PAGE_PREFIX,
@@ -9,6 +9,7 @@ import {
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { base32Encode } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,10 +24,12 @@ import {
   generateJwtPem,
   pkcePair,
   registerPasswordAccount,
+  REQUIRED_TEST_ENVIRONMENT,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
+import { runUserImport } from '../testing/user-import';
 import type { BackgroundTasks } from './helpers/background-tasks';
 import type { InteractionEngines } from './helpers/interaction-engines';
 import { encodeQrCode, renderQrCodeSvg } from './helpers/qr-code';
@@ -57,6 +60,8 @@ import type { MfaPolicySource } from './helpers/sign-in-policy';
  *   the count; the "wrong second factor" notice goes once a day.
  * - At 100 wrong codes in a row the TOTP is disabled only while the account
  *   keeps an unused recovery code.
+ * - The code of an authenticator app that `db:import-users` brought from another
+ *   provider verifies (#1343).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -505,6 +510,49 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     expect(refused.statusCode, refused.body).toBe(303);
     expect(await read(again.id)).toMatchObject({ step: TOTP, error: 'invalid_credentials' });
     expect(await failures(userId)).toBe('1');
+  });
+
+  // Acceptance criterion of #1343.
+  it('takes the code of an app that db:import-users brought, then shows the first recovery codes', async () => {
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const secret = randomBytes(20);
+    const { report, output } = await runUserImport(
+      [
+        {
+          email: EMAIL,
+          identity_proved: true,
+          password_hash: await server().passwordHasher.hashPassword(E2E_PASSWORD),
+          totp_secret: base32Encode(secret),
+        },
+      ],
+      // The secret is sealed as the server seals its own, so with its key.
+      {
+        DATABASE_URL: infra?.postgres.connectionString,
+        KEK: REQUIRED_TEST_ENVIRONMENT['KEK'],
+      }
+    );
+    expect(report, output).toEqual([{ line: 1, status: 'imported', sub: expect.any(String) }]);
+    const { sub } = report[0] as { readonly sub: string };
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      sub,
+      clientRows[CLIENT_A] as string,
+      SCOPES
+    );
+
+    const signIn = await atTotpStep(IP_A);
+    const refused = await answer(signIn, TOTP, { otp: wrongCodeAt(secret, now) });
+    expect(refused.statusCode, refused.body).toBe(303);
+    expect(await read(signIn.id)).toMatchObject({ step: TOTP, error: 'invalid_credentials' });
+    const taken = await answer(signIn, TOTP, { otp: codeAt(secret, now) });
+    expect(taken.statusCode, taken.body).toBe(303);
+    expect((await totpRow(sub))?.credential_data['last_step']).toBe(Math.floor(now / STEP_MS));
+
+    // The old provider's recovery codes stayed there: the account has none yet.
+    expect((await read(signIn.id)).step).toBe(RECOVERY_CODES);
+    const done = await answer(signIn, RECOVERY_CODES, { acknowledged: 'true' });
+    expect(leavePageTarget(done).startsWith(REDIRECT_URI)).toBe(true);
   });
 
   it('counts wrong codes on the account across transactions, clients and IPs, checks none early, and a right password never clears the count', async () => {

@@ -13,7 +13,8 @@ import { describe, expect, it } from 'vitest';
  *
  * Platform names that are no sign-in provider stay: the Apple app-site
  * association a passkey needs, a font stack, a crawler's name. They are
- * never one of these whole strings.
+ * never one of these whole strings. Files that read another product's own
+ * words are listed one by one ({@link FOREIGN_FORMATS}).
  */
 
 /** The workspace root, from `apps/auth-server/src/app`. */
@@ -29,6 +30,17 @@ const SOURCE_EXTENSION = /\.(?:[cm]?[jt]s|tsx|jsx)$/;
 
 /** Tests, test support and fixtures: they may name what they like. */
 const TEST_FILE = /\.(?:test|spec|fixture)\.[cm]?[jt]sx?$/;
+
+/**
+ * Files outside the server that read what another product wrote, where a
+ * provider's id is that product's word for a kind of provider. ADR-018 §3 keeps
+ * the names out of the server's code, and nothing of the server loads these.
+ * They may still name no plugin package.
+ */
+const FOREIGN_FORMATS: ReadonlySet<string> = new Set([
+  // The offline converter of an export: of whose people does it hold the `sub` (#1343)?
+  join('apps', 'cli', 'src', 'commands', 'migrate', 'keycloak', 'upstream-links.ts'),
+]);
 
 /** Directories that are no source: builds, caches, dependencies, test support. */
 const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([
@@ -73,15 +85,22 @@ describe('the server names no provider (#671)', () => {
     );
 
     const hits: string[] = [];
+    const foreign = new Set<string>();
     for (const file of files) {
+      const path = relative(WORKSPACE_ROOT, file);
       const lines = readFileSync(file, 'utf8').split('\n');
       lines.forEach((line, index) => {
-        if (PROVIDER_LITERAL.test(line) || PROVIDER_PACKAGE.test(line)) {
-          hits.push(`${relative(WORKSPACE_ROOT, file)}:${index + 1}: ${line.trim()}`);
+        const named = PROVIDER_LITERAL.test(line);
+        const allowed = named && FOREIGN_FORMATS.has(path);
+        if (allowed) foreign.add(path);
+        if ((named && !allowed) || PROVIDER_PACKAGE.test(line)) {
+          hits.push(`${path}:${index + 1}: ${line.trim()}`);
         }
       });
     }
     expect(hits).toEqual([]);
+    // A file that names none any more leaves the list.
+    expect([...foreign].sort()).toEqual([...FOREIGN_FORMATS].sort());
   });
 
   it('would find one', () => {

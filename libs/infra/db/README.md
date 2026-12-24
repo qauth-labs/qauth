@@ -312,7 +312,7 @@ Each factory takes a `defaultDb: DbClient`. Methods below take an optional
   - `create(data, tx?)` adds a provider and throws `UniqueConstraintError` when the realm already has one of the type.
   - `update(realmId, type, changes, { expectedVersion? }, tx?)` changes the display fields, `enabled`, `marksVerified` or `config`, raises `version` by one and stamps `updated_at`; it returns `undefined` when the realm has no such provider, or has it at another version. `delete(realmId, type, { expectedVersion? }, tx?)` returns whether it deleted a row.
   - `config` is stored as given: the caller seals the client secret with the realm's `data_at_rest` key first.
-  - `lockTrust(realmId, type, 'use' | 'change', tx)` holds what the provider trusts until the transaction ends: shared for a sign-in about to write a link, alone for a write that changes the trust or deletes the provider. `countLinks(realmId, type, tx?)` counts the accounts linked to it, and `endLinks(realmId, type, tx)` deletes every link and returns them, through the function `upstream_provider_end_links` (migration 0123). A plugin's type works as well as a generic provider's.
+  - `lockTrust(realmId, type, 'use' | 'change', tx)` holds what the provider trusts until the transaction ends: shared for a sign-in about to write a link, alone for a write that changes the trust or deletes the provider. `countLinks(realmId, type, tx?)` counts the accounts linked to it, and `endLinks(realmId, type, tx)` deletes every link and returns them, through the function `upstream_provider_end_links` (migration 0124). A plugin's type works as well as a generic provider's.
 - **`createUpstreamProviderIconsRepository(db)`**: The uploaded icons of each realm's upstream identity providers (#714): `upstream_provider_icons`, at most one per provider. `put(realmId, provider, icon, tx)` stores the PNG the admin API re-encoded, `find` answers what an icon is without its bytes, `findImage(realmId, provider, sha256, tx?)` the PNG of one digest, and `delete` removes it. The provider's own row names the icon by its digest.
 - **`createUpstreamProviderMappersRepository(db)`**: The claim mappers of each realm's upstream identity providers (#713): `upstream_provider_mappers`. `create` and `update` check a mapper against the mapper language and the names of the realm's profile fields before they store it; every method names the mapper's provider, and a mapper of another provider or realm is not found. The admin API writes them; the upstream sign-in reads a provider's with `listByProvider`.
 - **`createSsfStreamsRepository(db)`**: The streams of the Shared Signals Framework transmitter (#410): `ssf_streams`, one per receiver and realm, and the subjects each receiver added (`ssf_stream_subjects`).
@@ -769,10 +769,13 @@ nx run infra-db:db:seed
 # writes one row to the realm's admin audit log.
 nx run infra-db:db:seed-oauth-clients -- --manifest=/path/to/manifest.json [--rotate | --sync] [--dry-run]
 
-# Import password accounts from another identity provider (#648): Argon2id and
-# PBKDF2 hashes, one JSON record per line. A record may say which id the account
-# keeps as its sub. The report maps each source subject to its sub; a record
-# whose account exists is skipped; --dry-run writes only the report.
+# Import accounts from another identity provider (#648): Argon2id and PBKDF2
+# hashes, one JSON record per line. A record may say which id the account keeps as
+# its sub, and what the person has besides a password (#1343): an authenticator
+# app (its key needs the server's KEK), upstream identities, required actions,
+# roles, groups and attributes. The report maps each source subject to its sub and
+# lists what the realm did not have for it; a record whose account exists is
+# skipped; --dry-run writes only the report.
 # --retire-imported-hashes, in place of the two files, replaces the PBKDF2
 # hashes no sign-in has replaced yet with ones no password matches (#1342). The
 # command is the auth server's `src/import-users.ts`; the guide

@@ -172,9 +172,9 @@ export function createUserAttributesRepository(defaultDb: DbClient): UserAttribu
 
     /**
      * Write one profile value of a person's account of the realm (#697)
-     * through `user_attributes_set_profile_value` (migration 0113): the value
-     * under `source`, unverified, and the field's row of the other profile
-     * source deleted; `null` deletes both. An id of another shape names no
+     * through `user_attributes_set_profile_value` (migration 0123): the value
+     * under `source`, unverified, and the field's rows of the other profile
+     * sources deleted; `null` deletes them all. An id of another shape names no
      * account.
      */
     async setProfileValue(

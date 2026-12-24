@@ -296,7 +296,7 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
         }),
         method: plugin.method,
         hidden: state.hidden,
-        // Loose: a row read from before migration 0123 has no such column.
+        // Loose: a row read from before migration 0124 has no such column.
         marksVerified: state.marksVerified ?? true,
         trust: pluginProviderTrustOf(state),
         mapperKey: Object.freeze({ pluginId: plugin.id }),

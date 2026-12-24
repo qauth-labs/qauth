@@ -56,7 +56,7 @@ const BUILT_IN_BY_DIGEST: ReadonlyMap<string, Buffer> = new Map(
  * icon, never a broken one.
  */
 export function upstreamProviderIconDigest(row: UpstreamProviderIconColumns): string | undefined {
-  // Loose: a row read from before migration 0123 has neither column.
+  // Loose: a row read from before migration 0124 has neither column.
   if (row.iconSha256 != null) return row.iconSha256;
   return row.iconName == null ? undefined : BUILT_IN.get(row.iconName)?.sha256;
 }

@@ -8,7 +8,8 @@ the ceremony app, the account console and the admin console check a value with t
 The realm keeps the schema as the realm policy `userProfile.fields`
 (`@qauth-labs/server-realm-policy`), so the realm file carries it. The values are `user_attributes`
 rows under the field's name, written unverified, whose `source` says who last edited the value:
-`self_reported` for the person, `admin_reported` for an admin.
+`self_reported` for the person, `admin_reported` for an admin. A value `db:import-users` brought from
+another provider is `imported` until somebody edits it here.
 
 | Module            | What                                                                                                    |
 | ----------------- | ------------------------------------------------------------------------------------------------------- |

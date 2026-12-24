@@ -764,8 +764,9 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     }
   );
 
-  // The integration criterion of #1338. No command imports users with their
-  // roles yet (#1343), so the test gives each person what the converter says.
+  // The integration criterion of #1338. The import of the users gives an
+  // account the roles and groups of its record (#1343), but a federated user has
+  // no record, so the test gives each person what the converter says.
   it.each([
     ['24', 'lima', 'keycloak-24.json', ['jane', 'omar']],
     ['25', 'mike', 'keycloak-25', ['jane', 'lena', 'omar']],

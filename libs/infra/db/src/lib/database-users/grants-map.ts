@@ -590,7 +590,7 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"users_link_id_jag_subject"(uuid, uuid, text, text)': ['admin'],
   '"users_unlink_id_jag_subject"(uuid, uuid, uuid)': ['admin'],
   // The end of every link to an upstream provider the admin API deletes or
-  // points at another issuer or key set (migration 0123, #714): upstream
+  // points at another issuer or key set (migration 0124, #714): upstream
   // identities of that provider alone. `admin` still holds no write on
   // `user_credentials`.
   '"upstream_provider_end_links"(uuid, text)': ['admin'],

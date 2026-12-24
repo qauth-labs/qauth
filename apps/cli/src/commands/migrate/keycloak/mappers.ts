@@ -10,7 +10,6 @@ import {
   type TokenMapper,
   type TokenTarget,
 } from '@qauth-labs/shared-claim-mappers';
-import type { ProfileField } from '@qauth-labs/shared-user-profile';
 import { systemScope } from '@qauth-labs/shared-validation';
 
 import type { ConvertedClient } from './clients';
@@ -47,7 +46,7 @@ export type MapperEntry = ({ readonly client_id: string } | { readonly scope: st
 export interface ConvertedMappers {
   readonly entries: readonly MapperEntry[];
   /** The fields of `policies.userProfile.fields` they read. */
-  readonly fields: readonly ProfileField[];
+  readonly fields: ProfileFields;
 }
 
 /** What a mapper is on: a client, or a scope of the clients that have it. */
@@ -350,7 +349,7 @@ class MapperConversion {
   }
 
   get result(): ConvertedMappers {
-    return { entries: this.#entries, fields: this.#fields.all };
+    return { entries: this.#entries, fields: this.#fields };
   }
 
   /** The lines of the mappers of a client that `realm.json` holds. */

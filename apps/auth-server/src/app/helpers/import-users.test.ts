@@ -8,6 +8,7 @@ import {
   importUsers,
   type ReportEntry,
 } from './import-users';
+import { identityKey, type ImportRealm } from './import-users-realm';
 
 /** The import's run (#648) over a store in memory: what becomes of each record. */
 
@@ -27,11 +28,17 @@ function realm(
     readonly taken?: readonly string[];
     readonly takenIds?: readonly string[];
     readonly idsInUse?: readonly string[];
+    /** Upstream identities, by key: known before the write, and lost at it. */
+    readonly identityHolders?: ReadonlyMap<string, string>;
+    readonly takenIdentities?: readonly string[];
+    readonly realm?: Partial<ImportRealm>;
+    readonly sealsTotp?: boolean;
   } = {}
 ) {
   const holders = new Map<string, string>();
   const imported = new Map<string, ImportedAccount>();
   const batches: ImportAccount[][] = [];
+  const identities = new Map(options.identityHolders);
   const store: ImportStore = {
     importedAccounts: async () => new Map(imported),
     holdersOf: async (addresses) =>
@@ -43,13 +50,36 @@ function realm(
       ),
     idsInUse: async (ids) =>
       new Set(ids.filter((id) => options.idsInUse?.includes(id) || imported.has(id))),
+    realm: async () => ({
+      providers: [
+        { type: 'oidc_partner', issuer: 'https://accounts.partner.example', marksVerified: true },
+      ],
+      roles: [],
+      groups: [],
+      fields: [],
+      passkeys: false,
+      ...options.realm,
+    }),
+    identityHoldersOf: async (asked) =>
+      new Map(
+        asked.map(identityKey).flatMap((key) => {
+          const holder = identities.get(key);
+          return holder === undefined ? [] : [[key, holder] as const];
+        })
+      ),
+    sealsTotp: async () => options.sealsTotp ?? true,
     create: async (accounts) => {
       batches.push([...accounts]);
-      return accounts.map(({ email, sourceSubject, identityProved, id }) => {
+      return accounts.map(({ email, sourceSubject, identityProved, id, passwordHash, extras }) => {
+        const links = (extras?.links ?? []).map(identityKey);
         if (options.taken?.includes(email)) return { taken: 'address' };
         if (id !== undefined && options.takenIds?.includes(id)) return { taken: 'id' };
+        if (links.some((key) => options.takenIdentities?.includes(key))) {
+          return { taken: 'identity' };
+        }
         const sub = id ?? `sub-of-${email}`;
-        holders.set(email, sub);
+        if (passwordHash !== undefined) holders.set(email, sub);
+        for (const key of links) identities.set(key, sub);
         imported.set(sub, { sourceSubject: sourceSubject ?? null, identityProved });
         return { sub };
       });
@@ -318,6 +348,155 @@ describe('importUsers (#648)', () => {
         },
       ]);
       expect(batches).toHaveLength(1);
+    });
+  });
+
+  describe('with more than a password (#1343)', () => {
+    const TOTP_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    const partner = (subject: string) => ({ upstream_links: [{ alias: 'partner', subject }] });
+    const partnerKey = (subject: string) => identityKey({ type: 'oidc_partner', subject });
+    /** A person who signs in upstream alone. */
+    const upstreamOnly = (email: string, subject: string, members = {}) =>
+      record(email, { password_hash: undefined, ...partner(subject), ...members });
+
+    it('imports a person all the same, and lists what the realm lacks for them', async () => {
+      const { store, batches } = realm({
+        realm: { roles: [{ id: 'role-1', name: 'auditor', clientId: null }] },
+      });
+      const { entries, counts } = await run(store, [
+        record('ada@example.com', {
+          source_subject: 'src-1',
+          roles: [{ role: 'auditor' }, { role: 'manage', client_id: 'orders' }],
+          groups: ['staff'],
+        }),
+        record('bob@example.com'),
+      ]);
+      expect(entries).toEqual([
+        {
+          line: 1,
+          status: 'imported',
+          source_subject: 'src-1',
+          sub: 'sub-of-ada@example.com',
+          left_out: [
+            { member: 'roles', name: 'manage', client_id: 'orders', reason: 'unknown_role' },
+            { member: 'groups', name: 'staff', reason: 'unknown_group' },
+          ],
+        },
+        { line: 2, status: 'imported', sub: 'sub-of-bob@example.com' },
+      ]);
+      expect(batches.flat().map(({ extras }) => extras?.roles)).toEqual([['role-1'], undefined]);
+      expect(counts).toMatchObject({ imported: 2, skipped: 0, refused: 0, incomplete: 1 });
+      expect(counts.leftOut).toEqual(
+        new Map([
+          ['unknown_role', 1],
+          ['unknown_group', 1],
+        ])
+      );
+    });
+
+    it('imports a person without a password, and finds them again by their identity', async () => {
+      const { store, holders, batches } = realm();
+      // Somebody else registered the address here: nothing matches people by it.
+      holders.set('ada@example.com', 'registered-here');
+      const lines = [upstreamOnly('ada@example.com', '1', { source_subject: 'src-1' })];
+      const first = await run(store, lines);
+      expect(first.entries).toEqual([
+        { line: 1, status: 'imported', source_subject: 'src-1', sub: 'sub-of-ada@example.com' },
+      ]);
+      const second = await run(store, lines);
+      expect(second.entries.map(({ status }) => status)).toEqual(['already_imported']);
+      expect(batches).toHaveLength(1);
+    });
+
+    it('never takes an identity somebody holds, known before or lost at the write', async () => {
+      const { store } = realm({
+        identityHolders: new Map([
+          [partnerKey('1'), 'registered-here'],
+          [partnerKey('3'), 'registered-here'],
+        ]),
+        takenIdentities: [partnerKey('2')],
+      });
+      const { entries } = await run(store, [
+        upstreamOnly('ada@example.com', '1'),
+        upstreamOnly('bob@example.com', '2'),
+        // A password is a way in without the identity.
+        record('cem@example.com', partner('3')),
+      ]);
+      const skipped = { status: 'skipped', reason: 'upstream_identity_exists' };
+      expect(entries).toEqual([
+        { line: 1, ...skipped, email: 'ada@example.com' },
+        { line: 2, ...skipped, email: 'bob@example.com' },
+        {
+          line: 3,
+          status: 'imported',
+          sub: 'sub-of-cem@example.com',
+          left_out: [
+            { member: 'upstream_links', name: 'partner', reason: 'upstream_identity_exists' },
+          ],
+        },
+      ]);
+    });
+
+    it('takes the first record of an identity the file names twice, also across batches', async () => {
+      const { store } = realm();
+      const { entries } = await run(
+        store,
+        [record('ada@example.com', partner('1')), upstreamOnly('bob@example.com', '1')],
+        { batchSize: 1 }
+      );
+      expect(entries).toEqual([
+        { line: 1, status: 'imported', sub: 'sub-of-ada@example.com' },
+        {
+          line: 2,
+          status: 'refused',
+          reason: 'duplicate_upstream_identity',
+          email: 'bob@example.com',
+        },
+      ]);
+    });
+
+    it('imports nobody who would have no way in', async () => {
+      const { store, batches } = realm({ realm: { providers: [] } });
+      const { entries, counts } = await run(store, [upstreamOnly('ada@example.com', '1')]);
+      expect(entries).toEqual([
+        {
+          line: 1,
+          status: 'refused',
+          reason: 'no_way_in',
+          email: 'ada@example.com',
+          left_out: [{ member: 'upstream_links', name: 'partner', reason: 'unknown_provider' }],
+        },
+      ]);
+      expect(counts).toMatchObject({ refused: 1, incomplete: 0 });
+      expect(batches).toEqual([]);
+    });
+
+    it.each([true, false])(
+      'refuses a record whose authenticator app this host cannot seal (dry run: %s)',
+      async (dryRun) => {
+        const lines = [
+          record('ada@example.com', { totp_secret: TOTP_SECRET }),
+          record('bob@example.com'),
+        ];
+        const without = await run(realm({ sealsTotp: false }).store, lines, { dryRun });
+        expect(without.entries).toEqual([
+          { line: 1, status: 'refused', reason: 'totp_not_sealed', email: 'ada@example.com' },
+          expect.objectContaining({ line: 2, status: dryRun ? 'would_import' : 'imported' }),
+        ]);
+        const { store, batches } = realm();
+        await run(store, lines);
+        expect(batches.flat()[0]).toMatchObject({ totpSecret: TOTP_SECRET });
+      }
+    );
+
+    it('asks the realm and its key for nothing when no record names anything', async () => {
+      const { store } = realm();
+      const refuse = () => Promise.reject(new Error('asked'));
+      const { counts } = await run(
+        { ...store, realm: refuse, identityHoldersOf: refuse, sealsTotp: refuse },
+        [record('ada@example.com')]
+      );
+      expect(counts).toMatchObject({ imported: 1 });
     });
   });
 

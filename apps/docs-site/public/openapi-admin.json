@@ -29424,7 +29424,7 @@
               },
               {
                 "minItems": 1,
-                "maxItems": 92,
+                "maxItems": 93,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -29497,7 +29497,7 @@
                   },
                   {
                     "minItems": 1,
-                    "maxItems": 92,
+                    "maxItems": 93,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -33968,14 +33968,15 @@
                 "type": "string",
                 "enum": [
                   "self_reported",
-                  "admin_reported"
+                  "admin_reported",
+                  "imported"
                 ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Who last edited the value: self_reported for the person, admin_reported for an admin; null with no value."
+            "description": "Who last edited the value: self_reported for the person, admin_reported for an admin, imported for a value db:import-users brought from another provider that nobody has edited since; null with no value."
           }
         },
         "required": [
