@@ -254,7 +254,7 @@ removed the cookie-authenticated routes described here.) Both follow from the sa
 endpoints were built around a browser session, and a server function does not have one:
 
 1. **Authentication.** They authenticate by **session cookie** and have no Bearer path at all
-   (`apps/auth-server/src/app/routes/consents/index.ts`); the handlers resolve the caller through
+   (`routes/consents/index.ts` of the auth server, since removed); the handlers resolve the caller through
    `resolveBrowserSession`, which reads `__Host-qauth_session`. A portal server function holds a Bearer access token instead.
 2. **CSRF.** `DELETE /consents/:id` requires the caller to echo an `X-CSRF-Token` header whose value
    is a per-session token minted (or reused) by the `GET` and stored on the browser session
@@ -774,7 +774,7 @@ authorize route (`apps/auth-server/src/app/routes/oauth/authorize.ts:354`,
 `apps/auth-server/src/app/routes/oauth/authorize.ts:587`,
 `apps/auth-server/src/app/routes/oauth/authorize.ts:616`) and one where the
 consent is decided (`apps/auth-server/src/app/helpers/authorization-interaction.ts`) — and `oauth.consent.revoked` likewise
-(`apps/auth-server/src/app/routes/consents/index.ts:181`). A developer holds their own application
+(`apps/auth-server/src/app/helpers/consent-management.ts`). A developer holds their own application
 logs; joining "a step-up was demanded at 14:02:11.431" against their own request log identifies
 which of their users it was, and what that user was doing at the time. `user_id` being absent does
 not help when the timestamp is the join key.
@@ -1143,7 +1143,7 @@ Ordered. Each step assumes every step above it has landed.
 7. **#366 — move the consent calls behind server functions.** Independent of 1–6; can run in
    parallel. Its own internal order: settle how a server function authenticates **and** what
    replaces the session-anchored `X-CSRF-Token` control
-   (`apps/auth-server/src/app/routes/consents/index.ts`) before writing the server functions —
+   (`routes/consents/index.ts` of the auth server, since removed) before writing the server functions —
    both change the auth-server side, and discovering the CSRF problem after the portal side is
    written means writing it twice.
 8. **Link consents from the dashboard and the authed header.** Depends on 7, in the same pull
