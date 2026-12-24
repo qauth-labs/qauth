@@ -709,6 +709,12 @@ catalog:
   # target. EXACT pin: the JS-plugin API that runs Nx's boundaries rule,
   # simple-import-sort and tools/oxlint/qauth-plugin.mjs is outside its semver.
   oxlint: '1.96.0'
+  # Oxlint's type-aware rules (`typeAware` in .oxlintrc.json): a Go program on
+  # TypeScript 7 that Oxlint starts by itself, for the rules that read types.
+  # Its major and minor are the TypeScript line it is built on. EXACT pin: a
+  # release can change what a rule reports, and oxlint 1.96 asks for 7.0.2008
+  # or later, so a bump is a reviewed change, together with oxlint's.
+  oxlint-tsgolint: '7.0.2009'
   supertest: '^7.3.2'
   # Docker-backed integration harness (@qauth-labs/shared-testing and the
   # auth-server E2E suite); never in the auth-server image. 12.2.0 is the first
