@@ -667,6 +667,7 @@ describe('an account’s export (#699)', () => {
             primary: true,
             disabled: false,
             identifier: 'ada@example.com',
+            importedHashFormat: 'pbkdf2-sha256',
             createdAt: '2026-01-02T00:00:00.000Z',
           },
           {
@@ -675,6 +676,7 @@ describe('an account’s export (#699)', () => {
             primary: false,
             disabled: false,
             identifier: null,
+            importedHashFormat: null,
             createdAt: '2026-01-03T00:00:00.000Z',
           },
         ],

@@ -190,7 +190,10 @@ come first.
 | `cookie_hmac`: browser cookies                                                                                                       | HMAC-SHA-256                                | QAuth, sealed under the KEK                                                                                | `apps/auth-server/src/app/helpers/session-cookie.ts:57`                                                                                                                                    |
 | `webhook_signing`: Standard Webhooks                                                                                                 | HMAC-SHA-256                                | QAuth, and the subscriber, which receives the secret once                                                  | `libs/server/keys/src/lib/in-process-signer.ts:986`                                                                                                                                        |
 
-Passwords are hashed with Argon2id, which takes no key (`libs/server/password/src/lib/password-hash.ts:1`).
+Passwords are hashed with Argon2id, which takes no key (`libs/server/password/src/lib/password-hash.ts:3`).
+QAuth also verifies a password hash an import took over in PBKDF2 with HMAC-SHA-1, HMAC-SHA-256 or
+HMAC-SHA-512 (`libs/server/password/src/lib/pbkdf2-hash.ts:1`). It never writes one, and the account's
+first sign-in replaces it with Argon2id.
 
 ## Checking this file against the code
 

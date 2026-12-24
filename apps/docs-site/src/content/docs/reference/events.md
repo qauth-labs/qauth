@@ -248,6 +248,8 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.agent_ownership_refused:v1-rc.0`](#useragent_ownership_refused-v1-rc0)                       | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                     | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.3.2  |
+| [`urn:qauth:event:user.password_rehashed:v1-rc.0`](#userpassword_rehashed-v1-rc0)                                   | user     | info     | v0.3.2  |
+| [`urn:qauth:event:user.imported_password_retired:v1-rc.0`](#userimported_password_retired-v1-rc0)                   | admin    | info     | v0.3.2  |
 | [`urn:qauth:event:user.deleted:v1-rc.0`](#userdeleted-v1-rc0)                                                       | admin    | warning  | v0.2.8  |
 | [`urn:qauth:event:user.unclaimed_ended:v1-rc.0`](#userunclaimed_ended-v1-rc0)                                       | user     | warning  | v0.3.1  |
 | [`urn:qauth:event:authorization.completed:v1-rc.0`](#authorizationcompleted-v1-rc0)                                 | user     | info     | v0.2.0  |
@@ -789,7 +791,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.imported v1-rc.0
 
-**Account imported.** An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the Argon2id hash of the password the person already has. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.
+**Account imported.** An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the hash of the password the person already has, an Argon2id or a PBKDF2 one. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.
 
 - Identifier: `urn:qauth:event:user.imported:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.3.2
@@ -801,6 +803,33 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | ---------------- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sourceSubject`  | string  | no       | The account’s identifier at the source, such as its `sub` there, as the record gave it. Absent when the record gave none.                                                                                                                            |
 | `identityProved` | boolean | yes      | Whether the source said it had proved the account’s primary identity. `true`: the address was imported as verified. `false`: it was not, and the account is unclaimed until its owner proves the mailbox, which may end it (`user.unclaimed_ended`). |
+
+### user.password_rehashed v1-rc.0
+
+**Password hash replaced.** A sign-in replaced the stored hash of the account’s password with an Argon2id hash at the server’s own cost, because the one it had just verified was weaker: a PBKDF2 hash an operator imported (`db:import-users`), or an Argon2id hash whose memory, time or parallelism is below the server’s. The password is the same, and no session or token ends. The event holds neither hash.
+
+- Identifier: `urn:qauth:event:user.password_rehashed:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.3.2
+- Subject: `user`, when known
+- Schema: [user.password_rehashed.v1-rc.0.json](/schemas/events/user.password_rehashed.v1-rc.0.json)
+
+| Member           | Type                                                                                 | Required | Meaning                                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `previousFormat` | one of `argon2id`, `pbkdf2-sha1`, `pbkdf2-sha256`, `pbkdf2-sha512`, or a later value | yes      | The format of the hash that was replaced: `argon2id`, at a cost below the server’s, or an imported `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. The set may grow in a minor release. |
+
+### user.imported_password_retired v1-rc.0
+
+**Imported password retired.** An operator retired the password an account was imported with, with `db:import-users --retire-imported-hashes` on a host that holds the database credentials: the account still held the PBKDF2 hash of its source, which no sign-in had replaced, and now holds a hash no password matches. The person sets a new password with a password reset. No session or token ends. The actor is `operator_cli`, with the operating-system user when the host names one.
+
+- Identifier: `urn:qauth:event:user.imported_password_retired:v1-rc.0`
+- Category: `admin` · Severity: `info` · Since: v0.3.2
+- Subject: `user`, when known
+- Schema: [user.imported_password_retired.v1-rc.0.json](/schemas/events/user.imported_password_retired.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member   | Type                                                                     | Required | Meaning                                                                                                                          |
+| -------- | ------------------------------------------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `format` | one of `pbkdf2-sha1`, `pbkdf2-sha256`, `pbkdf2-sha512`, or a later value | yes      | The format of the hash that was retired: `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. The set may grow in a minor release. |
 
 ### user.deleted v1-rc.0
 

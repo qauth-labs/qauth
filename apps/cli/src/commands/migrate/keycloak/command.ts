@@ -1,6 +1,8 @@
 import { mkdir, open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { IMPORT_HASH_LIMITS } from '@qauth-labs/shared-validation';
+
 import {
   type FlagValues,
   parseCommandLine,
@@ -39,13 +41,16 @@ const FLAGS = Object.freeze({
   'keycloak-max-padding-length': { type: 'string' },
 } as const);
 
-/** Far above what Keycloak pads a password to: 14 characters, in FIPS mode. */
-const MAX_PADDING_LENGTH = 9999;
+/**
+ * The most the import takes: far above what a provider pads a password to, for
+ * example 14 characters in FIPS mode.
+ */
+const MAX_PADDING_LENGTH = IMPORT_HASH_LIMITS.pbkdf2Pad;
 
 function paddingLengthOf(values: FlagValues): number {
   const text = stringFlag(values, 'keycloak-max-padding-length') ?? '0';
   const length = /^\d{1,4}$/.test(text) ? Number(text) : Number.NaN;
-  if (Number.isNaN(length)) {
+  if (Number.isNaN(length) || length > MAX_PADDING_LENGTH) {
     throw new UsageError(
       `--keycloak-max-padding-length must be a whole number from 0 to ${MAX_PADDING_LENGTH}.`
     );

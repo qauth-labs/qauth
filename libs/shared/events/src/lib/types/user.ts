@@ -1040,7 +1040,7 @@ export const userImported = defineEventType({
   rc: 0,
   title: 'Account imported',
   description:
-    'An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the Argon2id hash of the password the person already has. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.',
+    'An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the hash of the password the person already has, an Argon2id or a PBKDF2 one. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.',
   category: 'admin',
   severity: 'info',
   since: 'v0.3.2',
@@ -1064,6 +1064,70 @@ export const userImported = defineEventType({
   ssf: 'none',
   ssfNote:
     'Neither CAEP 1.0 nor RISC 1.0 defines an event for an account brought in from another provider, and none is agreed with receivers yet.',
+});
+
+/** The formats a stored password hash is replaced in (`PasswordHashFormat` of `@qauth-labs/server-password`). */
+const PASSWORD_HASH_FORMATS = [
+  'argon2id',
+  'pbkdf2-sha1',
+  'pbkdf2-sha256',
+  'pbkdf2-sha512',
+] as const;
+
+/** The ones an import alone takes over: every format but QAuth's own. */
+const IMPORTED_HASH_FORMATS = ['pbkdf2-sha1', 'pbkdf2-sha256', 'pbkdf2-sha512'] as const;
+
+/**
+ * A sign-in replaced a stored password hash weaker than the server's own
+ * (#1342; ADR-017 F1d and question 5): one a `db:import-users` import took
+ * over, or an Argon2id one of a lower cost. QAuth holds the password only
+ * while the sign-in runs, so that is when it can write the stronger hash.
+ * Recorded in the transaction that replaced it. Never either hash. No security
+ * type: the password is the same, so no receiver has anything to act on.
+ */
+export const userPasswordRehashed = defineEventType({
+  name: 'user.password_rehashed',
+  version: 1,
+  rc: 0,
+  title: 'Password hash replaced',
+  description:
+    'A sign-in replaced the stored hash of the account’s password with an Argon2id hash at the server’s own cost, because the one it had just verified was weaker: a PBKDF2 hash an operator imported (`db:import-users`), or an Argon2id hash whose memory, time or parallelism is below the server’s. The password is the same, and no session or token ends. The event holds neither hash.',
+  category: 'user',
+  severity: 'info',
+  since: 'v0.3.2',
+  subject: 'user',
+  data: z.strictObject({
+    previousFormat: extensibleEnum(PASSWORD_HASH_FORMATS).describe(
+      'The format of the hash that was replaced: `argon2id`, at a cost below the server’s, or an imported `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. The set may grow in a minor release.'
+    ),
+  }),
+});
+
+/**
+ * An operator retired the imported hash of an account that had not signed in
+ * since its import, with `db:import-users --retire-imported-hashes` (#1342).
+ * Recorded in the transaction that replaced the hash. Never the hash.
+ */
+export const userImportedPasswordRetired = defineEventType({
+  name: 'user.imported_password_retired',
+  version: 1,
+  rc: 0,
+  title: 'Imported password retired',
+  description:
+    'An operator retired the password an account was imported with, with `db:import-users --retire-imported-hashes` on a host that holds the database credentials: the account still held the PBKDF2 hash of its source, which no sign-in had replaced, and now holds a hash no password matches. The person sets a new password with a password reset. No session or token ends. The actor is `operator_cli`, with the operating-system user when the host names one.',
+  category: 'admin',
+  severity: 'info',
+  since: 'v0.3.2',
+  subject: 'user',
+  data: z.strictObject({
+    format: extensibleEnum(IMPORTED_HASH_FORMATS).describe(
+      'The format of the hash that was retired: `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. The set may grow in a minor release.'
+    ),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'The password no longer signs the person in, and nothing it opened ends. The reset that sets a new one is sent as a credential change (`user.password_reset`).',
 });
 
 export const USER_EVENT_TYPES = [
@@ -1102,6 +1166,8 @@ export const USER_EVENT_TYPES = [
   userAgentOwnershipRefused,
   userVerified,
   userImported,
+  userPasswordRehashed,
+  userImportedPasswordRetired,
   userDeleted,
   userUnclaimedEnded,
 ] as const;

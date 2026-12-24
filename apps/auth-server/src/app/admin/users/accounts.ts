@@ -72,6 +72,10 @@ export const adminUserCredentialSchema = z
       description:
         "A password credential's address, or an enterprise ID-JAG subject's `sub`; null for any other type.",
     }),
+    importedHashFormat: z.string().nullable().meta({
+      description:
+        'The format of a password hash an import took over and no sign-in has replaced yet: `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. null for any other credential. The first sign-in replaces the hash with Argon2id; `db:import-users --retire-imported-hashes` retires the ones that are left, and those people reset their password. The set may grow.',
+    }),
     createdAt: timestamp,
   })
   .meta({ id: 'AdminUserCredential' });
@@ -237,13 +241,17 @@ function byId<T extends { readonly id: string }>(a: T, b: T): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-function credentialOf(row: CredentialRow): AdminUser['credentials'][number] {
+function credentialOf(
+  row: CredentialRow,
+  importedFormats: ReadonlyMap<string, string>
+): AdminUser['credentials'][number] {
   return {
     id: row.id,
     type: row.providerType,
     primary: row.isPrimary,
     disabled: row.disabledAt !== null,
     identifier: row.identifier,
+    importedHashFormat: importedFormats.get(row.id) ?? null,
     createdAt: rfc3339(row.createdAt),
   };
 }
@@ -261,6 +269,8 @@ function invitationOf(row: InvitationRow): NonNullable<AdminUser['invitation']> 
 function adminUserOf(
   user: UserRow,
   credentials: readonly CredentialRow[],
+  /** The credentials that hold an imported hash (#1342), each with its format. */
+  importedFormats: ReadonlyMap<string, string>,
   invitation: InvitationRow | undefined
 ): AdminUser {
   return {
@@ -273,14 +283,15 @@ function adminUserOf(
     createdAt: rfc3339(user.createdAt),
     updatedAt: rfc3339(user.updatedAt),
     lastSignInAt: user.lastLoginAt === null ? null : rfc3339(user.lastLoginAt),
-    credentials: [...credentials].sort(byId).map(credentialOf),
+    credentials: [...credentials].sort(byId).map((row) => credentialOf(row, importedFormats)),
     invitation: invitation === undefined ? null : invitationOf(invitation),
   };
 }
 
 /**
  * The realm's accounts `users` as the admin API shows them, in their order:
- * two reads for the whole page, their credentials and their invitations.
+ * three reads for the whole page, their credentials, the formats of the
+ * imported hashes among them and their invitations.
  */
 export async function adminUsersOf(
   server: AccountServer,
@@ -290,8 +301,9 @@ export async function adminUsersOf(
 ): Promise<AdminUser[]> {
   if (users.length === 0) return [];
   const ids = users.map((user) => user.id);
-  const [credentials, invitations] = await Promise.all([
+  const [credentials, importedFormats, invitations] = await Promise.all([
     server.repositories.userCredentials.listSummariesByUserIds(realmId, ids, tx),
+    server.repositories.userCredentials.findImportedHashFormats(realmId, ids, tx),
     server.repositories.users.findInvitations(realmId, ids, tx),
   ]);
   const credentialsOf = new Map<string, CredentialRow[]>();
@@ -302,7 +314,12 @@ export async function adminUsersOf(
   }
   const invitationOfUser = new Map(invitations.map((row) => [row.userId, row]));
   return users.map((user) =>
-    adminUserOf(user, credentialsOf.get(user.id) ?? [], invitationOfUser.get(user.id))
+    adminUserOf(
+      user,
+      credentialsOf.get(user.id) ?? [],
+      importedFormats,
+      invitationOfUser.get(user.id)
+    )
   );
 }
 
@@ -340,24 +357,32 @@ export async function readAccount(
 ): Promise<ReadAccount> {
   const row = await server.repositories.users.findById(realmId, userId, tx);
   if (row === undefined) throw new NotFoundError('User', userId);
-  const [credentials, invitations, serviceAccount, grants, recoveryCodes, attributes] =
-    await Promise.all([
-      server.repositories.userCredentials.listSummariesByUserIds(realmId, [row.id], tx),
-      server.repositories.users.findInvitations(realmId, [row.id], tx),
-      row.isServiceAccount
-        ? Promise.resolve(true)
-        : server.repositories.serviceAccounts
-            .findByUser(realmId, row.id, tx)
-            .then((bound) => bound !== undefined),
-      server.repositories.adminGrants.listByUser(realmId, row.id, tx),
-      server.repositories.userRecoveryCodes.currentSet(realmId, row.id, tx),
-      server.repositories.userAttributes.listForAccount(realmId, row.id, tx),
-    ]);
+  const [
+    credentials,
+    importedFormats,
+    invitations,
+    serviceAccount,
+    grants,
+    recoveryCodes,
+    attributes,
+  ] = await Promise.all([
+    server.repositories.userCredentials.listSummariesByUserIds(realmId, [row.id], tx),
+    server.repositories.userCredentials.findImportedHashFormats(realmId, [row.id], tx),
+    server.repositories.users.findInvitations(realmId, [row.id], tx),
+    row.isServiceAccount
+      ? Promise.resolve(true)
+      : server.repositories.serviceAccounts
+          .findByUser(realmId, row.id, tx)
+          .then((bound) => bound !== undefined),
+    server.repositories.adminGrants.listByUser(realmId, row.id, tx),
+    server.repositories.userRecoveryCodes.currentSet(realmId, row.id, tx),
+    server.repositories.userAttributes.listForAccount(realmId, row.id, tx),
+  ]);
   const invitation = invitations[0];
   const profile = profileRowsOf(attributes)
     .map(({ key, source, value }) => ({ key, source, value }))
     .sort(byKeyThenSource);
-  const user = adminUserOf(row, credentials, invitation);
+  const user = adminUserOf(row, credentials, importedFormats, invitation);
   const now = Date.now();
   const provedAddress = credentials.some((credential) => credential.providerType === 'password')
     ? undefined
@@ -380,6 +405,8 @@ export async function readAccount(
     administrator: grants.some((grant) => grant.revokedAt === null),
     operatorVerifiedAt: row.operatorVerifiedAt,
     notValidBefore: row.notValidBefore,
+    // Without `importedHashFormat`: a sign-in replaces the hash at any time,
+    // and no admin's change depends on it, so it must not change the version.
     credentials: user.credentials.map(({ id, type, primary, disabled, identifier }) => ({
       id,
       type,

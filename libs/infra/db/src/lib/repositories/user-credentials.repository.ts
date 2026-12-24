@@ -4,7 +4,7 @@ import {
   NotFoundError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import type {
   CredentialIdentifierRow,
@@ -12,6 +12,7 @@ import type {
   CredentialRemovalRow,
   CredentialSummaryRow,
   IdJagSubjectLinkRow,
+  ImportedPasswordHashRow,
   NewUserCredential,
   UserCredential,
   UserCredentialsRepository,
@@ -54,6 +55,16 @@ const TOTP_PROVIDER_TYPE = 'totp';
  * of a password set before #1107 recorded one.
  */
 const PASSWORD_DATA_KEYS = `{password_hash,email_verified,password_normalization,password_set_at}`;
+
+/**
+ * A PBKDF2 hash as an import stores it (#1342; `readPbkdf2Hash` of
+ * `@qauth-labs/server-password`), by its format's name: the pattern the
+ * function of migration 0122 reads the name with.
+ */
+const IMPORTED_HASH_PATTERN = String.raw`^\$pbkdf2-sha(?:1|256|512)\$`;
+
+/** The stored hash of a password credential. */
+const PASSWORD_HASH = sql<string>`${userCredentials.credentialData} ->> 'password_hash'`;
 
 /**
  * Insert one credential row, mapping a `(realm_id, provider_type,
@@ -322,6 +333,19 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
       }));
     },
 
+    async findImportedHashFormats(
+      realmId: string,
+      userIds: readonly string[],
+      tx?: DbClient
+    ): Promise<ReadonlyMap<string, string>> {
+      const shaped = userIds.filter((id) => UUID_SHAPE.test(id));
+      if (shaped.length === 0) return new Map();
+      const { rows } = await (tx ?? defaultDb).execute<{ id: string; format: string }>(
+        sql`select "id", "format" from "user_credentials_imported_hash_formats"(${realmId}::uuid, ${sql.param(shaped)}::uuid[])`
+      );
+      return new Map(rows.map(({ id, format }) => [id, format]));
+    },
+
     async linkIdJagSubject(realmId, userId, issuer, subject, tx) {
       if (!UUID_SHAPE.test(userId)) return undefined;
       let rows: { id: string; created_at: string | number }[];
@@ -577,6 +601,57 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
         )
         .returning();
       return credential;
+    },
+
+    async replacePasswordHash(
+      realmId: string,
+      userId: string,
+      expectedPasswordHash: string,
+      replacement: Readonly<Record<string, unknown>>,
+      tx?: DbClient
+    ): Promise<boolean> {
+      // Under READ COMMITTED a second writer waits for the first and reads the
+      // row again, so it sees the hash the first one wrote and matches nothing.
+      const rows = await (tx ?? defaultDb)
+        .update(userCredentials)
+        .set({
+          credentialData: sql`${userCredentials.credentialData} || ${JSON.stringify(replacement)}::jsonb`,
+          updatedAt: Date.now(),
+        })
+        .where(
+          and(
+            eq(userCredentials.realmId, realmId),
+            eq(userCredentials.userId, userId),
+            eq(userCredentials.providerType, PASSWORD_PROVIDER_TYPE),
+            sql`${PASSWORD_HASH} = ${expectedPasswordHash}`
+          )
+        )
+        .returning({ id: userCredentials.id });
+      return rows.length > 0;
+    },
+
+    async listImportedPasswordHashes(
+      realmId: string,
+      page: { readonly after?: string; readonly limit: number },
+      tx?: DbClient
+    ): Promise<ImportedPasswordHashRow[]> {
+      return (tx ?? defaultDb)
+        .select({
+          id: userCredentials.id,
+          userId: userCredentials.userId,
+          passwordHash: PASSWORD_HASH,
+        })
+        .from(userCredentials)
+        .where(
+          and(
+            eq(userCredentials.realmId, realmId),
+            eq(userCredentials.providerType, PASSWORD_PROVIDER_TYPE),
+            page.after === undefined ? undefined : gt(userCredentials.id, page.after),
+            sql`${PASSWORD_HASH} ~ ${IMPORTED_HASH_PATTERN}`
+          )
+        )
+        .orderBy(asc(userCredentials.id))
+        .limit(page.limit);
     },
 
     /**

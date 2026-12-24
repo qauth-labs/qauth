@@ -32,7 +32,8 @@ import type {
  *
  * This module is the single owner of the `credential_data` JSONB shape for
  * `provider_type='password'` ({@link passwordCredentialDataSchema},
- * {@link buildPasswordCredentialData}): `{ password_hash, email_verified }`
+ * {@link buildPasswordCredentialData}, and {@link buildReplacedPasswordHash}
+ * for the hash alone): `{ password_hash, email_verified }`
  * with snake_case keys — the exact shape written by the #226 backfill and read
  * by the auth routes — and, since #634, the optional normalisation marker
  * `password_normalization`, and, since #1107, `password_set_at`, when the
@@ -129,6 +130,25 @@ export function buildPasswordCredentialData(
     ...(normalization === null ? {} : { password_normalization: normalization }),
     ...(setAt === null ? {} : { password_set_at: setAt }),
   };
+}
+
+/**
+ * The part of `credential_data` that stores the same password under another
+ * hash (#1342): the hash, and how the password was normalised before it was
+ * hashed. Merged over the credential's data, it leaves the rest as it is:
+ * whether the address is confirmed, and when the password was set, since the
+ * password did not change. A new password is
+ * {@link buildPasswordCredentialData}'s.
+ *
+ * @param passwordHash - The Argon2id hash that replaces the stored one.
+ * @param normalization - As {@link buildPasswordCredentialData} takes it. No
+ *   `null`: a merge cannot take a marker away, and QAuth hashes the NFC form.
+ */
+export function buildReplacedPasswordHash(
+  passwordHash: string,
+  normalization: PasswordNormalization
+): Required<Pick<PasswordCredentialData, 'password_hash' | 'password_normalization'>> {
+  return { password_hash: passwordHash, password_normalization: normalization };
 }
 
 /**

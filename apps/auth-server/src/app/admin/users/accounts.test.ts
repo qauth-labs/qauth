@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { type AccountState, accountStateVersion, contactAddressOf, readAccount } from './accounts';
+import {
+  type AccountState,
+  accountStateVersion,
+  adminUserCredentialSchema,
+  adminUsersOf,
+  contactAddressOf,
+  type ReadAccount,
+  readAccount,
+} from './accounts';
 
 /**
  * The contact address the admin API reads of an account (ADR-020 §3), by
@@ -14,8 +22,12 @@ const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const USER = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e71';
 const CREATED = Date.UTC(2026, 10, 1);
 
+const PASSWORD_CREDENTIAL = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e74';
+
 interface Rows {
   readonly password?: string;
+  /** The format of its password's hash, while it is an imported one (#1342). */
+  readonly importedFormat?: string;
   readonly invitation?: string | null;
   readonly attributes?: readonly {
     key: string;
@@ -26,24 +38,26 @@ interface Rows {
   }[];
 }
 
-/** The state `readAccount` builds of an account that holds `rows`. */
-async function stateOf(rows: Rows): Promise<AccountState> {
-  const server = {
+const USER_ROW = {
+  id: USER,
+  realmId: REALM,
+  enabled: true,
+  firstName: 'Ada',
+  lastName: 'Lovelace',
+  isServiceAccount: false,
+  operatorVerifiedAt: null,
+  notValidBefore: null,
+  createdAt: CREATED,
+  updatedAt: CREATED,
+  lastLoginAt: null,
+};
+
+/** The repositories the reads use, over an account that holds `rows`. */
+function serverOf(rows: Rows) {
+  return {
     repositories: {
       users: {
-        findById: async () => ({
-          id: USER,
-          realmId: REALM,
-          enabled: true,
-          firstName: 'Ada',
-          lastName: 'Lovelace',
-          isServiceAccount: false,
-          operatorVerifiedAt: null,
-          notValidBefore: null,
-          createdAt: CREATED,
-          updatedAt: CREATED,
-          lastLoginAt: null,
-        }),
+        findById: async () => USER_ROW,
         findInvitations: async () =>
           rows.invitation === undefined
             ? []
@@ -71,7 +85,7 @@ async function stateOf(rows: Rows): Promise<AccountState> {
                 identifier: 'cGFzc2tleQ',
               }
             : {
-                id: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e74',
+                id: PASSWORD_CREDENTIAL,
                 userId: USER,
                 providerType: 'password',
                 isPrimary: true,
@@ -80,16 +94,23 @@ async function stateOf(rows: Rows): Promise<AccountState> {
                 identifier: rows.password,
               },
         ],
+        findImportedHashFormats: async () =>
+          new Map(
+            rows.importedFormat === undefined ? [] : [[PASSWORD_CREDENTIAL, rows.importedFormat]]
+          ),
       },
       serviceAccounts: { findByUser: async () => undefined },
       adminGrants: { listByUser: async () => [] },
       userRecoveryCodes: { currentSet: async () => undefined },
       userAttributes: { listForAccount: async () => (rows.attributes ?? []).map((row) => row) },
     },
-  };
-  const { state } = await readAccount(server as never, REALM, USER);
-  return state;
+  } as never;
 }
+
+const readOf = (rows: Rows): Promise<ReadAccount> => readAccount(serverOf(rows), REALM, USER);
+
+/** The state `readAccount` builds of an account that holds `rows`. */
+const stateOf = async (rows: Rows): Promise<AccountState> => (await readOf(rows)).state;
 
 const PROVED = {
   key: 'email',
@@ -145,5 +166,37 @@ describe('the contact address the admin API reads (ADR-020 §3, #690)', () => {
     const rest: Record<string, unknown> = { ...withProved };
     delete rest['provedAddress'];
     expect(accountStateVersion(rest as unknown as AccountState)).toBe(accountStateVersion(without));
+  });
+});
+
+describe('the imported password hash the admin API reads (#1342)', () => {
+  const imported = { password: 'ada@example.com', importedFormat: 'pbkdf2-sha256' };
+
+  it('is named by its format on the password, in the list and in the read', async () => {
+    const { user } = await readOf(imported);
+    const [listed] = await adminUsersOf(serverOf(imported), REALM, [USER_ROW as never]);
+    for (const account of [user, listed]) {
+      expect(account?.credentials).toEqual([
+        expect.objectContaining({
+          id: PASSWORD_CREDENTIAL,
+          type: 'password',
+          importedHashFormat: 'pbkdf2-sha256',
+        }),
+      ]);
+      expect(adminUserCredentialSchema.safeParse(account?.credentials[0]).success).toBe(true);
+    }
+  });
+
+  it('is null once a sign-in replaced it, and for a credential of another type', async () => {
+    for (const rows of [{ password: 'ada@example.com' }, {}]) {
+      const { user } = await readOf(rows);
+      expect(user.credentials).toEqual([expect.objectContaining({ importedHashFormat: null })]);
+    }
+  });
+
+  it('is no part of the account’s version: a sign-in must not refuse an admin’s change', async () => {
+    expect(accountStateVersion(await stateOf(imported))).toBe(
+      accountStateVersion(await stateOf({ password: 'ada@example.com' }))
+    );
   });
 });

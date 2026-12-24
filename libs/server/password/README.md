@@ -6,7 +6,9 @@ Password hashing library using Argon2id with factory pattern for dependency inje
 
 The `@qauth-labs/server-password` library provides:
 
-- **Argon2id password hashing** - Industry-standard password hashing algorithm
+- **Argon2id password hashing** - Industry-standard password hashing algorithm, and the only one it writes
+- **Verification of imported PBKDF2 hashes** - So an account from another identity provider, such as Keycloak, signs in with the password it has
+- **A rehash check** - Which stored hashes the next successful sign-in should replace
 - **Factory pattern** - Configuration-based instantiation (no `process.env` access)
 - **Type-safe API** - Full TypeScript support
 - **Testable** - Easy to inject mock configurations
@@ -93,7 +95,7 @@ interface PasswordHashConfig {
 ```typescript
 interface PasswordHasher {
   /**
-   * Hash a password using Argon2id
+   * Hash a password using Argon2id, the only format it writes
    * @param password - Plain text password to hash
    * @returns Hashed password string
    * @throws Error if hashing fails
@@ -101,7 +103,7 @@ interface PasswordHasher {
   hashPassword(password: string): Promise<string>;
 
   /**
-   * Verify a password against a hash
+   * Verify a password against a hash, an Argon2id one or an imported PBKDF2 one
    * @param hashedPassword - Previously hashed password string
    * @param plainPassword - Plain text password to verify
    * @param options - `{ shedWhenQueueFull: true }` refuses instead of queueing when the queue is full
@@ -113,15 +115,77 @@ interface PasswordHasher {
     plainPassword: string,
     options?: { shedWhenQueueFull?: boolean }
   ): Promise<boolean>;
+
+  /**
+   * Whether the next successful verification should replace the hash: every
+   * PBKDF2 hash, and an Argon2id hash whose memory, time or parallelism is
+   * below this hasher's
+   */
+  needsRehash(storedHash: string): boolean;
+
+  /**
+   * An Argon2id string at this hasher's parameters that no password matches
+   */
+  unmatchableHash(): string;
 }
 ```
+
+### Stored formats
+
+`hashPassword` writes one format, and `verifyPassword` reads two:
+
+| Format   | Stored form                                             | Where it comes from                |
+| -------- | ------------------------------------------------------- | ---------------------------------- |
+| Argon2id | `$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>`          | `hashPassword`, or an import       |
+| PBKDF2   | `$pbkdf2-sha256$i=<iterations>[,pad=<n>]$<salt>$<hash>` | An import only (`db:import-users`) |
+
+Both follow the [PHC string format](https://github.com/P-H-C/phc-string-format/blob/master/phc-sf-spec.md):
+the salt and the hash are base64 without padding. Of a PBKDF2 hash:
+
+- The digest is `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`.
+- The key length is the length of the hash. Of a key longer than the digest only
+  the first block is derived and compared: each further one would cost all the
+  iterations again and prove nothing more.
+- `pad` says that a shorter password was padded with U+0000 to that many
+  characters before it was hashed, as a provider in FIPS mode does (e.g.
+  Keycloak's `max-padding-length`). Leave it out when nothing was padded.
+- The password is hashed as it was typed, in UTF-8. It is not normalised, since
+  the provider that wrote the hash did not.
+- A password that ends in U+0000 never matches: HMAC fills a short key with
+  zeros, so it would verify as the password without them.
+
+`passwordHashFormat(storedHash)` names the format (`argon2id`, `pbkdf2-sha1`,
+`pbkdf2-sha256` or `pbkdf2-sha512`), or answers `undefined` for a hash the
+hasher does not read. `readPbkdf2Hash(storedHash)` reads the parts of a PBKDF2
+one.
+
+### Replacing a weaker hash
+
+QAuth keeps only hashes, so it can write a stronger one only while it holds the
+password: right after a successful verification.
+
+```typescript
+if (await hasher.verifyPassword(stored, typed)) {
+  if (hasher.needsRehash(stored)) {
+    // Hash the normalised (NFC) form and store it with its marker, only if
+    // `stored` is still the stored hash: another sign-in may have replaced it.
+    await replaceHash({ from: stored, to: await hasher.hashPassword(normalizePassword(typed)) });
+  }
+}
+```
+
+The check reads this hasher's own parameters. Raising `memoryCost`, `timeCost`
+or `parallelism` therefore also replaces the older Argon2id hashes, each at its
+account's next sign-in. Lowering them replaces nothing.
 
 ### Concurrency and the queue
 
 Argon2 jobs run on Node's libuv thread pool, which WebCrypto (every JWT
 signature and verification) and the database driver's SCRAM handshake share.
 At most half of `UV_THREADPOOL_SIZE` (4 unless set, so 2) jobs run at once,
-process-wide; the rest wait in a FIFO queue.
+process-wide; the rest wait in a FIFO queue. The verification of a PBKDF2 hash
+(`pbkdf2` of `node:crypto`) runs on the same pool, so it takes the same slots
+and waits in the same queue.
 
 A verification that passes `{ shedWhenQueueFull: true }` is refused with
 `Argon2QueueFullError` when every slot is busy and `queueLimit` jobs already
@@ -313,6 +377,7 @@ nx lint server-password
 ## Dependencies
 
 - `@node-rs/argon2`: Fast Argon2 implementation in Rust (Node.js bindings)
+- `node:crypto`: PBKDF2, for imported hashes
 - `zod`: Schema validation for configuration
 
 ## Related Libraries

@@ -27,14 +27,16 @@ const PBKDF2: Readonly<Record<string, string>> = Object.freeze({
   'pbkdf2-sha512': 'pbkdf2-sha512',
 });
 
+type OutOfLimits = 'Argon2id out of limits' | 'PBKDF2 out of limits';
+
 /** What became of a password credential. */
 export type ConvertedPassword =
   /** `algorithm` is Keycloak's name of it. */
   | { readonly hash: string; readonly algorithm: string }
   /** Hashed in a way QAuth does not read; `algorithm` when it may be shown. */
   | { readonly problem: 'unsupported'; readonly algorithm?: string }
-  /** An Argon2id hash past what the import takes (`IMPORT_HASH_LIMITS`). */
-  | { readonly problem: 'out of limits' }
+  /** A hash outside what the import takes (`IMPORT_HASH_LIMITS`). */
+  | { readonly problem: OutOfLimits }
   /** Not what Keycloak writes. */
   | { readonly problem: 'unreadable' };
 
@@ -70,6 +72,13 @@ function phcBase64(text: string): string | undefined {
   return compact !== '' && encoded === compact ? compact : undefined;
 }
 
+/** The hash `phc`, unless the import refuses it. */
+function importable(algorithm: string, phc: string, outOfLimits: OutOfLimits): ConvertedPassword {
+  const refusal = importHashRefusal(phc);
+  if (refusal === undefined) return { algorithm, hash: phc };
+  return refusal === 'hash_out_of_limits' ? { problem: outOfLimits } : UNREADABLE;
+}
+
 /** A parameter of Argon2, which Keycloak keeps as a text in a list. */
 const COUNT = /^[1-9]\d{0,9}$/;
 
@@ -95,7 +104,8 @@ export function convertPassword(
 
   if (pbkdf2 !== undefined) {
     const pad = maxPaddingLength > 0 ? `,pad=${maxPaddingLength}` : '';
-    return { algorithm, hash: `$${pbkdf2}$i=${hashIterations}${pad}$${salt}$${hash}` };
+    const phc = `$${pbkdf2}$i=${hashIterations}${pad}$${salt}$${hash}`;
+    return importable(algorithm, phc, 'PBKDF2 out of limits');
   }
   const parameter = (name: string): string => additionalParameters?.[name]?.[0] ?? '';
   const [type, version, memory, parallelism] = ['type', 'version', 'memory', 'parallelism'].map(
@@ -104,7 +114,5 @@ export function convertPassword(
   if (type !== 'id' || version !== '1.3') return unsupported(`argon2${type} ${version}`.trim());
   if (!COUNT.test(memory) || !COUNT.test(parallelism)) return UNREADABLE;
   const phc = `$argon2id$v=19$m=${memory},t=${hashIterations},p=${parallelism}$${salt}$${hash}`;
-  const refusal = importHashRefusal(phc);
-  if (refusal === undefined) return { algorithm, hash: phc };
-  return refusal === 'hash_out_of_limits' ? { problem: 'out of limits' } : UNREADABLE;
+  return importable(algorithm, phc, 'Argon2id out of limits');
 }
