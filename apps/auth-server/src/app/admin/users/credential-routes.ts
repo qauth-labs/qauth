@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { type EngineMail, mailPassUrl, noticeOf } from '@qauth-labs/fastify-plugin-email';
+import { type EngineMail, mailPassUrl } from '@qauth-labs/fastify-plugin-email';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -22,7 +22,6 @@ import {
 import { recordPasswordChange } from '../../helpers/password-change-cutoff';
 import { realmMailLink } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
-import { countUnsentNotice } from '../../helpers/security-notice';
 import { upstreamProviderNames } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -52,7 +51,10 @@ import {
   refuseCredentialChange,
 } from './credential-operations';
 import { DELETION_SESSION_REASON } from './deletion';
+import { mailAfterCommit } from './notice-mail';
 import { maskIdentifier } from './operations';
+
+export { mailAfterCommit };
 
 /**
  * THE ROUTES OF THE ADMIN API'S OPERATIONS ON A USER'S CREDENTIALS (ADR-019
@@ -233,48 +235,6 @@ function cutSignInsAfterCommit(
           : recordPasswordChange(server, account.realmId, account.userId, Date.now()),
       'the sign-ins in progress of a changed account were not ended'
     );
-  });
-}
-
-/**
- * Send `mail` to `address` once the change committed, as a notice no realm
- * switches off: a realm that cannot mail from this server sends nothing, and
- * a transport that refuses it is logged, never with the mail's link. An
- * account with no address (`null`) has the entry in its security log alone.
- */
-export function mailAfterCommit(
-  request: FastifyRequest,
-  tasks: BackgroundTasks,
-  realm: Pick<RealmRow, 'id' | 'issuer'>,
-  address: string | null,
-  mail: () => Promise<EngineMail> | EngineMail,
-  failure: string
-): void {
-  const server = request.server;
-  afterAdminCommit(request, () => {
-    tasks.run(async () => {
-      const told = await mail();
-      if (address === null) {
-        countUnsentNotice(server, noticeOf(told), 'no_address');
-        return;
-      }
-      if (!(await realmCanMail(request, realm.id))) {
-        countUnsentNotice(server, noticeOf(told), 'failed');
-        // The change stands; the operator sees that the person was not told.
-        request.log.warn(
-          { realmId: realm.id },
-          `${failure}: the realm cannot send mail from this server`
-        );
-        return;
-      }
-      const result = await server.emailService.sendEngineMail(
-        realm.id,
-        address,
-        told,
-        realmMailLink(realm)
-      );
-      if (!result.success) throw new Error('the mail transport refused it');
-    }, failure);
   });
 }
 
