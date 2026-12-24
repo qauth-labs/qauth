@@ -556,6 +556,8 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
         kind: 'upstream',
         iss: sdkPresetIssuer(TENANT),
         verified: true,
+        // What the person knows the identity by (#1507).
+        label: 'ada@example.com',
       });
       expect(await attributesOf(credential.userId)).toEqual([
         { key: 'email', value: 'ada@example.com', verified: true },
