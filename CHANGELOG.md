@@ -342,6 +342,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   job that requires an action of every member of a group now also reads the
   accounts that join while it runs with an id that comes before the ones it
   has read.
+- **Identity providers in `qauth migrate keycloak`** ([#1339], ADR-020 §3). The
+  converter fills the realm file's `identityProviders`: each provider of the type
+  `oidc` or `keycloak-oidc`, with its issuer, client id, scopes, name, place and
+  verified switch, and the mappers that copy a claim to an attribute, with the
+  profile fields they write. The client secret stays in the export, and the report
+  gives the redirect URI to register at each provider. A provider that Keycloak
+  keeps people out of by a rule QAuth does not have (`linkOnly`, `filteredByClaim`,
+  a flow after the sign-in) is written turned off. One without an issuer, or with
+  several, stays out with the reason. Google, Microsoft, Apple and GitHub are left
+  to their plugins, and SAML and other types are reported. So are the mappers that
+  give a role, a group or a fixed value, which no mapper of a provider writes.
 - **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
   ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
   and each client's `scopes`. The client scopes of the export become entries of
@@ -10010,6 +10021,7 @@ It adds migrations 0068 and 0069.
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
 [#1337]: https://github.com/qauth-labs/qauth/issues/1337
+[#1339]: https://github.com/qauth-labs/qauth/issues/1339
 [#1340]: https://github.com/qauth-labs/qauth/issues/1340
 [#1341]: https://github.com/qauth-labs/qauth/issues/1341
 [#1342]: https://github.com/qauth-labs/qauth/issues/1342

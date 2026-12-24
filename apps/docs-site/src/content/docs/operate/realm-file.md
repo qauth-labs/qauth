@@ -352,7 +352,7 @@ qauth migrate keycloak export --realm acme --out acme-migration --strict
 
 | File          | What it holds                                                                                                                                                                                                                           |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `realm.json`  | The realm file: the realm's `policies`, `scopes`, `clients`, `mappers`, `roles` and `groups`. It states every policy, QAuth's default where the export has none.                                                                        |
+| `realm.json`  | The realm file: the realm's `policies`, `scopes`, `clients`, `mappers`, `roles`, `groups` and `identityProviders`. It states every policy, QAuth's default where the export has none.                                                   |
 | `users.jsonl` | The people QAuth can import, for [`db:import-users`](/operate/importing-users/), with the hashes of their passwords and the keys of their authenticator apps. Only you can read the file. It is not written when there is nobody in it. |
 | `report.md`   | One line for each element of the export, with the realm's lines first and then each client's, to hand to its owner.                                                                                                                     |
 | `report.json` | The same report for a program, as `urn:qauth:keycloak-migration-report:v1-rc.0`.                                                                                                                                                        |
@@ -397,9 +397,10 @@ Then read what the import would change with `qauth realm diff`, and import the
 file as [any other](#from-a-laptop). An approval shows at most 50 lines, so the
 import of a larger realm is refused until you make it in parts. Give each part a
 file of its own: the `policies` first, then the `clients`, then the `scopes`,
-then the `roles`, then the `groups`, then the `mappers`, since a client role
-needs its client, a group needs its roles, and a mapper needs its client or its
-scope. Some twenty clients or groups fill an approval, so split a longer section
+then the `roles`, then the `groups`, then the `mappers`, then the
+`identityProviders`, since a client role needs its client, a group needs its roles,
+a mapper needs its client or its scope, and a provider's mapper needs its profile
+field. Some twenty clients or groups fill an approval, so split a longer section
 over several files too.
 
 **Import a converted file without `--prune`.** That deletes what the realm has
@@ -502,10 +503,38 @@ have it, and names nobody.
 | An attribute with one value                                                                                                               | A value of a profile field. The report names it, since a field's name has no `_`: `costCenter` for `cost_center`. `realm.json` has a field only for an attribute that a mapper reads. For each other one you want to keep, add a field with the name the report gives to `policies.userProfile.fields`.                                                                                                             |
 | Passkeys, recovery codes and client consents                                                                                              | Not carried over.                                                                                                                                                                                                                                                                                                                                                                                                   |
 
-Convert the identity providers by hand for now
-([#1339](https://github.com/qauth-labs/qauth/issues/1339)). Give each the client
-registration that Keycloak used, where the provider gives every app another `sub`
-for a person.
+### Identity providers
+
+A provider of the type `oidc` or `keycloak-oidc` becomes an entry of
+[`identityProviders`](/reference/realm-file/#identityproviders), with its issuer,
+client id, scopes, name, place and the mappers that copy a claim to an attribute.
+Its alias is Keycloak's in lower case, with `_` for every character that is not a
+letter or a digit. QAuth takes the provider's addresses from its discovery document.
+
+- **The client secret stays in the export.** Set it on the realm after the import:
+  until then nobody can sign in through the provider.
+- **The redirect URI is a new one.** The report gives it for each provider, and you
+  register it there beside Keycloak's.
+- **The verified switch** (`marks_verified`) is Keycloak's `trustEmail`.
+- **A provider is written turned off** when Keycloak keeps people out by a rule that
+  QAuth does not have: one that people only link (`linkOnly`), one that takes only
+  people with a certain claim (`filteredByClaim`), and one with a flow after the
+  sign-in (`postBrokerLoginFlowAlias`). Its lines say what to check before you turn
+  it on.
+- **Without an issuer it stays out,** since QAuth always checks who made an ID token,
+  and so does one with several issuers, or one that takes a `client_secret_jwt`.
+- Google, Microsoft, Apple and GitHub have
+  [plugins](/operate/images/#qauths-provider-plugins), whose settings are in no realm
+  file. SAML and every other type is reported and not converted.
+
+| Mapper in Keycloak                                  | In `realm.json`                                                                                                                                                                                                                                                      |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Attribute importer                                  | A mapper of the provider, and the profile field it writes in the policies' `userProfile.fields`. QAuth keeps the value beside the one an admin entered, with the provider as its source, and [no token has it](/reference/token-mappers/#identity-provider-mappers). |
+| Role, group, hardcoded role and hardcoded group     | None: roles and groups come from QAuth's own records alone. The people of the export keep theirs, and a sign-in neither gives nor takes one.                                                                                                                         |
+| Hardcoded attribute, session note and any other one | None. The report says why.                                                                                                                                                                                                                                           |
+
+[Migrating from Keycloak](/operate/keycloak-migration/#6-connect-the-identity-providers)
+has the steps.
 
 ### Client scopes and protocol mappers
 

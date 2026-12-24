@@ -8,15 +8,16 @@ lastVerified: '2026-12-24'
 
 This guide moves one realm of Keycloak 24, 25 or 26 to a realm of QAuth. An older
 Keycloak is upgraded first. The realm's settings, clients, roles, groups and
-scopes come along, and so do its people, with their passwords, their
-authenticator apps and, by default, the `sub` your apps know them by.
+scopes come along, and so do its OpenID Connect identity providers and its people,
+with their passwords, their authenticator apps and, by default, the `sub` your apps
+know them by.
 
 - **You run the migration:** follow [the steps](#1-export-the-realm) in their
   order.
 - **You own an app:** read [What changes for each app](#what-changes-for-each-app).
 - **You are still deciding:** read [What does not carry over](#what-does-not-carry-over)
   first. A realm whose people sign in through an identity provider needs
-  [a step of its own](#6-register-the-new-redirect-uris) before its people come.
+  [a step of its own](#6-connect-the-identity-providers) before its people come.
 
 ## Before you start
 
@@ -137,6 +138,8 @@ The secrets:
   realm's away, and nobody gets a code or a password reset.
 - **The clients' secrets** are new: the next step makes them. The old ones stay
   behind.
+- **The identity providers' secrets** are the ones you have now. You set them once
+  the providers are imported, in [step 6](#6-connect-the-identity-providers).
 
 ## 4. Import the realm file
 
@@ -153,7 +156,7 @@ qauth realm import --realm $REALM --file acme-migration/realm.json --wait
 - **Never add `--prune`:** it deletes what the file leaves out.
 - An approval shows at most 50 lines, so a larger realm goes in
   [parts](/operate/realm-file/#convert-a-keycloak-realm): policies, clients,
-  scopes, roles, groups, then mappers.
+  scopes, roles, groups, mappers, then identity providers.
 - **Each new client secret is printed once.** Put it straight into your
   [secret store](/operate/realm-file/#client-secrets), for the app's owner.
 
@@ -209,27 +212,37 @@ must add a passkey need `WEBAUTHN_ENABLED`: see
 [Migrating users](/operate/importing-users/#run-it). Keep the import's report. It
 maps each old id to the new `sub` for whoever could not keep theirs.
 
-## 6. Register the new redirect URIs
+## 6. Connect the identity providers
 
 This step is for a realm whose people sign in through an identity provider, such
 as Google or a company's own.
 
-**Do it before [step 5](#5-import-the-people).** The converter does not convert
-identity providers ([#1339](https://github.com/qauth-labs/qauth/issues/1339)), so
-you add each one to the realm yourself: in the admin console under Identity
-providers, or with `upstreamProviders.create` of the
-[admin API](/reference/admin-api/#identity-providers). A person whose provider the
-realm lacks at the import loses the link to it, and whoever has no password either
-is refused by the import.
+**Do it before [step 5](#5-import-the-people).** The import of the realm file made
+each OpenID Connect provider that the report says is converted. A person whose
+provider the realm lacks when the people come loses the link to it, and whoever has
+no password either is refused by the import. For each provider:
 
-- Give the provider in QAuth the alias that the report names: Keycloak's own in
-  lower case, with `_` for every character that is not a letter or a digit.
-- Give it the issuer, the client id and the client secret of **the registration
-  you have now**. Do not make a new one: some providers give each app another
-  `sub` for the same person, and then nobody is recognised.
-- At the provider, add QAuth's redirect URI to that registration. The console shows
-  it on the provider's page, with a button that copies it.
-- Leave Keycloak's redirect URI there until [the end](#10-turn-keycloak-off).
+1. **Read its lines in the report.** A provider with a rule that keeps people out in
+   Keycloak, such as a claim that must have a certain value, is off in QAuth, which
+   has no such rule. Turn it on once nobody can come in who should not.
+2. **Set the client secret** of the registration you have now, on the provider's page
+   in the admin console or with `upstreamProviders.update` of the
+   [admin API](/reference/admin-api/#identity-providers). Until then nobody can sign
+   in through it. Do not make a new registration: some providers give each app
+   another `sub` for the same person, and then nobody is recognised.
+3. **At the provider, add QAuth's redirect URI** to that registration: the report
+   gives it, and the console shows it with a button that copies it. Leave Keycloak's
+   there until [the end](#10-turn-keycloak-off).
+4. **Test it** with the button on its page, and then with a sign-in. If it has no
+   discovery document, or is at a private address, set its endpoints by hand now:
+   once people are linked to it, that would end their links.
+
+**A provider that is not in the file** needs you: the report says why. Add it in the
+admin console, with the alias that the report gives for its people and the same
+registration. Google, Microsoft, Apple and GitHub have
+[plugins](/operate/images/#qauths-provider-plugins). But the import links people to a
+provider of the realm file alone, never to a plugin: if people are linked to Google,
+add it as an OpenID Connect provider with the issuer `https://accounts.google.com`.
 
 QAuth signs in to a provider with a client secret. A registration that uses a key
 instead (`private_key_jwt`) needs a secret first.
@@ -382,24 +395,25 @@ only those the request names:
 
 ## What does not carry over
 
-| In Keycloak                                          | Why                                                                                                                                                                       | What to do                                                                                                                                           |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sessions, refresh tokens and offline tokens          | Keycloak issued them, under its issuer and with its keys.                                                                                                                 | Everyone signs in once more.                                                                                                                         |
-| The issuer and the signing keys                      | A realm of QAuth has [a host and keys of its own](/reference/records/adr/019-deployment-topology-and-trust-boundaries/), and its issuer has no path.                      | Each app and API takes the new issuer, and the keys from there.                                                                                      |
-| Client secrets                                       | The import makes a new one for each client, and QAuth keeps only its hash.                                                                                                | Give each app its new one.                                                                                                                           |
-| Passkeys and security keys                           | They are bound to Keycloak's domain.                                                                                                                                      | People add them again. [Protect](#5-import-the-people) whoever had a security key as the second factor: until then the password alone signs them in. |
-| Recovery codes                                       | Keycloak keeps them in a form that QAuth does not read.                                                                                                                   | People get new ones at the first sign-in with their app.                                                                                             |
-| Consents                                             | A person gave them for the scopes of Keycloak, and an app's scopes change here.                                                                                           | People are asked for consent once.                                                                                                                   |
-| User names, and people with no address of their own  | People sign in to QAuth with their email address.                                                                                                                         | Tell people. Give whoever has no address one in Keycloak, before the export.                                                                         |
-| Identity providers and their mappers                 | The converter does not convert them yet ([#1339](https://github.com/qauth-labs/qauth/issues/1339)).                                                                       | [Add each one yourself](#6-register-the-new-redirect-uris), before the people come.                                                                  |
-| SAML clients                                         | QAuth has no SAML in 1.0. It comes [in 1.x](/reference/records/adr/018-1-0-scope-and-stability/): checking XML signatures is prone to defects, and would widen the audit. | Move the app to OpenID Connect, or leave it on Keycloak.                                                                                             |
-| User federation: LDAP and Kerberos                   | [LDAP comes in 1.x, and Kerberos is not planned.](/reference/records/adr/018-1-0-scope-and-stability/) The passwords of these people are in the directory.                | [Invite](/operate/accounts/#manage-accounts-through-the-admin-api) the people, or wait.                                                              |
-| Authentication flows                                 | QAuth 1.0 has [sign-in policies, not a flow editor](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/). One comes in 1.x.                                   | Set the realm's [`signIn` policies](/reference/realm-policies/#signin).                                                                              |
-| Authorization services (UMA)                         | [Not planned](/reference/records/adr/018-1-0-scope-and-stability/).                                                                                                       | Decide in the API, by scopes and roles.                                                                                                              |
-| Organizations                                        | They come [in 1.x](/reference/records/adr/018-1-0-scope-and-stability/).                                                                                                  | Use groups, or a realm for each.                                                                                                                     |
-| Events and admin events                              | An export has none, and QAuth's audit log holds only what QAuth did.                                                                                                      | Copy them out of Keycloak, if you must keep them.                                                                                                    |
-| Themes and translations                              | They are templates for Keycloak's own pages.                                                                                                                              | Set the realm's [`brand`](/reference/realm-policies/#brand) and [`localization`](/reference/realm-policies/#localization).                           |
-| The roles of Keycloak's admins, `realm-management`'s | They administer Keycloak.                                                                                                                                                 | Give your admins [their roles in QAuth](/reference/admin-permissions/#built-in-roles).                                                               |
+| In Keycloak                                                             | Why                                                                                                                                                                       | What to do                                                                                                                                           |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sessions, refresh tokens and offline tokens                             | Keycloak issued them, under its issuer and with its keys.                                                                                                                 | Everyone signs in once more.                                                                                                                         |
+| The issuer and the signing keys                                         | A realm of QAuth has [a host and keys of its own](/reference/records/adr/019-deployment-topology-and-trust-boundaries/), and its issuer has no path.                      | Each app and API takes the new issuer, and the keys from there.                                                                                      |
+| Client secrets                                                          | The import makes a new one for each client, and QAuth keeps only its hash.                                                                                                | Give each app its new one.                                                                                                                           |
+| Passkeys and security keys                                              | They are bound to Keycloak's domain.                                                                                                                                      | People add them again. [Protect](#5-import-the-people) whoever had a security key as the second factor: until then the password alone signs them in. |
+| Recovery codes                                                          | Keycloak keeps them in a form that QAuth does not read.                                                                                                                   | People get new ones at the first sign-in with their app.                                                                                             |
+| Consents                                                                | A person gave them for the scopes of Keycloak, and an app's scopes change here.                                                                                           | People are asked for consent once.                                                                                                                   |
+| User names, and people with no address of their own                     | People sign in to QAuth with their email address.                                                                                                                         | Tell people. Give whoever has no address one in Keycloak, before the export.                                                                         |
+| Identity providers by SAML, and social ones without a plugin            | QAuth's core speaks OpenID Connect alone, and SAML comes [in 1.x](/reference/records/adr/018-1-0-scope-and-stability/).                                                   | Have people sign in another way, or [connect](#6-connect-the-identity-providers) the provider by OpenID Connect if it speaks that.                   |
+| Roles, groups and fixed values that an identity provider's mapper gives | [Roles and groups come from QAuth's own records alone](/reference/token-mappers/#identity-provider-mappers), and a mapper only copies a claim.                            | People keep what they have in the export. From then on an admin gives and takes roles, for people who leave too.                                     |
+| SAML clients                                                            | QAuth has no SAML in 1.0. It comes [in 1.x](/reference/records/adr/018-1-0-scope-and-stability/): checking XML signatures is prone to defects, and would widen the audit. | Move the app to OpenID Connect, or leave it on Keycloak.                                                                                             |
+| User federation: LDAP and Kerberos                                      | [LDAP comes in 1.x, and Kerberos is not planned.](/reference/records/adr/018-1-0-scope-and-stability/) The passwords of these people are in the directory.                | [Invite](/operate/accounts/#manage-accounts-through-the-admin-api) the people, or wait.                                                              |
+| Authentication flows                                                    | QAuth 1.0 has [sign-in policies, not a flow editor](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/). One comes in 1.x.                                   | Set the realm's [`signIn` policies](/reference/realm-policies/#signin).                                                                              |
+| Authorization services (UMA)                                            | [Not planned](/reference/records/adr/018-1-0-scope-and-stability/).                                                                                                       | Decide in the API, by scopes and roles.                                                                                                              |
+| Organizations                                                           | They come [in 1.x](/reference/records/adr/018-1-0-scope-and-stability/).                                                                                                  | Use groups, or a realm for each.                                                                                                                     |
+| Events and admin events                                                 | An export has none, and QAuth's audit log holds only what QAuth did.                                                                                                      | Copy them out of Keycloak, if you must keep them.                                                                                                    |
+| Themes and translations                                                 | They are templates for Keycloak's own pages.                                                                                                                              | Set the realm's [`brand`](/reference/realm-policies/#brand) and [`localization`](/reference/realm-policies/#localization).                           |
+| The roles of Keycloak's admins, `realm-management`'s                    | They administer Keycloak.                                                                                                                                                 | Give your admins [their roles in QAuth](/reference/admin-permissions/#built-in-roles).                                                               |
 
 ## What becomes of each setting
 
