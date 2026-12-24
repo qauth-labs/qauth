@@ -27,8 +27,9 @@ no effect.
 - **`0` sets no limit.** What the database, or the user the server connects as,
   sets for itself then applies.
 - A blank value is the same as an unset one: the default applies.
-- A limit in the connection string (`DATABASE_URL=…?lock_timeout=5000`) wins
-  over the setting.
+- A limit that is a parameter of the connection string
+  (`DATABASE_URL=…?lock_timeout=5000`) wins over the setting. One inside its
+  `options` parameter (`…?options=-c lock_timeout=5000`) does not.
 - The settings belong to the node: two nodes may have different ones.
 
 ## What happens at a limit
@@ -62,20 +63,26 @@ SELECT pid, application_name, state, wait_event_type,
 ### Statements that may take longer
 
 Some statements read or write every row a table, a realm or a client holds, and
-cut off they would never finish. The server gives each of them five minutes, or
-your limit when that is longer or `0`:
+cut off they would never finish. Others must not give up behind them, such as
+the end of a person's sessions. The server gives each of these an hour, to run
+and to wait for a lock, or your limit when that is longer or `0`:
 
 - the hourly deletion of expired codes, tokens and requests, and the sweep of
   SSF subjects;
-- the deletion of a realm;
-- the revocation of every refresh token of a realm or of a client.
+- the deletion of a realm or a client, and the end of every link to an upstream
+  provider;
+- the revocation of every code or refresh token of a realm or a client, and the
+  counts a key's retirement shows first;
+- the end of sessions: a person's, a client's or a realm's.
 
 ### Host commands
 
 The commands an operator runs on the host, such as `db:import-users`,
 `db:seed-oauth-clients` and `keys:rewrap`, set no limit of their own: they run as
-long as their work takes. Stop one that hangs with Ctrl-C, which ends its
-connection too.
+long as their work takes. Stopping one with Ctrl-C does not stop a statement it
+has already sent: Postgres notices that the client is gone only when the
+statement ends. Find its `pid` with the query above, without the `WHERE`, and end
+it with `SELECT pg_terminate_backend(<pid>);`.
 
 ## The migration runner's limits
 
@@ -98,8 +105,9 @@ Migration 0127_realm_keys_and_sessions failed: canceling statement due to lock t
 The run rolled back: no migration of this run was applied.
 ```
 
-- **At the lock limit**, another session held a table the migration changes. Run
-  the runner again, at a quieter time if it happens twice. Think before you
+- **At the lock limit**, another session held a table the migration changes, such
+  as a long purge or revocation. Run the runner again, at a quieter time if it
+  happens twice. Think before you
   raise this limit: while a migration waits to lock a table, every query on that
   table waits behind it, and the server's queries fail at `DB_LOCK_TIMEOUT`.
 - **At the statement limit**, the table is larger than an hour's work. Raise

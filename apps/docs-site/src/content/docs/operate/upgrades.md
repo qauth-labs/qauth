@@ -3826,7 +3826,8 @@ the database set a limit itself. Check two things before you upgrade:
   [Behind a connection pooler](/operate/database-limits/#behind-a-connection-pooler)
   first.
 - **Limits you set on the database or its user** no longer apply to the server's
-  connections, which bring their own. To keep yours, set `DB_STATEMENT_TIMEOUT`,
+  connections, which bring their own; nor do those in the `options` parameter of
+  `DATABASE_URL`. To keep yours, set `DB_STATEMENT_TIMEOUT`,
   `DB_LOCK_TIMEOUT` and `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT` to `0`, or to the
   same values.
 

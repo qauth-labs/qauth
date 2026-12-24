@@ -47,8 +47,9 @@ The last four are the auth server's time limits and its connections' name
 `createDatabase` reads no environment: it sets the limits its caller passes as
 `statementTimeoutMillis`, `lockTimeoutMillis` and
 `idleInTransactionSessionTimeoutMillis`, and none by default. A repository
-method whose statement may touch every row of a table or a realm runs it through
-`withLongStatement`, which raises the statement limit for that transaction.
+method whose statement may touch every row of a table, a realm or a client runs
+it through `withLongStatement`, which raises the statement and lock limits for
+that transaction.
 
 ### 2. Database Setup
 

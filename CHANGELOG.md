@@ -13,9 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   statement of the auth server after 30 seconds, a wait for a lock after 10 and
   a transaction left idle after 60, so a stuck query no longer holds a pool
   connection for good: `DB_STATEMENT_TIMEOUT`, `DB_LOCK_TIMEOUT` and
-  `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`, in milliseconds, `0` for none. The
-  purge of expired rows, a realm's deletion and the revocation of all of a
-  realm's or a client's refresh tokens get five minutes a statement. A
+  `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`, in milliseconds, `0` for none. Work
+  on a whole table, realm or client, such as the purge of expired rows, a
+  realm's deletion or sign-out and a client's suspension, gets an hour, and so
+  does the end of a person's sessions. A
   connection lost inside a transaction is now logged; before, it ended the
   process. The migration runner has longer limits of its own: an hour for a
   statement, two minutes for a lock and ten for an idle transaction
