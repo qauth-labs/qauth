@@ -186,6 +186,7 @@ import type {
   AdminWebhookSubscriptionDeleteRequestInput,
   AdminWebhookSubscriptionPage,
   AdminWebhookSubscriptionPatchInput,
+  AdminWebhookSubscriptionRead,
   AdminWebhookSubscriptionWithSecret,
   AdminWebhookTestQueued,
   AdminWebhookTestRequestInput,
@@ -1967,7 +1968,7 @@ export interface AdminOperations {
   /** Read a webhook subscription */
   'webhooks.get': {
     request: { path: { realmId: string; subscriptionId: string } };
-    data: AdminWebhookSubscription;
+    data: AdminWebhookSubscriptionRead;
     security: false;
   };
   /** Change a webhook subscription */
@@ -2012,7 +2013,12 @@ export interface AdminOperations {
   'webhooks.deliveries.list': {
     request: {
       path: { realmId: string; subscriptionId: string };
-      query?: { limit?: number; cursor?: string };
+      query?: {
+        limit?: number;
+        cursor?: string;
+        status?: 'pending' | 'delivered' | 'failed';
+        eventType?: string[];
+      };
     };
     data: AdminWebhookDeliveryPage;
     security: false;
@@ -4779,7 +4785,7 @@ export const OPERATIONS = {
       subscriptionId:
         '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
     },
-    query: ['limit', 'cursor'],
+    query: ['limit', 'cursor', 'status', 'eventType'],
     headers: [],
     bodyMediaType: undefined,
     security: false,

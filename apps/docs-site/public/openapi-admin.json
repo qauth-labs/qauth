@@ -23643,7 +23643,7 @@
       "get": {
         "operationId": "webhooks.list",
         "summary": "List the webhook subscriptions of a realm",
-        "description": "Every webhook subscription of the realm, newest first, one page at a time: each destination, the events it receives, whether it is enabled and its delivery failures. No answer carries a signing secret.",
+        "description": "Every webhook subscription of the realm, newest first, one page at a time: each destination, the events it receives, whether it is enabled, its delivery failures and where its newest delivery stands. No answer carries a signing secret.",
         "parameters": [
           {
             "schema": {
@@ -23924,7 +23924,7 @@
       "get": {
         "operationId": "webhooks.get",
         "summary": "Read a webhook subscription",
-        "description": "The ETag is the version of the subscription: an update and a deletion name it in If-Match. The answer never carries the signing secret.",
+        "description": "The subscription, and where its newest delivery stands. The ETag is the version of the subscription, which a delivery does not move: an update and a deletion name it in If-Match. The answer never carries the signing secret.",
         "parameters": [
           {
             "schema": {
@@ -23961,7 +23961,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminWebhookSubscription"
+                  "$ref": "#/components/schemas/AdminWebhookSubscriptionRead"
                 }
               }
             }
@@ -24702,7 +24702,7 @@
       "get": {
         "operationId": "webhooks.deliveries.list",
         "summary": "List a webhook subscription's deliveries",
-        "description": "The delivery history of the subscription, newest first, one page at a time: each event sent to it, whether it was delivered, failed for good or is still pending, and its latest attempts, each with its time, result, the HTTP status the destination answered, the error class of a failure and at most the first 256 characters of the answer. No answer carries a signature, a secret, a request or a whole answer. A delivery lives as long as its event.",
+        "description": "The delivery history of the subscription, newest first, one page at a time: each event sent to it with its type, whether it was delivered, failed for good or is still pending, and its latest attempts, each with its time, result, the HTTP status the destination answered, the error class of a failure and at most the first 256 characters of the answer. status and eventType narrow the page; one call looks at no more than 5000 deliveries, so a narrowed page may hold fewer deliveries than limit, or none, and still name a nextCursor: read on until it is null. No answer carries a signature, a secret, a request or a whole answer. A delivery lives as long as its event.",
         "parameters": [
           {
             "schema": {
@@ -24724,6 +24724,35 @@
             "in": "query",
             "name": "cursor",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "delivered",
+                "failed"
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "description": "Only deliveries that stand so now: `pending` while attempts remain, `delivered`, or `failed` for good."
+          },
+          {
+            "schema": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^urn:qauth:event:([a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+):v([1-9][0-9]*)(?:-rc\\.(0|[1-9][0-9]*))?$"
+              }
+            },
+            "in": "query",
+            "name": "eventType",
+            "required": false,
+            "description": "Only deliveries of events of this type, `urn:qauth:event:<name>:v<N>`. Repeat the parameter to read several types."
           },
           {
             "schema": {
@@ -35662,6 +35691,219 @@
         ],
         "additionalProperties": false
       },
+      "AdminWebhookLastDelivery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "delivered",
+              "failed"
+            ],
+            "description": "pending while attempts remain, delivered, or failed for good."
+          },
+          "statusCode": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HTTP status the destination answered its latest attempt with; null when it did not answer, or no attempt ran yet."
+          },
+          "errorClass": {
+            "description": "Why its latest attempt failed, as a snake_case word, as in the delivery history; null when it did not fail, or no attempt ran yet.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it last changed: queued, attempted or finished."
+          }
+        },
+        "required": [
+          "status",
+          "statusCode",
+          "errorClass",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminWebhookSubscriptionRead": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The id the admin API names the subscription by. Each delivery's webhook-id header is the event's id, not this one."
+          },
+          "url": {
+            "type": "string",
+            "description": "The destination, an https URL with no user name or password, which every delivery is POSTed to."
+          },
+          "description": {
+            "description": "What the subscription is for, as an admin wrote it; null when none was.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eventTypes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "all"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "The event types sent, by their identifier (urn:qauth:event:…), or all: every type of the categories below. webhook.test is sent only by webhooks.test, whatever this says."
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "user",
+                "admin"
+              ]
+            },
+            "description": "The event categories sent: user, the events of what people and clients do, and admin, the changes admins make, each diff masked. An event is sent when its category is listed and eventTypes admits its type."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether events are sent. A disabled subscription receives nothing."
+          },
+          "disabledReason": {
+            "description": "Why the subscription is disabled, as a snake_case code: disabled_by_admin, or consecutive_failures when the sender disabled it after WEBHOOK_DISABLE_AFTER_FAILURES events in a row (10 by default) failed for good, and recorded webhook.subscription_disabled. The set may grow. null while it is enabled.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previousSecretExpiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While a rotation’s overlap runs, when the secret it replaced stops signing: until then each delivery carries a signature by each secret, so the receiver can switch without a gap. null when one secret signs."
+          },
+          "failures": {
+            "type": "object",
+            "properties": {
+              "consecutive": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "The events whose delivery failed for good, after every attempt, since the last one that was delivered."
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Every event whose delivery failed for good."
+              },
+              "lastFailureAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When the last delivery failed for good; null when none has."
+              }
+            },
+            "required": [
+              "consecutive",
+              "total",
+              "lastFailureAt"
+            ],
+            "additionalProperties": false,
+            "description": "The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), not the failures QAuth knows to be its own."
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The admin account that created the subscription; null once that account is deleted."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every admin change, a rotation included, and when the sender disables it: the subscription’s ETag."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "lastDelivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminWebhookLastDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the newest delivery to the subscription stands; null when nothing was sent to it, or its events are deleted. It is no part of the ETag."
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "description",
+          "eventTypes",
+          "categories",
+          "enabled",
+          "disabledReason",
+          "previousSecretExpiresAt",
+          "failures",
+          "createdBy",
+          "version",
+          "createdAt",
+          "updatedAt",
+          "lastDelivery"
+        ],
+        "additionalProperties": false
+      },
       "AdminWebhookDeliveryAttempt": {
         "type": "object",
         "properties": {
@@ -35744,6 +35986,10 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "The event sent: the webhook-id header of every attempt, and the body’s id. The event API reads it."
           },
+          "eventType": {
+            "type": "string",
+            "description": "The event’s type, by its identifier (urn:qauth:event:…): webhook.test for a test event."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -35806,6 +36052,7 @@
         "required": [
           "id",
           "eventId",
+          "eventType",
           "status",
           "attemptCount",
           "nextAttemptAt",
@@ -42831,7 +43078,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AdminWebhookSubscription"
+              "$ref": "#/components/schemas/AdminWebhookSubscriptionRead"
             }
           },
           "nextCursor": {

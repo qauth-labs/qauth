@@ -60,7 +60,7 @@ export const EVENT_TYPE_FILTER_MAX = 50;
 const realmParams = z.object({ realmId: z.uuid() });
 
 /** A query value that is given once or repeated: always a list. */
-function repeated<Item extends z.ZodType>(item: Item, max: number) {
+export function repeated<Item extends z.ZodType>(item: Item, max: number) {
   return z.preprocess(
     (value) => (typeof value === 'string' ? [value] : value),
     z.array(item).min(1).max(max)

@@ -14,7 +14,8 @@
  * `users.roles.*` and `groups.*`, #683: `fake-roles-groups.ts`), and its scope catalog
  * with the clients its picker lists (`scopes.*` and `clients.list`, #702: `fake-scopes.ts`), its
  * token mappers with their dry run (`mappers.*`, #704: `fake-mappers.ts`), and its events, their types and its retention (`events.list`, `eventTypes.list` and
- * `eventRetention.get`, #706: `fake-events.ts`), and its realm file, exported, planned and
+ * `eventRetention.get`, #706: `fake-events.ts`), its webhooks with their delivery history
+ * (`webhooks.*`, #1509: `fake-webhooks.ts`), and its realm file, exported, planned and
  * imported, a promotion from its paired sandbox among them (`realms.export` and
  * `realms.imports.*`, #707: `fake-realm-files.ts`). It holds a few accounts,
  * roles and service accounts per realm, with fixed dates, so a screen reads
@@ -29,7 +30,7 @@
 
 import { createFakeBrandLogos } from './fake-brand-logos.ts';
 import { clientsTitleOf, createFakeClients } from './fake-clients.ts';
-import { createFakeEvents } from './fake-events.ts';
+import { createFakeEvents, EVENT_TYPES } from './fake-events.ts';
 import { createFakeMappers, mappersTitleOf } from './fake-mappers.ts';
 import { createFakeRealmFiles, realmFilesTitleOf } from './fake-realm-files.ts';
 import { createFakeRealmPolicies } from './fake-realm-policies.ts';
@@ -53,6 +54,7 @@ import {
   GRACE_USER_ID,
   MARY_USER_ID,
 } from './fake-users.ts';
+import { createFakeWebhooks, webhooksTitleOf } from './fake-webhooks.ts';
 
 /** A role, as a grant names it. */
 type FakeRoleReference = { readonly builtIn: string } | { readonly customRoleId: string };
@@ -312,6 +314,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   resourceServerId: 'Resource server',
   mapperId: 'Token mapper',
   provider: 'Identity provider',
+  subscriptionId: 'Webhook',
+  deliveryId: 'Delivery',
 };
 
 /** The administration's state, seeded with fixed dates. */
@@ -589,6 +593,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
       return Array.isArray(fields) ? (fields as FakeProfileField[]).map((field) => field.name) : [];
     },
   });
+  // Every realm's webhooks, with what each one sent (#1509).
+  const webhooks = createFakeWebhooks({ operatorRealmId, adminSubject, catalog: EVENT_TYPES });
   const users: FakeUsers = createFakeUsers({
     operatorRealmId,
     tenantRealmId,
@@ -1058,8 +1064,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     const logo = brandLogos.route(method, rest, realmId, body, headers);
     if (logo !== undefined) return read(logo.operation, logo.run);
     // A realm's realm file (#707), its events (#706), its clients (#701), its scope catalog
-    // (#702), its token mappers (#704), its identity providers (#714), its resource servers
-    // (#705), its roles and groups (#683), then its accounts (#681).
+    // (#702), its token mappers (#704), its identity providers (#714), its webhooks (#1509), its
+    // resource servers (#705), its roles and groups (#683), then its accounts (#681).
     return (
       realmFiles.route(method, rest, realmId, body, headers) ??
       events.route(method, rest, realmId, query ?? new URLSearchParams()) ??
@@ -1067,6 +1073,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
       scopes.route(method, rest, realmId, body, headers) ??
       mappers.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       upstreamProviders.route(method, rest, realmId, body, headers) ??
+      webhooks.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       resourceServers.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
       users.route(method, rest, realmId, body, headers, query)
@@ -1134,6 +1141,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
           scopesTitleOf(operation) ??
           mappersTitleOf(operation) ??
           upstreamProvidersTitleOf(operation) ??
+          webhooksTitleOf(operation) ??
           resourceServersTitleOf(operation) ??
           clientsTitleOf(operation) ??
           realmFilesTitleOf(operation)),

@@ -1487,6 +1487,43 @@
             { "name": "empty", "path": "/admin-events?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
           ]
         },
+        {
+          "id": "webhooks",
+          "path": "/webhooks",
+          "states": [
+            { "name": "empty", "path": "/webhooks?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
+          ]
+        },
+        { "id": "new-webhook", "path": "/webhooks/new" },
+        {
+          "id": "webhook",
+          "path": "/webhooks/f8000000-0000-4000-8000-000000000001",
+          "states": [
+            { "name": "picked-events", "path": "/webhooks/f8000000-0000-4000-8000-000000000002" },
+            { "name": "turned-off", "path": "/webhooks/f8000000-0000-4000-8000-000000000003" },
+            {
+              "name": "deliveries",
+              "path": "/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries"
+            },
+            {
+              "name": "deliveries-filtered",
+              "path": "/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries&result=failed"
+            },
+            {
+              "name": "deliveries-no-match",
+              "path": "/webhooks/f8000000-0000-4000-8000-000000000002?tab=deliveries&result=failed"
+            },
+            {
+              "name": "deliveries-waiting",
+              "path": "/webhooks/f8000000-0000-4000-8000-000000000002?tab=deliveries"
+            },
+            {
+              "name": "test-answer",
+              "path": "/webhooks/f8000000-0000-4000-8000-000000000003?tab=deliveries&test=f8200000-0000-4000-8000-000000000006"
+            },
+            { "name": "not-found", "path": "/webhooks/f8000000-0000-4000-8000-00000000000f" }
+          ]
+        },
         { "id": "admins", "path": "/admins" },
         { "id": "admin-roles", "path": "/admin-roles" },
         { "id": "two-admin", "path": "/two-admin" },

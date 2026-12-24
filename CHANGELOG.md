@@ -39,12 +39,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   policy as `sign_in_policy` and the roles as `service_account_roles`, and
   leaves the logo out, as it does the realm's. A client's web origins leave
   ADR-020's list and the console: no endpoint reads any, since browser apps use a
-  BFF. Migration 0125 adds two tables and one nullable column. With per-service
+  BFF. Migration 0126 adds two tables and one nullable column. With per-service
   database users, run the migration runner's grants again: the roles read and
   write the new tables. During a rolling upgrade, nodes of the previous release
   apply the realm's policy alone, so set a client's own once every node runs
   this one.
 
+- **Webhook screens in the admin console** ([#1509], ADR-020 §4 and Appendix,
+  ADR-019 Decision 8). `/webhooks` lists a realm's webhooks with the event types,
+  the state and the last result of each. An admin adds one, picks its event types
+  from the published catalog and copies its signing secret, shown once; changes
+  it, turns it on or off, sends it a test event and sees the answer, makes it a new
+  secret and chooses how long the old one stays valid, and deletes it. A
+  destination the egress check refuses shows its reason on the field. The
+  Deliveries tab lists each delivery with its attempts and its next one, filters
+  them by result and event type, and sends a finished one again. Every change runs
+  through its diff and the step-up. New in the admin API:
+  `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries` takes
+  `status` and `eventType`, which may be repeated, and answers each delivery's
+  `eventType`; `webhooks.list` and `webhooks.get` answer `lastDelivery`, where the
+  newest delivery stands, which moves no `ETag`. Migration 0125 adds the function
+  `event_deliveries_read_history` and changes no table: a deployment that grants
+  its database users by hand gives the admin role `EXECUTE` on it. **Upgrade the
+  auth server before the console**, which needs the new members.
 - **A guide for migrating from Keycloak** ([#1345]). The new docs page
   `operate/keycloak-migration.md` takes an operator from a running Keycloak to a
   QAuth realm in ten steps, from the export to turning Keycloak off, and tells each
@@ -9651,6 +9668,7 @@ It adds migrations 0068 and 0069.
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
 [#1506]: https://github.com/qauth-labs/qauth/issues/1506
 [#1505]: https://github.com/qauth-labs/qauth/issues/1505
+[#1509]: https://github.com/qauth-labs/qauth/issues/1509
 [#1507]: https://github.com/qauth-labs/qauth/issues/1507
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#700]: https://github.com/qauth-labs/qauth/issues/700

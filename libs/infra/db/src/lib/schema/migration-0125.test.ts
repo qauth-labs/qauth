@@ -1,128 +1,95 @@
 /**
- * Migration 0125 gives a client the settings the admin console still lacked
- * (#1511): an uploaded logo, the roles its service account holds, and a
- * sign-in policy of its own. Its behaviour against a real Postgres is held by
- * the admin API's client integration suites.
+ * Migration 0125 adds the read behind the admin console's delivery history
+ * (#1509): `event_deliveries_read_history`, a page of one webhook
+ * subscription's deliveries with the type of each event, filtered by result
+ * and by type. One new function that a release before this one never names, so
+ * a rolling upgrade is safe. Its behaviour against a real Postgres is held by
+ * `repositories/event-deliveries.integration.test.ts`.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
-import { TABLE_GRANTS } from '../database-users/grants-map';
-import { oauthClients } from './core';
-import { oauthClientLogos } from './oauth-client-logos';
-import { oauthClientRoles } from './roles';
+import { FUNCTION_GRANTS, TABLE_GRANTS } from '../database-users/grants-map';
+import { WEBHOOK_DELIVERY_WINDOW } from '../repositories/webhook-subscriptions.repository';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
-const MIGRATION_TAG = '0125_client_logos_roles_and_sign_in_policy';
+const MIGRATION_TAG = '0125_webhook_delivery_history';
 const MIGRATION_IDX = 125;
+const READ_HISTORY =
+  '"event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[])';
 
 interface JournalEntry {
   idx: number;
   tag: string;
-  when: number;
 }
 
 const journal: { entries: JournalEntry[] } = JSON.parse(
   readFileSync(path.join(DRIZZLE_DIR, 'meta/_journal.json'), 'utf8')
 );
 
-/** The migration's statements, split where drizzle-kit splits them, without comments. */
-const statements = readFileSync(path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`), 'utf8')
-  .split('--> statement-breakpoint')
-  .map((chunk) =>
-    chunk
-      .split('\n')
-      .filter((line) => !line.trim().startsWith('--'))
-      .join('\n')
-      .trim()
-  )
-  .filter((statement) => statement !== '')
-  .map((statement) => statement.replace(/\s+/g, ' '));
+/** A migration's statements, split where drizzle-kit splits them, without comments. */
+function statementsOf(tag: string): string[] {
+  return readFileSync(path.join(DRIZZLE_DIR, `${tag}.sql`), 'utf8')
+    .split('--> statement-breakpoint')
+    .map((chunk) =>
+      chunk
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n')
+        .trim()
+    )
+    .filter((statement) => statement !== '');
+}
 
-/** The statement that adds the constraint `name`. */
-const constraintOf = (name: string): string =>
-  statements.find((statement) => statement.includes(`ADD CONSTRAINT "${name}"`)) ?? '';
+describe('migration 0125 (the webhook delivery history)', () => {
+  const statements = statementsOf(MIGRATION_TAG);
 
-describe('migration 0125 (a client’s logo, service-account roles and sign-in policy)', () => {
-  it('is in the journal, after 0124, and chains its snapshot from it', () => {
+  it('is in the journal, after 0124', () => {
     const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0124_upstream_provider_administration');
-    const snapshotOf = (idx: number): { id: string; prevId: string } =>
-      JSON.parse(
-        readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
-          'utf8'
-        )
-      );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
-    expect(entry?.when).toBeGreaterThan(journal.entries[MIGRATION_IDX - 1]?.when ?? Infinity);
   });
 
-  it('adds two tables and one nullable column: nothing is dropped or rewritten', () => {
-    for (const statement of statements) {
-      expect(statement, statement.slice(0, 80)).toMatch(
-        /^(CREATE TABLE "oauth_client_(logos|roles)"|CREATE INDEX "idx_oauth_client_roles_|ALTER TABLE "oauth_client_(logos|roles)" ADD CONSTRAINT|ALTER TABLE "oauth_clients" ADD (COLUMN|CONSTRAINT))/
-      );
+  it('creates one function PUBLIC cannot run, and touches nothing else', () => {
+    expect(statements).toHaveLength(2);
+    expect(statements[0]).toMatch(/^CREATE FUNCTION "event_deliveries_read_history"\(/);
+    expect(statements[1]).toBe(`REVOKE ALL ON FUNCTION ${READ_HISTORY} FROM PUBLIC;`);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|DELETE FROM|RENAME|ALTER|INSERT INTO|OR REPLACE)\b|^UPDATE\b/m
+    );
+  });
+
+  it('reads the webhook deliveries of one subscription in one realm, as the owner', () => {
+    const [read] = statements;
+    expect(read).toMatch(/\bSTABLE\b/);
+    expect(read).toContain('SECURITY DEFINER');
+    expect(read).toContain('SET search_path = pg_catalog, pg_temp');
+    expect(read).toContain(`d."destination_kind" = 'webhook'`);
+    expect(read).toContain('d."destination_id" = p_subscription_id::text');
+    expect(read).toContain('d."realm_id" = p_realm_id');
+  });
+
+  it('answers the type of each event and nothing else of it', () => {
+    expect(statements[0]?.match(/\be\.(?:"\w+"|\*)/g)).toEqual(['e."type"', 'e."type"', 'e."id"']);
+  });
+
+  it('looks at one window of deliveries, and answers its last row whatever the filters say', () => {
+    const [read] = statements;
+    expect(read).toContain(`LIMIT ${WEBHOOK_DELIVERY_WINDOW}`);
+    expect(read).toContain(`WHERE h."matches" OR h."place" = ${WEBHOOK_DELIVERY_WINDOW}`);
+    expect(read).toContain('LIMIT least(greatest(coalesce(p_limit, 0), 0), 1000)');
+    for (const filter of [
+      '(p_status IS NULL OR w."status" = p_status)',
+      '(p_event_types IS NULL OR e."type" = ANY (p_event_types))',
+    ]) {
+      expect(read).toContain(filter);
     }
-    expect(statements).toContain('ALTER TABLE "oauth_clients" ADD COLUMN "sign_in_policy" jsonb;');
   });
 
-  it('keeps one bounded PNG per client, of the client’s realm, and deletes it with the client', () => {
-    const create = statements.find((statement) =>
-      statement.startsWith('CREATE TABLE "oauth_client_logos"')
-    );
-    expect(create).toContain('"oauth_client_id" uuid PRIMARY KEY NOT NULL');
-    expect(create).toContain('between 1 and 1024');
-    expect(create).toContain(
-      'CHECK (octet_length("oauth_client_logos"."image") between 1 and 524288)'
-    );
-    expect(constraintOf('oauth_client_logos_client_realm_fk')).toContain(
-      'FOREIGN KEY ("oauth_client_id","realm_id") REFERENCES "public"."oauth_clients"("id","realm_id") ON DELETE cascade'
-    );
-    expect(
-      getTableConfig(oauthClientLogos)
-        .checks.map((check) => check.name)
-        .sort()
-    ).toEqual([
-      'oauth_client_logos_dimensions',
-      'oauth_client_logos_image_size',
-      'oauth_client_logos_sha256_hex',
-    ]);
-  });
-
-  it('gives a role once, to a client of the role’s realm, and takes it with either', () => {
-    expect(constraintOf('oauth_client_roles_client_realm_fk')).toContain(
-      'REFERENCES "public"."oauth_clients"("id","realm_id") ON DELETE cascade'
-    );
-    expect(constraintOf('oauth_client_roles_role_realm_fk')).toContain(
-      'FOREIGN KEY ("role_id","realm_id") REFERENCES "public"."roles"("id","realm_id") ON DELETE cascade'
-    );
-    expect(
-      getTableConfig(oauthClientRoles).primaryKeys.map((key) => key.columns.map((c) => c.name))
-    ).toEqual([['oauth_client_id', 'role_id']]);
-  });
-
-  it('refuses a sign-in policy that is no object', () => {
-    expect(constraintOf('oauth_clients_sign_in_policy_object')).toContain(
-      `jsonb_typeof("oauth_clients"."sign_in_policy") = 'object'`
-    );
-    const column = getTableConfig(oauthClients).columns.find((c) => c.name === 'sign_in_policy');
-    expect(column?.notNull).toBe(false);
-    expect(column?.hasDefault).toBe(false);
-  });
-
-  it('lets the admin role alone write them, the pages read a logo and tokens read the roles', () => {
-    expect(TABLE_GRANTS['oauth_client_logos']).toEqual({
-      web: ['SELECT'],
-      admin: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
-    });
-    expect(TABLE_GRANTS['oauth_client_roles']).toEqual({
-      api: ['SELECT'],
-      admin: ['SELECT', 'INSERT', 'DELETE'],
-    });
+  it('is granted to admin alone, which still holds only INSERT on events', () => {
+    expect(FUNCTION_GRANTS[READ_HISTORY]).toEqual(['admin']);
+    expect(TABLE_GRANTS['events']?.admin).toEqual(['INSERT']);
   });
 });

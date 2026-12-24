@@ -48,8 +48,9 @@ import {
  * - `webhooks.test` queues a `webhook.test` event for that subscription and
  *   no other.
  * - `webhooks.deliveries.list` reads the subscription's delivery history
- *   (#538): each delivery and its attempts, their statuses, error classes and
- *   a short excerpt of each answer, never a signature or a whole answer.
+ *   (#538): each delivery, its event's type and its attempts, their statuses,
+ *   error classes and a short excerpt of each answer, never a signature or a
+ *   whole answer. It is filtered by result and by event type (#1509).
  *   `webhooks.deliveries.redeliver` sends a finished delivery again, with the
  *   same `webhook-id`: like a test event, a security operation.
  *
@@ -559,14 +560,15 @@ export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     effects: [],
     permissions: ['webhooks.read'],
     description:
-      'List the webhook subscriptions of a realm, newest first, one page at a time: each destination, the events it receives, whether it is enabled and its delivery failures, never a signing secret.',
+      'List the webhook subscriptions of a realm, newest first, one page at a time: each destination, the events it receives, whether it is enabled, its delivery failures and where its newest delivery stands, never a signing secret.',
   },
   {
     id: WEBHOOK_OPERATION_IDS.get,
     class: 'read',
     effects: [],
     permissions: ['webhooks.read'],
-    description: 'Read a webhook subscription of a realm, with its ETag; never its signing secret.',
+    description:
+      'Read a webhook subscription of a realm, with its ETag and where its newest delivery stands; never its signing secret.',
   },
   {
     id: WEBHOOK_OPERATION_IDS.create,
@@ -623,7 +625,7 @@ export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     effects: [],
     permissions: ['webhooks.read'],
     description:
-      "List a webhook subscription's deliveries, newest first, one page at a time: each event, whether it was delivered, and each attempt's time, status code, error class and the start of the answer; never a signature, a secret or a whole answer.",
+      "List a webhook subscription's deliveries, newest first, one page at a time, filtered by result and by event type: each event with its type, whether it was delivered, and each attempt's time, status code, error class and the start of the answer; never a signature, a secret or a whole answer.",
   },
   {
     id: WEBHOOK_OPERATION_IDS.deliveriesRedeliver,

@@ -3607,6 +3607,55 @@ GRANT EXECUTE ON FUNCTION "upstream_provider_end_links"(uuid, text) TO <admin_ro
 Without them deleting a provider, a change that ends its links and an uploaded icon answer `500`,
 log `permission denied` and change nothing.
 
+### The webhook delivery history names each event's type: migration 0125
+
+A webhook subscription's delivery history now shows the type of each event, and is filtered by
+result and by type ([#1509](https://github.com/qauth-labs/qauth/issues/1509),
+[The delivery history](/integrate/webhooks/#the-delivery-history-and-redelivery)). Migration 0125
+adds the function `event_deliveries_read_history`, which reads the type as the tables' owner: the
+`admin` role still holds no `SELECT` on `events`. It changes no table and rewrites no row.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[]) TO <admin_role>;
+```
+
+Without it the delivery history answers `500` and logs `permission denied`; no other route needs it.
+Upgrade the auth server before the admin console: the console's webhook pages read the members the
+new release adds.
+
+### A client has a logo, roles and a sign-in policy of its own: migration 0126
+
+The admin API and the admin console now set a client's
+[own sign-in policy](/operate/clients/#a-clients-own-sign-in-policy), its
+[logo](/operate/clients/#a-clients-logo) and the roles its service account holds
+([#1511](https://github.com/qauth-labs/qauth/issues/1511)). A client that sets none of them works as
+before.
+
+Migration 0126 adds the tables `oauth_client_logos` and `oauth_client_roles` and the nullable column
+`oauth_clients.sign_in_policy`. It rewrites no row. A deployment whose migration runner grants the
+roles' database users ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+connect as the one user that owns the tables, needs nothing. One that applies the grants by hand
+applies, before the new version starts:
+
+```sql
+GRANT SELECT ON "oauth_client_logos" TO <web_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "oauth_client_logos" TO <admin_role>;
+GRANT SELECT ON "oauth_client_roles" TO <api_role>;
+GRANT SELECT, INSERT, DELETE ON "oauth_client_roles" TO <admin_role>;
+```
+
+Without the third, **every `client_credentials` token request answers `500`** and logs
+`permission denied`, whether the client holds a role or not. Without the others, a logo and the
+roles of a client's service account cannot be read or changed, and no realm file is exported.
+
+Set a client's own sign-in policy once every node runs the new release: during a rolling upgrade, a
+node of the previous one applies the realm's policy alone.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

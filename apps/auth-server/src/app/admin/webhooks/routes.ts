@@ -6,7 +6,7 @@ import {
   PreconditionFailedError,
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
-import { webhookTest } from '@qauth-labs/shared-events';
+import { EVENT_TYPE_PATTERN, webhookTest } from '@qauth-labs/shared-events';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -16,7 +16,7 @@ import {
   MERGE_PATCH_MEDIA_TYPE,
   requireMergePatch,
 } from '../../api-conventions/conditional-requests';
-import { readPage } from '../../api-conventions/cursor';
+import { decodeCursor, encodeCursor, readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
@@ -26,6 +26,7 @@ import {
   WebhookSubscriptionDisabledError,
 } from '../../helpers/webhook-errors';
 import { requestClassification } from '../../plugins/admin-operations';
+import { EVENT_TYPE_FILTER_MAX, repeated } from '../events/routes';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -54,12 +55,13 @@ import {
   adminWebhookDeliverySchema,
   type AdminWebhookSubscription,
   adminWebhookSubscriptionOf,
+  adminWebhookSubscriptionReadOf,
+  adminWebhookSubscriptionReadSchema,
   adminWebhookSubscriptionSchema,
   adminWebhookSubscriptionVersion,
   adminWebhookSubscriptionWithSecretSchema,
   ALL_EVENT_TYPES,
   DISABLED_BY_ADMIN,
-  type WebhookDeliveryRecord,
   type WebhookSubscriptionRecord,
 } from './representation';
 
@@ -279,8 +281,26 @@ const testQueuedSchema = z
   })
   .meta({ id: 'AdminWebhookTestQueued' });
 
-const subscriptionPageSchema = pageSchema(adminWebhookSubscriptionSchema).meta({
+const subscriptionPageSchema = pageSchema(adminWebhookSubscriptionReadSchema).meta({
   id: 'AdminWebhookSubscriptionPage',
+});
+
+/**
+ * The query of the delivery history: a page, and what narrows it (#1509). A
+ * filter never moves the cursor, so a reader may change them and read on.
+ */
+export const webhookDeliveryQuerySchema = pageQuerySchema.extend({
+  status: z
+    .enum(['pending', 'delivered', 'failed'])
+    .optional()
+    .describe(
+      'Only deliveries that stand so now: `pending` while attempts remain, `delivered`, or `failed` for good.'
+    ),
+  eventType: repeated(z.string().regex(EVENT_TYPE_PATTERN), EVENT_TYPE_FILTER_MAX)
+    .optional()
+    .describe(
+      'Only deliveries of events of this type, `urn:qauth:event:<name>:v<N>`. Repeat the parameter to read several types.'
+    ),
 });
 
 const deliveryPageSchema = pageSchema(adminWebhookDeliverySchema).meta({
@@ -356,6 +376,12 @@ async function classifiedSubscription(
   return { row, state };
 }
 
+/** A listed subscription's row, with its newest delivery, if it has one. */
+interface ListedSubscription {
+  readonly row: WebhookSubscriptionRecord;
+  readonly latest: Parameters<typeof adminWebhookSubscriptionReadOf>[1];
+}
+
 /** The webhook operations, by their key in {@link WEBHOOK_OPERATION_IDS}. */
 type WebhookOperations = Record<keyof typeof WEBHOOK_OPERATION_IDS, AdminOperation>;
 
@@ -403,7 +429,7 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'List the webhook subscriptions of a realm',
         description:
-          'Every webhook subscription of the realm, newest first, one page at a time: each destination, the events it receives, whether it is enabled and its delivery failures. No answer carries a signing secret.',
+          'Every webhook subscription of the realm, newest first, one page at a time: each destination, the events it receives, whether it is enabled, its delivery failures and where its newest delivery stands. No answer carries a signing secret.',
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
         querystring: pageQuerySchema,
@@ -419,11 +445,24 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
           list: WEBHOOK_LIST,
           limit,
           cursor,
-          position: (row: WebhookSubscriptionRecord) => ({ at: row.createdAt, id: row.id }),
-          item: adminWebhookSubscriptionOf,
+          position: ({ row }: ListedSubscription) => ({ at: row.createdAt, id: row.id }),
+          item: ({ row, latest }: ListedSubscription) =>
+            adminWebhookSubscriptionReadOf(adminWebhookSubscriptionOf(row), latest),
         },
-        (keyset) =>
-          request.server.repositories.webhookSubscriptions.pageByRealm(realmId, keyset, tx)
+        async (keyset) => {
+          const rows = await request.server.repositories.webhookSubscriptions.pageByRealm(
+            realmId,
+            keyset,
+            tx
+          );
+          // One read for the page, not one a subscription.
+          const latest = await request.server.repositories.webhookSubscriptions.latestDeliveries(
+            realmId,
+            rows.map((row) => row.id),
+            tx
+          );
+          return rows.map((row) => ({ row, latest: latest.get(row.id) }));
+        }
       );
       reply.header('cache-control', 'no-store');
       return page;
@@ -439,21 +478,28 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Read a webhook subscription',
         description:
-          'The ETag is the version of the subscription: an update and a deletion name it in If-Match. The answer never carries the signing secret.',
+          'The subscription, and where its newest delivery stands. The ETag is the version of the subscription, which a delivery does not move: an update and a deletion name it in If-Match. The answer never carries the signing secret.',
         'x-qauth-errors': [400, 401, 403, 404],
         params: subscriptionParams,
-        response: { 200: adminWebhookSubscriptionSchema },
+        response: { 200: adminWebhookSubscriptionReadSchema },
       },
     },
     async (request, reply) => {
+      const realmId = requestAdminCaller(request).targetRealm.id;
+      const tx = adminTransaction(request);
       const subscription = await readWebhookSubscriptionState(
         request.server,
-        requestAdminCaller(request).targetRealm.id,
+        realmId,
         request.params.subscriptionId,
-        adminTransaction(request)
+        tx
+      );
+      const latest = await request.server.repositories.webhookSubscriptions.latestDeliveries(
+        realmId,
+        [subscription.id],
+        tx
       );
       reply.header('etag', etagOf(subscription)).header('cache-control', 'no-store');
-      return subscription;
+      return adminWebhookSubscriptionReadOf(subscription, latest.get(subscription.id));
     }
   );
 
@@ -752,10 +798,10 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: "List a webhook subscription's deliveries",
         description:
-          'The delivery history of the subscription, newest first, one page at a time: each event sent to it, whether it was delivered, failed for good or is still pending, and its latest attempts, each with its time, result, the HTTP status the destination answered, the error class of a failure and at most the first 256 characters of the answer. No answer carries a signature, a secret, a request or a whole answer. A delivery lives as long as its event.',
+          'The delivery history of the subscription, newest first, one page at a time: each event sent to it with its type, whether it was delivered, failed for good or is still pending, and its latest attempts, each with its time, result, the HTTP status the destination answered, the error class of a failure and at most the first 256 characters of the answer. status and eventType narrow the page; one call looks at no more than 5000 deliveries, so a narrowed page may hold fewer deliveries than limit, or none, and still name a nextCursor: read on until it is null. No answer carries a signature, a secret, a request or a whole answer. A delivery lives as long as its event.',
         'x-qauth-errors': [400, 401, 403, 404],
         params: subscriptionParams,
-        querystring: pageQuerySchema,
+        querystring: webhookDeliveryQuerySchema,
         response: { 200: deliveryPageSchema },
       },
     },
@@ -765,25 +811,34 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       const { subscriptionId } = request.params;
       // 404 for a subscription of another realm, as for one that does not exist.
       await readWebhookSubscriptionState(request.server, realmId, subscriptionId, tx);
-      const { limit, cursor } = request.query;
-      const page = await readPage(
-        {
-          list: `${WEBHOOK_LIST}.${subscriptionId}.deliveries`,
-          limit,
-          cursor,
-          position: (row: WebhookDeliveryRecord) => ({ at: row.createdAt, id: row.id }),
-          item: adminWebhookDeliveryOf,
-        },
-        (keyset) =>
-          request.server.repositories.webhookSubscriptions.pageDeliveries(
-            realmId,
-            subscriptionId,
-            keyset,
-            tx
-          )
-      );
+      const { limit, cursor, status, eventType } = request.query;
+      const list = `${WEBHOOK_LIST}.${subscriptionId}.deliveries`;
+      const after = cursor === undefined ? undefined : decodeCursor(list, cursor);
+      const { deliveries, scannedTo } =
+        await request.server.repositories.webhookSubscriptions.pageDeliveries(
+          realmId,
+          subscriptionId,
+          // One more than the page, so whether another follows is known without a count.
+          { limit: limit + 1, ...(after === undefined ? {} : { after }) },
+          {
+            ...(status === undefined ? {} : { status }),
+            ...(eventType === undefined ? {} : { eventTypes: eventType }),
+          },
+          tx
+        );
+      const shown = deliveries.slice(0, limit);
+      const last = shown.at(-1);
+      // A full page reads on from its last delivery; a short one from where
+      // the read stopped looking, when it did not reach the end.
+      const next =
+        deliveries.length > limit && last !== undefined
+          ? { at: last.createdAt, id: last.id }
+          : scannedTo;
       reply.header('cache-control', 'no-store');
-      return page;
+      return {
+        items: shown.map(adminWebhookDeliveryOf),
+        nextCursor: next === null ? null : encodeCursor(list, next),
+      };
     }
   );
 

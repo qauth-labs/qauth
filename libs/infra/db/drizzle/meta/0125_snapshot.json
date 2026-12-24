@@ -1,5 +1,5 @@
 {
-  "id": "0e2edaab-25e1-4e2f-ae8f-48bda1e71c23",
+  "id": "cc8949c4-7182-4b88-a051-2b3c3e871067",
   "prevId": "e4032ecc-af73-412a-8439-de4c9a92aecf",
   "version": "7",
   "dialect": "postgresql",
@@ -112,37 +112,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "admin_act_sessions_realm_id_realms_id_fk": {
           "name": "admin_act_sessions_realm_id_realms_id_fk",
           "tableFrom": "admin_act_sessions",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "admin_act_sessions_user_realm_fk": {
           "name": "admin_act_sessions_user_realm_fk",
           "tableFrom": "admin_act_sessions",
-          "tableTo": "users",
           "columnsFrom": ["user_id", "realm_id"],
+          "tableTo": "users",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "admin_act_sessions_realm_jti_unique": {
           "name": "admin_act_sessions_realm_jti_unique",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "token_jti"]
+          "columns": ["realm_id", "token_jti"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -320,9 +320,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_admin_approvals_requester": {
           "name": "idx_admin_approvals_requester",
@@ -335,9 +335,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_admin_approvals_open_expiry": {
           "name": "idx_admin_approvals_open_expiry",
@@ -350,39 +350,39 @@
             }
           ],
           "isUnique": false,
-          "where": "\"admin_approvals\".\"status\" in ('pending', 'approved')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"admin_approvals\".\"status\" in ('pending', 'approved')",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "admin_approvals_realm_id_realms_id_fk": {
           "name": "admin_approvals_realm_id_realms_id_fk",
           "tableFrom": "admin_approvals",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "admin_approvals_requester_realm_id_realms_id_fk": {
           "name": "admin_approvals_requester_realm_id_realms_id_fk",
           "tableFrom": "admin_approvals",
-          "tableTo": "realms",
           "columnsFrom": ["requester_realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "admin_approvals_requester_id_users_id_fk": {
           "name": "admin_approvals_requester_id_users_id_fk",
           "tableFrom": "admin_approvals",
-          "tableTo": "users",
           "columnsFrom": ["requester_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -737,33 +737,33 @@
         "admin_enrolments_realm_id_realms_id_fk": {
           "name": "admin_enrolments_realm_id_realms_id_fk",
           "tableFrom": "admin_enrolments",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "admin_enrolments_user_realm_fk": {
           "name": "admin_enrolments_user_realm_fk",
           "tableFrom": "admin_enrolments",
-          "tableTo": "users",
           "columnsFrom": ["user_id", "realm_id"],
+          "tableTo": "users",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "admin_enrolments_token_hash_unique": {
           "name": "admin_enrolments_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": ["token_hash"]
+          "columns": ["token_hash"],
+          "nullsNotDistinct": false
         },
         "admin_enrolments_user_id_unique": {
           "name": "admin_enrolments_user_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["user_id"]
+          "columns": ["user_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -857,22 +857,22 @@
             },
             {
               "expression": "coalesce('custom:' || \"role_id\"::text, 'built-in:' || \"built_in_role\")",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             },
             {
               "expression": "coalesce(\"target_realm_id\"::text, '*')",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"admin_grants\".\"revoked_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"admin_grants\".\"revoked_at\" IS NULL",
+          "concurrently": false
         },
         "idx_admin_grants_user_id": {
           "name": "idx_admin_grants_user_id",
@@ -885,9 +885,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_admin_grants_role_id": {
           "name": "idx_admin_grants_role_id",
@@ -900,9 +900,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_admin_grants_target_realm_id": {
           "name": "idx_admin_grants_target_realm_id",
@@ -915,47 +915,47 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "admin_grants_user_id_users_id_fk": {
           "name": "admin_grants_user_id_users_id_fk",
           "tableFrom": "admin_grants",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "admin_grants_role_id_admin_roles_id_fk": {
           "name": "admin_grants_role_id_admin_roles_id_fk",
           "tableFrom": "admin_grants",
-          "tableTo": "admin_roles",
           "columnsFrom": ["role_id"],
+          "tableTo": "admin_roles",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "admin_grants_target_realm_id_realms_id_fk": {
           "name": "admin_grants_target_realm_id_realms_id_fk",
           "tableFrom": "admin_grants",
-          "tableTo": "realms",
           "columnsFrom": ["target_realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "admin_grants_created_by_users_id_fk": {
           "name": "admin_grants_created_by_users_id_fk",
           "tableFrom": "admin_grants",
-          "tableTo": "users",
           "columnsFrom": ["created_by"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -1033,19 +1033,19 @@
         "admin_roles_realm_id_realms_id_fk": {
           "name": "admin_roles_realm_id_realms_id_fk",
           "tableFrom": "admin_roles",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "admin_roles_realm_name_unique": {
           "name": "admin_roles_realm_name_unique",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "name"]
+          "columns": ["realm_id", "name"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1161,9 +1161,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_audit_logs_oauth_client_id": {
           "name": "idx_audit_logs_oauth_client_id",
@@ -1176,9 +1176,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_audit_logs_event_type": {
           "name": "idx_audit_logs_event_type",
@@ -1191,9 +1191,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_audit_logs_event": {
           "name": "idx_audit_logs_event",
@@ -1206,9 +1206,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_audit_logs_created_at": {
           "name": "idx_audit_logs_created_at",
@@ -1221,9 +1221,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_audit_logs_user_event": {
           "name": "idx_audit_logs_user_event",
@@ -1248,9 +1248,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_audit_logs_failed": {
           "name": "idx_audit_logs_failed",
@@ -1269,10 +1269,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"audit_logs\".\"success\" = false",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"audit_logs\".\"success\" = false",
+          "concurrently": false
         },
         "idx_audit_logs_ip_address": {
           "name": "idx_audit_logs_ip_address",
@@ -1285,9 +1285,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_audit_logs_actor_client_id": {
           "name": "idx_audit_logs_actor_client_id",
@@ -1306,21 +1306,21 @@
             }
           ],
           "isUnique": false,
-          "where": "\"audit_logs\".\"actor_client_id\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"audit_logs\".\"actor_client_id\" IS NOT NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "audit_logs_oauth_client_id_oauth_clients_id_fk": {
           "name": "audit_logs_oauth_client_id_oauth_clients_id_fk",
           "tableFrom": "audit_logs",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["oauth_client_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -1467,11 +1467,11 @@
         "realm_auth_method_plugins_realm_id_realms_id_fk": {
           "name": "realm_auth_method_plugins_realm_id_realms_id_fk",
           "tableFrom": "realm_auth_method_plugins",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1621,10 +1621,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"oauth_consents\".\"revoked_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"oauth_consents\".\"revoked_at\" IS NULL",
+          "concurrently": false
         },
         "idx_oauth_consents_user_id": {
           "name": "idx_oauth_consents_user_id",
@@ -1637,9 +1637,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_oauth_consents_client_id": {
           "name": "idx_oauth_consents_client_id",
@@ -1652,9 +1652,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_oauth_consents_realm_id": {
           "name": "idx_oauth_consents_realm_id",
@@ -1667,38 +1667,38 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "oauth_consents_user_id_users_id_fk": {
           "name": "oauth_consents_user_id_users_id_fk",
           "tableFrom": "oauth_consents",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "oauth_consents_oauth_client_id_oauth_clients_id_fk": {
           "name": "oauth_consents_oauth_client_id_oauth_clients_id_fk",
           "tableFrom": "oauth_consents",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["oauth_client_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "oauth_consents_realm_id_realms_id_fk": {
           "name": "oauth_consents_realm_id_realms_id_fk",
           "tableFrom": "oauth_consents",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1792,9 +1792,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_api_keys_client_id": {
           "name": "idx_api_keys_client_id",
@@ -1807,9 +1807,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_api_keys_developer_id": {
           "name": "idx_api_keys_developer_id",
@@ -1822,9 +1822,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_api_keys_realm_id": {
           "name": "idx_api_keys_realm_id",
@@ -1837,9 +1837,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_api_keys_active": {
           "name": "idx_api_keys_active",
@@ -1852,39 +1852,39 @@
             }
           ],
           "isUnique": false,
-          "where": "\"api_keys\".\"revoked_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"api_keys\".\"revoked_at\" IS NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "api_keys_realm_id_realms_id_fk": {
           "name": "api_keys_realm_id_realms_id_fk",
           "tableFrom": "api_keys",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "api_keys_client_id_oauth_clients_id_fk": {
           "name": "api_keys_client_id_oauth_clients_id_fk",
           "tableFrom": "api_keys",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["client_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "api_keys_developer_id_users_id_fk": {
           "name": "api_keys_developer_id_users_id_fk",
           "tableFrom": "api_keys",
-          "tableTo": "users",
           "columnsFrom": ["developer_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -1953,28 +1953,28 @@
         "oauth_client_secrets_realm_id_realms_id_fk": {
           "name": "oauth_client_secrets_realm_id_realms_id_fk",
           "tableFrom": "oauth_client_secrets",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "oauth_client_secrets_client_realm_fk": {
           "name": "oauth_client_secrets_client_realm_fk",
           "tableFrom": "oauth_client_secrets",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["client_id", "realm_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "oauth_client_secrets_client_slot_unique": {
           "name": "oauth_client_secrets_client_slot_unique",
-          "nullsNotDistinct": false,
-          "columns": ["client_id", "slot"]
+          "columns": ["client_id", "slot"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2278,12 +2278,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "sign_in_policy": {
-          "name": "sign_in_policy",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "metadata": {
           "name": "metadata",
           "type": "jsonb",
@@ -2329,9 +2323,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_oauth_clients_client_id": {
           "name": "idx_oauth_clients_client_id",
@@ -2344,9 +2338,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_oauth_clients_realm_id": {
           "name": "idx_oauth_clients_realm_id",
@@ -2359,9 +2353,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_oauth_clients_developer_id": {
           "name": "idx_oauth_clients_developer_id",
@@ -2374,9 +2368,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_oauth_clients_enabled": {
           "name": "idx_oauth_clients_enabled",
@@ -2389,10 +2383,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"oauth_clients\".\"enabled\" = true",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"oauth_clients\".\"enabled\" = true",
+          "concurrently": false
         },
         "idx_oauth_clients_realm_client_id_enabled": {
           "name": "idx_oauth_clients_realm_client_id_enabled",
@@ -2417,37 +2411,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "oauth_clients_realm_id_realms_id_fk": {
           "name": "oauth_clients_realm_id_realms_id_fk",
           "tableFrom": "oauth_clients",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "oauth_clients_developer_id_users_id_fk": {
           "name": "oauth_clients_developer_id_users_id_fk",
           "tableFrom": "oauth_clients",
-          "tableTo": "users",
           "columnsFrom": ["developer_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "oauth_clients_id_realm_id_unique": {
           "name": "oauth_clients_id_realm_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["id", "realm_id"]
+          "columns": ["id", "realm_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2503,10 +2497,6 @@
         "oauth_clients_first_party_policy_object": {
           "name": "oauth_clients_first_party_policy_object",
           "value": "\"oauth_clients\".\"first_party_policy\" IS NULL OR jsonb_typeof(\"oauth_clients\".\"first_party_policy\") = 'object'"
-        },
-        "oauth_clients_sign_in_policy_object": {
-          "name": "oauth_clients_sign_in_policy_object",
-          "value": "\"oauth_clients\".\"sign_in_policy\" IS NULL OR jsonb_typeof(\"oauth_clients\".\"sign_in_policy\") = 'object'"
         },
         "oauth_clients_hosted_flows_array": {
           "name": "oauth_clients_hosted_flows_array",
@@ -2578,10 +2568,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"realm_hosts\".\"kind\" = 'primary'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"realm_hosts\".\"kind\" = 'primary'",
+          "concurrently": false
         },
         "idx_realm_hosts_realm_id": {
           "name": "idx_realm_hosts_realm_id",
@@ -2594,20 +2584,20 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "realm_hosts_realm_id_realms_id_fk": {
           "name": "realm_hosts_realm_id_realms_id_fk",
           "tableFrom": "realm_hosts",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -2864,10 +2854,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"realms\".\"enabled\" = true",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"realms\".\"enabled\" = true",
+          "concurrently": false
         },
         "idx_realms_one_operator": {
           "name": "idx_realms_one_operator",
@@ -2880,10 +2870,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"realms\".\"is_operator\" = true",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"realms\".\"is_operator\" = true",
+          "concurrently": false
         },
         "idx_realms_sandbox_of_realm_id": {
           "name": "idx_realms_sandbox_of_realm_id",
@@ -2896,33 +2886,33 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "realms_sandbox_of_realm_id_realms_id_fk": {
           "name": "realms_sandbox_of_realm_id_realms_id_fk",
           "tableFrom": "realms",
-          "tableTo": "realms",
           "columnsFrom": ["sandbox_of_realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "realms_name_unique": {
           "name": "realms_name_unique",
-          "nullsNotDistinct": false,
-          "columns": ["name"]
+          "columns": ["name"],
+          "nullsNotDistinct": false
         },
         "realms_issuer_unique": {
           "name": "realms_issuer_unique",
-          "nullsNotDistinct": false,
-          "columns": ["issuer"]
+          "columns": ["issuer"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3098,9 +3088,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_users_realm_created_at": {
           "name": "idx_users_realm_created_at",
@@ -3125,9 +3115,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_users_enabled": {
           "name": "idx_users_enabled",
@@ -3140,29 +3130,29 @@
             }
           ],
           "isUnique": false,
-          "where": "\"users\".\"enabled\" = true",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"users\".\"enabled\" = true",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "users_realm_id_realms_id_fk": {
           "name": "users_realm_id_realms_id_fk",
           "tableFrom": "users",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "users_id_realm_id_unique": {
           "name": "users_id_realm_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["id", "realm_id"]
+          "columns": ["id", "realm_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3399,10 +3389,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"event_deliveries\".\"status\" = 'pending'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"event_deliveries\".\"status\" = 'pending'",
+          "concurrently": false
         },
         "idx_event_deliveries_pending_position": {
           "name": "idx_event_deliveries_pending_position",
@@ -3427,10 +3417,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"event_deliveries\".\"status\" = 'pending'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"event_deliveries\".\"status\" = 'pending'",
+          "concurrently": false
         },
         "idx_event_deliveries_pending_time": {
           "name": "idx_event_deliveries_pending_time",
@@ -3443,10 +3433,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"event_deliveries\".\"status\" = 'pending'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"event_deliveries\".\"status\" = 'pending'",
+          "concurrently": false
         },
         "idx_event_deliveries_last_error": {
           "name": "idx_event_deliveries_last_error",
@@ -3471,10 +3461,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"event_deliveries\".\"last_error_class\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"event_deliveries\".\"last_error_class\" is not null",
+          "concurrently": false
         },
         "idx_event_deliveries_destination_history": {
           "name": "idx_event_deliveries_destination_history",
@@ -3505,28 +3495,28 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "event_deliveries_event_id_events_id_fk": {
           "name": "event_deliveries_event_id_events_id_fk",
           "tableFrom": "event_deliveries",
-          "tableTo": "events",
           "columnsFrom": ["event_id"],
+          "tableTo": "events",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "event_deliveries_event_destination_unique": {
           "name": "event_deliveries_event_destination_unique",
-          "nullsNotDistinct": false,
-          "columns": ["event_id", "destination_kind", "destination_id"]
+          "columns": ["event_id", "destination_kind", "destination_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3640,20 +3630,20 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "event_delivery_attempts_delivery_id_event_deliveries_id_fk": {
           "name": "event_delivery_attempts_delivery_id_event_deliveries_id_fk",
           "tableFrom": "event_delivery_attempts",
-          "tableTo": "event_deliveries",
           "columnsFrom": ["delivery_id"],
+          "tableTo": "event_deliveries",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3856,15 +3846,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "events_seq_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "xid": {
@@ -4007,9 +3997,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_events_realm_type": {
           "name": "idx_events_realm_type",
@@ -4028,9 +4018,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_events_subject_id": {
           "name": "idx_events_subject_id",
@@ -4043,9 +4033,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_events_retention": {
           "name": "idx_events_retention",
@@ -4070,9 +4060,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_events_chain_link": {
           "name": "idx_events_chain_link",
@@ -4091,10 +4081,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"events\".\"prev_hash\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"events\".\"prev_hash\" is not null",
+          "concurrently": false
         },
         "idx_events_chain_order": {
           "name": "idx_events_chain_order",
@@ -4113,10 +4103,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"events\".\"hash\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"events\".\"hash\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -4124,8 +4114,8 @@
       "uniqueConstraints": {
         "events_id_unique": {
           "name": "events_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["id"]
+          "columns": ["id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4274,9 +4264,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_user_attributes_user_id": {
           "name": "idx_user_attributes_user_id",
@@ -4289,20 +4279,20 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "user_attributes_user_id_users_id_fk": {
           "name": "user_attributes_user_id_users_id_fk",
           "tableFrom": "user_attributes",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4416,9 +4406,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_user_credentials_primary_unique": {
           "name": "idx_user_credentials_primary_unique",
@@ -4431,10 +4421,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"user_credentials\".\"is_primary\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"user_credentials\".\"is_primary\"",
+          "concurrently": false
         },
         "idx_user_credentials_user_id": {
           "name": "idx_user_credentials_user_id",
@@ -4447,9 +4437,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_user_credentials_realm_id": {
           "name": "idx_user_credentials_realm_id",
@@ -4462,29 +4452,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "user_credentials_user_id_users_id_fk": {
           "name": "user_credentials_user_id_users_id_fk",
           "tableFrom": "user_credentials",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "user_credentials_realm_id_realms_id_fk": {
           "name": "user_credentials_realm_id_realms_id_fk",
           "tableFrom": "user_credentials",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4539,11 +4529,11 @@
         "realm_key_denylist_realm_id_realms_id_fk": {
           "name": "realm_key_denylist_realm_id_realms_id_fk",
           "tableFrom": "realm_key_denylist",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -4697,8 +4687,8 @@
             },
             {
               "expression": "coalesce(\"scope_id\", '')",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             },
             {
@@ -4709,10 +4699,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"realm_keys\".\"status\" = 'active' and not (\"realm_keys\".\"pair_id\" is not null and \"realm_keys\".\"algorithm\" in ('ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'))",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"realm_keys\".\"status\" = 'active' and not (\"realm_keys\".\"pair_id\" is not null and \"realm_keys\".\"algorithm\" in ('ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'))",
+          "concurrently": false
         },
         "idx_realm_keys_one_active_partner": {
           "name": "idx_realm_keys_one_active_partner",
@@ -4731,34 +4721,34 @@
             }
           ],
           "isUnique": true,
-          "where": "\"realm_keys\".\"status\" = 'active' and \"realm_keys\".\"pair_id\" is not null and \"realm_keys\".\"algorithm\" in ('ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"realm_keys\".\"status\" = 'active' and \"realm_keys\".\"pair_id\" is not null and \"realm_keys\".\"algorithm\" in ('ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f')",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "realm_keys_realm_id_realms_id_fk": {
           "name": "realm_keys_realm_id_realms_id_fk",
           "tableFrom": "realm_keys",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "realm_keys_realm_id_kid_unique": {
           "name": "realm_keys_realm_id_kid_unique",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "kid"]
+          "columns": ["realm_id", "kid"],
+          "nullsNotDistinct": false
         },
         "realm_keys_public_mirror_unique": {
           "name": "realm_keys_public_mirror_unique",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "kid", "purpose", "algorithm", "status"]
+          "columns": ["realm_id", "kid", "purpose", "algorithm", "status"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4843,11 +4833,11 @@
         "realm_public_keys_realm_key_fk": {
           "name": "realm_public_keys_realm_key_fk",
           "tableFrom": "realm_public_keys",
-          "tableTo": "realm_keys",
           "columnsFrom": ["realm_id", "kid", "purpose", "algorithm", "status"],
+          "tableTo": "realm_keys",
           "columnsTo": ["realm_id", "kid", "purpose", "algorithm", "status"],
-          "onDelete": "cascade",
-          "onUpdate": "cascade"
+          "onUpdate": "cascade",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -4874,85 +4864,6 @@
         "realm_public_keys_unpublish_not_before_publish": {
           "name": "realm_public_keys_unpublish_not_before_publish",
           "value": "\"realm_public_keys\".\"unpublish_at\" is null or \"realm_public_keys\".\"unpublish_at\" >= \"realm_public_keys\".\"publish_at\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.oauth_client_logos": {
-      "name": "oauth_client_logos",
-      "schema": "",
-      "columns": {
-        "oauth_client_id": {
-          "name": "oauth_client_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "realm_id": {
-          "name": "realm_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "width": {
-          "name": "width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "height": {
-          "name": "height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "image": {
-          "name": "image",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sha256": {
-          "name": "sha256",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "oauth_client_logos_client_realm_fk": {
-          "name": "oauth_client_logos_client_realm_fk",
-          "tableFrom": "oauth_client_logos",
-          "tableTo": "oauth_clients",
-          "columnsFrom": ["oauth_client_id", "realm_id"],
-          "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "oauth_client_logos_dimensions": {
-          "name": "oauth_client_logos_dimensions",
-          "value": "\"oauth_client_logos\".\"width\" between 1 and 1024 and \"oauth_client_logos\".\"height\" between 1 and 1024"
-        },
-        "oauth_client_logos_image_size": {
-          "name": "oauth_client_logos_image_size",
-          "value": "octet_length(\"oauth_client_logos\".\"image\") between 1 and 524288"
-        },
-        "oauth_client_logos_sha256_hex": {
-          "name": "oauth_client_logos_sha256_hex",
-          "value": "\"oauth_client_logos\".\"sha256\" ~ '^[0-9a-f]{64}$'"
         }
       },
       "isRLSEnabled": false
@@ -5091,10 +5002,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"oid4vp_request_states\".\"redeemed_at\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"oid4vp_request_states\".\"redeemed_at\" is null",
+          "concurrently": false
         },
         "idx_oid4vp_request_states_expires_at": {
           "name": "idx_oid4vp_request_states_expires_at",
@@ -5107,9 +5018,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_oid4vp_request_states_realm_id": {
           "name": "idx_oid4vp_request_states_realm_id",
@@ -5122,9 +5033,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_oid4vp_request_states_encryption_kid": {
           "name": "idx_oid4vp_request_states_encryption_kid",
@@ -5137,10 +5048,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"oid4vp_request_states\".\"redeemed_at\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"oid4vp_request_states\".\"redeemed_at\" is null",
+          "concurrently": false
         },
         "idx_oid4vp_request_states_response_code": {
           "name": "idx_oid4vp_request_states_response_code",
@@ -5153,29 +5064,29 @@
             }
           ],
           "isUnique": true,
-          "where": "\"oid4vp_request_states\".\"response_code_redeemed_at\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"oid4vp_request_states\".\"response_code_redeemed_at\" is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "oid4vp_request_states_realm_id_realms_id_fk": {
           "name": "oid4vp_request_states_realm_id_realms_id_fk",
           "tableFrom": "oid4vp_request_states",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "oid4vp_request_states_state_hash_unique": {
           "name": "oid4vp_request_states_state_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": ["state_hash"]
+          "columns": ["state_hash"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5328,37 +5239,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "protected_resources_realm_id_realms_id_fk": {
           "name": "protected_resources_realm_id_realms_id_fk",
           "tableFrom": "protected_resources",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "protected_resources_owner_user_id_users_id_fk": {
           "name": "protected_resources_owner_user_id_users_id_fk",
           "tableFrom": "protected_resources",
-          "tableTo": "users",
           "columnsFrom": ["owner_user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "protected_resources_realm_resource": {
           "name": "protected_resources_realm_resource",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "resource"]
+          "columns": ["realm_id", "resource"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5457,11 +5368,11 @@
         "realm_brand_logos_realm_id_realms_id_fk": {
           "name": "realm_brand_logos_realm_id_realms_id_fk",
           "tableFrom": "realm_brand_logos",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -5580,24 +5491,24 @@
         "realm_scopes_realm_id_realms_id_fk": {
           "name": "realm_scopes_realm_id_realms_id_fk",
           "tableFrom": "realm_scopes",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "realm_scopes_realm_scope": {
           "name": "realm_scopes_realm_scope",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "scope"]
+          "columns": ["realm_id", "scope"],
+          "nullsNotDistinct": false
         },
         "realm_scopes_id_realm_id_unique": {
           "name": "realm_scopes_id_realm_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["id", "realm_id"]
+          "columns": ["id", "realm_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5678,11 +5589,11 @@
         "realm_secrets_realm_id_realms_id_fk": {
           "name": "realm_secrets_realm_id_realms_id_fk",
           "tableFrom": "realm_secrets",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -5836,10 +5747,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"required_action_jobs\".\"state\" = 'running'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"required_action_jobs\".\"state\" = 'running'",
+          "concurrently": false
         },
         "idx_required_action_jobs_group": {
           "name": "idx_required_action_jobs_group",
@@ -5858,9 +5769,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_required_action_jobs_realm_id": {
           "name": "idx_required_action_jobs_realm_id",
@@ -5873,29 +5784,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "required_action_jobs_realm_id_realms_id_fk": {
           "name": "required_action_jobs_realm_id_realms_id_fk",
           "tableFrom": "required_action_jobs",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "required_action_jobs_group_realm_fk": {
           "name": "required_action_jobs_group_realm_fk",
           "tableFrom": "required_action_jobs",
-          "tableTo": "groups",
           "columnsFrom": ["group_id", "realm_id"],
+          "tableTo": "groups",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -5963,29 +5874,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "group_members_group_realm_fk": {
           "name": "group_members_group_realm_fk",
           "tableFrom": "group_members",
-          "tableTo": "groups",
           "columnsFrom": ["group_id", "realm_id"],
+          "tableTo": "groups",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "group_members_user_realm_fk": {
           "name": "group_members_user_realm_fk",
           "tableFrom": "group_members",
-          "tableTo": "users",
           "columnsFrom": ["user_id", "realm_id"],
+          "tableTo": "users",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -6041,29 +5952,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "group_roles_group_realm_fk": {
           "name": "group_roles_group_realm_fk",
           "tableFrom": "group_roles",
-          "tableTo": "groups",
           "columnsFrom": ["group_id", "realm_id"],
+          "tableTo": "groups",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "group_roles_role_realm_fk": {
           "name": "group_roles_role_realm_fk",
           "tableFrom": "group_roles",
-          "tableTo": "roles",
           "columnsFrom": ["role_id", "realm_id"],
+          "tableTo": "roles",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -6154,34 +6065,34 @@
             }
           ],
           "isUnique": false,
-          "where": "\"groups\".\"is_default\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"groups\".\"is_default\"",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "groups_realm_id_realms_id_fk": {
           "name": "groups_realm_id_realms_id_fk",
           "tableFrom": "groups",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "groups_realm_name_unique": {
           "name": "groups_realm_name_unique",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "name"]
+          "columns": ["realm_id", "name"],
+          "nullsNotDistinct": false
         },
         "groups_id_realm_id_unique": {
           "name": "groups_id_realm_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["id", "realm_id"]
+          "columns": ["id", "realm_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6191,84 +6102,6 @@
           "value": "jsonb_typeof(\"groups\".\"attributes\") = 'object'"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.oauth_client_roles": {
-      "name": "oauth_client_roles",
-      "schema": "",
-      "columns": {
-        "realm_id": {
-          "name": "realm_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "oauth_client_id": {
-          "name": "oauth_client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role_id": {
-          "name": "role_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "assigned_at": {
-          "name": "assigned_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)"
-        }
-      },
-      "indexes": {
-        "idx_oauth_client_roles_role_id": {
-          "name": "idx_oauth_client_roles_role_id",
-          "columns": [
-            {
-              "expression": "role_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "oauth_client_roles_client_realm_fk": {
-          "name": "oauth_client_roles_client_realm_fk",
-          "tableFrom": "oauth_client_roles",
-          "tableTo": "oauth_clients",
-          "columnsFrom": ["oauth_client_id", "realm_id"],
-          "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "oauth_client_roles_role_realm_fk": {
-          "name": "oauth_client_roles_role_realm_fk",
-          "tableFrom": "oauth_client_roles",
-          "tableTo": "roles",
-          "columnsFrom": ["role_id", "realm_id"],
-          "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "oauth_client_roles_pk": {
-          "name": "oauth_client_roles_pk",
-          "columns": ["oauth_client_id", "role_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.roles": {
@@ -6359,10 +6192,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"roles\".\"oauth_client_id\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"roles\".\"oauth_client_id\" IS NULL",
+          "concurrently": false
         },
         "idx_roles_client_name_unique": {
           "name": "idx_roles_client_name_unique",
@@ -6381,10 +6214,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"roles\".\"oauth_client_id\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"roles\".\"oauth_client_id\" IS NOT NULL",
+          "concurrently": false
         },
         "idx_roles_name": {
           "name": "idx_roles_name",
@@ -6397,9 +6230,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_roles_realm_id": {
           "name": "idx_roles_realm_id",
@@ -6412,9 +6245,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_roles_oauth_client_id": {
           "name": "idx_roles_oauth_client_id",
@@ -6427,37 +6260,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "roles_realm_id_realms_id_fk": {
           "name": "roles_realm_id_realms_id_fk",
           "tableFrom": "roles",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "roles_client_realm_fk": {
           "name": "roles_client_realm_fk",
           "tableFrom": "roles",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["oauth_client_id", "realm_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "roles_id_realm_id_unique": {
           "name": "roles_id_realm_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["id", "realm_id"]
+          "columns": ["id", "realm_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6506,9 +6339,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_user_roles_role_id": {
           "name": "idx_user_roles_role_id",
@@ -6521,38 +6354,38 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "user_roles_user_id_users_id_fk": {
           "name": "user_roles_user_id_users_id_fk",
           "tableFrom": "user_roles",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "user_roles_role_id_roles_id_fk": {
           "name": "user_roles_role_id_roles_id_fk",
           "tableFrom": "user_roles",
-          "tableTo": "roles",
           "columnsFrom": ["role_id"],
+          "tableTo": "roles",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "user_roles_assigned_by_users_id_fk": {
           "name": "user_roles_assigned_by_users_id_fk",
           "tableFrom": "user_roles",
-          "tableTo": "users",
           "columnsFrom": ["assigned_by"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -6634,65 +6467,65 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "service_accounts_realm_id_realms_id_fk": {
           "name": "service_accounts_realm_id_realms_id_fk",
           "tableFrom": "service_accounts",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "service_accounts_client_id_oauth_clients_id_fk": {
           "name": "service_accounts_client_id_oauth_clients_id_fk",
           "tableFrom": "service_accounts",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["client_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "service_accounts_created_by_users_id_fk": {
           "name": "service_accounts_created_by_users_id_fk",
           "tableFrom": "service_accounts",
-          "tableTo": "users",
           "columnsFrom": ["created_by"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "service_accounts_user_realm_fk": {
           "name": "service_accounts_user_realm_fk",
           "tableFrom": "service_accounts",
-          "tableTo": "users",
           "columnsFrom": ["user_id", "realm_id"],
+          "tableTo": "users",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "service_accounts_realm_name_unique": {
           "name": "service_accounts_realm_name_unique",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "name"]
+          "columns": ["realm_id", "name"],
+          "nullsNotDistinct": false
         },
         "service_accounts_user_id_unique": {
           "name": "service_accounts_user_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["user_id"]
+          "columns": ["user_id"],
+          "nullsNotDistinct": false
         },
         "service_accounts_client_id_unique": {
           "name": "service_accounts_client_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["client_id"]
+          "columns": ["client_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6740,29 +6573,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "session_clients_session_id_sessions_id_fk": {
           "name": "session_clients_session_id_sessions_id_fk",
           "tableFrom": "session_clients",
-          "tableTo": "sessions",
           "columnsFrom": ["session_id"],
+          "tableTo": "sessions",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "session_clients_oauth_client_id_oauth_clients_id_fk": {
           "name": "session_clients_oauth_client_id_oauth_clients_id_fk",
           "tableFrom": "session_clients",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["oauth_client_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -6805,20 +6638,20 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "session_refresh_families_session_id_sessions_id_fk": {
           "name": "session_refresh_families_session_id_sessions_id_fk",
           "tableFrom": "session_refresh_families",
-          "tableTo": "sessions",
           "columnsFrom": ["session_id"],
+          "tableTo": "sessions",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -6958,9 +6791,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_sessions_realm_user_active": {
           "name": "idx_sessions_realm_user_active",
@@ -6979,10 +6812,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"sessions\".\"revoked_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"sessions\".\"revoked_at\" IS NULL",
+          "concurrently": false
         },
         "idx_sessions_expires_at": {
           "name": "idx_sessions_expires_at",
@@ -6995,9 +6828,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_sessions_active_id": {
           "name": "idx_sessions_active_id",
@@ -7010,10 +6843,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"sessions\".\"revoked_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"sessions\".\"revoked_at\" IS NULL",
+          "concurrently": false
         },
         "idx_sessions_revoked_at": {
           "name": "idx_sessions_revoked_at",
@@ -7026,30 +6859,30 @@
             }
           ],
           "isUnique": false,
-          "where": "\"sessions\".\"revoked_at\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"sessions\".\"revoked_at\" IS NOT NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "sessions_realm_id_realms_id_fk": {
           "name": "sessions_realm_id_realms_id_fk",
           "tableFrom": "sessions",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "sessions_user_realm_fk": {
           "name": "sessions_user_realm_fk",
           "tableFrom": "sessions",
-          "tableTo": "users",
           "columnsFrom": ["user_id", "realm_id"],
+          "tableTo": "users",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7141,11 +6974,11 @@
         "ssf_stream_subjects_stream_id_ssf_streams_id_fk": {
           "name": "ssf_stream_subjects_stream_id_ssf_streams_id_fk",
           "tableFrom": "ssf_stream_subjects",
-          "tableTo": "ssf_streams",
           "columnsFrom": ["stream_id"],
+          "tableTo": "ssf_streams",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -7261,28 +7094,28 @@
         "ssf_streams_realm_id_realms_id_fk": {
           "name": "ssf_streams_realm_id_realms_id_fk",
           "tableFrom": "ssf_streams",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "ssf_streams_receiver_client_id_oauth_clients_id_fk": {
           "name": "ssf_streams_receiver_client_id_oauth_clients_id_fk",
           "tableFrom": "ssf_streams",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["receiver_client_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ssf_streams_receiver_unique": {
           "name": "ssf_streams_receiver_unique",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "receiver_client_id"]
+          "columns": ["realm_id", "receiver_client_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7391,10 +7224,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"token_mappers\".\"oauth_client_id\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"token_mappers\".\"oauth_client_id\" IS NOT NULL",
+          "concurrently": false
         },
         "idx_token_mappers_scope_name_unique": {
           "name": "idx_token_mappers_scope_name_unique",
@@ -7413,10 +7246,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"token_mappers\".\"realm_scope_id\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"token_mappers\".\"realm_scope_id\" IS NOT NULL",
+          "concurrently": false
         },
         "idx_token_mappers_realm_id": {
           "name": "idx_token_mappers_realm_id",
@@ -7429,38 +7262,38 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "token_mappers_realm_id_realms_id_fk": {
           "name": "token_mappers_realm_id_realms_id_fk",
           "tableFrom": "token_mappers",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "token_mappers_client_realm_fk": {
           "name": "token_mappers_client_realm_fk",
           "tableFrom": "token_mappers",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["oauth_client_id", "realm_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "token_mappers_scope_realm_fk": {
           "name": "token_mappers_scope_realm_fk",
           "tableFrom": "token_mappers",
-          "tableTo": "realm_scopes",
           "columnsFrom": ["realm_scope_id", "realm_id"],
+          "tableTo": "realm_scopes",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7684,10 +7517,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"authorization_codes\".\"used\" = false",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"authorization_codes\".\"used\" = false",
+          "concurrently": false
         },
         "idx_authorization_codes_expires_at": {
           "name": "idx_authorization_codes_expires_at",
@@ -7700,9 +7533,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_authorization_codes_user_id": {
           "name": "idx_authorization_codes_user_id",
@@ -7715,9 +7548,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_authorization_codes_oauth_client_id": {
           "name": "idx_authorization_codes_oauth_client_id",
@@ -7730,9 +7563,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_authorization_codes_session_id": {
           "name": "idx_authorization_codes_session_id",
@@ -7745,46 +7578,46 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "authorization_codes_oauth_client_id_oauth_clients_id_fk": {
           "name": "authorization_codes_oauth_client_id_oauth_clients_id_fk",
           "tableFrom": "authorization_codes",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["oauth_client_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "authorization_codes_user_id_users_id_fk": {
           "name": "authorization_codes_user_id_users_id_fk",
           "tableFrom": "authorization_codes",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "authorization_codes_session_id_sessions_id_fk": {
           "name": "authorization_codes_session_id_sessions_id_fk",
           "tableFrom": "authorization_codes",
-          "tableTo": "sessions",
           "columnsFrom": ["session_id"],
+          "tableTo": "sessions",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "authorization_codes_code_unique": {
           "name": "authorization_codes_code_unique",
-          "nullsNotDistinct": false,
-          "columns": ["code"]
+          "columns": ["code"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7886,9 +7719,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_email_verification_tokens_active": {
           "name": "idx_email_verification_tokens_active",
@@ -7907,10 +7740,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"email_verification_tokens\".\"used\" = false",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"email_verification_tokens\".\"used\" = false",
+          "concurrently": false
         },
         "idx_email_verification_tokens_expires_at": {
           "name": "idx_email_verification_tokens_expires_at",
@@ -7923,28 +7756,28 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "email_verification_tokens_credential_id_user_credentials_id_fk": {
           "name": "email_verification_tokens_credential_id_user_credentials_id_fk",
           "tableFrom": "email_verification_tokens",
-          "tableTo": "user_credentials",
           "columnsFrom": ["credential_id"],
+          "tableTo": "user_credentials",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "email_verification_tokens_token_hash_unique": {
           "name": "email_verification_tokens_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": ["token_hash"]
+          "columns": ["token_hash"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8113,10 +7946,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"refresh_tokens\".\"revoked\" = false",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"refresh_tokens\".\"revoked\" = false",
+          "concurrently": false
         },
         "idx_refresh_tokens_expires_at": {
           "name": "idx_refresh_tokens_expires_at",
@@ -8129,9 +7962,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_refresh_tokens_user_id": {
           "name": "idx_refresh_tokens_user_id",
@@ -8144,9 +7977,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_refresh_tokens_oauth_client_id": {
           "name": "idx_refresh_tokens_oauth_client_id",
@@ -8159,9 +7992,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_refresh_tokens_user_active": {
           "name": "idx_refresh_tokens_user_active",
@@ -8180,10 +8013,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"refresh_tokens\".\"revoked\" = false",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"refresh_tokens\".\"revoked\" = false",
+          "concurrently": false
         },
         "idx_refresh_tokens_family_id": {
           "name": "idx_refresh_tokens_family_id",
@@ -8196,9 +8029,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_refresh_tokens_authorization_code_id": {
           "name": "idx_refresh_tokens_authorization_code_id",
@@ -8211,47 +8044,47 @@
             }
           ],
           "isUnique": true,
-          "where": "\"refresh_tokens\".\"authorization_code_id\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"refresh_tokens\".\"authorization_code_id\" IS NOT NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "refresh_tokens_user_id_users_id_fk": {
           "name": "refresh_tokens_user_id_users_id_fk",
           "tableFrom": "refresh_tokens",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "refresh_tokens_oauth_client_id_oauth_clients_id_fk": {
           "name": "refresh_tokens_oauth_client_id_oauth_clients_id_fk",
           "tableFrom": "refresh_tokens",
-          "tableTo": "oauth_clients",
           "columnsFrom": ["oauth_client_id"],
+          "tableTo": "oauth_clients",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "refresh_tokens_authorization_code_id_authorization_codes_id_fk": {
           "name": "refresh_tokens_authorization_code_id_authorization_codes_id_fk",
           "tableFrom": "refresh_tokens",
-          "tableTo": "authorization_codes",
           "columnsFrom": ["authorization_code_id"],
+          "tableTo": "authorization_codes",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "refresh_tokens_token_hash_unique": {
           "name": "refresh_tokens_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": ["token_hash"]
+          "columns": ["token_hash"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8354,9 +8187,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_upstream_provider_icons_plugin_unique": {
           "name": "idx_upstream_provider_icons_plugin_unique",
@@ -8375,38 +8208,38 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "upstream_provider_icons_realm_id_realms_id_fk": {
           "name": "upstream_provider_icons_realm_id_realms_id_fk",
           "tableFrom": "upstream_provider_icons",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "upstream_provider_icons_provider_fk": {
           "name": "upstream_provider_icons_provider_fk",
           "tableFrom": "upstream_provider_icons",
-          "tableTo": "realm_upstream_providers",
           "columnsFrom": ["realm_id", "provider_type"],
+          "tableTo": "realm_upstream_providers",
           "columnsTo": ["realm_id", "type"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "upstream_provider_icons_plugin_fk": {
           "name": "upstream_provider_icons_plugin_fk",
           "tableFrom": "upstream_provider_icons",
-          "tableTo": "realm_auth_method_plugins",
           "columnsFrom": ["realm_id", "plugin_id"],
+          "tableTo": "realm_auth_method_plugins",
           "columnsTo": ["realm_id", "plugin_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -8519,10 +8352,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"upstream_provider_mappers\".\"provider_type\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"upstream_provider_mappers\".\"provider_type\" IS NOT NULL",
+          "concurrently": false
         },
         "idx_upstream_provider_mappers_plugin_name_unique": {
           "name": "idx_upstream_provider_mappers_plugin_name_unique",
@@ -8547,10 +8380,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"upstream_provider_mappers\".\"plugin_id\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"upstream_provider_mappers\".\"plugin_id\" IS NOT NULL",
+          "concurrently": false
         },
         "idx_upstream_provider_mappers_realm_id": {
           "name": "idx_upstream_provider_mappers_realm_id",
@@ -8563,38 +8396,38 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "upstream_provider_mappers_realm_id_realms_id_fk": {
           "name": "upstream_provider_mappers_realm_id_realms_id_fk",
           "tableFrom": "upstream_provider_mappers",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "upstream_provider_mappers_provider_fk": {
           "name": "upstream_provider_mappers_provider_fk",
           "tableFrom": "upstream_provider_mappers",
-          "tableTo": "realm_upstream_providers",
           "columnsFrom": ["realm_id", "provider_type"],
+          "tableTo": "realm_upstream_providers",
           "columnsTo": ["realm_id", "type"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "upstream_provider_mappers_plugin_fk": {
           "name": "upstream_provider_mappers_plugin_fk",
           "tableFrom": "upstream_provider_mappers",
-          "tableTo": "realm_auth_method_plugins",
           "columnsFrom": ["realm_id", "plugin_id"],
+          "tableTo": "realm_auth_method_plugins",
           "columnsTo": ["realm_id", "plugin_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -8735,20 +8568,20 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "realm_upstream_providers_realm_id_realms_id_fk": {
           "name": "realm_upstream_providers_realm_id_realms_id_fk",
           "tableFrom": "realm_upstream_providers",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -8840,9 +8673,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_user_devices_user_last_seen": {
           "name": "idx_user_devices_user_last_seen",
@@ -8861,9 +8694,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_user_devices_realm_id": {
           "name": "idx_user_devices_realm_id",
@@ -8876,29 +8709,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "user_devices_realm_id_realms_id_fk": {
           "name": "user_devices_realm_id_realms_id_fk",
           "tableFrom": "user_devices",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "user_devices_user_realm_fk": {
           "name": "user_devices_user_realm_fk",
           "tableFrom": "user_devices",
-          "tableTo": "users",
           "columnsFrom": ["user_id", "realm_id"],
+          "tableTo": "users",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -8982,33 +8815,33 @@
         "user_invitations_realm_id_realms_id_fk": {
           "name": "user_invitations_realm_id_realms_id_fk",
           "tableFrom": "user_invitations",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "user_invitations_user_realm_fk": {
           "name": "user_invitations_user_realm_fk",
           "tableFrom": "user_invitations",
-          "tableTo": "users",
           "columnsFrom": ["user_id", "realm_id"],
+          "tableTo": "users",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "user_invitations_token_hash_unique": {
           "name": "user_invitations_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": ["token_hash"]
+          "columns": ["token_hash"],
+          "nullsNotDistinct": false
         },
         "user_invitations_user_id_unique": {
           "name": "user_invitations_user_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["user_id"]
+          "columns": ["user_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9108,9 +8941,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_user_recovery_codes_realm_id": {
           "name": "idx_user_recovery_codes_realm_id",
@@ -9123,9 +8956,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_user_recovery_codes_lookup": {
           "name": "idx_user_recovery_codes_lookup",
@@ -9144,30 +8977,30 @@
             }
           ],
           "isUnique": false,
-          "where": "\"user_recovery_codes\".\"lookup_digest\" IS NOT NULL AND \"user_recovery_codes\".\"used_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"user_recovery_codes\".\"lookup_digest\" IS NOT NULL AND \"user_recovery_codes\".\"used_at\" IS NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "user_recovery_codes_realm_id_realms_id_fk": {
           "name": "user_recovery_codes_realm_id_realms_id_fk",
           "tableFrom": "user_recovery_codes",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "user_recovery_codes_user_realm_fk": {
           "name": "user_recovery_codes_user_realm_fk",
           "tableFrom": "user_recovery_codes",
-          "tableTo": "users",
           "columnsFrom": ["user_id", "realm_id"],
+          "tableTo": "users",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -9270,9 +9103,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_user_required_actions_realm_id": {
           "name": "idx_user_required_actions_realm_id",
@@ -9285,29 +9118,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "user_required_actions_realm_id_realms_id_fk": {
           "name": "user_required_actions_realm_id_realms_id_fk",
           "tableFrom": "user_required_actions",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "user_required_actions_user_realm_fk": {
           "name": "user_required_actions_user_realm_fk",
           "tableFrom": "user_required_actions",
-          "tableTo": "users",
           "columnsFrom": ["user_id", "realm_id"],
+          "tableTo": "users",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -9370,29 +9203,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "user_session_epochs_realm_id_realms_id_fk": {
           "name": "user_session_epochs_realm_id_realms_id_fk",
           "tableFrom": "user_session_epochs",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "user_session_epochs_user_realm_fk": {
           "name": "user_session_epochs_user_realm_fk",
           "tableFrom": "user_session_epochs",
-          "tableTo": "users",
           "columnsFrom": ["user_id", "realm_id"],
+          "tableTo": "users",
           "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -9547,9 +9380,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idx_webhook_subscriptions_overlap": {
           "name": "idx_webhook_subscriptions_overlap",
@@ -9562,30 +9395,30 @@
             }
           ],
           "isUnique": false,
-          "where": "\"webhook_subscriptions\".\"previous_secret_expires_at\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"webhook_subscriptions\".\"previous_secret_expires_at\" IS NOT NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "webhook_subscriptions_realm_id_realms_id_fk": {
           "name": "webhook_subscriptions_realm_id_realms_id_fk",
           "tableFrom": "webhook_subscriptions",
-          "tableTo": "realms",
           "columnsFrom": ["realm_id"],
+          "tableTo": "realms",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "webhook_subscriptions_created_by_users_id_fk": {
           "name": "webhook_subscriptions_created_by_users_id_fk",
           "tableFrom": "webhook_subscriptions",
-          "tableTo": "users",
           "columnsFrom": ["created_by"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -9714,10 +9547,10 @@
     }
   },
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

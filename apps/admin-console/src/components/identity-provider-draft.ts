@@ -270,7 +270,7 @@ export type DraftField =
  * fragment, and its host written as it is called, so one in look-alike letters is refused before
  * its review and not after its approval.
  */
-function addressOk(value: string): boolean {
+export function isHttpsAddress(value: string): boolean {
   if (value.length > URL_MAX_LENGTH || !/^[\x21-\x5b\x5d-\x7e]+$/.test(value)) return false;
   if (value.includes('#')) return false;
   const written = /^https:\/\/([^/?#]+)/i.exec(value)?.[1].toLowerCase();
@@ -309,7 +309,7 @@ export function draftProblems(
     if (!isAlias(draft.alias)) problems.alias = 'alias';
     else if (context.taken.includes(`oidc_${draft.alias}`)) problems.alias = 'alias-taken';
   }
-  if (!addressOk(draft.issuer) || draft.issuer.includes('?')) problems.issuer = 'issuer';
+  if (!isHttpsAddress(draft.issuer) || draft.issuer.includes('?')) problems.issuer = 'issuer';
   if (draft.clientId === '' || draft.clientId.length > CLIENT_ID_MAX_LENGTH) {
     problems.clientId = 'client-id';
   }
@@ -331,9 +331,9 @@ export function draftProblems(
   }
   if (draft.manual) {
     for (const endpoint of ['authorization', 'token', 'jwks'] as const) {
-      if (!addressOk(draft[endpoint])) problems[endpoint] = 'url';
+      if (!isHttpsAddress(draft[endpoint])) problems[endpoint] = 'url';
     }
-    if (draft.userinfo !== '' && !addressOk(draft.userinfo)) problems.userinfo = 'url';
+    if (draft.userinfo !== '' && !isHttpsAddress(draft.userinfo)) problems.userinfo = 'url';
   }
   if (draft.idTokenAlgorithms.length === 0) problems.idTokenAlgorithms = 'algorithms';
   return problems;

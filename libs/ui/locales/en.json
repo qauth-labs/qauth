@@ -5291,6 +5291,10 @@
     "message": "Admin events",
     "description": "A section of the admin console's navigation: every change an admin made in the realm (#706)."
   },
+  "admin.nav.webhooks": {
+    "message": "Webhooks",
+    "description": "A section of the admin console's navigation: the realm's webhooks, which send its events to other servers (#1509)."
+  },
   "admin.nav.realm-file": {
     "message": "Realm file",
     "description": "A section of the admin console's navigation: the realm's export as a realm file, and the review and import of one (#707)."
@@ -5670,6 +5674,710 @@
   "admin.events.approvals.approved-at": {
     "message": "Approved at",
     "description": "A label before when the approval was given."
+  },
+  "admin.webhooks.title": {
+    "message": "Webhooks",
+    "description": "The title of the webhooks page, in the browser's tab (#1509)."
+  },
+  "admin.webhooks.heading": {
+    "message": "Webhooks",
+    "description": "The heading of the webhooks page."
+  },
+  "admin.webhooks.body": {
+    "message": "A webhook sends the events of {realm} to a server of yours as they happen: one signed request for each event.",
+    "description": "Under the heading of the webhooks page. {realm} is the realm's name."
+  },
+  "admin.webhooks.refused": {
+    "message": "Your admin role does not let you see the webhooks of this realm.",
+    "description": "What the webhook pages say to an admin whose role does not let them read webhooks."
+  },
+  "admin.webhooks.add": {
+    "message": "Add a webhook",
+    "description": "The link to the page that adds a webhook."
+  },
+  "admin.webhooks.back": {
+    "message": "All webhooks",
+    "description": "The link from a webhook's page back to the list."
+  },
+  "admin.webhooks.docs": {
+    "message": "How webhooks work",
+    "description": "The link to the documentation's guide to webhooks."
+  },
+  "admin.webhooks.table": {
+    "message": "The webhooks of this realm",
+    "description": "The name of the table of webhooks."
+  },
+  "admin.webhooks.empty.heading": {
+    "message": "No webhook yet",
+    "description": "The heading of the webhooks page of a realm that has none."
+  },
+  "admin.webhooks.empty.body": {
+    "message": "With a webhook, another system hears of an event right away and need not ask for it: a SIEM that keeps every sign-in, a CRM that follows new accounts, or a job that runs when an account is deleted.",
+    "description": "What a webhook is for, on the page of a realm that has none. SIEM and CRM are kinds of business software."
+  },
+  "admin.webhooks.empty.next": {
+    "message": "To add one, give the https address of your server and the events it gets. QAuth then shows the secret your server checks each request with.",
+    "description": "What to do next, on the page of a realm that has no webhook."
+  },
+  "admin.webhooks.field.url": {
+    "message": "Destination",
+    "description": "The address a webhook sends events to: a column, a form field and a line of a diff."
+  },
+  "admin.webhooks.field.description": {
+    "message": "Description",
+    "description": "What a webhook is for, as an admin wrote it: a form field and a line of a diff."
+  },
+  "admin.webhooks.field.events": {
+    "message": "Events",
+    "description": "The events a webhook gets: a column, a group of form fields and a line of a diff."
+  },
+  "admin.webhooks.field.state": {
+    "message": "State",
+    "description": "Whether a webhook is on: a column, a fact and a line of a diff."
+  },
+  "admin.webhooks.field.enabled": {
+    "message": "On",
+    "description": "The checkbox that turns a webhook on or off."
+  },
+  "admin.webhooks.field.last": {
+    "message": "Last result",
+    "description": "How the newest delivery of a webhook ended: a column and a fact."
+  },
+  "admin.webhooks.field.failures": {
+    "message": "Failed deliveries",
+    "description": "A fact of a webhook: how many deliveries failed for good."
+  },
+  "admin.webhooks.field.secret": {
+    "message": "Signing secret",
+    "description": "The secret a webhook signs its requests with: a copy field and a line of a diff."
+  },
+  "admin.webhooks.field.old-secret": {
+    "message": "Old secret",
+    "description": "The signing secret a rotation replaced: a fact of a webhook and a line of a diff."
+  },
+  "admin.webhooks.field.created": {
+    "message": "Created (UTC)",
+    "description": "A fact of a webhook: when it was added."
+  },
+  "admin.webhooks.field.updated": {
+    "message": "Changed (UTC)",
+    "description": "A fact of a webhook: when it last changed."
+  },
+  "admin.webhooks.field.id": {
+    "message": "Webhook ID",
+    "description": "A fact of a webhook: the id the admin API names it by."
+  },
+  "admin.webhooks.field.delivery": {
+    "message": "{event}, {time} UTC",
+    "description": "The line of the diff of sending a delivery again. {event} is the title of its event type, such as \"Signed in\"; {time} is when it was first sent."
+  },
+  "admin.webhooks.details": {
+    "message": "Details",
+    "description": "The heading over a webhook's facts."
+  },
+  "admin.webhooks.state.on": {
+    "message": "On",
+    "description": "The state of a webhook that sends events."
+  },
+  "admin.webhooks.state.off": {
+    "message": "Off",
+    "description": "The state of a webhook an admin turned off."
+  },
+  "admin.webhooks.state.failing": {
+    "message": "Off: too many failures in a row",
+    "description": "The state of a webhook QAuth turned off because its deliveries kept failing."
+  },
+  "admin.webhooks.failing": {
+    "message": "{count, plural, one {QAuth turned this webhook off after # event} other {QAuth turned this webhook off after # events in a row}} could not be delivered. Fix the destination, then turn the webhook on again. The deliveries tab shows what went wrong.",
+    "description": "A warning on the page of a webhook QAuth turned off. {count} is how many events in a row failed."
+  },
+  "admin.webhooks.failures": {
+    "message": "{count, plural, =0 {None} other {#, {consecutive} of them since the last success}}",
+    "description": "A fact of a webhook. {count} is how many deliveries ever failed for good; {consecutive} is how many of them came after the last delivery that succeeded."
+  },
+  "admin.webhooks.old-secret": {
+    "message": "Valid until {time} UTC",
+    "description": "A fact of a webhook whose secret was rotated. {time} is when the old secret stops signing."
+  },
+  "admin.webhooks.last.none": {
+    "message": "Nothing sent yet",
+    "description": "The last result of a webhook that has sent nothing."
+  },
+  "admin.webhooks.last.delivered": {
+    "message": "Delivered on {time} UTC",
+    "description": "The last result of a webhook whose newest delivery succeeded. {time} is a date and time."
+  },
+  "admin.webhooks.last.failed": {
+    "message": "Failed on {time} UTC. {reason}",
+    "description": "The last result of a webhook whose newest delivery failed for good. {time} is a date and time; {reason} is a sentence that says why."
+  },
+  "admin.webhooks.last.queued": {
+    "message": "Waiting to be sent since {time} UTC",
+    "description": "The last result of a webhook whose newest delivery has not been tried yet. {time} is a date and time."
+  },
+  "admin.webhooks.last.retrying": {
+    "message": "Trying again, last on {time} UTC. {reason}",
+    "description": "The last result of a webhook whose newest delivery failed and is tried again. {time} is a date and time; {reason} is a sentence that says why it failed."
+  },
+  "admin.webhooks.failure.status": {
+    "message": "The destination answered {status}.",
+    "description": "Why a webhook attempt failed. {status} is an HTTP status code, such as 500."
+  },
+  "admin.webhooks.failure.status-unknown": {
+    "message": "The destination answered with an error.",
+    "description": "Why a webhook attempt failed, when the HTTP status was not kept."
+  },
+  "admin.webhooks.failure.blocked": {
+    "message": "QAuth may not send to this address: it is not a public one, or the server's rules refuse it.",
+    "description": "Why a webhook attempt failed: the server refuses the address."
+  },
+  "admin.webhooks.failure.redirect": {
+    "message": "The destination answered with a redirect, which QAuth does not follow. Use the final address.",
+    "description": "Why a webhook attempt failed."
+  },
+  "admin.webhooks.failure.timeout": {
+    "message": "The destination did not answer in time.",
+    "description": "Why a webhook attempt failed."
+  },
+  "admin.webhooks.failure.network": {
+    "message": "QAuth could not connect to the destination.",
+    "description": "Why a webhook attempt failed."
+  },
+  "admin.webhooks.failure.too-large": {
+    "message": "The destination's answer was too long. An empty answer is enough.",
+    "description": "Why a webhook attempt failed."
+  },
+  "admin.webhooks.failure.disabled": {
+    "message": "The webhook was off.",
+    "description": "Why a webhook attempt failed."
+  },
+  "admin.webhooks.failure.unknown": {
+    "message": "QAuth recorded no reason.",
+    "description": "Why a webhook attempt failed, when none was kept."
+  },
+  "admin.webhooks.failure.other": {
+    "message": "It failed with the code {errorCode}.",
+    "description": "Why a webhook attempt failed, for a reason the console has no words for. {errorCode} is a code word, such as \"busy\"."
+  },
+  "admin.webhooks.result.delivered": {
+    "message": "Delivered",
+    "description": "The result of a delivery the destination took: in the history and in its filter."
+  },
+  "admin.webhooks.result.failed": {
+    "message": "Failed",
+    "description": "The result of a delivery that failed after every attempt: in the history and in its filter."
+  },
+  "admin.webhooks.result.pending": {
+    "message": "Waiting",
+    "description": "The result of a delivery that is still to be sent, or sent again: in the history and in its filter."
+  },
+  "admin.webhooks.category.user": {
+    "message": "What people and apps do",
+    "description": "An event category: the activity of end users and clients."
+  },
+  "admin.webhooks.category.user-help": {
+    "message": "Sign-ins, sign-outs, tokens, consents and changes people make to their own account.",
+    "description": "What the category \"What people and apps do\" holds."
+  },
+  "admin.webhooks.category.admin": {
+    "message": "What admins change",
+    "description": "An event category: the changes administrators make."
+  },
+  "admin.webhooks.category.admin-help": {
+    "message": "Every change an admin makes in the realm, with secret values masked.",
+    "description": "What the category \"What admins change\" holds."
+  },
+  "admin.webhooks.events.count": {
+    "message": "{count, plural, one {# event type} other {# event types}}",
+    "description": "How many event types a webhook gets. {count} is the number."
+  },
+  "admin.webhooks.events.every": {
+    "message": "Every event",
+    "description": "What a webhook gets that takes the events of both categories."
+  },
+  "admin.webhooks.events.every-user": {
+    "message": "Everything people and apps do",
+    "description": "What a webhook gets that takes every event of the category \"What people and apps do\"."
+  },
+  "admin.webhooks.events.every-admin": {
+    "message": "Everything admins change",
+    "description": "What a webhook gets that takes every event of the category \"What admins change\"."
+  },
+  "admin.webhooks.events.pick": {
+    "message": "Only the event types I pick",
+    "description": "A choice of the webhook form: the admin ticks each event type."
+  },
+  "admin.webhooks.events.pick-every": {
+    "message": "Every event, new types too",
+    "description": "A choice of the webhook form: every event of the categories ticked below it."
+  },
+  "admin.webhooks.events.search": {
+    "message": "Find an event type",
+    "description": "The label of the field that narrows the list of event types."
+  },
+  "admin.webhooks.events.picked": {
+    "message": "{count, plural, =0 {No event type picked.} one {# event type picked.} other {# event types picked.}}",
+    "description": "Under the field that narrows the list of event types. {count} is how many are ticked."
+  },
+  "admin.webhooks.events.of": {
+    "message": "{count} of {total} picked",
+    "description": "After the name of a group of event types. {count} is how many of them are ticked and {total} is how many there are."
+  },
+  "admin.webhooks.events.no-match": {
+    "message": "No event type matches the search.",
+    "description": "After the number of picked event types, when the search finds none."
+  },
+  "admin.webhooks.events.stored": {
+    "message": "Picked before",
+    "description": "The heading of the event types a webhook gets that the list of published types does not hold."
+  },
+  "admin.webhooks.events.unreadable": {
+    "message": "Your admin role does not let you see the list of event types. You can still send every event, or take away a type picked before.",
+    "description": "In place of the list of event types, for an admin who may not read it."
+  },
+  "admin.webhooks.url-help": {
+    "message": "An https address of a server on the public internet. QAuth checks it before it sends anything.",
+    "description": "Help under the destination field of the webhook form."
+  },
+  "admin.webhooks.description-help": {
+    "message": "What it is for, so other admins know. You can leave it empty.",
+    "description": "Help under the description field of the webhook form."
+  },
+  "admin.webhooks.enabled-help": {
+    "message": "While it is off, QAuth sends it nothing, and the events of that time are not sent later.",
+    "description": "Help under the checkbox that turns a webhook on."
+  },
+  "admin.webhooks.problem.url": {
+    "message": "Enter an absolute https URL with no user name and no fragment. Write an international host name in its xn-- form.",
+    "description": "An error under the destination field. xn-- is how an international host name is written for machines."
+  },
+  "admin.webhooks.problem.description": {
+    "message": "Enter at most {count} characters on one line.",
+    "description": "An error under the description field. {count} is the most characters it takes."
+  },
+  "admin.webhooks.problem.types": {
+    "message": "Pick at least one event type.",
+    "description": "An error over the list of event types."
+  },
+  "admin.webhooks.problem.categories": {
+    "message": "Tick at least one kind of event.",
+    "description": "An error over the event categories."
+  },
+  "admin.webhooks.create.title": {
+    "message": "Add a webhook",
+    "description": "The title and the heading of the page that adds a webhook."
+  },
+  "admin.webhooks.create.body": {
+    "message": "Say where the events of {realm} go and which ones. The signing secret is shown once, after you approve.",
+    "description": "Under the heading of the page that adds a webhook. {realm} is the realm's name."
+  },
+  "admin.webhooks.create.form": {
+    "message": "The new webhook",
+    "description": "The heading of the form that adds a webhook."
+  },
+  "admin.webhooks.create.review": {
+    "message": "Review the new webhook",
+    "description": "The heading of the review of a new webhook."
+  },
+  "admin.webhooks.create.effect": {
+    "message": "Whoever runs this address reads the events you send it, with the names and IP addresses in them. Check it before you approve.",
+    "description": "What adding a webhook does, in its review."
+  },
+  "admin.webhooks.webhook.title": {
+    "message": "Webhook",
+    "description": "The title of a webhook's page, in the browser's tab."
+  },
+  "admin.webhooks.webhook.body": {
+    "message": "A webhook of {realm}.",
+    "description": "Under the heading of a webhook's page, when it has no description. {realm} is the realm's name."
+  },
+  "admin.webhooks.tabs": {
+    "message": "Parts of this webhook",
+    "description": "The name screen readers give the tabs of a webhook's page."
+  },
+  "admin.webhooks.tab.settings": {
+    "message": "Settings",
+    "description": "A tab of a webhook's page."
+  },
+  "admin.webhooks.tab.deliveries": {
+    "message": "Deliveries",
+    "description": "A tab of a webhook's page: what it sent and what came of it."
+  },
+  "admin.webhooks.not-found.heading": {
+    "message": "No such webhook",
+    "description": "The heading of the page of a webhook the realm does not have."
+  },
+  "admin.webhooks.not-found.body": {
+    "message": "{realm} has no webhook with this ID: it may have been deleted.",
+    "description": "Under that heading. {realm} is the realm's name."
+  },
+  "admin.webhooks.moved": {
+    "message": "This webhook changed since the page loaded: no change runs until it is loaded again.",
+    "description": "A warning on a webhook's page, before the link that loads it again."
+  },
+  "admin.webhooks.stale": {
+    "message": "The admin API gave no version of this webhook, so it cannot be changed here. Load the page again.",
+    "description": "A warning on a webhook's page."
+  },
+  "admin.webhooks.update.form": {
+    "message": "Change the webhook",
+    "description": "The heading of the form that changes a webhook."
+  },
+  "admin.webhooks.update.review": {
+    "message": "Review the change of the webhook",
+    "description": "The heading of the review of a change of a webhook."
+  },
+  "admin.webhooks.update.effect": {
+    "message": "The change also applies to events that wait to be sent: one the webhook no longer gets is not sent. The signing secret stays the same.",
+    "description": "What a change of a webhook does, in its review, when its destination stays."
+  },
+  "admin.webhooks.update.effect-url": {
+    "message": "Events that wait to be sent go to the new destination too. The signing secret stays the same: if someone else runs the new destination, make a new secret after this change.",
+    "description": "What a change of a webhook does, in its review, when it gets a new destination."
+  },
+  "admin.webhooks.test.heading": {
+    "message": "Send a test event",
+    "description": "The heading over the button that sends a test event."
+  },
+  "admin.webhooks.test.body": {
+    "message": "Sends one test event to the saved destination, signed like any other, and shows what it answers.",
+    "description": "What the test does."
+  },
+  "admin.webhooks.test.off": {
+    "message": "Turn the webhook on to send it a test event.",
+    "description": "In place of what the test does, on the page of a webhook that is off."
+  },
+  "admin.webhooks.test.open": {
+    "message": "Send a test event",
+    "description": "The button that opens the review of a test event."
+  },
+  "admin.webhooks.test.review": {
+    "message": "Review the test event",
+    "description": "The heading of the review of a test event."
+  },
+  "admin.webhooks.test.effect": {
+    "message": "The test event holds no data of anyone.",
+    "description": "What sending a test event does, in its review."
+  },
+  "admin.webhooks.test.field": {
+    "message": "Test event to",
+    "description": "The line of the diff of a test event: the address it goes to."
+  },
+  "admin.webhooks.test.answer": {
+    "message": "The answer to your test event",
+    "description": "The heading over what the destination answered to a test event."
+  },
+  "admin.webhooks.test.delivered": {
+    "message": "The destination took the test event.",
+    "description": "What came of a test event that was delivered."
+  },
+  "admin.webhooks.test.waiting": {
+    "message": "The destination has not answered yet.",
+    "description": "What came of a test event that is still being sent, before the link that looks again."
+  },
+  "admin.webhooks.test.again": {
+    "message": "Look again",
+    "description": "The link that loads the page again to see the answer to a test event."
+  },
+  "admin.webhooks.test.missing": {
+    "message": "The history does not hold this test event. Look in the list below, or send another.",
+    "description": "When the page finds no delivery for a test event."
+  },
+  "admin.webhooks.rotate.heading": {
+    "message": "Change the signing secret",
+    "description": "The heading over the rotation of a webhook's signing secret."
+  },
+  "admin.webhooks.rotate.body": {
+    "message": "Makes a new secret and shows it once. For a while each request is signed with both secrets, so your server can move to the new one without missing an event.",
+    "description": "What a rotation does."
+  },
+  "admin.webhooks.rotate.running": {
+    "message": "The secret before this one is valid until {time} UTC. Another change ends that now.",
+    "description": "A warning over the rotation while an earlier one still overlaps. {time} is a date and time."
+  },
+  "admin.webhooks.rotate.overlap": {
+    "message": "Keep the old secret valid for",
+    "description": "The label of the choice of how long the old secret stays valid."
+  },
+  "admin.webhooks.rotate.overlap-help": {
+    "message": "If the secret leaked, stop the old one now.",
+    "description": "Help under that choice."
+  },
+  "admin.webhooks.rotate.open": {
+    "message": "Make a new secret",
+    "description": "The button that opens the review of a rotation."
+  },
+  "admin.webhooks.rotate.review": {
+    "message": "Review the new signing secret",
+    "description": "The heading of the review of a rotation."
+  },
+  "admin.webhooks.rotate.effect": {
+    "message": "The old secret stays valid for {duration}. Give your server the new one within that time.",
+    "description": "What a rotation does, in its review. {duration} is a length of time, such as \"1 day\"."
+  },
+  "admin.webhooks.rotate.effect-now": {
+    "message": "The old secret stops now. Your server refuses requests until it has the new one.",
+    "description": "What a rotation that keeps nothing of the old secret does, in its review."
+  },
+  "admin.webhooks.rotate.before": {
+    "message": "The one in use",
+    "description": "The line of the diff of a rotation: the secret before. The secret itself is never shown."
+  },
+  "admin.webhooks.rotate.after": {
+    "message": "A new one, shown once",
+    "description": "The line of the diff of a rotation: the secret after."
+  },
+  "admin.webhooks.overlap.none": {
+    "message": "No time: it stops now",
+    "description": "A choice of how long the old secret stays valid."
+  },
+  "admin.webhooks.overlap.hour": {
+    "message": "1 hour",
+    "description": "A choice of how long the old secret stays valid."
+  },
+  "admin.webhooks.overlap.day": {
+    "message": "1 day",
+    "description": "A choice of how long the old secret stays valid."
+  },
+  "admin.webhooks.overlap.three-days": {
+    "message": "3 days",
+    "description": "A choice of how long the old secret stays valid."
+  },
+  "admin.webhooks.overlap.week": {
+    "message": "7 days",
+    "description": "A choice of how long the old secret stays valid."
+  },
+  "admin.webhooks.secret.new-title": {
+    "message": "Your webhook is added",
+    "description": "The title of the dialog that shows a new webhook's signing secret."
+  },
+  "admin.webhooks.secret.rotated-title": {
+    "message": "The new signing secret",
+    "description": "The title of the dialog that shows the secret a rotation made."
+  },
+  "admin.webhooks.secret.once": {
+    "message": "Copy this secret now. QAuth does not show it again.",
+    "description": "A warning in the dialog that shows a signing secret."
+  },
+  "admin.webhooks.secret.use": {
+    "message": "Your server checks the signature of each request with it.",
+    "description": "What a signing secret is for, in the dialog that shows it."
+  },
+  "admin.webhooks.secret.old-until": {
+    "message": "The old secret stays valid until {time} UTC.",
+    "description": "In the dialog that shows a rotated secret. {time} is a date and time."
+  },
+  "admin.webhooks.secret.old-stopped": {
+    "message": "The old secret stops now. A request sent within the next minute may still be signed with it alone.",
+    "description": "In the dialog that shows a rotated secret, when nothing of the old one was kept."
+  },
+  "admin.webhooks.secret.unread": {
+    "message": "The change was made, but the console could not read the new signing secret. Make a new one on the page of the webhook.",
+    "description": "An error after a webhook was added or its secret rotated, before a link."
+  },
+  "admin.webhooks.secret.gone": {
+    "message": "The signing secret is no longer shown. If you did not store it, make a new one on the page of the webhook.",
+    "description": "A warning on a page the browser brings back after it was left with the signing secret on it, before a link."
+  },
+  "admin.webhooks.delete.heading": {
+    "message": "Delete this webhook",
+    "description": "The heading over the button that deletes a webhook."
+  },
+  "admin.webhooks.delete.open": {
+    "message": "Delete the webhook",
+    "description": "The button that opens the confirmation of a deletion."
+  },
+  "admin.webhooks.delete.effect": {
+    "message": "QAuth stops sending events to it. Its secret is deleted, and its delivery history can no longer be read. This cannot be undone.",
+    "description": "What deleting a webhook does."
+  },
+  "admin.webhooks.delete.confirm-title": {
+    "message": "Delete this webhook?",
+    "description": "The title of the confirmation of a deletion."
+  },
+  "admin.webhooks.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The button of that confirmation, which opens the review."
+  },
+  "admin.webhooks.delete.review": {
+    "message": "Review the deletion of the webhook",
+    "description": "The heading of the review of a deletion."
+  },
+  "admin.webhooks.done.created": {
+    "message": "The webhook was added. Send it a test event to check it.",
+    "description": "After a webhook was added, on its page."
+  },
+  "admin.webhooks.done.updated": {
+    "message": "The webhook was changed.",
+    "description": "After a webhook was changed, on its page."
+  },
+  "admin.webhooks.done.rotated": {
+    "message": "The signing secret was changed.",
+    "description": "After a rotation, on the page of the webhook."
+  },
+  "admin.webhooks.done.redelivered": {
+    "message": "The event is on its way again. Load the page again in a moment to see the answer.",
+    "description": "After a delivery was sent again, on the deliveries tab."
+  },
+  "admin.webhooks.done.redelivered-moved": {
+    "message": "The event is on its way again. It is listed under Waiting until the destination answers, then under its new result.",
+    "description": "After a delivery was sent again from a history filtered by result, which no longer holds it, before the link that shows every result. Waiting is the name of a result."
+  },
+  "admin.webhooks.done.redelivered-every": {
+    "message": "Show every result",
+    "description": "The link after it, to the history not filtered by result."
+  },
+  "admin.webhooks.done.deleted": {
+    "message": "The webhook was deleted.",
+    "description": "After a webhook was deleted, on the list."
+  },
+  "admin.webhooks.deliveries.open": {
+    "message": "See what this webhook sent",
+    "description": "The link from the settings of a webhook to its deliveries tab."
+  },
+  "admin.webhooks.deliveries.heading": {
+    "message": "Deliveries, newest first",
+    "description": "The heading of the history of what a webhook sent."
+  },
+  "admin.webhooks.deliveries.body": {
+    "message": "Every event QAuth sent here or is about to send. One that fails is tried again, after a longer wait each time.",
+    "description": "Under that heading."
+  },
+  "admin.webhooks.deliveries.docs": {
+    "message": "When QAuth tries again",
+    "description": "The link to the part of the guide about retries."
+  },
+  "admin.webhooks.deliveries.none": {
+    "message": "This webhook has sent nothing yet.",
+    "description": "In place of the history of a webhook that has sent nothing."
+  },
+  "admin.webhooks.deliveries.no-match": {
+    "message": "No delivery matches.",
+    "description": "In place of the history, when its filters match nothing."
+  },
+  "admin.webhooks.deliveries.read-on": {
+    "message": "No delivery matches among those read for this page. The next page reads on from there.",
+    "description": "In place of the history, when more is left to read."
+  },
+  "admin.webhooks.deliveries.cursor-lost": {
+    "message": "This page is no longer there. Go back to the newest deliveries.",
+    "description": "In place of the history, when the address names a page that does not exist."
+  },
+  "admin.webhooks.deliveries.queued": {
+    "message": "Event of {time} UTC",
+    "description": "When the event of a delivery was queued. {time} is a date and time."
+  },
+  "admin.webhooks.deliveries.first": {
+    "message": "First attempt due {time} UTC",
+    "description": "When a delivery is first tried. {time} is a date and time."
+  },
+  "admin.webhooks.deliveries.next": {
+    "message": "Next attempt due {time} UTC",
+    "description": "When a delivery that failed is tried again. {time} is a date and time."
+  },
+  "admin.webhooks.deliveries.attempts": {
+    "message": "{count, plural, one {# attempt} other {# attempts}}",
+    "description": "What opens the attempts of a delivery. {count} is how many are kept."
+  },
+  "admin.webhooks.deliveries.pages": {
+    "message": "Pages of deliveries",
+    "description": "The name screen readers give the links between the pages of the history."
+  },
+  "admin.webhooks.deliveries.newest": {
+    "message": "Back to the newest",
+    "description": "The link to the first page of the history."
+  },
+  "admin.webhooks.deliveries.older": {
+    "message": "Older deliveries",
+    "description": "The link to the next page of the history."
+  },
+  "admin.webhooks.attempt.number": {
+    "message": "Attempt {number}",
+    "description": "The heading of an attempt. {number} counts from 1; it starts again when a delivery is sent again."
+  },
+  "admin.webhooks.attempt.time": {
+    "message": "Time (UTC)",
+    "description": "A fact of an attempt: when it started."
+  },
+  "admin.webhooks.attempt.took": {
+    "message": "Took",
+    "description": "A fact of an attempt: how long it took."
+  },
+  "admin.webhooks.attempt.milliseconds": {
+    "message": "{count, plural, one {# millisecond} other {# milliseconds}}",
+    "description": "How long an attempt took. {count} is a number of milliseconds."
+  },
+  "admin.webhooks.attempt.result": {
+    "message": "Result",
+    "description": "A fact of an attempt: how it ended."
+  },
+  "admin.webhooks.attempt.status": {
+    "message": "HTTP status",
+    "description": "A fact of an attempt: the status code the destination answered."
+  },
+  "admin.webhooks.attempt.no-status": {
+    "message": "No answer",
+    "description": "In place of the status code, when the destination did not answer."
+  },
+  "admin.webhooks.attempt.excerpt": {
+    "message": "Start of the answer",
+    "description": "A fact of an attempt: the first characters the destination answered."
+  },
+  "admin.webhooks.attempt.retry": {
+    "message": "{reason} QAuth tries again.",
+    "description": "How an attempt ended that is tried again. {reason} is a sentence that says why it failed."
+  },
+  "admin.webhooks.redeliver.open": {
+    "message": "Send again",
+    "description": "The button that sends a finished delivery again."
+  },
+  "admin.webhooks.redeliver.label": {
+    "message": "Send again: {event}, {time} UTC",
+    "description": "The name screen readers give that button. {event} is the title of the event type; {time} is when the event was queued."
+  },
+  "admin.webhooks.redeliver.review": {
+    "message": "Review sending it again",
+    "description": "The heading of the review of sending a delivery again."
+  },
+  "admin.webhooks.redeliver.effect": {
+    "message": "The event goes to the destination the webhook has now, with the same webhook-id. A server that has it already can drop it by that id.",
+    "description": "What sending a delivery again does, in its review. webhook-id is the name of a header."
+  },
+  "admin.webhooks.redeliver.field": {
+    "message": "Goes to",
+    "description": "The line of the diff of sending a delivery again: the address it goes to."
+  },
+  "admin.webhooks.redeliver.after": {
+    "message": "Sent again",
+    "description": "The line of the diff of sending a delivery again: what it becomes."
+  },
+  "admin.webhooks.filter.label": {
+    "message": "Filter the deliveries",
+    "description": "The name screen readers give the filters of the history."
+  },
+  "admin.webhooks.filter.result": {
+    "message": "Result",
+    "description": "The filter of the history by how a delivery ended."
+  },
+  "admin.webhooks.filter.any-result": {
+    "message": "Any result",
+    "description": "The choice that does not filter by result."
+  },
+  "admin.webhooks.filter.type": {
+    "message": "Event type",
+    "description": "The filter of the history by the type of the event."
+  },
+  "admin.webhooks.filter.any-type": {
+    "message": "Any type",
+    "description": "The choice that does not filter by event type."
+  },
+  "admin.webhooks.filter.submit": {
+    "message": "Show deliveries",
+    "description": "The button that applies the filters."
+  },
+  "admin.webhooks.filter.clear": {
+    "message": "Clear the filters",
+    "description": "The link that takes the filters away."
   },
   "admin.overview.realm-name": {
     "message": "Realm",
