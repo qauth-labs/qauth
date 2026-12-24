@@ -127,12 +127,12 @@ export default async function (fastify: FastifyInstance) {
       keyGenerator: realmRateLimitKey,
     },
   };
-  // The refusals Fastify answers before the handler runs, a request the
-  // schema refuses and one over the rate limit, go to the realm's error page
-  // when it names one and they cannot go back to the client (#1374); every
-  // other error goes on to the server's error handler, as before. Set on
-  // these two routes alone: the server's handler, which every OAuth endpoint
-  // shares, is not changed (ADR-019 Decision 7).
+  // A request the schema refuses goes back to the client once its client and
+  // redirect URI check out (#1402). One that cannot, and one over the rate
+  // limit, go to the realm's error page when it names one (#1374); every other
+  // error goes on to the server's error handler. Set on these two routes
+  // alone: the server's handler, which every OAuth endpoint shares, is not
+  // changed (ADR-019 Decision 7).
   const errorHandler = authorizeErrorHandler(fastify);
 
   const handler = async (request: FastifyRequest, reply: FastifyReply) => {
