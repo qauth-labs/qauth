@@ -211,7 +211,7 @@ export const clientDisplaySchema = object(
       maxLength: CLIENT_ID_URL_MAX_LENGTH,
       pattern: CLIENT_ID_URL_PATTERN,
       description:
-        'For `cimd`: the whole client id URL, which the server fetched the client’s metadata document from, its port, path and query included (#917). Present unless the realm’s CIMD trust policy is `allowlist` and accepts the host: on any other host, someone else may publish a document at another path, and the host alone does not tell the two apart. The screen shows it whole, as plain text under `verifiedDomain` and never above or instead of it, and never as a link: whoever publishes the document chose its path.',
+        'For `cimd`: the whole client id URL, which the server fetched the client’s metadata document from, its port, path and query included (#917). Present unless the realm’s CIMD trust policy is `allowlist` and accepts the host: on any other host, someone else may publish a document at another path, and the host alone does not tell the two apart. The consent screen shows it whole, as plain text under `verifiedDomain` and never above or instead of it, and never as a link: whoever publishes the document chose its path.',
     },
     federation: object(
       {

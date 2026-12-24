@@ -186,6 +186,15 @@ describe('the consent screen', () => {
     expect(elementsWith(await page(read()), 'data-client-id-url')).toEqual([]);
   });
 
+  it('keeps the shared-hosting warning above the client id URL, however long that is', async () => {
+    const clientIdUrl = `https://app.example.com/client.json?${'x'.repeat(1900)}`;
+    const verifiedDomain = { ...VERIFIED_CLIENT.verifiedDomain, sharedHosting: true };
+    const html = await page(read({ client: { ...VERIFIED_CLIENT, verifiedDomain, clientIdUrl } }));
+    expect(html).toContain(clientIdUrl);
+    expect(html.indexOf('data-shared-hosting')).toBeGreaterThan(html.indexOf('data-client-lead'));
+    expect(html.indexOf('data-shared-hosting')).toBeLessThan(html.indexOf('data-client-id-url'));
+  });
+
   it('renders a client id URL that breaks the contract as plain text', async () => {
     const html = await page(
       read({
