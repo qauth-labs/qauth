@@ -1138,6 +1138,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A malformed authorization request goes back to the client** ([#1402],
+  ADR-019 Decision 7, OAuth 2.1 §4.1.2.1). `/oauth/authorize` checks the client,
+  then its redirect URI, then the rest of the request. Once the first two check
+  out, a parameter that is missing, repeated, malformed or over its bound, such
+  as no `code_challenge`, a `code_challenge_method` other than `S256` or an
+  unknown `response_type`, sends the browser to the client with
+  `error=invalid_request`, a description that names the parameter, `state` and
+  `iss`; it left the person on a `400` in JSON. For a client the operator did
+  not provision, the error is shown on the "Sign-in not completed" page, as its
+  other errors are. In every realm, with an error page or without. A request
+  whose `client_id` or `redirect_uri` is missing, unknown or not registered is
+  answered as before and never redirected, and so is one over the rate limit,
+  which is counted before any client is looked up. The error is recorded as
+  `authorization.failed` with the reason `request_malformed`
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#a-malformed-authorization-request-goes-back-to-the-client)).
 - **The developer API moves to `v1-rc.1`** ([#1512], ADR-018 §5). **Breaking.**
   `GET` and `DELETE /developer/v1-rc.0/consents` are gone (under Removed), and
   before 1.0.0 removing an operation raises the release candidate: the
@@ -9946,6 +9961,7 @@ It adds migrations 0068 and 0069.
 [#1345]: https://github.com/qauth-labs/qauth/issues/1345
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
+[#1402]: https://github.com/qauth-labs/qauth/issues/1402
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated
