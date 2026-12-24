@@ -35,7 +35,7 @@ export type ProviderOutcome =
 
 const noRole = (what: string): Finding => ({
   status: 'unsupported',
-  detail: `QAuth gives no ${what} because of what a provider sends (ADR-020), and takes none away at a sign-in. The people of the export keep the ones they have. From then on, an admin gives and takes them, for whoever loses them at the provider too.`,
+  detail: `QAuth gives no ${what} because of what a provider sends, and takes none away at a sign-in: they come from its own records alone. The people of the export keep the ones they have. From then on, an admin gives and takes them, for whoever loses them at the provider too.`,
 });
 const ROLE = noRole('role');
 const GROUP = noRole('group');

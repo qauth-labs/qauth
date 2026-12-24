@@ -14,7 +14,7 @@ import { providerConfigRule, providerRule } from './identity-provider-rules';
 import type { ProfileFields } from './profile-fields';
 import { elementOf, type Finding, type ReportLine } from './report';
 import { isOff, Ledger, OFF } from './rules';
-import { issuersOf, upstreamAliasesOf } from './upstream-links';
+import { issuersOf, knownIssuerOf, PLUGIN_PROVIDERS, upstreamAliasesOf } from './upstream-links';
 import {
   cut,
   elementNamed,
@@ -47,9 +47,6 @@ export type ProviderEntry = Omit<RealmFileIdentityProvider, 'mappers'> & {
 
 /** The types of Keycloak that are any OpenID Connect provider. */
 const GENERIC: ReadonlySet<string> = new Set(['oidc', 'keycloak-oidc']);
-
-/** The type of each provider QAuth has a plugin for, by its type in Keycloak: the same name. */
-const PLUGINS: ReadonlySet<string> = new Set(['apple', 'github', 'google', 'microsoft']);
 
 /** The bounds of an entry (`realmFileIdentityProviderSchema`). */
 const MAX_CLIENT_ID_LENGTH = 255;
@@ -546,29 +543,36 @@ class ProviderConversion {
   }
 }
 
+/** Where the docs list the provider plugins, with the package of each. */
+const PLUGINS_PAGE = 'https://docs.qauth.dev/operate/images/#qauths-provider-plugins';
+
 /** The finding for a provider that is not in the realm file because of its type, if so. */
 function typeFinding(providerId: string): Finding | undefined {
-  const value = providerId === '' ? {} : { value: providerId };
   if (GENERIC.has(providerId)) return undefined;
-  if (PLUGINS.has(providerId)) {
-    const links =
-      providerId === 'google'
-        ? ' The links people have to it do not reach a plugin. If `users.federatedIdentities` has a line for it, add Google to `identityProviders` in realm.json instead, with the alias that line names, the issuer `https://accounts.google.com` and the same client id.'
-        : '';
+  const value = providerId === '' ? {} : { value: providerId };
+  if (providerId === 'saml') {
     return {
-      status: 'needs-operator',
+      status: 'unsupported',
       ...value,
-      detail: `A plugin of QAuth’s signs people in with this provider, and no realm file holds its settings. Install \`@qauth-labs/plugin-${providerId}\` and set it up with the registration you have now. Read the provider’s settings in Keycloak first: a rule that keeps people out, such as one company’s domain (\`hostedDomain\`) or tenant (\`tenantId\`), does not come along by itself.${links}`,
+      detail: 'QAuth has no SAML. No issue adds it yet: ADR-018 puts it after 1.0.',
     };
   }
-  return {
-    status: 'unsupported',
-    ...value,
-    detail:
-      providerId === 'saml'
-        ? 'QAuth has no SAML. No issue adds it yet: ADR-018 puts it after 1.0.'
-        : 'QAuth has no provider of this kind, and no plugin of its own for it. If it speaks OpenID Connect, add it to `identityProviders` in realm.json yourself.',
-  };
+  const issuer = knownIssuerOf(providerId);
+  const links =
+    issuer === undefined
+      ? ''
+      : ` If \`users.federatedIdentities\` has a line for it, people are linked to it. The import of the people keeps their links only with a provider of \`identityProviders\`: add it there, with the alias that line names, the issuer \`${issuer}\` and the same client id.`;
+  return PLUGIN_PROVIDERS.has(providerId)
+    ? {
+        status: 'needs-operator',
+        ...value,
+        detail: `One of [QAuth’s provider plugins](${PLUGINS_PAGE}) signs people in with it, and no realm file holds the settings of a plugin. Install the plugin, and set it up with the registration you have now. Read the provider’s settings in Keycloak first: a rule that keeps people out, such as one company’s domain (\`hostedDomain\`) or tenant (\`tenantId\`), does not come along by itself.${links}`,
+      }
+    : {
+        status: 'unsupported',
+        ...value,
+        detail: `QAuth has no provider of this kind, and no plugin of its own for it. If it speaks OpenID Connect, you can add it to \`identityProviders\` in realm.json yourself.${links}`,
+      };
 }
 
 /** The line of the client secret of a provider that is not in `realm.json`, when the export has one. */
@@ -625,12 +629,12 @@ export function convertIdentityProviders(
   /** Convert `provider`: its lines, the one about it first. */
   const convert = (provider: KeycloakIdentityProvider, element: string): readonly ReportLine[] => {
     const type = filled(provider.providerId) ?? '';
-    outcomes.set(provider.alias, PLUGINS.has(type) ? 'plugin' : 'left out');
+    outcomes.set(provider.alias, PLUGIN_PROVIDERS.has(type) ? 'plugin' : 'left out');
     const byType = typeFinding(type);
     if (byType !== undefined) {
       return [
         { element, ...byType },
-        ...(PLUGINS.has(type) ? [redirectUriLine(element, type)] : []),
+        ...(PLUGIN_PROVIDERS.has(type) ? [redirectUriLine(element, type)] : []),
         ...secretLine(provider, element),
       ];
     }

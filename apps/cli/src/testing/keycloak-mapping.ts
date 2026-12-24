@@ -345,9 +345,8 @@ const LIST_CASES: readonly Case[] = [
     'of these types, with a setting that QAuth cannot do without, or does not take',
     { config: {} }
   ),
-  ofProvider('identityProviders', `the type is ${is('google')}`, { providerId: 'google' }),
-  ...['apple', 'github', 'microsoft'].map((providerId) =>
-    ofProvider('identityProviders', `the type is ${is(providerId)}`, { providerId })
+  ...['google', 'apple', 'github', 'microsoft', 'gitlab', 'linkedin-openid-connect'].map(
+    (providerId) => ofProvider('identityProviders', `the type is ${is(providerId)}`, { providerId })
   ),
   ofProvider('identityProviders', `the type is ${is('saml')}`, { providerId: 'saml' }),
   ofProvider('identityProviders', 'any other type', { providerId: 'facebook' }),
