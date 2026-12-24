@@ -21,20 +21,27 @@ const LIBRARY_ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** Every module `text` names: imports, re-exports, `import()`, types, `declare module` and `require()`. */
 function importedModules(file: string, text: string): string[] {
   const { sourceFile } = compiler.createSourceFile(file, text);
-  const named: ts.Node[] = [...sourceFile.imports, ...sourceFile.moduleAugmentations];
-  // `imports` leaves out the `require()` calls of a TypeScript file.
+  const named = new Set<string>();
+  const addStrings = (node: ts.Node): void => {
+    if (ts.isStringLiteralLikeNode(node)) named.add(node.text);
+    node.forEachChild(addStrings);
+  };
+  // `imports` leaves out `require()`, and a name behind a cast or parentheses,
+  // as in `import('x' as string)`: every string of the argument counts.
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const { expression } = node;
       const callee = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
-      if (ts.isIdentifier(callee) && callee.text === 'require') {
-        named.push(...node.arguments.slice(0, 1));
-      }
+      const loads =
+        callee.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(callee) && callee.text === 'require');
+      if (loads) node.arguments.slice(0, 1).forEach(addStrings);
     }
     node.forEachChild(visit);
   };
+  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(addStrings);
   visit(sourceFile);
-  return named.filter(ts.isStringLiteralLikeNode).map((node) => node.text);
+  return [...named];
 }
 
 /** The modules reachable from `entry`, and every bare import they make. */
