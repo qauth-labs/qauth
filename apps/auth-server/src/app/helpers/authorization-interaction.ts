@@ -507,7 +507,7 @@ export async function authorizationInteractionStart(
   // refuses the step, and no error is sent to it.
   const display = clientDisplay(client, {
     redirectUri: query.redirect_uri,
-    cimdPolicy: cimdPolicyOf(fastify, target.realm),
+    cimdPolicy: () => cimdPolicyOf(fastify, target.realm),
   });
   // A registered protected resource's own words for its scopes (#1087), and
   // the realm's scope catalog's for every other scope it holds (#702), in the

@@ -10,7 +10,8 @@ import type { ConsentWithClient } from './consent-management';
  * (`clientDisplay`, ADR-019 Decision 6, #915). The same rules describe the
  * client on the consent screen, so a list of apps names a client the way the
  * screen did when the grant was given: what the server verified first, the
- * declared name only as declared. No code goes anywhere from a list, so no
+ * declared name only as declared. The URL that screen adds for a CIMD client
+ * (#917) is this one's `client_id`. No code goes anywhere from a list, so no
  * redirect URI is passed.
  */
 export function toFamilyConsent(row: ConsentWithClient): FamilyConsent {

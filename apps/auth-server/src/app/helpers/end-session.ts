@@ -596,7 +596,7 @@ export async function answerEndSession(
   const display =
     client === null
       ? undefined
-      : clientDisplay(client, { cimdPolicy: cimdPolicyOf(fastify, realm) });
+      : clientDisplay(client, { cimdPolicy: () => cimdPolicyOf(fastify, realm) });
   const started = await startLogoutInteraction(request, reply, {
     request: logout,
     step,
