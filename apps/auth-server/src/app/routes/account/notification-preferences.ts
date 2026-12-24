@@ -1,11 +1,11 @@
 import { noticesSwitchedOff } from '@qauth-labs/fastify-plugin-email';
-import { NOTICE_NAMES, NOTICES, type NoticeName } from '@qauth-labs/shared-account-contract';
+import { NOTICE_NAMES, type NoticeName, NOTICES } from '@qauth-labs/shared-account-contract';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
-import { accountPoliciesOf } from '../../helpers/account-policies';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { accountPoliciesOf } from '../../helpers/account-policies';
 import { requestRealm } from '../../helpers/request-realm';
 import { noticeAddressOf } from '../../helpers/security-notice';
 import { tokenUserIdOf } from './token-subject';
