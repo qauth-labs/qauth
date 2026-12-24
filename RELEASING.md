@@ -105,8 +105,7 @@ to protect and another trusted publisher to keep.
    whose tag has a newer digest, with Docker running:
 
    ```sh
-   git grep -hoE '[a-z0-9./-]+:[A-Za-z0-9.-]+@sha256:[0-9a-f]{64}' -- \
-     '*Dockerfile*' '*compose*.yml' .github/workflows | sort -u |
+   git grep -hoE '[a-z0-9./-]+:[A-Za-z0-9.-]+@sha256:[0-9a-f]{64}' | sort -u |
      while read -r image; do
        newest="$(docker buildx imagetools inspect "${image%@*}" --format '{{.Manifest.Digest}}')"
        [ "$newest" = "${image#*@}" ] || echo "$image is now $newest"

@@ -20,12 +20,14 @@
 # Dependabot reads a Dockerfile's `FROM` lines and a Compose file's services,
 # and none of these. They move by hand, and RELEASING.md has the command that
 # lists the ones left behind:
-# - the images in .github/workflows (services, the Playwright container,
-#   actionlint), and the Playwright image in apps/ui-checks/scripts;
+# - the images in .github/workflows (services, the Playwright container), and
+#   the Playwright image in apps/ui-checks/scripts;
 # - the `# syntax=` lines of the Dockerfiles, which BuildKit does not obey
 #   where they stand, below other comments;
-# - scripts/upgrade-test/upgrade-test.sh, the Vault image of libs/keys/vault,
-#   the Keycloak image of apps/cli and the example in apps/wire-suite/README.md.
+# - scripts/upgrade-test/upgrade-test.sh, scripts/secret-scan.sh, the Vault
+#   image of libs/keys/vault and the example in apps/wire-suite/README.md;
+# - two images that command cannot read: actionlint in ci.yml, named by its
+#   digest alone, and Keycloak in apps/cli, whose version is a variable.
 #
 # npm packages are not here: Dependabot alerts and the `audit` job watch them.
 version: 2
