@@ -42,6 +42,7 @@ status: proposed
 title: The recovery-code screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   example: k7qd-2mvw-x4ra-p6tn
   wait: in 30 seconds

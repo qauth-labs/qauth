@@ -35,6 +35,7 @@ status: captured
 title: The account console's signed-out page and its signed-in shell
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: AccountSignIn.task }
 samples:
   person: Ada Account

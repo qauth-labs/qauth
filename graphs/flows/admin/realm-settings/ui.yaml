@@ -27,6 +27,7 @@ status: captured
 title: The admin console's realm settings screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: RealmSettings.task }
 changes: { key: RealmSettings.changes }
 samples:

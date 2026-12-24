@@ -21,6 +21,7 @@ status: captured
 title: The admin console's two-admin rule page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: TwoAdmin.task }
 changes: { key: TwoAdmin.changes }
 samples:

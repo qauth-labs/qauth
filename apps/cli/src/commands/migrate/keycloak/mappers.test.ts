@@ -1,7 +1,11 @@
-import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
 import { describe, expect, it } from 'vitest';
 
-import { clientLine, convertRealm, realmLine } from '../../../testing/keycloak-realm';
+import {
+  clientLine,
+  convertRealm,
+  mappedFieldsOf,
+  realmLine,
+} from '../../../testing/keycloak-realm';
 import { claimPathOf } from './mappers';
 import { fieldNameOf } from './profile-fields';
 
@@ -41,13 +45,6 @@ const mapper = (protocolMapper: string, config: Record<string, string>, name = '
   protocolMapper,
   config,
 });
-
-/** The profile fields a conversion adds for its mappers: all but the first, the display name (#1094). */
-function mappedFieldsOf(result: Awaited<ReturnType<typeof convertRealm>>): readonly ProfileField[] {
-  const [first, ...rest] = result.file.policies?.userProfile?.fields ?? [];
-  expect(first).toEqual(DEFAULT_DISPLAY_NAME_FIELD);
-  return rest;
-}
 
 /** Convert one mapper of the client `app`, `m`. */
 async function convertMapper(

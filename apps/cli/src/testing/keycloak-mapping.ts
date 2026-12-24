@@ -2,6 +2,7 @@ import { createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { IDENTITY_PROVIDER_ASSERTION_ALGORITHMS } from '@qauth-labs/realm-file';
 import {
   MAX_ACCESS_TOKEN_LIFESPAN_SECONDS,
   MAX_FAILED_LOGIN_ATTEMPTS,
@@ -22,6 +23,11 @@ import {
   CLIENT_RULES,
 } from '../commands/migrate/keycloak/client-rules';
 import { BUILT_IN_CLIENTS } from '../commands/migrate/keycloak/clients';
+import {
+  PROVIDER_CONFIG_PATTERN_RULES,
+  PROVIDER_CONFIG_RULES,
+  PROVIDER_RULES,
+} from '../commands/migrate/keycloak/identity-provider-rules';
 import { PASSWORD_POLICY_RULES, SMTP_RULES } from '../commands/migrate/keycloak/policies';
 import { COMPONENTS, REGISTRATION_POLICY } from '../commands/migrate/keycloak/realm-elements';
 import {
@@ -219,25 +225,194 @@ const ofComponent = (type: string, setting = component(type), when = ''): Case =
     type === REGISTRATION_POLICY ? component(type) : `${component(type)}["one"]`
   );
 
-const LIST_CASES: readonly Case[] = [
-  ofRealm(
-    'identityProviders',
-    '',
-    { identityProviders: [{ alias: 'corp', providerId: 'oidc' }] },
-    'identityProviders["corp"]'
-  ),
-  ofRealm(
-    'identityProviders[…].config.clientSecret',
-    '',
-    { identityProviders: [{ alias: 'corp', config: { clientSecret: 'an-example' } }] },
-    'identityProviders["corp"].config.clientSecret'
-  ),
+/** What each case of an identity provider starts from: one that carries over. */
+const PROVIDER: Members = { alias: 'corp', displayName: 'Corp', providerId: 'oidc', enabled: true };
+const PROVIDER_CONFIG: Members = {
+  issuer: 'https://login.corp.example',
+  clientId: 'acme',
+  clientSecret: 'an-example',
+  clientAuthMethod: 'client_secret_basic',
+};
+
+/** A case of an identity provider, or of what `element` says is in it. */
+const ofProvider = (setting: string, when: string, members: Members = {}, element = ''): Case => {
+  const provider: Members = { ...PROVIDER, config: PROVIDER_CONFIG, ...members };
+  return ofRealm(
+    setting,
+    when,
+    { identityProviders: [provider] },
+    `identityProviders[${JSON.stringify(provider['alias'])}]${element}`
+  );
+};
+
+/** A case of a member of an identity provider. */
+const ofProviderMember = (setting: string, when: string, members: Members = {}): Case =>
+  ofProvider(setting, when, members, `.${setting}`);
+
+/** A case of a setting in the `config` of an identity provider. */
+const ofProviderConfig = (name: string, when: string, config: Members = {}): Case =>
+  ofProviderMember(`config.${name}`, when, { config: { ...PROVIDER_CONFIG, ...config } });
+
+const ATTRIBUTE_MAPPER = 'oidc-user-attribute-idp-mapper';
+
+/** A case of a mapper of an identity provider. */
+const ofProviderMapper = (when: string, identityProviderMapper: string, config: Members = {}) =>
   ofRealm(
     'identityProviderMappers',
-    '',
-    { identityProviderMappers: [{ name: 'team', identityProviderAlias: 'corp' }] },
+    when,
+    {
+      identityProviders: [{ ...PROVIDER, config: PROVIDER_CONFIG }],
+      identityProviderMappers: [
+        { name: 'team', identityProviderAlias: 'corp', identityProviderMapper, config },
+      ],
+    },
     'identityProviderMappers["corp/team"]'
+  );
+
+const PRIVATE_KEY: Members = { clientAuthMethod: 'private_key_jwt', clientSecret: undefined };
+const USERINFO: Members = { userInfoUrl: 'https://login.corp.example/userinfo' };
+
+const PROVIDER_CASES: readonly Case[] = [
+  ofProviderMember('redirectUri', 'not in the export: the one QAuth has'),
+  ofProviderMember('displayName', ''),
+  ofProviderMember('displayName', 'not set', { displayName: undefined }),
+  ofProviderMember('displayName', 'longer than 64 characters', { displayName: 'x'.repeat(65) }),
+  ofProviderMember('enabled', is(true)),
+  ofProviderMember('enabled', is(false), { enabled: false }),
+  ofProviderMember('enabled', `${is(true)}, with a rule that keeps people out`, { linkOnly: true }),
+  ofProviderMember('trustEmail', is(true), { trustEmail: true }),
+  ofProviderMember('trustEmail', `${is(false)}, or not set`, { trustEmail: false }),
+  ofProviderMember('hideOnLogin', is(true), { hideOnLogin: true }),
+  ofProviderMember('linkOnly', is(true), { linkOnly: true }),
+  ofProviderMember(
+    'firstBrokerLoginFlowAlias',
+    'a flow of your own, the provider’s or the realm’s',
+    {
+      firstBrokerLoginFlowAlias: 'own',
+    }
   ),
+  ofRealm(
+    'firstBrokerLoginFlowAlias',
+    'Keycloak’s own, and its step that makes an account is off',
+    {
+      identityProviders: [{ ...PROVIDER, config: PROVIDER_CONFIG }],
+      authenticationFlows: [
+        {
+          alias: 'first broker login',
+          authenticationExecutions: [
+            { authenticator: 'idp-create-user-if-unique', requirement: 'DISABLED' },
+          ],
+        },
+      ],
+    },
+    'identityProviders["corp"].firstBrokerLoginFlowAlias'
+  ),
+  ofProviderMember('postBrokerLoginFlowAlias', '', { postBrokerLoginFlowAlias: 'own' }),
+  ...['organizationId', 'organizationLinks'].map((name) =>
+    ofProviderMember(name, '', { [name]: ['acme'] })
+  ),
+  ofProviderConfig('kc.org.domain', '', { 'kc.org.domain': 'acme.example' }),
+  ...['hostedDomain', 'tenantId'].map((name) =>
+    ofProviderConfig(name, '', { [name]: 'acme.example' })
+  ),
+  ofProviderConfig('hideOnLoginPage', is(true), { hideOnLoginPage: 'true' }),
+  ofProviderConfig('guiOrder', between(0, 9999), { guiOrder: '1' }),
+  ofProviderConfig('guiOrder', 'any other', { guiOrder: '10000' }),
+  ofProviderConfig('issuer', 'one `https` URL'),
+  ofProviderConfig('issuer', 'not set', { issuer: undefined }),
+  ofProviderConfig('issuer', 'more than one, with commas', {
+    issuer: 'https://a.example,https://b.example',
+  }),
+  ofProviderConfig('issuer', 'at a private address', { issuer: 'https://10.0.0.25' }),
+  ofProviderConfig('issuer', 'any other', { issuer: 'http://login.corp.example' }),
+  ofProviderConfig('clientId', ''),
+  ofProviderConfig('clientId', 'not set', { clientId: undefined }),
+  ofProviderConfig('clientSecret', 'the provider takes a secret'),
+  ofProviderConfig('clientAuthMethod', is('client_secret_basic', 'client_secret_post')),
+  ofProviderConfig('clientAuthMethod', 'not set', { clientAuthMethod: undefined }),
+  ofProviderConfig('clientAuthMethod', is('client_secret_basic_unencoded'), {
+    clientAuthMethod: 'client_secret_basic_unencoded',
+  }),
+  ofProviderConfig('clientAuthMethod', is('private_key_jwt'), PRIVATE_KEY),
+  ofProviderConfig('clientAuthMethod', is('client_secret_jwt'), {
+    clientAuthMethod: 'client_secret_jwt',
+  }),
+  ofProviderConfig('clientAuthMethod', 'any other', { clientAuthMethod: 'own' }),
+  ofProviderConfig(
+    'clientAssertionSigningAlg',
+    `${is(...IDENTITY_PROVIDER_ASSERTION_ALGORITHMS)}, and the provider takes a key`,
+    { ...PRIVATE_KEY, clientAssertionSigningAlg: 'ES256' }
+  ),
+  ofProviderConfig('clientAssertionSigningAlg', 'another one, and the provider takes a key', {
+    ...PRIVATE_KEY,
+    clientAssertionSigningAlg: 'PS512',
+  }),
+  ofProviderConfig('defaultScope', '', { defaultScope: 'openid email' }),
+  ofProviderConfig('defaultScope', 'with a word that is no scope, or more than 32', {
+    defaultScope: 'openid "email"',
+  }),
+  ofProviderConfig('userInfoUrl', '', USERINFO),
+  ofProviderConfig('userInfoUrl', `${is('disableUserInfo')} is on`, {
+    ...USERINFO,
+    disableUserInfo: 'true',
+  }),
+  ofProviderConfig('disableUserInfo', is(true), { disableUserInfo: 'true' }),
+  ofProviderConfig('filteredByClaim', is(true), { filteredByClaim: 'true' }),
+  ...['claimFilterName', 'claimFilterValue'].map((name) =>
+    ofProviderConfig(name, `${is('filteredByClaim')} is on`, {
+      filteredByClaim: 'true',
+      [name]: 'groups',
+    })
+  ),
+];
+
+const LIST_CASES: readonly Case[] = [
+  ofProvider('identityProviders', `the type is ${is('oidc', 'keycloak-oidc')}`),
+  ofProvider('identityProviders', 'of these types, with an alias that QAuth does not take', {
+    alias: 'Corp',
+  }),
+  ofProvider(
+    'identityProviders',
+    'of these types, with a setting that QAuth cannot do without, or does not take',
+    { config: {} }
+  ),
+  ...['google', 'apple', 'github', 'microsoft', 'gitlab', 'linkedin-openid-connect'].map(
+    (providerId) => ofProvider('identityProviders', `the type is ${is(providerId)}`, { providerId })
+  ),
+  ofProvider('identityProviders', `the type is ${is('saml')}`, { providerId: 'saml' }),
+  ofProvider('identityProviders', 'any other type', { providerId: 'facebook' }),
+  ofProviderMapper('a claim to an attribute', ATTRIBUTE_MAPPER, {
+    claim: 'team',
+    'user.attribute': 'team',
+  }),
+  ofProviderMapper('the claim `email` to `email`', ATTRIBUTE_MAPPER, {
+    claim: 'email',
+    'user.attribute': 'email',
+  }),
+  ofProviderMapper('another claim to `email`', ATTRIBUTE_MAPPER, {
+    claim: 'mail',
+    'user.attribute': 'email',
+  }),
+  ofProviderMapper(
+    '`given_name` to `firstName`, or `family_name` to `lastName`',
+    ATTRIBUTE_MAPPER,
+    { claim: 'given_name', 'user.attribute': 'firstName' }
+  ),
+  ofProviderMapper('another claim to `firstName` or `lastName`', ATTRIBUTE_MAPPER, {
+    claim: 'first',
+    'user.attribute': 'firstName',
+  }),
+  ofProviderMapper('to a role', 'oidc-role-idp-mapper'),
+  ofProviderMapper('to a group', 'oidc-advanced-group-idp-mapper'),
+  ofProviderMapper('a hardcoded attribute', 'hardcoded-attribute-idp-mapper'),
+  ofProviderMapper('to a note of the session', 'oidc-user-session-note-idp-mapper'),
+  ofProviderMapper('to the user name', 'oidc-username-idp-mapper'),
+  ofProviderMapper(
+    `to the user name, and its ${is('target')} is ${is('BROKER_ID')}`,
+    'oidc-username-idp-mapper',
+    { target: 'BROKER_ID' }
+  ),
+  ofProviderMapper('any other type', 'example-idp-mapper'),
   ...[...Object.keys(COMPONENTS), REGISTRATION_POLICY].map((type) => ofComponent(type)),
   ofComponent('com.example.Provider', 'components', 'of any other type'),
   ofRealm(
@@ -592,6 +767,10 @@ export function ruleOutcomes(rules: RuleTable, cases: readonly Outcome[] = []): 
     .filter(({ finding }) => finding.detail !== OFF.detail);
 }
 
+/** `rules`, each setting named as a member of a provider's `config`. */
+const inConfig = (rules: RuleTable): RuleTable =>
+  Object.fromEntries(Object.entries(rules).map(([name, rule]) => [`config.${name}`, rule]));
+
 /** What becomes of each setting of an export, by where the export holds it. */
 export async function mappingSections(): Promise<MappingSection[]> {
   const section = async (
@@ -637,6 +816,14 @@ export async function mappingSections(): Promise<MappingSection[]> {
       'Providers, flows and other lists',
       'The report has a line for each entry of these.',
       LIST_CASES
+    ),
+    section(
+      'Settings of an identity provider',
+      'The members of each provider of the type `oidc` or `keycloak-oidc`. Those that begin with `config.` are in its `config`. For a provider that is not converted, the report names only what keeps it out of `realm.json`, and the rules that keep people out of it in Keycloak.',
+      PROVIDER_CASES,
+      PROVIDER_RULES,
+      inConfig(PROVIDER_CONFIG_RULES),
+      inConfig(PROVIDER_CONFIG_PATTERN_RULES)
     ),
     section('Settings of a client', 'The members of each client.', CLIENT_CASES, clientRules),
     section(

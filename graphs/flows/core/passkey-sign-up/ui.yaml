@@ -30,6 +30,7 @@ status: proposed
 title: The passkey screens of an account with no address
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: PasskeySignUp.task }
 changes: { key: PasskeySignUp.changes }
 

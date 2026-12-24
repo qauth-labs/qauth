@@ -25,6 +25,7 @@ status: captured
 title: The admin console's token inspector
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Inspector.task }
 samples:
   realm: Acme

@@ -19,6 +19,7 @@ status: captured
 title: A realm's page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Realm.task }
 changes: { key: Realm.changes }
 samples:
@@ -578,7 +579,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     tone: danger
     name: { key: Realm.delete }
     text: { key: Realm.delete }
@@ -742,6 +743,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: issuer-host-is-read-only

@@ -25,6 +25,7 @@ status: captured
 title: The admin console's user profile page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: UserProfile.task }
 changes: { key: UserProfile.changes }
 samples:
@@ -667,6 +668,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm takes the field's row away with its button, and names no other node.
+  - { returnsFocus: [confirmDialog, removeButton] }
 
 rules:
   - id: diff-before-every-save
