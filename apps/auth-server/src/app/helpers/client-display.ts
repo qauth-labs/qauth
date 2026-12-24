@@ -77,13 +77,15 @@ export interface ClientDisplayOptions {
    */
   redirectUri?: string;
   /**
-   * The realm's CIMD trust policy (`cimdPolicyOf`): a CIMD client on a host
-   * that its `allowlist` policy accepts is named by the host alone (#917).
+   * Reads the realm's CIMD trust policy (`cimdPolicyOf`): a CIMD client on a
+   * host that its `allowlist` policy accepts is named by the host alone (#917).
    * Without it no host counts as on the allowlist, and the result holds the
    * client id URL. So a caller whose screen shows no URL can omit it, and so
-   * can the device grant, which no CIMD client may use.
+   * can the device grant, which no CIMD client may use. It is called for a
+   * CIMD client only: a realm whose stored policies cannot be read still names
+   * every other client.
    */
-  cimdPolicy?: CimdTrustPolicy;
+  cimdPolicy?: () => CimdTrustPolicy;
 }
 
 type VerifiedDomain = NonNullable<ClientDisplay['verifiedDomain']>;
@@ -315,7 +317,7 @@ export function clientDisplay(
     if (url !== undefined) {
       kind = 'cimd';
       verifiedDomain = verifiedDomainOf(url.host);
-      if (!isOnCimdAllowlist(url.host, options.cimdPolicy)) clientIdUrl = url.href;
+      if (!isOnCimdAllowlist(url.host, options.cimdPolicy?.())) clientIdUrl = url.href;
     }
   } else if (client.provisionedByOperator === true && isVerifiedDomain(client.verifiedDomain)) {
     // The admin's domain counts only while the operator vouches for the row:

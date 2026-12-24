@@ -24,7 +24,6 @@ vi.mock('../../config/env', () => ({
 
 import {
   clientDisplay,
-  type ClientDisplayOptions,
   type ClientDisplaySource,
   clientNameClaim,
   DECLARED_NAME_MAX_LENGTH,
@@ -84,14 +83,10 @@ const adminClient = (extra: Partial<ClientDisplaySource> = {}): ClientDisplaySou
 });
 
 /** `clientDisplay`, checked against the contract on every call. */
-function display(
-  client: ClientDisplaySource,
-  redirectUri?: string,
-  cimdPolicy?: ClientDisplayOptions['cimdPolicy']
-) {
+function display(client: ClientDisplaySource, redirectUri?: string, cimdPolicy?: CimdTrustPolicy) {
   const result = clientDisplay(client, {
     ...(redirectUri === undefined ? {} : { redirectUri }),
-    ...(cimdPolicy === undefined ? {} : { cimdPolicy }),
+    ...(cimdPolicy === undefined ? {} : { cimdPolicy: () => cimdPolicy }),
   });
   expect(validateClientDisplay(result), describeErrors(validateClientDisplay)).toBe(true);
   return result;
@@ -237,6 +232,16 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
       ['the caller names no policy', undefined],
     ])('returns it when %s', (_case, cimdPolicy) => {
       expect(display(cimdClient(URL), undefined, cimdPolicy).clientIdUrl).toBe(URL);
+    });
+
+    it('reads the policy for a CIMD client only, so a broken one hides no other client', () => {
+      const cimdPolicy = vi.fn((): CimdTrustPolicy => {
+        throw new Error('unreadable realm policies');
+      });
+      for (const client of [adminClient(), developerClient(), dynamicClient()]) {
+        expect(clientDisplay(client, { cimdPolicy })).not.toHaveProperty('clientIdUrl');
+      }
+      expect(cimdPolicy).not.toHaveBeenCalled();
     });
 
     // A publisher must not choose a URL that the screen would leave out.
