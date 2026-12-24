@@ -25,6 +25,7 @@ status: captured
 title: The scope catalog page and a scope's page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Scopes.task }
 changes: { key: Scopes.changes }
 samples:

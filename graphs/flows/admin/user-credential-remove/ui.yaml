@@ -23,6 +23,7 @@ status: captured
 title: The removals on an account's Credentials tab of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: UserCredentialRemove.task }
 changes: { key: UserCredentialRemove.changes }
 samples:

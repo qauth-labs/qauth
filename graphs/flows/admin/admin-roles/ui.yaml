@@ -21,6 +21,7 @@ status: captured
 title: The admin console's admin roles page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: AdminRoles.task }
 changes: { key: AdminRoles.changes }
 samples:

@@ -19,6 +19,7 @@ status: captured
 title: The settings of a webhook in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Webhook.task }
 changes: { key: Webhook.changes }
 samples:

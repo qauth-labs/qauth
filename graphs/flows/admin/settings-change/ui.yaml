@@ -21,6 +21,7 @@ status: captured
 title: The diff before a save, and the step-up of a security change
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: SettingsChange.task }
 changes: { key: SettingsChange.changes }
 samples:

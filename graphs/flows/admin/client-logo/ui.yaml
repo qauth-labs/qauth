@@ -18,6 +18,7 @@ status: captured
 title: The logo section of a client's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ClientLogo.task }
 changes: { key: ClientLogo.changes }
 samples:

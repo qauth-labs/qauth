@@ -21,6 +21,7 @@ status: captured
 title: The secrets of a client's Credentials tab in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ClientSecrets.task }
 changes: { key: ClientSecrets.changes }
 samples:

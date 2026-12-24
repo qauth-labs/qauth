@@ -17,6 +17,7 @@ status: captured
 title: The Mappers tab of an identity provider's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ProviderMappers.task }
 changes: { key: ProviderMappers.changes }
 samples:

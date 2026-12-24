@@ -14,6 +14,7 @@ status: captured
 title: The developer portal's dashboard
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: PortalDashboard.task }
 samples:
   person: dev@example.com

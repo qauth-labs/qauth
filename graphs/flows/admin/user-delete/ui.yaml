@@ -19,6 +19,7 @@ status: captured
 title: The deletion on an account's page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: UserDelete.task }
 changes: { key: UserDelete.changes }
 samples:

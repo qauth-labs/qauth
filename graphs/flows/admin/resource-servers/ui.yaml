@@ -32,6 +32,7 @@ status: captured
 title: The resource server list and a resource server's page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ResourceServers.task }
 changes: { key: ResourceServers.changes }
 samples:
