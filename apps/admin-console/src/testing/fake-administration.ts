@@ -30,9 +30,11 @@
 import { createFakeBrandLogos } from './fake-brand-logos.ts';
 import { clientsTitleOf, createFakeClients } from './fake-clients.ts';
 import { createFakeEvents } from './fake-events.ts';
+import { COMPROMISED_KEY_ID, createFakeKeys, keysTitleOf } from './fake-keys.ts';
 import { createFakeMappers, mappersTitleOf } from './fake-mappers.ts';
 import { createFakeRealmFiles, realmFilesTitleOf } from './fake-realm-files.ts';
 import { createFakeRealmPolicies } from './fake-realm-policies.ts';
+import { createFakeRealmSessions, realmSessionsTitleOf } from './fake-realm-sessions.ts';
 import {
   createFakeResourceServers,
   type FakeReviewNotice,
@@ -312,6 +314,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   resourceServerId: 'Resource server',
   mapperId: 'Token mapper',
   provider: 'Identity provider',
+  kid: 'Key ID',
 };
 
 /** The administration's state, seeded with fixed dates. */
@@ -595,6 +598,22 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     issuer,
     rolesGroups: () => rolesGroups,
     profileFields,
+  });
+  // Every realm's sessions, the accounts' own while they are live, and its sign-outs (#1510).
+  const realmSessions = createFakeRealmSessions({
+    operatorRealmId,
+    adminSubject,
+    retiredKid: COMPROMISED_KEY_ID,
+    live: (realmId) => users.liveSessions(realmId),
+    end: (realmId, since) => users.endSessions(realmId, since),
+  });
+  // Every realm's keys, whose retirement signs out the sessions they served (#1510).
+  const keys = createFakeKeys({
+    operatorRealmId,
+    tenantRealmId,
+    sessionsSince: (realmId, since) =>
+      users.liveSessions(realmId).filter(({ session }) => session.lastSeenAt >= since).length,
+    signOut: (realmId, kid, since) => ({ ...realmSessions.retired(realmId, kid, since) }),
   });
 
   const etagOf = (realmId: string): string => `"realm-${realmId}-${etags.get(realmId) ?? 0}"`;
@@ -1056,10 +1075,12 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     // A realm's brand logos (#695): writes, which run at once.
     const logo = brandLogos.route(method, rest, realmId, body, headers);
     if (logo !== undefined) return read(logo.operation, logo.run);
-    // A realm's realm file (#707), its events (#706), its clients (#701), its scope catalog
+    // A realm's keys and its sessions (#1510), its realm file (#707), its events (#706), its clients (#701), its scope catalog
     // (#702), its token mappers (#704), its identity providers (#714), its resource servers
     // (#705), its roles and groups (#683), then its accounts (#681).
     return (
+      keys.route(method, rest, realmId, body, headers) ??
+      realmSessions.route(method, rest, realmId, body, query ?? new URLSearchParams()) ??
       realmFiles.route(method, rest, realmId, body, headers) ??
       events.route(method, rest, realmId, query ?? new URLSearchParams()) ??
       clients.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
@@ -1135,6 +1156,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
           upstreamProvidersTitleOf(operation) ??
           resourceServersTitleOf(operation) ??
           clientsTitleOf(operation) ??
+          keysTitleOf(operation) ??
+          realmSessionsTitleOf(operation) ??
           realmFilesTitleOf(operation)),
     approvalsRequired,
     approverOf,

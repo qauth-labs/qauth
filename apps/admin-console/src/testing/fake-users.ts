@@ -122,6 +122,10 @@ export interface FakeUsers {
     action: string,
     requestedBy: FakeRequester
   ): 'added' | 'pending' | 'skipped';
+  /** Every live session of the realm, newest first (#1510). */
+  liveSessions(realmId: string): readonly FakeLiveSession[];
+  /** End the realm's live sessions used since `since`, or every one: those that ended (#1510). */
+  endSessions(realmId: string, since: string | null): readonly FakeLiveSession[];
 }
 
 /** Who asked for a required action, as the admin API names an admin (#700). */
@@ -252,7 +256,7 @@ const SECURITY_TITLES: Readonly<Record<string, string>> = {
 };
 
 /** A client as the admin API's display rules name it (#699). */
-interface FakeClient {
+export interface FakeClient {
   readonly client_id: string;
   readonly kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
   readonly verifiedDomain?: {
@@ -277,6 +281,13 @@ interface FakeSession {
   readonly ipAddress: string | null;
   readonly userAgent: string | null;
   readonly clients: readonly (FakeClient & { readonly firstSeenAt: string })[];
+}
+
+/** A live session with the account it is of, as the realm's session list reads it (#1510). */
+export interface FakeLiveSession {
+  readonly kind: FakeSession['kind'];
+  readonly user: { readonly id: string; readonly displayName: string | null };
+  readonly session: FakeSession;
 }
 
 /** An account's active consent, as `users.consents.list` answers it (#699). */
@@ -1576,8 +1587,37 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       : undefined;
   }
 
+  /** Every live session of the realm, newest first (#1510). */
+  function liveSessions(realmId: string): FakeLiveSession[] {
+    return users
+      .filter((user) => user.realmId === realmId)
+      .flatMap((user) => {
+        const name = [user.firstName, user.lastName].filter((part) => part !== null).join(' ');
+        return (sessions.get(user.id) ?? []).map((live) => ({
+          kind: live.kind,
+          user: { id: user.id, displayName: name === '' ? null : name },
+          session: live,
+        }));
+      })
+      .sort((a, b) => b.session.createdAt.localeCompare(a.session.createdAt));
+  }
+
   return {
     route,
+    liveSessions,
+    endSessions(realmId, since) {
+      const gone = liveSessions(realmId).filter(
+        ({ session: live }) => since === null || live.lastSeenAt >= since
+      );
+      for (const { user, session: live } of gone) {
+        const held = sessions.get(user.id) ?? [];
+        sessions.set(
+          user.id,
+          held.filter((entry) => entry.sessionId !== live.sessionId)
+        );
+      }
+      return gone;
+    },
     accounts: (realmId) => users.filter((user) => user.realmId === realmId).map(detail),
     mails: () => [...mails],
     exists: (realmId, userId) =>

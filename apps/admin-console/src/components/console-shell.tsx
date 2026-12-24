@@ -13,6 +13,7 @@ export type ConsoleSection =
   | 'users'
   | 'roles'
   | 'groups'
+  | 'realm-sessions'
   | 'clients'
   | 'scopes'
   | 'resource-servers'
@@ -20,6 +21,7 @@ export type ConsoleSection =
   | 'user-events'
   | 'admin-events'
   | 'token-inspector'
+  | 'keys'
   | 'approvals'
   | 'admins'
   | 'admin-roles'
@@ -55,6 +57,8 @@ const SECTIONS: ReadonlyArray<{
   // The realm's roles and flat groups (#683).
   { id: 'roles', path: '/roles', operatorOnly: false },
   { id: 'groups', path: '/groups', operatorOnly: false },
+  // The realm's sessions, live and ended, and its sign-out (#1510).
+  { id: 'realm-sessions', path: '/sessions', operatorOnly: false },
   // The realm's clients (#701).
   { id: 'clients', path: '/clients', operatorOnly: false },
   // The realm's scope catalog (#702).
@@ -68,6 +72,8 @@ const SECTIONS: ReadonlyArray<{
   { id: 'admin-events', path: '/admin-events', operatorOnly: false },
   // The token inspector (#607): what the realm says of a pasted token.
   { id: 'token-inspector', path: '/token-inspector', operatorOnly: false },
+  // The realm's keys, their rotation and emergency retirement (#1510).
+  { id: 'keys', path: '/keys', operatorOnly: false },
   // The approval requests, and the realm's two-admin rule (#680).
   { id: 'approvals', path: '/approvals', operatorOnly: false },
   { id: 'admins', path: '/admins', operatorOnly: false },
@@ -111,6 +117,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.roles');
     case 'groups':
       return t('admin.nav.groups');
+    case 'realm-sessions':
+      return t('admin.nav.realm-sessions');
     case 'clients':
       return t('admin.nav.clients');
     case 'scopes':
@@ -125,6 +133,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.admin-events');
     case 'token-inspector':
       return t('admin.nav.token-inspector');
+    case 'keys':
+      return t('admin.nav.keys');
     case 'approvals':
       return t('admin.nav.approvals');
     case 'admins':

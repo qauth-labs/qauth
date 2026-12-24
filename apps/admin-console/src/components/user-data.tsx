@@ -504,7 +504,7 @@ export function ExportSection({
 }
 
 /** A session's kind in words. Each key is written out, so the catalog check reads it. */
-function useSessionKind(): (kind: AdminSchemas.AdminUserSession['kind']) => string {
+export function useSessionKind(): (kind: AdminSchemas.AdminUserSession['kind']) => string {
   const { t } = useTranslator();
   return (kind) => {
     switch (kind) {
@@ -545,7 +545,7 @@ function leadKind(client: ShownClient): LeadKind {
  * server verified, or "Unverified app" and its client ID. A declared name is
  * never the line.
  */
-function useClientName(): (client: ShownClient) => string {
+export function useClientName(): (client: ShownClient) => string {
   const { t } = useTranslator();
   return (client) => {
     const verified = leadKind(client) === 'unverified' ? undefined : client.verifiedDomain;

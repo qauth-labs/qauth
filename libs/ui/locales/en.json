@@ -5267,6 +5267,10 @@
     "message": "Groups",
     "description": "A section of the admin console's navigation: the realm's flat groups (#683)."
   },
+  "admin.nav.realm-sessions": {
+    "message": "Realm sessions",
+    "description": "A section of the admin console's navigation: the realm's sessions, live and ended, and the sign-out of the whole realm (#1510)."
+  },
   "admin.nav.clients": {
     "message": "Clients",
     "description": "A section of the admin console's navigation: the realm's OAuth clients, their settings, credentials and sessions (#701)."
@@ -14483,6 +14487,10 @@
     "message": "Token inspector",
     "description": "The navigation link to the token inspector, where an admin pastes a token to see what the realm says of it."
   },
+  "admin.nav.keys": {
+    "message": "Keys",
+    "description": "A section of the admin console's navigation: the realm's keys, their rotation and emergency retirement (#1510)."
+  },
   "admin.search.title": {
     "message": "Search",
     "description": "The search page's title, in the browser tab."
@@ -14574,5 +14582,713 @@
   "admin.token-inspector.not-issued": {
     "message": "This realm did not issue this token.",
     "description": "The answer for a token another realm or issuer signed, a forgery, or text that is no token. Nothing of the token is shown."
+  },
+  "admin.realm-keys.title": {
+    "message": "Keys",
+    "description": "A string of the admin console's keys pages (#1510): the page's title in the browser tab."
+  },
+  "admin.realm-keys.heading": {
+    "message": "Keys",
+    "description": "A string of the admin console's keys pages (#1510): the page's heading."
+  },
+  "admin.realm-keys.body": {
+    "message": "The keys {realm} signs and encrypts with, by purpose. No private key is ever shown: the signer alone holds them.",
+    "description": "A string of the admin console's keys pages (#1510): the text under the heading. {realm} is the realm's name."
+  },
+  "admin.realm-keys.refused": {
+    "message": "Your role does not let you see this realm's keys.",
+    "description": "A string of the admin console's keys pages (#1510): shown when the admin's role does not allow reading the keys."
+  },
+  "admin.realm-keys.empty": {
+    "message": "{realm} holds no key.",
+    "description": "A string of the admin console's keys pages (#1510): shown when the realm holds no key. {realm} is the realm's name."
+  },
+  "admin.realm-keys.back": {
+    "message": "Back to the keys",
+    "description": "A string of the admin console's keys pages (#1510): the link from a key's page to the list."
+  },
+  "admin.realm-keys.status.next": {
+    "message": "Next",
+    "description": "A string of the admin console's keys pages (#1510): the state of a key that is published and waits to take over."
+  },
+  "admin.realm-keys.status.next-body": {
+    "message": "It is published and waits: it signs or encrypts nothing yet.",
+    "description": "A string of the admin console's keys pages (#1510): what the state \"Next\" means."
+  },
+  "admin.realm-keys.status.active": {
+    "message": "Active",
+    "description": "A string of the admin console's keys pages (#1510): the state of a key in use."
+  },
+  "admin.realm-keys.status.active-body": {
+    "message": "It signs or encrypts now.",
+    "description": "A string of the admin console's keys pages (#1510): what the state \"Active\" means."
+  },
+  "admin.realm-keys.status.retired": {
+    "message": "Retired",
+    "description": "A string of the admin console's keys pages (#1510): the state of a key that a rotation replaced."
+  },
+  "admin.realm-keys.status.retired-body": {
+    "message": "It signs no more. What it signed or encrypted before is still accepted until it leaves.",
+    "description": "A string of the admin console's keys pages (#1510): what the state \"Retired\" means."
+  },
+  "admin.realm-keys.status.compromised": {
+    "message": "Retired in an emergency",
+    "description": "A string of the admin console's keys pages (#1510): the state of a key an admin or the operator retired in an emergency."
+  },
+  "admin.realm-keys.status.compromised-body": {
+    "message": "It left the JWKS at once, and nothing it signed is accepted.",
+    "description": "A string of the admin console's keys pages (#1510): what the state \"Retired in an emergency\" means. JWKS is the published set of public keys: do not translate it."
+  },
+  "admin.realm-keys.rotation.planned": {
+    "message": "Next rotation of {active}: the next key is published on {published} and takes over on {takesOver} at the earliest.",
+    "description": "A string of the admin console's keys pages (#1510): the planned rotation of a key whose next key does not exist yet. {active} is one or more key ids; {published} and {takesOver} are times."
+  },
+  "admin.realm-keys.rotation.waiting": {
+    "message": "Next rotation of {active}: {next} was published on {published} and takes over on {takesOver} at the earliest.",
+    "description": "A string of the admin console's keys pages (#1510): the planned rotation of a key whose next key waits already. {active} and {next} are one or more key ids; {published} and {takesOver} are times."
+  },
+  "admin.realm-keys.rotation.none": {
+    "message": "No schedule rotates these keys.",
+    "description": "A string of the admin console's keys pages (#1510): shown for a purpose whose keys are not rotated on a schedule."
+  },
+  "admin.realm-keys.rotation.no-active": {
+    "message": "No key of this purpose is active, so no rotation is planned.",
+    "description": "A string of the admin console's keys pages (#1510): shown for a purpose that rotates on a schedule but holds no active key."
+  },
+  "admin.realm-keys.purpose.published": {
+    "message": "The public halves are in the JWKS or another published document.",
+    "description": "A string of the admin console's keys pages (#1510): shown for a purpose whose public keys are published. JWKS is the published set of public keys: do not translate it."
+  },
+  "admin.realm-keys.purpose.unpublished": {
+    "message": "Never published: only this server uses these keys.",
+    "description": "A string of the admin console's keys pages (#1510): shown for a purpose whose keys are never published."
+  },
+  "admin.realm-keys.jwks.heading": {
+    "message": "JWKS",
+    "description": "A string of the admin console's keys pages (#1510): the heading of the preview of the realm's published public keys. JWKS (JSON Web Key Set) is a name: do not translate it."
+  },
+  "admin.realm-keys.jwks.body": {
+    "message": "{count, plural, one {The realm publishes # public key now.} other {The realm publishes # public keys now.}} This is what its JWKS address serves to every verifier.",
+    "description": "A string of the admin console's keys pages (#1510): the text above the preview of the realm's JWKS. {count} is the number of keys in it."
+  },
+  "admin.realm-keys.jwks.show": {
+    "message": "Show the JWKS",
+    "description": "A string of the admin console's keys pages (#1510): the label of the fold that shows the JWKS document."
+  },
+  "admin.realm-keys.signing.heading": {
+    "message": "Hybrid signing and rotation",
+    "description": "A string of the admin console's keys pages (#1510): the heading of the read-only signing set-up."
+  },
+  "admin.realm-keys.signing.body": {
+    "message": "The server's own settings, the same for every realm. They are read only here: the operator sets them in the server's environment.",
+    "description": "A string of the admin console's keys pages (#1510): the text above the read-only signing set-up."
+  },
+  "admin.realm-keys.signing.hybrid": {
+    "message": "Hybrid signing",
+    "description": "A string of the admin console's keys pages (#1510): the label of whether tokens carry a post-quantum signature beside the classical one."
+  },
+  "admin.realm-keys.signing.hybrid-on": {
+    "message": "On: a token carries a post-quantum signature too",
+    "description": "A string of the admin console's keys pages (#1510): the value of \"Hybrid signing\" when it is on."
+  },
+  "admin.realm-keys.signing.hybrid-off": {
+    "message": "Off: a token carries one classical signature",
+    "description": "A string of the admin console's keys pages (#1510): the value of \"Hybrid signing\" when it is off."
+  },
+  "admin.realm-keys.signing.mode": {
+    "message": "Key set of new token keys",
+    "description": "A string of the admin console's keys pages (#1510): the label of the signing mode, such as ecdsa-p384+ml-dsa-87."
+  },
+  "admin.realm-keys.signing.algorithms": {
+    "message": "Algorithms of the realm's active token keys",
+    "description": "A string of the admin console's keys pages (#1510): the label of the algorithms the realm's tokens are signed with now."
+  },
+  "admin.realm-keys.signing.no-algorithms": {
+    "message": "No active token key",
+    "description": "A string of the admin console's keys pages (#1510): shown when the realm has no active key that signs tokens."
+  },
+  "admin.realm-keys.signing.period": {
+    "message": "A key is active for",
+    "description": "A string of the admin console's keys pages (#1510): the label of how long a key signs before its scheduled rotation, in days."
+  },
+  "admin.realm-keys.signing.prepublish": {
+    "message": "A next key is published before it takes over for",
+    "description": "A string of the admin console's keys pages (#1510): the label of how long a next key is published before it signs, in days."
+  },
+  "admin.realm-keys.signing.retention": {
+    "message": "A retired key is kept for",
+    "description": "A string of the admin console's keys pages (#1510): the label of how long a retired key still verifies, in days."
+  },
+  "admin.realm-keys.signing.days": {
+    "message": "{count, plural, one {# day} other {# days}}",
+    "description": "A string of the admin console's keys pages (#1510): a number of days."
+  },
+  "admin.realm-keys.kek.heading": {
+    "message": "Key-encryption key (KEK)",
+    "description": "A string of the admin console's keys pages (#1510): the heading of the note on the key that seals every stored key. KEK is a name: do not translate it."
+  },
+  "admin.realm-keys.kek.body": {
+    "message": "Every stored key is sealed under the KEK. No page and no admin API call rotates it, because only a host that holds both the old and the new KEK can. Rotate it on the host with this command:",
+    "description": "A string of the admin console's keys pages (#1510): says why the KEK is rotated by a host command. The command stands under this text."
+  },
+  "admin.realm-keys.kek.guide": {
+    "message": "How to rotate the KEK",
+    "description": "A string of the admin console's keys pages (#1510): the link to the documentation of the KEK's rotation."
+  },
+  "admin.realm-keys.key.title": {
+    "message": "Key",
+    "description": "A string of the admin console's keys pages (#1510): the title of one key's page in the browser tab."
+  },
+  "admin.realm-keys.key.body": {
+    "message": "A key of {realm}.",
+    "description": "A string of the admin console's keys pages (#1510): the text under the key id on its page. {realm} is the realm's name."
+  },
+  "admin.realm-keys.key.summary": {
+    "message": "{algorithm}, {state}",
+    "description": "A string of the admin console's keys pages (#1510): a key in the list. {algorithm} is a name such as ES384; {state} is one of the states, such as Active."
+  },
+  "admin.realm-keys.key.owner": {
+    "message": "Belongs to {owner}",
+    "description": "A string of the admin console's keys pages (#1510): shown for a key that is not the whole realm's, such as one webhook subscription's. {owner} is an id."
+  },
+  "admin.realm-keys.key.created": {
+    "message": "Created {time}",
+    "description": "A string of the admin console's keys pages (#1510): when a key was created."
+  },
+  "admin.realm-keys.key.published": {
+    "message": "Published {time}",
+    "description": "A string of the admin console's keys pages (#1510): when a next key was published."
+  },
+  "admin.realm-keys.key.active-from": {
+    "message": "Active from {time}",
+    "description": "A string of the admin console's keys pages (#1510): when a key began to sign or encrypt."
+  },
+  "admin.realm-keys.key.retired": {
+    "message": "Stopped signing {time}, and kept with no end",
+    "description": "A string of the admin console's keys pages (#1510): when a retired key stopped, for one that is kept for good."
+  },
+  "admin.realm-keys.key.retired-until": {
+    "message": "Stopped signing {time}, and leaves {until}",
+    "description": "A string of the admin console's keys pages (#1510): when a retired key stopped, and when it stops verifying."
+  },
+  "admin.realm-keys.key.compromised": {
+    "message": "Retired in an emergency {time}",
+    "description": "A string of the admin console's keys pages (#1510): when a key was retired in an emergency."
+  },
+  "admin.realm-keys.not-found.heading": {
+    "message": "No such key",
+    "description": "A string of the admin console's keys pages (#1510): the heading of the page of a key the realm does not hold."
+  },
+  "admin.realm-keys.not-found.body": {
+    "message": "{realm} holds no key with this ID.",
+    "description": "A string of the admin console's keys pages (#1510): the text of the page of a key the realm does not hold. {realm} is the realm's name."
+  },
+  "admin.realm-keys.details": {
+    "message": "Details",
+    "description": "A string of the admin console's keys pages (#1510): the heading of a key's facts."
+  },
+  "admin.realm-keys.field.kid": {
+    "message": "Key ID (kid)",
+    "description": "A string of the admin console's keys pages (#1510): the label of the key's id, the kid of the tokens it signs."
+  },
+  "admin.realm-keys.field.state": {
+    "message": "State",
+    "description": "A string of the admin console's keys pages (#1510): the label of the key's state."
+  },
+  "admin.realm-keys.field.purpose": {
+    "message": "Purpose",
+    "description": "A string of the admin console's keys pages (#1510): the label of what the key is for, such as token_signing."
+  },
+  "admin.realm-keys.field.algorithm": {
+    "message": "Algorithm",
+    "description": "A string of the admin console's keys pages (#1510): the label of the key's algorithm."
+  },
+  "admin.realm-keys.field.set": {
+    "message": "Hybrid set",
+    "description": "A string of the admin console's keys pages (#1510): the label of the id of the set of keys that sign and rotate together."
+  },
+  "admin.realm-keys.field.owner": {
+    "message": "Belongs to",
+    "description": "A string of the admin console's keys pages (#1510): the label of what a key that is not the whole realm's belongs to."
+  },
+  "admin.realm-keys.field.created": {
+    "message": "Created",
+    "description": "A string of the admin console's keys pages (#1510): the label of when the key was created."
+  },
+  "admin.realm-keys.field.published": {
+    "message": "Published",
+    "description": "A string of the admin console's keys pages (#1510): the label of when the key's public half is published."
+  },
+  "admin.realm-keys.field.active": {
+    "message": "Active from",
+    "description": "A string of the admin console's keys pages (#1510): the label of when the key starts to sign or encrypt."
+  },
+  "admin.realm-keys.field.retired": {
+    "message": "Stops signing",
+    "description": "A string of the admin console's keys pages (#1510): the label of when the key stops signing."
+  },
+  "admin.realm-keys.field.leaves": {
+    "message": "Leaves",
+    "description": "A string of the admin console's keys pages (#1510): the label of when a retired key stops verifying."
+  },
+  "admin.realm-keys.field.compromised": {
+    "message": "Retired in an emergency",
+    "description": "A string of the admin console's keys pages (#1510): the label of when the key was retired in an emergency."
+  },
+  "admin.realm-keys.rotate.heading": {
+    "message": "Rotation",
+    "description": "A string of the admin console's keys pages (#1510): the heading of a key's rotation."
+  },
+  "admin.realm-keys.rotate.effect": {
+    "message": "Rotating now publishes the next key at once. The key that signs now goes on signing until the next one has been published for the whole pre-publication window. Every active key of this purpose rotates with it. No token and no session ends.",
+    "description": "A string of the admin console's keys pages (#1510): what a rotation before it is due does."
+  },
+  "admin.realm-keys.rotate.open": {
+    "message": "Rotate now",
+    "description": "A string of the admin console's keys pages (#1510): the button that starts the rotation of a key before it is due."
+  },
+  "admin.realm-keys.rotate.review": {
+    "message": "Review the rotation",
+    "description": "A string of the admin console's keys pages (#1510): the heading of the review of a key's rotation."
+  },
+  "admin.realm-keys.rotate.waiting": {
+    "message": "The next key waits already, so rotating again would make no other.",
+    "description": "A string of the admin console's keys pages (#1510): shown in place of the rotate button when a next key exists."
+  },
+  "admin.realm-keys.rotate.not-active": {
+    "message": "Only an active key is rotated.",
+    "description": "A string of the admin console's keys pages (#1510): shown for a key that is not active."
+  },
+  "admin.realm-keys.rotate.unscheduled": {
+    "message": "No schedule rotates the keys of this purpose, and neither does this page.",
+    "description": "A string of the admin console's keys pages (#1510): shown for an active key of a purpose nothing rotates on a schedule."
+  },
+  "admin.realm-keys.retire.heading": {
+    "message": "Emergency retirement",
+    "description": "A string of the admin console's keys pages (#1510): the heading of a key's emergency retirement."
+  },
+  "admin.realm-keys.retire.effect": {
+    "message": "For a key that may be compromised. The key leaves the JWKS at once and every token it signed is refused, whatever its expiry. The sessions and refresh tokens used since it began to sign end: everyone they belong to signs in again, you too if yours is among them. This cannot be undone.",
+    "description": "A string of the admin console's keys pages (#1510): what an emergency retirement does. JWKS is the published set of public keys: do not translate it."
+  },
+  "admin.realm-keys.retire.already": {
+    "message": "This key was retired in an emergency already.",
+    "description": "A string of the admin console's keys pages (#1510): shown for a key that was retired in an emergency."
+  },
+  "admin.realm-keys.retire.not-offered": {
+    "message": "Only a key that signs tokens is retired in an emergency here.",
+    "description": "A string of the admin console's keys pages (#1510): shown for a key of another purpose than token signing."
+  },
+  "admin.realm-keys.retire.open": {
+    "message": "Retire this key",
+    "description": "A string of the admin console's keys pages (#1510): the button that starts an emergency retirement."
+  },
+  "admin.realm-keys.retire.confirm-title": {
+    "message": "Retire a key of {realm}?",
+    "description": "A string of the admin console's keys pages (#1510): the title of the confirmation of an emergency retirement. {realm} is the realm's name."
+  },
+  "admin.realm-keys.retire.confirm-key": {
+    "message": "The key {kid} is retired at once.",
+    "description": "A string of the admin console's keys pages (#1510): names the key in the confirmation. {kid} is its id."
+  },
+  "admin.realm-keys.retire.confirm": {
+    "message": "Retire the key",
+    "description": "A string of the admin console's keys pages (#1510): the button that confirms an emergency retirement."
+  },
+  "admin.realm-keys.retire.review": {
+    "message": "Review the emergency retirement",
+    "description": "A string of the admin console's keys pages (#1510): the heading of the review of an emergency retirement."
+  },
+  "admin.realm-keys.impact.label": {
+    "message": "What retiring the key ends now",
+    "description": "A string of the admin console's keys pages (#1510): names the list of what an emergency retirement ends, for screen readers."
+  },
+  "admin.realm-keys.impact.kids": {
+    "message": "Keys that go",
+    "description": "A string of the admin console's keys pages (#1510): the label of the keys an emergency retirement takes out: the key and the rest of its hybrid set."
+  },
+  "admin.realm-keys.impact.since": {
+    "message": "Signed since",
+    "description": "A string of the admin console's keys pages (#1510): the label of when the first of those keys began to sign."
+  },
+  "admin.realm-keys.impact.never": {
+    "message": "It never signed, so no session ends",
+    "description": "A string of the admin console's keys pages (#1510): the value of \"Signed since\" for a key that never signed."
+  },
+  "admin.realm-keys.impact.sessions": {
+    "message": "Live sessions that end",
+    "description": "A string of the admin console's keys pages (#1510): the label of how many sessions end."
+  },
+  "admin.realm-keys.impact.refresh": {
+    "message": "Sign-ins whose refresh tokens are revoked",
+    "description": "A string of the admin console's keys pages (#1510): the label of how many sign-ins lose their refresh tokens."
+  },
+  "admin.realm-keys.impact.replacement": {
+    "message": "Signs in its place",
+    "description": "A string of the admin console's keys pages (#1510): the label of which key signs after the retirement."
+  },
+  "admin.realm-keys.impact.replaced": {
+    "message": "A new key, at once and with no pre-publication: a verifier that caches the JWKS refuses new tokens until it reads it again",
+    "description": "A string of the admin console's keys pages (#1510): the value of \"Signs in its place\" when an active key is retired."
+  },
+  "admin.realm-keys.impact.not-replaced": {
+    "message": "No new key: the active key goes on signing",
+    "description": "A string of the admin console's keys pages (#1510): the value of \"Signs in its place\" when the retired key was not the active one."
+  },
+  "admin.realm-keys.diff.next": {
+    "message": "Next key",
+    "description": "A string of the admin console's keys pages (#1510): the name of a changed field in the review of a rotation."
+  },
+  "admin.realm-keys.diff.next-published": {
+    "message": "A new key, published at once",
+    "description": "A string of the admin console's keys pages (#1510): the new value of \"Next key\" in the review of a rotation."
+  },
+  "admin.realm-keys.diff.takes-over": {
+    "message": "Takes over",
+    "description": "A string of the admin console's keys pages (#1510): the name of a changed field in the review of a rotation: when the next key signs."
+  },
+  "admin.realm-keys.diff.after-window": {
+    "message": "Once it has been published for the pre-publication window",
+    "description": "A string of the admin console's keys pages (#1510): the new value of \"Takes over\" in the review of a rotation."
+  },
+  "admin.realm-keys.diff.tokens": {
+    "message": "Tokens signed by {kids}",
+    "description": "A string of the admin console's keys pages (#1510): the name of a changed field in the review of an emergency retirement. {kids} is one or more key ids."
+  },
+  "admin.realm-keys.diff.accepted": {
+    "message": "Accepted until they expire",
+    "description": "A string of the admin console's keys pages (#1510): the old value of \"Tokens signed by\"."
+  },
+  "admin.realm-keys.diff.refused": {
+    "message": "Refused",
+    "description": "A string of the admin console's keys pages (#1510): the new value of \"Tokens signed by\"."
+  },
+  "admin.realm-keys.diff.new-key": {
+    "message": "A new key",
+    "description": "A string of the admin console's keys pages (#1510): the new value of \"Signs in its place\" in the review of an emergency retirement."
+  },
+  "admin.realm-keys.done.rotated": {
+    "message": "The next key is published. It takes over once it has been published for the whole window.",
+    "description": "A string of the admin console's keys pages (#1510): shown after a rotation."
+  },
+  "admin.realm-keys.done.retired": {
+    "message": "The key was retired. Nothing it signed is accepted any more.",
+    "description": "A string of the admin console's keys pages (#1510): shown after an emergency retirement."
+  },
+  "admin.realm-keys.done.sign-out": {
+    "message": "See how far the sign-out of its sessions is",
+    "description": "A string of the admin console's keys pages (#1510): the link from a retired key to the progress of the sign-out it started."
+  },
+  "admin.realm-keys.moved": {
+    "message": "The key changed since this page loaded, so nothing was done. Load the page again to see it as it is now.",
+    "description": "A string of the admin console's keys pages (#1510): shown when the key changed meanwhile. A link to load the page again follows."
+  },
+  "admin.realm-keys.stale": {
+    "message": "The admin API gave no version of this key, so it cannot be changed from here.",
+    "description": "A string of the admin console's keys pages (#1510): shown when the page has no version of the key."
+  },
+  "admin.realm-keys.no-signer": {
+    "message": "The server that answered does not run the signer, the only role that holds the keys, so nothing was done. The approval was not used.",
+    "description": "A string of the admin console's keys pages (#1510): shown when a rotation or a retirement reached a server that cannot open the keys."
+  },
+  "admin.realm-keys.no-signer-guide": {
+    "message": "How to retire or replace a key from the host",
+    "description": "A string of the admin console's keys pages (#1510): the link to the documentation, after the text that says the server holds no keys."
+  },
+  "admin.realm-sessions.title": {
+    "message": "Realm sessions",
+    "description": "A string of the admin console's realm sessions page (#1510): the page's title in the browser tab."
+  },
+  "admin.realm-sessions.heading": {
+    "message": "Realm sessions",
+    "description": "A string of the admin console's realm sessions page (#1510): the page's heading."
+  },
+  "admin.realm-sessions.body": {
+    "message": "Who is signed in to {realm}, which sessions ended and why, and the sign-out of the whole realm.",
+    "description": "A string of the admin console's realm sessions page (#1510): the text under the heading. {realm} is the realm's name."
+  },
+  "admin.realm-sessions.refused": {
+    "message": "Your role does not let you see this realm's sessions.",
+    "description": "A string of the admin console's realm sessions page (#1510): shown when the admin's role does not allow reading the sessions."
+  },
+  "admin.realm-sessions.tabs": {
+    "message": "Sessions by state",
+    "description": "A string of the admin console's realm sessions page (#1510): names the tabs, for screen readers."
+  },
+  "admin.realm-sessions.tab.live": {
+    "message": "Live",
+    "description": "A string of the admin console's realm sessions page (#1510): the tab of the sessions that go on."
+  },
+  "admin.realm-sessions.tab.ended": {
+    "message": "Ended",
+    "description": "A string of the admin console's realm sessions page (#1510): the tab of the sessions that ended."
+  },
+  "admin.realm-sessions.live.heading": {
+    "message": "Live sessions",
+    "description": "A string of the admin console's realm sessions page (#1510): the heading of the list of live sessions."
+  },
+  "admin.realm-sessions.live.body": {
+    "message": "Newest first. Open the account to end one session, or all of its own.",
+    "description": "A string of the admin console's realm sessions page (#1510): the text above the list of live sessions."
+  },
+  "admin.realm-sessions.ended.heading": {
+    "message": "Ended sessions",
+    "description": "A string of the admin console's realm sessions page (#1510): the heading of the list of ended sessions."
+  },
+  "admin.realm-sessions.ended.body": {
+    "message": "Each app with a back-channel logout address is told when a session it signed in to ends. Each session shows where that stands.",
+    "description": "A string of the admin console's realm sessions page (#1510): the text above the list of ended sessions."
+  },
+  "admin.realm-sessions.empty.live": {
+    "message": "No one is signed in to this realm.",
+    "description": "A string of the admin console's realm sessions page (#1510): shown when the realm has no live session."
+  },
+  "admin.realm-sessions.empty.ended": {
+    "message": "No ended session is on record.",
+    "description": "A string of the admin console's realm sessions page (#1510): shown when the realm has no ended session."
+  },
+  "admin.realm-sessions.empty.page": {
+    "message": "No session is on this page.",
+    "description": "A string of the admin console's realm sessions page (#1510): shown for a later page with no session."
+  },
+  "admin.realm-sessions.last-used": {
+    "message": "Last used {used}",
+    "description": "A string of the admin console's realm sessions page (#1510): when an ended session was last used."
+  },
+  "admin.realm-sessions.ended-at": {
+    "message": "Ended {time}: {reason}",
+    "description": "A string of the admin console's realm sessions page (#1510): when and why a session ended. {reason} is one of the reasons, such as \"The person signed out\"."
+  },
+  "admin.realm-sessions.reason.sign-out": {
+    "message": "The person signed out",
+    "description": "A string of the admin console's realm sessions page (#1510): why a session ended."
+  },
+  "admin.realm-sessions.reason.sign-out-everywhere": {
+    "message": "The person signed out of every device",
+    "description": "A string of the admin console's realm sessions page (#1510): why a session ended."
+  },
+  "admin.realm-sessions.reason.admin": {
+    "message": "An admin ended it",
+    "description": "A string of the admin console's realm sessions page (#1510): why a session ended."
+  },
+  "admin.realm-sessions.reason.reset": {
+    "message": "The password was reset",
+    "description": "A string of the admin console's realm sessions page (#1510): why a session ended."
+  },
+  "admin.realm-sessions.reason.key-retired": {
+    "message": "A signing key was retired in an emergency",
+    "description": "A string of the admin console's realm sessions page (#1510): why a session ended."
+  },
+  "admin.realm-sessions.reason.browser-limit": {
+    "message": "A newer sign-in in the browser took its place",
+    "description": "A string of the admin console's realm sessions page (#1510): why a session ended."
+  },
+  "admin.realm-sessions.reason.idle": {
+    "message": "It was not used for too long",
+    "description": "A string of the admin console's realm sessions page (#1510): why a session ended."
+  },
+  "admin.realm-sessions.reason.expired": {
+    "message": "It reached its longest lifespan",
+    "description": "A string of the admin console's realm sessions page (#1510): why a session ended."
+  },
+  "admin.realm-sessions.reason.account-disabled": {
+    "message": "The account was disabled",
+    "description": "A string of the admin console's realm sessions page (#1510): why a session ended."
+  },
+  "admin.realm-sessions.delivery.none": {
+    "message": "No app was told: none has a back-channel logout address.",
+    "description": "A string of the admin console's realm sessions page (#1510): shown for an ended session with no back-channel logout."
+  },
+  "admin.realm-sessions.delivery.heading": {
+    "message": "Back-channel logout of its apps:",
+    "description": "A string of the admin console's realm sessions page (#1510): introduces the apps told of the end of a session."
+  },
+  "admin.realm-sessions.delivery.queued": {
+    "message": "Queued since {time}",
+    "description": "A string of the admin console's realm sessions page (#1510): where an app's logout stands: no server took it up yet."
+  },
+  "admin.realm-sessions.delivery.pending": {
+    "message": "{attempts, plural, =0 {Being delivered} one {Being delivered, after # attempt} other {Being delivered, after # attempts}}",
+    "description": "A string of the admin console's realm sessions page (#1510): where an app's logout stands: it is being delivered."
+  },
+  "admin.realm-sessions.delivery.pending-next": {
+    "message": "{attempts, plural, =0 {Being delivered: the first try is {time}} one {Being delivered, after # attempt: the next try is {time}} other {Being delivered, after # attempts: the next try is {time}}}",
+    "description": "A string of the admin console's realm sessions page (#1510): where an app's logout stands: it is being delivered, and tried at {time}."
+  },
+  "admin.realm-sessions.delivery.delivered": {
+    "message": "Delivered {time}",
+    "description": "A string of the admin console's realm sessions page (#1510): where an app's logout stands: the app accepted it."
+  },
+  "admin.realm-sessions.delivery.failed": {
+    "message": "{attempts, plural, one {Given up {time}, after # attempt} other {Given up {time}, after # attempts}}",
+    "description": "A string of the admin console's realm sessions page (#1510): where an app's logout stands: it was given up."
+  },
+  "admin.realm-sessions.delivery.status-code": {
+    "message": "The app answered {status}.",
+    "description": "A string of the admin console's realm sessions page (#1510): the HTTP status an app last answered, after a failed delivery."
+  },
+  "admin.realm-sessions.delivery.error": {
+    "message": "Reason: {error}.",
+    "description": "A string of the admin console's realm sessions page (#1510): why the last delivery failed. {error} is a short code such as timeout."
+  },
+  "admin.realm-sessions.sign-out.heading": {
+    "message": "Sign the realm out",
+    "description": "A string of the admin console's realm sessions page (#1510): the heading of the sign-out of the whole realm."
+  },
+  "admin.realm-sessions.sign-out.body": {
+    "message": "Ends every session of the realm and revokes every refresh token, or only those used since a time you give. Everyone it reaches signs in again. A security operation: it needs your passkey and an approval.",
+    "description": "A string of the admin console's realm sessions page (#1510): what the sign-out of the whole realm does."
+  },
+  "admin.realm-sessions.sign-out.own-realm": {
+    "message": "This is the realm you signed in to, so you may be signed out too.",
+    "description": "A string of the admin console's realm sessions page (#1510): shown when the realm is the admin's own."
+  },
+  "admin.realm-sessions.sign-out.since": {
+    "message": "Only what was used since (UTC, optional)",
+    "description": "A string of the admin console's realm sessions page (#1510): the label of the date and time field that narrows the sign-out."
+  },
+  "admin.realm-sessions.sign-out.since-help": {
+    "message": "Leave it empty to end every session.",
+    "description": "A string of the admin console's realm sessions page (#1510): the help of the date and time field."
+  },
+  "admin.realm-sessions.sign-out.since-invalid": {
+    "message": "Give a whole date and time, or leave the field empty.",
+    "description": "A string of the admin console's realm sessions page (#1510): the error for a date and time that is not complete."
+  },
+  "admin.realm-sessions.sign-out.since-future": {
+    "message": "Give a time in the past.",
+    "description": "A string of the admin console's realm sessions page (#1510): the error for a date and time in the future."
+  },
+  "admin.realm-sessions.sign-out.open": {
+    "message": "Sign the realm out",
+    "description": "A string of the admin console's realm sessions page (#1510): the button that starts the sign-out of the whole realm."
+  },
+  "admin.realm-sessions.sign-out.confirm-title": {
+    "message": "Sign {realm} out?",
+    "description": "A string of the admin console's realm sessions page (#1510): the title of the confirmation. {realm} is the realm's name."
+  },
+  "admin.realm-sessions.sign-out.confirm-every": {
+    "message": "Every session of the realm ends.",
+    "description": "A string of the admin console's realm sessions page (#1510): what the confirmation covers when no time was given."
+  },
+  "admin.realm-sessions.sign-out.confirm-since": {
+    "message": "Every session used since {time} ends.",
+    "description": "A string of the admin console's realm sessions page (#1510): what the confirmation covers when a time was given."
+  },
+  "admin.realm-sessions.sign-out.effect": {
+    "message": "Refresh tokens are revoked and unused codes spent at once; the sessions end in batches, and each app with a back-channel logout address is told. Access tokens issued before stay valid until they expire. This cannot be undone.",
+    "description": "A string of the admin console's realm sessions page (#1510): what the sign-out of the whole realm does, in the confirmation and the review."
+  },
+  "admin.realm-sessions.sign-out.confirm": {
+    "message": "Sign the realm out",
+    "description": "A string of the admin console's realm sessions page (#1510): the button that confirms the sign-out."
+  },
+  "admin.realm-sessions.sign-out.review": {
+    "message": "Review the realm's sign-out",
+    "description": "A string of the admin console's realm sessions page (#1510): the heading of the review of the sign-out."
+  },
+  "admin.realm-sessions.sign-out.field.sessions": {
+    "message": "Live sessions",
+    "description": "A string of the admin console's realm sessions page (#1510): the name of a changed field in the review."
+  },
+  "admin.realm-sessions.sign-out.field.refresh-tokens": {
+    "message": "Refresh tokens",
+    "description": "A string of the admin console's realm sessions page (#1510): the name of a changed field in the review."
+  },
+  "admin.realm-sessions.sign-out.every": {
+    "message": "Every one",
+    "description": "A string of the admin console's realm sessions page (#1510): what the sign-out covers when no time was given."
+  },
+  "admin.realm-sessions.sign-out.used-since": {
+    "message": "Those used since {time}",
+    "description": "A string of the admin console's realm sessions page (#1510): what the sign-out covers when a time was given."
+  },
+  "admin.realm-sessions.sign-out.ended": {
+    "message": "Ended",
+    "description": "A string of the admin console's realm sessions page (#1510): the new value of \"Live sessions\" in the review."
+  },
+  "admin.realm-sessions.sign-out.revoked": {
+    "message": "Revoked",
+    "description": "A string of the admin console's realm sessions page (#1510): the new value of \"Refresh tokens\" in the review."
+  },
+  "admin.realm-sessions.progress.heading": {
+    "message": "The realm's sign-out",
+    "description": "A string of the admin console's realm sessions page (#1510): the heading of the progress of a sign-out."
+  },
+  "admin.realm-sessions.progress.not-found": {
+    "message": "The realm has no such sign-out.",
+    "description": "A string of the admin console's realm sessions page (#1510): shown when the address names a sign-out the realm does not hold."
+  },
+  "admin.realm-sessions.progress.refused": {
+    "message": "Your role does not let you see this sign-out.",
+    "description": "A string of the admin console's realm sessions page (#1510): shown when the admin's role does not allow reading it."
+  },
+  "admin.realm-sessions.progress.running": {
+    "message": "Running",
+    "description": "A string of the admin console's realm sessions page (#1510): the state of a sign-out that goes on."
+  },
+  "admin.realm-sessions.progress.running-body": {
+    "message": "The sessions are being ended in batches. The refresh tokens were revoked when it started. Read it again to see how far it is.",
+    "description": "A string of the admin console's realm sessions page (#1510): what the state \"Running\" means."
+  },
+  "admin.realm-sessions.progress.completed": {
+    "message": "Completed",
+    "description": "A string of the admin console's realm sessions page (#1510): the state of a sign-out that is over."
+  },
+  "admin.realm-sessions.progress.completed-body": {
+    "message": "No session it covers is left.",
+    "description": "A string of the admin console's realm sessions page (#1510): what the state \"Completed\" means."
+  },
+  "admin.realm-sessions.progress.bar": {
+    "message": "Sessions ended",
+    "description": "A string of the admin console's realm sessions page (#1510): names the progress bar, for screen readers."
+  },
+  "admin.realm-sessions.progress.state": {
+    "message": "State",
+    "description": "A string of the admin console's realm sessions page (#1510): the label of the sign-out's state."
+  },
+  "admin.realm-sessions.progress.scope": {
+    "message": "Covers",
+    "description": "A string of the admin console's realm sessions page (#1510): the label of which sessions the sign-out covers."
+  },
+  "admin.realm-sessions.progress.key": {
+    "message": "Started by the retirement of",
+    "description": "A string of the admin console's realm sessions page (#1510): the label of the key whose emergency retirement started the sign-out."
+  },
+  "admin.realm-sessions.progress.total": {
+    "message": "Sessions when it started",
+    "description": "A string of the admin console's realm sessions page (#1510): the label of how many sessions the sign-out covered at its start."
+  },
+  "admin.realm-sessions.progress.ended": {
+    "message": "Ended so far",
+    "description": "A string of the admin console's realm sessions page (#1510): the label of how many sessions the sign-out ended."
+  },
+  "admin.realm-sessions.progress.refresh": {
+    "message": "Sign-ins whose refresh tokens were revoked",
+    "description": "A string of the admin console's realm sessions page (#1510): the label of how many sign-ins lost their refresh tokens."
+  },
+  "admin.realm-sessions.progress.asked": {
+    "message": "Started",
+    "description": "A string of the admin console's realm sessions page (#1510): the label of who started the sign-out and when."
+  },
+  "admin.realm-sessions.progress.moved": {
+    "message": "Last moved",
+    "description": "A string of the admin console's realm sessions page (#1510): the label of when the sign-out last ended sessions."
+  },
+  "admin.realm-sessions.progress.finished": {
+    "message": "Finished",
+    "description": "A string of the admin console's realm sessions page (#1510): the label of when the sign-out finished."
+  },
+  "admin.realm-sessions.progress.not-finished": {
+    "message": "Not yet",
+    "description": "A string of the admin console's realm sessions page (#1510): the value of \"Finished\" while the sign-out goes on."
+  },
+  "admin.realm-sessions.progress.read-again": {
+    "message": "Read the sign-out again",
+    "description": "A string of the admin console's realm sessions page (#1510): the link that reads the sign-out again."
+  },
+  "admin.realm-sessions.progress.see-ended": {
+    "message": "See the ended sessions",
+    "description": "A string of the admin console's realm sessions page (#1510): the link from a completed sign-out to the ended sessions."
   }
 }

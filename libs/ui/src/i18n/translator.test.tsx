@@ -273,6 +273,16 @@ describe('the test locale', () => {
       prefixes: 'P',
       // #714: the admin console's identity provider screens.
       plugin: 'P',
+      // #1510: the admin console's keys and realm sessions screens.
+      active: 'A',
+      next: 'N',
+      published: 'P',
+      takesOver: 'T',
+      algorithm: 'A',
+      owner: 'O',
+      until: 'U',
+      kid: 'K',
+      error: 'E',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>
