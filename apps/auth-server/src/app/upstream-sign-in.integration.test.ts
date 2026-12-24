@@ -36,6 +36,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
@@ -325,6 +326,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
   /** Reset the deployment; seed the first-party client and the realm's two providers. */
   async function seed(app: FastifyInstance): Promise<string> {
     await resetE2eState(app);
+    await withoutProfileFields(app);
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     await app.repositories.oauthClients.create({

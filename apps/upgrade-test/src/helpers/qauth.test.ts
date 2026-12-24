@@ -278,6 +278,7 @@ describe('an account and a developer token on a server without the /auth routes'
         if (authorizations.at(-1)?.get('prompt') === 'create') {
           if ('login_hint' in answer) return next('email_code');
           if (answer['otp'] === CODE) return next('new_password');
+          if ('new_password' in answer) return next('profile');
         }
         if ('decision' in answer) {
           return json({
@@ -285,7 +286,7 @@ describe('an account and a developer token on a server without the /auth routes'
             location: `${authorizations.at(-1)?.get('redirect_uri')}${back}`,
           });
         }
-        if ('new_password' in answer) {
+        if (answer['type'] === 'urn:qauth:ia:profile:v1-rc.0') {
           return json({
             result: 'redirect',
             location: `${url.origin}/ui/interaction/${CONSENT_ID}`,
@@ -313,6 +314,7 @@ describe('an account and a developer token on a server without the /auth routes'
       { login_hint: 'a@example.com' },
       { otp: CODE },
       { new_password: PASSWORD },
+      { type: 'urn:qauth:ia:profile:v1-rc.0' },
       { decision: 'allow' },
     ]);
     expect(exchanges).toEqual([]);
