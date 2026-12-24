@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { clientLine, convertRealm, realmLine } from '../../../testing/keycloak-realm';
+import {
+  clientLine,
+  convertRealm,
+  mappedFieldsOf,
+  realmLine,
+} from '../../../testing/keycloak-realm';
 import { claimPathOf } from './mappers';
 import { fieldNameOf } from './profile-fields';
 
@@ -55,7 +60,7 @@ async function convertMapper(
     result,
     mappers: result.file.mappers,
     definition: result.file.mappers?.[0]?.definition,
-    fields: result.file.policies?.userProfile?.fields.map((field) => field.name),
+    fields: mappedFieldsOf(result).map((field) => field.name),
     line: clientLine(result, 'app', 'protocolMappers["m"]'),
   };
 }
@@ -107,7 +112,7 @@ describe('an attribute mapper', () => {
         },
       },
     ]);
-    expect(result.file.policies?.userProfile?.fields).toEqual([
+    expect(mappedFieldsOf(result)).toEqual([
       expect.objectContaining({ name: 'orgUnit', type: 'text', required: false, editor: 'admin' }),
     ]);
     expect(line).toMatchObject({
@@ -163,7 +168,7 @@ describe('an attribute mapper', () => {
       writes('level', { 'user.attribute': 'level', ...config })
     );
     expect(mappers).toBeUndefined();
-    expect(fields ?? []).toEqual([]);
+    expect(fields).toEqual([]);
     expect(line?.status).toBe('needs-operator');
   });
 
@@ -644,7 +649,7 @@ describe('the mappers of a client scope', () => {
       { scopeMappings: [{ clientScope: 'api:read', roles: ['staff'] }] }
     );
     expect(result.file.mappers).toBeUndefined();
-    expect(result.file.policies?.userProfile?.fields ?? []).toEqual([]);
+    expect(mappedFieldsOf(result)).toEqual([]);
     expect(realmLine(result, 'clientScopes["api:read"].protocolMappers["team"]')?.status).toBe(
       'dropped'
     );

@@ -215,7 +215,6 @@ npm install --package-lock-only --save-exact --omit=dev --omit=peer \
 ```
 
 ```dockerfile
-# syntax=docker/dockerfile:1.7
 # The QAuth release, by the digest you verified above.
 ARG QAUTH_IMAGE=ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest>
 

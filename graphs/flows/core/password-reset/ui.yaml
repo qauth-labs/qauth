@@ -47,6 +47,7 @@ status: proposed
 title: The reset's start, code, factor and new-password screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   identifier: alice@example.com
   example: k7qd-2mvw-x4ra-p6tn

@@ -234,8 +234,9 @@ describe('the realm settings pages', () => {
       );
       for (const setting of entry.settings) {
         expect(html, setting).toContain(`data-setting="${setting}"`);
-        // A realm at its defaults: nothing is marked.
-        expect(notDefault(html, setting), setting).toBe(false);
+        // A realm at its defaults: nothing is marked, but the profile fields, which the fake
+        // realm holds none of, as one from before the default display name (#1094).
+        expect(notDefault(html, setting), setting).toBe(setting === 'userProfile.fields');
       }
       expect(html, entry.path).toContain('href="https://docs.qauth.dev/');
     }

@@ -19,6 +19,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 
 /**
@@ -60,6 +61,7 @@ describe('the one password policy (real containers, #634)', () => {
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
     await resetE2eState(booted.app);
+    await withoutProfileFields(booted.app);
 
     const { emailService, repositories } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);

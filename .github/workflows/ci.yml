@@ -267,6 +267,33 @@ jobs:
     permissions:
       contents: read
 
+  # Secret scan (#1544): gitleaks over every commit a pull request adds,
+  # because the commit hook (lefthook.yml) scans only where it and gitleaks are
+  # installed. scripts/secret-scan.sh says what it reads and why. Pull requests
+  # only: main takes its commits through them.
+  #
+  # The checkout is the pull request's merge commit, the default on this event,
+  # with the full history and its file contents: the scan reads the diff of
+  # each commit. It keeps no credentials: the container sees the whole
+  # workspace.
+  gitleaks:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Run first: a gitleaks that no longer finds a key makes the real scan
+      # meaningless.
+      - name: A pull request with a test key is found
+        run: bash scripts/secret-scan.sh --self-test
+
+      - name: Scan the pull request's commits
+        run: bash scripts/secret-scan.sh
+
   # UI checks (#557, ADR-020 §5 criteria 6, 7 and 8): on every page a UI
   # project registers in apps/ui-checks/pages.json, axe-core's WCAG 2.2 A and
   # AA rules in light and dark, a keyboard pass, the phone layout at 360 and
@@ -709,11 +736,13 @@ jobs:
       MIGRATION_IMAGE: qauth/migration-runner:smoke
       CONTAINER: qauth-auth-server-smoke
     services:
-      # Mirrors docker-compose.yml. GitHub publishes service ports on the
+      # Mirrors docker-compose.yml, but Dependabot does not read a workflow's
+      # service images: their digests, here and below, are moved by hand
+      # (.github/dependabot.yml). GitHub publishes service ports on the
       # runner's network namespace, which is why the container below joins it
       # with `--network host` and talks to both over localhost.
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_DB: qauth
           POSTGRES_USER: qauth
@@ -726,7 +755,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports:
           - 6379:6379
         options: >-
@@ -909,7 +938,7 @@ jobs:
       # docker-smoke's services, plus Mailpit; the containers below join the
       # runner's network with `--network host` and reach each over localhost.
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_DB: qauth
           POSTGRES_USER: qauth
@@ -922,7 +951,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports:
           - 6379:6379
         options: >-
@@ -936,7 +965,7 @@ jobs:
       # accounts (REQUIRE_VERIFIED_ACCOUNT, on by default), and that flow is
       # under test too. The same image as scripts/upgrade-test.
       mailpit:
-        image: axllent/mailpit:v1.27.11
+        image: axllent/mailpit:v1.27.11@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
         env:
           MP_SMTP_AUTH_ACCEPT_ANY: '1'
           MP_SMTP_AUTH_ALLOW_INSECURE: '1'
@@ -1373,10 +1402,12 @@ jobs:
 
       # The stub Interaction API (apps/ceremony-app/checks/interaction-stub.mts)
       # holds the contract's example interaction; the app reads it over a
-      # network of their own.
+      # network of their own. It runs on the app image's own base.
       - name: Start the stub Interaction API and the ceremony app
         run: |
           set -euo pipefail
+          base="$(sed -n 's/^FROM \([^ ]*\) AS runner$/\1/p' apps/ceremony-app/Dockerfile)"
+          test -n "$base"
           docker network create "$NETWORK"
           docker run -d \
             --name "$STUB" \
@@ -1384,7 +1415,7 @@ jobs:
             -v "$GITHUB_WORKSPACE/apps/ceremony-app/checks:/checks:ro" \
             -e HOST=0.0.0.0 \
             -e PORT=4431 \
-            node:26-alpine node /checks/interaction-stub.mts
+            "$base" node /checks/interaction-stub.mts
           docker run -d \
             --name "$CONTAINER" \
             --network "$NETWORK" \
@@ -1860,3 +1891,110 @@ jobs:
       - name: Stop container
         if: always()
         run: docker rm -f "$CONTAINER" || true
+
+  # The other workflows of a pull request (#1543): release-npm runs on each
+  # one, and crypto-native, pqc-interop, upgrade-test, security-review-image
+  # and release-images on the ones their path filters match. This job passes
+  # when every one that ran on the head commit did, so the gate below covers
+  # them. `needs` does not reach another workflow, and a path-filtered one
+  # cannot be a required check of its own: a pull request its filter leaves
+  # out would wait for it forever. scripts/ci-gate holds the rules.
+  #
+  # It starts once two of CI's longest parts have passed. When one failed it is
+  # skipped, which the gate refuses: a run offers "Re-run failed jobs" only
+  # after its last job ended, so a red one must not wait for another workflow.
+  # `!cancelled()` rather than the default `success()`, which a skipped
+  # `ui-checks-project` would turn into a skip; and not `always()`, so a newer
+  # push ends the wait instead of queueing behind it. On a push to main there
+  # is nothing to hold back, and the job passes without waiting.
+  #
+  # Once a failed run of another workflow has passed on a second try, "Re-run
+  # failed jobs" on the CI run runs this job and the gate again.
+  other-workflows:
+    needs: [integration, ui-checks]
+    if: ${{ !cancelled() && needs.integration.result == 'success' && needs.ui-checks.result == 'success' }}
+    runs-on: ubuntu-latest
+    # Above the hour the script waits.
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # No install: the script uses Node's standard library only.
+      - name: Every other workflow of the head commit passed
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-gate/other-workflows.mjs
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # The gate (#1543): the one check the ruleset of `main` requires, so a pull
+  # request merges only when this job passed. It needs every job above, and
+  # fails when one failed or was cancelled, or was skipped for a reason
+  # scripts/ci-gate/lib.mjs does not name (`MAY_SKIP`, `PULL_REQUEST_ONLY`).
+  #
+  # A new job goes into `needs`: the unit suite and the gate itself refuse a
+  # job that is missing there.
+  #
+  # A pull request into `main` reports the name the ruleset asks for. So does
+  # one in a native stack that ends at `main`: Actions gives its run the stack's
+  # base as `base_ref`, the run tests its merge with everything below it, and
+  # the ruleset asks each pull request of the stack for this check.
+  #
+  # One into another branch, outside a stack, reports another name. It ran the
+  # path-filtered workflows for its difference from that branch alone, and
+  # pointing it at `main` later starts no run: under the same name its green
+  # check would then count for `main`. It needs a new run, from a push or from
+  # closing and reopening it. So does one taken out of a stack and pointed at
+  # `main` by hand, but there the old check keeps the name: nothing asks for it.
+  #
+  # `always()`, on the job and on its step, for the reasons given at
+  # `ui-checks`: a job its condition skips reports success. Without the
+  # checkout the script is not there, and the step fails.
+  ci-ok:
+    name: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' && 'ci-ok (not into main)' || 'ci-ok' }}
+    needs:
+      - affected
+      - format
+      - actionlint
+      - audit
+      - gitleaks
+      - ui-checks-plan
+      - ui-checks-project
+      - ui-checks
+      - coverage
+      - integration-shard
+      - integration
+      - stable-surface
+      - docker-smoke
+      - wire-suite
+      - conformance-matrix
+      - portal-smoke
+      - ceremony-smoke
+      - proxy-headers
+      - console-smoke
+      - other-workflows
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Every job passed
+        if: ${{ always() }}
+        run: node scripts/ci-gate/jobs.mjs .github/workflows/ci.yml
+        env:
+          NEEDS: ${{ toJSON(needs) }}

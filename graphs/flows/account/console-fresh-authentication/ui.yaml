@@ -32,6 +32,7 @@ status: captured
 title: The account console's outcome of a change
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: AccountAction.task }
 changes: { key: AccountAction.changes }
 samples:

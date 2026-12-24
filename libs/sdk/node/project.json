@@ -17,8 +17,27 @@
           "target": "sdk-vectors"
         }
       ],
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
+        {
+          "externalDependencies": ["vitest", "typescript", "ajv"]
+        },
+        {
+          "env": "CI"
+        },
+        {
+          "dependentTasksOutputFiles": "**/*.js",
+          "transitive": true
+        },
+        "{workspaceRoot}/apps/docs-site/public/first-party/**/*"
+      ],
       "metadata": {
-        "description": "vitest run, after shared-test-vectors:sdk-vectors, which runs the shared vector families this SDK claims in vectors/claims.json through vectors/adapter.ts (#597, #598)."
+        "description": "vitest run, after shared-test-vectors:sdk-vectors, which runs the shared vector families this SDK claims in vectors/claims.json through vectors/adapter.ts (#597, #598). `inputs` re-declares the @nx/vitest-inferred defaults, because setting it replaces them, and adds the StepView schema and the message catalogue the docs site publishes under apps/docs-site/public/first-party, which a test compares with the package's (#717)."
       }
     },
     "build-npm": {

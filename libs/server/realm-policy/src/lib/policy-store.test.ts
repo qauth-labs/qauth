@@ -1221,7 +1221,7 @@ describe('createPolicyStore — a document of an older schema version (#908)', (
       stepUp: { freshSignInSeconds: 60 },
     });
     expect(memory.rows.get('realm-a')).toMatchObject({
-      schemaVersion: '1-rc.5',
+      schemaVersion: '1-rc.6',
       document: { signIn: { stepUp: { freshSignInSeconds: 60 } } },
     });
   });

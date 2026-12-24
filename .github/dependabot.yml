@@ -1,0 +1,83 @@
+# Dependabot moves the digests of the container images this repository runs
+# and builds on (#1547). Every Dockerfile and Compose file names an image as
+# `tag@sha256:…`: the digest says which bytes run, and without these pull
+# requests it would hold back the security fixes a tag gets when its image is
+# built again.
+#
+# A tag moves by hand: Postgres 19 needs a data migration, and the Node major
+# is the one the whole workspace builds with. So every new version is ignored
+# here, and what is left is the digest of the tag a file already names.
+#
+# A directory with a new Dockerfile or Compose image has to be listed here:
+# scripts/image-refs/lib.test.ts fails until it is.
+#
+# A digest is proposed once it is 7 days old, long enough for a hijacked image
+# to be reported and pulled: the wait an npm release gets (minimumReleaseAge in
+# pnpm-workspace.yaml). CI runs the image on the pull request itself.
+# The check is daily: an image is often built again within two weeks, and a
+# weekly one could find each new digest too young.
+#
+# Dependabot reads a Dockerfile's `FROM` lines and a Compose file's services,
+# and none of these. They move by hand, and RELEASING.md has the command that
+# lists the ones left behind:
+# - the images in .github/workflows (services, the Playwright container), and
+#   the Playwright image in apps/ui-checks/scripts;
+# - the `# syntax=` lines of the Dockerfiles, which BuildKit does not obey
+#   where they stand, below other comments;
+# - scripts/upgrade-test/upgrade-test.sh, scripts/secret-scan.sh, the Vault
+#   image of libs/keys/vault and the example in apps/wire-suite/README.md;
+# - two images that command cannot read: actionlint in ci.yml, named by its
+#   digest alone, and Keycloak in apps/cli, whose version is a variable.
+#
+# npm packages are not here: Dependabot alerts and the `audit` job watch them.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories:
+      - /apps/account-console
+      - /apps/admin-console
+      - /apps/auth-server
+      - /apps/ceremony-app
+      - /apps/developer-portal
+      - /apps/migration-runner
+      - /tools/security-review
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 7
+    # One pull request for all of them, so every image is built on one base.
+    groups:
+      base-images:
+        patterns: ['*']
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /apps/distributed-e2e
+      - /deploy/reference/distributed
+      - /examples
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 7
+    groups:
+      compose-images:
+        patterns: ['*']
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+    commit-message:
+      prefix: build
+      include: scope
