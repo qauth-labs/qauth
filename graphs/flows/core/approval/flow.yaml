@@ -385,7 +385,7 @@ states:
       An interaction record of purpose approval, holding the approval's id and realm, the approver's account and the
       session's id and issue time, never the operation or the note; it expires with the approval, or sooner. A new
       secret in the __Host-qauth_flow cookie binds it to this browser; interaction.created is recorded.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1183
+    source: apps/auth-server/src/app/helpers/interaction.ts:1191
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -527,7 +527,7 @@ states:
     description: >-
       As every answer (#616), once the origin, the flow cookie and the CSRF value pass: one answer of the step is
       decided, and any other waits or is refused. The body is at most 64 KiB. A failure after this gives the turn back.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1434
+    source: apps/auth-server/src/app/helpers/interaction.ts:1442
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -545,7 +545,7 @@ states:
     description: >-
       The answer is a decision, approve or deny, and with approve the assertion. A refusal gives the turn back; the step
       and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:748
+    source: apps/auth-server/src/app/routes/interaction-api.ts:769
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
@@ -769,7 +769,7 @@ states:
       The record is deleted and its secret leaves the flow cookie; interaction.answered is recorded. The interaction
       signs nobody in: its transaction is empty, no session is opened and no token is issued. The browser goes to the
       page that says how the answer ended.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1119
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1140
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -807,7 +807,7 @@ states:
         say: >-
           the interaction's deadline passed while the answer was decided, or the expiry sweep took the record first: what
           the transaction committed stands, the approval included
-        source: apps/auth-server/src/app/helpers/interaction.ts:1715
+        source: apps/auth-server/src/app/helpers/interaction.ts:1736
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
@@ -818,7 +818,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted, its secret leaves the flow cookie, and
       interaction.cancelled is recorded. Nothing is decided: the approval stays pending until it expires, and its link
       works until then.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1482
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1503
     invoke: { external: interactionStore }
     on:
       DONE:

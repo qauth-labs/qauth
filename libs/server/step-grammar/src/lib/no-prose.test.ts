@@ -63,10 +63,11 @@ const interaction = createInteractionMapper();
 const fipa = createFipaMapper(FIPA_SERVES_ALL);
 const paramsOf = (name: StepName) => stepNamed(name).example.step.params as never;
 
-/** A step's example params as the engine would offer them: `reasons` only after `password_rejected`. */
+/** A step's example params as the engine would offer them: `reasons` and `rejected` only after their error. */
 function offeredParams(name: StepName, error?: string): never {
   const params = { ...(paramsOf(name) as Record<string, unknown>) };
   if (name === 'new_password' && error !== 'password_rejected') delete params['reasons'];
+  if (name === 'profile' && error !== 'profile_rejected') delete params['rejected'];
   return params as never;
 }
 
@@ -134,7 +135,10 @@ function schemaAt(
   const inner = (value as Record<string | number, unknown>)[head];
   if (typeof head === 'number') return schemaAt(schema['items'] as JsonSchema, inner, rest);
   const properties = schema['properties'] as Record<string, JsonSchema> | undefined;
-  const member = properties?.[head];
+  // A map (#1506) names its members' one schema in place of properties.
+  const entries = schema['additionalProperties'];
+  const member =
+    properties?.[head] ?? (typeof entries === 'object' ? (entries as JsonSchema) : undefined);
   if (member === undefined) throw new Error(`no schema for member ${String(head)}`);
   return schemaAt(member, inner, rest);
 }
@@ -169,6 +173,9 @@ const REALM_TEXT = new Set([
   'webauthn_create options.rp.name',
   'admin_enrolment options.rp.name',
   'account_setup options.rp.name',
+  'profile fields.*.label',
+  'profile fields.*.help',
+  'profile fields.*.options.*.label',
   'upstream providers.*.name',
   'upstream_link provider.name',
 ]);

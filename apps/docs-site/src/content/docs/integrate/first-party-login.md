@@ -239,8 +239,9 @@ issued only to a client whose `flows` list `login`.
 
 **The browser** takes over (`403 redirect_to_web`) for a request that lists no
 step, a dangerous scope, `prompt=consent`, a registration or a reset under
-`max_age` or `prompt=login`, and a step the app did not list (a recovery code,
-which only the hosted pages redeem, among them). The app then starts the
+`max_age` or `prompt=login`, and a step the app did not list (among them a recovery
+code and the realm's [profile details](/integrate/hosted-ui/#the-profile-details),
+which only the hosted pages take). The app then starts the
 redirect flow; the sign-in here is over. A throttled round is never sent to the
 browser: it is `429`, with `Retry-After`.
 

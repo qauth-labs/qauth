@@ -119,12 +119,14 @@ import {
   eventClientIdOf,
   interactionIdHash,
   isInteractionId,
+  PROFILE_STEP,
   SELECT_ACCOUNT_STEP,
 } from '../helpers/interaction-record';
 import { switchSignalOf } from '../helpers/interaction-switch';
 import { leavingUrlOf, sendLeavePage } from '../helpers/leave-page';
 import { ladderEndUserIp } from '../helpers/password-attempts';
 import { createPeerAddressList, type PeerAddressList } from '../helpers/peer-address-list';
+import { shownProfileStep } from '../helpers/profile-step';
 import { encodeQrCode, renderQrCodeSvg } from '../helpers/qr-code';
 import { comesFromRealmOrigin, type OriginRule } from '../helpers/realm-origin';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
@@ -173,8 +175,8 @@ import {
  * An answer is checked in this order, and nothing of the sign-in engine runs
  * before all of it passes: the body's media type, its 64 KiB cap and its form
  * (no repeated field), the same origin (`Sec-Fetch-Site`, else `Origin`), the
- * body's bound for the step it names (16 KiB, 64 KiB for `webauthn_create` and
- * `admin_enrolment`),
+ * body's bound for the step it names (16 KiB, 64 KiB for `webauthn_create`,
+ * `admin_enrolment`, `account_setup` and `profile`),
  * the flow cookie, the step's CSRF value (`helpers/interaction.ts`), then the
  * answer against the step grammar. A request from another origin and a wrong CSRF value get one
  * generic `403`, audited as `request.csrf_rejected`. Then the engine runs one
@@ -276,14 +278,25 @@ import {
 /** An answer's body bound (ADR-017 Decision 7). */
 export const ANSWER_BODY_LIMIT = 16 * 1024;
 
-/** The body bound of an answer to `webauthn_create` (ADR-017 Decision 7), and the parser's. */
+/**
+ * The body bound of an answer to `webauthn_create` (ADR-017 Decision 7), which
+ * the other large answers share ({@link LARGE_ANSWER_STEP_URNS}), and the
+ * parser's.
+ */
 export const WEBAUTHN_CREATE_BODY_LIMIT = 64 * 1024;
 
-/** At most this many members in a form post: no step's answer has more than a few. */
-export const FORM_FIELD_LIMIT = 32;
+/**
+ * At most this many members in a form post: the `profile` step's (#1506), one
+ * for each of a schema's 64 fields, beside `type` and `csrf`. No other step's
+ * answer has more than a few.
+ */
+export const FORM_FIELD_LIMIT = 72;
 
-/** The longest member name a form post may carry: longer than any the grammar declares. */
-export const FORM_FIELD_NAME_LIMIT = 64;
+/**
+ * The longest member name a form post may carry: longer than any the grammar
+ * declares, the longest being `values.` with a profile field's name of 64.
+ */
+export const FORM_FIELD_NAME_LIMIT = 72;
 
 /** The realm's brand while the admin console sets none (#593): the contract's defaults. */
 const DEFAULT_BRAND = Object.freeze({ font: 'system', darkMode: 'enabled' });
@@ -320,18 +333,23 @@ export function parseAnswerForm(text: string): Record<string, string> {
   return fields;
 }
 
-/** The answers that carry a passkey's attestation: 64 KiB bodies (ADR-017 Decision 7). */
-const ATTESTATION_STEP_URNS: readonly unknown[] = [
+/**
+ * The answers with 64 KiB bodies (ADR-017 Decision 7): those that carry a
+ * passkey's attestation, and the profile details (#1506), which may hold 64
+ * values of 255 characters.
+ */
+const LARGE_ANSWER_STEP_URNS: readonly unknown[] = [
   WEBAUTHN_CREATE_STEP_URN,
   ADMIN_ENROLMENT_STEP,
   ACCOUNT_SETUP_STEP,
+  PROFILE_STEP,
 ];
 
 /**
  * The bound of a body: 64 KiB for an answer to `webauthn_create`, to
  * `admin_enrolment` (#621) or to `account_setup` (#1388), whose passkey
- * registration carries the same attestation, 16 KiB for anything else
- * (ADR-017 Decision 7). The parser already refused anything over 64 KiB.
+ * registration carries the same attestation, and to `profile` (#1506), 16 KiB
+ * for anything else (ADR-017 Decision 7). The parser already refused anything over 64 KiB.
  *
  * @throws ContentTooLargeError over the bound
  */
@@ -340,7 +358,7 @@ export function checkAnswerBodySize(body: unknown, bytes: number): void {
     typeof body === 'object' && body !== null
       ? (body as Record<string, unknown>)['type']
       : undefined;
-  const limit = ATTESTATION_STEP_URNS.includes(type)
+  const limit = LARGE_ANSWER_STEP_URNS.includes(type)
     ? WEBAUTHN_CREATE_BODY_LIMIT
     : ANSWER_BODY_LIMIT;
   if (bytes > limit) throw new ContentTooLargeError();
@@ -362,18 +380,21 @@ async function requireRealmOrigin(request: FastifyRequest, rule: OriginRule): Pr
 
 /**
  * The step read of a view: the contract's `Interaction`, with the client's
- * display data for a step that names its client (the consent step, #629).
+ * display data for a step that names its client (the consent step, #629), and
+ * the realm's profile fields for the `profile` step (#1506).
  *
  * @throws InteractionExpiredError for a consent step whose record holds no
  *   client, which no server of #629 writes: the contract requires `client`
  *   there, and the person must see who the client is (ADR-019 Decision 6)
  */
-function stepRead(view: InteractionView) {
+async function stepRead(request: FastifyRequest, view: InteractionView) {
   if (view.step.name === CONSENT_STEP && view.client === undefined) {
     throw new InteractionExpiredError();
   }
   return {
-    ...interactionStepView(view.step),
+    ...interactionStepView(
+      await shownProfileStep(request.server, requestRealm(request).id, view.step)
+    ),
     csrf: view.csrf,
     ...(view.client === undefined ? {} : { client: view.client }),
     // The sign-in links an upstream account (#670): the screens say which.
@@ -543,7 +564,7 @@ export function interactionAnswerRateLimitKey(request: FastifyRequest): string {
  * instead (`leave-page.ts`, #619): a ceremony page's `form-action 'self'`
  * would block a `303` there in Chromium and WebKit.
  */
-function respond(
+async function respond(
   request: FastifyRequest,
   reply: FastifyReply,
   encoding: AnswerEncoding,
@@ -558,7 +579,7 @@ function respond(
     return reply.send({ result: 'redirect', location: outcome.location });
   }
   if (encoding === 'form') return reply.redirect(ceremonyPageUrl(request), 303);
-  return reply.send({ result: 'step', interaction: stepRead(outcome.view) });
+  return reply.send({ result: 'step', interaction: await stepRead(request, outcome.view) });
 }
 
 /** The absolute URL of the interaction's ceremony page, on the realm's issuer. */
@@ -1155,7 +1176,7 @@ export default async function (fastify: FastifyInstance) {
       const view = await readInteractionStep(request, interactionIdOf(request), {
         takeNotice: true,
       });
-      return reply.send(stepRead(view));
+      return reply.send(await stepRead(request, view));
     }
   );
 

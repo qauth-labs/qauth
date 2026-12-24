@@ -1655,6 +1655,100 @@
                       "expiresAt": "2026-10-26T10:00:00Z"
                     }
                   },
+                  "profile": {
+                    "summary": "urn:qauth:ia:profile:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:profile:v1-rc.0",
+                      "error": "profile_rejected",
+                      "alternatives": [],
+                      "params": {
+                        "urn:qauth:ia:profile:v1-rc.0": {
+                          "purpose": "missing",
+                          "fields": [
+                            {
+                              "name": "department",
+                              "label": "Department",
+                              "help": "The team you work in.",
+                              "type": "choice",
+                              "required": true,
+                              "options": [
+                                {
+                                  "value": "sales",
+                                  "label": "Sales"
+                                },
+                                {
+                                  "value": "support",
+                                  "label": "Support"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "nickname",
+                              "label": "Nickname",
+                              "type": "text",
+                              "required": false,
+                              "max_length": 40
+                            }
+                          ],
+                          "rejected": [
+                            {
+                              "field": "department",
+                              "code": "required"
+                            }
+                          ]
+                        }
+                      },
+                      "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                      "client": {
+                        "kind": "cimd",
+                        "verifiedDomain": {
+                          "host": "app.example.com",
+                          "registrableDomain": "example.com",
+                          "sharedHosting": false
+                        },
+                        "redirect": {
+                          "target": "host",
+                          "host": "app.example.com"
+                        },
+                        "declaredName": "Example Notes",
+                        "newClient": false
+                      },
+                      "brand": {
+                        "logo": {
+                          "light": {
+                            "url": "/ui/assets/logo-3f9a1c2e.svg",
+                            "width": 160,
+                            "height": 40
+                          }
+                        },
+                        "colors": {
+                          "light": {
+                            "primary": "#1f5fbf"
+                          },
+                          "dark": {
+                            "primary": "#7aa7ef",
+                            "background": "#10141a"
+                          }
+                        },
+                        "font": "inter",
+                        "links": {
+                          "privacy": "https://example.com/privacy",
+                          "help": "https://example.com/help"
+                        },
+                        "strings": {
+                          "en": {
+                            "name": "Example",
+                            "title": "Sign in to Example"
+                          }
+                        },
+                        "darkMode": "enabled"
+                      },
+                      "uiLocales": [
+                        "en"
+                      ],
+                      "expiresAt": "2026-10-26T10:00:00Z"
+                    }
+                  },
                   "approval": {
                     "summary": "urn:qauth:ia:approval:v1-rc.0",
                     "value": {
@@ -2434,6 +2528,20 @@
                             "id": "dXNlci1oYW5kbGUtYWRh",
                             "name": "ada@example.com",
                             "displayName": "ada@example.com"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "profile": {
+                    "summary": "urn:qauth:ia:profile:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:profile:v1-rc.0",
+                      "data": {
+                        "urn:qauth:ia:profile:v1-rc.0": {
+                          "identifier": "alice@example.com",
+                          "values": {
+                            "nickname": "Ali"
                           }
                         }
                       }
@@ -3694,7 +3802,7 @@
       "post": {
         "operationId": "interactions.answer",
         "summary": "Answer the current step",
-        "description": "Answer the current step, or one of the alternatives it offers, with the CSRF value of the step read. As JSON or as a plain HTML form post (`application/x-www-form-urlencoded`, UTF-8) with the same members, so a page works without JavaScript. In a form post every value is a string: a boolean is `true` or `false` (an unchecked checkbox sends nothing, which means `false`), and no member may be repeated. The request must come from the realm origin: `Sec-Fetch-Site` must be `same-origin`; when the browser sent no `Sec-Fetch-Site`, `Origin` must equal the realm origin, and an `Origin` of `null` or of any other origin is refused. A request that fails gets 403 `forbidden`. The server checks the origin, then the flow cookie, then the CSRF value, and runs no engine work before all three pass. A body is at most 16 KiB, or 64 KiB for an answer to `webauthn_create`, `admin_enrolment` or `account_setup`, which may carry a passkey registration (ADR-017 Decision 7); a larger one gets 413. A refused answer, such as a wrong password, is not an error: the same step comes back with `error` set and a new CSRF value.",
+        "description": "Answer the current step, or one of the alternatives it offers, with the CSRF value of the step read. As JSON or as a plain HTML form post (`application/x-www-form-urlencoded`, UTF-8) with the same members, so a page works without JavaScript. In a form post every value is a string: a boolean is `true` or `false` (an unchecked checkbox sends nothing, which means `false`), each value of a member that is a map (`values` of `profile`) is a field of its own named `<member>.<name>`, and no member may be repeated. The request must come from the realm origin: `Sec-Fetch-Site` must be `same-origin`; when the browser sent no `Sec-Fetch-Site`, `Origin` must equal the realm origin, and an `Origin` of `null` or of any other origin is refused. A request that fails gets 403 `forbidden`. The server checks the origin, then the flow cookie, then the CSRF value, and runs no engine work before all three pass. A body is at most 16 KiB, or 64 KiB for an answer to `webauthn_create`, `admin_enrolment` or `account_setup`, which may carry a passkey registration (ADR-017 Decision 7), or to `profile`, which carries every field of the realm’s profile; a larger one gets 413. A refused answer, such as a wrong password, is not an error: the same step comes back with `error` set and a new CSRF value.",
         "tags": [
           "Interaction"
         ],
@@ -3913,6 +4021,17 @@
                     "type": "urn:qauth:ia:account_setup:v1-rc.0",
                     "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
                     "new_password": "correct horse battery staple"
+                  }
+                },
+                "profile": {
+                  "summary": "urn:qauth:ia:profile:v1-rc.0",
+                  "value": {
+                    "type": "urn:qauth:ia:profile:v1-rc.0",
+                    "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                    "values": {
+                      "department": "sales",
+                      "nickname": "Ali"
+                    }
                   }
                 },
                 "approval": {
@@ -4841,6 +4960,13 @@
                       "location": "https://auth.example.com/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU"
                     }
                   },
+                  "profile": {
+                    "summary": "urn:qauth:ia:profile:v1-rc.0",
+                    "value": {
+                      "result": "redirect",
+                      "location": "https://app.example.com/callback?code=uY29tL2F1dGhlbnRpY2F0aW9u&state=af0ifjsldkj&iss=https%3A%2F%2Fauth.example.com"
+                    }
+                  },
                   "approval": {
                     "summary": "urn:qauth:ia:approval:v1-rc.0",
                     "value": {
@@ -5378,7 +5504,7 @@
       "post": {
         "operationId": "interactions.cancel",
         "summary": "Cancel the interaction",
-        "description": "End the interaction without completing it: the client gets `access_denied`, and a logout ends with the person still signed in. As JSON or as a plain HTML form post (`application/x-www-form-urlencoded`, UTF-8) with the same members, so a page works without JavaScript. In a form post every value is a string: a boolean is `true` or `false` (an unchecked checkbox sends nothing, which means `false`), and no member may be repeated. The request must come from the realm origin: `Sec-Fetch-Site` must be `same-origin`; when the browser sent no `Sec-Fetch-Site`, `Origin` must equal the realm origin, and an `Origin` of `null` or of any other origin is refused. A request that fails gets 403 `forbidden`. The server checks the origin, then the flow cookie, then the CSRF value, and runs no engine work before all three pass. A body is at most 16 KiB, or 64 KiB for an answer to `webauthn_create`, `admin_enrolment` or `account_setup`, which may carry a passkey registration (ADR-017 Decision 7); a larger one gets 413.",
+        "description": "End the interaction without completing it: the client gets `access_denied`, and a logout ends with the person still signed in. As JSON or as a plain HTML form post (`application/x-www-form-urlencoded`, UTF-8) with the same members, so a page works without JavaScript. In a form post every value is a string: a boolean is `true` or `false` (an unchecked checkbox sends nothing, which means `false`), each value of a member that is a map (`values` of `profile`) is a field of its own named `<member>.<name>`, and no member may be repeated. The request must come from the realm origin: `Sec-Fetch-Site` must be `same-origin`; when the browser sent no `Sec-Fetch-Site`, `Origin` must equal the realm origin, and an `Origin` of `null` or of any other origin is refused. A request that fails gets 403 `forbidden`. The server checks the origin, then the flow cookie, then the CSRF value, and runs no engine work before all three pass. A body is at most 16 KiB, or 64 KiB for an answer to `webauthn_create`, `admin_enrolment` or `account_setup`, which may carry a passkey registration (ADR-017 Decision 7), or to `profile`, which carries every field of the realm’s profile; a larger one gets 413.",
         "tags": [
           "Interaction"
         ],
@@ -5686,7 +5812,7 @@
       "post": {
         "operationId": "interactions.locale.set",
         "summary": "Choose the language of the interaction’s pages",
-        "description": "Keep the language the person chose for the pages of this interaction (#1365), with the CSRF value of the step read: every step read returns it as `chosenLocale` from then on, and a page shows itself in it when it has a locale that serves it. It answers no step: the current step, its CSRF value and the interaction’s expiry stay as they were, so the step’s own form still answers it, and a choice made again replaces the last one. As JSON or as a plain HTML form post (`application/x-www-form-urlencoded`, UTF-8) with the same members, so a page works without JavaScript. In a form post every value is a string: a boolean is `true` or `false` (an unchecked checkbox sends nothing, which means `false`), and no member may be repeated. The request must come from the realm origin: `Sec-Fetch-Site` must be `same-origin`; when the browser sent no `Sec-Fetch-Site`, `Origin` must equal the realm origin, and an `Origin` of `null` or of any other origin is refused. A request that fails gets 403 `forbidden`. The server checks the origin, then the flow cookie, then the CSRF value, and runs no engine work before all three pass. A body is at most 16 KiB, or 64 KiB for an answer to `webauthn_create`, `admin_enrolment` or `account_setup`, which may carry a passkey registration (ADR-017 Decision 7); a larger one gets 413. The body’s form is checked before the flow cookie, as a cancel’s members are: a `locale` that is not a tag in the form of the `uiLocales` items, or a member beside `csrf` and `locale`, gets 400 `bad_request` whatever the cookie. A finished or expired interaction gets 410 `interaction_expired`, as an answer does; nothing is written then. While another answer to the step is being processed, nothing is written either, and the result is the step as it now is.",
+        "description": "Keep the language the person chose for the pages of this interaction (#1365), with the CSRF value of the step read: every step read returns it as `chosenLocale` from then on, and a page shows itself in it when it has a locale that serves it. It answers no step: the current step, its CSRF value and the interaction’s expiry stay as they were, so the step’s own form still answers it, and a choice made again replaces the last one. As JSON or as a plain HTML form post (`application/x-www-form-urlencoded`, UTF-8) with the same members, so a page works without JavaScript. In a form post every value is a string: a boolean is `true` or `false` (an unchecked checkbox sends nothing, which means `false`), each value of a member that is a map (`values` of `profile`) is a field of its own named `<member>.<name>`, and no member may be repeated. The request must come from the realm origin: `Sec-Fetch-Site` must be `same-origin`; when the browser sent no `Sec-Fetch-Site`, `Origin` must equal the realm origin, and an `Origin` of `null` or of any other origin is refused. A request that fails gets 403 `forbidden`. The server checks the origin, then the flow cookie, then the CSRF value, and runs no engine work before all three pass. A body is at most 16 KiB, or 64 KiB for an answer to `webauthn_create`, `admin_enrolment` or `account_setup`, which may carry a passkey registration (ADR-017 Decision 7), or to `profile`, which carries every field of the realm’s profile; a larger one gets 413. The body’s form is checked before the flow cookie, as a cancel’s members are: a `locale` that is not a tag in the form of the `uiLocales` items, or a member beside `csrf` and `locale`, gets 400 `bad_request` whatever the cookie. A finished or expired interaction gets 410 `interaction_expired`, as an answer does; nothing is written then. While another answer to the step is being processed, nothing is written either, and the result is the step as it now is.",
         "tags": [
           "Interaction"
         ],
@@ -6789,6 +6915,28 @@
             "if": {
               "properties": {
                 "step": {
+                  "const": "urn:qauth:ia:profile:v1-rc.0"
+                }
+              },
+              "required": [
+                "step"
+              ]
+            },
+            "then": {
+              "properties": {
+                "params": {
+                  "type": "object",
+                  "required": [
+                    "urn:qauth:ia:profile:v1-rc.0"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "step": {
                   "const": "urn:qauth:ia:approval:v1-rc.0"
                 }
               },
@@ -6926,6 +7074,7 @@
           "urn:qauth:ia:logout_confirm:v1-rc.0",
           "urn:qauth:ia:admin_enrolment:v1-rc.0",
           "urn:qauth:ia:account_setup:v1-rc.0",
+          "urn:qauth:ia:profile:v1-rc.0",
           "urn:qauth:ia:approval:v1-rc.0",
           "urn:qauth:ia:wallet:v1-rc.0",
           "urn:qauth:ia:wallet_link:v1-rc.0",
@@ -6952,7 +7101,8 @@
           "service_unavailable",
           "already_linked",
           "provider_linked",
-          "invalid_user_code"
+          "invalid_user_code",
+          "profile_rejected"
         ],
         "description": "Why an answer was refused. Each step names its own closed set (`x-qauth-step` beside its params, and its schema file)."
       },
@@ -7031,6 +7181,9 @@
           },
           "urn:qauth:ia:account_setup:v1-rc.0": {
             "$ref": "#/components/schemas/AccountSetupParams"
+          },
+          "urn:qauth:ia:profile:v1-rc.0": {
+            "$ref": "#/components/schemas/ProfileParams"
           },
           "urn:qauth:ia:approval:v1-rc.0": {
             "$ref": "#/components/schemas/ApprovalParams"
@@ -7125,6 +7278,9 @@
             "$ref": "#/components/schemas/AccountSetupAnswer"
           },
           {
+            "$ref": "#/components/schemas/ProfileAnswer"
+          },
+          {
             "$ref": "#/components/schemas/ApprovalAnswer"
           },
           {
@@ -7167,6 +7323,7 @@
             "urn:qauth:ia:logout_confirm:v1-rc.0": "#/components/schemas/LogoutConfirmAnswer",
             "urn:qauth:ia:admin_enrolment:v1-rc.0": "#/components/schemas/AdminEnrolmentAnswer",
             "urn:qauth:ia:account_setup:v1-rc.0": "#/components/schemas/AccountSetupAnswer",
+            "urn:qauth:ia:profile:v1-rc.0": "#/components/schemas/ProfileAnswer",
             "urn:qauth:ia:approval:v1-rc.0": "#/components/schemas/ApprovalAnswer",
             "urn:qauth:ia:wallet:v1-rc.0": "#/components/schemas/WalletAnswer",
             "urn:qauth:ia:wallet_link:v1-rc.0": "#/components/schemas/WalletLinkAnswer",
@@ -7364,6 +7521,9 @@
           },
           "urn:qauth:ia:account_setup:v1-rc.0": {
             "$ref": "#/components/schemas/AccountSetupPersonalData"
+          },
+          "urn:qauth:ia:profile:v1-rc.0": {
+            "$ref": "#/components/schemas/ProfilePersonalData"
           },
           "urn:qauth:ia:approval:v1-rc.0": {
             "$ref": "#/components/schemas/ApprovalPersonalData"
@@ -10482,6 +10642,259 @@
             "additionalProperties": false
           }
         },
+        "additionalProperties": false
+      },
+      "ProfileParams": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "sign_up",
+              "first_upstream",
+              "requested",
+              "missing"
+            ],
+            "description": "Why the details are asked for, so one screen can say so. `sign_up`: the person just created the account. `first_upstream`: an upstream provider’s sign-in just created it. `requested`: an admin asked for it. `missing`: a required field has no value."
+          },
+          "fields": {
+            "type": "array",
+            "description": "The fields to show, in the realm’s order, as its schema is at this read. Empty when the realm took the last of them away while the step was open: an answer with no values goes on.",
+            "items": {
+              "type": "object",
+              "description": "One field of the realm’s user profile schema that the person edits.",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z][a-zA-Z0-9]{0,63}$",
+                  "description": "The field’s name: the member of `values` that answers it."
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                  "x-qauth-display": "realm",
+                  "description": "What the form calls the field."
+                },
+                "help": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280,
+                  "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                  "x-qauth-display": "realm",
+                  "description": "One or two sentences the form shows with the field. Absent when the realm wrote none."
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "date",
+                    "choice"
+                  ],
+                  "description": "How the value is asked for: one line of text, a date, or one of `options`."
+                },
+                "required": {
+                  "type": "boolean",
+                  "description": "Whether every account must hold a value. A field that is not required can be left empty."
+                },
+                "min_length": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "For a `text` field with a length rule: the fewest characters a value has, in code points."
+                },
+                "max_length": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 255,
+                  "description": "For a `text` field: the most characters a value has, in code points."
+                },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "url"
+                  ],
+                  "description": "For a `text` field whose value is a mail address or an `http` or `https` URL. It is a value of the profile, never an address QAuth verifies or sends to."
+                },
+                "min": {
+                  "type": "string",
+                  "maxLength": 10,
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "description": "For a `date` field with a range: the first day it takes, `YYYY-MM-DD`."
+                },
+                "max": {
+                  "type": "string",
+                  "maxLength": 10,
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "description": "For a `date` field with a range: the last day it takes, `YYYY-MM-DD`."
+                },
+                "options": {
+                  "type": "array",
+                  "description": "For a `choice` field: the values it takes, in the order the form lists them.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+                        "description": "The value an answer carries."
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                        "x-qauth-display": "realm",
+                        "description": "What the form shows for it."
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 64
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "type",
+                "required"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 64
+          },
+          "rejected": {
+            "type": "array",
+            "description": "After a refused answer: every refused field, and why.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z][a-zA-Z0-9]{0,63}$",
+                  "description": "The refused field, as the answer named it. One that `fields` does not list is not the person’s to edit, or is not in the realm’s schema."
+                },
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "required",
+                    "unknown",
+                    "read_only",
+                    "too_short",
+                    "too_long",
+                    "invalid_format",
+                    "not_allowed"
+                  ],
+                  "description": "Why. `required`: it needs a value. `unknown`: the schema has no such field. `read_only`: only an admin edits it. `too_short`, `too_long`: outside its length. `invalid_format`: not the text, date, mail address or URL it takes. `not_allowed`: not one of its options, or a day outside its range."
+                }
+              },
+              "required": [
+                "field",
+                "code"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 64
+          }
+        },
+        "required": [
+          "purpose",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "x-qauth-step": {
+          "name": "urn:qauth:ia:profile:v1-rc.0",
+          "transports": [
+            "interaction"
+          ],
+          "errors": [
+            "profile_rejected"
+          ],
+          "amr": []
+        }
+      },
+      "ProfileAnswer": {
+        "type": "object",
+        "description": "An answer to `urn:qauth:ia:profile:v1-rc.0`.",
+        "properties": {
+          "type": {
+            "const": "urn:qauth:ia:profile:v1-rc.0",
+            "description": "The step this request answers."
+          },
+          "csrf": {
+            "$ref": "#/components/schemas/Csrf"
+          },
+          "values": {
+            "type": "object",
+            "description": "The values by field name. A field left out keeps the value it has. In a form post each is a member of its own, `values.<name>`, and a blank one counts as left out: a page without JavaScript cannot show the value the account has, so it must not empty it.",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-zA-Z0-9]{0,63}$",
+              "description": "A field’s name."
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "The value; spaces at either end are removed. In JSON, an empty string empties the field. One longer than the field takes is refused with `too_long`."
+            },
+            "maxProperties": 64
+          }
+        },
+        "required": [
+          "type",
+          "csrf"
+        ],
+        "additionalProperties": false
+      },
+      "ProfilePersonalData": {
+        "type": "object",
+        "description": "Who the details are about, and the values the form starts with.",
+        "properties": {
+          "identifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "The identifier of the account this transaction is for. Before a first factor succeeds it is the identifier exactly as the person gave it, after the one normalisation every input gets, whether or not an account holds it, so it tells nothing about which accounts exist; the form the account holds appears only after authentication. Personal data: only the personal-data read returns it."
+          },
+          "values": {
+            "type": "object",
+            "description": "What is known of the fields, by name: the account’s own values, else what an upstream provider sent, or, after a refused answer, what the person typed. A field with no value is absent, and so is a typed value this contract’s display rule refuses.",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-zA-Z0-9]{0,63}$",
+              "description": "A field’s name."
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+              "x-qauth-display": "account",
+              "description": "The field’s value."
+            },
+            "maxProperties": 64
+          }
+        },
+        "required": [
+          "values"
+        ],
         "additionalProperties": false
       },
       "ApprovalParams": {

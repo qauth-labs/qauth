@@ -7,6 +7,8 @@ import {
 
 import type {
   AccountDirectory,
+  AccountProfileForm,
+  AccountProfiles,
   AccountRegistration,
   AccountRegistrations,
   AccountReset,
@@ -24,6 +26,7 @@ import type {
   PasswordReplacement,
   PasswordUpdates,
   PasswordVerifier,
+  ProfileSaveOutcome,
   RealmSignInPolicy,
   RequiredAction,
   RequiredActionSource,
@@ -262,6 +265,75 @@ export class FakeRequiredActions implements RequiredActionStore {
         ),
       });
     }
+  }
+}
+
+/** One field of a {@link FakeProfiles}' schema: what the step carries, and who may edit it. */
+export type FakeProfileField = AccountProfileForm['fields'][number] & {
+  /** A field only an admin edits: never in the step, and refused by name. */
+  readonly adminOnly?: true;
+};
+
+/**
+ * The accounts' profile details over a schema and a map of values by user id
+ * (#1506). `provided` is what an upstream provider sent, shown while the
+ * account has no value of its own. A value is refused when it is longer than
+ * its field's `max_length`. Each read and each accepted save is recorded.
+ */
+export class FakeProfiles implements AccountProfiles {
+  readonly values = new Map<string, Record<string, string>>();
+  readonly provided = new Map<string, Record<string, string>>();
+  readonly reads: string[] = [];
+  readonly saved: Parameters<AccountProfiles['save']>[0][] = [];
+  /** Answers the next save in place of storing it. */
+  outcome?: ProfileSaveOutcome;
+
+  constructor(public schema: readonly FakeProfileField[] = []) {}
+
+  private editable(): AccountProfileForm['fields'] {
+    return this.schema.filter((field) => field.adminOnly !== true);
+  }
+
+  async required(): Promise<boolean> {
+    return this.editable().some((field) => field.required);
+  }
+
+  async read({ userId }: { readonly userId: string }): Promise<AccountProfileForm> {
+    this.reads.push(userId);
+    const own = this.values.get(userId) ?? {};
+    const fields = this.editable();
+    return {
+      fields,
+      values: { ...this.provided.get(userId), ...own },
+      incomplete: fields.some((field) => field.required && own[field.name] === undefined),
+    };
+  }
+
+  async save(input: Parameters<AccountProfiles['save']>[0]): Promise<ProfileSaveOutcome> {
+    if (this.outcome !== undefined) return this.outcome;
+    const next = { ...this.values.get(input.userId) };
+    const rejected: { field: string; code: 'required' | 'unknown' | 'read_only' | 'too_long' }[] =
+      [];
+    for (const [name, value] of Object.entries(input.values)) {
+      const field = this.schema.find((held) => held.name === name);
+      if (field === undefined) rejected.push({ field: name, code: 'unknown' });
+      else if (field.adminOnly === true) rejected.push({ field: name, code: 'read_only' });
+      else if (value.length > (field.max_length ?? 255)) {
+        rejected.push({ field: name, code: 'too_long' });
+      } else if (value === '') delete next[name];
+      else next[name] = value;
+    }
+    for (const field of this.editable()) {
+      if (field.required && next[field.name] === undefined) {
+        if (!rejected.some((held) => held.field === field.name)) {
+          rejected.push({ field: field.name, code: 'required' });
+        }
+      }
+    }
+    if (rejected.length > 0) return { kind: 'rejected', rejected };
+    this.values.set(input.userId, next);
+    this.saved.push(Object.freeze({ ...input }));
+    return { kind: 'saved' };
   }
 }
 

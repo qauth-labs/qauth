@@ -59,6 +59,8 @@ scope:
     - 'a FiPA client: it never serves webauthn_create, recovery_codes or recovery_code here, so its registration asks
       for the address alone, and its sign-in offers no recovery code'
     - 'the sign-in with the passkey later, passkey-first: flows/core/passkey'
+    - "the profile details of the new account, asked for once its recovery codes are confirmed, where the realm's schema
+      has a field the person edits: flows/core/profile-completion (#1506)"
     - 'a store failure while an audit record is written: the round fails, and the transport answers it as a failed
       round of its own'
 

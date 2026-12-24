@@ -231,9 +231,8 @@ const REQUIRED_ACTIONS: ReadonlyMap<string, { action?: RequiredAction; finding: 
         finding: {
           ...inUsersFile,
           status: 'changed',
-          issue: 1506,
           detail:
-            'QAuth keeps the action, and asks for it once its sign-in has the step. Until then nobody is asked.',
+            'The next sign-in asks for the profile fields that the person edits. An admin edits those of `realm.json`, so give a field to the person first: while the realm has none of theirs, nobody is asked and the account keeps the action.',
         },
       },
     ],

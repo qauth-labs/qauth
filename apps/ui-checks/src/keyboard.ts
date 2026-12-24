@@ -27,7 +27,15 @@ interface Stop {
   description: string;
   /** Focus left the page (to the browser's own controls). */
   left: boolean;
+  /** A native date or time field: the browser gives each of its parts a Tab stop of its own. */
+  segmented: boolean;
 }
+
+/**
+ * The most Tab stops one native date or time field takes: a `datetime-local` field's month, day,
+ * year, hour, minute, day period and picker button. Focus that stays on one for longer is trapped.
+ */
+const MAX_SEGMENT_STOPS = 7;
 
 export interface CheckKeyboardOptions {
   /** The page's id, for messages. */
@@ -193,7 +201,7 @@ function focusedStop(): Stop {
   let active = document.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   if (!active || active === document.body || active === document.documentElement) {
-    return { index: -1, description: 'the page', left: true };
+    return { index: -1, description: 'the page', left: true, segmented: false };
   }
   const candidates = (window as unknown as { __uiChecksCandidates: Element[] })
     .__uiChecksCandidates;
@@ -202,7 +210,14 @@ function focusedStop(): Stop {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 60);
-  return { index: candidates.indexOf(active), description: `<${tag}> "${name}"`, left: false };
+  return {
+    index: candidates.indexOf(active),
+    description: `<${tag}> "${name}"`,
+    left: false,
+    segmented: active.matches(
+      'input:is([type="date"], [type="datetime-local"], [type="month"], [type="time"], [type="week"])'
+    ),
+  };
 }
 
 /**
@@ -212,7 +227,8 @@ function focusedStop(): Stop {
  * - an element a keyboard user must reach (see `collectCandidates`) is never focused;
  * - focus is not visible: the pixels around the focused element are the same as before any
  *   element had focus, so neither a ring nor any other change shows where focus is;
- * - focus is trapped: a Tab leaves it where it was, or it circles through part of the page and
+ * - focus is trapped: a Tab leaves it where it was (but for the parts of a native date or time
+ *   field, which each take one, up to `MAX_SEGMENT_STOPS`), or it circles through part of the page and
  *   never reaches the rest. Circling through every candidate is no trap: a modal dialog keeps
  *   focus inside itself and hides the page behind it.
  */
@@ -277,6 +293,8 @@ export async function checkKeyboard(
   }
   const maxTabs = candidates.length * 2 + 10;
   let previous: Stop | undefined;
+  /** Tab stops taken so far inside the focused date or time field. */
+  let segments = 1;
   let ended = false;
   let wrapped = false;
   for (let tab = 0; tab < maxTabs; tab++) {
@@ -294,11 +312,18 @@ export async function checkKeyboard(
       break;
     }
     if (previous && stop.index === previous.index && stop.description === previous.description) {
+      if (stop.segmented && segments < MAX_SEGMENT_STOPS) {
+        segments++;
+        // The parts of one field are one element's stops: they do not count towards the walk's.
+        tab--;
+        continue;
+      }
       problems.push(`focus is trapped: Tab leaves it on ${stop.description}`);
       ended = true;
       break;
     }
     previous = stop;
+    segments = 1;
     if (stop.index === -1) continue;
     if (visited.has(stop.index)) {
       // Focus came round again: every candidate must have been on the way.

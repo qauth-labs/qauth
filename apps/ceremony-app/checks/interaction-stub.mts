@@ -129,6 +129,13 @@
  *   refused password, `SETUP_PASSKEY_REFUSED_ID`, after a refused passkey;
  *   `SETUP_PASSKEY_ID`, a set-up that offers a passkey
  *   only (a link with no address).
+ * - The profile details (#1506): `PROFILE_ID`, the last step of the sign-up
+ *   whose password is `PROFILE_PASSWORD`, with a required field and optional
+ *   ones of every type; `PROFILE_REFUSED_ID`, the same after a refused value;
+ *   `PROFILE_UPSTREAM_ID`, the first sign-in through a provider, with the
+ *   values it sent; and `PROFILE_REQUESTED_ID` and `PROFILE_MISSING_ID`, a
+ *   later sign-in's, asked for by an admin and for a required field with no
+ *   value.
  * - The approval (#622): `APPROVAL_ID`, another admin's request with a note,
  *   the second of two approvals; `APPROVAL_OWN_ID`, the reader's own request,
  *   the first of two, with no note; `APPROVAL_REFUSED_ID`, the same as the
@@ -573,6 +580,21 @@ export const SETUP_PASSKEY_REFUSED_ID = 'YWNjb3VudC1zZXR1cC1wYXNza2V5LXJlZnVzZWQ
 /** A set-up that offers a passkey only: its link held no address. */
 export const SETUP_PASSKEY_ID = 'YWNjb3VudC1zZXR1cC1wYXNza2V5LWludGVyYWN0LTM';
 
+/** The person's profile details (#1506), last in a sign-up. */
+export const PROFILE_ID = 'cHJvZmlsZS1zaWduLXVwLWludGVyYWN0aW9uLW9mcy0';
+
+/** The same step after a refused value. */
+export const PROFILE_REFUSED_ID = 'cHJvZmlsZS1yZWZ1c2VkLWludGVyYWN0aW9uLTMyYi0';
+
+/** The details at a first sign-in through a provider, which sent some of them. */
+export const PROFILE_UPSTREAM_ID = 'cHJvZmlsZS11cHN0cmVhbS1pbnRlcmFjdGlvbi0zMi0';
+
+/** The details at a later sign-in: an admin asked for them. */
+export const PROFILE_REQUESTED_ID = 'cHJvZmlsZS1yZXF1ZXN0ZWQtaW50ZXJhY3Rpb24tMy0';
+
+/** The details at a later sign-in: a required field has no value. */
+export const PROFILE_MISSING_ID = 'cHJvZmlsZS1taXNzaW5nLWludGVyYWN0aW9uLTMyYi0';
+
 /**
  * The approval (#622): another admin's request with a note, the reader's own, the first after a
  * refused passkey, and one that expired as its page loaded.
@@ -786,6 +808,9 @@ export const VERIFY_CODE = '123456';
 export const BLOCKLISTED_PASSWORD = 'password1234567890';
 export const WEAK_PASSWORD = 'aaaaaaaaaaaaaaaa';
 
+/** A new account's password whose sign-up goes on to the profile details (#1506). */
+export const PROFILE_PASSWORD = 'tell us more about yourself';
+
 /** The new set's ten codes, which also sign in, each once. */
 export const RECOVERY_CODES: readonly string[] = [
   'b4xm-q7rd-n2kc-w5tz',
@@ -844,6 +869,7 @@ const WEBAUTHN_CREATE = step('webauthn_create');
 const TOTP = step('totp');
 const TOTP_SETUP = step('totp_setup');
 const ACCOUNT_SETUP = step('account_setup');
+const PROFILE = step('profile');
 const APPROVAL = step('approval');
 const ADMIN_ENROLMENT = step('admin_enrolment');
 const WALLET = step('wallet');
@@ -1221,6 +1247,56 @@ function challengeRead(
   return stepRead('captcha', 'enabled', [], { params: { [CAPTCHA]: params }, ...extra });
 }
 
+/** The realm's profile fields the person edits (#1506): one of each type, the first required. */
+const PROFILE_FIELDS = [
+  {
+    name: 'jobTitle',
+    label: 'Job title',
+    help: 'As it stands on your badge.',
+    type: 'text',
+    required: true,
+    min_length: 2,
+    max_length: 60,
+  },
+  {
+    name: 'department',
+    label: 'Department',
+    type: 'choice',
+    required: false,
+    options: [
+      { value: 'eng', label: 'Engineering' },
+      { value: 'sales', label: 'Sales' },
+      { value: 'support', label: 'Support' },
+    ],
+  },
+  {
+    name: 'startDate',
+    label: 'Start date',
+    help: 'Your first day at work here.',
+    type: 'date',
+    required: false,
+    min: '2000-01-01',
+  },
+  { name: 'nickname', label: 'Nickname', type: 'text', required: false, max_length: 255 },
+] as const;
+
+/** A profile step's read (#1506), with the refused fields when given. */
+function profileRead(
+  purpose: 'sign_up' | 'first_upstream' | 'requested' | 'missing',
+  rejected?: readonly { readonly field: string; readonly code: string }[]
+): StepRead {
+  return stepRead('profile', 'enabled', [], {
+    params: {
+      [PROFILE]: {
+        purpose,
+        fields: PROFILE_FIELDS,
+        ...(rejected === undefined ? {} : { rejected }),
+      },
+    },
+    ...(rejected === undefined ? {} : { error: 'profile_rejected', trace_id: TRACE_ID }),
+  });
+}
+
 /**
  * An account set-up's read (#1388): a password with the policy's bounds,
  * unless `passkeyOnly`, and a passkey ceremony; the refused password's
@@ -1501,6 +1577,11 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     setupRead(false, undefined, { error: 'invalid_credentials', trace_id: TRACE_ID }),
   ],
   [SETUP_PASSKEY_ID, setupRead(true)],
+  [PROFILE_ID, profileRead('sign_up')],
+  [PROFILE_REFUSED_ID, profileRead('sign_up', [{ field: 'jobTitle', code: 'too_short' }])],
+  [PROFILE_UPSTREAM_ID, profileRead('first_upstream')],
+  [PROFILE_REQUESTED_ID, profileRead('requested')],
+  [PROFILE_MISSING_ID, profileRead('missing')],
   ...[APPROVAL_ID, APPROVAL_OWN_ID, APPROVAL_EXPIRED_ID].map(
     (id) =>
       [
@@ -1797,6 +1878,15 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
     SETUP_PASSKEY_ID,
     { user: { id: USER_HANDLE, name: 'New account', displayName: 'New account' } },
   ],
+  // The profile details (#1506): what is known of each field, or what a refused answer typed.
+  [PROFILE_ID, { identifier: NEW_ACCOUNT, values: {} }],
+  [PROFILE_REFUSED_ID, { identifier: NEW_ACCOUNT, values: { jobTitle: 'x', nickname: 'Ali' } }],
+  [PROFILE_UPSTREAM_ID, { values: { jobTitle: 'Site engineer', department: 'eng' } }],
+  [
+    PROFILE_REQUESTED_ID,
+    { identifier: ACCOUNT, values: { jobTitle: 'Site engineer', startDate: '2024-02-29' } },
+  ],
+  [PROFILE_MISSING_ID, { identifier: ACCOUNT, values: { nickname: 'Ali' } }],
   // The approval (#622): the operation as its renderer showed it, and the requester's note.
   ...[APPROVAL_ID, APPROVAL_REFUSED_ID, APPROVAL_EXPIRED_ID].map(
     (id) =>
@@ -1899,7 +1989,13 @@ function newPasswordOutcome(password: unknown, purpose: string | undefined): Out
           : password === WEAK_PASSWORD
             ? 'too_weak'
             : undefined;
-  if (reason === undefined) return { kind: 'go', location: CLIENT_CALLBACK };
+  if (reason === undefined) {
+    // This one's realm asks a new account for its profile details (#1506).
+    return {
+      kind: 'go',
+      location: password === PROFILE_PASSWORD ? page(PROFILE_ID) : CLIENT_CALLBACK,
+    };
+  }
   const refused =
     REFUSED_PAGES[purpose ?? 'register']?.[reason] ?? REFUSED_PAGES['register']?.[reason];
   return { kind: 'go', location: page(refused ?? NEW_PASSWORD_TOO_SHORT_ID) };
@@ -2010,6 +2106,37 @@ function passkeyOutcome(id: string, read: StepRead, answer: Record<string, unkno
     return { kind: 'go', location: page(PASSKEY_REFUSED.get(id) ?? id) };
   }
   return { kind: 'go', location: AFTER_PASSKEY.get(id) ?? CLIENT_CALLBACK };
+}
+
+/**
+ * What the profile details' answer leads to (#1506): the job title needs at
+ * least two characters, unless the account holds one the answer leaves alone;
+ * anything else goes on to the client. A form post carries each value as
+ * `values.<name>`, and a blank one is left out, as the auth server reads it.
+ */
+function profileOutcome(id: string, answer: Record<string, unknown>): Outcome {
+  const posted = Object.entries(answer).flatMap(([member, value]) =>
+    member.startsWith('values.') && String(value).trim() !== ''
+      ? [[member.slice('values.'.length), value] as const]
+      : []
+  );
+  const values = answer['values'] ?? Object.fromEntries(posted);
+  const names: readonly string[] = PROFILE_FIELDS.map(({ name }) => name);
+  if (
+    typeof values !== 'object' ||
+    values === null ||
+    Object.entries(values).some(
+      ([name, value]) => !names.includes(name) || typeof value !== 'string'
+    )
+  ) {
+    return { kind: 'problem', status: 400 };
+  }
+  const known = PERSONAL.get(id)?.['values'] as Record<string, string> | undefined;
+  const title = (values as Record<string, string>)['jobTitle'] ?? known?.['jobTitle'] ?? '';
+  return {
+    kind: 'go',
+    location: title.trim().length < 2 ? page(PROFILE_REFUSED_ID) : CLIENT_CALLBACK,
+  };
 }
 
 /**
@@ -2310,6 +2437,7 @@ function outcomeOf(
   }
   if (type === WEBAUTHN_GET || type === WEBAUTHN_CREATE) return passkeyOutcome(id, read, answer);
   if (type === ACCOUNT_SETUP) return setupOutcome(id, read, answer);
+  if (type === PROFILE) return profileOutcome(id, answer);
   if (type === APPROVAL) return approvalOutcome(read, answer);
   if (type === ADMIN_ENROLMENT) return enrolmentOutcome(read, answer);
   if (type === TOTP && read.alternatives.includes(IDENTIFIER)) {

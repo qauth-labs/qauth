@@ -210,8 +210,9 @@ as if an admin had required it:
 - `setup_passkey`: a passkey. Set `WEBAUTHN_ENABLED` for the import as the server
   has it: without it the action is left out, since a server without passkeys
   could not meet it and the person could not sign in.
-- `complete_profile`: the profile. The account keeps it, and the sign-in does not
-  ask for it yet.
+- `complete_profile`: the realm's [user profile fields](/reference/realm-policies/#userprofile)
+  that the person edits. While the realm has none, nobody is asked and the account
+  keeps the action.
 
 ### Roles and groups
 

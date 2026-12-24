@@ -5,6 +5,7 @@ import {
   DEVICE_CONFIRM_SCRIPT_URL,
   HOSTED_CHALLENGE_SCRIPT_URL,
   PASSKEY_SCRIPT_URL,
+  PROFILE_SCRIPT_URL,
   RECOVERY_CODES_SCRIPT_URL,
   RESEND_SCRIPT_URL,
   SELECT_ACCOUNT_SCRIPT_URL,
@@ -17,6 +18,7 @@ import { APPROVAL_STEP } from './approval/steps';
 import { CONSENT_STEP } from './consent/steps';
 import { DEVICE_CODE_STEP, DEVICE_CONFIRM_STEP } from './device/steps';
 import { LOGOUT_CONFIRM_STEP } from './logout/steps';
+import { PROFILE_STEP } from './profile/steps';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
 import { TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
 import { SELECT_ACCOUNT_STEP } from './select-account/steps';
@@ -114,7 +116,8 @@ const PASSKEY_STEPS: ReadonlySet<string> = new Set([
  * for a wallet and say how it ended; the device code's
  * (`enhance/device-code.js`) and the device confirmation's
  * (`enhance/device-confirm.js`, #661), each after the sign-in script on its
- * step's page; and none for any other. The start page's route asks for them only when the app shows a
+ * step's page; the profile script (`enhance/profile.js`, #1506) before the
+ * sign-in script, which sends its answer, on the `profile` step's; and none for any other. The start page's route asks for them only when the app shows a
  * screen for the step; its error page loads the copy script alone.
  */
 export function pageScripts(
@@ -133,6 +136,12 @@ export function pageScripts(
     return [
       { src: SIGN_IN_SCRIPT_URL, defer: true },
       { src: RESEND_SCRIPT_URL, defer: true },
+    ];
+  }
+  if (step === PROFILE_STEP) {
+    return [
+      { src: PROFILE_SCRIPT_URL, defer: true },
+      { src: SIGN_IN_SCRIPT_URL, defer: true },
     ];
   }
   if (step === WALLET_PRESENTATION_STEP || step === WALLET_RESULT_STEP) {

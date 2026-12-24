@@ -84,6 +84,7 @@ export type StepName =
   | 'urn:qauth:ia:logout_confirm:v1-rc.0'
   | 'urn:qauth:ia:admin_enrolment:v1-rc.0'
   | 'urn:qauth:ia:account_setup:v1-rc.0'
+  | 'urn:qauth:ia:profile:v1-rc.0'
   | 'urn:qauth:ia:approval:v1-rc.0'
   | 'urn:qauth:ia:wallet:v1-rc.0'
   | 'urn:qauth:ia:wallet_link:v1-rc.0'
@@ -107,6 +108,7 @@ export type StepError =
   | 'already_linked'
   | 'provider_linked'
   | 'invalid_user_code'
+  | 'profile_rejected'
   | (string & {});
 
 /** The params of the offered steps, keyed by step name: the current step’s and each alternative’s. What any reader of the interaction id may see. */
@@ -135,6 +137,7 @@ export interface StepParams {
   'urn:qauth:ia:logout_confirm:v1-rc.0'?: LogoutConfirmParams;
   'urn:qauth:ia:admin_enrolment:v1-rc.0'?: AdminEnrolmentParams;
   'urn:qauth:ia:account_setup:v1-rc.0'?: AccountSetupParams;
+  'urn:qauth:ia:profile:v1-rc.0'?: ProfileParams;
   'urn:qauth:ia:approval:v1-rc.0'?: ApprovalParams;
   'urn:qauth:ia:wallet:v1-rc.0'?: WalletParams;
   'urn:qauth:ia:wallet_link:v1-rc.0'?: WalletLinkParams;
@@ -168,6 +171,7 @@ export type AnswerRequest =
   | LogoutConfirmAnswer
   | AdminEnrolmentAnswer
   | AccountSetupAnswer
+  | ProfileAnswer
   | ApprovalAnswer
   | WalletAnswer
   | WalletLinkAnswer
@@ -237,6 +241,7 @@ export interface StepPersonalData {
   'urn:qauth:ia:logout_confirm:v1-rc.0'?: LogoutConfirmPersonalData;
   'urn:qauth:ia:admin_enrolment:v1-rc.0'?: AdminEnrolmentPersonalData;
   'urn:qauth:ia:account_setup:v1-rc.0'?: AccountSetupPersonalData;
+  'urn:qauth:ia:profile:v1-rc.0'?: ProfilePersonalData;
   'urn:qauth:ia:approval:v1-rc.0'?: ApprovalPersonalData;
   'urn:qauth:ia:wallet:v1-rc.0'?: WalletPersonalData;
   'urn:qauth:ia:wallet_link:v1-rc.0'?: WalletLinkPersonalData;
@@ -1030,6 +1035,76 @@ export interface AccountSetupPersonalData {
     name: string;
     /** The display name the authenticator shows. */
     displayName: string;
+  };
+}
+
+export interface ProfileParams {
+  /** Why the details are asked for, so one screen can say so. `sign_up`: the person just created the account. `first_upstream`: an upstream provider’s sign-in just created it. `requested`: an admin asked for it. `missing`: a required field has no value. */
+  purpose: 'sign_up' | 'first_upstream' | 'requested' | 'missing';
+  /** The fields to show, in the realm’s order, as its schema is at this read. Empty when the realm took the last of them away while the step was open: an answer with no values goes on. */
+  fields: Array<{
+    /** The field’s name: the member of `values` that answers it. */
+    name: string;
+    /** What the form calls the field. */
+    label: string;
+    /** One or two sentences the form shows with the field. Absent when the realm wrote none. */
+    help?: string;
+    /** How the value is asked for: one line of text, a date, or one of `options`. */
+    type: 'text' | 'date' | 'choice';
+    /** Whether every account must hold a value. A field that is not required can be left empty. */
+    required: boolean;
+    /** For a `text` field with a length rule: the fewest characters a value has, in code points. */
+    min_length?: number;
+    /** For a `text` field: the most characters a value has, in code points. */
+    max_length?: number;
+    /** For a `text` field whose value is a mail address or an `http` or `https` URL. It is a value of the profile, never an address QAuth verifies or sends to. */
+    format?: 'email' | 'url';
+    /** For a `date` field with a range: the first day it takes, `YYYY-MM-DD`. */
+    min?: string;
+    /** For a `date` field with a range: the last day it takes, `YYYY-MM-DD`. */
+    max?: string;
+    /** For a `choice` field: the values it takes, in the order the form lists them. */
+    options?: Array<{
+      /** The value an answer carries. */
+      value: string;
+      /** What the form shows for it. */
+      label: string;
+    }>;
+  }>;
+  /** After a refused answer: every refused field, and why. */
+  rejected?: Array<{
+    /** The refused field, as the answer named it. One that `fields` does not list is not the person’s to edit, or is not in the realm’s schema. */
+    field: string;
+    /** Why. `required`: it needs a value. `unknown`: the schema has no such field. `read_only`: only an admin edits it. `too_short`, `too_long`: outside its length. `invalid_format`: not the text, date, mail address or URL it takes. `not_allowed`: not one of its options, or a day outside its range. */
+    code:
+      | 'required'
+      | 'unknown'
+      | 'read_only'
+      | 'too_short'
+      | 'too_long'
+      | 'invalid_format'
+      | 'not_allowed';
+  }>;
+}
+
+/** An answer to `urn:qauth:ia:profile:v1-rc.0`. */
+export interface ProfileAnswer {
+  /** The step this request answers. */
+  type: 'urn:qauth:ia:profile:v1-rc.0';
+  csrf: Csrf;
+  /** The values by field name. A field left out keeps the value it has. In a form post each is a member of its own, `values.<name>`, and a blank one counts as left out: a page without JavaScript cannot show the value the account has, so it must not empty it. */
+  values?: {
+    [key: string]: string;
+  };
+}
+
+/** Who the details are about, and the values the form starts with. */
+export interface ProfilePersonalData {
+  /** The identifier of the account this transaction is for. Before a first factor succeeds it is the identifier exactly as the person gave it, after the one normalisation every input gets, whether or not an account holds it, so it tells nothing about which accounts exist; the form the account holds appears only after authentication. Personal data: only the personal-data read returns it. */
+  identifier?: string;
+  /** What is known of the fields, by name: the account’s own values, else what an upstream provider sent, or, after a refused answer, what the person typed. A field with no value is absent, and so is a typed value this contract’s display rule refuses. */
+  values: {
+    [key: string]: string;
   };
 }
 

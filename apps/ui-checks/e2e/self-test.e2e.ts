@@ -125,6 +125,16 @@ test.describe('the keyboard check', () => {
     expect(message).toContain('focus is trapped: Tab leaves it on <input>');
   });
 
+  test('takes the parts of a native date field for stops of its own, not for a trap', async ({
+    page,
+  }) => {
+    await checkKeyboard(page, url('date-field'));
+    // One that never gives the focus up is a trap all the same.
+    const message = await failureOf(checkKeyboard(page, url('date-trap')));
+    expect(message).toContain('focus is trapped: Tab leaves it on <input>');
+    expect(message).toContain('<button> "Continue" cannot be reached with Tab');
+  });
+
   test('fails focus that does not show', async ({ page }) => {
     const message = await failureOf(checkKeyboard(page, url('hidden-focus')));
     expect(message).toContain('focus is not visible on <button> "First"');

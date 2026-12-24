@@ -1,7 +1,7 @@
 import {
   type AnswerEncoding,
   createInteractionMapper,
-  grammarStep,
+  declaresAnswerMember,
   type InteractionMapper,
   type InteractionPersonalView,
   type InteractionStepView,
@@ -110,23 +110,12 @@ export function interactionPersonalView(
 }
 
 /**
- * The members an answer to the step `stepUrn` declares, beside the envelope's;
- * `undefined` for a URN no step has.
- */
-export function answerMemberNames(stepUrn: string): readonly string[] | undefined {
-  const name = stepNameOfUrn(stepUrn);
-  if (name === undefined) return undefined;
-  const shape = (grammarStep(name).answer as unknown as { shape?: Record<string, unknown> }).shape;
-  return Object.keys(shape ?? {});
-}
-
-/**
  * Read an answer body before the engine runs. `body` is the whole JSON body or
  * form; `lastOffer` is the stored step the answer's CSRF value was given
  * with. The answer must name a step that step read presented (its `step` or
  * one of its `alternatives`), carry only the envelope's members and that
- * step's answer members, and match the step's answer schema and the params it
- * was offered with.
+ * step's answer members, as `encoding` spells them, and match the step's
+ * answer schema and the params it was offered with.
  *
  * @throws StepAnswerError `not_offered` or `invalid_answer`; its message
  *   names the step and the member, never a value
@@ -139,11 +128,13 @@ export function readInteractionAnswer(
   if (!isRecord(body)) throw new StepAnswerError('invalid_answer', 'the body is not an object');
   const type = body['type'];
   if (typeof type !== 'string') throw new StepAnswerError('invalid_answer', 'type');
-  const members = answerMemberNames(type);
-  if (members === undefined) throw new StepAnswerError('not_offered', 'the answered step');
-  const allowed = new Set<string>([...INTERACTION_ANSWER_ENVELOPE, ...members]);
+  const name = stepNameOfUrn(type);
+  if (name === undefined) throw new StepAnswerError('not_offered', 'the answered step');
+  const envelope: readonly string[] = INTERACTION_ANSWER_ENVELOPE;
   for (const key of Object.keys(body)) {
-    if (!allowed.has(key)) throw new StepAnswerError('invalid_answer', 'an undeclared member');
+    if (!envelope.includes(key) && !declaresAnswerMember(name, key, encoding)) {
+      throw new StepAnswerError('invalid_answer', 'an undeclared member');
+    }
   }
   return INTERACTION_MAPPER.readAnswer(offerOfStoredStep(lastOffer), type, body, encoding);
 }
