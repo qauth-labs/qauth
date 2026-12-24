@@ -37,6 +37,7 @@ import { securityHeadersPlugin } from '../plugins/security-headers';
 import { administrationRoutes } from './administration/routes';
 import { approvalRoutes } from './approvals/routes';
 import { cimdRoutes } from './cimd/routes';
+import { clientLogoRoutes } from './clients/logo-routes';
 import { clientRoutes } from './clients/routes';
 import { clientRoleRoutes } from './clients/service-account-role-routes';
 import { eventRoutes } from './events/routes';
@@ -95,7 +96,7 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * security operation's secrets (#984), the realm routes that read a realm and
  * update its policies (#517), the AuthMethod plugin routes (#600) and their
  * client-assertion key routes (#1073), the account routes (#1052), the
- * client routes (#632), the resource server routes (#1087), the
+ * client routes (#632) and the client logo routes (#1511), the resource server routes (#1087), the
  * upstream provider routes (#714) and their mapper routes (#713), the role and
  * group routes (#1324) and those of the roles a client's service account
  * holds (#1511), the realm-file
@@ -115,6 +116,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   pluginKeyRoutes,
   userRoutes,
   clientRoutes,
+  clientLogoRoutes,
   cimdRoutes,
   searchRoutes,
   resourceServerRoutes,

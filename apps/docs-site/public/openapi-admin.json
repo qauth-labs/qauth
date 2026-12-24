@@ -13942,6 +13942,441 @@
         }
       }
     },
+    "/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo": {
+      "get": {
+        "operationId": "clients.logo.get",
+        "summary": "Read a client's logo",
+        "description": "The client’s logo: its metadata, the path the realm’s origin serves it at and the stored PNG, as base64. 404 when none is stored, and for a client of another realm.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "clients.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminClientLogoImage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "clients.logo.put",
+        "summary": "Upload a client's logo",
+        "description": "Stores the client’s logo, replacing the one If-Match names: its ETag (the SHA-256, quoted), \"none\" when the client has none, or * for whatever is stored (428 without it, 412 when another is stored). The image is a PNG of at most 262144 bytes, sent as base64 in a JSON body; the server checks its structure and CRCs, refuses a width or height outside 1 to 1024 before decoding it, and stores a PNG it re-encodes itself, 8-bit RGBA with no ancillary chunk. A body over the limit, or an image over 262144 bytes, is 413; an image that is not a PNG, is malformed, is too large in pixels or re-encodes to more than 512 KiB is 422, naming /image. A write with clients.write: the logo shows on the client’s page in the admin console, and on no sign-in or consent screen. A CIMD client is 409, naming its document. The audit log records the logo's dimensions, size and SHA-256, never its bytes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminClientLogoUploadInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the logo the upload replaces (its SHA-256, quoted), \"none\" when the client has no logo, or * for whatever is stored."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "write",
+        "x-qauth-permission": "clients.write",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminClientLogo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clients.logo.delete",
+        "summary": "Delete a client's logo",
+        "description": "Deletes the client’s logo: its path on the realm’s origin is 404 from then on. 404 when none is stored. A write with clients.write. It takes no body, or an empty object.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminClientLogoDeleteRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "write",
+        "x-qauth-permission": "clients.write",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "204": {
+            "description": "The logo is deleted."
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1-rc.0/realms/{realmId}/cimd/validate": {
       "post": {
         "operationId": "cimd.validate",
@@ -28739,6 +29174,64 @@
         ],
         "additionalProperties": false
       },
+      "AdminBrandLogoUploadInput": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "description": "The logo, a PNG of at most 262144 bytes and 2048 by 2048 pixels, as base64. The server re-encodes it and stores only the re-encoded image."
+          }
+        },
+        "required": [
+          "image"
+        ],
+        "additionalProperties": false
+      },
+      "AdminBrandLogoDeleteRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AdminClientLogoUploadInput": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "description": "The logo, a PNG of at most 262144 bytes and 1024 by 1024 pixels, as base64. The server re-encodes it and stores only the re-encoded image."
+          }
+        },
+        "required": [
+          "image"
+        ],
+        "additionalProperties": false
+      },
+      "AdminClientLogoDeleteRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "AdminRealmImportSourceInput": {
         "type": "object",
         "properties": {
@@ -29001,35 +29494,6 @@
           "kid"
         ],
         "additionalProperties": false
-      },
-      "AdminBrandLogoUploadInput": {
-        "type": "object",
-        "properties": {
-          "image": {
-            "type": "string",
-            "format": "base64",
-            "contentEncoding": "base64",
-            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
-            "description": "The logo, a PNG of at most 262144 bytes and 2048 by 2048 pixels, as base64. The server re-encodes it and stores only the re-encoded image."
-          }
-        },
-        "required": [
-          "image"
-        ],
-        "additionalProperties": false
-      },
-      "AdminBrandLogoDeleteRequestInput": {
-        "description": "No body, or an empty object.",
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {},
-            "additionalProperties": false
-          },
-          {
-            "type": "null"
-          }
-        ]
       },
       "AdminRealmCreateRequestInput": {
         "type": "object",
@@ -35699,6 +36163,274 @@
         ],
         "additionalProperties": false
       },
+      "AdminBrandLogo": {
+        "type": "object",
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ],
+            "description": "The colour scheme the logo is for, as the Interaction API’s Brand.logo names it."
+          },
+          "mediaType": {
+            "type": "string",
+            "const": "image/png",
+            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2048,
+            "description": "Its width, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2048,
+            "description": "Its height, in pixels."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The stored image’s length, in bytes."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The lower-case hex SHA-256 of the stored image."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it was stored."
+          }
+        },
+        "required": [
+          "scheme",
+          "mediaType",
+          "width",
+          "height",
+          "size",
+          "sha256",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminBrandLogos": {
+        "type": "object",
+        "properties": {
+          "light": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminBrandLogo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The logo for light mode, or null."
+          },
+          "dark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminBrandLogo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The logo for dark mode, or null."
+          }
+        },
+        "required": [
+          "light",
+          "dark"
+        ],
+        "additionalProperties": false
+      },
+      "AdminBrandLogoImage": {
+        "type": "object",
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ],
+            "description": "The colour scheme the logo is for, as the Interaction API’s Brand.logo names it."
+          },
+          "mediaType": {
+            "type": "string",
+            "const": "image/png",
+            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2048,
+            "description": "Its width, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2048,
+            "description": "Its height, in pixels."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The stored image’s length, in bytes."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The lower-case hex SHA-256 of the stored image."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it was stored."
+          },
+          "image": {
+            "type": "string",
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "description": "The stored PNG, as base64."
+          }
+        },
+        "required": [
+          "scheme",
+          "mediaType",
+          "width",
+          "height",
+          "size",
+          "sha256",
+          "updatedAt",
+          "image"
+        ],
+        "additionalProperties": false
+      },
+      "AdminClientLogo": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "type": "string",
+            "const": "image/png",
+            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Its width, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Its height, in pixels."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The stored image’s length, in bytes."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The lower-case hex SHA-256 of the stored image."
+          },
+          "path": {
+            "type": "string",
+            "description": "The path the realm’s origin serves the image at, unauthenticated: it holds the SHA-256, so another logo has another path."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it was stored."
+          }
+        },
+        "required": [
+          "mediaType",
+          "width",
+          "height",
+          "size",
+          "sha256",
+          "path",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminClientLogoImage": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "type": "string",
+            "const": "image/png",
+            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Its width, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Its height, in pixels."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The stored image’s length, in bytes."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The lower-case hex SHA-256 of the stored image."
+          },
+          "path": {
+            "type": "string",
+            "description": "The path the realm’s origin serves the image at, unauthenticated: it holds the SHA-256, so another logo has another path."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it was stored."
+          },
+          "image": {
+            "type": "string",
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "description": "The stored PNG, as base64."
+          }
+        },
+        "required": [
+          "mediaType",
+          "width",
+          "height",
+          "size",
+          "sha256",
+          "path",
+          "updatedAt",
+          "image"
+        ],
+        "additionalProperties": false
+      },
       "AdminRegisteredClient": {
         "type": "object",
         "properties": {
@@ -36653,160 +37385,6 @@
           "activatedKid",
           "retiredKid",
           "activatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminBrandLogo": {
-        "type": "object",
-        "properties": {
-          "scheme": {
-            "type": "string",
-            "enum": [
-              "light",
-              "dark"
-            ],
-            "description": "The colour scheme the logo is for, as the Interaction API’s Brand.logo names it."
-          },
-          "mediaType": {
-            "type": "string",
-            "const": "image/png",
-            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
-          },
-          "width": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2048,
-            "description": "Its width, in pixels."
-          },
-          "height": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2048,
-            "description": "Its height, in pixels."
-          },
-          "size": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "The stored image’s length, in bytes."
-          },
-          "sha256": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$",
-            "description": "The lower-case hex SHA-256 of the stored image."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When it was stored."
-          }
-        },
-        "required": [
-          "scheme",
-          "mediaType",
-          "width",
-          "height",
-          "size",
-          "sha256",
-          "updatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminBrandLogos": {
-        "type": "object",
-        "properties": {
-          "light": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdminBrandLogo"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The logo for light mode, or null."
-          },
-          "dark": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdminBrandLogo"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The logo for dark mode, or null."
-          }
-        },
-        "required": [
-          "light",
-          "dark"
-        ],
-        "additionalProperties": false
-      },
-      "AdminBrandLogoImage": {
-        "type": "object",
-        "properties": {
-          "scheme": {
-            "type": "string",
-            "enum": [
-              "light",
-              "dark"
-            ],
-            "description": "The colour scheme the logo is for, as the Interaction API’s Brand.logo names it."
-          },
-          "mediaType": {
-            "type": "string",
-            "const": "image/png",
-            "description": "The media type of the stored image: always image/png, as the server re-encodes it."
-          },
-          "width": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2048,
-            "description": "Its width, in pixels."
-          },
-          "height": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2048,
-            "description": "Its height, in pixels."
-          },
-          "size": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "The stored image’s length, in bytes."
-          },
-          "sha256": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$",
-            "description": "The lower-case hex SHA-256 of the stored image."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When it was stored."
-          },
-          "image": {
-            "type": "string",
-            "format": "base64",
-            "contentEncoding": "base64",
-            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
-            "description": "The stored PNG, as base64."
-          }
-        },
-        "required": [
-          "scheme",
-          "mediaType",
-          "width",
-          "height",
-          "size",
-          "sha256",
-          "updatedAt",
-          "image"
         ],
         "additionalProperties": false
       },
