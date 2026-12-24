@@ -9,7 +9,8 @@ lastVerified: '2026-12-15'
 > **Package:** `@qauth-labs/node`, at QAuth's version: 0.2.11 on npm's `latest` and 0.3.0-rc.0
 > on `next` at this page's last check, both with everything this page shows. **Stability:** stable from QAuth 1.0
 > ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §6); before 1.0 a minor release
-> may change it. Its `/first-party` subpath is [experimental and planned](/sdks/first-party/).
+> may change it. Its `/first-party` subpath, for a native app's own
+> sign-in screens, is [experimental](/sdks/first-party/) and outside that promise.
 
 `@qauth-labs/node` signs users in to a server-side web app, or to the backend for frontend (BFF) of
 a browser app. It runs the authorization code flow with every check, keeps the tokens in a
