@@ -18,6 +18,12 @@
  */
 export const MAY_SKIP = Object.freeze(['ui-checks-project']);
 
+/**
+ * The jobs that run on a pull request only, so a push to `main` skips them. On
+ * a pull request a skipped one fails the gate like any other.
+ */
+export const PULL_REQUEST_ONLY = Object.freeze(['gitleaks']);
+
 /** The conclusions of another workflow's run that let a pull request through. */
 const PASSING = new Set(['success', 'skipped', 'neutral']);
 
@@ -54,16 +60,18 @@ export function jobsOf(text) {
  * @param {Record<string, { result: string }>} needs the job's `needs` context
  * @param {readonly string[]} jobs every job of the workflow ({@link jobsOf})
  * @param {string} gate the gate's own job id
+ * @param {string} event the name of the event that started the workflow
  * @returns {string[]} one sentence per problem; empty when every job passed
  */
-export function jobProblems(needs, jobs, gate) {
+export function jobProblems(needs, jobs, gate, event) {
   if (!jobs.includes(gate)) return [`the workflow has no job \`${gate}\``];
   const problems = jobs
     .filter((job) => job !== gate && !Object.hasOwn(needs, job))
     .map((job) => `\`${job}\` is not in the \`needs\` of \`${gate}\`: add it there`);
+  const maySkip = event === 'pull_request' ? MAY_SKIP : [...MAY_SKIP, ...PULL_REQUEST_ONLY];
   for (const [job, { result }] of Object.entries(needs)) {
     if (result === 'success') continue;
-    if (result === 'skipped' && MAY_SKIP.includes(job)) continue;
+    if (result === 'skipped' && maySkip.includes(job)) continue;
     problems.push(`\`${job}\` ended as ${result}`);
   }
   return problems;

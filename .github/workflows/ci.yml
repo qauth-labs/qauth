@@ -1837,8 +1837,8 @@ jobs:
 
   # The gate (#1543): the one check the ruleset of `main` requires, so a pull
   # request merges only when this job passed. It needs every job above, and
-  # fails when one failed or was cancelled, or was skipped with no other job
-  # to say the skip was right (`MAY_SKIP` in scripts/ci-gate/lib.mjs).
+  # fails when one failed or was cancelled, or was skipped for a reason
+  # scripts/ci-gate/lib.mjs does not name (`MAY_SKIP`, `PULL_REQUEST_ONLY`).
   #
   # A new job goes into `needs`: the unit suite and the gate itself refuse a
   # job that is missing there.
@@ -1859,6 +1859,7 @@ jobs:
       - format
       - actionlint
       - audit
+      - gitleaks
       - ui-checks-plan
       - ui-checks-project
       - ui-checks
