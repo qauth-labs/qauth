@@ -31,7 +31,7 @@ authenticator apps and, by default, the `sub` your apps know them by.
   person must [approve it](/operate/service-accounts/#security-operations-need-a-human)
   with a passkey. An admin whose account, role or passkey is less than seven days
   old cannot.
-- **[Build the `qauth` command line](/operate/realm-file/#build-it)** and give it
+- **[Install the `qauth` command line](/operate/realm-file/#install-it)** and give it
   a [service account](/operate/realm-file/#the-service-accounts-key-file).
 - **Rehearse on another deployment,** with the same steps. A realm of the same
   deployment will not do, its sandbox included: an id belongs to one account of a

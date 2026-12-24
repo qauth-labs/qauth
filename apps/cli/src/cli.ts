@@ -1,3 +1,4 @@
+import { version } from '../package.json';
 import { COMMAND_GROUPS } from './commands';
 import { type Command, type CommandGroup, groupUsage } from './commands/command';
 import { CliError, UsageError } from './errors';
@@ -22,11 +23,19 @@ import { printable } from './text';
 
 const HELP = new Set(['--help', '-h', 'help']);
 
+/**
+ * The QAuth release this command line is from (#1513): `0.0.0` in the
+ * repository, and the tag's version in a release, whose workflow writes it
+ * into the package before it builds the file.
+ */
+export const CLI_VERSION: string = version;
+
 /** The top-level usage: the groups, one line each. */
 export function cliUsage(groups: readonly CommandGroup[] = COMMAND_GROUPS): string {
   const width = Math.max(...groups.map((group) => group.name.length));
   return [
     'Usage: qauth <group> <command> [flags]',
+    '       qauth --version',
     '',
     "QAuth's operator command line.",
     '',
@@ -77,6 +86,10 @@ export async function runCli(
   }
   if (HELP.has(groupName)) {
     runtime.stdout(`${cliUsage(groups)}\n`);
+    return EXIT.ok;
+  }
+  if (groupName === '--version') {
+    runtime.stdout(`${CLI_VERSION}\n`);
     return EXIT.ok;
   }
   const group = groups.find((candidate) => candidate.name === groupName);

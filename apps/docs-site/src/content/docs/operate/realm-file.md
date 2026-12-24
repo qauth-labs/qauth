@@ -3,7 +3,7 @@ title: Realm files from the command line
 description: Export a realm as a realm file, see what a changed file would do, and import it with the qauth command line, from a laptop or from a CI job, as a service account of the admin API.
 sidebar:
   order: 16
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 The `qauth` command line keeps a realm's configuration in a file you can
@@ -19,12 +19,47 @@ anything. It signs in as a [service account](/operate/service-accounts/),
 with the service account's private key on a laptop, or with a CI platform's
 workload token in a CI job ([CI token exchange](/operate/ci-token-exchange/)).
 
-## Build it
+## Install it
 
-The CLI is part of the QAuth repository and is not published as a package.
-Build it from the QAuth source your server runs, with Node.js 26: a release
-whose changelog lists the CLI, or the commit you deployed. An older release
-has no `cli` project to build.
+The CLI is one file, `qauth.cjs`, that Node.js 26 runs alone, with nothing to
+install beside it. Each release from 0.4.0 on attaches it to its page, with
+its SHA-256 in `qauth.cjs.sha256`. Take the version your server runs, for
+example `0.4.0`:
+
+```bash
+version=0.4.0
+gh release download "v$version" --repo qauth-labs/qauth \
+  --pattern 'qauth.cjs' --pattern 'qauth.cjs.sha256'
+sha256sum --check qauth.cjs.sha256
+```
+
+Then check who built it. The digest beside the file proves only that the
+download is whole; the provenance proves that the release workflow built it
+from that tag. Use `gh` 2.97.0 or later: older versions have flaws in this
+check. For the example above:
+
+```bash
+gh attestation verify qauth.cjs \
+  --repo qauth-labs/qauth \
+  --signer-workflow qauth-labs/qauth/.github/workflows/release-npm.yml \
+  --source-ref "refs/tags/v$version" \
+  --deny-self-hosted-runners
+```
+
+Put it on your `PATH` as `qauth`, or run it as `node qauth.cjs`:
+
+```console
+$ install -m 755 qauth.cjs ~/.local/bin/qauth
+$ qauth --version
+0.4.0
+```
+
+It is not published on npm.
+
+### Build it from source
+
+For a commit that is not a release, build the file from the source your server
+runs, with Node.js 26 and pnpm:
 
 ```console
 pnpm install --frozen-lockfile
@@ -32,9 +67,8 @@ pnpm nx build cli
 node dist/apps/cli/qauth.js --help
 ```
 
-The build is one file, `dist/apps/cli/qauth.js`, with no dependency to
-install beside it: copy it where you run it. The examples below write
-`qauth` for `node dist/apps/cli/qauth.js`.
+Copy `dist/apps/cli/qauth.js` where you run it. `qauth --version` says
+`0.0.0` for such a build.
 
 ## Connect it
 
@@ -537,8 +571,8 @@ service account's admin token
   branch and may ask for a workload token with the entry's audience gets
   the same subject, whatever started it (a push, a schedule, a comment, a
   manual run or another workflow's end). Let only this job ask for workload
-  tokens, and let it run nothing it does not need: build the CLI in a job
-  that cannot ask for one.
+  tokens, and let it run nothing it does not need: download and check the CLI
+  in a job that cannot ask for one.
 
 On any CI platform the job is the same two commands, each given a new
 workload token in `QAUTH_WORKLOAD_TOKEN`, since each token is exchanged
@@ -552,9 +586,10 @@ once:
 
 **Example, GitHub Actions:** the realm file is `acme.realm.json` in a
 repository `acme/realms`. A push to `main` that changes it imports it, then
-checks it; an hourly run only checks it. The job `cli` builds the CLI and
-cannot ask for a workload token; the job `realm` can, and runs only the CLI
-and the platform's own steps. Each step asks for its own workload token:
+checks it; an hourly run only checks it. The job `cli` downloads the CLI from
+its release, checks who built it and cannot ask for a workload token; the job
+`realm` can, and runs only the CLI and the platform's own steps. Each step
+asks for its own workload token:
 
 ```yaml
 name: realm
@@ -572,25 +607,27 @@ env:
   QAUTH_ADMIN_URL: https://admin.internal.example.com
   QAUTH_ISSUER: https://auth.example.com
   REALM_ID: 0190f1d2-6a3b-7c4d-8e5f-a6b7c8d9e0f1
+  # The release your server runs, 0.4.0 or later.
+  QAUTH_VERSION: 0.4.0
 
 jobs:
   cli:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: qauth-labs/qauth
-          # A release tag that contains the CLI, or the commit your server runs.
-          ref: ${{ vars.QAUTH_REF }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-      - run: pnpm install --frozen-lockfile && pnpm nx build cli
+      - name: Download the CLI and check who built it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v$QAUTH_VERSION" --repo qauth-labs/qauth --pattern qauth.cjs
+          gh attestation verify qauth.cjs \
+            --repo qauth-labs/qauth \
+            --signer-workflow qauth-labs/qauth/.github/workflows/release-npm.yml \
+            --source-ref "refs/tags/v$QAUTH_VERSION" \
+            --deny-self-hosted-runners
       - uses: actions/upload-artifact@v4
         with:
           name: qauth-cli
-          path: dist/apps/cli/qauth.js
+          path: qauth.cjs
 
   realm:
     needs: cli
@@ -615,7 +652,7 @@ jobs:
             curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://auth.example.com/ci" | jq -r .value
           }
-          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/qauth.js \
+          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/qauth.cjs \
             realm import --realm "$REALM_ID" --file acme.realm.json --wait \
             --reason "Merged in ${{ github.repository }} at ${{ github.sha }}"
       - name: Check the realm against the file
@@ -624,15 +661,14 @@ jobs:
             curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://auth.example.com/ci" | jq -r .value
           }
-          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/qauth.js \
+          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/qauth.cjs \
             realm diff --realm "$REALM_ID" --file acme.realm.json --exit-code
 ```
 
 In this example, the entry in `admin.workloadIssuers` names the issuer
 `https://token.actions.githubusercontent.com`, the audience
 `https://auth.example.com/ci`, the subject
-`repo:acme/realms:ref:refs/heads/main` and the service account, and the
-repository variable `QAUTH_REF` names the QAuth source the CLI is built from.
+`repo:acme/realms:ref:refs/heads/main` and the service account.
 
 On every platform, an import with a security change prints the approval
 page's URL in the job's log and waits for it; a human admin approves it

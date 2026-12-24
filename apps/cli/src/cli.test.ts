@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cliUsage, runCli } from './cli';
+import { CLI_VERSION, cliUsage, runCli } from './cli';
 import { diffCommand } from './commands/realm/diff';
 import { exportCommand } from './commands/realm/export';
 import { importCommand } from './commands/realm/import';
@@ -53,6 +53,14 @@ describe('qauth usage', () => {
       expect(help.stdout()).toBe(`${command.usage}\n`);
       expect(help.received).toEqual([]);
     }
+  });
+
+  it('prints its version alone for --version, 0.0.0 in the repository', async () => {
+    const result = await run(['--version']);
+    expect(result.code).toBe(EXIT.ok);
+    expect(result.stdout()).toBe(`${CLI_VERSION}\n`);
+    expect(CLI_VERSION).toBe('0.0.0');
+    expect(result.received).toEqual([]);
   });
 
   it('exits 2 for an unknown group or command, naming it', async () => {
