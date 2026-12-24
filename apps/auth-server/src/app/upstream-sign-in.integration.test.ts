@@ -39,6 +39,7 @@ import {
 } from '../testing/e2e-harness';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
+import { runUserImport } from '../testing/user-import';
 
 /**
  * THE UPSTREAM SIGN-IN FLOW AND NEW ACCOUNTS (#639, ADR-020 §3), end to end
@@ -68,6 +69,8 @@ import { SESSION_COOKIE } from '../testing/session-cookie-value';
  *   tests answer "create"; `upstream-link.integration.test.ts` covers the
  *   link to an existing account;
  * - with sign-up off an unknown identity creates nothing;
+ * - an account that `db:import-users` made with an identity at the provider, and
+ *   no password, is signed in to through it (#1343);
  * - the provider's verified switch off leaves the account and its address
  *   unverified, whatever the provider said;
  * - the provider's claim mappers (#713) store the claims they name under the
@@ -120,6 +123,7 @@ const ERROR_TITLE = 'We could not sign you in';
 const IDENTIFIER = stepUrn('identifier');
 const UPSTREAM = stepUrn('upstream');
 const EMAIL_CODE = stepUrn('email_code');
+const TOTP_SETUP = stepUrn('totp_setup');
 const UPSTREAM_LINK = stepUrn('upstream_link');
 const PROFILE = stepUrn('profile');
 const SIGN_IN_FAILED = 'urn:qauth:event:user.sign_in_failed:v1-rc.0';
@@ -1639,6 +1643,64 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         codeAtCallback(jar, await signInAtProvider(app, jar));
 
         expect(await subjectsOf(app, SIGNED_IN)).toEqual([user.id]);
+      });
+
+      // Acceptance criterion of #1343.
+      it.each([
+        ['proved the address', true],
+        ['did not prove the address, where the provider is trusted with it', false],
+      ])(
+        'signs in to the account db:import-users made without a password, when the source %s',
+        async (_, proved) => {
+          const app = server.app();
+          const id = '7a3f9c1e-52d8-4b06-9e4d-c81b0f6a2d95';
+          const { report, output } = await runUserImport(
+            [
+              {
+                email: EMAIL,
+                identity_proved: proved,
+                id,
+                upstream_links: [{ alias: 'corp', subject: PERSON.sub, issuer: provider.issuer }],
+              },
+            ],
+            { DATABASE_URL: infra?.postgres.connectionString }
+          );
+          expect(report, output).toEqual([{ line: 1, status: 'imported', sub: id }]);
+          const usersAfterImport = await users(app);
+
+          for (let round = 0; round < 2; round += 1) {
+            const jar = new CookieJar();
+            codeAtCallback(jar, await signInAtProvider(app, jar));
+          }
+
+          expect(await subjectsOf(app, SIGNED_IN)).toEqual([id, id]);
+          expect(await users(app)).toBe(usersAfterImport);
+          expect(await credentialsOf(app, TYPE)).toBe(1);
+        }
+      );
+
+      it('asks an account db:import-users made without a password for the authenticator app its record requires', async () => {
+        const app = server.app();
+        const { report, output } = await runUserImport(
+          [
+            {
+              email: EMAIL,
+              identity_proved: true,
+              upstream_links: [{ alias: 'corp', subject: PERSON.sub, issuer: provider.issuer }],
+              required_actions: ['setup_mfa'],
+            },
+          ],
+          { DATABASE_URL: infra?.postgres.connectionString }
+        );
+        expect(report, output).toEqual([{ line: 1, status: 'imported', sub: expect.any(String) }]);
+        const jar = new CookieJar();
+
+        const callback = await signInAtProvider(app, jar);
+
+        expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
+        const step = await stepOf(app, ceremonyIdOf(callback.headers['location']));
+        expect(step.step).toBe(TOTP_SETUP);
+        expect(step.error).toBeUndefined();
       });
     });
   });

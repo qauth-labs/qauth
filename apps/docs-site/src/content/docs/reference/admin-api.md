@@ -535,7 +535,8 @@ and its linked accounts.
 [policies](/reference/realm-policies/#userprofile)) names the fields an account has beyond its
 identifiers, and who edits each: the person or an admin. `users.get` answers every field of the
 schema with the account's value and who wrote it (`self_reported` for the person, `admin_reported`
-for an admin), and `users.update` takes `profile`, an object of field names and values, for the
+for an admin, `imported` for a value [a user import](/operate/importing-users/#attributes) brought
+and nobody has edited since), and `users.update` takes `profile`, an object of field names and values, for the
 fields an admin edits: `null` or an empty value clears one, and a field the person edits, a field
 the schema does not have, or a value its validators refuse is 422, with a pointer to each field,
 and nothing changes; a name no field could have (a letter, then up to 63 letters and digits) is a

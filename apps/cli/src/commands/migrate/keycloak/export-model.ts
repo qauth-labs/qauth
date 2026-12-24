@@ -125,7 +125,7 @@ const groupModel: z.ZodType<KeycloakGroup> = z.lazy(() =>
 
 /**
  * `CredentialRepresentation`. Keycloak keeps what matters of it in two JSON
- * texts, which `password-hash.ts` reads.
+ * texts, which `password-hash.ts` and `totp-secret.ts` read.
  */
 const credentialModel = z.looseObject({
   type: text(),
@@ -143,6 +143,11 @@ const userModel = z.looseObject({
   enabled: flag(),
   /** The directory, or other user store, that holds the person. */
   federationLink: text(),
+  /** Who the person is at the realm's identity providers. */
+  federatedIdentities: z
+    .array(z.looseObject({ identityProvider: text(), userId: text() }))
+    .nullish(),
+  requiredActions: texts(),
   credentials: z.array(credentialModel).nullish(),
   serviceAccountClientId: text(),
   realmRoles: texts(),

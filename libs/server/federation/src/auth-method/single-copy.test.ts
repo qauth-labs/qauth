@@ -7,7 +7,7 @@ import {
   UPSTREAM_STEP_URN,
 } from '@qauth-labs/plugin-sdk';
 import { DISPLAY_TEXT_PATTERN, stepUrn } from '@qauth-labs/shared-interaction-contract';
-import { PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
+import { IMPORTED_PROFILE_SOURCE, PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
@@ -171,6 +171,7 @@ describe('the values the SDK writes out still equal their sources', () => {
         WEBAUTHN_PROVIDER_TYPE,
         SELF_REPORTED_SOURCE,
         PROFILE_SOURCES.admin,
+        IMPORTED_PROFILE_SOURCE,
       ])
     );
     // The profile sources (#697) are the ones the providers write.

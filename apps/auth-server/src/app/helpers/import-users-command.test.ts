@@ -122,6 +122,9 @@ describe('readImportLines', () => {
               new Promise((answer) => setTimeout(() => answer(new Map()), 1000)),
             holdersOf: async () => new Map(),
             idsInUse: async () => new Set(),
+            realm: () => Promise.reject(new Error('no record names anything of the realm')),
+            identityHoldersOf: async () => new Map(),
+            sealsTotp: async () => false,
             create: async (accounts) => accounts.map(({ email }) => ({ sub: email })),
           },
           report: async (batch) => {
@@ -216,6 +219,18 @@ describe('runImportProcess', () => {
       code: IMPORT_EXIT.usage,
       out: '',
       err: 'Not a valid setting: PASSWORD_MEMORY_COST, PASSWORD_TIME_COST. Nothing was written.',
+    });
+  });
+
+  it('exits 2 for a WEBAUTHN_ENABLED that is none, before it opens a file (#1343)', async () => {
+    const result = await runProcess(ARGUMENTS, {
+      DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none',
+      WEBAUTHN_ENABLED: 'perhaps',
+    });
+    expect(result).toEqual({
+      code: IMPORT_EXIT.usage,
+      out: '',
+      err: 'Not a valid setting: WEBAUTHN_ENABLED. Nothing was written.',
     });
   });
 

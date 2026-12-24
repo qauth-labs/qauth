@@ -73,12 +73,14 @@ describe('the profile rows of an account (#697)', () => {
       profileRowsOf([
         { key: 'nickname', source: 'self_reported', value: 'Ada' },
         { key: 'department', source: 'admin_reported', value: 'eng' },
+        { key: 'costCenter', source: 'imported', value: '4711' },
         { key: 'email', source: 'self_reported', value: 'ada@example.com' },
         { key: 'department', source: 'oidc_example', value: 'idp' },
       ])
     ).toEqual([
       { key: 'nickname', source: 'self_reported', value: 'Ada' },
       { key: 'department', source: 'admin_reported', value: 'eng' },
+      { key: 'costCenter', source: 'imported', value: '4711' },
     ]);
   });
 

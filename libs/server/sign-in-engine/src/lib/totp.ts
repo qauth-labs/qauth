@@ -1,5 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
+import { base32Encode } from '@qauth-labs/shared-validation';
+
 import {
   type Clock,
   SYSTEM_CLOCK,
@@ -48,27 +50,6 @@ const LABEL_PART_MAX = 128;
 
 /** A code as the step grammar reads it: exactly six digits. */
 const CODE_PATTERN = /^[0-9]{6}$/;
-
-/** RFC 4648 §6's base32 alphabet. */
-const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-
-/** Encode `bytes` in uppercase base32, with no padding: 20 bytes make 32 characters. */
-export function base32Encode(bytes: Uint8Array): string {
-  let out = '';
-  let buffer = 0;
-  let bits = 0;
-  for (const byte of bytes) {
-    buffer = (buffer << 8) | byte;
-    bits += 8;
-    while (bits >= 5) {
-      out += BASE32_ALPHABET[(buffer >>> (bits - 5)) & 31];
-      bits -= 5;
-    }
-    buffer &= (1 << bits) - 1;
-  }
-  if (bits > 0) out += BASE32_ALPHABET[(buffer << (5 - bits)) & 31];
-  return out;
-}
 
 /** The time step `nowMs` falls in: whole periods since the Unix epoch (RFC 6238 §4.2, T0 = 0). */
 export function totpStep(nowMs: number): number {
