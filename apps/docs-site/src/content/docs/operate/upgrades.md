@@ -3809,6 +3809,26 @@ is `urn:qauth:aud:developer:v1-rc.1`, and nothing is served at
 
 There is no migration.
 
+### A malformed authorization request goes back to the client
+
+A request to `/oauth/authorize` with a parameter missing, repeated, malformed or
+over its bound used to leave the browser on a JSON page, `400` with
+`invalid_request`. When its `client_id` and `redirect_uri` check out, the
+browser now follows a redirect to the client with `error=invalid_request`,
+`error_description`, `state` and `iss`, as OAuth 2.1 asks
+([#1402](https://github.com/qauth-labs/qauth/issues/1402)). For a client the
+operator did not provision, the browser gets QAuth's "Sign-in not completed"
+page instead, with a link that carries the same error. This holds in every
+realm, with or without a ceremony error page.
+
+A client that handles the errors of the authorization endpoint at its redirect
+URI needs nothing. A test or a monitor that sends such a request and expects
+`400` expects a `302` now. A request whose `client_id` or `redirect_uri` is
+missing, unknown or not registered is answered as before and never redirected,
+as is one over the rate limit. Each error that goes back is recorded as
+`authorization.failed` with the reason `request_malformed`. There is no
+migration.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]
