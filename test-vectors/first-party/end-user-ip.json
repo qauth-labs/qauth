@@ -1,7 +1,7 @@
 {
   "schema": "qauth-vectors/1-rc.0",
   "id": "first-party/end-user-ip",
-  "description": "The end user's address a first-party backend puts in the qauth_end_user_ip claim of its client assertion (ADR-017 Decision 7), derived from what the backend saw itself. input.peer_address is the address of the TCP peer of the app's request, or null when the platform gave none; input.forwarded_for is the request's X-Forwarded-For values in order, absent when it has none; input.trusted_proxies lists the addresses and CIDR ranges of the proxies the backend operates, absent for none. An address is an IPv4 address in dotted decimal without leading zeros, or an IPv6 address without a zone id, at most 45 characters; an IPv4-mapped IPv6 address is its IPv4 address, for a peer, an entry and a range alike. The rule: when the peer is not trusted, it is the user's address, and the header is not read. When it is, join the header's values with commas, split at commas, trim spaces, and walk the entries from the last to the first: the first entry that is not trusted is the user's address, and when every entry is trusted the first entry of the chain is. expected is {\"ip\": address}, with an IPv4 address in dotted decimal and an IPv6 address in the text form of RFC 5952. It is {\"error\": \"invalid_end_user\"} when the peer is null or no address, when the walk meets an entry that is no address, when a trusted peer sent no entry, and when input.trusted_proxies holds something that is neither an address nor a range, or a range of prefix length 0, which would trust everyone.",
+  "description": "The end user's address a first-party backend puts in the qauth_end_user_ip claim of its client assertion (ADR-017 Decision 7), derived from what the backend saw itself. input.peer_address is the address of the TCP peer of the app's request, or null when the platform gave none; input.forwarded_for is the request's X-Forwarded-For values in order, absent when it has none; input.trusted_proxies lists the addresses and CIDR ranges of the proxies the backend operates, absent for none. An address is an IPv4 address in dotted decimal without leading zeros, or an IPv6 address without a zone id, at most 45 characters; an IPv4-mapped IPv6 address is its IPv4 address, for a peer, an entry and a range alike, and the prefix length of an IPv4-mapped range counts from the start of the IPv6 address, so 96 is taken off it. The rule: when the peer is not trusted, it is the user's address, and the header is not read. When it is, join the header's values with commas, split at commas, trim spaces, and walk the entries from the last to the first: the first entry that is not trusted is the user's address, and when every entry is trusted the first entry of the chain is. expected is {\"ip\": address}, with an IPv4 address in dotted decimal and an IPv6 address in the text form of RFC 5952. It is {\"error\": \"invalid_end_user\"} when the peer is null or no address, when the walk meets an entry that is no address, when a trusted peer sent no entry, and when input.trusted_proxies holds something that is neither an address nor a range, or a range of prefix length 0, in the IPv4-mapped form too, which would trust everyone.",
   "source": "ADR-017 Decision 7 and Decision 13; written by hand. The addresses are the documentation ranges of RFC 5737 and RFC 3849, and private ones for the proxies. The server refuses a private, loopback or link-local address outside development; that check is the server's, and no part of this rule.",
   "cases": [
     {
@@ -295,6 +295,41 @@
       "expected": {
         "error": "invalid_end_user"
       }
+    },
+    {
+      "id": "trusts-everyone-over-ipv6",
+      "input": {
+        "peer_address": "203.0.113.7",
+        "forwarded_for": ["198.51.100.1"],
+        "trusted_proxies": ["::/0"]
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      }
+    },
+    {
+      "id": "trusts-everyone-as-ipv4-mapped",
+      "input": {
+        "peer_address": "203.0.113.7",
+        "forwarded_for": ["198.51.100.1"],
+        "trusted_proxies": ["::ffff:0:0/96"]
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      },
+      "notes": "The IPv4-mapped form of 0.0.0.0/0."
+    },
+    {
+      "id": "ipv4-mapped-proxy-range",
+      "input": {
+        "peer_address": "10.0.0.2",
+        "forwarded_for": ["203.0.113.7"],
+        "trusted_proxies": ["::ffff:10.0.0.0/104"]
+      },
+      "expected": {
+        "ip": "203.0.113.7"
+      },
+      "notes": "The same range as 10.0.0.0/8."
     },
     {
       "id": "proxy-that-is-no-address",

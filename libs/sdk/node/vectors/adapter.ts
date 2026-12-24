@@ -486,7 +486,6 @@ async function logoutToken(input: JsonObject): Promise<JsonObject> {
   });
 }
 
-/** One function per claimed family, keyed by its id. */
 /** The app's redirect URI in the first-party families; no case redirects to it. */
 const APP_REDIRECT_URI = 'com.example.vectors:/callback';
 /** A handle for a sign-in a case only needs to be under way. */
@@ -704,7 +703,10 @@ async function challengeRequest(input: JsonObject): Promise<JsonObject> {
       (value): value is string => value !== undefined
     );
     const result = await at(input['now'] as number, () => withRandom(fixed, run));
-    if (result.kind === 'step' && result.step.error === 'invalid_format') {
+    if (
+      (result.kind === 'step' && result.step.error === 'invalid_format') ||
+      (result.kind === 'failed' && result.reason === 'invalid_input')
+    ) {
       return { error: 'invalid_format' };
     }
   } catch (error) {
@@ -803,6 +805,7 @@ async function challengeResponse(input: JsonObject): Promise<JsonObject> {
   }
 }
 
+/** One function per claimed family, keyed by its id. */
 export const adapters = {
   'client/id-token': idToken,
   'client/logout-token': logoutToken,
