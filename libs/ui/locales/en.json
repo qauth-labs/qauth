@@ -3360,7 +3360,7 @@
     "description": "The start page's text, above the list of the console's sections."
   },
   "account.section.profile.intro": {
-    "message": "Your name and the addresses your account uses.",
+    "message": "Your details and the email address your account uses.",
     "description": "The first line of the profile section, and its line on the start page."
   },
   "account.section.security.intro": {
@@ -4510,6 +4510,150 @@
   "account.recovery-codes.sheet.done": {
     "message": "Done",
     "description": "The button that stops showing the codes, once the checkbox is ticked."
+  },
+  "account.profile.details.heading": {
+    "message": "Your details",
+    "description": "The heading of the block of the account console's profile section where the person changes details about themselves, such as a nickname or an office. The organisation chose which details."
+  },
+  "account.profile.details.needs-script": {
+    "message": "JavaScript is off, so your details cannot be changed here.",
+    "description": "In that block, only in a browser with JavaScript turned off."
+  },
+  "account.profile.details.required": {
+    "message": "{label} (required)",
+    "description": "The label of a field that must have a value. {label} is the name the organisation gave the field, such as Nickname."
+  },
+  "account.profile.details.choose": {
+    "message": "Choose one",
+    "description": "The first entry of a list, before the person chooses one of the organisation's entries. Choosing it leaves the field empty."
+  },
+  "account.profile.details.rule.between": {
+    "message": "{min} to {max} characters.",
+    "description": "Under a text field: how short and how long its value may be. {min} and {max} are numbers."
+  },
+  "account.profile.details.rule.up-to": {
+    "message": "{max, plural, one {Up to # character.} other {Up to # characters.}}",
+    "description": "Under a text field: how long its value may be. {max} is a number."
+  },
+  "account.profile.details.save": {
+    "message": "Save details",
+    "description": "The button under the form: it saves the details the person changed."
+  },
+  "account.profile.details.unsaved": {
+    "message": "You have unsaved changes.",
+    "description": "Beside that button, while the form holds changes that are not saved."
+  },
+  "account.profile.details.unchanged": {
+    "message": "There is nothing to save: you changed nothing.",
+    "description": "Shown when the person pressed the button without changing anything."
+  },
+  "account.profile.details.saved": {
+    "message": "Your details are saved.",
+    "description": "Shown once the changes are saved."
+  },
+  "account.profile.details.conflict.title": {
+    "message": "Your details changed since you opened this page",
+    "description": "The first line of the message shown when the changes were not saved, because the details were changed elsewhere meanwhile, such as in another browser or by an administrator."
+  },
+  "account.profile.details.conflict.body": {
+    "message": "Nothing was saved, so that no other change is lost.",
+    "description": "Under that line, before the link that opens the page again."
+  },
+  "account.profile.details.conflict.reload": {
+    "message": "Open your current details and start again.",
+    "description": "A link after that sentence: it opens the page again with the current details. What the person typed is dropped."
+  },
+  "account.profile.details.refused.title": {
+    "message": "Some details need another look",
+    "description": "The first line of the message shown when one or more of the details were refused."
+  },
+  "account.profile.details.refused.body": {
+    "message": "Nothing was saved. Correct what is marked, then save again.",
+    "description": "Under that line. Each refused field says what is wrong with it."
+  },
+  "account.profile.details.refused.required": {
+    "message": "Fill in this field.",
+    "description": "Beside a refused field that was left empty but needs a value."
+  },
+  "account.profile.details.refused.choice": {
+    "message": "Choose one of the entries in the list.",
+    "description": "Beside a refused list, when nothing on it was chosen or the entry is no longer offered."
+  },
+  "account.profile.details.refused.too-short": {
+    "message": "{min, plural, one {Use at least # character.} other {Use at least # characters.}}",
+    "description": "Beside a refused text field. {min} is a number."
+  },
+  "account.profile.details.refused.too-long": {
+    "message": "{max, plural, one {Use at most # character.} other {Use at most # characters.}}",
+    "description": "Beside a refused text field. {max} is a number."
+  },
+  "account.profile.details.refused.text": {
+    "message": "Use plain text on one line, without the characters < and >.",
+    "description": "Beside a refused text field that held line breaks, angle brackets or characters that cannot be shown."
+  },
+  "account.profile.details.refused.email": {
+    "message": "Enter an email address, such as name@example.com.",
+    "description": "Beside a refused field that takes an email address."
+  },
+  "account.profile.details.refused.url": {
+    "message": "Enter a web address that starts with http:// or https://.",
+    "description": "Beside a refused field that takes a web address."
+  },
+  "account.profile.details.refused.date": {
+    "message": "Enter a full date: day, month and year.",
+    "description": "Beside a refused date field."
+  },
+  "account.profile.details.refused.day-between": {
+    "message": "Choose a day from {min} to {max}.",
+    "description": "Beside a refused date field. {min} and {max} are dates, written out in the page's language."
+  },
+  "account.profile.details.refused.day-from": {
+    "message": "Choose {min} or a later day.",
+    "description": "Beside a refused date field. {min} is a date, written out in the page's language."
+  },
+  "account.profile.details.refused.day-until": {
+    "message": "Choose {max} or an earlier day.",
+    "description": "Beside a refused date field. {max} is a date, written out in the page's language."
+  },
+  "account.profile.details.refused.other": {
+    "message": "This value was not accepted. Check it and try again.",
+    "description": "Beside a refused field, for a reason this page has no other words for."
+  },
+  "account.profile.fixed.heading": {
+    "message": "Set by your organization",
+    "description": "The heading of the block of the profile section that lists the details the person cannot change here."
+  },
+  "account.profile.fixed.intro": {
+    "message": "You cannot change these details here. If one is wrong, ask your administrator.",
+    "description": "Under that heading."
+  },
+  "account.profile.fixed.none": {
+    "message": "Not set",
+    "description": "The value of a detail that has none."
+  },
+  "account.profile.fixed.verified": {
+    "message": "Verified",
+    "description": "Under a detail whose value this service verified, such as one from a digital wallet."
+  },
+  "account.profile.groups.heading": {
+    "message": "Your groups",
+    "description": "The heading of the block of the profile section that lists the groups the person belongs to."
+  },
+  "account.profile.groups.intro": {
+    "message": "An administrator decides which groups you belong to.",
+    "description": "Under that heading."
+  },
+  "account.profile.groups.first": {
+    "message": "{count, plural, one {Only the first # group is listed.} other {Only the first # groups are listed.}}",
+    "description": "Under the list, when the person may belong to more groups than it shows. {count} is a number."
+  },
+  "account.profile.language.heading": {
+    "message": "Language",
+    "description": "The heading of the block of the profile section where the person chooses the language of these pages. Shown only when there is more than one."
+  },
+  "account.profile.language.intro": {
+    "message": "The language of these pages.",
+    "description": "Under that heading, above a button for each language."
   },
   "account.profile.email.heading": {
     "message": "Email address",

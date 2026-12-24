@@ -33,6 +33,7 @@ import {
   PASSKEY_RENAME,
   PASSKEY_RENAME_ACTION,
 } from './passkeys';
+import { PROFILE_UPDATE, PROFILE_UPDATE_ACTION } from './profile';
 import { RECOVERY_CODES_REGENERATE, RECOVERY_CODES_REGENERATE_ACTION } from './recovery-codes';
 import { SECURITY_LOG_REPORT, SECURITY_LOG_REPORT_ACTION } from './security-log';
 import {
@@ -71,6 +72,8 @@ import { PASSWORD_CHANGE, PASSWORD_CHANGE_ACTION } from './sign-in-methods';
  * - `addressChange.start` and `addressChange.confirm` (#690): the address
  *   page's start of a change, which mails a code to the new address, and its
  *   completion with that code (`addresses.ts`).
+ * - `profile.update` (#698): the profile section's change of the person's own
+ *   details (`profile.ts`).
  * - `connectedApps.remove` (#691): the connected apps section's removal of an
  *   app's access (`connected-apps.ts`).
  * - `linkedAccounts.add`, `linkedAccounts.remove`, `wallets.add` and
@@ -95,6 +98,7 @@ export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [SECURITY_LOG_REPORT_ACTION]: SECURITY_LOG_REPORT,
   [ADDRESS_CHANGE_START_ACTION]: ADDRESS_CHANGE_START,
   [ADDRESS_CHANGE_CONFIRM_ACTION]: ADDRESS_CHANGE_CONFIRM,
+  [PROFILE_UPDATE_ACTION]: PROFILE_UPDATE,
   [CONNECTED_APP_REMOVE_ACTION]: CONNECTED_APP_REMOVE,
   [LINKED_ACCOUNT_ADD_ACTION]: LINKED_ACCOUNT_ADD,
   [LINKED_ACCOUNT_REMOVE_ACTION]: LINKED_ACCOUNT_REMOVE,

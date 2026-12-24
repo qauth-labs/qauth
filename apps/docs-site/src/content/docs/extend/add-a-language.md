@@ -22,8 +22,9 @@ beside it, in four steps:
 
 The server picks it for each request, with no cookie and no query parameter:
 
-1. the language the person chose with the language picker on a page of the same interaction,
-   when the app has it installed (a ceremony page only);
+1. the language the person chose with the language picker, when the app has it installed: on a
+   ceremony page, the choice of the same interaction; in the account console, the choice of the
+   signed-in person;
 2. else the first language of the browser's `Accept-Language` that the app has installed, matched
    by cutting subtags off the end (`de-CH` finds `de`);
 3. else the realm's default language, when the app passes one and has it installed;
@@ -35,7 +36,9 @@ is written in (`rtl` for Arabic or Hebrew). A key a catalog leaves out shows its
 page shows a language choice in 1.0. Once a second locale is installed, the ceremony pages show
 it: a form with a button per language, which keeps the person's choice on the interaction
 (`interactions.locale.set` of the Interaction API). That choice comes before `Accept-Language` on
-every later page of the same interaction, and ends with it.
+every later page of the same interaction, and ends with it. The account console shows the picker on
+its profile page, and its server keeps the choice for the signed-in person until it restarts. The
+admin console and the developer portal show none.
 
 A realm may override a message per language with its brand settings. `resolveMessages(locale,
 overrides)` applies those overrides over the catalog as plain text: it strips HTML tags, ignores a

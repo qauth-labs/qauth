@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { SessionError } from '@qauth-labs/node';
 
-import { type AccountApi, AccountApiError } from './account-api';
+import { type AccountApi, AccountApiError, type FieldError } from './account-api';
 import { LOGIN_PATH, type RealmSetUp, setUpLoginPath } from './console-auth';
 
 /**
@@ -94,7 +94,8 @@ export const MAX_PENDING_PER_PERSON = 10;
 const MAX_PENDING = 2_000;
 
 /**
- * The largest input an action takes, as JSON: 8 KiB. A section's change is a
+ * The largest input an action takes, as JSON, unless it says otherwise
+ * ({@link AccountAction.maxInputBytes}): 8 KiB. A section's change is a
  * few fields; the bound keeps what a challenge holds for a person small
  * (at most {@link MAX_PENDING} of them).
  */
@@ -144,6 +145,12 @@ export interface AccountAction {
    * anything is called. Without it, the action takes no input.
    */
   readonly input?: (value: unknown) => unknown;
+  /**
+   * The largest input it takes, as JSON, in bytes: {@link MAX_ACTION_INPUT_BYTES}
+   * by default. A larger one is for an action the account API never
+   * challenges, whose input is not kept (#698).
+   */
+  readonly maxInputBytes?: number;
   /** Do it. What it returns is the page's, as JSON. */
   readonly run: (api: AccountApi, input: unknown, context: ActionContext) => Promise<unknown>;
   /**
@@ -292,6 +299,8 @@ export type ActionResult =
       readonly traceId?: string;
       /** With `weak_password`: why the account API refused the new password. */
       readonly reasons?: readonly string[];
+      /** With `unprocessable_content`: the fields the account API refused, and why (#698). */
+      readonly fieldErrors?: readonly FieldError[];
       /**
        * The action the account API refused, as the page named it: so the
        * page whose form started it says the refusal there, under the field
@@ -520,6 +529,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         code: error.code ?? 'unknown',
         ...(error.traceId === undefined ? {} : { traceId: error.traceId }),
         ...(error.reasons === undefined ? {} : { reasons: error.reasons }),
+        ...(error.fieldErrors === undefined ? {} : { fieldErrors: error.fieldErrors }),
         name,
       };
     }
@@ -573,7 +583,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       if (input.action === 'run') {
         const action = Object.hasOwn(actions, input.name) ? actions[input.name] : undefined;
         if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };
-        if (inputBytes(input.input) > MAX_ACTION_INPUT_BYTES) {
+        if (inputBytes(input.input) > (action.maxInputBytes ?? MAX_ACTION_INPUT_BYTES)) {
           return { kind: 'refused', status: 413, code: 'payload_too_large' };
         }
         const checked = action.input === undefined ? undefined : action.input(input.input);
