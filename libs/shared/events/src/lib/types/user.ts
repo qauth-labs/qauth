@@ -356,6 +356,61 @@ export const userRecoveryCodesFailed = defineEventType({
     'Neither CAEP 1.0 nor RISC 1.0 has an event for failed attempts at an account’s credential: the account is not disabled and no credential changed.',
 });
 
+/** The credentials the failure ladder's hard action disables. */
+const DISABLED_CREDENTIAL_TYPES = ['password', 'totp'] as const;
+
+/**
+ * The failure ladder's hard action (ADR-017 Decision 7, #615, #653): too many
+ * wrong attempts in a row disabled the account's password or its
+ * authenticator app. Recorded in the transaction that set the mark (#693), so
+ * a disabled credential always has its event.
+ */
+export const userCredentialDisabled = defineEventType({
+  name: 'user.credential_disabled',
+  version: 1,
+  rc: 0,
+  title: 'Password or authenticator app disabled',
+  description:
+    'Wrong attempts reached the failure ladder’s hard ceiling, 100 in a row for the account, and QAuth disabled the credential they were made at: the password, whose owner sets a new one with a password reset, or the authenticator app (TOTP), whose owner signs in with a recovery code or another second factor and binds a new one. No session or token ends. The person is told by email, with a link that starts a reset for a password; an account with no contact address has this record alone. The event names no actor: who made the attempts is not known. Recorded when the credential is disabled, never for a further attempt at a disabled one.',
+  category: 'user',
+  severity: 'critical',
+  since: 'v0.3.2',
+  subject: 'user',
+  data: z.strictObject({
+    type: extensibleEnum(DISABLED_CREDENTIAL_TYPES).describe(
+      '`password`: the account’s password. `totp`: its authenticator app (TOTP). The set may grow in a minor release.'
+    ),
+    credentialId: recordId('The id of the account credential that was disabled.'),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'The credential signs the person in no longer, and nothing it opened ends: neither CAEP 1.0 nor RISC 1.0 has an event for a credential a server set aside after failed attempts. The reset that sets a new password (`user.password_reset`) and the binding of a new authenticator app (`user.credential_added`) are sent as credential changes.',
+});
+
+/**
+ * The per-address send ceiling (ADR-017 Decision 7, #637): codes were asked
+ * for the account's address past the ceiling. Recorded at most once a day
+ * per address, with the owner's notice and the operator's alert (#693).
+ */
+export const userSendCeilingReached = defineEventType({
+  name: 'user.send_ceiling_reached',
+  version: 1,
+  rc: 0,
+  title: 'Too many codes requested for the address',
+  description:
+    'Codes were requested for an account’s address more often than the per-address send ceiling allows: by the person, or by someone else who types their address. Further codes are held back for a while; no credential changed and nobody signed in. The person is told by email, with a link that starts a password reset past the ceiling, and the operator is alerted. Recorded at most once a day per address, and only for an address that belongs to an enabled account. The event names no actor and no address: who asked for the codes is not known.',
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.3.2',
+  subject: 'user',
+  data: z.strictObject({}),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'Neither CAEP 1.0 nor RISC 1.0 has an event for codes requested of an address: no credential and no session of the account changed.',
+});
+
 /**
  * A switch of an account (#748): the `db:disable-user` operator tool and the
  * admin API's `users.disable` and `users.enable` (#1322) emit these, in the
@@ -1145,6 +1200,8 @@ export const USER_EVENT_TYPES = [
   userPasswordReset,
   userRecoveryCodeUsed,
   userRecoveryCodesFailed,
+  userCredentialDisabled,
+  userSendCeilingReached,
   userDisabled,
   userEnabled,
   userSessionRevoked,

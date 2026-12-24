@@ -55,11 +55,6 @@ const registered = (event: string, only?: string): SecurityLogSource => ({
   status: 'registered',
   ...(only === undefined ? {} : { only }),
 });
-const planned = (event: string, issue: number): SecurityLogSource => ({
-  event,
-  status: 'planned',
-  issue,
-});
 
 /** Every kind, in the order the console's filter lists them. */
 export const SECURITY_LOG_KINDS = {
@@ -110,7 +105,7 @@ export const SECURITY_LOG_KINDS = {
   credential_disabled: {
     description:
       'The password or the authenticator app was disabled after too many wrong attempts (ADR-017 Decision 7).',
-    sources: [planned('user.credential_disabled', 693)],
+    sources: [registered('user.credential_disabled')],
     reportable: false,
   },
   recovery_code_used: {
@@ -131,7 +126,7 @@ export const SECURITY_LOG_KINDS = {
   send_ceiling_reached: {
     description:
       'Codes were requested for the account’s address past the per-address send ceiling, and a notice with a reset pass went to it (ADR-017 Decision 7).',
-    sources: [planned('user.send_ceiling_reached', 637)],
+    sources: [registered('user.send_ceiling_reached')],
     reportable: false,
   },
   identifier_changed: {
