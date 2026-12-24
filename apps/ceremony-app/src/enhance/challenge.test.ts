@@ -36,9 +36,10 @@ const page = (challenge: string, difficulty: number) => `
 /** Draw `html`, run the script, and wait for it to finish. */
 async function run(html: string): Promise<void> {
   document.body.innerHTML = html;
-  // The script is an async function: its promise settles when it is done.
+  // The script calls an async function and drops its promise with `void`.
+  // Without the `void`, that promise settles when the script is done.
   await new Function(
-    `return ${SOURCE.replace(/^\/\/.*\n/, '')
+    `return ${SOURCE.replace(/^\/\/.*\nvoid /, '')
       .trim()
       .replace(/;$/, '')}`
   )();

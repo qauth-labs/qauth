@@ -101,11 +101,11 @@ describe('the test-only approval factor in production (#623)', () => {
     expect(testSupport).toEqual([]);
   }, 60_000);
 
-  it('does not reach the image with the sources: its runner copies the build output alone', () => {
+  it('does not reach the image with the sources: its runner copies the build output and the CA certificates alone', () => {
     const dockerfile = readFileSync(join(SRC_DIR, '..', 'Dockerfile'), 'utf8');
     const runner = dockerfile.slice(dockerfile.indexOf(' AS runner'));
     const copied = [...runner.matchAll(/^COPY (?:--\S+ )*(\S+) /gm)].map(([, source]) => source);
-    expect(copied).toEqual(['/app/dist/apps/auth-server/']);
+    expect(copied).toEqual(['/etc/ssl/certs/ca-certificates.crt', '/app/dist/apps/auth-server/']);
   });
 
   it('is never built under NODE_ENV=production', () => {
