@@ -187,6 +187,7 @@ export class FakePasswordUpdates implements PasswordUpdates {
   readonly checks: string[] = [];
   readonly replaced: {
     readonly realmId: string;
+    readonly clientId: string;
     readonly userId: string;
     readonly identifier: string;
     readonly password: string;
@@ -219,6 +220,7 @@ export class FakePasswordUpdates implements PasswordUpdates {
 
   async replace(input: {
     readonly realmId: string;
+    readonly clientId: string;
     readonly userId: string;
     readonly identifier: string;
     readonly password: string;

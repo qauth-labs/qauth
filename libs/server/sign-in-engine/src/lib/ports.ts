@@ -457,6 +457,8 @@ export interface PasswordUpdates {
    */
   replace(input: {
     readonly realmId: string;
+    /** The client the sign-in is for, which the record of the change names. */
+    readonly clientId: string;
     readonly userId: string;
     readonly identifier: string;
     readonly password: string;

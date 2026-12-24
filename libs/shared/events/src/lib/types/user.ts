@@ -600,7 +600,7 @@ export const userUpstreamLinked = defineEventType({
   rc: 0,
   title: 'Upstream account linked',
   description:
-    'A person linked an upstream identity to their account: the provider proved the identity, and the person then signed in to the account, with its own factors or through another upstream provider whose identity the account already holds, under its MFA policy, in the same browser and the same interaction. The account can sign in through the provider from now on. The person is told by email at the address of the account’s password; an account with no password, such as one made through a provider, has this record alone.',
+    'A person linked an upstream identity to their account: the provider proved the identity, and the person then signed in to the account, with its own factors or through another upstream provider whose identity the account already holds, under its MFA policy, in the same browser and the same interaction. The account can sign in through the provider from now on. The person is told by email at the account’s contact address; an account with none has this record alone.',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -702,7 +702,7 @@ export const userPasswordChanged = defineEventType({
   rc: 0,
   title: 'Password changed',
   description:
-    "A person changed their account's password with the current one, after a fresh sign-in with the account's strongest factor, through the account API. The new password met the realm's password policy. Every other browser session and every refresh token of the account ended; the session the change was made in stays. The person is told by email.",
+    "A person changed their account's password, and the new one met the realm's password policy. They changed it through the account API, with the current one and after a fresh sign-in with the account's strongest factor: every other browser session and every refresh token of the account ended, and the session the change was made in stays. Or a sign-in asked for a new one before it completed, because the password is on the breach list or a required action asks for it: that ends no session and no refresh token. The person is told by email.",
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
