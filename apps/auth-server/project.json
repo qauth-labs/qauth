@@ -198,7 +198,6 @@
       "continuous": true,
       "executor": "@nx/js:node",
       "defaultConfiguration": "development",
-      "dependsOn": ["build"],
       "options": {
         "buildTarget": "auth-server:build",
         "runBuildTargetDependencies": false
