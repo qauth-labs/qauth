@@ -112,43 +112,49 @@ nodes:
     text: { key: RealmFile.holdsCatalog }
     in: [exportShown]
     source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:58
+  holdsProviders:
+    type: text
+    component: Text
+    text: { key: RealmFile.holdsProviders }
+    in: [exportShown]
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:59
   leavesHeading:
     type: text
     component: Heading
     role: heading
     text: { key: RealmFile.leavesHeading }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:62
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:63
   leavesSecrets:
     type: text
     component: Text
     text: { key: RealmFile.leavesSecrets }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:66
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:67
   leavesHostsKeys:
     type: text
     component: Text
     text: { key: RealmFile.leavesHostsKeys }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:67
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:68
   leavesUsers:
     type: text
     component: Text
     text: { key: RealmFile.leavesUsers }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:68
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:69
   leavesIds:
     type: text
     component: Text
     text: { key: RealmFile.leavesIds }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:69
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:70
   leavesClients:
     type: text
     component: Text
     text: { key: RealmFile.leavesClients }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:70
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:71
   # A link with the `download` attribute: the browser saves the file, and the page stays.
   downloadLink:
     type: action
@@ -158,20 +164,20 @@ nodes:
     text: { key: RealmFile.download, params: { file: file } }
     emits: DOWNLOAD
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:73
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:74
   importSectionHeading:
     type: text
     component: Heading
     role: heading
     text: { key: RealmFile.importHeading }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:84
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:85
   importSectionBody:
     type: text
     component: Text
     text: { key: RealmFile.importBody }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:87
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:88
   importLink:
     type: action
     component: LinkButton
@@ -180,7 +186,7 @@ nodes:
     text: { key: RealmFile.importFile }
     emits: IMPORT
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:90
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:91
   # On a realm paired with a sandbox, or on the sandbox itself: the link goes to the live realm of the pair.
   promoteLink:
     type: action
@@ -191,7 +197,7 @@ nodes:
     emits: PROMOTE
     when: hasPair
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:96
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:97
 
   # The import screen: a file, or a promotion.
   importPage:

@@ -1,0 +1,331 @@
+# The form of a new identity provider in the admin console (#714; ADR-020 §3), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx), with the form it shares with a provider's page
+# (apps/admin-console/src/components/identity-providers.tsx), the copy field of the design system
+# (libs/ui/src/primitives/copy-field.tsx) and the review every administration screen shares
+# (apps/admin-console/src/components/client-review.tsx and administration.tsx).
+#
+# - The form runs in the page's script, so it needs JavaScript.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - Drawn for a provider with a discovery document that takes a client secret. Not drawn: the endpoints by hand, the
+#   assertion's algorithm, the folded settings and the icon's file; what each field's help says; the shell
+#   (flows/admin/server-info/ui.yaml); and the focus as a review opens.
+schema: delurio-graph/0
+kind: ui
+id: admin.identity-provider-create
+flow: admin.identity-provider-create
+status: captured
+title: The form of a new identity provider in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: NewProvider.task }
+changes: { key: NewProvider.changes }
+samples:
+  realm: Acme
+  provider: Staff directory
+  alias: staff
+  uri: https://auth.acme.example/upstream/oidc_staff/callback
+  issuer: https://login.acme.example
+  clientId: qauth
+  scopes: openid email profile
+  count: '32'
+  reason: denied
+  errorCode: conflict
+
+nodes:
+  formPage:
+    type: page
+    component: Page
+    in: [formShown, sealing, reviewing, steppingUp, notMade, noRoom]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:63
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: NewProvider.back }
+    text: { key: NewProvider.back }
+    emits: NAVIGATE
+    in: [formShown, sealing, reviewing, steppingUp, notMade, noRoom]
+    source: apps/admin-console/src/components/identity-providers.tsx:1015
+  pageHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: NewProvider.heading }
+    in: [formShown, sealing, reviewing, steppingUp, notMade, noRoom]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:69
+  pageBody:
+    type: text
+    component: Text
+    text: { key: NewProvider.body, params: { realm: realm } }
+    in: [formShown, sealing, reviewing, steppingUp, notMade, noRoom]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:70
+  fullNotice:
+    type: text
+    component: Text
+    text: { key: NewProvider.full, params: { count: count } }
+    in: [noRoom]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:75
+  # Why the client secret could not be sealed: nothing was sent.
+  sealAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      {
+        oneOf:
+          [
+            NewProvider.refusedChange,
+            NewProvider.signedOut,
+            NewProvider.lost,
+            NewProvider.sealFailed,
+          ],
+      }
+    when: sealError
+    in: [formShown]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:162
+  formHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: NewProvider.form }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:504
+  nameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: NewProvider.name }
+    value: { key: NewProvider.nameValue, params: { provider: provider } }
+    emits: TYPE
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    disabledIn: [sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:512
+  aliasField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: NewProvider.alias }
+    value: { key: NewProvider.aliasValue, params: { alias: alias } }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:523
+  # The address to register at the provider, once the alias is one.
+  redirectUri:
+    type: list
+    component: List
+    role: group
+    name: { key: NewProvider.redirectUri }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:180
+  redirectUriValue:
+    type: text
+    component: Text
+    text: { key: NewProvider.uriValue, params: { uri: uri } }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:180
+  copyButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: NewProvider.copyLabel }
+    text: { key: NewProvider.copy }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: libs/ui/src/primitives/copy-field.tsx:124
+  redirectUriHelp:
+    type: text
+    component: Text
+    text: { key: NewProvider.redirectUriHelp }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:182
+  issuerField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: NewProvider.issuer }
+    value: { key: NewProvider.issuerValue, params: { issuer: issuer } }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:543
+  clientIdField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: NewProvider.clientId }
+    value: { key: NewProvider.clientIdValue, params: { clientId: clientId } }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:553
+  methodSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: NewProvider.method }
+    value: { oneOf: [NewProvider.methodBasic, NewProvider.methodPost, NewProvider.methodJwt] }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:683
+  # A password input: write-only, never filled from the server.
+  secretField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: NewProvider.secret }
+    value: { literal: '' }
+    when: secretTyped
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:692
+  scopesField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: NewProvider.scopes }
+    value: { key: NewProvider.scopesValue, params: { scopes: scopes } }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:571
+  discoveryRadio:
+    type: field
+    component: Radio
+    role: radio
+    text: { key: NewProvider.discovery }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:758
+  manualRadio:
+    type: field
+    component: Radio
+    role: radio
+    text: { key: NewProvider.manual }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:766
+  iconSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: NewProvider.icon }
+    value: { oneOf: [NewProvider.iconNone, NewProvider.iconBuilding, NewProvider.iconUpload] }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:972
+  hiddenBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: NewProvider.hidden }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:605
+  verifiedBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: NewProvider.marksVerified }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:612
+  enabledBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: NewProvider.enabled }
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:620
+  # Under each field that does not pass, what it takes.
+  entryError:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            NewProvider.problemName,
+            NewProvider.problemAlias,
+            NewProvider.problemAliasTaken,
+            NewProvider.problemIssuer,
+            NewProvider.problemClientId,
+            NewProvider.problemSecret,
+            NewProvider.problemScopes,
+          ],
+        params: { count: count },
+      }
+    when: errorsShown
+    in: [formShown]
+    source: apps/admin-console/src/components/identity-providers.tsx:449
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: NewProvider.review }
+    text: { key: NewProvider.review }
+    emits: REVIEW
+    in: [formShown, sealing, reviewing, steppingUp, notMade]
+    disabledIn: [sealing, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/identity-providers.tsx:644
+  # The review of a change, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: NewProvider.reviewHeading }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  # What the change does.
+  reviewNote:
+    type: text
+    component: Text
+    text: { key: NewProvider.effect }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: NewProvider.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: NewProvider.save }
+    text: { key: NewProvider.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: NewProvider.backToEditing }
+    text: { key: NewProvider.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why it did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            NewProvider.closed,
+            NewProvider.refusedChange,
+            NewProvider.signInAgain,
+            NewProvider.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+rules:
+  - id: the-secret-is-write-only
+    rule: >-
+      The client secret is typed into a password field, sealed before the change is reviewed, and shown nowhere: the diff
+      says only that it is set to a new value.
+  - id: the-redirect-uri-comes-first
+    rule: >-
+      The redirect URI to register at the provider shows, with a copy button, as soon as the alias is one, since the
+      provider asks for it before it gives a client id.

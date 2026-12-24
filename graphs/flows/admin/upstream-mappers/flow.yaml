@@ -6,7 +6,8 @@
 #   pipeline's permission check and approval gate (apps/auth-server/src/app/admin/pipeline.ts), and the mapper language,
 #   which holds the attributes no mapper writes (libs/shared/claim-mappers/src/lib/upstream-mappers.ts).
 # - What a stored mapper does at a sign-in is federation.upstream-sign-in's refreshingAttributes, and
-#   federation.upstream-link's creatingAccount for a new account. The console has no screen for these mappers yet (#714).
+#   federation.upstream-link's creatingAccount for a new account. The console's screen for these mappers is
+#   admin.identity-provider-mappers (#714).
 # - Exits are HTTP answers of the admin API, named `<error>.<cause>` (graphs/README.md, "Protocol exits"). A refusal with
 #   one cause is one exit, whichever of the three operations meets it: the provider's mappers are left as they were.
 schema: delurio-graph/0
@@ -35,7 +36,7 @@ scope:
       upstreamProviders.mappers.read), and the default mappers, which no operation lists or changes'
     - 'any other fault of a body, such as a claim path or a transform the mapper language does not know: 400, as the
       reserved attribute'
-    - 'the operations on the provider itself (#714)'
+    - 'the operations on the provider itself (admin.upstream-providers)'
 
 context:
   # What the caller's grants and token give it.

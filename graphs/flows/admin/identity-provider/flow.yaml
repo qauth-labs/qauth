@@ -1,0 +1,587 @@
+# An identity provider's page in the admin console (#714; ADR-020 §3, ADR-021's rule that a destructive action passes
+# through a confirm state): /identity-providers/<type>, its settings tab, which shows the provider and the redirect URI
+# to register at it, changes it, tests it, turns it on and off and deletes it.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx), the form it shares with the new
+#   provider's page (apps/admin-console/src/components/identity-providers.tsx), the form's rules
+#   (apps/admin-console/src/components/identity-provider-draft.ts), the test
+#   (apps/admin-console/src/components/provider-test.tsx, and runProviderTest in
+#   apps/admin-console/src/server/identity-providers.ts), the page's loader (the same file), the design system's
+#   ConfirmDialog (libs/ui/src/interactive/confirm-dialog.tsx, drawn by flows/admin/typed-confirmation), and the review
+#   and the step-up every administration screen shares (apps/admin-console/src/components/client-review.tsx and
+#   administration.tsx).
+# - Every change is a security operation (upstreamProviders.security, effect credential-path) with a diff the console
+#   describes, since no provider operation has a preview, and names the provider's version the page read (If-Match). A
+#   412 or a 404 says the provider changed or went since: the page then offers no change until it loads again.
+# - A change of what the provider trusts, its issuer, its key set or token endpoint set by hand, or where its endpoints
+#   come from, ends every account's link to it. The form says how many and asks for the admin's word in a box before
+#   the review opens; the change then carries unlinkCredentials.
+# - The client secret is write-only: the page says whether one is set. A new one is sealed for upstreamProviders.update
+#   before the review opens, and the form asks for it again when the change would send it to another place.
+# - The test is a read: it runs upstreamProviders.test on the provider as it is stored, so it needs no approval, and its
+#   button is not disabled by an open review or by a page whose version is old.
+# - The dialog, its note, the approval and the wait are flows/admin/settings-change and flows/admin/console-step-up.
+schema: delurio-graph/0
+kind: flow
+id: admin.identity-provider
+status: captured
+title: Change, test, turn on or off and delete an identity provider from the admin console
+summary: >-
+  The page shows the provider's facts, how many accounts are linked to it and the redirect URI to register at it, with
+  a copy button. Its settings tab has the form, the test, the switch and the deletion. Review the change checks the
+  entry, asks for the client secret again where it would go somewhere new, and asks the admin to say that the linked
+  accounts are unlinked where the change makes the provider another one. A deletion asks for the provider's routing id,
+  typed, first. Each change shows its diff and goes through the step-up: a fresh passkey and an approval. The test says
+  the first thing that failed, or the endpoints a sign-in would use, and signs nobody in.
+
+scope:
+  shows: one visit to a provider's settings tab, with one change made on it, or its test run
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's loader runs (flows/admin/console-sign-in)"
+    - "the loader's read (upstreamProviders.get) and its failures: a refused read says the admin's role does not let them
+      see the provider, any other failure that the admin API could not answer, with its trace id"
+    - "the page's Mappers tab (flows/admin/identity-provider-mappers)"
+    - 'stored settings the server cannot read: the form says so and asks for all of them again'
+    - "the form's fields one by one, and the test run while a review is open"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks (flows/admin/upstream-providers)"
+
+context:
+  found:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the realm has the provider the address names'
+      'false': 'it does not: the id is no provider type, it was deleted since, or it is another realm’s'
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the provider with its version (ETag), which the page names in If-Match'
+      none: 'it gave none: the page says so, and offers no change'
+  kind:
+    values: [oidc, plugin]
+    initial: any
+    say:
+      oidc: 'a generic OpenID Connect provider: its settings are in the form, and it can be tested'
+      plugin: 'an installed plugin: the form holds its display settings alone'
+  enabled: { values: [true, false], initial: any }
+  linked:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'no account is linked to the provider'
+      'true': 'some are: the page says how many'
+  entry:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: "the form's entry passes its checks"
+      invalid: >-
+        it does not: a field is not one the admin API takes, or the change needs the client secret again and none is
+        typed
+  edit:
+    values: [changed, unchanged, trust]
+    initial: any
+    say:
+      changed: 'the form differs from the provider, and not in what it trusts'
+      unchanged: 'it holds the provider as it is'
+      trust: >-
+        it changes what the provider trusts: its issuer, its key set or token endpoint set by hand, or where its
+        endpoints come from
+  secret:
+    values: [none, typed]
+    initial: any
+    say:
+      none: 'no client secret is typed: the stored one is kept'
+      typed: 'a new one is typed'
+  provider:
+    values: [sound, faulty]
+    initial: any
+    say:
+      sound: "every check of the test passes at the provider's addresses"
+      faulty: 'one fails: the address, the document or the settings'
+  unlink:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the box that unlinks the accounts with the change is not ticked'
+      'true': 'it is ticked'
+  sealed: { values: [false, true], initial: false }
+  formSays:
+    values: [nothing, faults, unlinkFirst, unchanged, notSealed]
+    initial: nothing
+    say:
+      nothing: 'the form says nothing of the last Review the change'
+      faults: 'each fault is said under its field'
+      unlinkFirst: 'under the box, that it is to be ticked, or the issuer and the endpoints put back'
+      unchanged: 'a status says nothing changed'
+      notSealed: 'an error says why the client secret could not be sealed, and nothing was sent'
+  testSays:
+    values: [nothing, passed, finding, notRun]
+    initial: nothing
+    say:
+      nothing: 'no test ran since the page loaded'
+      passed: 'the provider answers, with the endpoints a sign-in would use'
+      finding: 'the first check that failed, and what to do about it'
+      notRun: 'the test could not run'
+  change:
+    values: [none, update, enable, disable, delete]
+    initial: none
+  typed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': "the deletion dialog's field does not hold the provider's routing id"
+      'true': 'it holds it exactly, but for spaces around it'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'nothing told the page the provider changed since it loaded'
+      'true': 'the admin API refused a change with 412 or 404'
+
+guards:
+  providerGone: 'not found'
+  changeable: "version == 'held' and not moved"
+  refusedEntry: "changeable and entry == 'invalid'"
+  endsLinks: "kind == 'oidc' and linked and edit == 'trust'"
+  asksForUnlink: 'changeable and endsLinks and not unlink'
+  secretTyped: "kind == 'oidc' and secret == 'typed'"
+  unchangedEdit: "changeable and edit == 'unchanged' and not secretTyped"
+  sealsFirst: 'changeable and secretTyped'
+  turnsOff: 'changeable and enabled'
+  generic: "kind == 'oidc'"
+  testPasses: "provider == 'sound'"
+  updating: "change == 'update'"
+  enabling: "change == 'enable'"
+  disabling: "change == 'disable'"
+  phraseTyped: typed
+
+effects:
+  fixEntry: { set: { entry: valid } }
+  tickUnlink: { set: { unlink: true } }
+  sayFaults: { set: { formSays: faults } }
+  sayUnlinkFirst: { set: { formSays: unlinkFirst } }
+  sayUnchanged: { set: { formSays: unchanged } }
+  sayNotSealed: { set: { formSays: notSealed } }
+  chooseUpdate: { set: { change: update, formSays: nothing } }
+  chooseEnable: { set: { change: enable } }
+  chooseDisable: { set: { change: disable } }
+  chooseDelete: { set: { change: delete, typed: false } }
+  typePhrase: { set: { typed: true } }
+  seal: { set: { sealed: true } }
+  leaveReview: { set: { sealed: false } }
+  sayPassed: { set: { testSays: passed } }
+  sayFinding: { set: { testSays: finding } }
+  sayNotRun: { set: { testSays: notRun } }
+  markMoved: { set: { moved: true } }
+  # Another admin changed the provider since: the page reads it again.
+  readAgain:
+    {
+      set:
+        {
+          moved: false,
+          change: none,
+          typed: false,
+          unlink: false,
+          sealed: false,
+          formSays: nothing,
+          testSays: nothing,
+        },
+      havoc: [enabled, linked],
+    }
+
+failures:
+  testing:
+    from: providerTestAction
+    refused: [forbidden, not_found, unprocessable_content, server_error, admin_api_unavailable]
+    session: [session_ended]
+    unanswered: [network, timeout]
+  sealing:
+    from: stepUpFunction
+    refused: [forbidden, bad_request, server_error, bad_response, admin_api_unavailable]
+    session: [session_ended]
+    unanswered: [network, timeout]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        bad_request,
+        conflict,
+        unprocessable_content,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed, not_found]
+
+# The main story: an admin points a provider with linked accounts at another issuer, says the accounts are unlinked,
+# enters the client secret again, reviews the change and approves it with a passkey.
+main:
+  given:
+    found: true
+    version: held
+    kind: oidc
+    linked: true
+    entry: valid
+    edit: trust
+    secret: typed
+  events: [UNLINK, REVIEW, DONE, SAVE, DONE]
+
+initial: opening
+states:
+  opening:
+    title: Open the provider's page
+    description: upstreamProviders.get on the realm the pages act on, with the provider's version and its linked accounts.
+    source: apps/admin-console/src/server/identity-providers.ts:255
+    always:
+      - guard: providerGone
+        target: providerNotFound
+        say: 'the realm has no provider of that type'
+        source: apps/admin-console/src/server/identity-providers.ts:276
+      - target: providerShown
+        say: 'the admin API answers the provider'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:90
+
+  providerShown:
+    title: Show the provider's page
+    description: >-
+      The provider's name; its routing id, kind, state, and for a generic one its issuer, its client authentication and
+      whether a client secret is set, never its value; how many accounts are linked; the verified switch and the icon;
+      and the redirect URI to register at the provider, with Copy. Then the settings tab: the form, the test, Turn it on
+      or off, and Delete this provider, which says what happens to the linked accounts. The changes are disabled while
+      the page holds no current version of the provider.
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:322
+    on:
+      TYPE:
+        target: providerShown
+        effect: [fixEntry]
+        say: 'the admin edits the form'
+        source: apps/admin-console/src/components/identity-providers.tsx:437
+      UNLINK:
+        target: providerShown
+        guard: endsLinks
+        effect: [tickUnlink]
+        say: 'the admin ticks the box that unlinks the accounts with the change'
+        source: apps/admin-console/src/components/identity-providers.tsx:627
+      REVIEW:
+        - guard: refusedEntry
+          target: providerShown
+          effect: [sayFaults]
+          say: 'the admin presses Review the change with an entry that does not pass: nothing is sent'
+          source: apps/admin-console/src/components/identity-providers.tsx:489
+        - guard: asksForUnlink
+          target: providerShown
+          effect: [sayUnlinkFirst]
+          say: 'the admin presses Review the change with the box not ticked: nothing is sent'
+          source: apps/admin-console/src/components/identity-providers.tsx:490
+        - guard: unchangedEdit
+          target: providerShown
+          effect: [sayUnchanged]
+          say: 'the admin presses Review the change with the provider as it is: nothing is sent, and the form says so'
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:511
+        - guard: sealsFirst
+          target: sealing
+          effect: [chooseUpdate]
+          say: 'the admin presses Review the change with a new client secret typed'
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:360
+        - guard: changeable
+          target: reviewing
+          effect: [chooseUpdate]
+          say: 'the admin presses Review the change'
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:357
+      TEST:
+        target: testing
+        guard: generic
+        say: 'the admin presses Test the provider'
+        source: apps/admin-console/src/components/provider-test.tsx:127
+      SWITCH:
+        - guard: turnsOff
+          target: reviewing
+          effect: [chooseDisable]
+          say: 'the admin presses Turn off'
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:435
+        - guard: changeable
+          target: reviewing
+          effect: [chooseEnable]
+          say: 'the admin presses Turn on'
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:435
+      DELETE:
+        target: confirmingDelete
+        guard: changeable
+        effect: [chooseDelete]
+        say: 'the admin presses Delete the provider'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:546
+      RELOAD:
+        target: providerShown
+        guard: moved
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the provider as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:498
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page, by All identity providers, the Mappers tab or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:88
+
+  testing:
+    title: Test the provider as it is stored
+    description: >-
+      The page posts which provider to the console, never an address, and the console runs upstreamProviders.test: the
+      discovery document through the server's egress client, or the endpoints set by hand resolved, with no client secret
+      sent and nobody signed in. While it runs, a status says so and the button is disabled.
+    source: apps/admin-console/src/components/provider-test.tsx:85
+    invoke: { external: providerTestAction }
+    on:
+      DONE:
+        - guard: testPasses
+          target: providerShown
+          effect: [sayPassed]
+          say: 'every check passed: the page says so and lists the endpoints a sign-in would use'
+          source: apps/admin-console/src/components/provider-test.tsx:154
+        - target: providerShown
+          effect: [sayFinding]
+          say: 'a check failed: the page says what it means, the setting it is about and what to do'
+          source: apps/admin-console/src/components/provider-test.tsx:158
+      FAIL.refused:
+        target: providerShown
+        effect: [sayNotRun]
+        say: 'the admin API refuses the test, or is busy with other checks'
+        source: apps/admin-console/src/components/provider-test.tsx:105
+      FAIL.session:
+        target: signedOut
+        say: 'the session ended: the page goes to the signed-out page'
+        source: apps/admin-console/src/components/provider-test.tsx:103
+      FAIL.unanswered:
+        target: providerShown
+        effect: [sayNotRun]
+        say: 'the console stops answering'
+        source: apps/admin-console/src/components/provider-test.tsx:94
+
+  sealing:
+    title: Seal the client secret for the change
+    description: >-
+      The page posts secrets.seal to the console's step-up function, for the member /clientSecret of
+      upstreamProviders.update and this provider. While it is on its way, the changes are disabled.
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:362
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: reviewing
+        effect: [seal]
+        say: 'the admin API answers the sealed secret, and the review opens'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:372
+      FAIL.refused:
+        target: providerShown
+        effect: [sayNotSealed]
+        say: 'the function or the admin API refuses it, with its code'
+        source: apps/admin-console/src/components/identity-providers.tsx:390
+      FAIL.session:
+        target: providerShown
+        effect: [sayNotSealed]
+        say: 'the session ended'
+        source: apps/admin-console/src/components/identity-providers.tsx:392
+      FAIL.unanswered:
+        target: providerShown
+        effect: [sayNotSealed]
+        say: 'the console stops answering'
+        source: apps/admin-console/src/components/identity-providers.tsx:381
+
+  confirmingDelete:
+    title: Ask for the provider's routing id, typed
+    description: >-
+      The design system's typed confirmation (flows/admin/typed-confirmation): an alert dialog titled with the
+      provider's name, which says how many linked accounts are unlinked, not deleted, and that one with no other way to
+      sign in needs a set-up link; and a field for the phrase, the provider's type. Review the deletion stays disabled
+      until the field holds it.
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:553
+    on:
+      TYPE:
+        target: confirmingDelete
+        effect: [typePhrase]
+        say: "the admin types the provider's routing id"
+        source: libs/ui/src/interactive/confirm-dialog.tsx:105
+      CONFIRM:
+        target: reviewing
+        guard: phraseTyped
+        say: 'the admin presses Review the deletion with the id typed: the dialog closes, and nothing is sent yet'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:557
+      CANCEL:
+        target: providerShown
+        say: 'Cancel or Escape close the dialog: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:558
+
+  reviewing:
+    title: Review the change before saving it
+    description: >-
+      The diff the console describes. A change's lines are the settings that differ, the client secret only as set to a
+      new value, and, when the change ends the links, how many accounts lose theirs; a switch's line is on or off; a
+      deletion's are the provider and its linked accounts, each to none. The name, the icon and hidden are marked
+      neither tightening nor loosening, turning off tightening, and what decides who may sign in loosening. Above it,
+      what the save does. The form, the switch and the deletion are disabled while the review is open.
+    source: apps/admin-console/src/components/client-review.tsx:66
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: providerShown
+        effect: [leaveReview]
+        say: 'the admin presses Back to editing: nothing is sent, and the form keeps what was typed'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  steppingUp:
+    title: Run the change through the step-up
+    description: >-
+      The review posts upstreamProviders.update with the merge patch of what changed, upstreamProviders.enable,
+      upstreamProviders.disable or upstreamProviders.delete, each with If-Match naming the provider's version, to the
+      console's step-up function, which files its approval; the admin approves it with a passkey on the approval page, a
+      second admin too where the realm's two-admin rule names the operation, and it runs once.
+    source: apps/admin-console/src/components/administration.tsx:139
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: updating
+          target: updated
+          say: 'the provider changed: the console loads its page again with ?done=updated'
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:431
+        - guard: enabling
+          target: turnedOn
+          say: 'it is on: the console loads its page again with ?done=enabled'
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:458
+        - guard: disabling
+          target: turnedOff
+          say: 'it is off: the console loads its page again with ?done=disabled'
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:458
+        - target: deleted
+          say: 'it was deleted: the console loads the list with ?done=deleted'
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:489
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses it (an address that is not public,
+          or turning on a provider with no client secret, among them), the sign-in is older than five minutes, or the
+          session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: notMade
+        effect: [markMoved]
+        say: 'the admin API answers 412 or 404: the provider changed or went since the page read it'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:342
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      Under the diff, what the step-up answered. Nothing changed, and the diff stays. When the provider changed since
+      the page loaded, a warning over the review says so, with a link that loads the page again.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: providerShown
+        effect: [leaveReview]
+        say: 'the admin presses Back to editing: the review closes'
+        source: apps/admin-console/src/components/client-review.tsx:70
+      RELOAD:
+        target: providerShown
+        guard: moved
+        effect: [readAgain]
+        say: 'the admin follows Load the page again'
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:498
+
+  # The outcomes, each of which takes the focus.
+
+  updated:
+    type: final
+    title: Say the provider was changed, on its page loaded again
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:574
+    response:
+      body:
+        outcome: >-
+          updated: the page loads again with ?done=updated, and shows the provider as saved, with no linked account when
+          the change ended the links
+
+  turnedOn:
+    type: final
+    title: Say the provider is on, on its page loaded again
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:576
+    response:
+      body: { outcome: 'enabled: the page loads again with ?done=enabled, and offers Turn off' }
+
+  turnedOff:
+    type: final
+    title: Say the provider is off, on its page loaded again
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:578
+    response:
+      body:
+        outcome: 'disabled: the page loads again with ?done=disabled, and offers Turn on; nobody signs in through it'
+
+  deleted:
+    type: final
+    title: Say the provider was deleted, on the list
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:93
+    response:
+      body:
+        outcome: >-
+          deleted: the list loads with ?done=deleted, says the provider was deleted and every account linked to it
+          unlinked, and no longer lists it (flows/admin/identity-providers)
+
+  signedOut:
+    type: final
+    title: Go to the signed-out page
+    source: apps/admin-console/src/components/provider-test.tsx:103
+    response:
+      body: { outcome: 'signed out: the test did not run, and the page to sign in again loads' }
+
+  providerNotFound:
+    type: final
+    title: Say the realm has no such provider
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:95
+    response:
+      body: { outcome: 'not found: the page says so, with the way back to the list' }
+
+  left:
+    type: final
+    title: Leave the page with nothing changed
+    response:
+      body: { outcome: 'left: the provider is as it was' }
+
+assertions:
+  - id: never-deletes-untyped
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'deleted'] and change == 'delete' and not typed"
+    say: "A provider's deletion is reviewed, and run, only once its routing id is typed"
+    source: libs/ui/src/interactive/confirm-dialog.tsx:91
+  - id: links-end-only-with-the-admins-word
+    never: "state in ['sealing', 'reviewing', 'steppingUp', 'notMade', 'updated'] and change == 'update' and endsLinks and not unlink"
+    say: 'A change that ends the links of a provider is reviewed only once the admin ticked that the accounts are unlinked'
+    source: apps/admin-console/src/components/identity-providers.tsx:491
+  - id: a-secret-is-reviewed-sealed
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'updated'] and change == 'update' and secretTyped and not sealed"
+    say: 'A client secret goes into the change, its approval and its diff only sealed, never in the clear'
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:372
+  - id: nothing-sent-for-a-refused-entry
+    never: "state in ['sealing', 'reviewing', 'steppingUp', 'notMade', 'updated'] and change == 'update' and entry == 'invalid'"
+    say: 'A provider is changed only from an entry that passes the form’s checks'
+    source: apps/admin-console/src/components/identity-providers.tsx:491
+  - id: no-change-without-the-version
+    never: "state in ['sealing', 'confirmingDelete', 'reviewing'] and (version == 'none' or moved)"
+    say: 'No change of a provider is asked while the page holds no current version of it to name in If-Match'
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:344
+  - id: a-plugin-is-not-tested
+    never: "state == 'testing' and kind == 'plugin'"
+    say: 'A plugin has no test here: it alone knows the addresses it calls'
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:517

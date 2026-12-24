@@ -28,7 +28,8 @@
 #   loopback redirect URI) is left out until the admin selects it, one by one, in a GET form that loads the page again
 #   with ?select= (`selection`): the form works without JavaScript, the plan after it holds what was selected.
 # - A secret the import needs and cannot carry (the plan's secretsToSet) links to the screen where it is set,
-#   /settings/email for the mail's (flows/admin/realm-settings); a client the import created shows its secret once.
+#   /settings/email for the mail's (flows/admin/realm-settings), and an identity provider's page for its client secret
+#   (flows/admin/identity-provider); a client the import created shows its secret once.
 # - Exits are what the console says once a file is downloaded, once the import screen cannot plan a promotion, or when
 #   the admin leaves; each stage of an import is a state of the page.
 schema: delurio-graph/0
@@ -38,7 +39,7 @@ status: captured
 title: Export a realm as a file, and review, import and promote one, from the admin console
 summary: >-
   The realm file screen says what the realm's file holds (its policies with no secret value, the clients its operator
-  manages, its scope catalog, roles and groups) and what it leaves out (every secret, hosts and keys, users, the ids the
+  manages, its scope catalog, roles and groups, its identity providers) and what it leaves out (every secret, hosts and keys, users, the ids the
   server assigns, and the clients a developer owns), and downloads it. The import screen takes a realm file the admin
   picks, shows the admin API's plan of its import, every change with the way it moves, its class and the permissions it
   needs, deletions apart and only when asked for, and the secrets to set after it. Apply runs a plan of writes at once;
@@ -285,7 +286,7 @@ states:
       REQUEST_FILE:
         target: downloading
         say: "the browser asks for /realm-file/download: from the console's own pages, typed, or from another site"
-        source: apps/admin-console/src/server/handler.ts:362
+        source: apps/admin-console/src/server/handler.ts:370
 
   # The Export screen and the file.
 
@@ -294,7 +295,7 @@ states:
     description: >-
       The realm's name and what an export is: one JSON file to keep in version control, review and import. What the
       file holds (the realm's policies without any secret value, the clients its operator manages, its scope catalog,
-      roles and groups) and what it leaves out (every secret value, hosts and signing keys, users, credentials and
+      roles and groups, its identity providers) and what it leaves out (every secret value, hosts and signing keys, users, credentials and
       sessions, the ids the server assigns, and clients a developer owns or that registered themselves), then a link
       that downloads the file, named <realm>.realm.json. The Import section links to the import screen and, on a
       realm paired with a sandbox, to the promotion of the sandbox.
@@ -303,18 +304,18 @@ states:
       DOWNLOAD:
         target: downloading
         say: 'the admin follows the link that downloads the file'
-        source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:73
+        source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:74
       IMPORT:
         target: fileImportShown
         effect: [openFile]
         say: 'the admin follows Review and import a realm file'
-        source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:90
+        source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:91
       PROMOTE:
         target: openingPromotion
         guard: hasPair
         effect: [openLivePromotion]
         say: 'the admin follows Promote the sandbox to the live realm, a link to the live realm of the pair'
-        source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:96
+        source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:97
       NAVIGATE:
         target: left
         say: 'the admin leaves the screen by the navigation'
@@ -747,7 +748,7 @@ states:
         Content-Type: application/json; charset=utf-8
         Content-Disposition: 'attachment; filename="<realm>.realm.json"'
         Cache-Control: no-store
-      body: "the realm's file as the admin API exports it (realms.export): policies with no secret value, the clients its operator manages, its scope catalog, roles and groups; the browser saves it and the page stays as it was"
+      body: "the realm's file as the admin API exports it (realms.export): policies with no secret value, the clients its operator manages, its scope catalog, roles and groups, its identity providers; the browser saves it and the page stays as it was"
 
   downloadRefused:
     type: final
