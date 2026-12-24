@@ -179,6 +179,7 @@ const identityProviderModel = z.looseObject({
   trustEmail: flag(),
   linkOnly: flag(),
   hideOnLogin: flag(),
+  firstBrokerLoginFlowAlias: text(),
   postBrokerLoginFlowAlias: text(),
   config: textMap(),
 });
@@ -210,6 +211,8 @@ export const realmModel = z.looseObject({
   passwordPolicy: text(),
   smtpServer: textMap(),
   browserFlow: text(),
+  /** The flow of a first sign-in with an identity provider that names none. */
+  firstBrokerLoginFlow: text(),
 
   clients: z.array(clientModel).nullish(),
 

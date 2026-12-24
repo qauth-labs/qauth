@@ -9,6 +9,7 @@ import { claimPathOf, mapperNameFor } from './mappers';
 import type { ProfileFields } from './profile-fields';
 import { elementOf, type Finding } from './report';
 import { isOff, type Ledger, OFF } from './rules';
+import { writesSubject } from './upstream-links';
 import { elementNamed, filled, holdsSecret, textsOf, tooLongToApprove } from './values';
 
 /**
@@ -52,10 +53,16 @@ const USER_NAME: Finding = {
   status: 'dropped',
   detail: 'QAuth has no user names: people sign in with their email address, or with the provider.',
 };
+/** The same mapper, when it writes the id under which Keycloak keeps a person's link. */
+const OTHER_SUBJECT: Finding = {
+  status: 'needs-operator',
+  detail:
+    'It has Keycloak know a person at the provider by another text than the `sub` (`BROKER_ID`), and QAuth knows them by the `sub` alone. So the links of the people do not carry over: they sign in with a password once, or an admin invites them, and then link the provider anew.',
+};
 const UNKNOWN_MAPPER: Finding = {
   status: 'needs-operator',
   detail:
-    'This converter does not know this kind of mapper. Check in Keycloak what it writes, and whether your apps need it.',
+    'This converter does not know this kind of mapper. Check in Keycloak what it writes, and whether your apps need it. If it changes the id of a person at the provider, take the provider’s `upstream_links` out of users.jsonl: they would not be the `sub`.',
 };
 const WRITES_NOTHING: Finding = {
   status: 'dropped',
@@ -111,6 +118,7 @@ class MapperConversion {
       return { status: 'dropped', detail: 'Its provider is not in realm.json.' };
     }
     const type = filled(mapper.identityProviderMapper) ?? '';
+    if (writesSubject(mapper)) return OTHER_SUBJECT;
     const other = OTHER_MAPPERS.get(type);
     if (other !== undefined) return other;
     if (outcome === 'plugin') {
@@ -186,7 +194,7 @@ class MapperConversion {
       ...value,
       target: elementOf('policies.userProfile.fields', field.name),
       detail:
-        'A mapper of the provider, which writes this profile field at every sign-in: realm.json adds it. QAuth keeps the value beside the one an admin entered, or the import brought, with the provider as its source. An admin sees both, and the tokens have only the admin’s. A claim that is a list gives nothing, unless you add `"transform": "first"`, which takes its first value.',
+        'A mapper of the provider, which writes this profile field at every sign-in: realm.json adds it. QAuth keeps the value beside the one an admin entered or the import brought, with the provider as its source, and the tokens have only that other one. So a change at the provider reaches no token: when an app decides by this attribute, an admin must keep it up to date. A claim that is a list gives nothing, unless you add `"transform": "first"`, which takes its first value.',
     };
   }
 

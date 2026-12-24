@@ -868,7 +868,7 @@
       "status": "changed",
       "value": "oidc",
       "target": "identityProviders[\"corp\"]",
-      "detail": "At a first sign-in Keycloak makes an account for everybody the provider signs in. QAuth does only if the realm policies’ `accounts.allowSignUp` is on, which is `registrationAllowed` in the export. An app that names the provider in its request (`kc_idp_hint`) now does so in `qauth_upstream`, as `oidc_` and the alias."
+      "detail": "QAuth makes an account at a first sign-in only if the realm policies’ `accounts.allowSignUp` is on, which is `registrationAllowed` in the export. Keycloak’s own flow does not ask for that. An app that names the provider in its request (`kc_idp_hint`) now does so in `qauth_upstream`, as `oidc_` and the alias."
     },
     {
       "element": "identityProviders[\"corp\"].redirectUri",
@@ -895,7 +895,7 @@
       "status": "changed",
       "value": true,
       "target": "identityProviders[\"corp\"].marks_verified",
-      "detail": "An account made through the provider counts as verified. Its address counts only when the provider says that it checked it (`email_verified`). Keycloak also takes an address about which the provider says nothing."
+      "detail": "An account made through the provider counts as verified, even when the provider says that it did not check the address (`email_verified`), which Keycloak heeds. The address itself counts only when the provider says that it did. Keycloak also takes one about which the provider says nothing."
     },
     {
       "element": "identityProviders[\"corp\"].internalId",
@@ -921,7 +921,7 @@
     {
       "element": "identityProviders[\"corp\"].config.tokenUrl",
       "status": "changed",
-      "detail": "QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or is at a private address, write its addresses in `endpoints`, before the people come."
+      "detail": "QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or its host has a private address, write its addresses in `endpoints` before the import. The server refuses an import with an address that does not resolve, or a private one that the deployment’s egress allowlist does not open (`EGRESS_ALLOWLIST_PATH`)."
     },
     {
       "element": "identityProviders[\"corp\"].config.clientId",
@@ -933,7 +933,7 @@
     {
       "element": "identityProviders[\"corp\"].config.jwksUrl",
       "status": "changed",
-      "detail": "QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or is at a private address, write its addresses in `endpoints`, before the people come."
+      "detail": "QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or its host has a private address, write its addresses in `endpoints` before the import. The server refuses an import with an address that does not resolve, or a private one that the deployment’s egress allowlist does not open (`EGRESS_ALLOWLIST_PATH`)."
     },
     {
       "element": "identityProviders[\"corp\"].config.issuer",
@@ -960,7 +960,7 @@
     {
       "element": "identityProviders[\"corp\"].config.authorizationUrl",
       "status": "changed",
-      "detail": "QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or is at a private address, write its addresses in `endpoints`, before the people come."
+      "detail": "QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or its host has a private address, write its addresses in `endpoints` before the import. The server refuses an import with an address that does not resolve, or a private one that the deployment’s egress allowlist does not open (`EGRESS_ALLOWLIST_PATH`)."
     },
     {
       "element": "identityProviders[\"corp\"].config.clientAuthMethod",

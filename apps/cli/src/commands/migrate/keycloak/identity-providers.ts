@@ -5,6 +5,7 @@ import {
 } from '@qauth-labs/realm-file';
 
 import type { KeycloakIdentityProvider, KeycloakRealm } from './export-model';
+import { accessRulesOf, heldBackLines } from './identity-provider-access';
 import {
   convertProviderMappers,
   type ProviderMapperEntry,
@@ -22,6 +23,7 @@ import {
   HOLDS_SECRET,
   holdsCredentials,
   holdsSecret,
+  needsAllowedHost,
   SECRET_PLACE,
   secretState,
   tooLongToApprove,
@@ -58,6 +60,9 @@ const SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]{1,128}$/;
 /** What no button of a sign-in page shows (`DISPLAY_TEXT_PATTERN` in the interaction contract). */
 const NOT_SHOWN = /[<>\p{C}\p{Z}\s\u115F\u1160\u3164\uFFA0]+/gu;
 
+/** The setting that has Keycloak's mappers read the provider's access token. */
+const READS_ACCESS_TOKEN = 'isAccessTokenJWT';
+
 const SAME = 'The same in QAuth.';
 
 const SEE_REASONS =
@@ -85,7 +90,9 @@ function issuerProblem(issuer: string, secrets: readonly string[]): string | und
   if (written === undefined || !isAscii || (written !== host && written !== `${host}:443`)) {
     return 'QAuth takes an issuer that is an `https` URL with no query and no fragment, its host in the form that is called (`xn--…` for a name with other letters).';
   }
-  return undefined;
+  return needsAllowedHost(URL.parse(issuer)?.hostname ?? '')
+    ? 'The provider is at a private address, and QAuth reads no discovery document there: the server would refuse the whole import. Add the provider to `identityProviders` yourself, with its addresses in `endpoints`, once the deployment’s egress allowlist opens them for the realm (`EGRESS_ALLOWLIST_PATH`).'
+    : undefined;
 }
 
 /** The place of a provider among the realm's, as Keycloak reads it; `undefined` when it says none. */
@@ -96,6 +103,7 @@ function guiOrderOf({ config }: KeycloakIdentityProvider): number | undefined {
 
 /** What the rest of the realm says about its providers. */
 interface ProviderContext {
+  readonly realm: KeycloakRealm;
   readonly secrets: readonly string[];
   /** Whether any provider has a place of its own: then those without one come last. */
   readonly isOrdered: boolean;
@@ -161,6 +169,11 @@ class ProviderConversion {
     for (const name of ['validateSignature', 'pkceEnabled']) {
       const unset = providerConfigRule(name)?.('false');
       if (this.#setting(name) === undefined && unset !== undefined) this.#configLine(name, unset);
+    }
+    // Keycloak reads the access token of another Keycloak whatever the setting says.
+    const readsToken = providerConfigRule(READS_ACCESS_TOKEN)?.('true');
+    if (this.#provider.providerId === 'keycloak-oidc' && readsToken !== undefined) {
+      this.#configLine(READS_ACCESS_TOKEN, readsToken);
     }
     for (const member of ['alias', 'providerId', 'config']) this.#members.claim(member);
     return {
@@ -424,67 +437,47 @@ class ProviderConversion {
    * so such a provider is off until the operator has decided.
    */
   #access(): Pick<ProviderEntry, 'enabled' | 'marks_verified'> {
-    const { enabled, linkOnly, postBrokerLoginFlowAlias, trustEmail } = this.#provider;
-    const off = 'so realm.json has the provider off (`enabled`).';
-    const restricts = (is: boolean, detail: string): Finding =>
-      is ? { status: 'needs-operator', target: this.#target('enabled'), detail } : OFF;
-
-    const isLinkOnly = linkOnly === true;
-    if (linkOnly !== undefined) {
-      this.#memberLine(
-        'linkOnly',
-        restricts(
-          isLinkOnly,
-          `In Keycloak people only link this provider to their account, and nobody signs in with it. QAuth has no such rule, ${off} Turn it on only if everybody it knows may sign in.`
-        )
-      );
+    const target = this.#target('enabled');
+    const rules = accessRulesOf(this.#provider, this.#context.realm);
+    for (const { name, rule, before } of rules) {
+      const finding: Finding = {
+        status: 'needs-operator',
+        target,
+        detail: `${rule} QAuth has no such rule, so realm.json has the provider off (\`enabled\`). ${before}`,
+      };
+      if (name.startsWith('config.')) this.#configLine(name.slice('config.'.length), finding);
+      else this.#memberLine(name, finding);
     }
-    const hasFlow = !isOff(postBrokerLoginFlowAlias);
-    if (postBrokerLoginFlowAlias !== undefined) {
-      this.#memberLine(
-        'postBrokerLoginFlowAlias',
-        restricts(
-          hasFlow,
-          `Keycloak runs a flow of your own after each sign-in with this provider, which may ask for more or keep people out. QAuth has no flow editor, ${off} Turn it on once you know that nothing is missing: the realm policies’ \`signIn.mfa\` asks for a second factor.`
-        )
-      );
-    }
-    const isFiltered = this.#isOn('filteredByClaim');
-    this.#configLineIfSet(
-      'filteredByClaim',
-      restricts(
-        isFiltered,
-        `Keycloak lets in only people with a certain claim here, such as those of one company. QAuth has no such rule, ${off} Turn it on once the provider itself lets in nobody else.`
-      )
-    );
-    for (const name of ['claimFilterName', 'claimFilterValue']) {
-      this.#configLineIfSet(
-        name,
-        isFiltered ? { status: 'dropped', detail: 'Part of the rule: see `filteredByClaim`.' } : OFF
-      );
+    if (rules.some(({ name }) => name === 'config.filteredByClaim')) {
+      for (const name of ['claimFilterName', 'claimFilterValue']) {
+        this.#configLineIfSet(name, {
+          status: 'dropped',
+          detail: 'Part of the rule: see `filteredByClaim`.',
+        });
+      }
     }
 
-    const wasOn = enabled !== false;
-    const isOn = wasOn && !isLinkOnly && !hasFlow && !isFiltered;
+    const wasOn = this.#provider.enabled !== false;
+    const isOn = wasOn && rules.length === 0;
     this.#memberLine('enabled', {
       status: isOn === wasOn ? 'mapped' : 'changed',
       value: wasOn,
-      target: this.#target('enabled'),
+      target,
       detail:
         isOn === wasOn
           ? wasOn
             ? SAME
             : 'Off in QAuth too: nobody can sign in through it.'
-          : 'Off in realm.json: a rule that keeps people out in Keycloak does not carry over. Its line says which.',
+          : 'Off in realm.json: a rule that may keep people out in Keycloak does not carry over. Its line says which.',
     });
 
-    const isTrusted = trustEmail === true;
+    const isTrusted = this.#provider.trustEmail === true;
     this.#memberLine('trustEmail', {
       status: isTrusted ? 'changed' : 'mapped',
       value: isTrusted,
       target: this.#target('marks_verified'),
       detail: isTrusted
-        ? 'An account made through the provider counts as verified. Its address counts only when the provider says that it checked it (`email_verified`). Keycloak also takes an address about which the provider says nothing.'
+        ? 'An account made through the provider counts as verified, even when the provider says that it did not check the address (`email_verified`), which Keycloak heeds. The address itself counts only when the provider says that it did. Keycloak also takes one about which the provider says nothing.'
         : 'Neither an account made through the provider nor its address counts as verified: QAuth checks the address itself.',
     });
     return { enabled: isOn, marks_verified: isTrusted };
@@ -561,12 +554,12 @@ function typeFinding(providerId: string): Finding | undefined {
   const links =
     issuer === undefined
       ? ''
-      : ` If \`users.federatedIdentities\` has a line for it, people are linked to it. The import of the people keeps their links only with a provider of \`identityProviders\`: add it there, with the alias that line names, the issuer \`${issuer}\` and the same client id.`;
+      : ` If \`users.federatedIdentities\` has a line for it, people are linked to it. The import of the people keeps their links only with a provider of \`identityProviders\`: add it there, with the alias that line names, the issuer \`${issuer}\` and the same client id. The redirect URI to register is then \`https://<realm host>/upstream/oidc_<alias>/callback\`.`;
   return PLUGIN_PROVIDERS.has(providerId)
     ? {
         status: 'needs-operator',
         ...value,
-        detail: `One of [QAuth’s provider plugins](${PLUGINS_PAGE}) signs people in with it, and no realm file holds the settings of a plugin. Install the plugin, and set it up with the registration you have now. Read the provider’s settings in Keycloak first: a rule that keeps people out, such as one company’s domain (\`hostedDomain\`) or tenant (\`tenantId\`), does not come along by itself.${links}`,
+        detail: `One of [QAuth’s provider plugins](${PLUGINS_PAGE}) signs people in with it, and no realm file holds the settings of a plugin. Install the plugin, and set it up with the registration you have now. Its other settings in Keycloak do not come along: this report names those that keep people out.${links}`,
       }
     : {
         status: 'unsupported',
@@ -620,6 +613,7 @@ export function convertIdentityProviders(
   if (providers !== undefined && isOff(providers)) ledger.add(MEMBER, OFF);
   const aliases = upstreamAliasesOf(realm);
   const context: ProviderContext = {
+    realm,
     secrets,
     isOrdered: (providers ?? []).some((provider) => guiOrderOf(provider) !== undefined),
   };
@@ -635,12 +629,15 @@ export function convertIdentityProviders(
       return [
         { element, ...byType },
         ...(PLUGIN_PROVIDERS.has(type) ? [redirectUriLine(element, type)] : []),
+        // Nobody can add a provider that speaks another protocol by hand.
+        ...(type === 'saml' ? [] : heldBackLines(provider, realm, element)),
         ...secretLine(provider, element),
       ];
     }
     const leftOut = (why: string, reasons: readonly ReportLine[] = []): ReportLine[] => [
       { element, status: 'needs-operator', value: type, detail: `It is not in realm.json. ${why}` },
       ...reasons,
+      ...heldBackLines(provider, realm, element),
       ...secretLine(provider, element),
     ];
     const alias = aliases.get(provider.alias);
@@ -661,7 +658,7 @@ export function convertIdentityProviders(
         status: 'changed',
         value: type,
         target: elementOf(MEMBER, alias),
-        detail: `${renamed}At a first sign-in Keycloak makes an account for everybody the provider signs in. QAuth does only if the realm policies’ \`accounts.allowSignUp\` is on, which is \`registrationAllowed\` in the export. An app that names the provider in its request (\`kc_idp_hint\`) now does so in \`qauth_upstream\`, as \`oidc_\` and the alias.`,
+        detail: `${renamed}QAuth makes an account at a first sign-in only if the realm policies’ \`accounts.allowSignUp\` is on, which is \`registrationAllowed\` in the export. Keycloak’s own flow does not ask for that. An app that names the provider in its request (\`kc_idp_hint\`) now does so in \`qauth_upstream\`, as \`oidc_\` and the alias.`,
       },
       ...lines,
     ];

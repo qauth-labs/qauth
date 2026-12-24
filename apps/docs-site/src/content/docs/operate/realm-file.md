@@ -516,13 +516,17 @@ letter or a digit. QAuth takes the provider's addresses from its discovery docum
 - **The redirect URI is a new one.** The report gives it for each provider, and you
   register it there beside Keycloak's.
 - **The verified switch** (`marks_verified`) is Keycloak's `trustEmail`.
-- **A provider is written turned off** when Keycloak keeps people out by a rule that
-  QAuth does not have: one that people only link (`linkOnly`), one that takes only
-  people with a certain claim (`filteredByClaim`), and one with a flow after the
-  sign-in (`postBrokerLoginFlowAlias`). Its lines say what to check before you turn
-  it on.
+- **A provider is written turned off** when Keycloak may keep people out by a rule
+  that QAuth does not have: one that people only link (`linkOnly`), one that takes
+  only people with a certain claim (`filteredByClaim`), one of an organization, and
+  one with a flow of your own at the first sign-in or after each one. Its lines say
+  what to check before you turn it on. The report has them for a provider that is
+  not in the file too.
 - **Without an issuer it stays out,** since QAuth always checks who made an ID token,
-  and so does one with several issuers, or one that takes a `client_secret_jwt`.
+  and so does one with several issuers, one at a private address, or one that takes a
+  `client_secret_jwt`.
+- **The links of its people stay behind** when a mapper of the provider writes another
+  id over the `sub` (`BROKER_ID`): QAuth knows a person by the `sub` alone.
 - Google, Microsoft, Apple and GitHub have
   [plugins](/operate/images/#qauths-provider-plugins), whose settings are in no realm
   file. SAML and every other type is reported and not converted.
