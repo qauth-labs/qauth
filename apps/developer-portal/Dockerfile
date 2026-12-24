@@ -14,8 +14,12 @@
 # syntax=docker/dockerfile:1.7
 
 # Stage 1: Workspace install + Nx build.
-FROM node:26-alpine AS builder
+FROM node:26-trixie-slim AS builder
 WORKDIR /app
+# The runner's user. The runner has no shell to add one with, so it takes these
+# accounts from here.
+RUN groupadd --gid 1001 nodejs && \
+    useradd --uid 1001 --gid nodejs --no-create-home --shell /usr/sbin/nologin nodejs
 # pnpm comes from npm at the exact version CI uses. Node 26 no longer ships
 # corepack, and a pinned global install means nothing fetches pnpm later.
 ARG PNPM_VERSION=12.14.0
@@ -36,14 +40,17 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 # image serves any deployment (#1513).
 RUN pnpm nx build developer-portal
 
-# Stage 2: Runner.
-FROM node:26-alpine AS runner
+# Stage 2: Runner. Node on Debian 13, the builder's Debian, and nothing else
+# (#1550): no shell, no package manager and no npm.
+FROM gcr.io/distroless/nodejs26-debian13:nonroot AS runner
 WORKDIR /app
+# The base keeps node in /nodejs/bin, off the PATH. The healthcheck below, and
+# the Compose files' own, name it `node`.
+ENV PATH=/nodejs/bin:${PATH}
 ENV NODE_ENV=production
 
-# Non-root user, created before COPY --chown so layers land owned correctly.
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+# Non-root user, copied before COPY --chown so layers land owned correctly.
+COPY --from=builder /etc/passwd /etc/group /etc/
 
 # Self-contained build output: the Node server (with its bundled deps) plus
 # the static assets it serves. Nothing else is required at runtime.
@@ -59,6 +66,7 @@ EXPOSE 3001
 # Liveness only: confirm the process is up and accepting connections, without
 # depending on SSR rendering or the upstream auth-server being reachable.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-  CMD node -e "require('net').connect(3001, 'localhost').on('connect', function () { process.exit(0); }).on('error', function () { process.exit(1); })"
+  CMD ["node", "-e", "require('net').connect(3001, 'localhost').on('connect', function () { process.exit(0); }).on('error', function () { process.exit(1); })"]
 
-CMD ["node", "server/index.mjs"]
+# The script alone: the base's entrypoint is node.
+CMD ["server/index.mjs"]

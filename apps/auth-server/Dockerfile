@@ -18,7 +18,7 @@
 # syntax=docker/dockerfile:1.7
 
 # Stage 1: Workspace + install.
-FROM node:26-alpine AS builder
+FROM node:26-trixie-slim AS builder
 WORKDIR /app
 # pnpm comes from npm at the exact version CI uses. Node 26 no longer ships
 # corepack, and a pinned global install means nothing fetches pnpm later.
@@ -27,17 +27,21 @@ RUN npm install --global pnpm@${PNPM_VERSION}
 
 # The native ML-DSA-65 binding's toolchain (#1196): a C compiler and the
 # Linux kernel headers for the crypto library's C sources (its random number
-# source includes <linux/random.h>), cmake for its crate's fallback build, and the
-# Rust compiler libs/core/crypto-native/rust-toolchain.toml pins, through
-# Alpine's rustup. Only that file decides this layer, so a source change does
-# not install the toolchain again.
+# source includes <linux/random.h>; both come with build-essential), cmake for
+# its crate's fallback build, and the Rust compiler
+# libs/core/crypto-native/rust-toolchain.toml pins, through Debian's rustup,
+# which downloads it over TLS (ca-certificates). Only that file decides this
+# layer, so a source change does not install the toolchain again.
 COPY libs/core/crypto-native/rust-toolchain.toml /tmp/rust-toolchain.toml
-RUN apk add --no-cache build-base cmake linux-headers rustup && \
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      build-essential ca-certificates cmake rustup && \
+    rm -rf /var/lib/apt/lists/* && \
     channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' /tmp/rust-toolchain.toml)" && \
     test -n "$channel" && \
-    rustup-init -y --no-modify-path --profile minimal --default-toolchain "$channel" \
-      --component rustfmt --component clippy
-ENV PATH=/root/.cargo/bin:${PATH}
+    rustup toolchain install "$channel" --profile minimal \
+      --component rustfmt --component clippy && \
+    rustup default "$channel"
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY nx.json tsconfig.base.json ./
@@ -50,7 +54,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store
 
 # The native ML-DSA-65 binding (#1196), built for this image's own platform
-# (linux-x64-musl on linux/amd64, linux-arm64-musl on linux/arm64) with the
+# (linux-x64-gnu on linux/amd64, linux-arm64-gnu on linux/arm64) with the
 # recipe the crypto-native workflow runs and attests,
 # libs/core/crypto-native/scripts/build-addon.mjs: the locked crates, the
 # pinned compiler, an offline build. The binding and its .sha256 sidecar land
@@ -107,14 +111,16 @@ RUN set -eu; \
     done; \
     test "$found" -gt 0
 
-# The binding alone, for the crypto-native workflow, which builds the musl
+# The binding alone, for the crypto-native workflow, which builds the Linux
 # targets through this stage and attests what it exports:
 #   docker build --target native-binding --output type=local,dest=<dir> ...
 FROM scratch AS native-binding
 COPY --from=builder /native/ /
 
-# Stage 2: Runner.
-FROM node:26-alpine AS runner
+# Stage 2: Runner. The slim Debian image rather than a distroless one (#1550):
+# the entrypoint is a shell script, and operators run the server's commands in
+# the container (`docker compose exec auth-server tsx src/keys-create.ts`).
+FROM node:26-trixie-slim AS runner
 WORKDIR /app
 
 # tsx is a lightweight TypeScript runner (zero config) that we use as
@@ -128,8 +134,8 @@ RUN npm install --global tsx@${TSX_VERSION}
 # Create the non-root user up-front so the subsequent COPY --chown can
 # reference it. Chowning at COPY time avoids a trailing `chown -R /app`
 # pass, which would otherwise rewrite the entire ~450MB deploy layer.
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+RUN groupadd --gid 1001 nodejs && \
+    useradd --uid 1001 --gid nodejs --create-home --shell /usr/sbin/nologin nodejs
 
 # Copy the self-contained deploy.
 COPY --from=builder --chown=nodejs:nodejs /deploy ./
@@ -139,12 +145,8 @@ COPY --from=builder --chown=nodejs:nodejs /deploy ./
 # and external deps under ./node_modules/ — Node's normal resolution finds
 # both without any custom resolver or generated manifest.
 COPY --chown=nodejs:nodejs apps/auth-server/docker-entrypoint.sh ./docker-entrypoint.sh
-# BusyBox `sed -i` writes a temp file and renames it, which resets the
-# file's ownership to root; re-chown the single file back to nodejs so
-# USER nodejs can exec it cleanly. (Per-file chown, not -R — cheap.)
 RUN sed -i 's/\r$//' ./docker-entrypoint.sh && \
-    chmod +x ./docker-entrypoint.sh && \
-    chown nodejs:nodejs ./docker-entrypoint.sh
+    chmod +x ./docker-entrypoint.sh
 
 USER nodejs
 
