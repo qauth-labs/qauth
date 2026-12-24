@@ -222,7 +222,7 @@ states:
       - guard: "resourceFit == 'resourceNamed'"
         target: nothing_added
         say: 'the token is for the resources its request named, which the consent named too'
-        source: apps/auth-server/src/app/helpers/token-claims.ts:259
+        source: apps/auth-server/src/app/helpers/token-claims.ts:255
       - guard: "resourceFit != 'fits'"
         target: nothing_added
         say: 'the resource would not accept the token or would read a scope not granted to it, or the token is for a QAuth API'
