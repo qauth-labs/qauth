@@ -1,6 +1,6 @@
 # ADR-020: 1.0 UI Surfaces and Acceptance Criteria
 
-**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6). Amended 2026-12-16: a BFF surface holds its own client key, never a realm key (§1). Amended 2026-12-23: what a sign-in method the realm turns off means for the accounts that use it (§2 B).  
+**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6). Amended 2026-12-16: a BFF surface holds its own client key, never a realm key (§1). Amended 2026-12-23: what a sign-in method the realm turns off means for the accounts that use it (§2 B). Amended 2026-12-24: a client has no web origins; its own sign-in policy, its logo and its service-account roles (§2 B and D, Appendix).  
 **Date:** 2026-10-10  
 **Authors:** QAuth Team
 
@@ -60,6 +60,22 @@
 > off deletes nothing and lowers nothing. An account whose only method is off cannot sign in until
 > the realm allows it again, and the console warns of that before the save. The operator realm keeps
 > passkeys (§2 B; ADR-017 Decision 4 has the rules).
+>
+> **Amended 2026-12-24** with #1511, the client settings that were still missing:
+>
+> - Web origins leave the Appendix's "Clients" row. Nothing would read them: ADR-018 §4 ships no
+>   browser token SDK and browser apps use a BFF, so no endpoint answers a browser app by its
+>   client, and the one CORS setting is the deployment's (`CORS_ORIGIN`). An endpoint that a browser
+>   app calls directly would bring them back with a decision of its own.
+> - A client's own sign-in policy (§2 B) holds the realm's four settings, each left at the realm's
+>   or stricter. A looser one is refused, and the engine applies the stricter of the two on every
+>   round, so a realm tightened later still bounds the client. A browser session made for another
+>   client is held to the client's own allowed methods and MFA before it answers for it.
+> - Service-account roles (§2 D) reach a `client_credentials` token through the role mappers alone.
+>   Assigning one is a security operation, as for an account. A metadata document's client and an
+>   admin service account take none.
+> - A client's logo shows on the client's page of the admin console and nowhere else. The consent
+>   step shows none; one there needs its own decision (ADR-019 Decision 6).
 
 ## Context
 
@@ -780,7 +796,7 @@ counterpart. Keycloak locations are admin-console paths or login-theme template 
 | Keys                         | PQC mode and hybrid-signing state (QAuth only)                                                 | —                                                        | env                                                              | 1.0 | Decision   | ML-DSA-65 and the hybrid, off by default.                                                                                                                                    |
 | Clients                      | Client list, search, create                                                                    | Clients                                                  | Portal shows only the developer's own clients                    | 1.0 | Decision   | —                                                                                                                                                                            |
 | Clients                      | Type-first "what are you building?" wizard                                                     | Create client                                            | —                                                                | 1.0 | Row review | The same wizard in the admin console and the developer portal.                                                                                                               |
-| Clients                      | Redirect and post-logout URIs, web origins                                                     | Client · Access settings                                 | Portal: redirect URIs                                            | 1.0 | Decision   | —                                                                                                                                                                            |
+| Clients                      | Redirect and post-logout URIs                                                                  | Client · Access settings                                 | Portal: redirect URIs                                            | 1.0 | Decision   | —                                                                                                                                                                            |
 | Clients                      | Flows: code + PKCE, `client_credentials`, token exchange, ID-JAG                               | Client · Capability config                               | —                                                                | 1.0 | Decision   | No ROPC or implicit. PKCE S256 cannot be turned off, except ADR-017's single exception.                                                                                      |
 | Clients                      | General CIBA                                                                                   | Capability config                                        | —                                                                | 1.x | Row review | 1.x, on the same approval infrastructure. The device grant is in 1.0 (separate row).                                                                                         |
 | Clients                      | Device grant capability (RFC 8628)                                                             | Capability config · OAuth 2.0 Device Authorization Grant | —                                                                | 1.0 | Row review | Ships with the code-entry page in the ceremony app (ADR-018).                                                                                                                |

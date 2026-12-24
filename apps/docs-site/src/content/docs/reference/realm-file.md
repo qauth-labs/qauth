@@ -317,7 +317,7 @@ Three fields are the realm file's own:
 - `sign_in_policy`: the client's own sign-in policy (#1511), which can only be
   stricter than the realm's. Each member it leaves out is the realm's:
   `methods`, the only methods that sign a person in to the client; `mfa`,
-  `off`, `optional` or `required`; `passkey_first`; and
+  `off`, `optional`, `required_for_admins` or `required`; `passkey_first`; and
   `step_up.fresh_sign_in_seconds`. One looser than the realm's policies, once
   the import has applied them, is refused.
 - `service_account_roles`: the roles the client holds as itself (#1511), each

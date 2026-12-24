@@ -29,13 +29,13 @@ client or the scope deletes its mappers.
 
 ## The five types
 
-| Type        | What it adds                                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `attribute` | The account's value of a field of the realm's [user profile schema](/reference/realm-policies/#userprofile), as a claim.       |
-| `role`      | The names of the account's realm roles, or of its roles of one client (`client`), held directly or through a group, as a list. |
-| `group`     | The names of the account's groups, as a list.                                                                                  |
-| `constant`  | One JSON value: a string, a number, a boolean, a list or an object. `null` is not a value.                                     |
-| `audience`  | A resource the realm registered and approved, added to the access token's `aud`.                                               |
+| Type        | What it adds                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `attribute` | The account's value of a field of the realm's [user profile schema](/reference/realm-policies/#userprofile), as a claim.                                                                               |
+| `role`      | The names of the account's realm roles, or of its roles of one client (`client`), held directly or through a group, as a list. For a `client_credentials` token, the roles the client holds as itself. |
+| `group`     | The names of the account's groups, as a list.                                                                                                                                                          |
+| `constant`  | One JSON value: a string, a number, a boolean, a list or an object. `null` is not a value.                                                                                                             |
+| `audience`  | A resource the realm registered and approved, added to the access token's `aud`.                                                                                                                       |
 
 Every type but `audience` names where it writes:
 
@@ -81,8 +81,11 @@ API's audience. A resource the realm removes, or no longer approves, stops being
 
 The authorization code, device code, refresh, token exchange and JWT bearer grants apply the
 mappers once their own claims are decided, and the userinfo endpoint applies them to every
-response. The client credentials grant and the workload token exchange (the admin API's CI
-tokens) apply none, and userinfo adds none for the developer portal's token. A user's token for
+response. The client credentials grant applies the role mappers alone, for the roles the client
+holds as itself ([Service account roles](/operate/clients/#service-account-roles), #1511): the other
+types describe a person's account or the tokens of the people who sign in. The workload token
+exchange (the admin API's CI tokens) and an admin service account's tokens apply none, and userinfo
+adds none for the developer portal's token. A user's token for
 one of QAuth's own APIs, the admin API's included, gets the mappers' claims but never an added
 audience.
 
