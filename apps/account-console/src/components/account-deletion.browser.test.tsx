@@ -131,7 +131,9 @@ describe('the confirm dialog', () => {
     await renderPage();
     await ask('delete');
     await userEvent.click(confirmButton);
-    await expect.poll(() => held).toEqual([{ url: '/signed-out?deleted=true', formData: null }]);
+    await expect
+      .poll(() => held)
+      .toEqual([{ type: 'push', url: '/signed-out?deleted=true', formData: null }]);
     expect(bodies).toEqual([
       {
         csrf: 'check',
@@ -154,7 +156,7 @@ describe('the confirm dialog', () => {
     await userEvent.click(confirmButton);
     await expect
       .poll(() => held)
-      .toEqual([{ url: '/auth/login?maxAge=300&returnTo=%2F', formData: null }]);
+      .toEqual([{ type: 'push', url: '/auth/login?maxAge=300&returnTo=%2F', formData: null }]);
     await expect.element(dialog).toBeVisible();
   });
 });

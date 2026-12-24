@@ -39,7 +39,7 @@ let held: ReturnType<typeof holdNavigations>;
 /** The forms the script sent, and the times it read the page again. */
 const submitted = () => held.filter(({ formData }) => formData !== null).length;
 const reloads = () =>
-  held.filter(({ url, formData }) => formData === null && url === `/ui/interaction/${ID}`).length;
+  held.filter(({ type, url }) => type === 'reload' && url === `/ui/interaction/${ID}`).length;
 /** A real turn of the event loop, the clock being faked: a form sent is a navigation by then. */
 let tick: () => Promise<unknown>;
 const $ = (selector: string) => document.querySelector(selector) as HTMLElement;

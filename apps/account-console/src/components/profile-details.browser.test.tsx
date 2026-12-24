@@ -218,7 +218,8 @@ describe('saving the details', () => {
     ]);
     expect(control('nickname').value).toBe('Countess');
     expect(unsaved()).toBe(false);
-    expect(asksBeforeLeaving()).toBe(false);
+    // The page stops asking in an effect, which runs after the render that says it saved.
+    await expect.poll(asksBeforeLeaving).toBe(false);
     // The next change names the version the save answered.
     await type('website', '');
     await expect.poll(text).not.toContain(en.t('account.profile.details.saved'));
@@ -276,7 +277,7 @@ describe('saving the details', () => {
     await expect.element(reload).toHaveAttribute('href', '/profile');
     expect(asksBeforeLeaving()).toBe(true);
     await userEvent.click(reload);
-    await expect.poll(() => held).toEqual([{ url: '/profile', formData: null }]);
+    await expect.poll(() => held).toEqual([{ type: 'replace', url: '/profile', formData: null }]);
     expect(asksBeforeLeaving()).toBe(false);
   });
 

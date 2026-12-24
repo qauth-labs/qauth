@@ -65,7 +65,7 @@ type Answer = (request: Request) => Response | Promise<Response>;
 let calls: Request[];
 let held: ReturnType<typeof holdNavigations>;
 /** The script's `location.reload()`, as the browser is asked for it. */
-const RELOAD = { url: `/ui/interaction/${ID}`, formData: null };
+const RELOAD = { type: 'reload', url: `/ui/interaction/${ID}`, formData: null };
 
 /** Draw `html`, answer the API with `personal` and `answer`, and run the script. */
 function run(html: string, personal: unknown, answer: Answer = () => new Response(null)) {
@@ -220,7 +220,7 @@ describe('the sign-in script', () => {
       // Both presses were the script's: nothing but the redirect leaves the page.
       await expect
         .poll(() => held)
-        .toEqual([{ url: 'https://app.example/cb?code=x', formData: null }]);
+        .toEqual([{ type: 'push', url: 'https://app.example/cb?code=x', formData: null }]);
       expect(answered()).toHaveLength(1);
     });
 

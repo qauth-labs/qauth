@@ -135,7 +135,7 @@ describe('adding a passkey', () => {
     const bodies = answering({ kind: 'setUpPasskey', url });
     await renderPage();
     await userEvent.click(add);
-    await expect.poll(() => held).toEqual([{ url, formData: null }]);
+    await expect.poll(() => held).toEqual([{ type: 'push', url, formData: null }]);
     expect(bodies).toEqual([
       {
         csrf: 'check',

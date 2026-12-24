@@ -2,6 +2,11 @@ import { onTestFinished } from 'vitest';
 
 /** A page the code under test sent the browser to. */
 export interface HeldNavigation {
+  /**
+   * What it does to the history: `replace` (`location.replace()`, or the page's own address again)
+   * leaves no entry for Back to return to, `push` adds one, and `reload` reads the page again.
+   */
+  readonly type: NavigationType;
   /** The path and query, or the whole address of another origin. */
   readonly url: string;
   /** What a form posted; `null` for a link, a script's `location.assign()` or a GET form. */
@@ -22,6 +27,7 @@ export function holdNavigations(): readonly HeldNavigation[] {
     event.preventDefault();
     const { href, origin, pathname, search } = new URL(event.destination.url);
     held.push({
+      type: event.navigationType,
       url: origin === window.location.origin ? `${pathname}${search}` : href,
       formData: event.formData,
     });

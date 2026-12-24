@@ -89,8 +89,8 @@ describe('linking', () => {
     await expect
       .poll(() => held)
       .toEqual([
-        { url, formData: null },
-        { url, formData: null },
+        { type: 'push', url, formData: null },
+        { type: 'push', url, formData: null },
       ]);
     expect(bodies).toEqual([
       {

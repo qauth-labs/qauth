@@ -24,15 +24,17 @@ describe('holdNavigations', () => {
     // A form posts in a task of its own.
     await expect.poll(() => held).toHaveLength(4);
     window.location.assign('/assigned');
+    window.location.replace('/replaced');
     window.location.reload();
 
-    await expect.poll(() => held).toHaveLength(6);
+    await expect.poll(() => held).toHaveLength(7);
     expect(held.map(({ url }) => url)).toEqual([
       '/next?a=1',
       'https://other.example/page',
       '/sign-out',
       '/sign-out',
       '/assigned',
+      '/replaced',
       `${window.location.pathname}${window.location.search}`,
     ]);
     expect(held.map(({ formData }) => formData?.get('csrf') ?? null)).toEqual([
@@ -42,7 +44,9 @@ describe('holdNavigations', () => {
       'check',
       null,
       null,
+      null,
     ]);
+    expect(held.slice(4).map(({ type }) => type)).toEqual(['push', 'replace', 'reload']);
     await expect.element(page.getByRole('link', { name: 'Next' })).toBeVisible();
   });
 

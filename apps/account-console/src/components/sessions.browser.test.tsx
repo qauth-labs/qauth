@@ -209,7 +209,7 @@ describe('sign out everywhere', () => {
     await expect.element(dialog).toMatchTextContent(en.t('account.sessions.everywhere.renewing'));
     expect(bodies.map((body) => body['name'])).toEqual(['sessions.endOthers']);
     expect(held).toEqual([
-      { url: '/auth/login?returnTo=%2Fsessions%3Frenewed%3Dabc', formData: null },
+      { type: 'push', url: '/auth/login?returnTo=%2Fsessions%3Frenewed%3Dabc', formData: null },
     ]);
   });
 

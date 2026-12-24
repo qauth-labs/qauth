@@ -206,7 +206,9 @@ describe('this wasn’t me', () => {
     await userEvent.click(confirm);
     await expect.element(dialog).toMatchTextContent(en.t('account.action.sign-in-again'));
     await expect.element(cancel).toBeDisabled();
-    await expect.poll(() => held).toEqual([{ url: '/auth/login?maxAge=0', formData: null }]);
+    await expect
+      .poll(() => held)
+      .toEqual([{ type: 'push', url: '/auth/login?maxAge=0', formData: null }]);
   });
 
   it('says a sign-in was reported already, marks it, and moves the focus there', async () => {

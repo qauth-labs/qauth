@@ -90,7 +90,7 @@ async function submit(): Promise<unknown> {
   // The script took the press over: the only navigation is to where the answer points.
   await expect
     .poll(() => held)
-    .toEqual([{ url: 'https://notes.example.com/callback', formData: null }]);
+    .toEqual([{ type: 'push', url: 'https://notes.example.com/callback', formData: null }]);
   expect(answers).toHaveLength(1);
   return answers[0];
 }

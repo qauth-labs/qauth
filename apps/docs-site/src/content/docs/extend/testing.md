@@ -45,7 +45,7 @@ settings the browser projects share. Install the pinned browser once, and again 
 ```bash
 pnpm exec playwright install chromium-headless-shell
 pnpm exec nx test account-console                      # both projects
-pnpm exec nx test account-console --project browser    # the browser tests alone
+pnpm exec nx test account-console -- --project browser # the browser tests alone
 ```
 
 - **Render with `vitest-browser-react`, find by role and accessible name, act with `userEvent`** from

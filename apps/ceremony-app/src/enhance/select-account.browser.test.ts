@@ -45,7 +45,6 @@ const PAGE = `
 type Answer = Response | Promise<Response>;
 let calls: Request[];
 let held: ReturnType<typeof holdNavigations>;
-const replaced = () => held.map((navigation) => navigation.url);
 
 /** Run the script; `answers` are the API's, in order. */
 function run(...answers: Answer[]): void {
@@ -135,7 +134,10 @@ describe('the account chooser’s script (#658)', () => {
 
   it('goes on to the sign-in by itself when no account is left', async () => {
     run(gone(), Response.json({ result: 'redirect', location: '/ui/interaction/next' }));
-    await expect.poll(replaced).toEqual(['/ui/interaction/next']);
+    // In place of the chooser: Back must not return to a page that sends itself on.
+    await expect
+      .poll(() => held)
+      .toEqual([{ type: 'replace', url: '/ui/interaction/next', formData: null }]);
     expect(calls).toHaveLength(2);
     expect(calls[1]?.method).toBe('POST');
     expect(new URL(calls[1]?.url ?? '').pathname).toBe(ANSWER);
@@ -146,7 +148,7 @@ describe('the account chooser’s script (#658)', () => {
     run(gone(), gone());
     await expect.poll(shown).toEqual(['ended']);
     expect(open()).toEqual([false, false]);
-    expect(replaced()).toEqual([]);
+    expect(held).toEqual([]);
     expect(calls).toHaveLength(2);
   });
 
@@ -162,6 +164,6 @@ describe('the account chooser’s script (#658)', () => {
     // "Use another account" still works.
     expect(open()).toEqual([true, true]);
     expect(rows()).toEqual([]);
-    expect(replaced()).toEqual([]);
+    expect(held).toEqual([]);
   });
 });
