@@ -1,0 +1,132 @@
+# Known vulnerabilities in the published images (#1546).
+#
+# release-images.yml calls this with the digests it has just pushed, and sets
+# no tag until it passes: a critical finding with a fix stops the release. The
+# weekly run scans the images of the latest release again, so an advisory
+# published after a release is seen without waiting for the next one; GitHub
+# tells the workflow's owner when a scheduled run fails.
+#
+# The scanner is Grype, from the makers of the tool that writes the images'
+# SBOMs. It lists the packages of the image itself rather than of its SBOM,
+# since only the image says which layer brought a package:
+# scripts/image-scan reports a finding when the image adds the package to its
+# base image or when a version fixes it, and leaves out what only the base
+# image's makers can act on. A finding is accepted in `.grype.yaml`, which
+# Grype reads from the checkout (RELEASING.md).
+#
+# No pull request runs this unless it changes the scan itself, so a new
+# advisory fails no unrelated change. Such a run scans the latest release to
+# prove that the scan works; what it finds is not that change's doing, so it
+# warns and does not fail.
+#
+# It reads the packages with the run's own token and uses no other secret.
+name: image-scan
+
+on:
+  workflow_call:
+    inputs:
+      digests:
+        description: The images to scan, as JSON from image name to digest
+        required: true
+        type: string
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/image-scan.yml'
+      - 'scripts/image-scan/**'
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.images.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      # The latest release has the images its own docs page lists: the page on
+      # main may already list one that the next release adds. Any event but the
+      # three below is a release's, so a release that hands on no digest fails
+      # here and does not scan the previous one in its place.
+      - id: images
+        name: The images to scan
+        env:
+          EVENT: ${{ github.event_name }}
+          DIGESTS: ${{ inputs.digests }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          page=apps/docs-site/src/content/docs/operate/images.md
+          case "$EVENT" in
+            schedule | workflow_dispatch | pull_request)
+              tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+              gh api "repos/$GITHUB_REPOSITORY/contents/$page?ref=$tag" \
+                -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/images.md"
+              images="$(node scripts/image-scan/plan.mjs "$RUNNER_TEMP/images.md" --version "${tag#v}")"
+              ;;
+            *)
+              images="$(node scripts/image-scan/plan.mjs "$page" --digests "$DIGESTS")"
+              ;;
+          esac
+          echo "$images"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+
+  scan:
+    name: scan (${{ matrix.image }})
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.images) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      # The packages may still be private: a new one is until a maintainer
+      # changes it (RELEASING.md).
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Severities decide nothing here (`fail-build`): the next step does. The
+      # step still fails when Grype cannot read the image or has no current
+      # vulnerability database.
+      - id: scan
+        name: Scan the image
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: registry:${{ matrix.ref }}
+          grype-version: v0.124.0
+          output-format: json
+          severity-cutoff: critical
+          fail-build: false
+      - name: No critical finding has a fix
+        env:
+          EVENT: ${{ github.event_name }}
+          REPORT: ${{ steps.scan.outputs.json }}
+        run: |
+          status=0
+          node scripts/image-scan/report.mjs "$REPORT" >> "$GITHUB_STEP_SUMMARY" || status=$?
+          if [ "$status" -eq 1 ] && [ "$EVENT" = pull_request ]; then
+            echo "::warning::The latest release has critical findings with a fix. They are not this change's, so they do not fail it."
+            exit 0
+          fi
+          exit "$status"
