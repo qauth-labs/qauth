@@ -216,6 +216,16 @@ jobs:
         with:
           args: -color
 
+      # Any finding fails the job, whatever its severity. One that is no
+      # problem here is ignored on its line, or in .github/zizmor.yml, with
+      # the reason. Offline: the audits that ask GitHub's API need a token, and
+      # would fail a pull request for what it did not change.
+      - name: zizmor
+        if: always()
+        uses: docker://ghcr.io/zizmorcore/zizmor@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 # 1.33.1
+        with:
+          args: --offline --strict-collection --no-progress --color=always .github
+
       # No install: the check uses Node's standard library only. `always()`
       # so one run reports every check.
       - name: Every uses names a major tag or a commit SHA

@@ -1,0 +1,11 @@
+# Findings zizmor (the `actionlint` job of ci.yml) must not fail on, each with
+# the reason. A finding on one line of a workflow is ignored on that line
+# instead: `# zizmor: ignore[<audit>]`.
+rules:
+  github-env:
+    ignore:
+      # The remote cache action hands Nx the address of its local proxy. The
+      # value is `http://127.0.0.1:` and the port number the proxy listens on,
+      # and only pull requests and pushes to main run the action, never
+      # pull_request_target or workflow_run.
+      - action.yml:45
