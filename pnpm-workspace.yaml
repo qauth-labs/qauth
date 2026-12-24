@@ -478,15 +478,17 @@ overrides:
   'undici@7': '>=7.30.1 <8'
   'undici@8': '>=8.12.2 <9'
   # One TypeScript in the tree, the stable 7 (#1557). Without this line the
-  # packages below, whose ranges stop at 6, would bring TypeScript 6 back. None
-  # of them loads its old API in this workspace:
+  # packages below, whose ranges stop at 6, would bring TypeScript 6 back. With
+  # Nx 24.2 none of them loads its old API in this workspace; Nx 24.1 does, and
+  # neither it nor the plugins it brings run on 7:
   # - nx and @nx/js: 24.2 has code of its own for the 7.1 API, though its range
   #   still says `^5.9.0 || ^6.0.0`.
   # - @nx/eslint, as a dependency (`~6.0.3`): its generators alone.
-  # - @napi-rs/cli, as a dependency (`^6.0.3`): only to write type
-  #   definitions, which the crypto-native crate turns off.
-  # - typescript-eslint 8 (`<6.1.0`), under @nx/eslint-plugin: no rule in use
-  #   parses TypeScript.
+  # - @napi-rs/cli, as a dependency (`^6.0.3`): to write type definitions,
+  #   which the crypto-native crate turns off, and in its release commands,
+  #   which nothing here runs.
+  # - typescript-eslint 8 (`<6.1.0`), under @nx/eslint-plugin: what Nx 24.2
+  #   loads of it runs on 7, and no rule in use parses TypeScript with it.
   # A tool that needs TypeScript 6 is replaced or becomes a question, never a
   # second copy. Drop the line once these ranges take 7.
   typescript: '^7.1.2'
