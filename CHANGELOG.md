@@ -9,6 +9,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Time limits on the database's work** ([#1548]). Postgres now ends a
+  statement of the auth server after 30 seconds, a wait for a lock after 10 and
+  a transaction left idle after 60, so a stuck query no longer holds a pool
+  connection for good: `DB_STATEMENT_TIMEOUT`, `DB_LOCK_TIMEOUT` and
+  `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`, in milliseconds, `0` for none. Work
+  on a whole table, realm or client, such as the purge of expired rows, a
+  realm's deletion or sign-out and a client's suspension, gets an hour, and so
+  does the end of a person's sessions. A
+  connection lost inside a transaction is now logged; before, it ended the
+  process. The migration runner has longer limits of its own: an hour for a
+  statement, two minutes for a lock and ten for an idle transaction
+  (`DB_MIGRATION_STATEMENT_TIMEOUT`, `DB_MIGRATION_LOCK_TIMEOUT`,
+  `DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`). `DB_APPLICATION_NAME`
+  names the server's connections in `pg_stat_activity`, `qauth-auth-server`
+  unless set. **Upgrading:** a connection pooler such as PgBouncer may refuse
+  the new settings, and limits set on the database or its user no longer apply
+  to the server; see
+  [Database time limits](https://docs.qauth.dev/operate/database-limits/).
+- **A display name a person gives, as the `name` claim** ([#1094], ADR-020 §2 E).
+  The claim came from the first and last name alone, which only an admin or an
+  import writes, so an account made with an address and a password had none. A new
+  realm's user profile schema now starts with the field `name`: optional, the
+  person's to edit, at most 100 characters, one line of plain text, stored in NFC.
+  Sign-up asks for it and takes it empty, a realm that sets it `required` asks an
+  account with no name once at its next sign-in, and the account console's profile
+  changes it. The ID token and userinfo release it under `profile` from their next
+  issue on, before the first and last name, which stay the claim until the person
+  gives a name. `user.profile_changed` is recorded at the hosted pages too, so the
+  realm's webhooks hear of every change a person makes. The realm policy schema steps to
+  `1-rc.6`: **a realm that exists keeps the profile schema it has**, with no field
+  where it had none, and a realm file that leaves `policies.userProfile` out takes
+  the new default. A profile field already named `name` becomes the claim. See the
+  upgrade guide.
 - **Experimental: `@qauth-labs/node/first-party`, sign-in on a native app's own
   screens** ([#717], ADR-017 Decision 13, ADR-018 §4). `createFirstPartyClient`
   runs a sign-in at the authorization challenge endpoint from the app's backend:
@@ -38,6 +71,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release it is. See
   [Published images](https://docs.qauth.dev/operate/images/) and
   [Install it](https://docs.qauth.dev/operate/realm-file/#install-it).
+- **The published images are scanned for known vulnerabilities** ([#1546]). A
+  release sends the package list of every digest to ENOCSI before it sets a
+  tag, and stops unless ENOCSI passes them all: its policy for QAuth blocks a
+  critical finding that a newer version fixes. The images of the latest release
+  are scanned again every week. See
+  [Published images](https://docs.qauth.dev/operate/images/#known-vulnerabilities).
 - **A realm's keys, and a realm-wide sign-out, in the admin API and the admin
   console** ([#1510], ADR-019 Decisions 7 and 9, ADR-020 Appendix). The **Keys**
   page, `keys.list` and `keys.get` show a realm's keys by purpose, each with its
@@ -342,6 +381,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   job that requires an action of every member of a group now also reads the
   accounts that join while it runs with an id that comes before the ones it
   has read.
+- **Identity providers in `qauth migrate keycloak`** ([#1339], ADR-020 §3). The
+  converter fills the realm file's `identityProviders`: each provider of the type
+  `oidc` or `keycloak-oidc`, with its issuer, client id, scopes, name, place and
+  verified switch, and the mappers that copy a claim to an attribute, with the
+  profile fields they write. The client secret stays in the export, and the report
+  gives the redirect URI to register at each provider. A provider that Keycloak may
+  keep people out of by a rule QAuth does not have, such as `linkOnly`,
+  `filteredByClaim` or a first sign-in flow of your own, is written turned off. One
+  without an issuer, with several or at a private address stays out with the reason.
+  Google, Microsoft, Apple and GitHub are left to their plugins, and SAML and other
+  types are reported. So are the mappers that give a role, a group or a fixed value,
+  which no mapper of a provider writes. The links of people whose id at the provider
+  a mapper replaced (`BROKER_ID`) no longer carry over, since it is not their `sub`.
 - **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
   ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
   and each client's `scopes`. The client scopes of the export become entries of
@@ -1151,6 +1203,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The auth-server image runs a bundle** ([#1549]). **Breaking** for a
+  deployment that runs operator commands in the image or adds a KEK adapter to
+  it. The image held the TypeScript sources of the server and its libraries and
+  compiled them with `tsx` at every start. It now holds Node and the server's
+  build output: no `tsx`, no TypeScript, no development tool, and the image
+  build fails when one reaches it. The server starts several times faster and
+  its files take about a quarter of the space. **Upgrading:** in the image, run
+  `node <command>.js` where you ran `tsx src/<command>.ts`, such as
+  `node keys-create.js`, and install a KEK adapter from its build output, not
+  from source. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-a-bundle).
+- **The images are built on Debian 13, not Alpine** ([#1550]). The auth server
+  runs on `node:26-trixie-slim`. The migration runner, the ceremony app, the
+  consoles and the developer portal run on distroless Node, with no shell and no
+  package manager. Native addons are built and tested mostly for glibc, which
+  every image now has. The user stays uid 1001; its group is 1001 (`nodejs`),
+  and was 65533. The native ML-DSA binding of the auth server's image is
+  `linux-x64-gnu` or `linux-arm64-gnu`, and the `crypto-native` workflow builds
+  and attests those two through the image, and none for musl any more.
+  **Upgrading:** a healthcheck or script of your own that calls `wget` in any of
+  the images, or a shell in one of the five, calls `node` instead, and an image
+  of your own on `auth-server` uses `apt-get` and builds its native addons
+  again. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-images-are-built-on-debian-not-alpine).
+- **One check says whether a pull request may merge** ([#1543]). CI's new `ci-ok`
+  job passes when every CI job did, and every other workflow that ran on the pull
+  request's head commit; the ruleset of `main` requires it. The new
+  `other-workflows` job waits for those workflows, and `scripts/ci-gate` holds
+  the rules. Two integration tests that failed at random no longer do.
 - **Closed approvals are deleted after 90 days** ([#903], ADR-019 Decision 7). An
   approval for a security operation that was used, denied, withdrawn or left to
   expire stayed in the database for good. The new `approval-purge` job, hourly on
@@ -1227,6 +1308,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GET /interaction/v1-rc.0/account/status`, or on the realm's ceremony error
   page with the new code `account_finished`. An identity no account holds
   always asks first whether it starts a new account or joins an existing one.
+
+- **ESLint is gone** ([#1560]). The two rules that still needed it have
+  replacements in the repository. `pnpm dependency-checks`
+  (`scripts/dependency-checks`) checks that every package.json declares what its
+  project's shipped source imports, with ranges from the catalog or the
+  workspace, and CI's lint job runs it; it replaces the `dependency-checks`
+  target. The module boundaries are now
+  `qauth/enforce-module-boundaries`, a rule of the local Oxlint plugin that
+  makes the checks Nx's rule made, with the same messages, inside `lint` as
+  before.
+
+  **Action for contributors**: run `pnpm install`, and use
+  `pnpm nx affected -t lint` and `pnpm dependency-checks` where you ran
+  `pnpm nx affected -t lint dependency-checks`.
 
 ### Removed
 
@@ -1342,6 +1437,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Every container image is pinned by digest** ([#1547]). The Dockerfiles, the
+  Compose files and the workflows named their images by tag alone, so the same
+  checkout could build on, or run, other content the next day. Each now carries
+  `tag@sha256:…`, and Dependabot proposes the newer digest of the same tag once
+  it is 7 days old. **Upgrading:** `docker compose pull` brings no newer PostgreSQL, Redis or
+  nginx build any more; a newer checkout does, or an override file that names one
+  ([Docker guide](https://docs.qauth.dev/operate/docker/#overview)).
 - **The consent screen shows a CIMD client's whole `client_id` URL when its host
   is not on the realm's allowlist** ([#917], ADR-019 Decision 6). With the
   default `accept-any-https` trust policy, anyone who can publish a file on a
@@ -1471,6 +1573,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A page in a right-to-left language mirrors** ([#1559], ADR-020 fork F). The
+  components of `libs/ui` and the pages of the admin console put margins,
+  borders and text on the left or the right by name, so a language added as
+  [the guide](https://docs.qauth.dev/extend/add-a-language/) says, such as
+  Arabic, kept lists, tables and the switch on the wrong side. They now name the
+  start and the end, and a lint rule and a browser check keep it so. The
+  developer portal does the same, for when it is translated. Pages in English
+  look the same.
 - **An account that signs in only through an upstream provider can meet a
   required MFA policy** ([#1466], ADR-017 Decision 4). Where `signIn.mfa`, the
   realm's or the client's, required a second factor of such an account, its
@@ -9865,6 +9975,13 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1543]: https://github.com/qauth-labs/qauth/issues/1543
+[#1546]: https://github.com/qauth-labs/qauth/issues/1546
+[#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1549]: https://github.com/qauth-labs/qauth/issues/1549
+[#1550]: https://github.com/qauth-labs/qauth/issues/1550
+[#1559]: https://github.com/qauth-labs/qauth/issues/1559
+[#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -9948,6 +10065,7 @@ It adds migrations 0068 and 0069.
 [#1088]: https://github.com/qauth-labs/qauth/issues/1088
 [#1090]: https://github.com/qauth-labs/qauth/issues/1090
 [#1093]: https://github.com/qauth-labs/qauth/issues/1093
+[#1094]: https://github.com/qauth-labs/qauth/issues/1094
 [#1106]: https://github.com/qauth-labs/qauth/issues/1106
 [#1107]: https://github.com/qauth-labs/qauth/issues/1107
 [#1108]: https://github.com/qauth-labs/qauth/issues/1108
@@ -10004,6 +10122,7 @@ It adds migrations 0068 and 0069.
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
 [#1337]: https://github.com/qauth-labs/qauth/issues/1337
+[#1339]: https://github.com/qauth-labs/qauth/issues/1339
 [#1340]: https://github.com/qauth-labs/qauth/issues/1340
 [#1341]: https://github.com/qauth-labs/qauth/issues/1341
 [#1342]: https://github.com/qauth-labs/qauth/issues/1342
@@ -10702,6 +10821,7 @@ token carries; see Changed.
 [#1466]: https://github.com/qauth-labs/qauth/issues/1466
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
+[#1548]: https://github.com/qauth-labs/qauth/issues/1548
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

@@ -32,12 +32,9 @@ import { promisify } from 'node:util';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const run = promisify(execFile);
+import { NGINX_IMAGE, NODE_IMAGE } from './images';
 
-/** The nginx stable branch, tagged like the repository's other images. */
-const NGINX_IMAGE = 'nginx:1.30-alpine';
-/** The image the stubs run in: the Node major the repository builds with. */
-const NODE_IMAGE = 'node:26-alpine';
+const run = promisify(execFile);
 
 /** The realm hosts `site/realms.conf` names. */
 const REALM_HOSTS = ['auth.example.com', 'login.example.org'] as const;

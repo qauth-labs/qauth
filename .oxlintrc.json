@@ -2,13 +2,15 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   // The rule set the ESLint configuration enforced, rule for rule: Nx's
   // flat/base, flat/typescript and flat/javascript configs (@eslint/js and
-  // typescript-eslint `recommended`, with Nx's changes), the Nx module
+  // typescript-eslint `recommended`, with Nx's changes), the module
   // boundaries, the key custody guard, simple-import-sort and the
   // stability library's type-only imports. Oxlint's own default category is
   // turned off below so nothing runs that ESLint did not. Formatting, which
   // ESLint checked through eslint-plugin-prettier, is Oxfmt's job
-  // (.oxfmtrc.json). `@nx/dependency-checks` reads package.json files, which
-  // Oxlint does not lint, so it stays on ESLint (eslint.config.mjs).
+  // (.oxfmtrc.json). What a package.json must declare is a script's, since
+  // Oxlint does not lint JSON (scripts/dependency-checks). Rules turned on
+  // since, which ESLint did not run, stand in a group of their own at the end
+  // of `rules`.
   //
   // `nx lint` runs this through @nx/oxlint's inferred `lint` target. Comments
   // such as `eslint-disable-next-line` keep working: Oxlint reads them, and
@@ -19,16 +21,12 @@
   // ESLint plugins and rules Oxlint does not implement natively, run through
   // its JS-plugin API. That API is outside Oxlint's semver, so `oxlint` is
   // pinned exactly in the catalog.
-  // - @nx/oxlint/boundaries-plugin: Nx's own `@nx/enforce-module-boundaries`
-  //   rule, unmodified (experimental in @nx/oxlint 24).
-  // - eslint-plugin-simple-import-sort: the ESLint plugin itself.
-  // - tools/oxlint/qauth-plugin.mjs: a port of ESLint's `no-restricted-syntax`
-  //   for the key custody guard, as `qauth/no-restricted-syntax`.
-  "jsPlugins": [
-    "@nx/oxlint/boundaries-plugin",
-    "eslint-plugin-simple-import-sort",
-    "./tools/oxlint/qauth-plugin.mjs"
-  ],
+  // - eslint-plugin-simple-import-sort: the plugin itself, which needs no
+  //   ESLint to run here.
+  // - tools/oxlint/qauth-plugin.mjs: QAuth's own rules, among them the module
+  //   boundaries (`qauth/enforce-module-boundaries`) and a port of ESLint's
+  //   `no-restricted-syntax` for the key custody guard.
+  "jsPlugins": ["eslint-plugin-simple-import-sort", "./tools/oxlint/qauth-plugin.mjs"],
   "categories": {
     "correctness": "off"
   },
@@ -142,7 +140,20 @@
     "typescript/triple-slash-reference": "error",
 
     "simple-import-sort/imports": "error",
-    "simple-import-sort/exports": "error"
+    "simple-import-sort/exports": "error",
+
+    // Rules that read types (`typeAware` below), which ESLint never ran here.
+    // A promise nobody awaits loses its rejection and runs past the code that
+    // needed it done. Await it, handle its rejection, or write `void` before
+    // it where nothing may wait for it. The promise of node:test's `test()` is
+    // the runner's to follow: it reports a failure and never rejects, so a
+    // file's own tests are not awaited (the SDK examples run on it).
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        "allowForKnownSafeCalls": [{ "from": "package", "name": "test", "package": "node:test" }]
+      }
+    ]
   },
   "overrides": [
     {
@@ -191,11 +202,10 @@
       // Only these four extensions, as in the ESLint configuration.
       "files": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx"],
       "rules": {
-        "@nx/enforce-module-boundaries": [
+        "qauth/enforce-module-boundaries": [
           "error",
           {
             "enforceBuildableLibDependency": true,
-            "allow": [],
             "depConstraints": [
               // Shared layer (bottom layer - no internal dependencies)
               // Shared libraries contain pure utilities, errors, and common types
@@ -467,7 +477,7 @@
     // signer. Only the signer's wiring may import `/custody`; every other project
     // signs, encrypts and reads keys through `Signer` (`fastify.signer`).
     //
-    // `@nx/enforce-module-boundaries` works per project and cannot tell one entry
+    // `qauth/enforce-module-boundaries` works per project and cannot tell one entry
     // point of a package from another, so this is a path rule. It also refuses a
     // deep import such as `@qauth-labs/server-keys/src/lib/envelope`, which would
     // otherwise reach the same code past the entry point, and any string that
@@ -727,6 +737,29 @@
       }
     },
 
+    // Class names say start and end, never left and right (#1559):
+    // `qauth/no-physical-direction` refuses `ml-2`, `pl-4`, `text-left`,
+    // `left-0`, `border-l` and their like, which stay on their side in a
+    // right-to-left language, and names the logical class that mirrors. The
+    // design system, its gallery included, and every app built with its
+    // Tailwind classes. Tests are left out: they may name a class to say it is
+    // absent. libs/ui/src/logical-direction-lint.test.ts lints samples with
+    // this block.
+    {
+      "files": [
+        "libs/ui/**",
+        "apps/ceremony-app/**",
+        "apps/ceremony-spike/**",
+        "apps/account-console/**",
+        "apps/admin-console/**",
+        "apps/developer-portal/**"
+      ],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
+      "rules": {
+        "qauth/no-physical-direction": "error"
+      }
+    },
+
     // Oxlint 1.88's `no-unused-private-class-members` does not count a
     // `#field in value` brand check as a use, so it reports `#validated`,
     // which `ValidatedIssuer.isValidated` reads exactly that way. ESLint
@@ -747,14 +780,17 @@
     {
       "files": ["libs/sdk/plugin-sdk/examples/**", "libs/sdk/admin/examples/**"],
       "rules": {
-        "@nx/enforce-module-boundaries": "off"
+        "qauth/enforce-module-boundaries": "off"
       }
     }
   ],
-  // ESLint's default since v9: a disable comment that suppresses nothing is a
-  // warning, so a stale one shows up instead of waiting to hide a future
-  // finding.
+  // `typeAware` runs the rules that read types, through `oxlint-tsgolint`, on
+  // the tsconfig that covers each file; without that package Oxlint fails.
+  // `reportUnusedDisableDirectives` is ESLint's default since v9: a disable
+  // comment that suppresses nothing is a warning, so a stale one shows up
+  // instead of waiting to hide a future finding.
   "options": {
+    "typeAware": true,
     "reportUnusedDisableDirectives": "warn"
   }
 }

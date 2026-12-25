@@ -237,7 +237,10 @@ does not have is left out, and so is a value the field does not take.
 An imported value has a source of its own, `imported`, until somebody edits it.
 It shows in the account's profile and reaches tokens through the realm's
 [mappers](/reference/token-mappers/), as a value that was entered here does. The
-first edit, by whoever may edit the field, replaces it.
+first edit, by whoever may edit the field, replaces it. The field `name`, which a
+new realm has, is the person's display name: leave it out when the record has
+`first_name` or `last_name`, which apps receive as the name until the person gives
+their own.
 
 ## The first sign-in replaces a weaker hash
 
@@ -282,7 +285,7 @@ DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
 ```
 
 Then run it without `--dry-run` and with another `--report` file. In the
-auth-server image, the command is `tsx src/import-users.ts` with the same
+auth-server image, the command is `node import-users.js` with the same
 options, from `/app`.
 
 The tool writes the accounts in batches of 100, each in one transaction. Each

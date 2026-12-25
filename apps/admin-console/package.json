@@ -29,6 +29,7 @@
     "parse5": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vitest-browser-react": "catalog:"
   }
 }

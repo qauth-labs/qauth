@@ -19,7 +19,7 @@ import {
  * THE BREAK-GLASS CLI (ADR-019 Decisions 7 and 9, issue #602):
  * `src/break-glass.ts` of the auth server, the way in when no admin can act,
  * run on a host that holds the database credentials and the KEK. It is run
- * with `tsx` directly, never as an Nx task: Nx keeps every task's terminal
+ * directly, never as an Nx task: Nx keeps every task's terminal
  * output on disk, and `enrol-admin` prints a live token
  * (`runBreakGlassProcess` refuses it under Nx).
  *
@@ -205,7 +205,7 @@ and a critical admin.break_glass_used event in the realm's event store, which th
 webhooks and SSF streams send. If either cannot be written, nothing changes. No command sets a
 password or imports a key.
 
-Run it with tsx directly, in an interactive shell: enrol-admin prints a live token, which an Nx task
+Run it directly, in an interactive shell: enrol-admin prints a live token, which an Nx task
 keeps on disk (it refuses to run under Nx) and a one-off container or job sends to its log.
 
 Exit codes: 0 done, 1 refused or failed with nothing changed, 2 a usage error or no DATABASE_URL,
@@ -216,7 +216,7 @@ Examples, from apps/auth-server in a checkout, and from /app in the auth-server 
 
   pnpm exec tsx src/break-glass.ts enrol-admin --realm operator --role security-admin
   pnpm exec tsx src/break-glass.ts enrol-admin --realm operator --role security-admin --every-realm
-  tsx src/break-glass.ts retire-key --realm acme --kid <kid> --confirm`;
+  node break-glass.js retire-key --realm acme --kid <kid> --confirm`;
 
 /** Thrown for arguments the group does not take; the message ends with the usage. */
 export class BreakGlassUsageError extends Error {

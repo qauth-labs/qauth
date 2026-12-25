@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./config', () => ({
-  env: {
-    AUTH_SERVER_URL: 'http://auth-server:3001',
-  },
-}));
-
 // Outside a request the real helpers throw; the tests drive them explicitly.
 const { mockGetRequestIP, mockGetRequestHeader } = vi.hoisted(() => ({
   mockGetRequestIP: vi.fn(),
@@ -16,7 +10,11 @@ vi.mock('@tanstack/react-start/server', () => ({
   getRequestHeader: mockGetRequestHeader,
 }));
 
-import { authServerClient } from './auth-server-client';
+import { AuthServerClient } from './auth-server-client';
+
+const authServerClient = new AuthServerClient(() => ({
+  AUTH_SERVER_URL: 'http://auth-server:3001',
+}));
 
 function mockFetch(status: number, body: unknown, contentType = 'application/json') {
   global.fetch = vi.fn().mockResolvedValue(

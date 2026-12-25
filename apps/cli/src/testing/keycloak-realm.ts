@@ -2,6 +2,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
+import { expect } from 'vitest';
+
 import { type Conversion, convertKeycloakRealm } from '../commands/migrate/keycloak/convert';
 import { readKeycloakExport } from '../commands/migrate/keycloak/read-export';
 import type { ReportLine } from '../commands/migrate/keycloak/report';
@@ -30,3 +33,10 @@ export const clientLine = (
   report.clients
     .find((client) => client.client_id === clientId)
     ?.lines.find((line) => line.element === element);
+
+/** The profile fields a conversion adds for its mappers: all but the first, the display name (#1094). */
+export function mappedFieldsOf({ file }: Conversion): readonly ProfileField[] {
+  const [first, ...rest] = file.policies?.userProfile?.fields ?? [];
+  expect(first).toEqual(DEFAULT_DISPLAY_NAME_FIELD);
+  return rest;
+}

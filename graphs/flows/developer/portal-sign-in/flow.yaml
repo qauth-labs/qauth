@@ -194,7 +194,7 @@ states:
   browser:
     title: A browser at the developer portal
     description: 'Every request of this flow is the browser at the portal: a page, the sign-in routes or the sign-out form.'
-    source: apps/developer-portal/src/node-entry.ts:112
+    source: apps/developer-portal/src/node-entry.ts:115
     on:
       SIGN_IN:
         target: startingSignIn

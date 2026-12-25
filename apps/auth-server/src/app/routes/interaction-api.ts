@@ -1108,7 +1108,8 @@ export default async function (fastify: FastifyInstance) {
   fastify.addContentTypeParser(JSON_MEDIA_TYPE, { parseAs: 'buffer' }, (request, body, done) => {
     const buffer = body as Buffer;
     parsedBodies.set(request, { encoding: 'json', bytes: buffer.length });
-    parseJson(request, buffer.toString('utf8'), done);
+    // Answers through `done`; only a parser that takes none returns a promise.
+    void parseJson(request, buffer.toString('utf8'), done);
   });
   fastify.addContentTypeParser(FORM_MEDIA_TYPE, { parseAs: 'buffer' }, (request, body, done) => {
     const buffer = body as Buffer;

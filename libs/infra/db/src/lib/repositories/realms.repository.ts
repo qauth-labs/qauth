@@ -36,6 +36,7 @@ import type { KeysetPage } from '../../types/repository';
 import { DbClient } from '../db';
 import { realmHosts, realms } from '../schema/core';
 import { BaseRepository } from './base.repository';
+import { withLongStatement } from './long-statement';
 import {
   REALM_POLICY_COLUMNS,
   type RealmPolicyColumnName,
@@ -1261,10 +1262,10 @@ export function createRealmsRepository(
      */
     async delete(id: string, tx?: DbClient): Promise<boolean> {
       if (!UUID_PATTERN.test(id)) return false;
-      const invoker = tx ?? defaultDb;
       try {
-        const { rows } = await invoker.execute<{ id: string }>(
-          sql`select "id" from "realms_delete"(${id}::uuid)`
+        // The delete cascades to every row the realm holds.
+        const { rows } = await withLongStatement(defaultDb, tx, (invoker) =>
+          invoker.execute<{ id: string }>(sql`select "id" from "realms_delete"(${id}::uuid)`)
         );
         return rows.length > 0;
       } catch (error) {

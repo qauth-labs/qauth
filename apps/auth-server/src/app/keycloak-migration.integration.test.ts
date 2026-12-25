@@ -56,8 +56,9 @@ import { runUserImport } from '../testing/user-import';
  *   without a password.
  * - A disabled person stays out, and nobody the report left out has an account.
  *
- * One migration serves every test. The realm file holds no identity provider
- * yet (#1339): the suite sets it up as the guide tells an operator to.
+ * One migration serves every test. The realm file holds the identity provider
+ * (#1339) but not its client secret, which no file does: the suite sets that as
+ * the guide tells an operator to.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -74,7 +75,15 @@ const APP = 'web-app';
 const REDIRECT_URI = 'https://app.acme.example/callback';
 
 /** The parts the guide imports a converted file in, in its order. */
-const PARTS = ['policies', 'clients', 'scopes', 'roles', 'groups', 'mappers'] as const;
+const PARTS = [
+  'policies',
+  'clients',
+  'scopes',
+  'roles',
+  'groups',
+  'mappers',
+  'identityProviders',
+] as const;
 
 const ARGON2ID = '$argon2id$v=19$m=7168,t=5,p=1$';
 /** Who signs in with a password, and how the hash of it that Keycloak made begins. */
@@ -126,7 +135,7 @@ const { identityProviders } = JSON.parse(readFileSync(join(KEYCLOAK_EXPORTS, SAM
     { readonly config: Readonly<Record<'issuer' | 'clientId' | 'clientSecret', string>> },
   ];
 };
-/** The registration Keycloak had there, which the guide has an operator give to QAuth. */
+/** The registration Keycloak had there, which QAuth takes over. */
 const REGISTRATION = identityProviders[0].config;
 
 const passwordOf = (name: string) => `fixture-only-password-${name}`;
@@ -193,7 +202,7 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
     await provisionRealmKeys(app(), 'acme');
     converted = await convert(server);
     await importRealm(server);
-    await addProvider();
+    await setProviderSecret();
     imported = await importPeople(infra.postgres.connectionString);
   }, 300_000);
 
@@ -261,24 +270,32 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
     expect(after.stdout).toContain('No change: the file matches the realm.');
   }
 
-  /** The identity provider, as an admin adds it before the people come (#1339). */
-  async function addProvider(): Promise<void> {
-    await app().repositories.realmUpstreamProviders.create({
-      realmId,
-      type: PROVIDER,
+  /**
+   * The client secret of the identity provider the import made, as an admin sets
+   * it: the settings it is sealed with are the ones the realm file brought.
+   */
+  async function setProviderSecret(): Promise<void> {
+    const providers = app().repositories.realmUpstreamProviders;
+    const imported = await providers.find(realmId, PROVIDER);
+    if (imported === undefined) throw new Error('the import made no identity provider');
+    expect(imported).toMatchObject({
       displayName: 'Acme Corp',
-      displayOrder: 0,
       hidden: false,
       enabled: true,
       marksVerified: true,
+    });
+    const settings = imported.config as {
+      readonly clientAuthentication: Readonly<Record<string, unknown>>;
+    };
+    expect(settings.clientAuthentication).toEqual({ method: 'client_secret_basic' });
+    await providers.update(realmId, PROVIDER, {
       config: await sealUpstreamOidcConfig(
         app().signer,
         { realmId, providerId: PROVIDER, caller: 'api' },
         {
-          issuer: REGISTRATION.issuer,
-          clientId: REGISTRATION.clientId,
+          ...settings,
           clientAuthentication: {
-            method: 'client_secret_basic',
+            ...settings.clientAuthentication,
             clientSecret: REGISTRATION.clientSecret,
           },
         }

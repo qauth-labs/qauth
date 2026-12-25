@@ -27,6 +27,7 @@ status: captured
 title: The developer portal's add-app wizard
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: AddApp.task }
 changes: { key: AddApp.changes }
 samples:

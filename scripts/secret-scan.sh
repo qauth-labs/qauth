@@ -25,10 +25,10 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# A version tag, which its publisher can push again. The container gets no
-# network, no token and a read-only checkout, so a replaced image could hide a
-# finding but not take or change anything.
-IMAGE=ghcr.io/gitleaks/gitleaks:v8.30.0
+# Pinned by digest (#1547): its publisher can push the tag again, and a
+# replaced image could hide a finding. It could not take or change anything:
+# the container gets no network, no token and a read-only checkout.
+IMAGE=ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9
 
 # The exit status for a finding. gitleaks's own default is 1, which it also
 # exits with on an error, so the self-test could not tell the two apart.

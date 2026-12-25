@@ -26,6 +26,10 @@ export default defineConfig({
       // `scripts/upgrade-test/upgrade-test.sh` run, against packages the
       // workspace no longer has.
       'tmp/**',
+      // The browser tests (#1556) run in Chromium, not here: each UI project's
+      // own config runs them (`browserProject`, vitest.browser.mts), and
+      // `vitest.unit.config.mts` runs them beside every other unit test.
+      '**/*.browser.test.{ts,tsx}',
       // Docker-backed repository integration suite (#167). Kept out of the
       // fast unit run so CI needs no Postgres/Redis; run it via the dedicated
       // `test-integration` target instead.
@@ -73,6 +77,8 @@ export default defineConfig({
         '**/*.integration.test.ts',
         '**/__tests__/**',
         '**/test/**',
+        // Data, not code. The browser loads it as a module, which v8 lists.
+        '**/*.json',
       ],
       // Modest global gate: comfortably below today's numbers (statements
       // ~80%, branches ~66%) so it passes now and fails CI on a real

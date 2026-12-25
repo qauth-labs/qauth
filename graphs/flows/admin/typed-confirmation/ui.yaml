@@ -13,6 +13,7 @@ status: captured
 title: The typed confirmation of a destructive action
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: TypedConfirmation.task }
 changes: { key: TypedConfirmation.changes }
 samples:
@@ -29,7 +30,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     name: { key: TypedConfirmation.open }
     text: { key: TypedConfirmation.open }
     emits: OPEN

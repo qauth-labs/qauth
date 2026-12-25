@@ -54,6 +54,30 @@ A test (`src/entries.test.ts`) follows the static entry's imports and fails if i
 `react-aria-components` or any other component library. The translation entry,
 `@qauth-labs/ui/i18n`, imports none either, so the ceremony app uses it too.
 
+### React Compiler
+
+[React Compiler](https://react.dev/learn/react-compiler), which memoizes components and hooks at
+build time, is off in every front end. It was tried in December 2026 in the client builds of the
+consoles, the developer portal and this library's gallery (#1558, #1592), and it cost more than it
+gave:
+
+|                            | Admin console | Account console | Developer portal |
+| -------------------------- | ------------- | --------------- | ---------------- |
+| Build                      | 9.6 → 23 s    | 3.5 → 7.2 s     | 2.8 → 5.5 s      |
+| JavaScript of a page, gzip | +4 to 10%     | about +3%       | +1 to 3%         |
+
+- **The gain is too small to see.** In Chromium at 4x CPU throttling, a key press in the admin
+  console's client form took 2.9–3.2 ms of script instead of 5.9–6.9 ms. Both fit in one 16.7 ms
+  frame. Small forms and page load did not change measurably.
+- **It can show stale text.** It keeps what a component read from the clock while rendering until
+  another input changes, so a user list left open showed an expired set-up link as pending.
+- **`apps/ceremony-app` could gain nothing.** It renders on the server only (ADR-020 §6, "Spike
+  result"), so nothing there renders a second time.
+
+Try it again when a page is measurably slow because it re-renders, and measure that page. Until
+then, a `useMemo`, `useCallback` or `memo` written by hand is what memoizes, so do not remove one
+because a compiler would do its work.
+
 ### The add-app wizard
 
 `@qauth-labs/ui/client-wizard` is the type-first add-app wizard (#603, ADR-020 §3 and §5
@@ -211,17 +235,19 @@ them. `accent` is the hover and selected fill; the brand
 accent is `highlight`.
 
 **Modes.** Each colour's `$value` is its light value, and `$extensions.mode` holds `light` and
-`dark`: the form [Terrazzo](https://terrazzo.app/) reads, so a Terrazzo build (delurio's kit for
-`libs/ui`, #561) compiles the same file. A test parses the file with `@terrazzo/parser` and checks
-it sees both modes. `libs/ui` generates its own CSS: `applyBrand` builds a realm's stylesheet at
-run time with the same code that builds `theme.css`, so the two cannot drift.
+`dark`: the form [Terrazzo](https://terrazzo.app/) reads, so a Terrazzo build compiles the same
+file. A test parses the file with `@terrazzo/parser` and checks it sees both modes. delurio's kit
+for `libs/ui` (`graphs/kits/libs-ui`, #561) holds a copy of the file, and the dark values beside
+it. `libs/ui` generates its own CSS: `applyBrand` builds a realm's stylesheet at run time with the
+same code that builds `theme.css`, so the two cannot drift.
 
 **Contrast.** Each text colour declares, under `$extensions["dev.qauth.ui"].contrast`, the
 backgrounds it is drawn on and its floor: 4.5:1 for text, 3:1 for a control's edge and the focus
 ring (WCAG 2.2, 1.4.3 and 1.4.11). A test checks every pair in light and dark.
 
 **Changing a token.** Edit `tokens.json`, then run `pnpm nx test ui -u` to regenerate
-`theme.css` and `tailwind-theme.css`. CI fails when the checked-in files differ from the tokens.
+`theme.css` and `tailwind-theme.css`, and `pnpm nx test docs-checks -- -u` for the copy in
+delurio's kit. CI fails when the checked-in files differ from the tokens.
 
 ## Brand settings
 
@@ -602,7 +628,7 @@ pnpm nx run ui:gallery --port 4410 --host <address>     # another port and inter
 entry points, and nothing else: a new export needs a gallery page. `apps/ui-checks/pages.json`
 registers every gallery page and state, and `pnpm nx run ui:ui-checks` runs the browser checks of
 #557 on them: axe-core's WCAG 2.2 A and AA rules in light and dark, a keyboard pass, the phone
-layout at 360 and 320 px, and a screenshot comparison. A change that moves pixels on purpose needs
+layout at 360 and 320 px, the page mirrored right to left, and a screenshot comparison. A change that moves pixels on purpose needs
 new baselines (`pnpm nx run ui-checks:update-snapshots`, see `apps/ui-checks/README.md`); a new
 page or state goes in `pages.json` too. delurio's state gallery (#567) will run in the same
 Playwright project.
@@ -610,6 +636,13 @@ Playwright project.
 The JSX of `libs/ui` and of every app is linted for accessibility (Oxlint's `jsx-a11y` rules,
 `.oxlintrc.json`): `pnpm nx lint ui` fails on an `<img>` without `alt`, a label with no control or
 a click handler with no keyboard.
+
+Class names say start and end, never left and right (`ms-2`, `pe-4`, `text-start`, `border-s`,
+`inset-e-0`), so a page in Arabic or Hebrew mirrors: the lint rule `qauth/no-physical-direction`
+fails the physical ones in `libs/ui` and the apps built with it, and names the logical one. A
+utility with no logical form, such as `translate-x-4`, needs an `rtl:` counterpart where the side
+matters (the switch's thumb has one). The `mirror` suite of `apps/ui-checks` lays every registered
+page out right to left and fails what keeps its side.
 
 ## API
 
@@ -676,10 +709,11 @@ pnpm nx test ui
 `pnpm nx test ui -u` regenerates `src/styles/theme.css` and `src/styles/tailwind-theme.css` from
 the tokens.
 
-The component tests run in jsdom and find each control by its role and accessible name
-(`@testing-library/react`), pressing keys as a browser does (`@testing-library/user-event`).
+The component tests (`*.browser.test.tsx`) run in headless Chromium, through Vitest Browser Mode:
+they find each control by its role and accessible name, and press and type as a person does. Install
+the browser once with `pnpm exec playwright install chromium-headless-shell`.
 `src/form-controls.ssr.test.tsx` renders every form control with `renderToString`, and
-`src/interactive/interactive-css.test.tsx` drops React Aria's inline styles, as the policy does,
+`src/interactive/interactive-css.browser.test.tsx` drops React Aria's inline styles, as the policy does,
 and checks that `interactive.css` hides the inputs and keeps them focusable.
 
 ## License

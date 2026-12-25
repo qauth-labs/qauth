@@ -254,7 +254,7 @@ export function SessionsTab({
                       <Text as="span" size="sm">
                         {t('admin.users.sessions.clients')}
                       </Text>
-                      <ul className="flex flex-col gap-2 pl-4">
+                      <ul className="flex flex-col gap-2 ps-4">
                         {session.clients.map((client) => (
                           <li key={client.client_id}>
                             <ClientBlock client={client} />

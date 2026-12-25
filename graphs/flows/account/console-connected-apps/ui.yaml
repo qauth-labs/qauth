@@ -28,6 +28,7 @@ status: captured
 title: The account console's connected apps page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ConnectedApps.task }
 changes: { key: ConnectedApps.changes }
 samples:

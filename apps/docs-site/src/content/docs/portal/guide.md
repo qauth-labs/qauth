@@ -72,7 +72,7 @@ access token, and redirects to `/login` when it returns `null`
 ### The start-up check
 
 With sign-in set up, the portal checks the system client's row before it listens
-(`apps/developer-portal/src/node-entry.ts:77`; `checkClientRow` at
+(`apps/developer-portal/src/node-entry.ts:80`; `checkClientRow` at
 `apps/developer-portal/src/server/portal-auth.ts:443`). It reads the realm's discovery document,
 which must name a revocation and an end-session endpoint, and then revokes a random token with a
 client assertion. The realm answers `200` for a token it does not know, and `invalid_client` when
@@ -97,7 +97,7 @@ settings in `apps/developer-portal/src/server/settings.ts`, `PORTAL_TRUST_PROXY`
 
 | Variable                 | Required | Default  | What it does                                                                                                                                                                                                                               |
 | ------------------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `AUTH_SERVER_URL`        | Yes      | —        | Base URL of the auth-server the portal's server functions call. Read at `apps/developer-portal/src/server/config.ts:1`.                                                                                                                    |
+| `AUTH_SERVER_URL`        | Yes      | —        | Base URL of the auth-server the portal's server functions call. Read at `apps/developer-portal/src/server/config.ts:30`.                                                                                                                   |
 | `PORTAL_ISSUER`          | Sign-in  | —        | The issuer of the realm the system client is in, exactly as its discovery document names it: `https`, or `http` on a loopback host.                                                                                                        |
 | `PORTAL_CLIENT_KEY_FILE` | Sign-in  | —        | The file holding the system client's private JWK, with its `alg`. The realm holds the public half.                                                                                                                                         |
 | `PORTAL_URL`             | Sign-in  | —        | The portal's public origin, with no path: the callback is `<origin>/auth/callback`, and a sign-out returns to `<origin>/login`.                                                                                                            |
@@ -105,10 +105,10 @@ settings in `apps/developer-portal/src/server/settings.ts`, `PORTAL_TRUST_PROXY`
 | `PORTAL_TRUST_PROXY`     | No       | —        | Proxy addresses (single IPs, comma-separated) allowed to report the client address. Parsed at `apps/developer-portal/src/server/trust-proxy.ts`; an invalid value stops the server at startup (`apps/developer-portal/src/node-entry.ts`). |
 | `PORTAL_TWIN_URL`        | No       | —        | The origin of the portal of the other realm of a sandbox pair: the paired sandbox's on a live realm's portal, the live realm's on the sandbox's. The flow test console's Sandbox/Live switch links to it.                                  |
 
-`AUTH_SERVER_URL` is enforced at startup: `config.ts` throws if it is missing, but only when
-running server-side (`import.meta.env.SSR`) — this module can be pulled into a client bundle
-chunk via the server actions, where `process.env` is always empty, so the check is scoped to
-avoid a false failure in the browser.
+`AUTH_SERVER_URL` is enforced at startup: `apps/developer-portal/src/node-entry.ts` reads the
+configuration before the server listens, and a missing address stops it. Importing `config.ts` reads
+nothing, since the bundler can pull that module into a client chunk through the server actions, where
+`process.env` is always empty.
 
 The three sign-in variables go together, all or none
 (`apps/developer-portal/src/server/settings.ts:174`). With none, the portal starts with sign-in

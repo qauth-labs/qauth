@@ -6,12 +6,12 @@
     "export": "full"
   },
   "summary": {
-    "needs-operator": 17,
-    "unsupported": 1,
+    "needs-operator": 18,
+    "unsupported": 0,
     "needs-secret": 4,
-    "changed": 21,
-    "mapped": 47,
-    "dropped": 247
+    "changed": 27,
+    "mapped": 53,
+    "dropped": 253
   },
   "realm": [
     {
@@ -865,15 +865,121 @@
     },
     {
       "element": "identityProviders[\"corp\"]",
-      "status": "unsupported",
+      "status": "changed",
       "value": "oidc",
-      "issue": 1339,
-      "detail": "Identity providers are not converted yet."
+      "target": "identityProviders[\"corp\"]",
+      "detail": "QAuth makes an account at a first sign-in only if the realm policies’ `accounts.allowSignUp` is on, which is `registrationAllowed` in the export. Keycloak’s own flow does not ask for that. An app that names the provider in its request (`kc_idp_hint`) now does so in `qauth_upstream`, as `oidc_` and the alias."
+    },
+    {
+      "element": "identityProviders[\"corp\"].redirectUri",
+      "status": "needs-operator",
+      "value": "https://<realm host>/upstream/oidc_corp/callback",
+      "detail": "Add this redirect URI to the registration you have at the provider, with the host of the QAuth realm. Keycloak’s was `/realms/<realm>/broker/<alias>/endpoint`: leave it there until you turn Keycloak off."
+    },
+    {
+      "element": "identityProviders[\"corp\"].displayName",
+      "status": "mapped",
+      "value": "Acme Corp",
+      "target": "identityProviders[\"corp\"].display_name",
+      "detail": "The name on its button."
+    },
+    {
+      "element": "identityProviders[\"corp\"].enabled",
+      "status": "mapped",
+      "value": true,
+      "target": "identityProviders[\"corp\"].enabled",
+      "detail": "The same in QAuth."
+    },
+    {
+      "element": "identityProviders[\"corp\"].trustEmail",
+      "status": "changed",
+      "value": true,
+      "target": "identityProviders[\"corp\"].marks_verified",
+      "detail": "An account made through the provider counts as verified, even when the provider says that it did not check the address (`email_verified`), which Keycloak heeds. The address itself counts only when the provider says that it did. Keycloak also takes one about which the provider says nothing."
+    },
+    {
+      "element": "identityProviders[\"corp\"].internalId",
+      "status": "dropped",
+      "detail": "Keycloak made this id."
+    },
+    {
+      "element": "identityProviders[\"corp\"].types",
+      "status": "dropped",
+      "detail": "What this kind of provider can do in Keycloak."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.userInfoUrl",
+      "status": "changed",
+      "target": "identityProviders[\"corp\"].fetch_userinfo",
+      "detail": "QAuth reads the userinfo endpoint after each sign-in, as Keycloak does, but at the address that the provider’s discovery document names."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.validateSignature",
+      "status": "dropped",
+      "detail": "QAuth always checks the signature of an ID token."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.tokenUrl",
+      "status": "changed",
+      "detail": "QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or its host has a private address, write its addresses in `endpoints` before the import. The server refuses an import with an address that does not resolve, or a private one that the deployment’s egress allowlist does not open (`EGRESS_ALLOWLIST_PATH`)."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.clientId",
+      "status": "mapped",
+      "value": "acme-keycloak",
+      "target": "identityProviders[\"corp\"].client_id",
+      "detail": "QAuth is the same app at the provider as Keycloak was. Keep the registration: some providers give each app another `sub` for the same person."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.jwksUrl",
+      "status": "changed",
+      "detail": "QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or its host has a private address, write its addresses in `endpoints` before the import. The server refuses an import with an address that does not resolve, or a private one that the deployment’s egress allowlist does not open (`EGRESS_ALLOWLIST_PATH`)."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.issuer",
+      "status": "mapped",
+      "value": "https://login.corp.example",
+      "target": "identityProviders[\"corp\"].issuer",
+      "detail": "The same in QAuth."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.pkceMethod",
+      "status": "dropped",
+      "detail": "The same in QAuth."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.useJwksUrl",
+      "status": "dropped",
+      "detail": "QAuth reads the provider’s key set too."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.pkceEnabled",
+      "status": "dropped",
+      "detail": "QAuth always uses PKCE too."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.authorizationUrl",
+      "status": "changed",
+      "detail": "QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or its host has a private address, write its addresses in `endpoints` before the import. The server refuses an import with an address that does not resolve, or a private one that the deployment’s egress allowlist does not open (`EGRESS_ALLOWLIST_PATH`)."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.clientAuthMethod",
+      "status": "mapped",
+      "value": "client_secret_basic",
+      "target": "identityProviders[\"corp\"].token_endpoint_auth_method",
+      "detail": "The same in QAuth."
     },
     {
       "element": "identityProviders[\"corp\"].config.clientSecret",
       "status": "needs-secret",
-      "detail": "The secret QAuth would sign in to this provider with. It stays in the export. Give it when you set the provider up."
+      "detail": "The secret QAuth signs in to this provider with. It stays in the export. Set it on the provider’s page in the admin console after the import: until then nobody can sign in through the provider."
+    },
+    {
+      "element": "identityProviders[\"corp\"].config.defaultScope",
+      "status": "mapped",
+      "value": "openid profile email",
+      "target": "identityProviders[\"corp\"].scopes",
+      "detail": "The scopes QAuth asks the provider for, the same as Keycloak: `openid` always."
     },
     {
       "element": "identityProviderMappers",

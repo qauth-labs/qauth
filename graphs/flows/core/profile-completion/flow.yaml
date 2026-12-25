@@ -5,7 +5,8 @@
 # - Asked in four cases: the registration just created the account; the first sign-in through an upstream provider just
 #   created it; an admin asked with the required action complete_profile (flows/admin/user-required-actions); or a
 #   required field has no value the person or an admin gave. A provider's claim (#713) is shown as what is known, and
-#   is no such value: the person sends it with the form once, and it is theirs from then on.
+#   is no such value: the person sends it with the form once, and it is theirs from then on. The first and last name an
+#   admin or an import gave the account are the display name's value (the field `name`, #1094) until the person gives one.
 # - Last of everything: after every factor, the address's verification, the forced password update, the set-ups an admin
 #   required (flows/core/required-actions), the passkey offer and the recovery codes. Nothing of an account's profile
 #   shows before its factors, and the time the person takes ages no factor a binding needs fresh.
@@ -58,7 +59,8 @@ scope:
       stored, and the account stays; its next sign-in asks again while a required field has no value'
     - "the schema's own rules and its editor (flows/admin/user-profile), and an admin's own fields on the account's page
       (flows/admin/user-profile-values)"
-    - 'how a value reaches a token: only through an attribute mapper the realm attaches (flows/core/token-mappers)'
+    - 'how a value reaches a token: only through an attribute mapper the realm attaches (flows/core/token-mappers), but
+      for the display name, the field `name`, which the server releases as the `name` claim (#1094)'
     - 'a store failure while an audit record is written: the round fails, and the transport answers it as a failed
       round of its own'
 
@@ -203,8 +205,9 @@ states:
       In one database transaction, the port reads the schema and the account's rows again, checks every value with the
       realm's validators (a required field left with no value, a field only an admin edits and a field the schema does
       not have are refused too), and writes the values as self_reported attributes, unverified. A value emptied removes
-      its row. Nothing is written unless every value passes.
-    source: apps/auth-server/src/app/helpers/profile-step.ts:167
+      its row. Nothing is written unless every value passes. A changed value records user.profile_changed with it, which
+      names the fields and no value (#1094).
+    source: apps/auth-server/src/app/helpers/profile-step.ts:164
     invoke: { external: profiles }
     on:
       DONE:

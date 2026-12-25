@@ -259,8 +259,8 @@ describe('the delivery role has no import path to key-loading code', () => {
 /**
  * What the second check loads, through `require` because this library's
  * TypeScript settings (CommonJS, `node` resolution) cannot see the `exports`
- * subpaths Oxlint and @nx/oxlint publish their entry points under. Typed with
- * only the members used here.
+ * subpaths Oxlint and Nx publish these entry points under, and the rule is a
+ * file of `tools/`. Typed with only the members used here.
  */
 const requireFromHere = createRequire(__filename);
 type TestFn = (text: string, fn: () => void) => void;
@@ -274,8 +274,8 @@ const { RuleTester } = requireFromHere('oxlint/plugins-dev') as {
     itOnly: TestFn;
   };
 };
-const nxBoundaries = (
-  requireFromHere('@nx/oxlint/boundaries-plugin') as {
+const qauthPlugin = (
+  requireFromHere(join(WORKSPACE_ROOT, 'tools/oxlint/qauth-plugin.mjs')) as {
     default: { rules: Record<string, unknown> };
   }
 ).default;
@@ -297,7 +297,7 @@ function nxCachesPresent(): boolean {
 }
 
 /**
- * The `@nx/enforce-module-boundaries` options of `.oxlintrc.json`, which has
+ * The `qauth/enforce-module-boundaries` options of `.oxlintrc.json`, which has
  * comments, read the way TypeScript reads a tsconfig.
  */
 function boundaryOptions(): unknown {
@@ -306,10 +306,10 @@ function boundaryOptions(): unknown {
   if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
   const overrides = (config as { overrides: Array<{ files: string[]; rules?: object }> }).overrides;
   const [block] = overrides.filter(
-    (override) => override.rules && '@nx/enforce-module-boundaries' in override.rules
+    (override) => override.rules && 'qauth/enforce-module-boundaries' in override.rules
   );
   expect(block.files).toContain('**/*.ts');
-  return (block.rules as Record<string, [string, unknown]>)['@nx/enforce-module-boundaries'][1];
+  return (block.rules as Record<string, [string, unknown]>)['qauth/enforce-module-boundaries'][1];
 }
 
 /** `text` as a regular expression that matches it literally. */
@@ -330,7 +330,7 @@ describe('the Nx constraint of the delivery role', () => {
     }
   }, 120_000);
 
-  // Oxlint's RuleTester runs Nx's rule through the same JS-plugin API as
+  // Oxlint's RuleTester runs the rule through the same JS-plugin API as
   // `nx lint`, on the deliberate file, with the options of `.oxlintrc.json`.
   RuleTester.describe = describe;
   RuleTester.it = (text, fn) => it(text, fn, 30_000);
@@ -351,8 +351,8 @@ describe('the Nx constraint of the delivery role', () => {
   });
 
   new RuleTester().run(
-    '@nx/enforce-module-boundaries',
-    nxBoundaries.rules['enforce-module-boundaries'],
+    'qauth/enforce-module-boundaries',
+    qauthPlugin.rules['enforce-module-boundaries'],
     {
       valid: [
         {

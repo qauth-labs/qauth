@@ -17,7 +17,12 @@
           "fields": ["compilerOptions"]
         },
         {
-          "externalDependencies": ["vitest"]
+          "externalDependencies": [
+            "vitest",
+            "@vitest/browser-playwright",
+            "playwright",
+            "vitest-browser-react"
+          ]
         },
         {
           "env": "CI"

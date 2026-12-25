@@ -1,6 +1,6 @@
 /**
  * The gallery's registry: one entry per page (`/<id>`), each naming the exports of `libs/ui` it
- * shows and rendering every state they have. `registry.test.tsx` checks that the registry lists
+ * shows and rendering every state they have. `registry.browser.test.tsx` checks that the registry lists
  * every export of both entry points, and nothing else.
  */
 import { type ReactNode, useId, useState } from 'react';
@@ -363,7 +363,7 @@ function ContrastTable() {
           : `${failures.length} pairs fall short.`}
       </Text>
       {/* Fixed columns, and the token names break, so the table fits a 320 px phone. */}
-      <table className="w-full table-fixed border-collapse text-left">
+      <table className="w-full table-fixed border-collapse text-start">
         <colgroup>
           <col className="w-[32%]" />
           <col className="w-[32%]" />
@@ -373,20 +373,20 @@ function ContrastTable() {
         </colgroup>
         <thead>
           <tr>
-            <th className="py-1 pr-2">Text</th>
-            <th className="py-1 pr-2">On</th>
-            <th className="py-1 pr-2">Floor</th>
-            <th className="py-1 pr-2">Light</th>
+            <th className="py-1 pe-2">Text</th>
+            <th className="py-1 pe-2">On</th>
+            <th className="py-1 pe-2">Floor</th>
+            <th className="py-1 pe-2">Light</th>
             <th className="py-1">Dark</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.key} className="border-border border-t">
-              <td className="py-1 pr-2 font-mono break-all">{row.fg.cssVar}</td>
-              <td className="py-1 pr-2 font-mono break-all">{row.bgPath}</td>
-              <td className="py-1 pr-2">{row.min}</td>
-              <td className="py-1 pr-2">{row.ratio('light')}</td>
+              <td className="py-1 pe-2 font-mono break-all">{row.fg.cssVar}</td>
+              <td className="py-1 pe-2 font-mono break-all">{row.bgPath}</td>
+              <td className="py-1 pe-2">{row.min}</td>
+              <td className="py-1 pe-2">{row.ratio('light')}</td>
               <td className="py-1">{row.ratio('dark')}</td>
             </tr>
           ))}
@@ -411,7 +411,7 @@ function BrandSample() {
         <code>#1d4ed8</code> as <code>{JSON.stringify(parseHex('#1d4ed8'))}</code>.
       </Text>
       <Text size="sm">A refused brand lists every problem at once:</Text>
-      <ul className="list-disc pl-5">
+      <ul className="list-disc ps-5">
         {refused.map((issue) => (
           <li key={issue}>{issue}</li>
         ))}

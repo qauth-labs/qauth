@@ -8,7 +8,7 @@
 # and each step is read from INTERACTION_API_URL. Vite's own files are
 # answered before that handler. It holds no secret.
 
-FROM node:26-alpine
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 WORKDIR /app
 
@@ -24,12 +24,13 @@ RUN npm install --global pnpm@${PNPM_VERSION}
 # the sources over these copies (writable for its sync targets).
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY nx.json tsconfig.base.json ./
-COPY vitest.config.mts ./
+COPY vitest.config.mts vitest.browser.mts ./
 COPY libs ./libs
 COPY apps ./apps
 RUN pnpm install --frozen-lockfile
 
-RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001 && \
+RUN groupadd --gid 1001 nodejs && \
+    useradd --uid 1001 --gid nodejs --create-home nodejs && \
     chown -R nodejs:nodejs /app
 
 USER nodejs

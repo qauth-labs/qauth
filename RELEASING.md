@@ -18,9 +18,9 @@ each SDK package just before it packs it, and into the `qauth` command before it
 builds it. So the tag is the only place a
 version is decided, and the SDK release notes are QAuth's CHANGELOG section.
 
-Both workflows live in the repository's workflows directory. Neither uses a
-stored token: images are pushed with the run's own token and signed through its
-OIDC identity, npm accepts the packages through trusted publishing, and the
+Both workflows live in the repository's workflows directory. Neither publishes
+with a stored token: images are pushed with the run's own token and signed
+through its OIDC identity, npm accepts the packages through trusted publishing, and the
 `qauth` command's provenance is signed through the run's OIDC identity too.
 
 The `qauth` command is a file on the release, not an npm package. It is one
@@ -46,6 +46,10 @@ to protect and another trusted publisher to keep.
    - `release`: add yourself as required reviewer, and limit deployment
      branches and tags to the tag pattern `v*`.
    - `npm`: the same, yourself as required reviewer and tags `v*`.
+   - `image-scan`: no reviewer, and deployment limited to the branch `main` and
+     the tag pattern `v*`. It holds the one stored token of a release (step 5).
+     Set the limit before you store the token: a run that names an environment
+     which does not exist creates it with no limit at all.
 2. **Images.** After the first release of an image, open its package in the
    organization's packages, set its visibility to public, and link it to this
    repository if it is not linked already: a new organization package starts
@@ -92,6 +96,29 @@ to protect and another trusted publisher to keep.
    its URL as the Actions secret `SITE_BUILD_HOOK` of this repository. Without
    it, `site-rebuild` fails on each published release and the site keeps
    showing the previous one.
+5. **The image scan.** Until this is done the `scan` job fails, so a release
+   sets no image tag. In ENOCSI:
+   - a project `qauth` with one repository per image, named as the image is:
+     `auth-server`, `migration-runner`, `ceremony-app`, `account-console`,
+     `admin-console` and `developer-portal`. A new image needs its repository,
+     with the policy below, before the first tag that publishes it.
+   - a policy for all of them that blocks on a critical finding with a fixed version.
+     It alone decides what stops a release; nothing in this repository checks
+     it. A finding that no version fixes should not block, since nobody can act
+     on it here.
+   - an API token, stored as the secret `ENOCSI_CUSTOM_TOKEN` of the
+     `image-scan` environment, not of the repository.
+
+   Then prove, before the next tag, that it stops a release:
+   1. Start `image-scan` by hand on `main`. It scans the latest release, and
+      both images of 0.3.1 have a critical finding with a fix, so both must be
+      blocked. If one passes, the policy is not in force for it, or ENOCSI does
+      not know the finding.
+   2. ENOCSI gives its verdict by the repository's name, not by the scan. On
+      your own machine, in a repository made for this test and under the same
+      policy, have the analyzer scan an image that passes and right after it
+      one that must be blocked. The second has to exit 1. If it exits 0, ENOCSI
+      answered with the first verdict, and a release could pass the same way.
 
 ## Release
 
@@ -99,6 +126,22 @@ to protect and another trusted publisher to keep.
    `## [X.Y.Z] - <date>` and merge it through a pull request. A release
    candidate has no section of its own: its notes are the `Unreleased` section
    at the tagged commit.
+
+   A release ships the base images the Dockerfiles pin, so take the newest ones
+   first: merge Dependabot's open image pull requests, then list the images
+   whose tag has a newer digest, with Docker running:
+
+   ```sh
+   git grep -hoE '[a-z0-9./-]+:[A-Za-z0-9.-]+@sha256:[0-9a-f]{64}' | sort -u |
+     while read -r image; do
+       newest="$(docker buildx imagetools inspect "${image%@*}" --format '{{.Manifest.Digest}}')"
+       [ "$newest" = "${image#*@}" ] || echo "$image is now $newest"
+     done
+   ```
+
+   Dependabot waits 7 days before it proposes a digest. Move an older one that
+   has no pull request by hand, and look at Dependabot's log for the reason.
+
 2. Tag the merge commit and push the tag:
    ```sh
    git tag -s vX.Y.Z <merge commit>
@@ -109,11 +152,13 @@ to protect and another trusted publisher to keep.
      attested. The run summary lists the digests. Then, with no approval, the
      run verifies every digest with the commands of the
      [Published images](https://docs.qauth.dev/operate/images/) page, starts
-     each browser app's image for two realm hosts, and signs people in on the
-     reference distributed deployment made of the published images alone. Only
-     when all of that is green does it set the tags. If a job fails, use "Re-run
-     failed jobs": running every job again builds other digests, and a version
-     that is already tagged is refused.
+     each browser app's image for two realm hosts, signs people in on the
+     reference distributed deployment made of the published images alone, and
+     has ENOCSI scan every digest for known vulnerabilities. Only when all of
+     that is green does it set the tags. If a job fails, use "Re-run failed jobs":
+     running every job again builds other digests, and a version that is already
+     tagged is refused. For a failed `scan` job, see
+     [below](#when-the-image-scan-stops-a-release).
    - `release-npm`: every SDK is packed at `X.Y.Z`, checked, installed into an
      empty project, and staged on npm with provenance. The `qauth` command is
      built at `X.Y.Z`, run in a job with no checkout, and attested. The run
@@ -126,8 +171,10 @@ to protect and another trusted publisher to keep.
      the repository host refuses one over 125,000 characters: it names the
      version and the kind of release, links the section in `CHANGELOG.md` at
      the tag and the upgrade guide, and says how the packages are staged.
-4. Approve each staged package on npmjs.com (the package's Staged Packages tab,
-   or `npm stage approve <id>` with 2FA). Only now is it installable.
+4. Once the `tag` job of `release-images` is green, approve each staged package
+   on npmjs.com (the package's Staged Packages tab, or `npm stage approve <id>`
+   with 2FA). Only now is it installable, and a published version cannot be
+   taken back.
 5. Verify, then publish the draft release:
    - the `tag` job of `release-images` is green, and each image can be pulled
      without signing in to the registry (the visibility of a new package,
@@ -154,6 +201,46 @@ Every pull request runs the npm workflow as a dry run: it stamps the newest
 version `CHANGELOG.md` names into each SDK, packs, checks and installs it,
 builds and runs the `qauth` command, builds that version's release body, notes
 file and status feed, and publishes nothing.
+
+## When the image scan stops a release
+
+The `scan` job of `release-images` passes only when ENOCSI answers `Pass` for
+every image. Otherwise no image of the release gets its tag. The job's log says
+which of these two it was.
+
+**ENOCSI blocked the image** (`Process blocked`). The finding, its package and
+the version that fixes it are in ENOCSI, in the project `qauth`, under the
+repository with the image's name.
+
+- **It reaches QAuth:** fix it on `main` and release the next version. Running
+  the release again does not help, since every image is built on the base image
+  its Dockerfile pins. Where the fix goes depends on what brought the package:
+  - the base image, and a newer `node:26-trixie-slim` (the auth server) or
+    `gcr.io/distroless/nodejs26-debian13:nonroot` (the other images) has the
+    fix: the digest in each image's Dockerfile, by Dependabot's pull request,
+    or by hand while the new digest is younger than the 7 days Dependabot waits;
+  - an npm package under `/app`: a floor in `overrides` in
+    `pnpm-workspace.yaml`;
+  - a Debian package that no newer base image has the fix of yet: in the auth
+    server's image, `apt-get update && apt-get install -y --only-upgrade
+    <package>` in the final stage of its Dockerfile. The other images have no
+    package manager, so they wait for the next digest of their base.
+
+  Node.js itself, and the packages inside the base image's own npm, move only
+  with the base image. Reject the stopped version's staged npm packages and
+  delete its draft release, as under Rollback.
+
+- **It does not reach QAuth:** record it in ENOCSI, in that repository's
+  Choices, as an accepted risk with why and until when. Then use "Re-run failed
+  jobs": it scans the same digests again, and the release goes on.
+
+**There was no verdict** (any other failure). Look for a missing or wrong token,
+an image that has no repository in ENOCSI, an ENOCSI that did not answer, no
+result in 15 minutes, or a scan that a newer run of `image-scan` cancelled while
+it waited. Put that right, then use "Re-run failed jobs".
+
+The same scan runs every Monday on the images of the latest release. When
+ENOCSI blocks one then, the fix is a patch release.
 
 ## Rollback
 

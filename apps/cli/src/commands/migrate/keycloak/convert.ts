@@ -4,10 +4,12 @@ import {
   RealmFileError,
   serializeRealmFile,
 } from '@qauth-labs/realm-file';
+import { DEFAULT_DISPLAY_NAME_FIELD } from '@qauth-labs/shared-user-profile';
 
 import { CliError } from '../../../errors';
 import { BUILT_IN_CLIENTS, clientSecrets, convertClient, type ConvertedClient } from './clients';
 import type { KeycloakRealm } from './export-model';
+import { convertIdentityProviders } from './identity-providers';
 import { convertMappers } from './mappers';
 import { convertPolicies } from './policies';
 import type { KeycloakExport } from './read-export';
@@ -118,7 +120,8 @@ function convertClients(
  * Convert an export of a Keycloak realm (#1337): its settings to the realm
  * policies, its clients to `clients`, its roles and groups (#1338) to `roles`
  * and `groups`, and its client scopes and protocol mappers (#1340) to `scopes`
- * and `mappers`, and its people to records for `db:import-users` (#1341, #1343), with
+ * and `mappers`, its identity providers (#1339) to `identityProviders`, and its
+ * people to records for `db:import-users` (#1341, #1343), with
  * a line for every member of the realm and of each client. It calls neither
  * Keycloak nor QAuth.
  */
@@ -170,12 +173,13 @@ export async function convertKeycloakRealm(
     ofPeople: count.attributes,
     secrets,
   });
+  // Their mappers write profile fields, beside the ones the token mappers read.
+  const identityProviders = convertIdentityProviders(realm, mappers.fields, ledger, secrets);
   const users = await convertUsers(source, count, ledger, secrets, options, {
     assignmentsOf,
     hasGroups: groups !== undefined,
     fields: mappers.fields,
   });
-  const profileFields = mappers.fields.all;
 
   ledger.addAll(
     'attributes',
@@ -188,7 +192,9 @@ export async function convertKeycloakRealm(
     realm: realm.realm,
     policies: {
       ...policies,
-      ...(profileFields.length === 0 ? {} : { userProfile: { fields: profileFields } }),
+      // A converted realm is a new one: it asks people for their display name
+      // (#1094), beside the fields its mappers read.
+      userProfile: { fields: [DEFAULT_DISPLAY_NAME_FIELD, ...mappers.fields.all] },
     },
     ...(scopes.entries.length === 0 ? {} : { scopes: scopes.entries }),
     clients: clients.flatMap(({ entry }) => {
@@ -199,6 +205,7 @@ export async function convertKeycloakRealm(
     ...(mappers.entries.length === 0 ? {} : { mappers: mappers.entries }),
     roles,
     groups,
+    ...(identityProviders.length === 0 ? {} : { identityProviders }),
   });
   return {
     file,

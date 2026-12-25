@@ -7,7 +7,7 @@
 # those files land CRLF against LF blobs, and the format check (Prettier then,
 # through `prettier --check` and the `prettier/prettier` ESLint rule; Oxfmt now)
 # rejects them on lines the developer never touched, while `git status` stays
-# clean. CI runs ubuntu-latest, so it never reproduces there. See #363.
+# clean. CI runs on Ubuntu, so it never reproduces there. See #363.
 #
 # Enumerating them one at a time is what fails: #389 hit exactly this on the
 # docs site and answered it by appending `*.mdx` to the list, leaving *.astro,

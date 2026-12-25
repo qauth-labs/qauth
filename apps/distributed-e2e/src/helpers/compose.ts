@@ -427,8 +427,8 @@ export class Deployment {
         '--env',
         `DATABASE_URL=postgresql://qauth:${password}@postgres:5432/qauth`,
         'api-1',
-        'tsx',
-        'src/seed-oauth-clients.ts',
+        'node',
+        'seed-oauth-clients.js',
         `--manifest=${manifest}`,
       ])
     );

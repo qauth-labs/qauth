@@ -37,9 +37,17 @@ the underlying tooling:
 ```bash
 pnpm nx serve auth-server        # run an app
 pnpm nx test <project>           # test one project
-pnpm nx affected -t lint dependency-checks test typecheck   # validate only what you changed
+pnpm nx affected -t lint test typecheck   # validate only what you changed
 pnpm format                      # oxfmt: format the repository in place
 pnpm format:check                # oxfmt --check, as CI's format job runs it
+```
+
+The tests of the UI projects (`libs/ui`, the consoles, the ceremony app and the developer portal) run
+their components in headless Chromium. Install the build the pinned Playwright drives, once and again
+when Playwright moves:
+
+```bash
+pnpm exec playwright install chromium-headless-shell
 ```
 
 `nx serve auth-server` runs the auth server alone. Its APIs answer, but nobody can sign in with a
@@ -54,14 +62,19 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch
 Before opening a PR, make sure the affected projects pass and the files are formatted:
 
 ```bash
-pnpm nx affected -t lint dependency-checks test typecheck build
+pnpm nx affected -t lint test typecheck build
+pnpm dependency-checks
 pnpm format:check
 ```
 
-`lint` runs Oxlint (`.oxlintrc.json`); `dependency-checks` runs the one rule still on ESLint,
-`@nx/dependency-checks`, on package.json files (`eslint.config.mjs`); Oxfmt formats with
-`.oxfmtrc.json`. `typecheck` runs TypeScript 7's `tsgo` (`"compiler": "tsgo"` in `nx.json`),
+`lint` runs Oxlint (`.oxlintrc.json`); `dependency-checks` checks that every package.json declares
+what its project's shipped source imports, and nothing more (`scripts/dependency-checks`); Oxfmt
+formats with `.oxfmtrc.json`. `typecheck` runs TypeScript 7's `tsgo` (`"compiler": "tsgo"` in `nx.json`),
 except on the docs site, where it runs `astro check`.
+
+Oxlint also runs rules that read types, through `oxlint-tsgolint`. One of them,
+`typescript/no-floating-promises`, refuses a promise nobody awaits: await it, handle its
+rejection, or write `void` before it where nothing may wait for it.
 
 Your local runs use Nx's local cache only. CI's `affected` legs also read a self-hosted
 remote cache that only runs on main write to (`.github/actions/nx-remote-cache`), so a pull
@@ -110,17 +123,37 @@ branch first, or run the same command afterwards.
 
 - Keep PRs small and focused; write a clear English description.
 - Link issues with `Fixes #N` / `Closes #N`.
-- Ensure `pnpm nx affected -t lint dependency-checks test typecheck build` and
+- Ensure `pnpm nx affected -t lint test typecheck build`, `pnpm dependency-checks` and
   `pnpm format:check` pass before requesting review.
+- `main` takes a pull request only when CI's `ci-ok` check is green, and only with a merge commit.
+  `ci-ok` passes when every job of `.github/workflows/ci.yml` did, and every other workflow that
+  ran on the pull request's head commit. A job you add to `ci.yml` goes into its `needs`. When you
+  run a failed job of another workflow again, use "Re-run failed jobs" on the CI run afterwards.
+  A pull request into another branch reports `ci-ok (not into main)` instead, unless it is in a
+  stack that ends at `main`. When you point a pull request at `main` yourself, also one you took
+  out of a stack, push to it, or close and reopen it, to run CI against `main`.
 - A PR that adds, renames or removes an environment key registers it in the
   configuration key registry in the same PR, with its tier, role, default and
   one sentence (see [`libs/server/config`](./libs/server/config/README.md#configuration-key-registry)).
-- `pnpm audit --audit-level high` must pass. CI's `audit` job runs it on every PR, on main and
-  once a day, fails on any high or critical advisory on any path, development tooling included,
-  and lists moderate and low ones in its job summary. Fix an advisory with a floor in
-  `overrides` in `pnpm-workspace.yaml`: a direct update can leave a second, vulnerable copy
-  that a transitive dependent pins. Accept one under `auditConfig.ignoreGhsas` only when no
-  release fixes it, with a comment that says why and until when.
+- A PR may bring no high or critical advisory, on any path, development tooling included. The
+  `Dependency audit` workflow compares `pnpm audit` on the PR with the same on its base branch,
+  fails on an advisory only the PR has, and lists every advisory in its job summary. An advisory
+  already on `main` fails no PR: once a day the workflow audits `main` and keeps one issue of
+  every advisory open there, whatever its severity. Fix an advisory with a floor in `overrides`
+  in `pnpm-workspace.yaml`: a direct update can leave a second, vulnerable copy that a transitive
+  dependent pins. Accept one under `auditConfig.ignoreGhsas` only when no release fixes it, with
+  a comment that says why and until when.
+- A container image in a Dockerfile, a Compose file or a workflow is written with its tag and its
+  digest, `node:26-trixie-slim@sha256:…` (`docker buildx imagetools inspect <image>` prints the
+  digest). Dependabot opens a pull request when a tag's digest moves; `.github/dependabot.yml` lists
+  what it does not read. The test in `scripts/image-refs` fails on a `FROM` or an `image:` without a
+  digest.
+- After you change a `uses:` in a workflow, or add a workflow, run `gh actions-lock` (once per
+  machine: `gh extension install github/gh-actions-lock`) and commit `actions.lock`, beside the
+  workflows, with it. The file pins every action to the commit of the release the workflow names,
+  and CI's `actionlint` job fails when the two do not match. Never edit it by hand. In a review, a
+  new `commit` under an unchanged `ref` is a release its publisher moved: find out why before you
+  accept it.
 - CI's `gitleaks` job (`scripts/secret-scan.sh`) fails on a secret in any commit the PR adds, a
   test key included, so generate test keys at run time. Removing the secret in a later commit does
   not turn the job green: revoke it if it is real, rewrite the commit that added it and

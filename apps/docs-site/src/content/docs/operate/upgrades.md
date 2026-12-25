@@ -64,7 +64,7 @@ for the first, then finds nothing to do.
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `0`       | The database is current: the run applied the pending migrations, or there were none.                                                                                                             |
 | `1`       | A migration failed. The error names it, and the whole run rolled back: no migration of the run was applied. With `--check`: migrations are pending.                                              |
-| `2`       | Usage error: an unknown flag, `DATABASE_URL` is not set, or the system-client, account-console-client or `DB_USER_*` variables are incomplete or invalid. Nothing was done.                      |
+| `2`       | Usage error: an unknown flag, `DATABASE_URL` is not set, or the system-client, account-console-client, `DB_USER_*` or `DB_MIGRATION_*` variables are incomplete or invalid. Nothing was done.    |
 | `3`       | The run could not start: the database is unreachable, or the migrations folder cannot be read.                                                                                                   |
 | `4`       | Every migration is applied, but the system client set by `SYSTEM_CLIENT_REDIRECT_URI` could not be provisioned. The error names why.                                                             |
 | `5`       | Every migration is applied, but the grants of the roles' database users named by `DB_USER_*` could not be applied. They are as they were. It wins over `4` when both fail; the errors name both. |
@@ -82,7 +82,10 @@ The database lacks 1 of 36 migrations: 0035_event_deliveries. Run the migration 
 ```
 
 A failed run changed nothing. Fix the cause the error names, then run the
-runner again.
+runner again. A migration that waits more than two minutes for a lock, or a
+statement that runs more than an hour, fails too (`55P03` and `57014`):
+[the migration runner's limits](/operate/database-limits/#the-migration-runners-limits)
+says what to do and which variables change them.
 
 ### 3. Start the new version
 
@@ -3809,6 +3812,59 @@ is `urn:qauth:aud:developer:v1-rc.1`, and nothing is served at
 
 There is no migration.
 
+### The images are built on Debian, not Alpine
+
+QAuth's images move from Alpine, whose C library is musl, to Debian 13 with
+glibc ([#1550](https://github.com/qauth-labs/qauth/issues/1550),
+[What the images are built on](/operate/images/#what-the-images-are-built-on)).
+A deployment on the repository's own Compose files needs nothing. For any
+other, check these before you upgrade:
+
+- **The user stays uid 1001, and its group changes.** The process ran with the
+  group 65533 (`nogroup`), and runs with 1001 (`nodejs`) now. A file or a
+  mounted directory that belongs to uid 1001 is read as before. One that only
+  the group 65533 may read is not. Give a key file to uid 1001, readable by its
+  owner alone (`chown 1001`, `chmod 600`).
+- **`wget` and the rest of BusyBox are gone from every image**, and none has
+  `curl`. A healthcheck, an exec probe or a script of your own that calls
+  `wget`, `nc`, `nslookup` or `ps` in a container stops working, on the auth
+  server too. Call `node` instead, as the repository's Compose files do:
+  `["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]`.
+- **Five images have no shell**: the migration runner, the ceremony app, the
+  account console, the admin console and the developer portal. There, a
+  `CMD-SHELL` healthcheck and an `sh -c` command stop working as well. The
+  auth server's image keeps `sh`.
+- **The four web apps start with `node` as their entrypoint.** A Compose
+  `command:` of your own drops it, `["server/index.mjs"]`. One that replaces the
+  entrypoint too, as `command` does on Kubernetes, keeps it. The migration
+  runner's `command:` is its arguments, as before.
+- **Three paths move.**
+  - In the five images without a shell, node is `/nodejs/bin/node`, and was
+    `/usr/local/bin/node`. `node` alone finds it.
+  - The system's CA certificates are at `/etc/ssl/certs/ca-certificates.crt`, as
+    before, and no longer at `/etc/ssl/cert.pem` too. Check a `sslrootcert` in
+    `DATABASE_URL`, and `SSL_CERT_FILE`.
+  - In the auth server's image, the native ML-DSA binding is
+    `qauth-crypto-native.linux-x64-gnu.node` (`linux-arm64-gnu` on arm64), and
+    was `…-musl.node`. So is the attested artifact of the `crypto-native`
+    workflow you compare it with
+    ([The native ML-DSA-65 binding](/operate/images/#the-native-ml-dsa-65-binding)).
+- **An image of your own on top of `auth-server`** uses `apt-get` where it used
+  `apk`. Build every native addon in it again on `node:26-trixie-slim`: one
+  compiled or installed on Alpine does not load. That holds for the
+  [PKCS#11 adapter](https://github.com/qauth-labs/qauth/blob/main/libs/keys/pkcs11/README.md#installing)'s
+  binding, and for a
+  [plugin](/operate/images/#add-a-plugin-to-the-image) with a native
+  dependency. A signer that was built on Debian by hand to load an HSM vendor's
+  glibc library no longer needs that change.
+
+The images of Postgres, Redis and nginx that the Compose files run stay on
+Alpine. Do not move an existing Postgres volume to a Debian image: the two C
+libraries sort text differently, and the indexes on text columns would be wrong
+until you rebuild them.
+
+There is no migration.
+
 ### Closed approvals are deleted after 90 days: migration 0128
 
 An approval for a security operation used to stay in `admin_approvals` for good. Now the hourly
@@ -3859,6 +3915,71 @@ missing, unknown or not registered is answered as before and never redirected,
 as is one over the rate limit. Each error that goes back is recorded as
 `authorization.failed` with the reason `request_malformed`. There is no
 migration.
+
+### A new realm asks people for their name: realm policy schema 1-rc.6
+
+The user profile schema of a **new** realm starts with a field, `name`: the person's display name,
+optional, which apps receive as the [`name` claim](/integrate/oauth-flow/#the-name-claim)
+([#1094](https://github.com/qauth-labs/qauth/issues/1094),
+[The display name](/integrate/hosted-ui/#the-display-name)). There is no migration.
+
+- **A realm you have keeps the schema it has.** The first boot writes down that a realm which stored
+  none has no field, under the policy schema `1-rc.6`. Its sign-ups ask nothing new, and its
+  people's `name` stays the first and last name you gave them. To ask for names there, add the field.
+  A realm that has no stored policies at all, last booted by a release before 0.2, counts as new.
+- **A field you had already named `name` is the claim now**, before the first and last name, for the
+  clients that were granted `profile`. Rename it, or remove it, if that is not what it holds.
+- **A realm file that leaves out `policies.userProfile` gets the field**, as every member a file
+  leaves out takes its default. The plan of an import shows it. To keep a realm without it, write
+  `"userProfile": { "fields": [] }`.
+- **A sign-up in a new realm has one more step**, `urn:qauth:ia:profile:v1-rc.0`, after the
+  password. A script that signs people up through the Interaction API answers it, with no `values`
+  for no name.
+- `user.profile_changed` is now also recorded when a person gives profile details at a sign-up or a
+  sign-in.
+- During a rolling upgrade, a node of the previous release releases `name` as it did, from the first
+  and last name alone.
+
+### The auth-server image runs a bundle
+
+The image no longer holds QAuth's sources or `tsx`. It holds Node and one program for each thing it
+runs, in `/app` ([#1549](https://github.com/qauth-labs/qauth/issues/1549)). A deployment that only
+starts the image changes nothing. Three others do:
+
+- **Operator commands have new names.** Where a script or a runbook runs
+  `tsx src/<command>.ts` in the image, run `node <command>.js`, with the same options:
+  `break-glass`, `import-users`, `keys-create`, `keys-retire`, `keys-rewrap`, `seed-oauth-clients`
+  and `service-accounts`. In a checkout they run as before.
+- **A KEK adapter is built before it is installed.** Node runs no TypeScript under `node_modules`, so
+  an adapter copied there from source stops the boot. An image that adds `@qauth-labs/keys-aws-kms`,
+  `@qauth-labs/keys-vault` or `@qauth-labs/keys-pkcs11` takes the package's build output instead; the
+  "Installing" section of its README has the new steps. Rebuild that image with this release before
+  you upgrade a node that holds the signer.
+- **An image with its own entrypoint** starts `node /app/main.js`: `/app/docker-entrypoint.sh` is
+  gone. The native ML-DSA binding and its checksum now lie in `/app` itself.
+
+An AuthMethod plugin installs as before, at `/app/node_modules/<package name>`.
+
+### Time limits on the server's database work
+
+The server now has Postgres end a statement after 30 seconds, a wait for a lock
+after 10 and a transaction left idle after 60, and the migration runner has
+longer limits of its own
+([#1548](https://github.com/qauth-labs/qauth/issues/1548),
+[Database time limits](/operate/database-limits/)). Before, nothing did, unless
+the database set a limit itself. Check two things before you upgrade:
+
+- **A connection pooler** between QAuth and Postgres may refuse the new settings,
+  and then neither the runner nor the server connects. Follow
+  [Behind a connection pooler](/operate/database-limits/#behind-a-connection-pooler)
+  first.
+- **Limits you set on the database or its user** no longer apply to the server's
+  connections, which bring their own; nor do those in the `options` parameter of
+  `DATABASE_URL`. To keep yours, set `DB_STATEMENT_TIMEOUT`,
+  `DB_LOCK_TIMEOUT` and `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT` to `0`, or to the
+  same values.
+
+There is no migration.
 
 ## Upgrading within 1.x
 
@@ -4215,6 +4336,8 @@ of that release's migrations — nothing to sequence around.
   previous release working, and the CI check that refuses one that does not.
 - [Docker](/operate/docker/) — the `migration-runner` service; its
   Troubleshooting section points back here for a migration 0011 failure.
+- [Database time limits](/operate/database-limits/) — how long a migration may
+  run and wait for a lock.
 - [Configuration](/operate/configuration/) — `DB_MIGRATION_WAIT_MS`, the auth
   server's wait for missing migrations at boot.
 - [Keys](/operate/keys/) — the key store and the KEK that the upgrade to 0.2

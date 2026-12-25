@@ -16,6 +16,8 @@ import {
   describePending,
   type MigrationEntry,
   MigrationJournalError,
+  type MigrationLimits,
+  migrationLimitsFromEnv,
   MigrationRunError,
   runMigrations,
 } from '@qauth-labs/infra-db/migrations';
@@ -51,7 +53,7 @@ export const RUNNER_EXIT = Object.freeze({
   current: 0,
   /** A migration failed and the run rolled back; with `--check`, migrations are pending. */
   failedOrPending: 1,
-  /** The arguments are wrong, or `DATABASE_URL` is not set; nothing was read. */
+  /** The arguments or a variable are wrong, or `DATABASE_URL` is not set; nothing was read. */
   usage: 2,
   /** The run could not start: the database unreachable, or the migrations folder unreadable. */
   cannotRun: 3,
@@ -93,6 +95,12 @@ export const RUNNER_USAGE =
   '       Exits 0 when the database is current, 1 when a migration failed (the run rolled\n' +
   '       back) or, with --check, when migrations are pending, 2 on a usage error and 3\n' +
   '       when the run could not start.\n' +
+  '\n' +
+  '       DB_MIGRATION_STATEMENT_TIMEOUT (default 3600000), DB_MIGRATION_LOCK_TIMEOUT (default\n' +
+  '       120000) and DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT (default 600000) limit,\n' +
+  '       in milliseconds, how long one statement of the run may take, how long it may wait\n' +
+  '       for a lock, and how long the transaction may sit idle; 0 sets no limit. The wait\n' +
+  '       for another runner has none.\n' +
   '\n' +
   "       With SYSTEM_CLIENT_REDIRECT_URI set (the developer portal's callback), a run also\n" +
   '       provisions the system client once the migrations are applied: private_key_jwt\n' +
@@ -199,6 +207,15 @@ function reasonOf(error: unknown): string {
   return error instanceof MigrationJournalError ? error.message : describeDatabaseError(error);
 }
 
+/** The session's time limits (#1548), or null once their problems are printed. */
+function readLimits(env: NodeJS.ProcessEnv, io: RunnerIo): MigrationLimits | null {
+  const config = migrationLimitsFromEnv(env);
+  if (config.valid) return config.limits;
+  for (const problem of config.problems) io.err(problem);
+  io.err('Nothing was done.');
+  return null;
+}
+
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
@@ -295,9 +312,12 @@ export async function runRunner(
     io.err('Nothing was done.');
     return RUNNER_EXIT.usage;
   }
+  const limits = readLimits(env, io);
+  if (limits === null) return RUNNER_EXIT.usage;
   const target = {
     connectionString,
     migrationsFolder: args.migrationsFolder ?? defaultMigrationsFolder,
+    limits,
   };
 
   if (args.check) {
@@ -397,8 +417,10 @@ async function runVerifyAccount(
     io.err('DATABASE_URL must be set in the environment.');
     return RUNNER_EXIT.usage;
   }
+  const limits = readLimits(env, io);
+  if (limits === null) return RUNNER_EXIT.usage;
   try {
-    const status = await checkMigrations({ connectionString, migrationsFolder });
+    const status = await checkMigrations({ connectionString, migrationsFolder, limits });
     if (status.pending.length > 0) {
       io.err(
         `${pendingLine(status.pending, status.known)} ` +

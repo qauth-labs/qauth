@@ -31,10 +31,15 @@ const CLIENT_ID = '0190a000-0000-7000-8000-0000000000cc';
 const OTHER_SESSION = '0190a000-0000-7000-8000-0000000000ab';
 const NOW = 1_800_000_000_000;
 
+/** The statement of `allowLongStatement` (#1548). */
+const RAISED_LIMITS = /^select set_config\(name, /;
+
 /**
  * A `pg` client that records queries instead of running them. Every query
  * answers no rows, unless `respond` gives rows (in drizzle's array row mode,
- * or as objects for a raw `execute`) for its text.
+ * or as objects for a raw `execute`) for its text. The statement that raises a
+ * transaction's time limits (#1548) is left out of the recording; `respond`
+ * sees it.
  */
 function createRecordingDb(respond: (text: string) => unknown[] | undefined = () => undefined): {
   db: DbClient;
@@ -46,7 +51,7 @@ function createRecordingDb(respond: (text: string) => unknown[] | undefined = ()
     query: (config: { text?: string; values?: unknown[] } | string, values?: unknown[]) => {
       const text = typeof config === 'string' ? config : (config.text ?? '');
       const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
-      queries.push({ text, values: params });
+      if (!RAISED_LIMITS.test(text)) queries.push({ text, values: params });
       const rows = respond(text) ?? [];
       return Promise.resolve({ rows, rowCount: rows.length, fields: [], command: '', oid: 0 });
     },
@@ -675,6 +680,33 @@ describe('createSessionsRepository', () => {
       'commit',
     ]);
   });
+
+  it.each([
+    'revoke',
+    'endClientSession',
+    'endClientSessions',
+    'revokeForUser',
+    'revokeRealmBatch',
+    'revokeLapsedBatch',
+    'countLiveForRealm',
+  ] as const)(
+    '%s raises its transaction’s time limits before anything else (#1548)',
+    async (method) => {
+      // A revocation given up at a request's lock limit would leave the
+      // sessions live, and a password change goes on without it.
+      const texts: string[] = [];
+      const { db } = createRecordingDb((text) => {
+        texts.push(text);
+        return undefined;
+      });
+      recordingDb = db;
+
+      await CALLS[method](createSessionsRepository(db));
+
+      expect(texts[0]).toMatch(/^begin/);
+      expect(texts[1]).toMatch(RAISED_LIMITS);
+    }
+  );
 
   it('revoke inside a caller’s transaction checks it is READ COMMITTED, then runs as a savepoint of it', async () => {
     const level = isolationLevel('read committed');
