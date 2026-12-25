@@ -1,34 +1,44 @@
 /**
- * Guard for the two CLIs of CI's gate (#1543), run the way their jobs run
+ * Guard for the CLIs of CI's gate (#1543), run the way their jobs run
  * them: a child process with the job's environment, and a stand-in for
  * GitHub's API. The rules themselves are unit-tested in `lib.test.ts`.
  */
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const EXIT_OK = 0;
 const EXIT_REFUSED = 1;
 const EXIT_INPUT = 2;
 
 /** Run a CLI with `environment` alone: on CI this test runs inside a job, whose own must not reach it. */
-function run(script: string, args: readonly string[], environment: Record<string, string>) {
+function run(
+  script: string,
+  args: readonly string[],
+  environment: Record<string, string>,
+  cwd?: string
+) {
   const child = spawn(process.execPath, [join(import.meta.dirname, script), ...args], {
     env: environment,
+    cwd,
   });
   let output = '';
+  let stdout = '';
+  child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
   for (const stream of [child.stdout, child.stderr]) {
     stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
   }
-  return new Promise<{ status: number | null; output: string }>((resolve, reject) => {
-    child.on('error', reject);
-    child.on('close', (status) => resolve({ status, output }));
-  });
+  return new Promise<{ status: number | null; output: string; stdout: string }>(
+    (resolve, reject) => {
+      child.on('error', reject);
+      child.on('close', (status) => resolve({ status, output, stdout }));
+    }
+  );
 }
 
 describe('jobs.mjs', () => {
@@ -181,5 +191,97 @@ describe('other-workflows.mjs', () => {
     expect(status).toBe(EXIT_INPUT);
     expect(output).toContain(name);
     expect(asked).toEqual([]);
+  });
+});
+
+describe('docs-only.mjs', () => {
+  let repository = '';
+
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
+      cwd: repository,
+      encoding: 'utf8',
+    }).trim();
+
+  function write(files: Record<string, string>) {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(repository, path, '..'), { recursive: true });
+      writeFileSync(join(repository, path), text);
+    }
+    git('add', '--all');
+    git('commit', '--quiet', '--no-verify', '--message', 'change');
+  }
+
+  /** The merge CI checks out: a pull request that changes `files`, on a base that moved on. */
+  async function check(files: Record<string, string>, environment: Record<string, string> = {}) {
+    git('switch', '--quiet', '--create', 'pull-request');
+    write(files);
+    const head = git('rev-parse', 'HEAD');
+    git('switch', '--quiet', 'base');
+    write({ 'libs/base.ts': 'moved' });
+    git('merge', '--quiet', '--no-ff', '--message', 'merge', 'pull-request');
+    return run(
+      'docs-only.mjs',
+      [],
+      {
+        PATH: process.env.PATH ?? '',
+        GITHUB_EVENT_NAME: 'pull_request',
+        HEAD_SHA: head,
+        ...environment,
+      },
+      repository
+    );
+  }
+
+  beforeEach(() => {
+    repository = mkdtempSync(join(tmpdir(), 'ci-gate-docs-'));
+    git('init', '--quiet', '--initial-branch', 'base');
+    write({ 'README.md': 'one', 'docs/a.md': 'one', 'libs/a.ts': 'one' });
+  });
+
+  afterEach(() => {
+    rmSync(repository, { recursive: true, force: true });
+  });
+
+  it('says so for prose alone, whatever the base brought', async () => {
+    const { status, stdout, output } = await check({ 'README.md': 'two', 'docs/b.md': 'new' });
+
+    expect(status, output).toBe(EXIT_OK);
+    expect(stdout).toBe('docs-only=true\n');
+  });
+
+  it('does not for a code change beside the prose, and names it', async () => {
+    const { status, stdout, output } = await check({ 'README.md': 'two', 'libs/a.ts': 'two' });
+
+    expect(status).toBe(EXIT_OK);
+    expect(stdout).toBe('docs-only=false\n');
+    expect(output).toContain('libs/a.ts is not on the list of prose');
+  });
+
+  it.each([
+    ['a push', { GITHUB_EVENT_NAME: 'push' }],
+    ['a checkout of another commit', { HEAD_SHA: 'a'.repeat(40) }],
+    ['no head commit', { HEAD_SHA: '' }],
+    ['no git', { PATH: '/nonexistent' }],
+  ])('does not for %s', async (_label, environment) => {
+    const { status, stdout } = await check({ 'README.md': 'two' }, environment);
+
+    expect(status).toBe(EXIT_OK);
+    expect(stdout).toBe('docs-only=false\n');
+  });
+
+  it('does not where the merge has one parent only, as in a checkout one commit deep', async () => {
+    const { stdout } = await run(
+      'docs-only.mjs',
+      [],
+      {
+        PATH: process.env.PATH ?? '',
+        GITHUB_EVENT_NAME: 'pull_request',
+        HEAD_SHA: git('rev-parse', 'HEAD'),
+      },
+      repository
+    );
+
+    expect(stdout).toBe('docs-only=false\n');
   });
 });
