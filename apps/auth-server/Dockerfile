@@ -117,8 +117,9 @@ RUN set -eu; \
         echo "The auth-server image must not contain $tool" >&2; exit 1; \
       fi; \
     done; \
-    tools="$(find / -xdev -type d \( -name pnpm -o -name nx -o -name tsx -o -name typescript -o -name esbuild \) \
-      -path '*/node_modules/*' 2>/dev/null)"; \
+    tools="$(find / -xdev -type d \( -path '*/node_modules/pnpm' -o -path '*/node_modules/nx' \
+      -o -path '*/node_modules/tsx' -o -path '*/node_modules/typescript' -o -path '*/node_modules/esbuild' \) \
+      2>/dev/null)"; \
     sources="$(find /app -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.mts' -o -name '*.cts' \))"; \
     if [ -n "$tools$sources" ]; then \
       echo "The auth-server image must not contain these:" >&2; \

@@ -56,32 +56,27 @@ A test (`src/entries.test.ts`) follows the static entry's imports and fails if i
 
 ### React Compiler
 
-[React Compiler](https://react.dev/learn/react-compiler) memoizes components and hooks at build
-time. It is on where React runs in the browser: the admin console, the account console, the
-developer portal and this library's gallery. Each app compiles `libs/ui` with its own code, so the
-library ships no compiled output. Only the client build is compiled, since the server renders a
-page once and never again.
+[React Compiler](https://react.dev/learn/react-compiler), which memoizes components and hooks at
+build time, is off in every front end. It was tried in December 2026 in the client builds of the
+consoles, the developer portal and this library's gallery (#1558, #1592), and it cost more than it
+gave:
 
-| Project                                     | Compiler | Why                                                                                                                                                                   |
-| ------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The consoles, the developer portal, gallery | On       | React runs in the browser, so a state change re-renders.                                                                                                              |
-| `apps/ceremony-app`                         | Off      | It renders on the server only (ADR-020 §6, "Spike result"): no page loads its React bundle, so nothing re-renders. Compiling it would only slow the build.            |
-| `apps/ceremony-spike`                       | Off      | The fixture that measured the stack for the ceremony app (ADR-020 §6); it ships nowhere. It hydrates in one of the set-ups it measured, and stays as it was measured. |
-| `apps/docs-site`                            | —        | Astro, with no React.                                                                                                                                                 |
+|                            | Admin console | Account console | Developer portal |
+| -------------------------- | ------------- | --------------- | ---------------- |
+| Build                      | 9.6 → 23 s    | 3.5 → 7.2 s     | 2.8 → 5.5 s      |
+| JavaScript of a page, gzip | +4 to 10%     | about +3%       | +1 to 3%         |
 
-If the ceremony app ever hydrates a page, turn the compiler on there too.
+- **The gain is too small to see.** In Chromium at 4x CPU throttling, a key press in the admin
+  console's client form took 2.9–3.2 ms of script instead of 5.9–6.9 ms. Both fit in one 16.7 ms
+  frame. Small forms and page load did not change measurably.
+- **It can show stale text.** It keeps what a component read from the clock while rendering until
+  another input changes, so a user list left open showed an expired set-up link as pending.
+- **`apps/ceremony-app` could gain nothing.** It renders on the server only (ADR-020 §6, "Spike
+  result"), so nothing there renders a second time.
 
-- Write no new `useMemo`, `useCallback` or `memo`. The exceptions are a value an effect needs to
-  stay the same and a hot path you measured; say which in a comment.
-- The hand-written ones that are there stay until a change that removes one also tests it: a
-  component the compiler skips still depends on its own.
-- The compiler skips a component it cannot compile and leaves it as written, with no message: one
-  that reads a ref while rendering, or uses syntax it does not support yet, such as
-  `try … finally`. A component it skips is correct, only not memoized.
-- Read no clock and no random value while rendering. The compiler does not notice it, and keeps
-  the first result until another input changes. Take the time as a prop or from state.
-- The unit tests run the source as written. The browser checks (`apps/ui-checks`) run the compiled
-  build.
+Try it again when a page is measurably slow because it re-renders, and measure that page. Until
+then, a `useMemo`, `useCallback` or `memo` written by hand is what memoizes, so do not remove one
+because a compiler would do its work.
 
 ### The add-app wizard
 
