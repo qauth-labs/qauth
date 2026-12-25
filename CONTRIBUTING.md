@@ -76,6 +76,13 @@ Oxlint also runs rules that read types, through `oxlint-tsgolint`. One of them,
 `typescript/no-floating-promises`, refuses a promise nobody awaits: await it, handle its
 rejection, or write `void` before it where nothing may wait for it.
 
+The compiler's strict flags belong in `tsconfig.base.json`, which every project extends; a project
+does not set one again. With `noUncheckedIndexedAccess`, what an index, a record key or a regular
+expression's group gives may be `undefined`: check it where it is read and say what happens when it
+is missing, never with `!`. In the database library, `returnedRow` reads the row an insert always
+returns. In a test, `?.` is enough where the matcher fails on `undefined`; elsewhere use
+`assert.isDefined` (Vitest) or `defined` from `@qauth-labs/shared-testing/defined`.
+
 Your local runs use Nx's local cache only. CI's `affected` legs also read a self-hosted
 remote cache that only runs on main write to (`.github/actions/nx-remote-cache`), so a pull
 request replays the tasks main already ran; a fork's pull request gets no cache token and
