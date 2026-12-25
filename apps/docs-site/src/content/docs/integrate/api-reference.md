@@ -764,6 +764,7 @@ own:
 | ------------------------------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/interaction/v1-rc.0/upstream/{type}/start`           | GET    | `?interaction=<id>`: start the upstream provider the interaction chose, then the waiting page that sends the browser on                                                                                                                                              |
 | `/interaction/v1-rc.0/client/{clientId}/logo/{digest}` | GET    | The logo an admin gave a client, a PNG, at the path the admin API names. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the client no longer has. No sign-in or consent screen shows it                                            |
+| `/interaction/v1-rc.0/brand/logo/{digest}`             | GET    | A logo of the realm's brand, light or dark, a PNG, as a step read's `brand.logo` names it. `digest` is the image's SHA-256, so the answer is cached for good and a changed logo has a new path; `404` for one the realm does not have. Reads no cookie               |
 | `/interaction/v1-rc.0/upstream/{type}/icon/{digest}`   | GET    | The icon of an upstream provider's button, a PNG, as the `upstream` step names it. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the provider no longer has. Reads no cookie                                                      |
 | `/interaction/v1-rc.0/account/status`                  | GET    | The page a sign-in, or a wallet link, that no app started ends on. `?result=` is `signed_in`, `closed`, `cancelled` or `refused`; any other value reads as `closed`. A realm that names its ceremony app's error page gets `303` to it, with `code=account_finished` |
 
@@ -1573,6 +1574,16 @@ notice the server sends, in a fixed order, each with its `notice` name, whether 
 whether the account receives it now (`enabled`). Only one that is not mandatory can be off, and only
 the realm switches it (`notices.*`): there is no operation that changes them. A later release may add a
 notice, so ignore a name you do not know. Takes an act-chain token. Errors: `401`, `403`.
+
+### `GET /account/v1-rc.1/text-overrides`
+
+The realm's own texts for messages of QAuth's account console (#1599), from its
+[`localization` policy](/reference/realm-policies/): `overrides`, by locale, then by message key
+(`account.` and `ui.`), empty when the realm wrote none. Display data of the realm, the same for
+every account of it. The texts are ICU MessageFormat, as the
+[step read's](/reference/interaction-api/#text-overrides) are; a text the display rule refuses is
+left out. An app with messages of its own has no use for it. Takes an act-chain token. Errors: `401`,
+`403`.
 
 ### `GET /account/v1-rc.1/deletion`
 

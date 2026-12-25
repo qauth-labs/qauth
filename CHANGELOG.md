@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The realm's brand and its own texts on the sign-in pages, and the texts in
+  the account console** ([#1599], ADR-019 Decision 5, ADR-020 forks C and F).
+  What an admin saves on the Brand and Localization screens shows from the next
+  page on. Every step read of the Interaction API carries the realm's logo,
+  colours, font, links, strings and dark mode in `brand`; a member the realm did
+  not set is left out. The logo is served from the realm's own origin at
+  `/interaction/v1-rc.0/brand/logo/{sha256}`, so a changed one has a new address
+  and no cache keeps the old. The realm's sign-in heading
+  (`brand.strings.title`) replaces "Sign in" on the first page. The new step read
+  member `textOverrides` and the new account API operation
+  `GET /account/v1-rc.1/text-overrides` carry the realm's texts by locale and
+  message key; a page shows QAuth's own message for one it cannot format. The
+  consent, sign-out and approval steps carry no text override, and their pages
+  ignore one. The error pages with no interaction and the account console's
+  signed-out page keep QAuth's texts, and the reference pages do not apply a
+  background colour or a font other than the system one yet. **Upgrading:** a
+  realm that already saved a brand or an override shows it as soon as the server,
+  the ceremony app and the account console are upgraded.
 - **Time limits on the database's work** ([#1548]). Postgres now ends a
   statement of the auth server after 30 seconds, a wait for a lock after 10 and
   a transaction left idle after 60, so a stuck query no longer holds a pool
@@ -1009,7 +1027,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `realms.brand.logos.*`: the server refuses anything but a PNG of at
   most 256 KiB and 2048 by 2048 pixels and stores it re-encoded, without
   metadata, in `realm_brand_logos` (migration 0112). The sign-in pages
-  do not read the brand yet ([#1599]).
+  and the account console show them since [#1599].
 - **The sign-in policy, environment and self-registration screens of the
   admin console** ([#696], ADR-020). Sign-in methods sets the methods a
   realm allows, passkey-first, the MFA policy (off, optional, required for
