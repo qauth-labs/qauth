@@ -2,9 +2,8 @@
  * The rules of CI's gate (#1543): the `ci-ok` job, the one check the ruleset
  * of `main` requires, and of the `changes` and `other-workflows` jobs it needs.
  * `jobs.mjs`, `docs-only.mjs` and `other-workflows.mjs` are the CLIs the three
- * jobs run, and `cancel-closed.mjs` the one of the workflow that ends a closed
- * pull request's runs; this module holds the rules, so the tests drive them on
- * plain values.
+ * jobs run; this module holds the rules, so the tests drive them on plain
+ * values.
  *
  * Every rule fails closed. A job that did not succeed fails the gate whatever
  * the reason, a job of the workflow the gate does not wait for fails it too,
@@ -262,36 +261,4 @@ export async function waitForOtherWorkflows({
     log(`waiting for ${waitingFor}`);
     await sleep(intervalMs);
   }
-}
-
-/** The events whose runs belong to a pull request: its workflows, and CodeQL's default setup. */
-const PULL_REQUEST_EVENTS = new Set(['pull_request', 'dynamic']);
-
-/**
- * The runs a closed pull request leaves behind. GitHub empties a run's list of
- * pull requests when one closes, so they are found by the branch and the
- * repository it came from. A run started after the close is a reopened pull
- * request's.
- *
- * @param {readonly { id: number, event: string, status: string, created_at: string,
- *   head_branch: string | null, head_repository: { full_name: string } | null }[]} runs
- * @param {{ branches: readonly string[], repository: string, closedAt: string, ownRunId: number }} closed
- *   the names the pull request's runs carry as their branch, the repository of
- *   its branch, when it closed, and the run that asks
- * @returns {number[]} the ids of the runs to end
- */
-export function runsToCancel(runs, { branches, repository, closedAt, ownRunId }) {
-  const closed = Date.parse(closedAt);
-  if (Number.isNaN(closed)) throw new Error(`"${closedAt}" is no time`);
-  return runs
-    .filter(
-      (run) =>
-        run.id !== ownRunId &&
-        run.status !== 'completed' &&
-        PULL_REQUEST_EVENTS.has(run.event) &&
-        branches.includes(run.head_branch) &&
-        run.head_repository?.full_name === repository &&
-        Date.parse(run.created_at) <= closed
-    )
-    .map((run) => run.id);
 }
