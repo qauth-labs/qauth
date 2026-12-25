@@ -8,6 +8,7 @@ import { and, count, desc, eq, isNull, lt, or } from 'drizzle-orm';
 import type { ApiKey, ApiKeysRepository, KeysetPage, NewApiKey } from '../../types/repository';
 import { DbClient } from '../db';
 import { apiKeys } from '../schema/core';
+import { returnedRow } from './returned-row';
 
 /** The key row `id` names in `realmId`: a key of another realm matches nothing (#489). */
 function keyOfRealm(realmId: string, id: string) {
@@ -34,8 +35,8 @@ export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository 
     async create(data: NewApiKey, tx?: DbClient): Promise<ApiKey> {
       const invoker = tx ?? defaultDb;
       try {
-        const [apiKey] = await invoker.insert(apiKeys).values(data).returning();
-        return apiKey;
+        const rows = await invoker.insert(apiKeys).values(data).returning();
+        return returnedRow(rows, 'apiKeys.create');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint = extractConstraintName(error) || 'idx_api_keys_prefix_unique';

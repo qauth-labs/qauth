@@ -9,6 +9,7 @@ import { DbClient } from '../db';
 import { userCredentials } from '../schema/identity';
 import { emailVerificationTokens } from '../schema/tokens';
 import { withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 
 /**
  * Factory function that creates an email verification tokens repository
@@ -29,8 +30,8 @@ export function createEmailVerificationTokensRepository(
      */
     async create(data: NewEmailVerificationToken, tx?: DbClient): Promise<EmailVerificationToken> {
       const invoker = tx ?? defaultDb;
-      const [token] = await invoker.insert(emailVerificationTokens).values(data).returning();
-      return token;
+      const rows = await invoker.insert(emailVerificationTokens).values(data).returning();
+      return returnedRow(rows, 'emailVerificationTokens.create');
     },
 
     /**

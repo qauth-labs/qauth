@@ -10,6 +10,7 @@ import type {
 import { DbClient } from '../db';
 import { oauthConsents } from '../schema/consents';
 import { oauthClients } from '../schema/core';
+import { returnedRow } from './returned-row';
 
 /**
  * The active consent of one (user, client) pair in one realm. The realm is
@@ -60,8 +61,8 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
   return {
     async create(data: NewOAuthConsent, tx?: DbClient): Promise<OAuthConsent> {
       const invoker = tx ?? defaultDb;
-      const [row] = await invoker.insert(oauthConsents).values(data).returning();
-      return row;
+      const rows = await invoker.insert(oauthConsents).values(data).returning();
+      return returnedRow(rows, 'oauthConsents.create');
     },
 
     async findActive(
@@ -222,15 +223,15 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
             merged.set(resource, Array.from(new Set([...prior, ...scopes])).sort());
           }
           const resourceScopes = Object.fromEntries(merged);
-          const [updated] = await invoker
+          const updated = await invoker
             .update(oauthConsents)
             .set({ scopes: union, resourceScopes, grantedAt: now })
             .where(eq(oauthConsents.id, existing.id))
             .returning();
-          return updated;
+          return returnedRow(updated, 'oauthConsents.upsert');
         }
 
-        const [created] = await invoker
+        const created = await invoker
           .insert(oauthConsents)
           .values({
             userId,
@@ -241,7 +242,7 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
             grantedAt: now,
           })
           .returning();
-        return created;
+        return returnedRow(created, 'oauthConsents.upsert');
       };
 
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));

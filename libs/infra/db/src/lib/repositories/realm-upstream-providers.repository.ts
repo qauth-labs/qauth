@@ -18,6 +18,7 @@ import { userCredentials } from '../schema/identity';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 import { realmUpstreamProviders } from '../schema/upstream-providers';
 import { allowLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 
 /**
  * The generic upstream OpenID Connect providers of each realm
@@ -280,11 +281,11 @@ export function createRealmUpstreamProvidersRepository(
 
     async create(data, tx) {
       try {
-        const [row] = await (tx ?? defaultDb)
+        const rows = await (tx ?? defaultDb)
           .insert(realmUpstreamProviders)
           .values(data)
           .returning();
-        return row;
+        return returnedRow(rows, 'realmUpstreamProviders.create');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint =

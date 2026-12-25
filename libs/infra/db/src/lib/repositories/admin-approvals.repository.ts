@@ -26,6 +26,7 @@ import {
   type AdminApprovalStatus,
 } from '../schema/admin-approvals';
 import { isAdminRecordId } from './admin-roles.repository';
+import { returnedRow } from './returned-row';
 
 /** A stored approval request (issue #512). */
 export type AdminApproval = InferSelectModel<typeof adminApprovals>;
@@ -439,7 +440,7 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
 
   return {
     async create(approval, tx) {
-      const [record] = await (tx ?? defaultDb)
+      const records = await (tx ?? defaultDb)
         .insert(adminApprovals)
         // The fields a new approval has, named one by one: its id, status,
         // approvals and time of use are the table's, never the caller's.
@@ -466,7 +467,7 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
           },
         })
         .returning();
-      return record;
+      return returnedRow(records, 'adminApprovals.create');
     },
 
     async findById(realmId, id, tx) {

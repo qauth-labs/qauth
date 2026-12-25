@@ -149,9 +149,9 @@ async function deleteChainStart(
     doomed.push(row);
     expectedPrev = row.hash;
   }
-  if (doomed.length === 0) return { deleted: 0, full: false, anchor: null, chainBreak };
+  const last = doomed.at(-1);
+  if (last === undefined) return { deleted: 0, full: false, anchor: null, chainBreak };
 
-  const last = doomed[doomed.length - 1];
   const anchor: EventChainPoint = { seq: BigInt(last.seq), hash: last.hash.toString('hex') };
   // Forward only: a smaller seq would make rows already deleted the start
   // again. The retention lock rules a concurrent job out, so this refuses

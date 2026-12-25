@@ -81,9 +81,12 @@ export function decodeEventPosition(position: string): EventPositionParts {
   ) {
     throw new EventPositionError('event position: not a position');
   }
-  const match = DECODED_PATTERN.exec(Buffer.from(position, 'base64url').toString('utf8'));
-  if (!match) throw new EventPositionError('event position: not a position');
-  const parts = { realmId: match[1], xid: BigInt(match[2]), seq: BigInt(match[3]) };
+  const [, realmId, xid, seq] =
+    DECODED_PATTERN.exec(Buffer.from(position, 'base64url').toString('utf8')) ?? [];
+  if (realmId === undefined || xid === undefined || seq === undefined) {
+    throw new EventPositionError('event position: not a position');
+  }
+  const parts = { realmId, xid: BigInt(xid), seq: BigInt(seq) };
   checkParts(parts);
   if (encodeEventPosition(parts) !== position) {
     throw new EventPositionError('event position: not a position');

@@ -45,6 +45,7 @@ import { sessionClients, type SessionRevokedReason, sessions } from '../schema/s
 import { authorizationCodes } from '../schema/tokens';
 import { createEventsRepository } from './events.repository';
 import { allowLongStatement, withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 
 /**
  * The event a revocation writes for each client to notify by back-channel
@@ -259,10 +260,11 @@ export function createSessionsRepository(
   ): Promise<RevokedSession[]> {
     if (ended.length === 0) return [];
     const ids = ended.map((session) => session.id);
+    const only = ids.length === 1 ? ids[0] : undefined;
     const bySession =
-      ids.length === 1
-        ? eq(sessionClients.sessionId, ids[0])
-        : anyOf(sessionClients.sessionId, ids);
+      only === undefined
+        ? anyOf(sessionClients.sessionId, ids)
+        : eq(sessionClients.sessionId, only);
     const removed = await t.delete(sessionClients).where(bySession).returning();
     const clients = await withClientDetails(
       t,
@@ -274,9 +276,9 @@ export function createSessionsRepository(
       .set({ used: true, usedAt: at })
       .where(
         and(
-          ids.length === 1
-            ? eq(authorizationCodes.sessionId, ids[0])
-            : anyOf(authorizationCodes.sessionId, ids),
+          only === undefined
+            ? anyOf(authorizationCodes.sessionId, ids)
+            : eq(authorizationCodes.sessionId, only),
           eq(authorizationCodes.used, false)
         )
       );
@@ -323,7 +325,8 @@ export function createSessionsRepository(
       .orderBy(asc(sessions.id))
       .$dynamic();
     const locked = await (limit === undefined ? select : select.limit(limit)).for('update');
-    if (locked.length === 0) return { ended: [], last: null, selected: 0 };
+    const last = locked.at(-1);
+    if (last === undefined) return { ended: [], last: null, selected: 0 };
     const ended = await t
       .update(sessions)
       .set({ revokedAt: at, revokedReason: reason })
@@ -339,7 +342,7 @@ export function createSessionsRepository(
       .returning();
     return {
       ended: await finishEnded(t, ended, at),
-      last: locked[locked.length - 1].id,
+      last: last.id,
       selected: locked.length,
     };
   }
@@ -382,7 +385,8 @@ export function createSessionsRepository(
       .orderBy(asc(sessions.id))
       .limit(limit)
       .for('no key update', { of: sessions });
-    if (locked.length === 0) return { ended: [], last: null, selected: 0 };
+    const last = locked.at(-1);
+    if (last === undefined) return { ended: [], last: null, selected: 0 };
     const ids = locked.map((session) => session.id);
     const removed = await t
       .delete(sessionClients)
@@ -420,7 +424,7 @@ export function createSessionsRepository(
       }
       ended.push({ session, client: part.detail });
     }
-    return { ended, last: locked[locked.length - 1].id, selected: locked.length };
+    return { ended, last: last.id, selected: locked.length };
   }
 
   /**
@@ -488,11 +492,11 @@ export function createSessionsRepository(
       const invoker = tx ?? defaultDb;
       // The type already leaves these out; a caller that casts them back in
       // still gets a database id and a live session.
-      const [session] = await invoker
+      const rows = await invoker
         .insert(sessions)
         .values({ ...data, id: undefined, revokedAt: null, revokedReason: null })
         .returning();
-      return session;
+      return returnedRow(rows, 'sessions.create');
     },
 
     async findById(realmId: string, id: string, tx?: DbClient): Promise<Session | undefined> {
@@ -898,7 +902,8 @@ export function createSessionsRepository(
           .orderBy(asc(sessions.id))
           .limit(batch.limit)
           .for('update', { of: sessions });
-        if (locked.length === 0) return { ended: [], last: null, selected: 0 };
+        const last = locked.at(-1);
+        if (last === undefined) return { ended: [], last: null, selected: 0 };
         // The end that came first names the reason; the absolute end wins a
         // tie, and a realm with no idle limit has a NULL idle end, which the
         // comparison leaves to the absolute end. `revoked_at` is the time of
@@ -925,7 +930,7 @@ export function createSessionsRepository(
           .returning(getTableColumns(sessions));
         return {
           ended: await finishEnded(t, ended, batch.now),
-          last: locked[locked.length - 1].id,
+          last: last.id,
           selected: locked.length,
         };
       });
@@ -943,7 +948,8 @@ export function createSessionsRepository(
         .where(and(batch.after === undefined ? undefined : gt(sessions.id, batch.after), ended))
         .orderBy(asc(sessions.id))
         .limit(batch.limit);
-      if (doomed.length === 0) return { deleted: 0, last: null, selected: 0 };
+      const last = doomed.at(-1);
+      if (last === undefined) return { deleted: 0, last: null, selected: 0 };
       // The condition again: a row is deleted only if it still holds when the
       // DELETE reaches it.
       const deleted = await defaultDb
@@ -960,7 +966,7 @@ export function createSessionsRepository(
         .returning({ id: sessions.id });
       return {
         deleted: deleted.length,
-        last: doomed[doomed.length - 1].id,
+        last: last.id,
         selected: doomed.length,
       };
     },

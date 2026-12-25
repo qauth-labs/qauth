@@ -138,12 +138,12 @@ export function createOAuthClientSecretsRepository(
     ): Promise<ClientSecretRetirement> {
       const held = await listByClient(realmId, clientId, tx);
       if (!held.some((secret) => secret.id === secretId)) return { outcome: 'not_found' };
-      const left = held.filter((secret) => secret.id !== secretId);
-      if (left.length === 0) return { outcome: 'last' };
+      const kept = held.find((secret) => secret.id !== secretId);
+      if (kept === undefined) return { outcome: 'last' };
       // Point the column at a secret that stays, first: the trigger then finds
       // it among the client's secrets, and the retired hash is in no row and
       // in no column, for a node of either release.
-      await pointColumnAt(tx, realmId, clientId, left[0].secretHash);
+      await pointColumnAt(tx, realmId, clientId, kept.secretHash);
       const [retired] = await tx
         .delete(oauthClientSecrets)
         .where(and(secretsOf(realmId, clientId), eq(oauthClientSecrets.id, secretId)))

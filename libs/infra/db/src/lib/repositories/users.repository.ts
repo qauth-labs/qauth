@@ -27,6 +27,7 @@ import { events } from '../schema/events';
 import { userAttributes, userCredentials } from '../schema/identity';
 import { userRoles } from '../schema/roles';
 import { userInvitations } from '../schema/user-invitations';
+import { returnedRow } from './returned-row';
 import { insertUserCredential } from './user-credentials.repository';
 
 export type User = InferSelectModel<typeof users>;
@@ -642,9 +643,9 @@ export interface RecordedOperatorVerification {
  * Insert the `users` row, mapping a conflict on an id the caller chose to
  * {@link UniqueConstraintError}: the row has no other unique key.
  */
-async function insertUser(invoker: DbClient, data: NewUser): Promise<User[]> {
+async function insertUser(invoker: DbClient, data: NewUser): Promise<User> {
   try {
-    return await invoker.insert(users).values(data).returning();
+    return returnedRow(await invoker.insert(users).values(data).returning(), 'users.create');
   } catch (error) {
     if (isUniqueConstraintError(error)) throw new UniqueConstraintError(USER_ID_CONSTRAINT, error);
     throw error;
@@ -676,7 +677,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       tx?: DbClient
     ): Promise<CreatedUser> {
       const write = async (invoker: DbClient): Promise<CreatedUser> => {
-        const [user] = await insertUser(invoker, data);
+        const user = await insertUser(invoker, data);
         const primaryCredential = await insertUserCredential(invoker, {
           userId: user.id,
           realmId: user.realmId,
@@ -993,7 +994,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       }>(
         sql`select * from "users_invite"(${realmId}::uuid, ${data.firstName}::varchar, ${data.lastName}::varchar, ${invitation?.address ?? null}::varchar, ${invitation?.tokenHash ?? null}::bytea, ${data.createdAt}::bigint, ${invitation?.expiresAt ?? null}::bigint)`
       );
-      const [row] = rows;
+      const row = returnedRow(rows, 'users.invite');
       return { id: row.account_id, createdAt: Number(row.account_created_at) };
     },
 

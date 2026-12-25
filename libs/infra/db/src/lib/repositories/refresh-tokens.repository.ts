@@ -35,6 +35,7 @@ import { oauthClients } from '../schema/core';
 import { sessionRefreshFamilies, sessions } from '../schema/sessions';
 import { authorizationCodes, refreshTokens } from '../schema/tokens';
 import { allowLongStatement, withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 
 /**
  * Serialise refresh-token rotation against bulk revocation for one user.
@@ -168,7 +169,10 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       // before the insert.
       const run = async (invoker: DbClient): Promise<RefreshToken> => {
         await lockClientTokens(invoker, 'issue', data.oauthClientId);
-        const [token] = await invoker.insert(refreshTokens).values(data).returning();
+        const token = returnedRow(
+          await invoker.insert(refreshTokens).values(data).returning(),
+          'refreshTokens.create'
+        );
         // A family's first token, from a code (#1144): when the code's session
         // is a logout-only one (a registration's, a reset's or an app's sign-in
         // at the authorization challenge endpoint, #665), link the family to

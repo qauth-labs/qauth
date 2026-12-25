@@ -20,6 +20,7 @@ import type {
 import { DbClient } from '../db';
 import { users } from '../schema/core';
 import { userCredentials } from '../schema/identity';
+import { returnedRow } from './returned-row';
 
 /** The `provider_type` of a password credential (`PASSWORD_PROVIDER_TYPE` of `@qauth-labs/server-federation`). */
 const PASSWORD_PROVIDER_TYPE = 'password';
@@ -77,8 +78,8 @@ export async function insertUserCredential(
   data: NewUserCredential & { readonly isPrimary: boolean }
 ): Promise<UserCredential> {
   try {
-    const [credential] = await invoker.insert(userCredentials).values(data).returning();
-    return credential;
+    const rows = await invoker.insert(userCredentials).values(data).returning();
+    return returnedRow(rows, 'userCredentials.create');
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       const constraint =
