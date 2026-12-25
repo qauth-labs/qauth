@@ -853,7 +853,7 @@ function rowsOf(outcomes: readonly Outcome[]): Outcome[][] {
     ).values(),
   ];
   return STATUS_ORDER.flatMap((status) =>
-    rows.filter(([{ finding }]) => finding.status === status)
+    rows.filter(([first]) => first?.finding.status === status)
   );
 }
 
@@ -877,7 +877,9 @@ export function renderMapping(sections: readonly MappingSection[]): string {
           '| In Keycloak | Status | In QAuth |',
           '| --- | --- | --- |',
           ...rowsOf(outcomes).map((row) => {
-            const [{ finding }] = row;
+            const [first] = row;
+            if (first === undefined) throw new Error('A row of the mapping has no outcome');
+            const { finding } = first;
             const target = finding.target === undefined ? '' : `${codeSpan(finding.target)}: `;
             return `| ${settingsOf(row)} | ${finding.status} | ${target}${meaningOf(finding)} |`;
           }),
@@ -898,9 +900,10 @@ const END = '<!-- mapping:end -->';
 export function withMapping(page: string, mapping: string): string {
   const parts = page.split(START);
   const after = parts[1]?.split(END) ?? [];
-  const note = after[0]?.indexOf('-->') ?? -1;
+  const [between = ''] = after;
+  const note = between.indexOf('-->');
   if (parts.length !== 2 || after.length !== 2 || note === -1) {
     throw new Error(`The page needs one "${START} … -->" and, after it, one "${END}".`);
   }
-  return `${parts[0]}${START}${after[0].slice(0, note)}-->\n\n${mapping}\n\n${END}${after[1]}`;
+  return `${parts[0]}${START}${between.slice(0, note)}-->\n\n${mapping}\n\n${END}${after[1]}`;
 }

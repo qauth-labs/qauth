@@ -288,7 +288,8 @@ function send(
 function headerValues(response: ProxyResponse, name: string): string[] {
   const values: string[] = [];
   for (let i = 0; i < response.rawHeaders.length; i += 2) {
-    if (response.rawHeaders[i].toLowerCase() === name) values.push(response.rawHeaders[i + 1]);
+    const value = response.rawHeaders[i + 1];
+    if (value !== undefined && response.rawHeaders[i]?.toLowerCase() === name) values.push(value);
   }
   return values;
 }
@@ -472,7 +473,7 @@ beforeAll(async () => {
     );
     started.push(container);
     const published = await docker('port', container, '443/tcp');
-    return [container, Number(published.split('\n')[0].split(':').pop())];
+    return [container, Number(published.split('\n')[0]?.split(':').pop())];
   };
 
   const shippedSite = join(PROXY_ROOT, 'site');

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   type AllowlistEntry,
@@ -77,6 +77,7 @@ describe('pages.json', () => {
 
   it('gives each page and state a URL on the app origin', () => {
     const [first] = loadPages().apps;
+    assert.isDefined(first);
     const targets = targetsOf(first);
     expect(targets.map((target) => target.id)).toContain(`${first.project}/index`);
     for (const target of targets) {

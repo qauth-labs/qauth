@@ -83,7 +83,7 @@ describe('findStaleSpecPins — the gate', () => {
     const violations = findStaleSpecPins(rows, REPO_ROOT, TODAY);
 
     expect(violations).toHaveLength(1);
-    expect(violations[0].reason).toContain('re-check was due 2026-08-30');
+    expect(violations[0]?.reason).toContain('re-check was due 2026-08-30');
   });
 
   it('PASSES on a future Re-check by date — the mutation pair', () => {
@@ -113,15 +113,15 @@ describe('findStaleSpecPins — the gate', () => {
     const violations = findStaleSpecPins(rows, REPO_ROOT, TODAY);
 
     expect(violations).toHaveLength(1);
-    expect(violations[0].reason).toContain('libs/gone/away.ts');
-    expect(violations[0].reason).toContain('no longer exists');
+    expect(violations[0]?.reason).toContain('libs/gone/away.ts');
+    expect(violations[0]?.reason).toContain('no longer exists');
   });
 
   it('FAILS on a row with no consumers at all', () => {
     const rows = parseSpecPinTable(
       table('| Orphan | `-01` | `latest` | `2026-08-06` | `2026-11-22` | Current |  |')
     );
-    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0].reason).toContain('no consumers');
+    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain('no consumers');
   });
 
   it('FAILS on a pin basis outside the three the log defines', () => {
@@ -133,7 +133,7 @@ describe('findStaleSpecPins — the gate', () => {
         '| ID-JAG | `-04` | `current-ish` | `2026-08-06` | `2026-11-22` | Current | `package.json` |'
       )
     );
-    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0].reason).toContain('pin basis');
+    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain('pin basis');
   });
 
   it('FAILS on a malformed date rather than reading it as "not yet due"', () => {
@@ -152,7 +152,7 @@ describe('findStaleSpecPins — the gate', () => {
         '| ID-JAG | `-04` | `latest` | `2026-08-06` | `2026-08-01` | Current | `package.json` |'
       )
     );
-    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0].line).toBe(3);
+    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.line).toBe(3);
   });
 });
 

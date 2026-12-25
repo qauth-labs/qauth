@@ -74,7 +74,7 @@ function settingOf(element: string): string {
     /^(?:attributes|passwordPolicy)\["(.+?)"\](?:\[\d+\])?$/.exec(element) ??
     /^smtpServer\.(.+)$/.exec(element) ??
     /^identityProviders\["[^"]+"\]\.(.+)$/.exec(element);
-  if (within !== null) return within[1];
+  if (within?.[1] !== undefined) return within[1];
   if (element.startsWith('components['))
     return element.replace(/^(components\["[^"]+"\]).*$/, '$1');
   return element.replace(/\[[^\]]*\]$/, '');
@@ -127,7 +127,7 @@ describe('the mapping table of the Keycloak guide (#1345)', () => {
       lines
         .filter(
           ({ element, detail }) =>
-            !DESCRIBED_ELSEWHERE.has(element.split(/[.[]/)[0]) &&
+            !DESCRIBED_ELSEWHERE.has(element.split(/[.[]/)[0] ?? '') &&
             ![OFF.detail, UNKNOWN_MEMBER.detail].includes(detail) &&
             !LEFT_OUT.has(detail) &&
             // Its line in the realm's `attributes` points at the one that says what became of it.

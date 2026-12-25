@@ -57,10 +57,10 @@ function calledOperations(): Map<string, string[]> {
   const called = new Map<string, string[]>();
   for (const file of wireTestFiles()) {
     const source = readFileSync(file, 'utf8');
-    for (const match of source.matchAll(OPERATION_LITERAL)) {
-      const files = called.get(match[2]) ?? [];
+    for (const [, , operation = ''] of source.matchAll(OPERATION_LITERAL)) {
+      const files = called.get(operation) ?? [];
       files.push(relative(SOURCE_ROOT, file));
-      called.set(match[2], files);
+      called.set(operation, files);
     }
   }
   return called;
