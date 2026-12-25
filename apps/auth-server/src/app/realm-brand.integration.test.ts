@@ -72,7 +72,6 @@ const OVERRIDES = {
     [HEADING]: 'Welcome back',
     'ui.dialog.close': 'Close this',
     'account.overview.heading': 'Everything about you',
-    'admin.brand.title': 'Never carried',
   },
 };
 
