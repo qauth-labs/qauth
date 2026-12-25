@@ -17,8 +17,8 @@
 //! `ML_DSA_44`, `ML_DSA_65` or `ML_DSA_87`.
 
 use aws_lc_rs::signature::{
-    KeyPair, PqdsaKeyPair, UnparsedPublicKey, ML_DSA_44, ML_DSA_44_SIGNING, ML_DSA_65,
-    ML_DSA_65_SIGNING, ML_DSA_87, ML_DSA_87_SIGNING,
+    KeyPair, ML_DSA_44, ML_DSA_44_SIGNING, ML_DSA_65, ML_DSA_65_SIGNING, ML_DSA_87,
+    ML_DSA_87_SIGNING, PqdsaKeyPair, UnparsedPublicKey,
 };
 use napi::bindgen_prelude::{Error, Result, Uint8Array};
 use napi_derive::napi;
