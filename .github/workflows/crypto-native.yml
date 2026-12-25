@@ -346,3 +346,43 @@ jobs:
           QAUTH_NATIVE_ADDON_INTEGRITY: enforce
           QAUTH_REQUIRE_NATIVE_ADDON: '1'
         run: pnpm exec nx test crypto-native --skip-nx-cache
+
+  # ---------------------------------------------------------------------------
+  # 5. Format and lints of the Rust code (#1554), under the pinned toolchain:
+  #    rustfmt, and clippy with every warning an error. No other job waits for
+  #    it, so a finding here does not hide a build result. It is part of the
+  #    merge gate all the same: `ci-ok` in ci.yml refuses a pull request while
+  #    a run of this workflow has failed. The same two commands run locally as
+  #    `nx run crypto-native:lint-native`.
+  # ---------------------------------------------------------------------------
+  lint:
+    name: cargo fmt + cargo clippy
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # rust-toolchain.toml names rustfmt and clippy as components, so both
+      # come with the pinned compiler.
+      - name: Show pinned toolchain
+        working-directory: ${{ env.CRATE_DIR }}
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo fmt --version
+          cargo clippy --version
+
+      - name: cargo fmt
+        working-directory: ${{ env.CRATE_DIR }}
+        run: cargo fmt --check
+
+      # `!cancelled()` so one run reports both a format and a lint finding.
+      # --locked: the lint sees the dependencies the build uses. The crypto
+      # library's C sources compile first, with the runner's own compiler.
+      - name: cargo clippy
+        if: ${{ !cancelled() }}
+        working-directory: ${{ env.CRATE_DIR }}
+        run: cargo clippy --locked -- -D warnings

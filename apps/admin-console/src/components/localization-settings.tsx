@@ -3,6 +3,7 @@ import {
   installedLocales,
   languageName,
   MESSAGE_KEYS,
+  messageTags,
   SOURCE_CATALOG,
   type Translator,
   useTranslator,
@@ -25,19 +26,20 @@ import { RealmSettingRow } from './settings';
  * THE LOCALIZATION SCREEN (#695, ADR-020 fork F): the realm's own text for
  * messages of its sign-in pages and account console, by locale and message
  * key (`localization.overrides`). The screen offers the keys of QAuth's
- * catalog an override may replace (`ceremony.`, `account.`, `ui.`, but not the consent, sign-out
- * or approval screen's), shows the
+ * catalog an override may replace (`ceremony.`, `account.`, `ui.`, but not those a person judges
+ * another party by), shows the
  * catalog's message beside each override, and checks that an override keeps
- * the message's placeholders (`{realm}`) before it is sent: the page that
- * shows it formats it as its own. Display data, so every change is a write.
+ * the message's placeholders (`{realm}`, `<account>`) before it is sent: the
+ * page that shows it formats it as its own. Display data, so every change is
+ * a write.
  */
 
 /**
- * A message key an override may replace, as the admin API checks it: never one of the consent,
- * sign-out or approval screen, whose words are QAuth's in every realm.
+ * A message key an override may replace, as the admin API checks it: never one of the consent, sign-out,
+ * approval or device confirmation screen, or of who runs a connected app: QAuth's in every realm.
  */
 export const OVERRIDE_KEY_PATTERN =
-  /^(?!ceremony\.(?:consent|logout|approval)(?:\.|$))(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
+  /^(?!ceremony\.(?:consent|logout|approval|device\.confirm)(?:\.|$))(?!account\.connected-apps\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\.|$))(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
 
 /** The longest override. */
 export const OVERRIDE_TEXT_MAX = 1000;
@@ -52,9 +54,12 @@ export const OVERRIDE_KEYS: readonly string[] = MESSAGE_KEYS.filter(
 
 const OVERRIDABLE: ReadonlySet<string> = new Set(OVERRIDE_KEYS);
 
-/** A control character (C0, C1) or a bidirectional override or isolate: never in an override. */
-// oxlint-disable-next-line no-control-regex -- refusing control characters is the point
-const FORBIDDEN_TEXT = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+/**
+ * What no text of a page may hold, as the APIs that carry an override there refuse it (their
+ * display rule): a control, format (bidirectional, zero-width), private or unassigned character, a
+ * line or paragraph separator, and a Hangul filler, which shows as nothing.
+ */
+const FORBIDDEN_TEXT = /[\p{C}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]/u;
 
 /**
  * The arguments an ICU MessageFormat message names (`{realm}`, `{count, plural, …}`), at any
@@ -115,22 +120,31 @@ export function overrideProblem(
 ): string | undefined {
   if (!OVERRIDABLE.has(key)) return t('admin.localization.unknown-key', { key });
   if (typeof value !== 'string' || value.trim() === '') return t('admin.localization.empty');
-  if (value.length > OVERRIDE_TEXT_MAX || FORBIDDEN_TEXT.test(value)) {
+  if (value.length > OVERRIDE_TEXT_MAX || value !== value.trim() || FORBIDDEN_TEXT.test(value)) {
     return t('admin.localization.line', { max: OVERRIDE_TEXT_MAX });
   }
-  const catalog = messageArguments(SOURCE_CATALOG[key as keyof typeof SOURCE_CATALOG].message);
+  const message = SOURCE_CATALOG[key as keyof typeof SOURCE_CATALOG].message;
+  const tags = messageTags(message);
+  const ownTags = messageTags(value);
+  const catalog = messageArguments(message);
   const own = messageArguments(value);
-  const missing = [...catalog].filter((name) => !own.has(name));
+  const missing = [
+    ...[...catalog].filter((name) => !own.has(name)).map((name) => `{${name}}`),
+    ...[...tags].filter((name) => !ownTags.has(name)).map((name) => `<${name}>`),
+  ];
   if (missing.length > 0) {
-    return t('admin.localization.missing', {
-      placeholders: missing.map((name) => `{${name}}`).join(', '),
-    });
+    return t('admin.localization.missing', { placeholders: missing.join(', ') });
   }
-  const extra = [...own].filter((name) => !catalog.has(name));
+  const extra = [
+    ...[...own].filter((name) => !catalog.has(name)).map((name) => `{${name}}`),
+    ...[...ownTags].filter((name) => !tags.has(name)).map((name) => `<${name}>`),
+  ];
   if (extra.length > 0) {
-    return t('admin.localization.extra', {
-      placeholders: extra.map((name) => `{${name}}`).join(', '),
-    });
+    return t('admin.localization.extra', { placeholders: extra.join(', ') });
+  }
+  // Every tag left is the message's own: any other `<` or `>` is not text a page takes.
+  if (!/^(?:[^<>]|<\/?[a-z][a-z0-9-]*>)*$/.test(value)) {
+    return t('admin.localization.brackets');
   }
   return undefined;
 }

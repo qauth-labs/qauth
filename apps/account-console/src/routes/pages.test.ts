@@ -88,6 +88,64 @@ describe('a protected route', () => {
   });
 });
 
+describe('the realm’s own texts (#1599)', () => {
+  const TEXTS = {
+    EN: {
+      'account.name': 'Example account',
+      'account.overview.heading': 'Everything about <b>you</b>',
+      'account.shell.sign-out': 'Leave {nowhere',
+    },
+    de: { 'account.shell.sign-out': 'Abmelden' },
+  };
+
+  it('are on a signed-in page in its locale, and in its title', async () => {
+    const { app, browser, realm } = await createSignedInApp();
+    realm.setTextOverrides(TEXTS);
+    await browser.signIn();
+    const html = await (await browser.fetch('/')).text();
+    expect(html).toContain('Everything about you');
+    expect(html).toMatch(/<title>[^<]*Example account<\/title>/);
+    // One the page cannot format shows QAuth's own message, and another locale's is not shown.
+    expect(html).toContain(`>${en.t('account.shell.sign-out')}</button>`);
+    expect(html).not.toContain('Abmelden');
+    // The page's script carries them on, under the page's nonce: hydration shows the same texts.
+    for (const script of readPage(html).scripts) expect(script.nonce).toBe(NONCE);
+    expect(app.logged).toEqual([]);
+  });
+
+  it('are not on the signed-out page, which has no token to ask with', async () => {
+    const { browser, realm } = await createSignedInApp();
+    realm.setTextOverrides(TEXTS);
+    const html = await (await browser.fetch('/signed-out')).text();
+    expect(html).toContain('<title>Signed out · Account</title>');
+    expect(realm.requests.filter(({ url }) => url.includes('/text-overrides'))).toEqual([]);
+  });
+
+  it('give way to QAuth’s when they cannot be read, which the log says', async () => {
+    const { app, browser, realm } = await createSignedInApp();
+    realm.setTextOverrides(TEXTS);
+    await browser.signIn();
+    realm.failAccountApi();
+    const failed = await browser.fetch('/');
+    expect(failed.status).toBe(200);
+    expect(await failed.text()).toContain(en.t('account.overview.heading'));
+    expect(app.logged).toContainEqual({
+      level: 'warn',
+      message: 'the realm’s texts could not be read, so the page shows QAuth’s own',
+      fields: { traceId: TRACE_ID, status: 503, upstreamTraceId: expect.any(String) },
+    });
+  });
+
+  it('cannot end the page’s script', async () => {
+    const { browser, realm } = await createSignedInApp();
+    realm.setTextOverrides({ en: { 'account.name': 'x</script><script>alert(1)</script>' } });
+    await browser.signIn();
+    const html = await (await browser.fetch('/')).text();
+    expect(html).not.toContain('<script>alert(1)');
+    for (const script of readPage(html).scripts) expect(script.nonce).toBe(NONCE);
+  });
+});
+
 describe('a route that fails', () => {
   it('gets the console’s error page in the document, and its cause stays in the log', async () => {
     const { app, browser, store } = await createSignedInApp();

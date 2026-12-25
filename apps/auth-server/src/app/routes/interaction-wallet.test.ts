@@ -121,7 +121,7 @@ import {
   createMemoryInteractionRedis,
   type MemoryInteractionRedis,
 } from '../../testing/interaction-redis';
-import { testPolicyStore } from '../../testing/realm-policies';
+import { testStepReadPolicyStore } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { WALLET_RETURN_CODE_TTL_MS } from '../constants';
 import {
@@ -265,7 +265,10 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
   } as unknown as FastifyInstance['sessionUtils']);
   instance.decorate('sessionService', sessions.service);
   instance.decorate('sessionEpochs', sessions.epochs);
-  instance.decorate('policyStore', testPolicyStore() as unknown as FastifyInstance['policyStore']);
+  instance.decorate(
+    'policyStore',
+    testStepReadPolicyStore(REALM) as unknown as FastifyInstance['policyStore']
+  );
   instance.decorate('signer', sessions.signer as unknown as FastifyInstance['signer']);
   instance.decorate('providerRegistry', {
     has: () => true,
@@ -293,6 +296,7 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
     },
     adminGrants: {},
     userRequiredActions: {},
+    realmBrandLogos: { listByRealm: vi.fn(async () => []) },
   } as unknown as FastifyInstance['repositories']);
   instance.decorate('passwordHasher', {} as FastifyInstance['passwordHasher']);
   instance.decorate('metrics', {

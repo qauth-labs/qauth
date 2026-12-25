@@ -25,7 +25,11 @@ export {
   PROBLEM_TYPE_BASE,
   problemTypeUri,
 } from './lib/problems';
-export { DELETION_CONFIRMATION } from './lib/schemas';
+export {
+  DELETION_CONFIRMATION,
+  TEXT_OVERRIDE_KEY_MAX_LENGTH,
+  TEXT_OVERRIDE_KEY_PATTERN,
+} from './lib/schemas';
 export {
   NOT_IN_SECURITY_LOG,
   SECURITY_LOG_DEFAULT_RETENTION_DAYS,

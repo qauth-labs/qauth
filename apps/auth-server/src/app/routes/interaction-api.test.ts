@@ -154,7 +154,7 @@ import {
   type MemoryInteractionRedis,
 } from '../../testing/interaction-redis';
 import { leavePageTarget } from '../../testing/leave-page';
-import { testPolicyStore } from '../../testing/realm-policies';
+import { type TestPolicyOverrides, testStepReadPolicyStore } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { REDIS_KEYS } from '../constants';
 import { CONSENT_STEP } from '../helpers/authorization-interaction';
@@ -277,6 +277,8 @@ async function buildApp(
     readonly transaction?: { readonly userId: string; readonly sid: string };
     /** The realm's ceremony app error page (`ceremonyApp.errorPage`, #1106); none by default. */
     readonly errorPage?: string;
+    /** Policies of the realm, such as its brand and its text overrides (#1599). */
+    readonly policies?: TestPolicyOverrides;
     /**
      * Start the account chooser instead (#657), as `/oauth/authorize` starts it
      * for `prompt=select_account`: the accounts the browser's session cookie
@@ -301,10 +303,10 @@ async function buildApp(
   instance.decorate('sessionEpochs', sessions.epochs);
   instance.decorate(
     'policyStore',
-    testPolicyStore(
-      {},
-      { ceremonyApp: { errorPage: options.errorPage ?? null } }
-    ) as unknown as FastifyInstance['policyStore']
+    testStepReadPolicyStore(REALM, {
+      ceremonyApp: { errorPage: options.errorPage ?? null },
+      ...options.policies,
+    }) as unknown as FastifyInstance['policyStore']
   );
   instance.decorate('signer', sessions.signer as unknown as FastifyInstance['signer']);
   updateLastLogin = vi.fn(async () => undefined);
@@ -326,6 +328,7 @@ async function buildApp(
     },
     adminGrants: {},
     userRequiredActions: {},
+    realmBrandLogos: { listByRealm: vi.fn(async () => []) },
   } as unknown as FastifyInstance['repositories']);
   instance.decorate('passwordHasher', {} as FastifyInstance['passwordHasher']);
   // The breach list (#635): every realm here checks nothing.
@@ -479,6 +482,48 @@ describe('the step read (#616)', () => {
       brand: { font: 'system', darkMode: 'enabled' },
       expiresAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
     });
+  });
+
+  it('carries the realm’s brand, its logo and its texts, and no text on the sign-out step (#1599)', async () => {
+    const heading = 'ceremony.sign-in.identifier.heading';
+    const policies: TestPolicyOverrides = {
+      brand: { darkMode: false, strings: { en: { name: 'Example ID' } } },
+      localization: { overrides: { en: { [heading]: 'Hello', 'account.name': 'Example ID' } } },
+    };
+    const brand = {
+      font: 'system',
+      darkMode: 'disabled',
+      strings: { en: { name: 'Example ID' } },
+      logo: {
+        light: {
+          url: `${INTERACTION_API_PREFIX}/brand/logo/${'ab'.repeat(32)}`,
+          width: 64,
+          height: 32,
+        },
+      },
+    };
+    const withLogo = () =>
+      vi
+        .mocked(app.repositories.realmBrandLogos.listByRealm)
+        .mockResolvedValue([
+          { scheme: 'light', sha256: 'ab'.repeat(32), width: 64, height: 32 },
+        ] as never);
+    await app.close();
+    app = await buildApp({ policies });
+    withLogo();
+    const browser = new Browser();
+    expect(await browser.read(await browser.start())).toMatchObject({
+      brand,
+      textOverrides: { en: { [heading]: 'Hello' } },
+    });
+
+    await app.close();
+    app = await buildApp({ policies, logout: {} });
+    withLogo();
+    const leaving = new Browser();
+    const confirm = await leaving.read(await leaving.start());
+    expect(confirm).toMatchObject({ step: LOGOUT_CONFIRM_STEP, brand });
+    expect(confirm).not.toHaveProperty('textOverrides');
   });
 });
 
@@ -661,6 +706,7 @@ describe('the profile answer (#1506)', () => {
     app = await buildApp({ step: PROFILE_AT });
     vi.mocked(app.policyStore.get).mockResolvedValue({
       policies: {
+        ...app.policyStore.ofRealm(REALM as never).policies,
         userProfile: { fields: [{ ...DEPARTMENT, help: null, editor: 'user', validators: [] }] },
       },
     } as never);

@@ -73,7 +73,7 @@ nodes:
         page_shown.loading,
         page_shown.error,
       ]
-    source: apps/account-console/src/components/console-shell.tsx:91
+    source: apps/account-console/src/components/console-shell.tsx:92
   darkMode:
     type: action
     component: Button
@@ -98,7 +98,7 @@ nodes:
     component: Text
     text: { key: AccountSignIn.signedInAs, params: { person: person } }
     in: [page_shown, page_shown.loading, page_shown.error]
-    source: apps/account-console/src/components/console-shell.tsx:132
+    source: apps/account-console/src/components/console-shell.tsx:133
   signOutButton:
     type: action
     component: Button
@@ -108,14 +108,14 @@ nodes:
     text: { key: AccountSignIn.signOut }
     emits: SIGN_OUT
     in: [page_shown, page_shown.loading, page_shown.error]
-    source: apps/account-console/src/components/console-shell.tsx:136
+    source: apps/account-console/src/components/console-shell.tsx:137
   navigation:
     type: list
     component: List
     role: navigation
     name: { key: AccountSignIn.console }
     in: [page_shown, page_shown.loading, page_shown.error]
-    source: apps/account-console/src/components/console-shell.tsx:104
+    source: apps/account-console/src/components/console-shell.tsx:105
   navOverview:
     type: action
     component: LinkButton
@@ -124,7 +124,7 @@ nodes:
     text: { key: AccountSignIn.nav.overview }
     emits: NAVIGATE
     in: [page_shown, page_shown.loading, page_shown.error]
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   navProfile:
     type: action
     component: LinkButton
@@ -133,7 +133,7 @@ nodes:
     text: { key: AccountSignIn.nav.profile }
     emits: NAVIGATE
     in: [page_shown, page_shown.loading, page_shown.error]
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   navSecurity:
     type: action
     component: LinkButton
@@ -142,7 +142,7 @@ nodes:
     text: { key: AccountSignIn.nav.security }
     emits: NAVIGATE
     in: [page_shown, page_shown.loading, page_shown.error]
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   navSessions:
     type: action
     component: LinkButton
@@ -151,7 +151,7 @@ nodes:
     text: { key: AccountSignIn.nav.sessions }
     emits: NAVIGATE
     in: [page_shown, page_shown.loading, page_shown.error]
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   navSecurityLog:
     type: action
     component: LinkButton
@@ -160,7 +160,7 @@ nodes:
     text: { key: AccountSignIn.nav.securityLog }
     emits: NAVIGATE
     in: [page_shown, page_shown.loading, page_shown.error]
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   navConnectedApps:
     type: action
     component: LinkButton
@@ -169,7 +169,7 @@ nodes:
     text: { key: AccountSignIn.nav.connectedApps }
     emits: NAVIGATE
     in: [page_shown, page_shown.loading, page_shown.error]
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
 
   # The page of a section, above its contents or its loading state.
   sectionHeading:

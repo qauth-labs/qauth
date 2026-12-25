@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import type { MessageOverrides } from '@qauth-labs/ui/i18n';
+
 import type { Logger } from './log';
 import type { StepReadLimit } from './step-read-limit';
 
@@ -26,6 +28,12 @@ export interface RequestContext {
    * No cookie and no query parameter chooses it.
    */
   locale: string;
+  /**
+   * The realm's own texts for the page's messages in `locale` (#1599), which
+   * the start page's loader sets from the step read; none on a page that
+   * reads no step.
+   */
+  overrides?: MessageOverrides;
   /** The request's `Accept-Language` header, for the start page's loader to resolve the locale again. */
   readonly acceptLanguage: string | null;
   /** The locales the app has installed: those `locale` is one of, and the language picker offers. */

@@ -48,13 +48,17 @@ const LOGIN_HINT_PATTERN = '[^@\\s]+@[^@\\s]+';
  * is off by default (ADR-017 Decision 8), and answers a new address and one
  * an account holds with the same code step.
  */
-export function IdentifierScreen({ interactionId, interaction }: ScreenProps) {
+export function IdentifierScreen({ interactionId, interaction, brand }: ScreenProps) {
   const { t } = useTranslator();
   const { alternatives } = interaction;
   const variant = signInVariant(interaction);
   return (
     <div className="flex flex-col gap-6">
-      <SignInHeading variant={variant} heading={t('ceremony.sign-in.identifier.heading')} />
+      <SignInHeading
+        variant={variant}
+        heading={t('ceremony.sign-in.identifier.heading')}
+        {...(brand === undefined ? {} : { brand })}
+      />
       <SignInNotice notice={interaction.notice} held />
       {offers(alternatives, WALLET_STEP) ? (
         <SignInSlot name="wallet" interactionId={interactionId} interaction={interaction} />

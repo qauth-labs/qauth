@@ -2,7 +2,7 @@ import { Button, Link, PageShell, Text } from '@qauth-labs/ui';
 import { LanguagePicker, type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import type { ReactNode } from 'react';
 
-import { DEFAULT_PAGE_BRAND, type PageBrand, type PageLinkKind } from '../brand';
+import { DEFAULT_PAGE_BRAND, type PageBrand, type PageLinkKind, stringsLanguage } from '../brand';
 import { CSRF_MEMBER, localePath } from '../contract';
 
 /** `urn:qauth:ia:<name>:v1-rc.<M>`: a step name of the contract this app was built on. */
@@ -81,15 +81,6 @@ export function CeremonyShell({
  * never scrolls sideways.
  */
 const REALM_TEXT_WRAP = 'wrap-anywhere';
-
-/**
- * `lang` and `dir="auto"` for the realm's strings when they are in a language
- * other than the page's, so a screen reader reads them in it and a
- * right-to-left one runs its own way.
- */
-function stringsLanguage(brand: PageBrand): { lang?: string; dir?: 'auto' } {
-  return brand.stringsLang === undefined ? {} : { lang: brand.stringsLang, dir: 'auto' };
-}
 
 /** The realm's logo, with its name as the text alternative, or its name as text. */
 function BrandMark({ brand }: { brand: PageBrand }) {

@@ -1,6 +1,11 @@
 import { OPERATIONS } from '@qauth-labs/shared-interaction-client';
 import * as contract from '@qauth-labs/shared-interaction-contract';
-import { LANGUAGE_PICKER_FIELD } from '@qauth-labs/ui/i18n';
+import {
+  LANGUAGE_PICKER_FIELD,
+  MESSAGE_KEYS,
+  messageTags,
+  SOURCE_CATALOG,
+} from '@qauth-labs/ui/i18n';
 import { describe, expect, it } from 'vitest';
 
 import { stepShortName } from './components/ceremony-shell';
@@ -157,5 +162,29 @@ describe('the ceremony app names the contract as it is', () => {
     expect(LANGUAGE_PICKER_FIELD).toBe(LOCALE_MEMBER);
     expect(Object.keys(document.components.schemas)).toContain('AnswerRequest');
     expect(ANSWER_TYPE_MEMBER).toBe('type');
+  });
+
+  it('carries every tag of a message a realm may override, and no other (#1599)', () => {
+    // What a person judges another party by is never overridden (the `localization` policy); the
+    // account console's messages travel by the account contract, whose list is the same one.
+    const overridable = MESSAGE_KEYS.filter(
+      (key) =>
+        /^(?:ceremony|account|ui)\./.test(key) &&
+        !/^ceremony\.(?:consent|logout|approval|device\.confirm)\./.test(key) &&
+        !/^account\.connected-apps\.(?:unverified|how|shared-hosting|declared-name|client-id|new-client)/.test(
+          key
+        )
+    );
+    const tags = new Set(
+      overridable.flatMap((key) => [...messageTags(SOURCE_CATALOG[key].message)])
+    );
+    expect([...tags].sort()).toEqual([...contract.MESSAGE_TAGS].sort());
+    const text = new RegExp(contract.MESSAGE_TEXT_PATTERN, 'u');
+    for (const key of overridable) {
+      const { message } = SOURCE_CATALOG[key];
+      // Two of QAuth's texts name the characters < and > themselves, which a realm's cannot hold.
+      if (!/^(?:[^<>]|<\/?[a-z]+>)*$/.test(message)) continue;
+      expect(text.test(message), key).toBe(true);
+    }
   });
 });

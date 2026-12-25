@@ -119,6 +119,7 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
     url.startsWith('/interaction/v1-rc.0/wallet/') ||
     url.startsWith('/interaction/v1-rc.0/upstream/') ||
     url.startsWith('/interaction/v1-rc.0/client/') ||
+    url.startsWith('/interaction/v1-rc.0/brand/') ||
     url === '/interaction/v1-rc.0/account/status' ||
     url === '/oauth/authorize' ||
     url === '/oauth/end-session' ||
