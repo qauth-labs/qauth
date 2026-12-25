@@ -520,9 +520,11 @@
 > #711. What each setting means now:
 >
 > - `bruteForce.maxAttempts` is the ladder's free failures: the consecutive failures from which the
->   next attempt waits. 1 to 5, and 5 by default.
+>   next attempt waits. 1 to 5, and 5 by default. The bot challenge of F1b is asked for from the same
+>   count, a known IP included, so a low number asks an owner for one after a stranger's guess.
 > - `bruteForce.lockoutSeconds` is the ladder's longest wait, where the doubling stops. 900 (15
->   minutes) to 86400 (a day), and 900 by default. The first wait stays 1 second.
+>   minutes) to 86400 (a day), and 900 by default. The first wait stays 1 second. A shorter one also
+>   shortens the waits that run, so an admin can end what an attack built up.
 > - `bruteForce.enabled` is removed. Nothing turns the ladder off, so it had nothing to switch.
 > - `bruteForce.windowSeconds` is removed. The ladder counts failures in a row, not those of a
 >   window. How long a run is kept is Decision 7's retention, which no realm sets: a longer one

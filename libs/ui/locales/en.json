@@ -10956,11 +10956,11 @@
     "description": "The name of the read-only password failure ladder."
   },
   "admin.brute-force.ladder-value": {
-    "message": "{first, plural, one {A first wait of # second} other {A first wait of # seconds}} that doubles; the password is disabled after {ceiling} wrong ones in a row",
+    "message": "{first, plural, one {A first wait of # second} other {A first wait of # seconds}} that doubles; after {ceiling} wrong passwords in a row the password is disabled, where the server can mail its owner",
     "description": "The read-only part of the failure ladder. {first} and {ceiling} are its numbers."
   },
   "admin.brute-force.ladder-summary": {
-    "message": "No realm changes this, and an account is never locked: once attempts wait, each passes the bot challenge first, and a disabled password works again once its owner resets it, where the hosted reset is on.",
+    "message": "No realm changes this, and an account is never locked: once attempts wait, each passes the bot challenge first, and a disabled password works again once its owner resets it.",
     "description": "What the read-only part of the failure ladder does."
   },
   "admin.environment.title": {

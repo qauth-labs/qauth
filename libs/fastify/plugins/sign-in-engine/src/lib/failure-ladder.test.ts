@@ -127,7 +127,8 @@ class FakeRedis implements LadderRedis {
     }
     const state = this.hashes.get(counter);
     let n = Number(state?.get('n') ?? 0);
-    const waitUntil = Number(state?.get('until') ?? 0);
+    const excess = Number(state?.get('w') ?? 0) - longest;
+    const waitUntil = Number(state?.get('until') ?? 0) - Math.max(excess, 0);
     const run = state?.get('run') ?? argv[9];
     const k = Number(state?.get('k') ?? 0);
     if (waitUntil > now && !(knownIp && k < knownFree)) return [0, Math.trunc(waitUntil - now)];
@@ -142,6 +143,7 @@ class FakeRedis implements LadderRedis {
       ['n', String(n)],
       ['until', String(nextUntil)],
       ['run', run],
+      ['w', String(nextUntil - now)],
     ]);
     // HSET leaves `k` as it was; HINCRBY adds this attempt when its IP is known.
     if (state?.has('k') || knownIp) hash.set('k', String(k + (knownIp ? 1 : 0)));
@@ -464,6 +466,7 @@ describe('the Redis failure ladder', () => {
       new Map([
         ['n', '5'],
         ['until', String(now() + 1_000)],
+        ['w', '1000'],
         ['run', run],
       ])
     );
@@ -886,6 +889,44 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
     expect(await waitsAfter(REALM, 1)).toBe(2);
     expect(passwordPolicyOf.mock.calls.every((call) => call.length === 1)).toBe(true);
     expect(new Set(passwordPolicyOf.mock.calls.flat())).toEqual(new Set([REALM]));
+  });
+
+  it('shortens a wait that runs when the realm shortens its longest one, and lengthens none', async () => {
+    let clock = Date.UTC(2026, 11, 25);
+    const redis = new FakeRedis(() => clock);
+    let maxWaitMs = DAY;
+    const ladder = createRedisFailureLadder(redis, {
+      ipDigest,
+      now: () => clock,
+      passwordPolicyOf: async () => realmPasswordLadder({ freeFailures: 5, maxWaitMs }),
+    });
+    const input = { realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'password' } as const;
+    const waitNow = async () => {
+      const verdict = await ladder.reserve(input);
+      if (verdict.kind === 'wait') return verdict.retryAfterSeconds;
+      await verdict.settle('failure');
+      return 0;
+    };
+    // Up to a wait of a day, one attempt at a time.
+    for (let wait = 0; wait < DAY / 1_000; wait = await waitNow()) clock += wait * 1_000;
+    clock += 60_000;
+    expect(await waitNow()).toBe(DAY / 1_000 - 60);
+
+    // The admin goes back to 15 minutes: they count from the failure that set the wait.
+    maxWaitMs = 15 * MINUTE;
+    expect(await waitNow()).toBe(14 * 60);
+    clock += 14 * MINUTE;
+    expect(await waitNow()).toBe(0);
+    expect(await waitNow()).toBe(15 * 60);
+
+    // A longer one again leaves the wait that runs as it was set.
+    maxWaitMs = DAY;
+    expect(await waitNow()).toBe(15 * 60);
+
+    // A run of the previous release stored no length: it runs as it was set.
+    redis.hashes.get(COUNTER)?.delete('w');
+    maxWaitMs = 15 * MINUTE;
+    expect(await waitNow()).toBe(15 * 60);
   });
 
   it('refuses the attempt, counting nothing, when the realm’s ladder cannot be read or cannot hold', async () => {

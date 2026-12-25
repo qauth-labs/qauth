@@ -200,7 +200,8 @@ reserved on the per-account failure ladder (ADR-017 Decision 7).
 Two policies of the realm rule its ladder for passwords
 ([`bruteForce`](/reference/realm-policies/#bruteforce)). Set them on the admin
 console's **Brute force** page, through the admin API or in the realm file. A
-saved change reaches the next attempt, with no restart.
+saved change reaches the next attempt, with no restart, and a shorter longest
+wait also shortens the waits that run.
 
 | Policy                      | What it rules                                                      | Range                             | Default |
 | --------------------------- | ------------------------------------------------------------------ | --------------------------------- | ------- |
@@ -210,6 +211,10 @@ saved change reaches the next attempt, with no restart.
 - **A realm can only be stricter.** A value past the range is refused with its
   name. Nothing turns the ladder off, and the first wait of 1 second, the
   known-IP exemption and the hard action at 100 are the same in every realm.
+- **The bot challenge follows it.** From `maxAttempts` wrong passwords on, a
+  sign-in for the address passes the
+  bot challenge first, from every client: with 1, one wrong guess of a stranger
+  is enough for its owner to meet it.
 - **It says nothing about an account.** The numbers are the realm's, so an
   address no account has meets the same waits and answers.
 - **It rules passwords alone.** Wrong mailed codes, authenticator app codes and

@@ -1215,8 +1215,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the console's **Brute force** page too. `qauth migrate keycloak` carries
   `failureFactor` and `maxFailureWaitSeconds` over within the new range and says
   what became of the rest. The realm policy schema steps to `1-rc.7`.
-  **Upgrading:** a realm that saved values keeps them, and they start to work;
-  one looser than the floor reads as the floor. Unset
+  **Upgrading:** a realm that saved values keeps them, those the environment
+  seeded included, and they start to work; one looser than the floor reads as
+  the floor. Unset
   `FAILED_LOGIN_TRACKING_ENABLED` and `FAILED_LOGIN_WINDOW`, and set
   `FAILED_LOGIN_MAX_ATTEMPTS` to at most 5 and `FAILED_LOGIN_LOCKOUT_DURATION`
   to at least 900, or the server does not start. Take the two removed settings

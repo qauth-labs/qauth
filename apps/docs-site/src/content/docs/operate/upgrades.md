@@ -3502,15 +3502,19 @@ no migration.
 Before the upgrade:
 
 - **Unset `FAILED_LOGIN_TRACKING_ENABLED` and `FAILED_LOGIN_WINDOW`**, whatever their value. The server
-  does not start while one is set.
+  does not start while one is set. Look in `.env`, which has them if it was copied from
+  `.env.example`.
 - **Check `FAILED_LOGIN_MAX_ATTEMPTS` and `FAILED_LOGIN_LOCKOUT_DURATION`.** They seed new realms, and
   the server does not start with more than 5 of the first or less than 900 of the second.
 - **Look at what each realm has saved.** A realm keeps its values, and they start to work: one with
   `maxAttempts` 3 makes an address wait after 3 wrong passwords, no longer 5. A value looser than the
-  range reads as its end, 5 or 900, which is how every sign-in on the hosted pages behaved already. A
-  realm that saved nothing behaves as before.
-- **Stop the nodes of the previous release before the new one boots.** They read a realm written by
-  this release without its two removed settings, and take the values their environment seeds.
+  range reads as its end, 5 or 900, which is how every sign-in on the hosted pages behaved already.
+- **What the environment seeded is saved too**, though nobody opened the console: a realm created or
+  first booted with `FAILED_LOGIN_MAX_ATTEMPTS=3` or `FAILED_LOGIN_LOCKOUT_DURATION=86400` holds those
+  values, and they start to work. With the second, anyone who knows an address can make its password
+  sign-in wait up to a day, no longer 15 minutes. A realm with the defaults behaves as before.
+- **Stop the nodes of the previous release before the new one boots.** They keep the ladder of 5
+  failures and 15 minutes, so a stricter realm is not stricter on them.
 
 After it:
 

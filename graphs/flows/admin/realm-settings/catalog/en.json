@@ -21,7 +21,7 @@
   "BruteForce.floor": "Floor",
   "BruteForce.floorValue": "At most {attempts} wrong passwords before the wait; a longest wait of at least {lockout} seconds",
   "BruteForce.ladder": "Failure ladder",
-  "BruteForce.ladderValue": "{first, plural, one {A first wait of # second} other {A first wait of # seconds}} that doubles; the password is disabled after {ceiling} wrong ones in a row",
+  "BruteForce.ladderValue": "{first, plural, one {A first wait of # second} other {A first wait of # seconds}} that doubles; after {ceiling} wrong passwords in a row the password is disabled, where the server can mail its owner",
   "BruteForce.lockout": "Longest wait (seconds)",
   "BruteForce.maxAttempts": "Wrong passwords before the wait",
   "BruteForce.provider": "Provider",

@@ -39,7 +39,8 @@ import {
  *
  * - `sign-in-ladder:{<realm id>:<identifier HMAC>}:<counter>`: a hash of the
  *   run's consecutive counted failures (`n`), until when an attempt waits
- *   (`until`, epoch ms), the run's id (`run`) and, once one came from a known
+ *   (`until`, epoch ms) and how long that wait was when it was set (`w`, ms),
+ *   the run's id (`run`) and, once one came from a known
  *   IP, how many of them did (`k`, #968), kept after the last counted
  *   failure `freeRetentionMs` while `n` is below `longRetentionFrom` and
  *   `retentionMs` once it is not (#969): a spray that tries each made-up
@@ -153,6 +154,11 @@ export interface RedisFailureLadder extends LadderHook {
  * `freeRetentionMs` while `n` is below longRetentionFrom and `retentionMs` from
  * then on.
  *
+ * A wait that is running is never longer than the longest one of now: when a
+ * realm shortened it (#1603), the excess of the stored wait's length (`w`) is
+ * taken off its end. A wait set by a release that stored no length runs as it
+ * was set.
+ *
  * Redis runs scripts on Lua 5.1: numbers are doubles (an epoch in ms is exact
  * well past 2^50), a missing hash field reads as `false`, and a number a
  * script returns becomes an integer reply.
@@ -173,9 +179,11 @@ if knownMs > 0 and ip ~= '' then
   local seen = redis.call('ZSCORE', KEYS[2], ip)
   if seen and now - tonumber(seen) < knownMs then known = true end
 end
-local state = redis.call('HMGET', KEYS[1], 'n', 'until', 'run', 'k')
+local state = redis.call('HMGET', KEYS[1], 'n', 'until', 'run', 'k', 'w')
 local n = tonumber(state[1]) or 0
 local waitUntil = tonumber(state[2]) or 0
+local excess = (tonumber(state[5]) or 0) - longest
+if excess > 0 then waitUntil = waitUntil - excess end
 local run = state[3]
 if not run then run = ARGV[10] end
 local k = tonumber(state[4]) or 0
@@ -194,7 +202,7 @@ if n >= free then
 end
 local nextUntil = now + wait
 if nextUntil < waitUntil then nextUntil = waitUntil end
-redis.call('HSET', KEYS[1], 'n', n, 'until', nextUntil, 'run', run)
+redis.call('HSET', KEYS[1], 'n', n, 'until', nextUntil, 'run', run, 'w', nextUntil - now)
 if known then redis.call('HINCRBY', KEYS[1], 'k', 1) end
 if n >= longFrom then
   redis.call('PEXPIRE', KEYS[1], retention)
