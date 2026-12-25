@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { requestRealm } from '../../helpers/request-realm';
 import { accountTextOverrides } from '../../helpers/text-overrides';
 
@@ -21,6 +22,14 @@ import { accountTextOverrides } from '../../helpers/text-overrides';
  * each step read. Read from the realm's row every time, so what an admin
  * saves is on the console's next page.
  */
+
+/**
+ * The route's own bucket, per client address and realm: 1000 reads a minute,
+ * apart from the global one. A console reads the texts for every page it
+ * renders, from its server's one address, so in the global bucket everybody's
+ * page views together would spend what the pages' own calls have.
+ */
+export const TEXT_OVERRIDES_RATE_LIMIT = { max: 1000, timeWindowMs: 60_000 } as const;
 
 /** The texts, as the contract's `TextOverrides` states them. */
 const textOverridesSchema = z.strictObject({
@@ -59,7 +68,14 @@ export function registerAccountTextOverrideRoutes(fastify: FastifyInstance): voi
       'x-qauth-errors': [401, 403],
       response: { 200: textOverridesSchema },
     },
-    config: { surface: 'api' },
+    config: {
+      surface: 'api',
+      rateLimit: {
+        max: TEXT_OVERRIDES_RATE_LIMIT.max,
+        timeWindow: TEXT_OVERRIDES_RATE_LIMIT.timeWindowMs,
+        keyGenerator: realmRateLimitKey,
+      },
+    },
     handler: async (request) => {
       const snapshot = await fastify.policyStore.get(requestRealm(request).id);
       if (snapshot === undefined)
