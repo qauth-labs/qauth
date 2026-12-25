@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { CookieJar, decodeHtmlAttribute, formBody, parseForms } from './browser';
 
@@ -37,6 +37,7 @@ const CONSENT_PAGE = `<form method="POST" action='/ui/consent'>
 describe('parseForms', () => {
   it('reads action, method, every named input and the buttons', () => {
     const [form] = parseForms(LOGIN_PAGE);
+    assert.isDefined(form);
     expect(form.action).toBe('/ui/login');
     expect(form.method).toBe('post');
     expect(form.inputs).toEqual([
@@ -50,6 +51,7 @@ describe('parseForms', () => {
 
   it('leaves unchecked boxes out and keeps repeated names', () => {
     const [form] = parseForms(CONSENT_PAGE);
+    assert.isDefined(form);
     expect(form.method).toBe('post');
     expect(form.action).toBe('/ui/consent');
     expect(form.inputs.map((input) => input.name)).toEqual([
@@ -76,6 +78,7 @@ describe('parseForms', () => {
 describe('formBody', () => {
   it('sends the rendered values, overriding the fields given', () => {
     const [form] = parseForms(LOGIN_PAGE);
+    assert.isDefined(form);
     expect(formBody(form, { email: 'new@example.com', password: 'pw' }).toString()).toBe(
       'return_to=%2Fui%2Fresume%2Fabc%26x%3D1&csrf_token=tok_AB&email=new%40example.com&password=pw'
     );
@@ -83,6 +86,7 @@ describe('formBody', () => {
 
   it('adds the chosen submit button, as a browser does', () => {
     const [form] = parseForms(CONSENT_PAGE);
+    assert.isDefined(form);
     const body = formBody(form, {}, { name: 'decision', value: 'allow' });
     expect(body.getAll('resource')).toEqual(['https://a.example', 'https://b.example']);
     expect(body.get('allow_forever')).toBe('1');
@@ -92,6 +96,7 @@ describe('formBody', () => {
 
   it('refuses a button the form does not have', () => {
     const [form] = parseForms(LOGIN_PAGE);
+    assert.isDefined(form);
     expect(() => formBody(form, {}, { name: 'decision', value: 'allow' })).toThrow(
       /has no decision=allow button/
     );

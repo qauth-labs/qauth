@@ -28,6 +28,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { createAuthorizationCodesRepository } from '../lib/repositories/authorization-codes.repository';
 import { createEventsRepository } from '../lib/repositories/events.repository';
 import { createRefreshTokensRepository } from '../lib/repositories/refresh-tokens.repository';
+import { returnedRow } from '../lib/repositories/returned-row';
 import { createSessionsRepository } from '../lib/repositories/sessions.repository';
 import { realms, users } from '../lib/schema/core';
 import type { Database, DbTransaction } from '../types';
@@ -181,7 +182,7 @@ async function changeEnablement(
         return { status: 'unchanged' as const, ...user };
       }
 
-      const [updated] = await tx
+      const rows = await tx
         .update(users)
         .set({
           enabled: args.enable,
@@ -193,6 +194,7 @@ async function changeEnablement(
           enabled: users.enabled,
           notValidBefore: users.notValidBefore,
         });
+      const updated = returnedRow(rows, 'user enablement: updating the account');
 
       // The events commit with the change. The tool's database handle has a
       // schema generic of its own; at run time it is the same node-postgres

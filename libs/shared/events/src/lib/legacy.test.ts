@@ -27,9 +27,10 @@ const QUOTED_NAME = /'([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+)'/g;
 function eventNamesIn(source: string): string[] {
   const names = new Set<string>();
   for (const match of source.matchAll(/\bevent:\s*([^\n]+)/g)) {
-    for (const name of match[1].matchAll(QUOTED_NAME)) names.add(name[1]);
+    for (const name of (match[1] ?? '').matchAll(QUOTED_NAME)) names.add(name[1] ?? '');
   }
-  for (const match of source.matchAll(/logAuthEvent\(\s*\w+,\s*'([^']+)'/g)) names.add(match[1]);
+  for (const match of source.matchAll(/logAuthEvent\(\s*\w+,\s*'([^']+)'/g))
+    names.add(match[1] ?? '');
   return [...names];
 }
 

@@ -220,9 +220,7 @@ export function realmFileGroupOf(
     ...(row.description === null ? {} : { description: row.description }),
     default: row.isDefault,
     attributes: Object.fromEntries(
-      Object.keys(row.attributes)
-        .sort(byCodeUnit)
-        .map((name) => [name, row.attributes[name]])
+      Object.entries(row.attributes).sort(([a], [b]) => byCodeUnit(a, b))
     ),
     roles: roles
       .map((role) => ({
@@ -286,11 +284,7 @@ export function realmFileScopeOf(
 ): RealmFileScope {
   return {
     scope: row.scope,
-    text: Object.fromEntries(
-      Object.keys(row.text)
-        .sort(byCodeUnit)
-        .map((locale) => [locale, row.text[locale]])
-    ),
+    text: Object.fromEntries(Object.entries(row.text).sort(([a], [b]) => byCodeUnit(a, b))),
     sensitive: row.sensitive,
     clients: row.anyClient ? ANY_CLIENT : [...row.clientIds].sort(byCodeUnit),
   };
@@ -509,8 +503,8 @@ async function everyClient(
     );
     rows.push(...page);
     if (rows.length > MAX_IMPORT_CLIENTS) throw new TooManyClientsError();
-    if (page.length < PAGE_SIZE) return rows;
-    const last = page[page.length - 1];
+    const last = page.at(-1);
+    if (last === undefined || page.length < PAGE_SIZE) return rows;
     after = { at: last.createdAt, id: last.id };
   }
 }

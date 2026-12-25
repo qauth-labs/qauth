@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import rateLimit from '@fastify/rate-limit';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -792,7 +793,7 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
     const instance = await patchListener(seen, authorize);
     expect((await patch(instance)).statusCode).toBe(200);
     expect(authorize).toHaveBeenCalledTimes(1);
-    expect(authorize.mock.calls[0][1]).toBe(seen[0]);
+    expect(defined(authorize.mock.calls[0])[1]).toBe(seen[0]);
 
     const response = await instance.inject({
       method: 'PATCH',
@@ -862,8 +863,8 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
       payload: bytes,
     });
     expect(response.statusCode).toBe(200);
-    expect(seen[0].bodyDigest).toBe(createHash('sha256').update(bytes).digest('base64url'));
+    expect(seen[0]?.bodyDigest).toBe(createHash('sha256').update(bytes).digest('base64url'));
     expect((await patch(instance)).statusCode).toBe(200);
-    expect(seen[1].bodyDigest).toBeNull();
+    expect(seen[1]?.bodyDigest).toBeNull();
   });
 });

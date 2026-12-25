@@ -12,7 +12,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
 import { realms } from '../schema/core';
@@ -71,6 +72,7 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
 
   async function realm(name: string): Promise<string> {
     const [row] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -94,7 +96,7 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
        VALUES ($1, $2, 'h', 'App', '["https://app.example/cb"]', $3) RETURNING id::text AS id`,
       [realmId, `app-${randomUUID()}`, developerId]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   /**
@@ -116,7 +118,7 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
     );
     await pool().query(
       'INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)',
-      [session.rows[0].id, app]
+      [defined(session.rows[0]).id, app]
     );
     await pool().query(
       `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, expires_at)
@@ -248,12 +250,12 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
       `INSERT INTO user_credentials (realm_id, user_id, provider_type, external_sub, credential_data)
        VALUES ($1, $2, 'password', $3, '{"password_hash":"h","email_verified":false}'::jsonb)
        RETURNING is_primary`,
-      [realmId, invited.rows[0].id, invitedAddress]
+      [realmId, defined(invited.rows[0]).id, invitedAddress]
     );
     expect(invitedPassword.rows[0]?.is_primary).toBe(false);
-    expect(await end(realmId, invited.rows[0].id, invitedAddress)).toEqual([false, false]);
+    expect(await end(realmId, defined(invited.rows[0]).id, invitedAddress)).toEqual([false, false]);
     expect(await users.findById(realmId, wallet.id)).toBeDefined();
-    expect(await users.findById(realmId, invited.rows[0].id)).toBeDefined();
+    expect(await users.findById(realmId, defined(invited.rows[0]).id)).toBeDefined();
   });
 
   it('never ends an account an operator verified, a disabled one, an admin’s, or one owning a service account’s client', async () => {
@@ -290,7 +292,7 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
     await pool().query(
       `INSERT INTO service_accounts (realm_id, user_id, client_id, name)
        VALUES ($1, $2, $3, 'machine')`,
-      [realmId, machine.rows[0].id, bound]
+      [realmId, defined(machine.rows[0]).id, bound]
     );
     expect(await end(realmId, developer.id, developer.address)).toEqual([false, false]);
 

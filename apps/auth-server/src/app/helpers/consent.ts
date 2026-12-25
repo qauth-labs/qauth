@@ -83,11 +83,12 @@ export function consentCovers(
   if (!isScopeSubset(scopes, consent.scopes)) return false;
   // `hasOwn` first: an empty scope set is a subset of anything, and must
   // still not be served for a resource the user never saw.
-  return resources.every(
-    (resource) =>
-      Object.hasOwn(consent.resourceScopes, resource) &&
-      isScopeSubset(scopes, consent.resourceScopes[resource])
-  );
+  return resources.every((resource) => {
+    const consented = Object.hasOwn(consent.resourceScopes, resource)
+      ? consent.resourceScopes[resource]
+      : undefined;
+    return consented !== undefined && isScopeSubset(scopes, consented);
+  });
 }
 
 /**

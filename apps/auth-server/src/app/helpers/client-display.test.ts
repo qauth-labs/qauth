@@ -22,6 +22,8 @@ vi.mock('../../config/env', () => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import {
   clientDisplay,
   type ClientDisplaySource,
@@ -33,11 +35,13 @@ import {
 /** The contract's ClientDisplay schema, which every result must meet. */
 const components = componentValidator(INTERACTION_OPENAPI);
 const validateClientDisplay = components.schema('ClientDisplay');
-const contractClientDisplay = (
-  INTERACTION_OPENAPI['components'] as {
-    schemas: Record<string, { properties: Record<string, Record<string, unknown>> }>;
-  }
-).schemas['ClientDisplay'];
+const contractClientDisplay = defined(
+  (
+    INTERACTION_OPENAPI['components'] as {
+      schemas: Record<string, { properties: Record<string, Record<string, unknown>> }>;
+    }
+  ).schemas['ClientDisplay']
+);
 
 /** A logo URL a client supplied: no result may ever carry it. */
 const CLIENT_LOGO = 'https://cdn.example.net/logo.png';
@@ -484,7 +488,9 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     });
 
     it('is always marked as declared and never comes first', () => {
-      expect(contractClientDisplay.properties['declaredName']['x-qauth-display']).toBe('declared');
+      expect(contractClientDisplay.properties['declaredName']?.['x-qauth-display']).toBe(
+        'declared'
+      );
       for (const result of [
         display(cimdClient('https://notes.example.com/c'), 'https://notes.example.com/cb'),
         display(adminClient(), 'http://localhost/cb'),
@@ -519,19 +525,19 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
 
   it('keeps its limits equal to the contract', () => {
     const properties = contractClientDisplay.properties;
-    expect(properties['declaredName']['maxLength']).toBe(DECLARED_NAME_MAX_LENGTH);
+    expect(properties['declaredName']?.['maxLength']).toBe(DECLARED_NAME_MAX_LENGTH);
     const verifiedDomain = properties['verifiedDomain'] as {
       properties: Record<string, { pattern: string }>;
     };
-    expect(verifiedDomain.properties['host'].pattern).toBe(DISPLAY_HOST_PATTERN);
+    expect(verifiedDomain.properties['host']?.pattern).toBe(DISPLAY_HOST_PATTERN);
     const redirect = properties['redirect'] as {
       properties: Record<string, { pattern: string; maxLength: number }>;
     };
-    expect(redirect.properties['host'].pattern).toBe(DISPLAY_HOST_PATTERN);
-    expect(redirect.properties['scheme'].pattern).toBe(DISPLAY_SCHEME_PATTERN);
-    expect(redirect.properties['host']['maxLength']).toBe(DISPLAY_HOST_MAX_LENGTH);
-    expect(redirect.properties['scheme']['maxLength']).toBe(DISPLAY_SCHEME_MAX_LENGTH);
-    expect(properties['clientIdUrl']['maxLength']).toBe(CIMD_CLIENT_ID_MAX_LENGTH);
+    expect(redirect.properties['host']?.pattern).toBe(DISPLAY_HOST_PATTERN);
+    expect(redirect.properties['scheme']?.pattern).toBe(DISPLAY_SCHEME_PATTERN);
+    expect(redirect.properties['host']?.['maxLength']).toBe(DISPLAY_HOST_MAX_LENGTH);
+    expect(redirect.properties['scheme']?.['maxLength']).toBe(DISPLAY_SCHEME_MAX_LENGTH);
+    expect(properties['clientIdUrl']?.['maxLength']).toBe(CIMD_CLIENT_ID_MAX_LENGTH);
   });
 });
 

@@ -17,6 +17,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -142,7 +143,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       `INSERT INTO realms (name) VALUES ($1) RETURNING id`,
       [`realm-${Math.random().toString(36).slice(2)}`]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   function keyRow<T extends Partial<NewRealmKey>>(realmId: string, overrides: T): NewRealmKey & T {
@@ -324,7 +325,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       const { rows } = await user.query<{ applied: number }>(
         `SELECT count(*)::int AS applied FROM drizzle.__drizzle_migrations`
       );
-      expect(rows[0].applied, role).toBeGreaterThan(0);
+      expect(rows[0]?.applied, role).toBeGreaterThan(0);
       await expect(
         sqlState(user.query(`DELETE FROM drizzle.__drizzle_migrations`)),
         role
@@ -366,7 +367,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
 
     it('refuses the owner of the tables, and a superuser', async () => {
       const { rows } = await owner().query<{ name: string }>(`SELECT current_user AS name`);
-      await expectRefused({ ...USERS, web: rows[0].name }, new RegExp(rows[0].name));
+      await expectRefused(
+        { ...USERS, web: defined(rows[0]).name },
+        new RegExp(defined(rows[0]).name)
+      );
       await owner().query(`CREATE ROLE qauth_root LOGIN SUPERUSER PASSWORD 'qauth_root'`);
       await expectRefused({ ...USERS, admin: 'qauth_root' }, /qauth_root/);
     });
@@ -412,7 +416,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       );
       await owner().query(`REVOKE ALL ON FUNCTION shadow.events_own_row(uuid) FROM PUBLIC`);
       const { rows } = await owner().query<{ name: string }>(`SELECT current_database() AS name`);
-      const database = `"${rows[0].name}"`;
+      const database = `"${defined(rows[0]).name}"`;
       await owner().query(`ALTER DATABASE ${database} SET search_path = shadow, public`);
       try {
         await applyDatabaseUserGrants(target(), USERS);

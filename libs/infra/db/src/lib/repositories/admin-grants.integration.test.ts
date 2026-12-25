@@ -16,6 +16,7 @@
  */
 import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -405,8 +406,8 @@ describe('admin roles and grants (real Postgres)', () => {
          RETURNING created_at, last_security_change_at`,
         [d.adminOfA, d.a]
       );
-      expect(Number(rows[0].created_at)).toBeGreaterThanOrEqual(before);
-      expect(rows[0].last_security_change_at).toBe(rows[0].created_at);
+      expect(Number(defined(rows[0]).created_at)).toBeGreaterThanOrEqual(before);
+      expect(rows[0]?.last_security_change_at).toBe(defined(rows[0]).created_at);
     });
 
     it('refuses a revocation that leaves the security-change time before it', async () => {
@@ -549,7 +550,7 @@ describe('admin roles and grants (real Postgres)', () => {
         [builtIn.id, null],
         [custom.id, ops.id],
       ]);
-      expect(live[1].role?.permissionIds).toEqual(['realms.read', 'realms.policies.write']);
+      expect(live[1]?.role?.permissionIds).toEqual(['realms.read', 'realms.policies.write']);
 
       await roles.update(d.a, ops.id, { disabled: true });
       expect((await grants.listLive(d.a, d.adminOfA)).map(({ grant }) => grant.id)).toEqual([
@@ -592,14 +593,14 @@ describe('admin roles and grants (real Postgres)', () => {
         [d.a, onAll.id, d.operatorAdmin],
         [d.b, onAll.id, d.operatorAdmin],
       ]) {
-        expect(await grants.findById(realmId, grantId)).toBeUndefined();
-        expect(await grants.revoke(realmId, grantId)).toBeUndefined();
-        expect((await grants.listByUser(realmId, userId)).map(({ id }) => id)).not.toContain(
-          grantId
-        );
-        expect((await grants.listLive(realmId, userId)).map(({ grant }) => grant.id)).not.toContain(
-          grantId
-        );
+        expect(await grants.findById(defined(realmId), defined(grantId))).toBeUndefined();
+        expect(await grants.revoke(defined(realmId), defined(grantId))).toBeUndefined();
+        expect(
+          (await grants.listByUser(defined(realmId), defined(userId))).map(({ id }) => id)
+        ).not.toContain(grantId);
+        expect(
+          (await grants.listLive(defined(realmId), defined(userId))).map(({ grant }) => grant.id)
+        ).not.toContain(grantId);
       }
       expect(await grants.findById('not-a-uuid', ofA.id)).toBeUndefined();
 

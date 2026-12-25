@@ -43,6 +43,8 @@ vi.mock('./session-side-record', () => ({ readSessionSideRecord }));
 vi.mock('./user-events', () => ({ emitUserEvent }));
 vi.mock('./wallet-login-request', () => ({ resolveWalletLoginCapabilityIn }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import { MINT_TRANSACTION } from '../constants';
@@ -939,7 +941,7 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
         }
       ),
     }) as FastifyInstance;
-    const { read } = await startOf(HOSTILE_CLIENTS[1][1], {}, [], server);
+    const { read } = await startOf(defined(HOSTILE_CLIENTS[1])[1], {}, [], server);
     expect(read.client).toMatchObject({
       kind: 'cimd',
       verifiedDomain: { host: 'notes.example.com', registrableDomain: 'example.com' },
@@ -949,7 +951,7 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
   });
 
   it('shows the whole client id URL beside the host in a realm that takes any host (#917)', async () => {
-    const { read } = await startOf(HOSTILE_CLIENTS[1][1], {}, []);
+    const { read } = await startOf(defined(HOSTILE_CLIENTS[1])[1], {}, []);
     expect(read.client).toMatchObject({
       kind: 'cimd',
       verifiedDomain: { host: 'notes.example.com', registrableDomain: 'example.com' },
@@ -976,7 +978,7 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
   });
 
   it('marks a dynamically registered client in its badge window as new', async () => {
-    const { read } = await startOf(HOSTILE_CLIENTS[2][1], {}, []);
+    const { read } = await startOf(defined(HOSTILE_CLIENTS[2])[1], {}, []);
     expect(read.client).toMatchObject({ kind: 'unverified', newClient: true });
   });
 });

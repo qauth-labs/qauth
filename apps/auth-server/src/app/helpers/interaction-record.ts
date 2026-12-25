@@ -1289,8 +1289,10 @@ export interface ExpiredInteraction extends ExpiryIndexEntry {
 /** An index member's parts, or `null` for one this module did not write. */
 function parseIndexMember(member: string): { realmId: string; ref: string; idHash: string } | null {
   const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-  const match = new RegExp(`^(${uuid}):(${uuid}):([0-9a-f]{64})$`).exec(member);
-  return match ? { realmId: match[1], ref: match[2], idHash: match[3] } : null;
+  const [, realmId, ref, idHash] =
+    new RegExp(`^(${uuid}):(${uuid}):([0-9a-f]{64})$`).exec(member) ?? [];
+  if (realmId === undefined || ref === undefined || idHash === undefined) return null;
+  return { realmId, ref, idHash };
 }
 
 /** Up to `limit` index entries whose expiry is at or before `now`, soonest first. */
@@ -1310,7 +1312,9 @@ export async function expiredInteractionEntries(
   );
   const entries: ExpiryIndexEntry[] = [];
   for (let index = 0; index + 1 < flat.length; index += 2) {
-    entries.push({ member: flat[index], expiresAt: Number(flat[index + 1]) });
+    const member = flat[index];
+    if (member === undefined) break;
+    entries.push({ member, expiresAt: Number(flat[index + 1]) });
   }
   return entries;
 }

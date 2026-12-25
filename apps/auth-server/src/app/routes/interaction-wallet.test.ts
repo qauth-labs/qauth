@@ -15,7 +15,7 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * WALLET SIGN-IN AND WALLET LINK AS STEPS OF AN INTERACTION (#620; #238, #239,
@@ -112,6 +112,8 @@ vi.mock('../helpers/authorization-interaction', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../helpers/authorization-interaction')>()),
   finishAuthorization,
 }));
+
+import { defined } from '@qauth-labs/shared-testing/defined';
 
 import {
   type BrowserSessionFixture,
@@ -336,6 +338,7 @@ class Browser {
   absorb(response: LightMyRequestResponse): LightMyRequestResponse {
     for (const line of setCookies(response)) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       if (/Max-Age=0/.test(line)) this.cookies.delete(pair.slice(0, eq));
       else this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
@@ -356,6 +359,7 @@ class Browser {
       userId,
     });
     const [name, ...value] = cookie.split('=');
+    assert.isDefined(name);
     this.cookies.set(name, value.join('='));
     return session.sid;
   }
@@ -814,7 +818,7 @@ describe('wallet sign-in: a wallet on another device', () => {
     });
     // One new session through the session service (#488), in the realm.
     expect(sessions.service.create).toHaveBeenCalledOnce();
-    const input = sessions.service.create.mock.calls[0][0];
+    const input = defined(sessions.service.create.mock.calls[0])[0];
     expect(input).toMatchObject({
       realmId: REALM.id,
       userId: USER_ID,
@@ -870,7 +874,7 @@ describe('wallet sign-in: a wallet on another device', () => {
     wallet(flow);
     vi.mocked(resolveWalletPresentation).mockResolvedValue(AUTHENTICATED);
     await browser.answer(id, { type: PRESENTATION });
-    const created = await sessions.service.create.mock.results[0].value;
+    const created = await defined(sessions.service.create.mock.results[0]).value;
     expect(created.sid).not.toBe(fixed);
     // The credential's `external_sub` is kept for the consent screen.
     await expect(sessions.sideRecord(created)).resolves.toMatchObject({
@@ -891,7 +895,7 @@ describe('wallet sign-in: a wallet on another device', () => {
       return { id: userId, realmId, enabled: true };
     });
     await browser.answer(id, { type: PRESENTATION });
-    expect(sessions.service.create.mock.calls[0][0].issuedAt).toBe(beforeRead);
+    expect(sessions.service.create.mock.calls[0]?.[0].issuedAt).toBe(beforeRead);
   });
 
   it('fails with the flow still there, and signs nobody in, when the cookie keys cannot be read (#493)', async () => {
@@ -927,7 +931,7 @@ describe('wallet sign-in: a wallet on another device', () => {
         ...(resolved === undefined ? {} : { assuranceLevel: resolved }),
       } as never);
       await browser.answer(id, { type: PRESENTATION });
-      expect(sessions.service.create.mock.calls[0][0].assuranceLevel).toBe(expected);
+      expect(sessions.service.create.mock.calls[0]?.[0].assuranceLevel).toBe(expected);
     }
   );
 
@@ -969,11 +973,11 @@ describe('wallet sign-in: refusals neither enumerate nor leak (#236)', () => {
     }
     for (const view of views) {
       expect(view.step).toBe(RESULT);
-      expect(view.params).toEqual(views[0].params);
+      expect(view.params).toEqual(defined(views[0]).params);
       expect(view.alternatives).toEqual([SIGN_IN]);
       expect(JSON.stringify(view)).not.toContain(IDENTIFIER_VALUE);
     }
-    expect(outcomeOf(views[0])).toBe('rejected');
+    expect(outcomeOf(defined(views[0]))).toBe('rejected');
     expect(sessions.service.create).not.toHaveBeenCalled();
     // The reason is the operator's: three refusals of a presentation, none of
     // which names the person, and nothing for a wallet's own error.

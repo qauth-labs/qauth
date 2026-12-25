@@ -19,6 +19,7 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { compactVerify, decodeProtectedHeader, importJWK, type JWK } from 'jose';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -116,8 +117,8 @@ describe('KEK rotation (real Postgres)', () => {
         'INSERT INTO realms (name, issuer) VALUES ($1, $2) RETURNING id',
         [name, `https://${name}.${ISSUER_DOMAIN}`]
       );
-      await factory.provisionRealmKeys(rows[0].id);
-      realmIds.push(rows[0].id);
+      await factory.provisionRealmKeys(defined(rows[0]).id);
+      realmIds.push(defined(rows[0]).id);
     }
     return realmIds;
   }
@@ -222,7 +223,7 @@ describe('KEK rotation (real Postgres)', () => {
     expect(await keysThatDoNotOpen(newNode())).toEqual([]);
     expect(await keysThatDoNotOpen(oldNode())).toHaveLength(before.length);
     const store = createPgKekRewrapStore(db());
-    const first = await store.getWrappedKey(after[0].realm_id, after[0].kid);
+    const first = await store.getWrappedKey(defined(after[0]).realm_id, defined(after[0]).kid);
     if (first === undefined) throw new Error('the first key vanished');
     await expect(openKeyMaterial(oldNode(), first, first)).rejects.toBeInstanceOf(
       UnknownKekRefError
@@ -336,7 +337,7 @@ describe('KEK rotation (real Postgres)', () => {
     const after = signer(newNode());
     for (const [index, realmId] of realmIds.entries()) {
       expect(await verifies(after, realmId, await sign(after, realmId))).toBe(true);
-      expect(await verifies(after, realmId, earlier[index])).toBe(true);
+      expect(await verifies(after, realmId, defined(earlier[index]))).toBe(true);
     }
     for (const { realmId, token } of signedDuring) {
       expect(await verifies(after, realmId, token)).toBe(true);

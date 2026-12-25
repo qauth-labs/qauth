@@ -30,6 +30,8 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
   return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
 });
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import {
   type BrowserSessionFixture,
   browserSessionsCookie,
@@ -540,7 +542,9 @@ describe('several accounts on the browser (#548)', () => {
     expect(sessions.service.sessions.has(bob)).toBe(true);
     expect(clearsSessionCookie(response)).toBe(false);
     const written = setCookies(response).find((line) => line.startsWith(`${SESSION_COOKIE_NAME}=`));
-    const value = (written as string).split(';')[0].slice(`${SESSION_COOKIE_NAME}=`.length);
+    const value = defined((written as string).split(';')[0]).slice(
+      `${SESSION_COOKIE_NAME}=`.length
+    );
     await expect(readSessionCookie(app, REALM.id, value)).resolves.toEqual({
       sessionIds: [bob],
       activeSessionId: bob,

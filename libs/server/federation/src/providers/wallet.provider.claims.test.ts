@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   fixtureValidationContext,
@@ -124,6 +124,7 @@ describe('extractWalletAttributes (#235)', () => {
       selectiveClaims: { email: 'alice@example.com', email_verified: false },
     });
     const [emailDisclosure] = issued.disclosures;
+    assert.isDefined(emailDisclosure);
     const nonce = 'nonce-withheld-email-verified';
     const presentation = await presentSdJwtVc(issued, { nonce, disclosures: [emailDisclosure] });
 

@@ -41,7 +41,8 @@ export function brandContrastRatio(a: string, b: string): number {
   if (!BRAND_COLOR_PATTERN.test(a) || !BRAND_COLOR_PATTERN.test(b)) {
     throw new TypeError('a brand colour is written #rrggbb, in lower case');
   }
-  const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  const lighter = Math.max(luminance(a), luminance(b));
+  const darker = Math.min(luminance(a), luminance(b));
   return (lighter + 0.05) / (darker + 0.05);
 }
 

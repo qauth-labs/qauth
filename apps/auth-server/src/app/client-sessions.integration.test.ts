@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -310,7 +311,7 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     payload?: unknown,
     headers: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    const path = url.split('?')[0];
+    const path = defined(url.split('?')[0]);
     return admin().inject({
       method,
       url,
@@ -597,7 +598,7 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
 
     const unconfirmed = await call('POST', path, token, { confirm: 'Reports' });
     expect(unconfirmed.statusCode, unconfirmed.body).toBe(400);
-    expect(await revokedState(families[0].familyId)).toEqual([
+    expect(await revokedState(defined(families[0]).familyId)).toEqual([
       { revoked: false, revoked_reason: null },
     ]);
 
@@ -729,7 +730,13 @@ describe('the developer portal, end to end (#625, real containers)', () => {
     data?: T;
     error?: { code: string; status: number };
   }
-  type PortalClient = Record<string, (...args: unknown[]) => Promise<PortalResult<never>>>;
+  type PortalClient = Record<
+    | 'listClientRefreshFamilies'
+    | 'listClientSessions'
+    | 'revokeAllClientAccess'
+    | 'revokeClientRefreshFamily',
+    (...args: unknown[]) => Promise<PortalResult<never>>
+  >;
 
   // Containers of its own: the default realm's issuer is permanent, and this
   // server's names the port it listens on.

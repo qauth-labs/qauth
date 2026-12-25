@@ -1,6 +1,6 @@
 import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
 import { decodeJwt, jwtVerify, SignJWT } from 'jose';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { signAccessToken, signIdToken, UPSTREAM_CLAIM, verifyAccessToken } from './jwt-service';
 import { generateEdDSAKeyPair, importPrivateKey, importPublicKey } from './key-management';
@@ -761,6 +761,7 @@ describe('RFC 9068 typ enforcement (#283)', () => {
   /** Decode a compact JWS protected header without verifying (test-only). */
   function decodeHeader(token: string): Record<string, unknown> {
     const [encodedHeader] = token.split('.');
+    assert.isDefined(encodedHeader);
     return JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf-8')) as Record<
       string,
       unknown

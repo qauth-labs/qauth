@@ -143,7 +143,7 @@ beforeAll(() => {
   });
   output = `${run.stdout}${run.stderr}`;
   findings = [...output.matchAll(/^([^/\s:]+)\/\S+: (error|warning): .* \[([a-z-]+)\]$/gm)].map(
-    ([, copy, level, rule]) => [copy, level, rule] as const
+    ([, copy = '', level = '', rule = '']) => [copy, level, rule] as const
   );
 });
 

@@ -6,6 +6,7 @@ import {
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { resolveRpId } from '@qauth-labs/shared-validation';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -161,7 +162,7 @@ describe('the passkey relying party on a real Postgres', () => {
       'INSERT INTO users (realm_id) VALUES ($1) RETURNING id',
       [realmId]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   async function enrol(realmId: string, userId: string, externalSub: string, rpId = REALM_HOST) {
@@ -183,7 +184,7 @@ describe('the passkey relying party on a real Postgres', () => {
       `SELECT count(*) FROM user_credentials WHERE realm_id = $1 AND provider_type = 'webauthn'`,
       [realmId]
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   describe('enrolment', () => {

@@ -1384,7 +1384,7 @@ describe('the hooks', () => {
       expect(ctx.records.at(-1)).toMatchObject({ outcome: 'refused', reason: 'locked_out' });
     }
     expect(answers.size).toBe(1);
-    expect(JSON.parse([...answers][0])).toMatchObject({
+    expect(JSON.parse([...answers][0] ?? '')).toMatchObject({
       kind: 'refused',
       reason: 'throttled',
       retryAfterSeconds: 64,

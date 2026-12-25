@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import * as ts from 'typescript';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The key custody guard of `.oxlintrc.json` (issue #464): only the signer's
@@ -134,6 +134,7 @@ const reportedRules = new Set<string>();
 beforeAll(() => {
   const config = workspaceConfig();
   const [guard] = (config.overrides ?? []).filter((override) => configures(override.rules));
+  assert.isDefined(guard);
   sandbox = mkdtempSync(join(tmpdir(), 'qauth-custody-guard-'));
 
   // The guard block as it is, and the local plugins with their paths made
@@ -166,7 +167,7 @@ beforeAll(() => {
   for (const path of SAMPLES.keys()) messagesByPath.set(path, []);
   for (const diagnostic of report.diagnostics) {
     // `eslint(no-restricted-imports)`, `qauth(no-restricted-syntax)`.
-    const [, plugin, rule] = /^(.+)\((.+)\)$/.exec(diagnostic.code) ?? [];
+    const [, plugin = '', rule = ''] = /^(.+)\((.+)\)$/.exec(diagnostic.code) ?? [];
     reportedRules.add(plugin === 'eslint' ? rule : `${plugin}/${rule}`);
     // Oxlint's `no-restricted-imports` prints the configured message as help.
     messagesByPath
@@ -186,7 +187,7 @@ describe('key custody import guard', () => {
 
     expect(configures(config.rules)).toBe(false);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].excludeFiles).toEqual([
+    expect(blocks[0]?.excludeFiles).toEqual([
       'libs/server/keys/**',
       'libs/fastify/plugins/signer/**',
       'libs/keys/aws-kms/**',

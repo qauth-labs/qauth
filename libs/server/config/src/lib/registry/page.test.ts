@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import * as schemas from '../schemas';
 import { DEV_SESSION_COOKIE_SECRET_DEFAULT } from '../schemas';
@@ -119,6 +119,7 @@ describe('no secret value reaches the configuration page', () => {
         docs: 'A secret for this test.',
       },
     ]);
+    assert.isDefined(secret);
 
     const page = renderConfigurationPage([secret]);
 

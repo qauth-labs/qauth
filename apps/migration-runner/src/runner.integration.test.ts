@@ -25,7 +25,7 @@ import {
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
 import { Client } from 'pg';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, assert, beforeAll, describe, expect, it } from 'vitest';
 
 const RUNNER = path.resolve(process.cwd(), 'dist/apps/migration-runner/main.js');
 const TAGS = qauthMigrationTags();
@@ -404,11 +404,11 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
           provisioned_by_operator: true,
         },
       ]);
-      const [{ count }] = await query<{ count: string }>(
+      const [counted] = await query<{ count: string }>(
         url,
         `SELECT count(*) FROM events WHERE type = 'urn:qauth:event:client.first_party_changed:v1-rc.0'`
       );
-      expect(count).toBe('1');
+      expect(counted?.count).toBe('1');
 
       const again = await runRunner(url, [], SYSTEM_CLIENT_ENV);
       expect(again.code).toBe(0);
@@ -424,11 +424,13 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
         url,
         `INSERT INTO realms (name) VALUES ('master') RETURNING id`
       );
+      assert.isDefined(realm);
       const [user] = await query<{ id: string }>(
         url,
         `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
         [realm.id]
       );
+      assert.isDefined(user);
       await query(
         url,
         `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris, developer_id)

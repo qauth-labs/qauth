@@ -62,9 +62,7 @@ export function urlCredentialPaths(raw: unknown): (string | number)[][] {
         stack.push({ value: value[index], parent: visit, key: index });
       }
     } else if (typeof value === 'object' && value !== null) {
-      const entries = Object.entries(value);
-      for (let index = entries.length - 1; index >= 0; index--) {
-        const [key, member] = entries[index];
+      for (const [key, member] of Object.entries(value).reverse()) {
         stack.push({ value: member, parent: visit, key });
       }
     }

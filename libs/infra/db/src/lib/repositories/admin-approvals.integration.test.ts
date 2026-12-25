@@ -17,6 +17,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
@@ -391,7 +392,7 @@ describe('approval requests (real Postgres)', () => {
       'SELECT nonce FROM admin_approvals WHERE id = $1',
       [id]
     );
-    return rows[0].nonce;
+    return defined(rows[0]).nonce;
   }
 
   // Acceptance criterion (#901): a closed approval's nonce is no longer the
@@ -887,8 +888,8 @@ describe('approval requests (real Postgres)', () => {
       expect(captured).toHaveLength(1);
 
       const { rows } = await pool.query(
-        `EXPLAIN (FORMAT JSON) ${captured[0].text}`,
-        captured[0].values
+        `EXPLAIN (FORMAT JSON) ${defined(captured[0]).text}`,
+        defined(captured[0]).values
       );
       const scans = scansOf(rows[0]['QUERY PLAN'][0].Plan as Record<string, unknown>);
 
@@ -923,7 +924,7 @@ describe('approval requests (real Postgres)', () => {
            SET LOCAL auto_explain.log_format = 'json';
            SET LOCAL auto_explain.log_level = 'notice'`
         );
-        await client.query('DELETE FROM realms WHERE id = $1', [rows[0].id]);
+        await client.query('DELETE FROM realms WHERE id = $1', [defined(rows[0]).id]);
         await client.query('COMMIT');
       } finally {
         client.off('notice', onNotice);
@@ -937,13 +938,13 @@ describe('approval requests (real Postgres)', () => {
           plan['Query Text'].includes('"requester_realm_id"')
       );
       expect(cascades).toHaveLength(1);
-      expect(scansOf(cascades[0].Plan).map((scan) => scan.index)).toContain(
+      expect(scansOf(defined(cascades[0]).Plan).map((scan) => scan.index)).toContain(
         'idx_admin_approvals_requester_realm'
       );
-      expect(scansOf(cascades[0].Plan).map((scan) => scan.node)).not.toContain('Seq Scan');
+      expect(scansOf(defined(cascades[0]).Plan).map((scan) => scan.node)).not.toContain('Seq Scan');
       const left = await db().database.pool.query(
         'SELECT 1 FROM admin_approvals WHERE requester_realm_id = $1',
-        [rows[0].id]
+        [defined(rows[0]).id]
       );
       expect(left.rows).toEqual([]);
     });
@@ -966,7 +967,7 @@ describe('approval requests (real Postgres)', () => {
         WHERE c.relname = 'admin_approvals' AND l.mode = 'RowExclusiveLock' AND l.granted
           AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())`
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   /** Backends of this database holding a row lock (`FOR UPDATE`) on admin_approvals. */
@@ -976,7 +977,7 @@ describe('approval requests (real Postgres)', () => {
         WHERE c.relname = 'admin_approvals' AND l.mode = 'RowShareLock' AND l.granted
           AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())`
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   /** Backends of this database waiting on a lock. */
@@ -985,7 +986,7 @@ describe('approval requests (real Postgres)', () => {
       `SELECT count(*) FROM pg_stat_activity
         WHERE datname = current_database() AND wait_event_type = 'Lock'`
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 });
 

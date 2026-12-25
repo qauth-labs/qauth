@@ -254,7 +254,7 @@ export function detailsProblems(
 /** The method the details name, or the answer's default when they name one it does not offer. */
 export function authMethodOf(type: AppType, details: AppDetails): TokenEndpointAuthMethod {
   const methods = profileOf(type)?.authMethods ?? ['none'];
-  return methods.includes(details.authMethod) ? details.authMethod : methods[0];
+  return methods.includes(details.authMethod) ? details.authMethod : (methods[0] ?? 'none');
 }
 
 /** The environment the details name, or the strictest the host allows when they name another. */

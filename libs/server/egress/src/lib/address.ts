@@ -128,9 +128,9 @@ export function parseIpv6(text: string): number[] | null {
   const lastColon = body.lastIndexOf(':');
   const last = body.slice(lastColon + 1);
   if (last.includes('.')) {
-    const v4 = parseIpv4(last);
-    if (v4 === null) return null;
-    tail.push((v4[0] << 8) | v4[1], (v4[2] << 8) | v4[3]);
+    const [a, b, c, d] = parseIpv4(last) ?? [];
+    if (a === undefined || b === undefined || c === undefined || d === undefined) return null;
+    tail.push((a << 8) | b, (c << 8) | d);
     // Keep the colon when it is half of a `::` right before the dotted quad.
     body = body.slice(0, body[lastColon - 1] === ':' ? lastColon + 1 : lastColon);
   }
@@ -138,8 +138,9 @@ export function parseIpv6(text: string): number[] | null {
   const groups = (part: string): number[] =>
     part === '' ? [] : part.split(':').map((group) => Number.parseInt(group, 16));
   const halves = body.split('::');
-  const head = groups(halves[0]);
-  const back = halves.length === 2 ? groups(halves[1]) : [];
+  const [front = '', rear = ''] = halves;
+  const head = groups(front);
+  const back = groups(rear);
   const fill = 8 - tail.length - head.length - back.length;
   if (halves.length > 2 || fill < 0 || (halves.length === 1 && fill !== 0)) return null;
   const hextets = [...head, ...Array<number>(fill).fill(0), ...back, ...tail];

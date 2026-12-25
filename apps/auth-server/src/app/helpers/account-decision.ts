@@ -178,14 +178,15 @@ export function decideAccount<S extends AccountCandidate>(
   const tooOld = (session: S) => exceedsMaxAge(session.authTime, input.nowMs, maxAge);
 
   if (prompt === 'none') {
-    if (sessions.length === 0) {
+    const [only] = sessions;
+    if (only === undefined) {
       return { kind: 'error', error: 'login_required', reason: 'prompt_none_no_session' };
     }
     let chosen: S;
     if (hint.kind === 'match') chosen = hint.session;
     else if (hint.kind === 'unmatched') {
       return { kind: 'error', error: 'login_required', reason: 'prompt_none_hint_not_signed_in' };
-    } else if (sessions.length === 1) chosen = sessions[0];
+    } else if (sessions.length === 1) chosen = only;
     else {
       return {
         kind: 'error',

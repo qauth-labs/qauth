@@ -844,8 +844,8 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
             (algorithm) => isLeadAlgorithm(definition, algorithm) && algorithm !== key.algorithm
           )
       );
-      if (moving.length === 1) {
-        const [lead] = moving;
+      const [lead] = moving;
+      if (lead !== undefined && moving.length === 1) {
         const set = keys.filter(
           (key) =>
             key.kid === lead.kid ||
@@ -944,8 +944,9 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           await rotateRealmWith(realmId, run, now, factory, steps, failures);
           realms += 1;
         }
-        if (page.length < pageSize) break;
-        after = page[page.length - 1];
+        const last = page.at(-1);
+        if (last === undefined || page.length < pageSize) break;
+        after = last;
       }
       return report(realms, steps, failures);
     },

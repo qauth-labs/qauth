@@ -1,6 +1,7 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
 import { createRealmBrandLogosRepository } from './realm-brand-logos.repository';
@@ -81,10 +82,10 @@ describe('realmBrandLogos (#695)', () => {
     await createRealmBrandLogosRepository(db).listByRealm(REALM_ID);
 
     expect(queries).toHaveLength(1);
-    expect(columnsOf(queries[0].text)).toEqual(SUMMARY_COLUMNS);
-    expect(queries[0].text).toMatch(/"realm_id" = \$1/);
-    expect(queries[0].text).toMatch(/order by "realm_brand_logos"\."scheme" desc/i);
-    expect(queries[0].values).toEqual([REALM_ID]);
+    expect(columnsOf(defined(queries[0]).text)).toEqual(SUMMARY_COLUMNS);
+    expect(queries[0]?.text).toMatch(/"realm_id" = \$1/);
+    expect(queries[0]?.text).toMatch(/order by "realm_brand_logos"\."scheme" desc/i);
+    expect(queries[0]?.values).toEqual([REALM_ID]);
   });
 
   it('reads the image only when it finds one logo, by realm and scheme', async () => {
@@ -92,9 +93,11 @@ describe('realmBrandLogos (#695)', () => {
 
     await createRealmBrandLogosRepository(db).find(REALM_ID, 'dark');
 
-    expect(columnsOf(queries[0].text)).toEqual([...SUMMARY_COLUMNS, '"image"']);
-    expect(queries[0].text).toMatch(/"realm_id" = \$\d+ and "realm_brand_logos"\."scheme" = \$\d+/);
-    expect(queries[0].values).toEqual(expect.arrayContaining([REALM_ID, 'dark']));
+    expect(columnsOf(defined(queries[0]).text)).toEqual([...SUMMARY_COLUMNS, '"image"']);
+    expect(queries[0]?.text).toMatch(
+      /"realm_id" = \$\d+ and "realm_brand_logos"\."scheme" = \$\d+/
+    );
+    expect(queries[0]?.values).toEqual(expect.arrayContaining([REALM_ID, 'dark']));
   });
 
   it('reads an image alone, by realm and digest', async () => {
@@ -102,9 +105,11 @@ describe('realmBrandLogos (#695)', () => {
 
     await createRealmBrandLogosRepository(db).findImage(REALM_ID, SHA256);
 
-    expect(columnsOf(queries[0].text)).toEqual(['"image"']);
-    expect(queries[0].text).toMatch(/"realm_id" = \$\d+ and "realm_brand_logos"\."sha256" = \$\d+/);
-    expect(queries[0].values).toEqual(expect.arrayContaining([REALM_ID, SHA256]));
+    expect(columnsOf(defined(queries[0]).text)).toEqual(['"image"']);
+    expect(queries[0]?.text).toMatch(
+      /"realm_id" = \$\d+ and "realm_brand_logos"\."sha256" = \$\d+/
+    );
+    expect(queries[0]?.values).toEqual(expect.arrayContaining([REALM_ID, SHA256]));
   });
 
   it('upserts on the realm and the scheme, stamps updated_at, and returns no bytes', async () => {
@@ -122,6 +127,7 @@ describe('realmBrandLogos (#695)', () => {
     });
 
     const [query] = queries;
+    assert.isDefined(query);
     expect(query.text).toMatch(/^insert into "realm_brand_logos"/i);
     expect(query.text).toMatch(
       /on conflict \("realm_id","scheme"\) do update set .*"updated_at" = \(EXTRACT\(EPOCH FROM NOW\(\)\)::bigint \* 1000\)/i
@@ -141,8 +147,8 @@ describe('realmBrandLogos (#695)', () => {
       )
     ).resolves.toBeUndefined();
 
-    expect(queries[0].text).toMatch(/^insert into "realm_brand_logos"/i);
-    expect(queries[0].text).toMatch(/on conflict \("realm_id","scheme"\) do nothing/i);
+    expect(queries[0]?.text).toMatch(/^insert into "realm_brand_logos"/i);
+    expect(queries[0]?.text).toMatch(/on conflict \("realm_id","scheme"\) do nothing/i);
   });
 
   it('replaces only the logo of the digest it expects, in one update', async () => {
@@ -154,12 +160,12 @@ describe('realmBrandLogos (#695)', () => {
     );
 
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).toMatch(/^update "realm_brand_logos" set .*"updated_at" = /i);
-    expect(queries[0].text).toMatch(
+    expect(queries[0]?.text).toMatch(/^update "realm_brand_logos" set .*"updated_at" = /i);
+    expect(queries[0]?.text).toMatch(
       /"realm_id" = \$\d+ and "realm_brand_logos"\."scheme" = \$\d+\) and "realm_brand_logos"\."sha256" = \$\d+/
     );
-    expect(queries[0].values).toEqual(expect.arrayContaining([REALM_ID, 'light', SHA256]));
-    expect(columnsOf(queries[0].text)).toEqual(SUMMARY_COLUMNS);
+    expect(queries[0]?.values).toEqual(expect.arrayContaining([REALM_ID, 'light', SHA256]));
+    expect(columnsOf(defined(queries[0]).text)).toEqual(SUMMARY_COLUMNS);
   });
 
   it('answers what a delete removed, without its bytes', async () => {
@@ -179,8 +185,8 @@ describe('realmBrandLogos (#695)', () => {
       updatedAt: 1700000000000,
     });
     await expect(repo.delete(REALM_ID, 'light')).resolves.toBeUndefined();
-    expect(queries[0].text).toMatch(/^delete from "realm_brand_logos"/i);
-    expect(columnsOf(queries[0].text)).toEqual(SUMMARY_COLUMNS);
+    expect(queries[0]?.text).toMatch(/^delete from "realm_brand_logos"/i);
+    expect(columnsOf(defined(queries[0]).text)).toEqual(SUMMARY_COLUMNS);
   });
 
   it('answers a realm id that is not a UUID without a statement', async () => {

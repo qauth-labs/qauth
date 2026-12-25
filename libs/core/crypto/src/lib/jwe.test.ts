@@ -284,8 +284,8 @@ describe('decryptJwe negative cases', () => {
   it('rejects a JWE whose ciphertext was tampered with', async () => {
     const pair = await generateEphemeralEncryptionKeyPair();
     const parts = (await encryptedFor(pair)).split('.');
-    const ciphertext = base64url.decode(parts[3]);
-    ciphertext[0] ^= 0xff;
+    const ciphertext = base64url.decode(parts[3] ?? '');
+    ciphertext[0] = (ciphertext[0] ?? 0) ^ 0xff;
     parts[3] = base64url.encode(ciphertext);
 
     await expect(decryptJwe(parts.join('.'), pair.privateKey, HAIP_PINS)).rejects.toBeInstanceOf(
@@ -296,8 +296,8 @@ describe('decryptJwe negative cases', () => {
   it('rejects a JWE whose authentication tag was tampered with', async () => {
     const pair = await generateEphemeralEncryptionKeyPair();
     const parts = (await encryptedFor(pair)).split('.');
-    const tag = base64url.decode(parts[4]);
-    tag[0] ^= 0xff;
+    const tag = base64url.decode(parts[4] ?? '');
+    tag[0] = (tag[0] ?? 0) ^ 0xff;
     parts[4] = base64url.encode(tag);
 
     await expect(decryptJwe(parts.join('.'), pair.privateKey, HAIP_PINS)).rejects.toBeInstanceOf(
@@ -308,8 +308,8 @@ describe('decryptJwe negative cases', () => {
   it('rejects a JWE whose IV was tampered with', async () => {
     const pair = await generateEphemeralEncryptionKeyPair();
     const parts = (await encryptedFor(pair)).split('.');
-    const iv = base64url.decode(parts[2]);
-    iv[0] ^= 0xff;
+    const iv = base64url.decode(parts[2] ?? '');
+    iv[0] = (iv[0] ?? 0) ^ 0xff;
     parts[2] = base64url.encode(iv);
 
     await expect(decryptJwe(parts.join('.'), pair.privateKey, HAIP_PINS)).rejects.toBeInstanceOf(
@@ -322,7 +322,7 @@ describe('decryptJwe negative cases', () => {
     const attacker = await generateEphemeralEncryptionKeyPair();
     const parts = (await encryptedFor(pair)).split('.');
 
-    const header = JSON.parse(new TextDecoder().decode(base64url.decode(parts[0]))) as Record<
+    const header = JSON.parse(new TextDecoder().decode(base64url.decode(parts[0] ?? ''))) as Record<
       string,
       unknown
     >;
@@ -383,8 +383,8 @@ describe('decryptJwe negative cases', () => {
     const jwe = await encryptedFor(pair);
 
     const tamperedParts = jwe.split('.');
-    const ciphertext = base64url.decode(tamperedParts[3]);
-    ciphertext[0] ^= 0xff;
+    const ciphertext = base64url.decode(tamperedParts[3] ?? '');
+    ciphertext[0] = (ciphertext[0] ?? 0) ^ 0xff;
     tamperedParts[3] = base64url.encode(ciphertext);
 
     const rewrittenAlgParts = jwe.split('.');

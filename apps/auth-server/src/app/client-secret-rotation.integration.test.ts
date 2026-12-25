@@ -439,7 +439,10 @@ describe('client secret rotation with two active secrets (#606, real containers)
       data?: T;
       error?: { code: string; status: number };
     }
-    type PortalClient = Record<string, (...args: unknown[]) => Promise<PortalResult<never>>>;
+    type PortalClient = Record<
+      'addClientSecret' | 'listClientSecrets' | 'retireClientSecret',
+      (...args: unknown[]) => Promise<PortalResult<never>>
+    >;
 
     let saved: Record<string, string | undefined> = {};
 

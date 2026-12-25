@@ -20,6 +20,7 @@ import type {
 import { DbClient } from '../db';
 import { realmKeyDenylist, realmKeys, realmPublicKeys } from '../schema/keys';
 import { createRealmPublicKeysRepository } from './realm-public-keys.repository';
+import { returnedRow } from './returned-row';
 
 /**
  * Every `realm_keys` column except the wrapped material (`ciphertext`, `iv`,
@@ -73,10 +74,10 @@ export function createRealmKeysRepository(defaultDb: DbClient): RealmKeysReposit
         // A savepoint inside an outer transaction, so the two inserts stay
         // all-or-nothing even when the caller catches the error and goes on.
         return await invoker.transaction(async (innerTx) => {
-          const [created] = await innerTx
-            .insert(realmKeys)
-            .values(input.key)
-            .returning(REALM_KEY_COLUMNS);
+          const created = returnedRow(
+            await innerTx.insert(realmKeys).values(input.key).returning(REALM_KEY_COLUMNS),
+            'realmKeys.create'
+          );
 
           if (input.publicJwk !== undefined) {
             await innerTx.insert(realmPublicKeys).values({

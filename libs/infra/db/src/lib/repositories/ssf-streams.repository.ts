@@ -18,6 +18,7 @@ import { eventDeliveries } from '../schema/event-deliveries';
 import { ssfStreams, ssfStreamSubjects } from '../schema/ssf';
 import { refreshTokens } from '../schema/tokens';
 import { withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 
 /**
  * The delivery route kind of the Shared Signals Framework transmitter: the
@@ -282,10 +283,13 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           sql`select 1 from ${ssfStreams} where ${ssfStreams.id} = ${streamId} for update`
         );
         if (locked.length === 0) return 'missing';
-        const [{ count }] = await tx
-          .select({ count: sql<number>`count(*)::int` })
-          .from(ssfStreamSubjects)
-          .where(eq(ssfStreamSubjects.streamId, streamId));
+        const { count } = returnedRow(
+          await tx
+            .select({ count: sql<number>`count(*)::int` })
+            .from(ssfStreamSubjects)
+            .where(eq(ssfStreamSubjects.streamId, streamId)),
+          'ssfStreams: counting the subjects'
+        );
         const [present] = await tx
           .select({ key: ssfStreamSubjects.subjectKey })
           .from(ssfStreamSubjects)
@@ -470,10 +474,13 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
         eq(eventDeliveries.destinationKind, SSF_DELIVERY_KIND),
         eq(eventDeliveries.destinationId, streamId)
       );
-      const [{ pending }] = await db
-        .select({ pending: sql<number>`count(*)::int` })
-        .from(eventDeliveries)
-        .where(and(ofStream, eq(eventDeliveries.status, 'pending')));
+      const { pending } = returnedRow(
+        await db
+          .select({ pending: sql<number>`count(*)::int` })
+          .from(eventDeliveries)
+          .where(and(ofStream, eq(eventDeliveries.status, 'pending'))),
+        'ssfStreams: counting the pending deliveries'
+      );
       const [failure] = await db
         .select({
           eventId: eventDeliveries.eventId,

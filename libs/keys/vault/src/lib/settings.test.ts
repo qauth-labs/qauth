@@ -234,7 +234,7 @@ describe('the Vault settings', () => {
       'KEK_VAULT_TOKEN_FILE',
       'KEK_VAULT_SECRET_ID_FILE',
     ]);
-    expect(warnings[0].message).toMatch(/mode 644/);
+    expect(warnings[0]?.message).toMatch(/mode 644/);
     expect(JSON.stringify(warnings)).not.toContain(TOKEN);
   });
 

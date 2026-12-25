@@ -17,8 +17,9 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import { createPgKeyStore } from '../testing/pg-key-store';
@@ -82,15 +83,15 @@ describe('realm key boot integration (real Postgres)', () => {
       testCtx.skip();
       return;
     }
-    await pools[0].query(truncateDomainTablesStatement());
+    await defined(pools[0]).query(truncateDomainTablesStatement());
   });
 
   async function seedRealm(): Promise<string> {
-    const { rows } = await pools[0].query<{ id: string }>(
+    const { rows } = await defined(pools[0]).query<{ id: string }>(
       'INSERT INTO realms (name) VALUES ($1) RETURNING id',
       [`realm-${Math.random().toString(36).slice(2)}`]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   function bootOn(
@@ -99,7 +100,7 @@ describe('realm key boot integration (real Postgres)', () => {
     environmentKeys?: EnvironmentKeySettings
   ): Promise<RealmKeysBootResult> {
     return bootRealmKeys({
-      store: createPgKeyStore(pools[node]),
+      store: createPgKeyStore(defined(pools[node])),
       kekProvider,
       enabledSignatureAlgorithms: ['EdDSA'],
       hybridSigning: false,
@@ -109,7 +110,7 @@ describe('realm key boot integration (real Postgres)', () => {
   }
 
   async function keyRows(realmId: string): Promise<KeyRow[]> {
-    const { rows } = await pools[0].query<KeyRow>(
+    const { rows } = await defined(pools[0]).query<KeyRow>(
       'SELECT * FROM realm_keys WHERE realm_id = $1 ORDER BY purpose, algorithm',
       [realmId]
     );
@@ -117,10 +118,10 @@ describe('realm key boot integration (real Postgres)', () => {
   }
 
   async function publicJwks(realmId: string): Promise<Record<string, Record<string, unknown>>> {
-    const { rows } = await pools[0].query<{ kid: string; public_jwk: Record<string, unknown> }>(
-      'SELECT kid, public_jwk FROM realm_public_keys WHERE realm_id = $1',
-      [realmId]
-    );
+    const { rows } = await defined(pools[0]).query<{
+      kid: string;
+      public_jwk: Record<string, unknown>;
+    }>('SELECT kid, public_jwk FROM realm_public_keys WHERE realm_id = $1', [realmId]);
     return Object.fromEntries(rows.map((row) => [row.kid, row.public_jwk]));
   }
 
@@ -143,6 +144,8 @@ describe('realm key boot integration (real Postgres)', () => {
 
     const jwks = await publicJwks(realmId);
     const [ed25519, rs256] = first.imported;
+    assert.isDefined(ed25519);
+    assert.isDefined(rs256);
     const edJwk = createPublicKey(ED25519.publicKey).export({ format: 'jwk' });
     const rsaJwk = createPublicKey(RSA.publicKey).export({ format: 'jwk' });
     expect(jwks[ed25519.kid]).toMatchObject({ ...edJwk, kid: ed25519.kid, alg: 'EdDSA' });
@@ -217,14 +220,14 @@ describe('realm key boot integration (real Postgres)', () => {
       expect.objectContaining({
         kid: firstKid,
         status: 'retired',
-        activeKid: second.replaced[0].kid,
+        activeKid: defined(second.replaced[0]).kid,
       }),
     ]);
     const cookieRows = (await keyRows(realmId)).filter((row) => row.purpose === 'cookie_hmac');
     expect(cookieRows.map((row) => [row.kid, row.status]).sort()).toEqual(
       [
         [firstKid, 'retired'],
-        [second.replaced[0].kid, 'active'],
+        [defined(second.replaced[0]).kid, 'active'],
       ].sort()
     );
     const retired = cookieRows.find((row) => row.kid === firstKid);
@@ -237,7 +240,7 @@ describe('realm key boot integration (real Postgres)', () => {
 
     await expect(
       bootRealmKeys({
-        store: createPgKeyStore(pools[0]),
+        store: createPgKeyStore(defined(pools[0])),
         kekProvider: localProvider({}),
         enabledSignatureAlgorithms: ['EdDSA'],
         hybridSigning: false,

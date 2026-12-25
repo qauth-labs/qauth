@@ -14,8 +14,9 @@
  */
 import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { InvalidRealmHostError, resolveRpId } from '@qauth-labs/shared-validation';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DbTransaction, UserCredentialsRepository } from '../../types';
 import { users } from '../schema';
@@ -86,6 +87,7 @@ describe('passkey relying-party columns (real Postgres)', () => {
   ): Promise<RpIdEnrolmentLock> {
     const lock = await realmsRepo.lockRpIdForEnrolment(tx, realmId);
     const [user] = await tx.insert(users).values({ realmId }).returning();
+    assert.isDefined(user);
     await credentials.create(
       {
         userId: user.id,
@@ -140,7 +142,7 @@ describe('passkey relying-party columns (real Postgres)', () => {
       await expect(realmsRepo.setWebAuthnRpId(realm.id, '192.0.2.1')).rejects.toBeInstanceOf(
         InvalidRealmHostError
       );
-      expect((await storedLock(realm.id)).webauthn_rp_id).toBeNull();
+      expect((await storedLock(realm.id))?.webauthn_rp_id).toBeNull();
     });
 
     it('refuses what cannot be an RP ID in the CHECK, for a writer that skips the repository', async () => {
@@ -184,7 +186,7 @@ describe('passkey relying-party columns (real Postgres)', () => {
           throw new Error('the passkey could not be stored');
         })
       ).rejects.toThrow('the passkey could not be stored');
-      expect((await storedLock(realm.id)).webauthn_rp_id_locked_at).toBeNull();
+      expect((await storedLock(realm.id))?.webauthn_rp_id_locked_at).toBeNull();
     });
 
     it('makes a later change of the RP ID fail at the database, whoever writes it', async () => {
@@ -272,7 +274,7 @@ describe('passkey relying-party columns (real Postgres)', () => {
           `SELECT count(*) AS waiting FROM pg_stat_activity
            WHERE datname = current_database() AND wait_event_type = 'Lock'`
         );
-        if (Number(rows[0].waiting) > 0) break;
+        if (Number(defined(rows[0]).waiting) > 0) break;
         if (Date.now() > deadline) throw new Error('the second enrolment never waited');
         await new Promise((settle) => setTimeout(settle, 20));
       }
@@ -289,7 +291,7 @@ describe('passkey relying-party columns (real Postgres)', () => {
         `SELECT count(*) FROM user_credentials WHERE realm_id = $1 AND provider_type = 'webauthn'`,
         [realm.id]
       );
-      expect(Number(rows[0].count)).toBe(2);
+      expect(Number(defined(rows[0]).count)).toBe(2);
     });
   });
 
@@ -301,7 +303,7 @@ describe('passkey relying-party columns (real Postgres)', () => {
          VALUES ($1, 'app', 'hash', 'App', '[]') RETURNING webauthn_allowed_origins`,
         [realm.id]
       );
-      expect(rows[0].webauthn_allowed_origins).toEqual([]);
+      expect(rows[0]?.webauthn_allowed_origins).toEqual([]);
 
       await expect(
         database().pool.query(
@@ -317,8 +319,8 @@ describe('passkey relying-party columns (real Postgres)', () => {
 
     it('refuses a second webauthn credential with the same id in the realm, for any user', async () => {
       const realm = await seedRealm();
-      const ada = await seedUser(realm.id);
-      const grace = await seedUser(realm.id);
+      const ada = defined(await seedUser(realm.id));
+      const grace = defined(await seedUser(realm.id));
       const row = (userId: string) => ({
         userId,
         realmId: realm.id,
@@ -339,7 +341,7 @@ describe('passkey relying-party columns (real Postgres)', () => {
       const tenant = await seedRealm('tenant', 'tenant.example.com');
       for (const realm of [master, tenant]) {
         await credentials.create({
-          userId: (await seedUser(realm.id)).id,
+          userId: defined(await seedUser(realm.id)).id,
           realmId: realm.id,
           providerType: 'webauthn',
           externalSub: CREDENTIAL_ID,

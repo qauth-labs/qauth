@@ -10,6 +10,7 @@ import { DbClient } from '../db';
 import { oauthClients } from '../schema/core';
 import { authorizationCodes } from '../schema/tokens';
 import { withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 
 /**
  * Factory function that creates an authorization codes repository
@@ -30,8 +31,8 @@ export function createAuthorizationCodesRepository(
      */
     async create(data: NewAuthorizationCode, tx?: DbClient): Promise<AuthorizationCode> {
       const invoker = tx ?? defaultDb;
-      const [authCode] = await invoker.insert(authorizationCodes).values(data).returning();
-      return authCode;
+      const rows = await invoker.insert(authorizationCodes).values(data).returning();
+      return returnedRow(rows, 'authorizationCodes.create');
     },
 
     /**

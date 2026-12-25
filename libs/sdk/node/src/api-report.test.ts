@@ -55,12 +55,12 @@ function reportedNames(): Record<string, string[]> {
   for (const line of readFileSync(REPORT, 'utf8').split('\n')) {
     const heading = /^## `([^`]+)`/.exec(line);
     if (heading) {
-      entry = heading[1];
+      entry = heading[1] ?? '';
       report[entry] = [];
       continue;
     }
     const item = /^- `([^`]+)`( \(type\))?$/.exec(line);
-    if (item && entry !== undefined) report[entry].push(`${item[1]}${item[2] ?? ''}`);
+    if (item && entry !== undefined) report[entry]?.push(`${item[1]}${item[2] ?? ''}`);
   }
   for (const names of Object.values(report)) names.sort();
   return report;

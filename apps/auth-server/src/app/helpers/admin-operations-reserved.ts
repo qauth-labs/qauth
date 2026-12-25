@@ -180,7 +180,7 @@ const REALM_POLICIES = (() => {
     ...document['registration'],
     dynamicRegistrationAllowedScopes: ['openid'],
     cimd: {
-      ...(document['registration']['cimd'] as Record<string, unknown>),
+      ...(document['registration']?.['cimd'] as Record<string, unknown>),
       trustPolicy: 'allowlist',
       trustedDomains: ['clients.example'],
     },
@@ -189,7 +189,7 @@ const REALM_POLICIES = (() => {
     ...document['registration'],
     dynamicRegistrationEnabled: false,
     cimd: {
-      ...(document['registration']['cimd'] as Record<string, unknown>),
+      ...(document['registration']?.['cimd'] as Record<string, unknown>),
       deniedDomains: ['bad.example'],
     },
   };

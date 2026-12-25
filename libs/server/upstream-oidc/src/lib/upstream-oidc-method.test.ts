@@ -10,7 +10,7 @@ import {
   startUpstreamStep,
   type UpstreamStart,
 } from '@qauth-labs/server-federation';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 import {
   createFakeProvider,
@@ -309,6 +309,7 @@ describe('the callback', () => {
       ]);
 
       const [form] = s.provider.tokenRequests;
+      assert.isDefined(form);
       expect(form.get('grant_type')).toBe('authorization_code');
       expect(form.get('redirect_uri')).toBe(REDIRECT_URI);
       expect(s256(form.get('code_verifier') ?? '')).toBe(
@@ -357,8 +358,11 @@ describe('the callback', () => {
         },
       },
     ]);
-    const claims = s.host.signerCalls[0].request?.['claims'] as Record<string, number>;
-    expect(claims['exp'] - claims['iat']).toBe(60);
+    const claims = s.host.signerCalls[0]?.request?.['claims'] as {
+      exp: number;
+      iat: number;
+    };
+    expect(claims.exp - claims.iat).toBe(60);
     // What the method holds: a signer of two operations, and no key material.
     expect(Object.keys(s.host.context.signer).sort()).toEqual([
       'getUpstreamJwks',
@@ -378,7 +382,7 @@ describe('the callback', () => {
     expect(s.host.signerCalls).toHaveLength(1);
     // The request the signer received, not the JWT header: the test signer
     // signs with its own key whatever it is asked.
-    expect(s.host.signerCalls[0].request?.['algorithm']).toBe('ES256');
+    expect(s.host.signerCalls[0]?.request?.['algorithm']).toBe('ES256');
   });
 
   it('asks the egress client to follow no redirect on every call', async () => {

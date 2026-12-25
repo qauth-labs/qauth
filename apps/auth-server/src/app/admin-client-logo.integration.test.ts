@@ -1,6 +1,6 @@
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -210,6 +210,7 @@ describe('the logo of a client (#1511, real containers)', () => {
 
     expect(response.statusCode, response.body).toBe(200);
     const [row] = await storedLogos();
+    assert.isDefined(row);
     expect(row).toMatchObject({ oauth_client_id: clientId, width: 40, height: 24 });
     expect(row.image.equals(sent)).toBe(false);
     expect(chunkTypes(row.image)).toEqual(['IHDR', 'IDAT', 'IEND']);
@@ -322,6 +323,7 @@ describe('the logo of a client (#1511, real containers)', () => {
     const editor = await adminWith('editor');
     expect((await upload(editor.token, rgbaPng(12, 10))).statusCode).toBe(200);
     const [row] = await storedLogos();
+    assert.isDefined(row);
     const { rows } = await app().dbPool.query<{ operation_class: string; masked_diff: unknown }>(
       `SELECT operation_class, masked_diff FROM admin_audit_log
         WHERE realm_id = $1 AND operation_id = 'clients.logo.put'`,

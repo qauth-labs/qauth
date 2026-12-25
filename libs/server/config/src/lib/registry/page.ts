@@ -156,7 +156,7 @@ function aliasSection(registry: readonly ConfigKey[]): string[] {
     .flatMap((key) =>
       key.aliases.map((alias) => [code(alias.name), code(key.name), alias.deprecatedSince])
     )
-    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    .sort(([a = ''], [b = '']) => (a < b ? -1 : a > b ? 1 : 0));
   const lines = ['## Renamed keys', ''];
   if (rows.length === 0) {
     lines.push('No key has been renamed.', '');

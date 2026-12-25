@@ -34,6 +34,8 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
   return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
 });
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { testRealm } from '../../../testing/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
 import { registerApiKeyRoutes } from './api-keys';
@@ -196,7 +198,9 @@ describe('POST create — development client (allowed)', () => {
 
     // The persisted row stored a HASH, not the plaintext, and no keyHash leaked
     // into the response.
-    const createArg = (fastify.repositories.apiKeys.create as unknown as Mock).mock.calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.apiKeys.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.keyHash).toBe(`argon2id$${body.key}`);
     expect(createArg.keyHash).not.toBe(body.key);
     expect(createArg.clientId).toBe(CLIENT_ID);

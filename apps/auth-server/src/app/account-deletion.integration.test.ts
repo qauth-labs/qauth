@@ -4,7 +4,7 @@ import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import * as contract from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   baseEnvironment,
@@ -181,6 +181,7 @@ describe('the account API’s deletion of the account (#692, real containers)', 
        RETURNING id::text AS id`,
       [realmId, clientId, developerId, uri, uri === null ? null : 'client']
     );
+    assert.isDefined(row);
     return { id: row.id, clientId };
   }
 
@@ -334,6 +335,7 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       'SELECT count(*)::int AS count FROM sessions WHERE user_id = $1 AND revoked_at IS NULL',
       [userId]
     );
+    assert.isDefined(live);
     expect(live.count).toBeGreaterThan(0);
     expect(answer.json()).toEqual({
       allowed: true,

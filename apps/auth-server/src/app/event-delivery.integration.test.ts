@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { DeliveryRoute } from '@qauth-labs/fastify-plugin-event-delivery';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -95,7 +96,7 @@ describe('the delivery role in the auth server (real containers)', () => {
     const { rows } = await app.dbPool.query<{ id: string }>(
       `SELECT id::text AS id FROM realms WHERE name = 'master'`
     );
-    const realmId = rows[0].id;
+    const realmId = defined(rows[0]).id;
     realm.id = realmId;
     await vi.waitFor(
       async () => {

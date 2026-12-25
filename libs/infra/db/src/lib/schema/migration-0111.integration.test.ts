@@ -16,6 +16,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -72,7 +73,7 @@ describe('migration 0111 — the session and retention policy columns', () => {
        VALUES ($1, '{"password": {"minScore": 2}}'::jsonb, '1-rc.3', 1) RETURNING id`,
       [name]
     );
-    return realm.id;
+    return defined(realm).id;
   }
 
   async function counter(realmId: string): Promise<number> {
@@ -82,7 +83,7 @@ describe('migration 0111 — the session and retention policy columns', () => {
       'SELECT policies_version FROM realms WHERE id = $1',
       [realmId]
     );
-    return row.policies_version;
+    return defined(row).policies_version;
   }
 
   it('leaves every row as it was', async () => {
@@ -136,8 +137,8 @@ describe('migration 0111 — the session and retention policy columns', () => {
     await db().query('UPDATE realms SET updated_at = 5 WHERE id = $1', [realmId]);
     expect(await counter(realmId)).toBe(2);
     // A realm with no policies keeps 0: the boot step fills it.
-    await db().query('UPDATE realms SET sso_idle_timeout = 900 WHERE id = $1', [bare.id]);
-    expect(await counter(bare.id)).toBe(0);
+    await db().query('UPDATE realms SET sso_idle_timeout = 900 WHERE id = $1', [defined(bare).id]);
+    expect(await counter(defined(bare).id)).toBe(0);
     // The counter never moves back.
     await expect(
       db().query('UPDATE realms SET policies_version = 1 WHERE id = $1', [realmId])

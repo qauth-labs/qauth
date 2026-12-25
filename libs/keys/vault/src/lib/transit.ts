@@ -47,11 +47,11 @@ export interface ParsedCiphertext {
  */
 export function parseCiphertext(text: unknown): ParsedCiphertext | undefined {
   if (typeof text !== 'string') return undefined;
-  const match = CIPHERTEXT.exec(text);
-  if (match === null || match[2] === '') return undefined;
-  const version = Number(match[1]);
+  const [, versionText, body] = CIPHERTEXT.exec(text) ?? [];
+  if (versionText === undefined || !body) return undefined;
+  const version = Number(versionText);
   if (!isKeyVersion(version)) return undefined;
-  const bytes = Buffer.from(match[2], 'base64');
-  if (bytes.toString('base64') !== match[2]) return undefined;
+  const bytes = Buffer.from(body, 'base64');
+  if (bytes.toString('base64') !== body) return undefined;
   return { version, bytes };
 }

@@ -109,7 +109,7 @@ describe('createPasswordValidator — input bounds', () => {
     validator.validatePasswordStrength(password);
 
     expect(zxcvbnSpy).toHaveBeenCalledTimes(1);
-    expect((zxcvbnSpy.mock.calls[0][0] as string).length).toBe(ZXCVBN_MAX_INPUT_LENGTH);
+    expect(String(zxcvbnSpy.mock.calls[0]?.[0]).length).toBe(ZXCVBN_MAX_INPUT_LENGTH);
   });
 
   it('scores a short password in full', () => {

@@ -54,7 +54,7 @@ export function createMemorySendCaps(
   const retry = (times: readonly number[], window: SendWindow, at: number) => {
     const inWindow = within(times, window, at);
     const leaving = inWindow[inWindow.length - window.limit];
-    return Math.max(1, leaving + window.windowMs - at);
+    return leaving === undefined ? 1 : Math.max(1, leaving + window.windowMs - at);
   };
   /** Claim a mark for `ttl`: `true` when none was live. */
   const claim = (key: string, ttl: number, at: number) => {

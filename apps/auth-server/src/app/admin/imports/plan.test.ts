@@ -4,8 +4,9 @@ import {
   type RealmFileClient,
   realmFileClientSchema,
 } from '@qauth-labs/realm-file';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { ADMIN_API_AUDIENCE } from '@qauth-labs/shared-validation';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { IMPORT_CLIENT_FIELD_NAMES } from './client-fields';
 import { type ImportChange, type ImportPlan, planDigest, planImport } from './plan';
@@ -105,8 +106,8 @@ describe('the plan of a fixture state and file (#518)', () => {
   it('lists every change, section by section, with what each needs', () => {
     const file = fileOf({
       policies: policiesOf((document) => {
-        document['password']['minScore'] = 1;
-        document['tokens']['accessTokenLifespanSeconds'] = 300;
+        defined(document['password'])['minScore'] = 1;
+        defined(document['tokens'])['accessTokenLifespanSeconds'] = 300;
       }),
       clients: [
         {
@@ -180,6 +181,11 @@ describe('the plan of a fixture state and file (#518)', () => {
     ]);
 
     const [lifetime, score, name, redirects, created] = plan.changes;
+    assert.isDefined(lifetime);
+    assert.isDefined(score);
+    assert.isDefined(name);
+    assert.isDefined(redirects);
+    assert.isDefined(created);
     expect([lifetime.before, lifetime.after]).toEqual([900, 300]);
     expect([score.before, score.after]).toEqual([2, 1]);
     expect([name.before, name.after]).toEqual(['App', 'The App']);
@@ -283,7 +289,7 @@ describe('the plan of a fixture state and file (#518)', () => {
         '/clients/1/client_id',
         '/clients/2/client_id',
       ]);
-      expect((error as ImportPlanError).issues[0].message).toContain('the system client');
+      expect((error as ImportPlanError).issues[0]?.message).toContain('the system client');
     }
   });
 
@@ -557,7 +563,7 @@ describe('the class of a plan (#518)', () => {
       [SIGNED, targets],
       [targets, SIGNED],
     ]) {
-      expect(changeOfField('id_jag_targets', before, after)).toMatchObject({
+      expect(changeOfField('id_jag_targets', defined(before), defined(after))).toMatchObject({
         class: 'security',
         effects: ['token-content'],
         permissions: ['clients.security'],
@@ -578,7 +584,7 @@ describe('the digest of a plan (#518)', () => {
   const file = () =>
     fileOf({
       policies: policiesOf((document) => {
-        document['password']['minScore'] = 3;
+        defined(document['password'])['minScore'] = 3;
       }),
       clients: [{ ...APP, scopes: ['profile', 'openid', 'email'] }, WORKER],
     });
@@ -587,7 +593,7 @@ describe('the digest of a plan (#518)', () => {
     const first = planImport(stateOf(), file());
     const reordered = fileOf({
       policies: policiesOf((document) => {
-        document['password']['minScore'] = 3;
+        defined(document['password'])['minScore'] = 3;
       }),
       clients: [WORKER, { ...APP, scopes: ['email', 'openid', 'profile'] }],
     });
@@ -607,7 +613,7 @@ describe('the digest of a plan (#518)', () => {
         stateOf(),
         fileOf({
           policies: policiesOf((document) => {
-            document['password']['minScore'] = 4;
+            defined(document['password'])['minScore'] = 4;
           }),
           clients: [{ ...APP, scopes: ['profile', 'openid', 'email'] }, WORKER],
         })
@@ -633,8 +639,8 @@ describe('a file built from the realm’s state (#518)', () => {
   it('plans no change', () => {
     const state = stateOf({
       policies: policiesOf((document) => {
-        document['password']['minScore'] = 4;
-        document['tokens']['accessTokenLifespanSeconds'] = 600;
+        defined(document['password'])['minScore'] = 4;
+        defined(document['tokens'])['accessTokenLifespanSeconds'] = 600;
       }),
     });
     const file = parseRealmFile({
@@ -695,8 +701,8 @@ describe('deletes (#518)', () => {
         permissions: ['clients.security'],
       },
     ]);
-    expect(plan.changes[0].before).toMatchObject({ client_id: 'worker', name: 'Report worker' });
-    expect(plan.changes[0].after).toBeNull();
+    expect(plan.changes[0]?.before).toMatchObject({ client_id: 'worker', name: 'Report worker' });
+    expect(plan.changes[0]?.after).toBeNull();
     expect(plan.prune).toBe(true);
   });
 
@@ -708,10 +714,10 @@ describe('deletes (#518)', () => {
 describe('the secrets a file needs (#518)', () => {
   const smtp = (host = 'smtp.example.com') =>
     policiesOf((document) => {
-      document['mail']['provider'] = 'smtp';
-      document['mail']['fromAddress'] = 'no-reply@example.com';
-      document['mail']['smtp'] = {
-        ...(document['mail']['smtp'] as object),
+      defined(document['mail'])['provider'] = 'smtp';
+      defined(document['mail'])['fromAddress'] = 'no-reply@example.com';
+      defined(document['mail'])['smtp'] = {
+        ...(defined(document['mail'])['smtp'] as object),
         host,
         port: 587,
         user: 'mailer',

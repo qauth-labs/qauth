@@ -809,7 +809,7 @@ export const REGISTRY: readonly GalleryEntry[] = [
     states: (['info', 'success', 'warning', 'error'] as const).map((variant) => ({
       name: variant,
       render: () => (
-        <Alert variant={variant} title={`${variant[0].toUpperCase()}${variant.slice(1)}`}>
+        <Alert variant={variant} title={`${variant.charAt(0).toUpperCase()}${variant.slice(1)}`}>
           <p>The message says what happened and what to do.</p>
         </Alert>
       ),

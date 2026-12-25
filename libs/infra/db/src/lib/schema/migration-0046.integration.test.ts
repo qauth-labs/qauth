@@ -25,6 +25,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -91,7 +92,7 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
     );
     await db().query(
       `INSERT INTO realm_hosts (host, realm_id, kind) VALUES ('auth.example.com', $1, 'primary')`,
-      [master.id]
+      [defined(master).id]
     );
     const {
       rows: [other],
@@ -100,9 +101,9 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
       rows: [user],
     } = await db().query<{ id: string }>(
       `INSERT INTO users (realm_id, enabled) VALUES ($1, true) RETURNING id`,
-      [master.id]
+      [defined(master).id]
     );
-    return { master: master.id, other: other.id, user: user.id };
+    return { master: defined(master).id, other: defined(other).id, user: defined(user).id };
   }
 
   async function policyColumns(realmId: string): Promise<PolicyColumns> {
@@ -112,7 +113,7 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
       `SELECT policies, policy_schema_version, policies_version FROM realms WHERE id = $1`,
       [realmId]
     );
-    return row;
+    return defined(row);
   }
 
   /** Give a realm policies by hand, as the policy store's write does. */
@@ -166,11 +167,11 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
     );
     await db().query(
       `UPDATE realms SET dynamic_registration_allowed_scopes = '["openid"]'::jsonb WHERE id = $1`,
-      [realm.id]
+      [defined(realm).id]
     );
 
     // A realm with no policies keeps counter 0: the boot step fills it.
-    expect(await policyColumns(realm.id)).toEqual({
+    expect(await policyColumns(defined(realm).id)).toEqual({
       policies: {},
       policy_schema_version: null,
       policies_version: 0,

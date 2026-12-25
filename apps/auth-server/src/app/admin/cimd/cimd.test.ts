@@ -16,6 +16,8 @@ vi.mock('../pipeline', async (importOriginal) => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { PERMISSION_REGISTRY } from '../../helpers/admin-permissions';
 import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
@@ -175,7 +177,7 @@ describe('the CIMD validator of the admin API (#604)', () => {
     it('is an experimental read that passes the API conventions', async () => {
       const document = await cimdDocument();
       expect(Object.keys(document.paths)).toEqual([CIMD_VALIDATE_PATH]);
-      const post = document.paths[CIMD_VALIDATE_PATH]['post'];
+      const post = defined(document.paths[CIMD_VALIDATE_PATH]?.['post']);
       expect(post).toMatchObject({
         operationId: CIMD_OPERATION_IDS.validate,
         'x-qauth-class': 'read',

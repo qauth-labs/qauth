@@ -3,6 +3,7 @@ import {
   QR_CODE_IMAGE_PATTERN,
   QR_CODE_LABEL,
 } from '@qauth-labs/shared-interaction-contract';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -110,12 +111,12 @@ const GF_LOG = new Uint8Array(256);
     x <<= 1;
     if (x & 0x100) x ^= 0x11d;
   }
-  for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+  for (let i = 255; i < 512; i++) GF_EXP[i] = defined(GF_EXP[i - 255]);
 }
 
 function gfMul(a: number, b: number): number {
   if (a === 0 || b === 0) return 0;
-  return GF_EXP[GF_LOG[a] + GF_LOG[b]];
+  return defined(GF_EXP[defined(GF_LOG[a]) + defined(GF_LOG[b])]);
 }
 
 function rawDataModules(version: number): number {
@@ -135,7 +136,7 @@ function rawDataModules(version: number): number {
  * symbol no scanner can read.
  */
 function alignmentPositions(version: number): readonly number[] {
-  return ISO_ALIGNMENT_POSITIONS[version];
+  return defined(ISO_ALIGNMENT_POSITIONS[version]);
 }
 
 /** Modules a decoder must skip: everything that is not payload. */
@@ -143,7 +144,7 @@ function functionMap(version: number): boolean[][] {
   const size = version * 4 + 17;
   const reserved = Array.from({ length: size }, () => new Array<boolean>(size).fill(false));
   const mark = (x: number, y: number) => {
-    if (x >= 0 && x < size && y >= 0 && y < size) reserved[y][x] = true;
+    if (x >= 0 && x < size && y >= 0 && y < size) defined(reserved[y])[x] = true;
   };
 
   for (let i = 0; i < size; i++) {
@@ -174,7 +175,8 @@ function functionMap(version: number): boolean[][] {
         (i === positions.length - 1 && j === 0);
       if (corner) continue;
       for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) mark(positions[i] + dx, positions[j] + dy);
+        for (let dx = -2; dx <= 2; dx++)
+          mark(defined(positions[i]) + dx, defined(positions[j]) + dy);
       }
     }
   }
@@ -185,9 +187,9 @@ function functionMap(version: number): boolean[][] {
 function readFormat(modules: readonly (readonly boolean[])[]): { ecc: number; mask: number } {
   const size = modules.length;
   const bits: boolean[] = [];
-  for (let i = 0; i <= 5; i++) bits.push(modules[i][8]);
-  bits.push(modules[7][8], modules[8][8], modules[8][7]);
-  for (let i = 9; i < 15; i++) bits.push(modules[8][14 - i]);
+  for (let i = 0; i <= 5; i++) bits.push(defined(modules[i]?.[8]));
+  bits.push(defined(modules[7]?.[8]), defined(modules[8]?.[8]), defined(modules[8]?.[7]));
+  for (let i = 9; i < 15; i++) bits.push(defined(modules[8]?.[14 - i]));
 
   let value = 0;
   for (let i = 0; i < 15; i++) if (bits[i]) value |= 1 << i;
@@ -243,8 +245,8 @@ function decodeQr(qr: { size: number; version: number; modules: readonly (readon
         const x = right - j;
         const upward = ((right + 1) & 2) === 0;
         const y = upward ? size - 1 - vert : vert;
-        if (reserved[y][x]) continue;
-        const dark = modules[y][x] !== maskBit(mask, x, y);
+        if (defined(reserved[y])[x]) continue;
+        const dark = defined(modules[y])[x] !== maskBit(mask, x, y);
         bits.push(dark ? 1 : 0);
       }
     }
@@ -254,14 +256,14 @@ function decodeQr(qr: { size: number; version: number; modules: readonly (readon
   const interleaved: number[] = [];
   for (let i = 0; i + 8 <= bits.length && interleaved.length < total; i += 8) {
     let byte = 0;
-    for (let j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j];
+    for (let j = 0; j < 8; j++) byte = (byte << 1) | defined(bits[i + j]);
     interleaved.push(byte);
   }
   expect(interleaved.length).toBe(total);
 
   // De-interleave into blocks.
-  const numBlocks = BLOCKS_M[version];
-  const eccLen = ECC_PER_BLOCK_M[version];
+  const numBlocks = defined(BLOCKS_M[version]);
+  const eccLen = defined(ECC_PER_BLOCK_M[version]);
   const shortLen = Math.floor(total / numBlocks);
   const numShort = numBlocks - (total % numBlocks);
   const blocks: number[][] = Array.from({ length: numBlocks }, () => []);
@@ -271,11 +273,11 @@ function decodeQr(qr: { size: number; version: number; modules: readonly (readon
   const maxDataLen = shortLen - eccLen + 1;
   for (let i = 0; i < maxDataLen; i++) {
     for (let b = 0; b < numBlocks; b++) {
-      if (i < dataLenOf(b)) blocks[b].push(interleaved[cursor++]);
+      if (i < dataLenOf(b)) defined(blocks[b]).push(defined(interleaved[cursor++]));
     }
   }
   for (let i = 0; i < eccLen; i++) {
-    for (let b = 0; b < numBlocks; b++) blocks[b].push(interleaved[cursor++]);
+    for (let b = 0; b < numBlocks; b++) defined(blocks[b]).push(defined(interleaved[cursor++]));
   }
   expect(cursor).toBe(total);
 
@@ -283,13 +285,13 @@ function decodeQr(qr: { size: number; version: number; modules: readonly (readon
   for (const block of blocks) {
     for (let s = 0; s < eccLen; s++) {
       let acc = 0;
-      for (const coefficient of block) acc = gfMul(acc, GF_EXP[s]) ^ coefficient;
+      for (const coefficient of block) acc = gfMul(acc, defined(GF_EXP[s])) ^ coefficient;
       expect(acc).toBe(0);
     }
   }
 
   const data: number[] = [];
-  for (let b = 0; b < numBlocks; b++) data.push(...blocks[b].slice(0, dataLenOf(b)));
+  for (let b = 0; b < numBlocks; b++) data.push(...defined(blocks[b]).slice(0, dataLenOf(b)));
 
   // Parse the byte-mode segment.
   const dataBits: number[] = [];
@@ -344,7 +346,7 @@ describe('qrAlignmentPatternPositions — pinned to ISO/IEC 18004 Annex E', () =
   const VERSIONS = Array.from({ length: 40 }, (_, i) => i + 1);
 
   it.each(VERSIONS)('version %i places its alignment patterns where the standard says', (v) => {
-    expect(qrAlignmentPatternPositions(v)).toEqual([...ISO_ALIGNMENT_POSITIONS[v]]);
+    expect(qrAlignmentPatternPositions(v)).toEqual([...defined(ISO_ALIGNMENT_POSITIONS[v])]);
   });
 
   it('marks the alignment centres dark in a real (version >= 7) symbol', () => {
@@ -353,7 +355,7 @@ describe('qrAlignmentPatternPositions — pinned to ISO/IEC 18004 Annex E', () =
     // wrong step first becomes observable.
     const qr = encodeQrCode('openid4vp://?' + 'a'.repeat(680))!;
     expect(qr.version).toBeGreaterThanOrEqual(7);
-    const centres = ISO_ALIGNMENT_POSITIONS[qr.version];
+    const centres = defined(ISO_ALIGNMENT_POSITIONS[qr.version]);
     for (const cy of centres) {
       for (const cx of centres) {
         const corner =
@@ -362,10 +364,10 @@ describe('qrAlignmentPatternPositions — pinned to ISO/IEC 18004 Annex E', () =
           (cx === centres[centres.length - 1] && cy === 6);
         if (corner) continue;
         // A 5x5 alignment pattern: dark centre, light ring, dark border.
-        expect(qr.modules[cy][cx]).toBe(true);
-        expect(qr.modules[cy - 1][cx]).toBe(false);
-        expect(qr.modules[cy - 2][cx]).toBe(true);
-        expect(qr.modules[cy][cx + 2]).toBe(true);
+        expect(qr.modules[cy]?.[cx]).toBe(true);
+        expect(qr.modules[cy - 1]?.[cx]).toBe(false);
+        expect(qr.modules[cy - 2]?.[cx]).toBe(true);
+        expect(qr.modules[cy]?.[cx + 2]).toBe(true);
       }
     }
   });
@@ -416,19 +418,19 @@ describe('encodeQrCode — round-trips through an independent reader', () => {
       [0, size - 7],
     ]) {
       // Dark 7x7 border, light ring inside it, dark 3x3 core.
-      expect(modules[oy][ox]).toBe(true);
-      expect(modules[oy + 1][ox + 1]).toBe(false);
-      expect(modules[oy + 3][ox + 3]).toBe(true);
-      expect(modules[oy + 6][ox + 6]).toBe(true);
+      expect(modules[defined(oy)]?.[defined(ox)]).toBe(true);
+      expect(modules[defined(oy) + 1]?.[defined(ox) + 1]).toBe(false);
+      expect(modules[defined(oy) + 3]?.[defined(ox) + 3]).toBe(true);
+      expect(modules[defined(oy) + 6]?.[defined(ox) + 6]).toBe(true);
     }
-    expect(modules[size - 8][8]).toBe(true);
+    expect(modules[size - 8]?.[8]).toBe(true);
   });
 
   it('draws alternating timing patterns', () => {
     const qr = encodeQrCode('https://auth.example.com')!;
     for (let i = 8; i < qr.size - 8; i++) {
-      expect(qr.modules[6][i]).toBe(i % 2 === 0);
-      expect(qr.modules[i][6]).toBe(i % 2 === 0);
+      expect(qr.modules[6]?.[i]).toBe(i % 2 === 0);
+      expect(qr.modules[i]?.[6]).toBe(i % 2 === 0);
     }
   });
 });

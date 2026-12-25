@@ -3,6 +3,7 @@ import { and, desc, eq, InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { DbClient } from '../db';
 import { auditLogs } from '../schema/audit';
 import { oauthClients, users } from '../schema/core';
+import { returnedRow } from './returned-row';
 
 export type AuditLog = InferSelectModel<typeof auditLogs>;
 export type NewAuditLog = InferInsertModel<typeof auditLogs>;
@@ -65,8 +66,8 @@ export function createAuditLogsRepository(defaultDb: DbClient) {
      */
     async create(data: NewAuditLog, tx?: DbClient): Promise<AuditLog> {
       const invoker = tx ?? defaultDb;
-      const [log] = await invoker.insert(auditLogs).values(data).returning();
-      return log;
+      const rows = await invoker.insert(auditLogs).values(data).returning();
+      return returnedRow(rows, 'auditLogs.create');
     },
 
     /**

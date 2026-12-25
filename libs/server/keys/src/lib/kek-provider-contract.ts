@@ -97,7 +97,7 @@ async function wrapped(provider: KekProvider, aad: KeyAad = AAD) {
 /** Flip one bit of a copy of `bytes` at `index`. */
 function flipped(bytes: Uint8Array, index: number): Buffer {
   const copy = Buffer.from(bytes);
-  copy[index] ^= 0x01;
+  copy.writeUInt8(copy.readUInt8(index) ^ 0x01, index);
   return copy;
 }
 

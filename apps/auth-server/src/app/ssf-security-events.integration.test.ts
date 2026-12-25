@@ -11,6 +11,7 @@ import {
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
   createLocalJWKSet,
@@ -308,7 +309,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
         [E2E_REALM_NAME]
       );
       for (const app of processes) app.realmHostCache.clear();
-      return { app: processes[0], realmId: rows[0].id };
+      return { app: defined(processes[0]), realmId: defined(rows[0]).id };
     }
 
     /**
@@ -592,7 +593,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
            VALUES ($1, $2, $3, '["pwd"]', $4) RETURNING id::text AS id`,
           [realmId, user.userId, Date.now(), Date.now() + 3_600_000]
         );
-        sids.push(rows[0].id);
+        sids.push(defined(rows[0]).id);
       }
       const token = await app.repositories.refreshTokens.create({
         userId: user.userId,
@@ -737,7 +738,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
          WHERE destination_kind = 'ssf' AND destination_id = $1`,
         [otherStream]
       );
-      expect(rows.rows[0].count).toBe(0);
+      expect(rows.rows[0]?.count).toBe(0);
       expect(otherReceiver.requests).toHaveLength(0);
     });
 
@@ -786,7 +787,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
          WHERE destination_kind = 'ssf' AND destination_id = $1`,
         [otherStream]
       );
-      expect(rows.rows[0].count).toBe(0);
+      expect(rows.rows[0]?.count).toBe(0);
       expect(otherReceiver.requests).toHaveLength(0);
     });
 

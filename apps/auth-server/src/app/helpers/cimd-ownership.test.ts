@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -64,7 +65,9 @@ function upsertOverwrittenFields(): Set<string> {
   const block = source.slice(setStart, setEnd);
 
   return new Set(
-    [...block.matchAll(/^\s{12}(\w+):/gm)].map((match) => match[1]).filter((f) => f !== 'updatedAt')
+    [...block.matchAll(/^\s{12}(\w+):/gm)]
+      .map((match) => defined(match[1]))
+      .filter((f) => f !== 'updatedAt')
   );
 }
 
@@ -79,7 +82,7 @@ function patchableFields(): Set<string> {
   const end = source.indexOf('.partial()', start);
   const block = source.slice(start, end);
 
-  return new Set([...block.matchAll(/^\s{4}(\w+):/gm)].map((match) => match[1]));
+  return new Set([...block.matchAll(/^\s{4}(\w+):/gm)].map((match) => defined(match[1])));
 }
 
 describe('ADR-012 §3 — a CIMD client is not ownable because its edits would be reverted', () => {

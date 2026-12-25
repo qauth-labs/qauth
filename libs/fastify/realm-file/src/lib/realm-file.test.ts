@@ -1,7 +1,7 @@
 import { manifestSchema, parseManifest } from '@qauth-labs/infra-db/seed-manifest';
 import { REALM_POLICY_REGISTRY } from '@qauth-labs/server-realm-policy';
 import { PRIVATE_JWK_MEMBERS } from '@qauth-labs/shared-validation';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
 import {
@@ -63,6 +63,7 @@ describe('the fixtures (#515)', () => {
 
   it.each(fixtures('invalid'))('refuses invalid/$name at the expected path', ({ name, value }) => {
     const expectation = expected[name];
+    assert.isDefined(expectation);
     const issues = issuesOf(value);
     expect(
       issues.some(
@@ -127,6 +128,7 @@ describe('the top-level keys', () => {
       REALM_FILE_FORMAT
     );
     const [issue] = issuesOf({ format: 'urn:qauth:realm-file:v2', realm: 'master' });
+    assert.isDefined(issue);
     expect(issue.path).toEqual(['format']);
     expect(issue.message).toContain(REALM_FILE_FORMAT);
     expect(issue.message).toContain('urn:qauth:realm-file:v2');
@@ -136,9 +138,9 @@ describe('the top-level keys', () => {
   it('refuse an unknown key, one issue per key, each naming it', () => {
     const issues = issuesOf({ realm: 'master', clinets: [], realm_id: 'x' });
     expect(issues.map(({ path }) => path)).toEqual([['clinets'], ['realm_id']]);
-    expect(issues[0].message).toContain('"clinets"');
-    expect(issues[0].pointer).toBe('/clinets');
-    expect(issues[1].message).toContain('"realm_id"');
+    expect(issues[0]?.message).toContain('"clinets"');
+    expect(issues[0]?.pointer).toBe('/clinets');
+    expect(issues[1]?.message).toContain('"realm_id"');
   });
 
   // Acceptance criterion: a section unknown to this server version is
@@ -149,9 +151,9 @@ describe('the top-level keys', () => {
     (section) => {
       const issues = issuesOf({ realm: 'master', [section]: [] });
       expect(issues).toHaveLength(1);
-      expect(issues[0].path).toEqual([section]);
-      expect(issues[0].message).toContain(`"${section}" is not a section`);
-      expect(issues[0].message).toContain('never skipped');
+      expect(issues[0]?.path).toEqual([section]);
+      expect(issues[0]?.message).toContain(`"${section}" is not a section`);
+      expect(issues[0]?.message).toContain('never skipped');
     }
   );
 
@@ -163,7 +165,7 @@ describe('the top-level keys', () => {
 
   it('refuse what is not an object', () => {
     for (const raw of [null, [], 'master', 1]) {
-      expect(issuesOf(raw)[0].path).toEqual([]);
+      expect(issuesOf(raw)[0]?.path).toEqual([]);
     }
   });
 });
@@ -227,7 +229,7 @@ describe('a secret value', () => {
         jwks: { keys: [{ ...publicJwk, d: 'AQAB' }] },
       },
     });
-    expect(issues[0].path).toEqual(['system_client', 'jwks', 'keys', 0]);
+    expect(issues[0]?.path).toEqual(['system_client', 'jwks', 'keys', 0]);
   });
 
   // "Any field annotated as secret": derived from the policy registry, so a
@@ -246,12 +248,13 @@ describe('a secret value', () => {
           node[segment] = {};
           node = node[segment] as Record<string, unknown>;
         }
+        assert.isDefined(member);
         node[member] = value;
         const issues = issuesOf({ realm: 'master', policies });
         expect(issues, path).toHaveLength(1);
-        expect(issues[0].path).toEqual(['policies', ...segments.slice(0, -1), member]);
-        expect(issues[0].message).toContain(`policies.${path}`);
-        expect(issues[0].message).toContain('secret');
+        expect(issues[0]?.path).toEqual(['policies', ...segments.slice(0, -1), member]);
+        expect(issues[0]?.message).toContain(`policies.${path}`);
+        expect(issues[0]?.message).toContain('secret');
       }
     }
   });
@@ -503,6 +506,7 @@ describe('the clients sections', () => {
   it('refuse what marks a client as developer-owned or dynamically registered', () => {
     for (const member of ['developer_id', 'dynamic_registered_at']) {
       const [issue] = issuesOf({ realm: 'master', clients: [{ ...client, [member]: 'x' }] });
+      assert.isDefined(issue);
       expect(issue.message).toContain('operator-managed clients only');
     }
   });
@@ -680,7 +684,7 @@ describe('natural keys', () => {
     expect(parseRealmFile(raw).system_client?.client_id).toBe('system');
     const result = safeParseRealmFile(raw, { env: { SYSTEM_CLIENT_ID: 'portal' } });
     expect(result.success).toBe(false);
-    expect(!result.success && result.issues[0].path).toEqual(['system_client', 'client_id']);
+    expect(!result.success && result.issues[0]?.path).toEqual(['system_client', 'client_id']);
   });
 
   it('refuse a resource listed twice', () => {
@@ -690,7 +694,7 @@ describe('natural keys', () => {
       clients: 'any_client',
     };
     const issues = issuesOf({ realm: 'master', resources: [resource, resource] });
-    expect(issues[0].path).toEqual(['resources', 1, 'resource']);
+    expect(issues[0]?.path).toEqual(['resources', 1, 'resource']);
   });
 
   it("take a resource's name and status, each optional, and refuse a status or a name it does not know (#605)", () => {
@@ -716,12 +720,12 @@ describe('natural keys', () => {
       ).toBe(true);
     }
     expect(
-      issuesOf({ realm: 'master', resources: [{ ...resource, status: 'paused' }] })[0].path
+      issuesOf({ realm: 'master', resources: [{ ...resource, status: 'paused' }] })[0]?.path
     ).toEqual(['resources', 0, 'status']);
     expect(
-      issuesOf({ realm: 'master', resources: [{ ...resource, name: '<b>Files</b>' }] })[0].path
+      issuesOf({ realm: 'master', resources: [{ ...resource, name: '<b>Files</b>' }] })[0]?.path
     ).toEqual(['resources', 0, 'name']);
-    expect(issuesOf({ realm: 'master', resources: [{ ...resource, name: '' }] })[0].path).toEqual([
+    expect(issuesOf({ realm: 'master', resources: [{ ...resource, name: '' }] })[0]?.path).toEqual([
       'resources',
       0,
       'name',
@@ -879,7 +883,9 @@ describe('the policies section', () => {
     for (const flag of flags) {
       let node: Record<string, unknown> = representation;
       for (const segment of flag.slice(0, -1)) node = node[segment] as Record<string, unknown>;
-      delete node[flag[flag.length - 1]];
+      const last = flag.at(-1);
+      assert.isDefined(last);
+      delete node[last];
     }
     expect(parseRealmFile({ realm: 'master', policies: representation }).policies).toEqual(
       representation

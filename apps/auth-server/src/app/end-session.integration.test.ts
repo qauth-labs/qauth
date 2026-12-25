@@ -1,5 +1,6 @@
 import { INTERACTION_API_PREFIX, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -269,7 +270,7 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
       revoked_reason: string | null;
     }>(`SELECT revoked_at, revoked_reason FROM sessions WHERE id = $1`, [sid]);
     if (rows.length !== 1) throw new Error(`no sessions row for ${sid}`);
-    return rows[0];
+    return defined(rows[0]);
   }
 
   async function registryOf(sid: string): Promise<{ oauth_client_id: string }[]> {

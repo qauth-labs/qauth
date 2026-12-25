@@ -168,7 +168,7 @@ interface CheckedPng {
 /** A chunk's type as four ASCII letters, or `undefined` when it is not one. */
 function chunkType(bytes: Buffer, offset: number): string | undefined {
   for (let i = offset; i < offset + 4; i++) {
-    const byte = bytes[i];
+    const byte = bytes[i] ?? 0;
     const letter = (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a);
     if (!letter) return undefined;
   }
@@ -219,14 +219,19 @@ function checkStructure(bytes: Buffer, rules: PngImageRules): CheckedPng {
       if (type !== 'IHDR' || length !== 13) throw malformed('does not begin with an IHDR chunk');
       const width = data.readUInt32BE(0);
       const height = data.readUInt32BE(4);
-      const [depth, colorType, compression, filter, interlace] = data.subarray(8, 13);
+      const depth = data.readUInt8(8);
+      const colorType = data.readUInt8(9);
+      const compression = data.readUInt8(10);
+      const filter = data.readUInt8(11);
+      const interlace = data.readUInt8(12);
+      const channels = CHANNELS[colorType];
       if (width < 1 || height < 1 || width > rules.maxDimension || height > rules.maxDimension) {
         throw new PngImageError(
           'dimensions',
           `The ${rules.noun} is ${width} by ${height} pixels; each side must be 1 to ${rules.maxDimension}.`
         );
       }
-      if (!ALLOWED_DEPTHS[colorType]?.includes(depth)) {
+      if (channels === undefined || !ALLOWED_DEPTHS[colorType]?.includes(depth)) {
         throw malformed(
           `has colour type ${colorType} with bit depth ${depth}, which PNG does not define`
         );
@@ -238,7 +243,7 @@ function checkStructure(bytes: Buffer, rules: PngImageRules): CheckedPng {
         width,
         height,
         colorType,
-        bitsPerPixel: depth * CHANNELS[colorType],
+        bitsPerPixel: depth * channels,
         interlaced: interlace === 1,
       };
       kept.push(chunk);

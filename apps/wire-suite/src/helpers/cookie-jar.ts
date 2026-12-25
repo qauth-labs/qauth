@@ -64,7 +64,7 @@ export class CookieJar {
   /** Store one `Set-Cookie` header value received from `url`. */
   store(url: string | URL, setCookie: string, now: number = Date.now()): void {
     const requestUrl = new URL(url);
-    const [pair, ...attributes] = setCookie.split(';');
+    const [pair = '', ...attributes] = setCookie.split(';');
     const equals = pair.indexOf('=');
     if (equals <= 0) return;
     const name = pair.slice(0, equals).trim();

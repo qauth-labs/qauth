@@ -113,8 +113,8 @@ describe('findClosedIssuesNamedAsOpen — the gate', () => {
     });
     // The failure has to name the file, the line and the issue — an operator
     // reading CI output should not have to go looking.
-    expect(violations[0].reason).toContain('#379');
-    expect(violations[0].reason).toContain('closed');
+    expect(violations[0]?.reason).toContain('#379');
+    expect(violations[0]?.reason).toContain('closed');
   });
 
   it('PASSES once the closed issue is removed from the list', () => {
@@ -135,8 +135,8 @@ describe('findClosedIssuesNamedAsOpen — the gate', () => {
 
     const violations = findClosedIssuesNamedAsOpen(refs, partial);
     expect(violations).toHaveLength(1);
-    expect(violations[0].issue).toBe(377);
-    expect(violations[0].reason).toContain('could not be resolved');
+    expect(violations[0]?.issue).toBe(377);
+    expect(violations[0]?.reason).toContain('could not be resolved');
   });
 });
 

@@ -115,6 +115,9 @@ function wrongSides(tolerance: number): string[] {
   placed.forEach((element, index) => {
     const before = ltr.boxes[index];
     const after = rtl.boxes[index];
+    if (before === undefined || after === undefined) {
+      throw new Error(`The page has no box for element ${index} in both directions`);
+    }
     const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
     const name = `<${element.tagName.toLowerCase()}>${text ? ` "${text}"` : ''}`;
     const box = fault(before.box, after.box);

@@ -10,6 +10,7 @@
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -74,7 +75,7 @@ describe('verifyAccount (real Postgres)', () => {
       userId: user.id,
       verifiedBy: 'operator_cli:ops',
     });
-    const stored = await row(user.id);
+    const stored = defined(await row(user.id));
     expect(stored.operatorVerifiedBy).toBe('operator_cli:ops');
     expect(stored.operatorVerifiedAt).toBeGreaterThanOrEqual(before);
     expect(stored.enabled).toBe(true);
@@ -96,7 +97,7 @@ describe('verifyAccount (real Postgres)', () => {
     await expect(
       verifyAccount(db(), { realm: 'verify-2', userId: user.id }, null)
     ).resolves.toMatchObject({ status: 'verified', verifiedBy: 'operator_cli' });
-    expect((await row(user.id)).operatorVerifiedBy).toBe('operator_cli');
+    expect((await row(user.id))?.operatorVerifiedBy).toBe('operator_cli');
     const [event] = await eventsOf(realm.id);
     expect(event).toMatchObject({ actorType: 'operator_cli', actorId: null });
   });
@@ -120,7 +121,7 @@ describe('verifyAccount (real Postgres)', () => {
     await expect(
       verifyAccount(db(), { realm: 'verify-4', userId: disabled.user.id }, 'ops')
     ).resolves.toEqual({ status: 'disabled', userId: disabled.user.id });
-    expect((await row(disabled.user.id)).operatorVerifiedAt).toBeNull();
+    expect((await row(disabled.user.id))?.operatorVerifiedAt).toBeNull();
 
     const elsewhere = await seed('verify-5');
     await expect(
@@ -129,7 +130,7 @@ describe('verifyAccount (real Postgres)', () => {
     await expect(
       verifyAccount(db(), { realm: 'no-such-realm', userId: elsewhere.user.id }, 'ops')
     ).resolves.toEqual({ status: 'realm_not_found' });
-    expect((await row(elsewhere.user.id)).operatorVerifiedAt).toBeNull();
+    expect((await row(elsewhere.user.id))?.operatorVerifiedAt).toBeNull();
     expect(await eventsOf(disabled.realm.id)).toHaveLength(0);
     expect(await eventsOf(elsewhere.realm.id)).toHaveLength(0);
   });

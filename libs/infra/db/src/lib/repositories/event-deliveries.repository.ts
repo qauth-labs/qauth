@@ -32,6 +32,7 @@ import {
   EVENT_READ_LIMIT_MAX,
   EVENT_ROW_SCHEMA_VERSION,
 } from './events.repository';
+import { returnedRow } from './returned-row';
 
 /**
  * The prefix of the fan-out lock key of one realm and route kind. The lock is
@@ -314,7 +315,7 @@ export async function offeredPosition(
       limit 1
     ) as "waiting" on true
   `);
-  const row = rows[0];
+  const row = returnedRow(rows, 'eventDeliveries: reading the offered position');
   // The lowest position of the realm's route kinds. Without one the realm
   // has no destination: nothing below the horizon is fanned out any more.
   let xid = BigInt(row.position_xid ?? row.horizon);
@@ -472,11 +473,13 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
         // horizon itself, as readAfter's `next` does; never backwards.
         const full = read.length === pageSize;
         let next = { xid: BigInt(position.xid), seq: BigInt(position.seq) };
-        if (full) {
-          const last = read[read.length - 1];
+        const last = full ? read.at(-1) : undefined;
+        if (last !== undefined) {
           next = { xid: BigInt(last.xid), seq: BigInt(last.seq) };
         } else {
-          const horizon = BigInt(rows[0].horizon);
+          const horizon = BigInt(
+            returnedRow(rows, 'eventDeliveries: reading the events to fan out').horizon
+          );
           if (horizon > next.xid) next = { xid: horizon, seq: 0n };
         }
         await tx

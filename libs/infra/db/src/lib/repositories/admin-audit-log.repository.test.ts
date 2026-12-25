@@ -88,7 +88,7 @@ describe('appendAdminAudit', () => {
     expect(head).toBeGreaterThan(lock);
     expect(insert).toBeGreaterThan(head);
     expect(texts[lock]).toContain("hashtextextended('qauth:admin-audit:'");
-    expect(queries[lock].values).toEqual([REALM_ID]);
+    expect(queries[lock]?.values).toEqual([REALM_ID]);
   });
 
   it('starts an empty chain at seq 1 on the genesis hash', async () => {

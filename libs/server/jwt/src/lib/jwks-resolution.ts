@@ -71,9 +71,9 @@ export function selectJwksKey(
     return selector.kid === undefined ? key['kid'] === undefined : key['kid'] === selector.kid;
   });
 
-  if (matches.length !== 1) return undefined;
-
   const [match] = matches;
+  if (match === undefined || matches.length !== 1) return undefined;
+
   const kty = expectedKty(selector.alg);
   if (kty !== undefined && match['kty'] !== kty) return undefined;
   // An EC key's curve is its algorithm's (RFC 7518 §3.4): ES384 is P-384.

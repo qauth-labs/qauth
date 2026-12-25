@@ -1,4 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -486,14 +487,14 @@ describe('the scope routes in the admin OpenAPI document (#702)', () => {
         '/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}',
         '/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}/preview',
       ]);
-      const one = document.paths['/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}'];
+      const one = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}']);
       expect(one['patch']).toMatchObject({
         operationId: 'scopes.update',
         'x-qauth-class': 'security',
         'x-qauth-effects': ['token-content'],
       });
-      expect(JSON.stringify(one['patch']['requestBody'])).toContain('AdminScopePatch');
-      expect(JSON.stringify(one['get']['responses'])).toContain('AdminScope');
+      expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain('AdminScopePatch');
+      expect(JSON.stringify(defined(one['get'])['responses'])).toContain('AdminScope');
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(6);

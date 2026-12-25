@@ -11,8 +11,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
 import { realms } from '../schema/core';
@@ -71,6 +72,7 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
       .insert(realms)
       .values({ name, isOperator })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -146,7 +148,7 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
         expect(row.realmId).toBe(realmId);
         seen.push(row.id);
       }
-      const last = page[page.length - 1];
+      const last = defined(page[page.length - 1]);
       after = { at: last.createdAt, id: last.id };
     }
     const expected = [...made]
@@ -176,7 +178,7 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     );
     await pool().query('INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)', [
       bob.id,
-      roleRows[0].id,
+      defined(roleRows[0]).id,
     ]);
 
     const ids = async (filter: Parameters<ReturnType<typeof users>['pageForAdmin']>[2]) =>
@@ -192,7 +194,7 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     expect(await ids({ enabled: false })).toEqual([bob.id]);
     expect(await ids({ attribute: { key: 'department' } })).toEqual([alice.id]);
     expect(await ids({ attribute: { key: 'department', value: 'sales' } })).toEqual([]);
-    expect(await ids({ roleId: roleRows[0].id })).toEqual([bob.id]);
+    expect(await ids({ roleId: defined(roleRows[0]).id })).toEqual([bob.id]);
     expect(await ids({ roleId: 'not-a-uuid' })).toEqual([]);
     expect(await ids({ credentialType: 'password' })).toEqual(sorted(alice.id, bob.id));
     expect(await ids({ createdAfter: now - 3 * DAY_MS })).toEqual(sorted(bob.id, invited.id));
@@ -276,7 +278,7 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
       'SELECT count(*)::int AS count FROM users WHERE realm_id = $1',
       [realmId]
     );
-    expect(rows[0].count).toBe(0);
+    expect(rows[0]?.count).toBe(0);
   });
 
   it('lets an invitation be redeemed once, before it expires, and changed in no other way', async () => {

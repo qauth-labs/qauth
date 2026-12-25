@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 
 import rateLimit from '@fastify/rate-limit';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 
@@ -195,7 +196,7 @@ describe('rate-limit key functions in the app', () => {
                     : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
-        if (!allowed.has(match[1].trim())) offenders.push(`${file}: ${match[0]}`);
+        if (!allowed.has(defined(match[1]).trim())) offenders.push(`${file}: ${match[0]}`);
       }
     }
     expect(keyGenerators).toBeGreaterThan(20);

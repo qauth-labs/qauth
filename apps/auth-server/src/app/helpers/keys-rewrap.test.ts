@@ -7,6 +7,7 @@ import {
   type KekRotationRecord,
   type RotateKekInput,
 } from '@qauth-labs/fastify-plugin-signer';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -215,7 +216,7 @@ describe('recordHostKekRotation', () => {
       `audit ${realms[1]}`,
     ]);
     expect(events.map(({ tx }) => tx)).toEqual([TX, TX]);
-    expect(events[0].event).toEqual({
+    expect(events[0]?.event).toEqual({
       type: KEK_ROTATED_EVENT,
       realm: realms[0],
       actor: { type: 'operator_cli', id: 'qauth-ops' },
@@ -226,10 +227,10 @@ describe('recordHostKekRotation', () => {
         approvalId: START.approvalId,
       },
     });
-    expect(events[1].event).toEqual({ ...events[0].event, realm: realms[1] });
+    expect(events[1]?.event).toEqual({ ...defined(events[0]).event, realm: realms[1] });
     expect(entries.map(({ tx }) => tx)).toEqual([TX, TX]);
     expect(entries.map(({ entry }) => entry.realmId)).toEqual(realms);
-    expect(entries[0].entry).toEqual({
+    expect(entries[0]?.entry).toEqual({
       realmId: realms[0],
       actorKind: 'break_glass_operator',
       actorId: 'qauth-ops',
@@ -330,7 +331,7 @@ describe('the keys:rewrap command', () => {
     // Recorded in the audit log in the transaction that used the approval up.
     expect(recordRotation).toHaveBeenCalledWith(START, TX);
     // `--to` absent: the wiring re-wraps to the KEK this host wraps under.
-    const [input] = rotateKek.mock.calls[0];
+    const [input] = defined(rotateKek.mock.calls[0]);
     expect(input).toMatchObject({ from: OLD });
     expect(input).not.toHaveProperty('to');
     expect(input.approval.requester).toEqual({
@@ -369,7 +370,7 @@ describe('the keys:rewrap command', () => {
     });
 
     expect(code).toBe(KEYS_REWRAP_INCOMPLETE);
-    expect(rotateKek.mock.calls[0][0]).toMatchObject({ from: OLD, to: NEW });
+    expect(rotateKek.mock.calls[0]?.[0]).toMatchObject({ from: OLD, to: NEW });
     expect(out).toEqual(
       expect.arrayContaining([
         `Did not open under ${OLD}: realm ${REALM}, kid kid-9 (KEY_DECRYPTION_FAILED).`,

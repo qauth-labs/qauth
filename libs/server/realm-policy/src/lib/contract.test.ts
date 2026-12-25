@@ -1,6 +1,6 @@
 import * as config from '@qauth-labs/server-config';
 import { isSecurityEffect } from '@qauth-labs/shared-validation';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
 import {
@@ -248,7 +248,9 @@ describe('every field in every group', () => {
   it('takes the effects of its group and the environment binding #514 assigns', () => {
     for (const { path, segments, field } of FIELDS) {
       if (field.securityWhen !== 'never')
-        expect(field.effects, path).toEqual(FIELD_EFFECTS[path] ?? GROUP_EFFECTS[segments[0]]);
+        expect(field.effects, path).toEqual(
+          FIELD_EFFECTS[path] ?? GROUP_EFFECTS[segments[0] ?? '']
+        );
       expect(field.environmentBound, path).toBe(ENVIRONMENT_BOUND(path));
     }
   });
@@ -274,6 +276,7 @@ describe('every secret field', () => {
     };
     for (const { path, segments, field } of FIELDS) {
       const name = segments[segments.length - 1];
+      assert.isDefined(name);
       if (!field.secret) {
         expect(at(views.input, segments)[name], path).not.toHaveProperty('writeOnly');
         continue;
@@ -302,7 +305,9 @@ describe('every secret field', () => {
       let node = input;
       for (const segment of segments.slice(0, -1))
         node = (node[segment] ??= {}) as Record<string, unknown>;
-      node[segments[segments.length - 1]] = value;
+      const last = segments.at(-1);
+      assert.isDefined(last);
+      node[last] = value;
     }
     const parsed = REALM_POLICY_REGISTRY.parse(input, 'input');
     expect(() => REALM_POLICY_REGISTRY.parse(input, 'document')).toThrow();
@@ -395,6 +400,11 @@ describe('the configuration key registry (#449)', () => {
    * kind: Docker Compose passes an absent variable as `''`.
    */
   const BLANK = ['', ' '];
+  const samplesOf = (kind: string): readonly string[] => {
+    const samples = SAMPLES[kind];
+    assert.isDefined(samples, `no samples of the kind ${kind}`);
+    return samples;
+  };
   const SAMPLES: Readonly<Record<string, readonly string[]>> = {
     number: [
       ...BLANK,
@@ -465,7 +475,7 @@ describe('the configuration key registry (#449)', () => {
       if (field.seedEnv === null || field.secret) continue;
       const envField = envFields.get(field.seedEnv);
       if (envField === undefined) continue;
-      for (const sample of SAMPLES[kindOf(field.default, path)]) {
+      for (const sample of samplesOf(kindOf(field.default, path))) {
         const parsed = envField.safeParse(sample);
         if (!parsed.success) {
           const key = field.seedEnv;
@@ -507,7 +517,7 @@ describe('the configuration key registry (#449)', () => {
       if (field.seedEnv === null || field.secret) continue;
       const envField = envFields.get(field.seedEnv);
       if (envField === undefined) continue;
-      for (const sample of SAMPLES[kindOf(field.default, path)]) {
+      for (const sample of samplesOf(kindOf(field.default, path))) {
         const parsed = envField.safeParse(sample);
         if (!parsed.success) continue;
         const seed = (value: unknown) => {
@@ -534,7 +544,7 @@ describe('the configuration key registry (#449)', () => {
       const entry = REALM_POLICY_REGISTRY.field(key.seeds);
       if (entry === undefined) continue;
       for (const alias of key.aliases) {
-        for (const sample of SAMPLES[kindOf(entry.field.default, entry.path)]) {
+        for (const sample of samplesOf(kindOf(entry.field.default, entry.path))) {
           const seed = (name: string) => {
             try {
               return entry.field.secret

@@ -309,7 +309,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         imported.catch(() => importedKeys.delete(cacheKey));
         if (importedKeys.size >= MAX_IMPORTED_KEYS) {
           const [oldest] = importedKeys.keys();
-          importedKeys.delete(oldest);
+          if (oldest !== undefined) importedKeys.delete(oldest);
         }
         importedKeys.set(cacheKey, imported);
       }

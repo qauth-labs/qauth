@@ -16,6 +16,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -286,7 +287,7 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       expect(ended.map((row) => row.id)).toEqual([second.id]);
       const before = await sessions().listEndedForRealm(realm, {
         limit: 10,
-        after: { revokedAt: ended[0].revokedAt as number, id: ended[0].id },
+        after: { revokedAt: defined(ended[0]).revokedAt as number, id: defined(ended[0]).id },
       });
       expect(before.map((row) => row.id)).toEqual([first.id]);
 

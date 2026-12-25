@@ -1,4 +1,5 @@
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -305,7 +306,7 @@ describe('the two-admin rule (#521, real containers)', () => {
       `SELECT count(*) FROM admin_approvals WHERE realm_id = $1`,
       [realmId]
     );
-    expect(Number(rows[0].count)).toBe(2);
+    expect(Number(defined(rows[0]).count)).toBe(2);
   }, 120_000);
 
   // Acceptance criterion: a mandatory operation with no eligible approver
@@ -344,7 +345,7 @@ describe('the two-admin rule (#521, real containers)', () => {
       `SELECT count(*) FROM admin_approvals WHERE realm_id = $1`,
       [realmId]
     );
-    expect(Number(rows[0].count)).toBe(1);
+    expect(Number(defined(rows[0]).count)).toBe(1);
   }, 120_000);
 
   // Acceptance criterion: the audit row lists both credential ids and both

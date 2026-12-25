@@ -66,8 +66,7 @@ export function recordRouteForRepoPath(repoRelativePath: string): string | undef
  * mechanical read of real content, not an invented title.
  */
 export function extractRecordTitle(body: string, fallbackId: string): string {
-  const match = body.match(/^#\s+(.+)$/m);
-  return match ? match[1].trim() : fallbackId;
+  return body.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? fallbackId;
 }
 
 export interface RecordSummary {

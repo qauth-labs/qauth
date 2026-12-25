@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 import { defaultsFromEnv } from '@qauth-labs/fastify-plugin-realm-policy';
 import { parseRealmFile, realmFileClientSchema } from '@qauth-labs/realm-file';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { type ImportPlan, planImport } from './plan';
@@ -40,10 +41,10 @@ const state = (): ImportState => ({
   realmName: 'acme',
   policiesVersion: 3,
   policies: policiesOf((document) => {
-    document['mail']['provider'] = 'smtp';
-    document['mail']['fromAddress'] = 'no-reply@example.com';
-    document['mail']['smtp'] = {
-      ...(document['mail']['smtp'] as object),
+    defined(document['mail'])['provider'] = 'smtp';
+    defined(document['mail'])['fromAddress'] = 'no-reply@example.com';
+    defined(document['mail'])['smtp'] = {
+      ...(defined(document['mail'])['smtp'] as object),
       host: 'smtp.example.com',
       port: 587,
       user: 'mailer',
@@ -79,16 +80,16 @@ const file = () =>
   parseRealmFile({
     realm: 'acme',
     policies: policiesOf((document) => {
-      document['mail']['provider'] = 'smtp';
-      document['mail']['fromAddress'] = 'no-reply@example.com';
-      document['mail']['smtp'] = {
-        ...(document['mail']['smtp'] as object),
+      defined(document['mail'])['provider'] = 'smtp';
+      defined(document['mail'])['fromAddress'] = 'no-reply@example.com';
+      defined(document['mail'])['smtp'] = {
+        ...(defined(document['mail'])['smtp'] as object),
         host: 'smtp.other.example.com',
         port: 587,
         user: 'mailer',
       };
-      document['password']['minScore'] = 1;
-      document['tokens']['accessTokenLifespanSeconds'] = 300;
+      defined(document['password'])['minScore'] = 1;
+      defined(document['tokens'])['accessTokenLifespanSeconds'] = 300;
     }),
     clients: [
       { ...APP, name: 'The App' },
@@ -107,14 +108,14 @@ describe('renderPlan (#518)', () => {
       `policies (${plan.changes.filter((change) => change.section === 'policies').length})`,
       `clients (${plan.changes.filter((change) => change.section === 'clients').length})`,
     ]);
-    expect(lines.indexOf(headings[0])).toBeLessThan(lines.indexOf(headings[1]));
+    expect(lines.indexOf(defined(headings[0]))).toBeLessThan(lines.indexOf(defined(headings[1])));
   });
 
   it('marks every loosening change, and only those', () => {
     const changeLines = lines.filter((line) => /^[! ] [+~-] /.test(line));
     expect(changeLines).toHaveLength(plan.changes.length);
     plan.changes.forEach((change, index) => {
-      expect(changeLines[index].startsWith(LOOSENING_MARK)).toBe(change.direction === 'loosening');
+      expect(changeLines[index]?.startsWith(LOOSENING_MARK)).toBe(change.direction === 'loosening');
     });
     const loosened = changeLines.filter((line) => line.startsWith(LOOSENING_MARK));
     expect(loosened.some((line) => line.includes('password.minScore: 2 → 1'))).toBe(true);
@@ -182,7 +183,7 @@ describe('renderPlan (#518)', () => {
       ...plan,
       changes: [
         {
-          ...plan.changes[0],
+          ...defined(plan.changes[0]),
           path: 'mail.smtp.password',
           before: true,
           after: false,
@@ -245,7 +246,7 @@ describe("the CLI's text of a plan (#532)", () => {
         ...full,
         changes: [
           {
-            ...full.changes[0],
+            ...defined(full.changes[0]),
             path: 'mail.smtp.password',
             before: true,
             after: false,
@@ -268,8 +269,8 @@ function promotionPlan(): ImportPlan {
   const sandbox = parseRealmFile({
     realm: 'acme-sandbox',
     policies: policiesOf((document) => {
-      document['posture']['maxEnvironmentLaxity'] = 'staging';
-      document['mail']['fromName'] = 'Acme sandbox';
+      defined(document['posture'])['maxEnvironmentLaxity'] = 'staging';
+      defined(document['mail'])['fromName'] = 'Acme sandbox';
     }),
     clients: [
       ...current.clients.map((entry) =>

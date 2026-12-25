@@ -1,4 +1,5 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -234,12 +235,13 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       `SELECT family_id, family_created_at, family_session_expires_at FROM refresh_tokens
        WHERE previous_token_hash IS NULL ORDER BY created_at DESC, id DESC LIMIT 1`
     );
-    if (row.family_session_expires_at === null) throw new Error('the family has no session end');
+    if (defined(row).family_session_expires_at === null)
+      throw new Error('the family has no session end');
     return {
       refreshToken,
-      familyId: row.family_id,
-      familyCreatedAt: Number(row.family_created_at),
-      sessionEnd: Number(row.family_session_expires_at),
+      familyId: defined(row).family_id,
+      familyCreatedAt: Number(defined(row).family_created_at),
+      sessionEnd: Number(defined(row).family_session_expires_at),
     };
   }
 
@@ -326,7 +328,7 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       revoked: false,
       revoked_reason: null,
     });
-    expect(Number(rows[1].expires_at)).toBeLessThanOrEqual(familyEnd);
+    expect(Number(defined(rows[1]).expires_at)).toBeLessThanOrEqual(familyEnd);
   });
 
   it('answers invalid_grant at minute 61 and revokes the whole family', async () => {
@@ -412,7 +414,7 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
     expect(next.json()).toMatchObject({ error: 'invalid_grant' });
 
     const rows = await familyRows(app, family.familyId);
-    expect(Number(rows[1].expires_at)).toBeGreaterThan(family.familyCreatedAt + DAY);
+    expect(Number(defined(rows[1]).expires_at)).toBeGreaterThan(family.familyCreatedAt + DAY);
     expect(rows).toEqual([
       expect.objectContaining({ revoked: true, revoked_reason: 'rotated' }),
       expect.objectContaining({ revoked: true, revoked_reason: 'family_expired' }),

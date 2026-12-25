@@ -24,6 +24,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { REPOSITORY_NAMES, type RepositoryName } from '@qauth-labs/fastify-plugin-db';
 import { SESSION_COOKIE_ROLES } from '@qauth-labs/server-config';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
@@ -161,7 +162,7 @@ function scan(file: string): {
     }
     if (ts.isPropertyAccessExpression(node)) {
       if (Object.hasOwn(DECORATOR_PLUGINS, node.name.text)) {
-        plugins.add(DECORATOR_PLUGINS[node.name.text]);
+        plugins.add(defined(DECORATOR_PLUGINS[node.name.text]));
       }
       if (isRepositoriesObject(node.expression) && isRepositoryName(node.name.text)) {
         repositories.add(node.name.text);
@@ -173,9 +174,9 @@ function scan(file: string): {
       ts.isTypeReferenceNode(node) &&
       node.typeName.getText(source) === 'Pick' &&
       node.typeArguments !== undefined &&
-      /(\['repositories'\]|^Repositories)$/.test(node.typeArguments[0].getText(source))
+      /(\['repositories'\]|^Repositories)$/.test(defined(node.typeArguments[0]).getText(source))
     ) {
-      const keys = node.typeArguments[1];
+      const keys = defined(node.typeArguments[1]);
       const literals = ts.isUnionTypeNode(keys) ? keys.types : [keys];
       for (const literal of literals) {
         if (ts.isLiteralTypeNode(literal) && ts.isStringLiteral(literal.literal)) {
@@ -337,7 +338,7 @@ describe('what the check can see (#495)', () => {
     const decorated = new Set<string>();
     for (const file of sourceFiles(join(REPO_ROOT, 'libs/fastify/plugins', lib, 'src'))) {
       for (const match of readFileSync(file, 'utf8').matchAll(/\.decorate\(\s*'(\w+)'/g)) {
-        decorated.add(match[1]);
+        decorated.add(defined(match[1]));
       }
     }
     expect(decorated.size, lib).toBeGreaterThan(0);
@@ -354,7 +355,8 @@ describe('what the roles load beside their routes (#495)', () => {
       // What the job's module reads, and what its placement hands it.
       const read = new Set(reach(join(APP_DIR, 'jobs', `${name}.ts`)).repositories);
       for (const match of job.create.toString().matchAll(/repositories\.(\w+)/g)) {
-        if (isRepositoryName(match[1])) read.add(match[1]);
+        const repository = defined(match[1]);
+        if (isRepositoryName(repository)) read.add(repository);
       }
       expect(sorted(job.repositories)).toEqual(sorted(read));
     }

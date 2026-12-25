@@ -21,8 +21,9 @@ import {
   verifyWithHeader,
 } from '@qauth-labs/core-crypto';
 import { InvalidConfigurationError, PqcHbsSigningBusyError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { compactVerify, decodeJwt, decodeProtectedHeader, importJWK, type JWK } from 'jose';
-import { describe, expect, it, type Mock, vi } from 'vitest';
+import { assert, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { KEK_A, KEK_B, localProvider } from '../testing/keks';
 import { createMemoryKeyStore, type MemoryKeyStore } from '../testing/memory-key-store';
@@ -171,6 +172,7 @@ async function setup(options: SetupOptions = {}): Promise<Setup> {
         purpose: 'webhook_signing',
         scopeId: SUBSCRIPTION,
       });
+      assert.isDefined(webhook);
       webhookSecrets.set(realmId, webhook.secret as string);
       await factory.createKey({
         realmId,
@@ -178,6 +180,7 @@ async function setup(options: SetupOptions = {}): Promise<Setup> {
         scopeId: PROVIDER,
       });
       const [verifier] = await factory.createKey({ realmId, purpose: 'oid4vp_request_signing' });
+      assert.isDefined(verifier);
       verifierChains.set(realmId, [testCertificateFor(publicKeyOf(verifier.publicJwk))]);
     }
   }
@@ -485,7 +488,9 @@ describe('signJws', () => {
     const { signer, keys } = await setup();
 
     const token = await signer.signJws('local', accessToken(REALM_B));
-    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+    const payload = JSON.parse(
+      Buffer.from(defined(token.split('.')[1]), 'base64url').toString('utf8')
+    );
 
     expect(payload.iss).toBe(ISSUER_B);
     expect(decodeProtectedHeader(token).kid).toBe(activeKid(keys, REALM_B, 'token_signing'));
@@ -513,7 +518,9 @@ describe('signJws', () => {
       typ: 'secevent+jwt',
       claims: set,
     });
-    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+    const payload = JSON.parse(
+      Buffer.from(defined(token.split('.')[1]), 'base64url').toString('utf8')
+    );
 
     expect(payload).toEqual({ iss: ISSUER_A, ...set });
     expect(decodeProtectedHeader(token)).toEqual({
@@ -626,7 +633,9 @@ describe('signJws', () => {
       };
 
       const token = await signer.signJws('admin', accessToken(REALM_A, { claims: actChain }));
-      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+      const payload = JSON.parse(
+        Buffer.from(defined(token.split('.')[1]), 'base64url').toString('utf8')
+      );
       expect(payload).toEqual({ iss: ISSUER_A, ...actChain });
 
       // An ordinary access token, or an act-chain token that counts as a sign-in.
@@ -808,6 +817,7 @@ describe('signJws', () => {
       purpose: 'token_signing',
       algorithm: 'RS256',
     });
+    assert.isDefined(rsa);
 
     const token = await signer.signJws(
       'local',
@@ -928,7 +938,7 @@ describe('a key that does not unwrap', () => {
     const kid = activeKid(keys, REALM_A, 'token_signing');
     const row = keys.rows.find(({ key }) => key.kid === kid);
     const ciphertext = Buffer.from(row?.key.ciphertext ?? []);
-    ciphertext[0] ^= 0xff;
+    ciphertext[0] = (ciphertext[0] ?? 0) ^ 0xff;
     store.replaceSealed(REALM_A, kid, { ciphertext });
 
     const error = await signer.signJws('local', accessToken()).catch((e) => e);
@@ -994,6 +1004,7 @@ describe('the key cache', () => {
       purpose: 'token_signing',
       status: 'next',
     });
+    assert.isDefined(next);
     await signer.signJws('local', accessToken());
 
     store.update(REALM_A, oldKid, { status: 'retired', retireAt: NOW });
@@ -1023,6 +1034,7 @@ describe('the key cache', () => {
       purpose: 'token_signing',
       status: 'next',
     });
+    assert.isDefined(next);
     await signer.signJws('local', accessToken());
     // The published keys are read later than the key list, while the new key is still `next`.
     advance(REFRESH_MS / 3);
@@ -1047,6 +1059,7 @@ describe('the key cache', () => {
       purpose: 'token_signing',
       status: 'next',
     });
+    assert.isDefined(next);
     // The published keys are read before this node has read any key list.
     const before = await signer.getVerificationKeys('local', REALM_A, 'token_signing');
     expect(before.map((key) => key.kid)).toEqual([oldKid]);
@@ -1068,6 +1081,7 @@ describe('the key cache', () => {
       purpose: 'token_signing',
       status: 'next',
     });
+    assert.isDefined(next);
     await signer.signJws('local', accessToken());
     advance(REFRESH_MS);
     // A published-key read answers with the keys from before the rotation, but
@@ -1133,6 +1147,7 @@ describe('a key list dropped once a change committed (#1122)', () => {
     );
 
     const [created] = await newKey(factory);
+    assert.isDefined(created);
     // The empty list stays trusted until the interval ends…
     await expect(signer.signClientAssertion('api', newAssertion())).rejects.toBeInstanceOf(
       SignerKeyNotFoundError
@@ -1158,6 +1173,7 @@ describe('a key list dropped once a change committed (#1122)', () => {
       scopeId: PROVIDER,
       status: 'next',
     });
+    assert.isDefined(next);
     const kidOf = async () =>
       decodeProtectedHeader(await signer.signClientAssertion('api', assertion())).kid;
     expect(await kidOf()).toBe(oldKid);
@@ -1194,6 +1210,7 @@ describe('a key list dropped once a change committed (#1122)', () => {
     await running;
 
     const [created] = await newKey(factory);
+    assert.isDefined(created);
     keyLists.drop(REALM_A, 'upstream_client_assertion', NEW_PROVIDER);
     // Answered while the earlier read is still held: it joined none.
     const after = await signer.signClientAssertion('api', newAssertion());
@@ -1216,6 +1233,7 @@ describe('a key list dropped once a change committed (#1122)', () => {
       scopeId: PROVIDER,
       status: 'next',
     });
+    assert.isDefined(second);
     // The provider's key-list read sees the second key, but ends after a drop.
     let started!: () => void;
     const running = new Promise<void>((resolve) => {
@@ -1416,6 +1434,8 @@ describe('signHybrid — every token kind, RS256 included (#1235)', () => {
       purpose: 'token_signing',
       algorithm: 'RS256',
     });
+    assert.isDefined(rsa);
+    assert.isDefined(rsaPartner);
 
     const hybrid = await signer.signHybrid('local', {
       realmId: REALM_A,
@@ -1892,6 +1912,7 @@ describe('plain ML-DSA tokens (#1241)', () => {
       const [published] = (
         await signer.getVerificationKeys('api', REALM_A, 'ml_dsa_token_signing')
       ).filter((key) => key.algorithm === algorithm);
+      assert.isDefined(published);
       const publicKey = importPublicMlDsaJwk(
         published.publicJwk as Record<string, unknown>,
         algorithm,
@@ -1913,8 +1934,8 @@ describe('plain ML-DSA tokens (#1241)', () => {
         [tokens[1], 'JWT'],
         [tokens[2], 'logout+jwt'],
       ] as const) {
-        expect(decodeProtectedHeader(token)).toEqual({ alg: algorithm, kid, typ });
-        const verified = await verifyMlDsaJwsWithHeader(token, publicKey, {
+        expect(decodeProtectedHeader(defined(token))).toEqual({ alg: algorithm, kid, typ });
+        const verified = await verifyMlDsaJwsWithHeader(defined(token), publicKey, {
           enabledSignatureAlgorithms: PLAIN,
           issuer: ISSUER_A,
           currentDate: new Date(NOW),
@@ -1973,7 +1994,7 @@ describe('plain ML-DSA tokens (#1241)', () => {
     );
     expect(await signer.getJwks('api', REALM_A, 'token_signing')).toEqual(jwks);
     // The token keys come first, so every node serves one document.
-    expect(jwks.keys[0].kty).not.toBe('AKP');
+    expect(defined(jwks.keys[0]).kty).not.toBe('AKP');
   });
 });
 
@@ -1997,6 +2018,7 @@ describe('getCookieSecrets', () => {
       purpose: 'cookie_hmac',
       status: 'next',
     });
+    assert.isDefined(second);
     store.update(REALM_A, first, { status: 'retired', retireAt: NOW + 1 });
     store.update(REALM_A, second.kid, { status: 'active' });
     advance(REFRESH_MS);
@@ -2040,6 +2062,7 @@ describe('getCookieSecrets', () => {
       purpose: 'cookie_hmac',
       status: 'next',
     });
+    assert.isDefined(second);
     store.update(REALM_A, first, { status: 'retired', retireAt: NOW + 1 });
     store.update(REALM_A, second.kid, { status: 'active' });
     advance(1_000);
@@ -2064,6 +2087,7 @@ describe('getCookieSecrets', () => {
       purpose: 'cookie_hmac',
       status: 'next',
     });
+    assert.isDefined(second);
     store.update(REALM_A, first, { status: 'retired', retireAt: NOW + 1 });
     store.update(REALM_A, second.kid, { status: 'active' });
 
@@ -2082,6 +2106,7 @@ describe('getCookieSecrets', () => {
       purpose: 'cookie_hmac',
       status: 'next',
     });
+    assert.isDefined(second);
     await signer.getCookieSecrets('local', REALM_A);
     store.update(REALM_A, first, { status: 'retired', retireAt: NOW + 1 });
     store.update(REALM_A, second.kid, { status: 'active' });
@@ -2188,6 +2213,7 @@ describe('verifyCookieMac (#497)', () => {
       purpose: 'cookie_hmac',
       status: 'next',
     });
+    assert.isDefined(second);
     store.update(REALM_A, first, { status: 'retired', retireAt: NOW + 1 });
     store.update(REALM_A, second.kid, { status: 'active' });
     advance(REFRESH_MS);
@@ -2360,8 +2386,8 @@ describe('encrypt and decrypt', () => {
   /** `ciphertext` with one bit of part `index` flipped. */
   function flipBit(ciphertext: string, index: number): string {
     const parts = ciphertext.split('.');
-    const bytes = Buffer.from(parts[index], 'base64url');
-    bytes[0] ^= 0x01;
+    const bytes = Buffer.from(defined(parts[index]), 'base64url');
+    bytes[0] = (bytes[0] ?? 0) ^ 0x01;
     parts[index] = bytes.toString('base64url');
     return parts.join('.');
   }
@@ -2402,6 +2428,7 @@ describe('encrypt and decrypt', () => {
       purpose: 'data_at_rest',
       status: 'next',
     });
+    assert.isDefined(next);
     store.update(REALM_A, oldKid, { status: 'retired', retireAt: NOW });
     store.update(REALM_A, next.kid, { status: 'active' });
     advance(REFRESH_MS);
@@ -2428,6 +2455,7 @@ describe('encrypt and decrypt', () => {
       purpose: 'data_at_rest',
       status: 'next',
     });
+    assert.isDefined(next);
     store.update(REALM_A, oldKid, { status: 'retired', retireAt: NOW });
     store.update(REALM_A, next.kid, { status: 'active' });
     const other = createInProcessSigner({
@@ -2453,6 +2481,7 @@ describe('encrypt and decrypt', () => {
       purpose: 'data_at_rest',
       status: 'next',
     });
+    assert.isDefined(next);
     store.update(REALM_A, oldKid, { status: 'retired', retireAt: NOW });
     store.update(REALM_A, next.kid, { status: 'active' });
     const other = createInProcessSigner({
@@ -2520,6 +2549,7 @@ describe('getVerificationKeys and getJwks', () => {
       purpose: 'token_signing',
       status: 'next',
     });
+    assert.isDefined(next);
 
     const jwks = await signer.getJwks('local', REALM_A);
     const verification = await signer.getVerificationKeys('local', REALM_A, 'token_signing');
@@ -2556,6 +2586,7 @@ describe('getVerificationKeys and getJwks', () => {
       purpose: 'event_signing',
       status: 'next',
     });
+    assert.isDefined(next);
 
     const events = await signer.getJwks('local', REALM_A, 'event_signing');
 
@@ -2675,6 +2706,7 @@ describe('signWebhook', () => {
     });
 
     const [active, next, ...rest] = header.split(' ');
+    assert.isDefined(active);
     expect(rest).toEqual([]);
     expect(verifiesWebhook(active, other.input.secret, message)).toBe(true);
     expect(next).toBe(vector.expected.signature);
@@ -2712,6 +2744,7 @@ describe('signWebhook', () => {
       purpose: 'webhook_signing',
       scopeId: 'subscription-2',
     });
+    assert.isDefined(other);
     const message = webhook();
 
     const header = await signer.signWebhook('local', message);
@@ -2726,12 +2759,15 @@ describe('signWebhook', () => {
     const oldSecret = context.webhookSecrets.get(REALM_A) as string;
     const scope = { realmId: REALM_A, purpose: 'webhook_signing', scopeId: SUBSCRIPTION } as const;
     const [next] = await factory.createKey({ ...scope, status: 'next' });
+    assert.isDefined(next);
     const newSecret = next.secret as string;
     const message = webhook();
 
     const during = await signer.signWebhook('delivery', message);
 
     const [first, second, ...rest] = during.split(' ');
+    assert.isDefined(first);
+    assert.isDefined(second);
     expect(rest).toEqual([]);
     expect(verifiesWebhook(first, oldSecret, message)).toBe(true);
     expect(verifiesWebhook(second, newSecret, message)).toBe(true);
@@ -2781,13 +2817,14 @@ describe('signWebhook', () => {
       purpose: 'webhook_signing',
       scopeId: 'subscription-2',
     });
+    assert.isDefined(moved);
     const rows = context.keys.rows;
     rows.splice(
       rows.findIndex((row) => row.key.realmId === REALM_A && row.key.scopeId === SUBSCRIPTION),
       1
     );
     const index = rows.findIndex((row) => row.key.kid === moved.kid);
-    rows[index] = { ...rows[index], key: { ...rows[index].key, scopeId: SUBSCRIPTION } };
+    rows[index] = { ...rows[index], key: { ...defined(rows[index]).key, scopeId: SUBSCRIPTION } };
 
     await expect(context.signer.signWebhook('local', webhook())).rejects.toSatisfy((e: unknown) =>
       isKeyCustodyError(e, 'KEY_DECRYPTION_FAILED')
@@ -2852,6 +2889,7 @@ describe('signClientAssertion', () => {
       scopeId: PROVIDER,
       algorithm: 'ES256',
     });
+    assert.isDefined(es256);
 
     const token = await signer.signClientAssertion('local', assertion({ algorithm: 'ES256' }));
 
@@ -2881,7 +2919,7 @@ describe('signClientAssertion', () => {
         [REALM_B, PROVIDER],
         [REALM_A, 'provider-q'],
       ]) {
-        const other = await signer.getUpstreamJwks('local', realmId, providerId);
+        const other = await signer.getUpstreamJwks('local', defined(realmId), defined(providerId));
         expect(other.keys).toHaveLength(1);
         await expect(verifyWithJwks(token, other, clientIdOf(REALM_A))).rejects.toThrow(
           'no published key'
@@ -2915,6 +2953,7 @@ describe('signClientAssertion', () => {
         scopeId: fromProvider,
         status: fromRealm === REALM_A ? 'active' : 'next',
       });
+      assert.isDefined(foreign);
       // The foreign row relabelled as realm A's provider key, in place of the
       // real one: its associated data names where it was sealed, so it cannot open.
       const rows = context.keys.rows;
@@ -2925,7 +2964,7 @@ describe('signClientAssertion', () => {
       const index = rows.findIndex((row) => row.key.kid === foreign.kid);
       rows[index] = {
         ...rows[index],
-        key: { ...rows[index].key, realmId: REALM_A, scopeId: PROVIDER, status: 'active' },
+        key: { ...defined(rows[index]).key, realmId: REALM_A, scopeId: PROVIDER, status: 'active' },
       };
 
       await expect(context.signer.signClientAssertion('local', assertion())).rejects.toSatisfy(
@@ -2997,7 +3036,7 @@ describe('signClientAssertion', () => {
 
     expect(reads()).toBe(3);
     const subjectOf = (token: string) =>
-      JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub;
+      JSON.parse(Buffer.from(defined(token.split('.')[1]), 'base64url').toString()).sub;
     expect(subjectOf(cached)).toBe('first');
     expect(subjectOf(refreshed)).toBe('second');
   });
@@ -3052,6 +3091,7 @@ describe('signRequestObject', () => {
     expect(decodeJwt(token)).toEqual({ iss: 'x509_hash:abc', ...request.claims });
     // It verifies under the certificate's key, which is the published one.
     const [published] = await signer.getVerificationKeys('web', REALM_A, 'oid4vp_request_signing');
+    assert.isDefined(published);
     expect(published).toMatchObject({ algorithm: 'ES256', status: 'active' });
     expect(published.publicJwk).toMatchObject({ kty: 'EC', crv: 'P-256', alg: 'ES256' });
     expect(published.publicJwk).not.toHaveProperty('d');
@@ -3171,6 +3211,7 @@ describe('getUpstreamJwks', () => {
       scopeId: PROVIDER,
       status: 'next',
     });
+    assert.isDefined(next);
     await factory.createKey({
       realmId: REALM_A,
       purpose: 'upstream_client_assertion',
@@ -3464,6 +3505,7 @@ describe('key material', () => {
     const context = await setup({ hybrid: true, scoped: true });
     const scope = { realmId: REALM_A, purpose: 'webhook_signing', scopeId: SUBSCRIPTION } as const;
     const [next] = await context.factory.createKey({ ...scope, status: 'next' });
+    assert.isDefined(next);
     const shown = [context.webhookSecrets.get(REALM_A) as string, next.secret as string];
     const secrets = shown.map((secret) => ({
       purpose: 'webhook_signing',

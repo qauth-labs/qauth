@@ -4,6 +4,7 @@ import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { build, type BuildOptions, type Metafile } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -203,6 +204,6 @@ describe('the build output (#1549)', () => {
     const program = readFileSync(join(out, 'egress-exchange.js'), 'utf8');
     const required = [...program.matchAll(/\brequire\("([^"]+)"\)/g)].map(([, name]) => name);
     expect(required.length).toBeGreaterThan(0);
-    expect(required.filter((name) => !isBuiltin(name))).toEqual([]);
+    expect(required.filter((name) => !isBuiltin(defined(name)))).toEqual([]);
   });
 });

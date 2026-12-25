@@ -243,8 +243,8 @@ export function unwritableMemberProblems(file: RealmFile, plan: ImportPlan): Unp
   for (const change of plan.changes) {
     if (change.section !== 'clients' || change.key === null) continue;
     const index = indexOf.get(change.key);
-    if (index === undefined) continue;
-    const entry = entries[index];
+    const entry = index === undefined ? undefined : entries[index];
+    if (index === undefined || entry === undefined) continue;
     const members =
       change.op === 'update'
         ? unwritable.has(change.path)

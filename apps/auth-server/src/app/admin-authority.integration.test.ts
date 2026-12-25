@@ -1,4 +1,5 @@
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -409,15 +410,15 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
          VALUES ($1, 'policy-editor', '["realms.policies.write", "realms.read"]') RETURNING id`,
         [a]
       );
-      await grant(admin, a, { roleId: role.id });
+      await grant(admin, a, { roleId: defined(role).id });
       const token = await adminToken(admin);
 
       expect((await probe(a, token)).json()).toMatchObject({
         permissions: ['realms.policies.write', 'realms.read'],
       });
-      await setRole('disabled_at = updated_at', [role.id]);
+      await setRole('disabled_at = updated_at', [defined(role).id]);
       expect((await probe(a, token)).statusCode).toBe(404);
-      await setRole(`disabled_at = NULL, permission_ids = '["realms.read"]'`, [role.id]);
+      await setRole(`disabled_at = NULL, permission_ids = '["realms.read"]'`, [defined(role).id]);
       expect((await probe(a, token)).json()).toMatchObject({ permissions: ['realms.read'] });
     });
 

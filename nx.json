@@ -261,7 +261,7 @@
       "{workspaceRoot}/vitest.config.mts",
       // What the UI projects' configs run their browser tests with (#1556).
       "{workspaceRoot}/vitest.browser.mts",
-      // Every project tsconfig but the developer portal's extends this one.
+      // Every project tsconfig but those in libs/sdk/*/examples extends this one.
       // Nx 23's inferred typecheck targets listed it as an input; Nx 24's hash
       // only `default` and `^default`, so without it a compiler-option change
       // here would replay a cached typecheck pass. Builds and tests read it too.

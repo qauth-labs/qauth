@@ -2,7 +2,7 @@ import { SIGN_IN_MIN_RESPONSE_TIME_MS } from '@qauth-labs/fastify-plugin-sign-in
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   type ClientAssertionClaims,
@@ -380,6 +380,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expect(response.json()).toEqual({ error: 'redirect_to_web', iss: issuer });
 
       const [event, ...more] = await events(EVENT.redirectedToWeb);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       expect(event.client_id).toBe(NATIVE_ID);
       expect(event.request_ip).toBe(END_USER_IP);
@@ -454,6 +455,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'unauthorized_client');
 
       const [event, ...more] = await events(EVENT.clientRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       expect(event.client_id).toBe(refused.clientId);
       expect(event.data).toEqual({
@@ -482,6 +484,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 401, 'invalid_client');
 
       const [event, ...more] = await events(EVENT.requestRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       // The caller did not authenticate: no client is recorded.
       expect(event.client_id).toBeNull();
@@ -503,6 +506,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'invalid_request');
 
       const [event, ...more] = await events(EVENT.requestRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       expect(event.client_id).toBe(NATIVE_ID);
       expect(event.data).toEqual({
@@ -529,6 +533,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'invalid_request');
 
       const [event, ...more] = await events(EVENT.requestRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       expect(event.data).toEqual({
         error: 'invalid_request',
@@ -544,6 +549,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'unauthorized_client');
 
       const [event, ...more] = await events(EVENT.clientRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       // Not authenticated: no client is named.
       expect(event.client_id).toBeNull();
@@ -581,6 +587,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'invalid_request');
 
       const [event, ...more] = await events(EVENT.requestRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       // Refused before it authenticated: no client is named.
       expect(event.client_id).toBeNull();
@@ -598,6 +605,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 413, 'invalid_request');
 
       const [event, ...more] = await events(EVENT.requestRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       expect(event.data).toEqual({
         error: 'invalid_request',
@@ -673,6 +681,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         expectAnswer(response, 400, 'invalid_session');
         expect(response.json()).toEqual({ error: 'invalid_session', iss: issuer });
         const [event, ...more] = await events(EVENT.sessionRejected);
+        assert.isDefined(event);
         expect(more).toEqual([]);
         expect(event.client_id).toBe(SECOND_ID);
         expect(event.request_ip).toBe(END_USER_IP);

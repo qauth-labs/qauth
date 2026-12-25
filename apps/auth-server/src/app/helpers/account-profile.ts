@@ -167,7 +167,7 @@ async function readFields(
         ? await trustedAttributeOf(server, { id: userId, realmId }, field.name, tx)
         : undefined;
     // Own members only: a field may be named `constructor`.
-    const value = Object.hasOwn(values, field.name) ? values[field.name] : null;
+    const value = Object.hasOwn(values, field.name) ? (values[field.name] ?? null) : null;
     view.push(profileFieldView(field, value, verified));
   }
   return { fields, rows, view };

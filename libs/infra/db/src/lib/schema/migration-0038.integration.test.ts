@@ -26,6 +26,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -84,16 +85,16 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
     const {
       rows: [user],
     } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realm.id,
+      defined(realm).id,
     ]);
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
        VALUES ($1, 'app', 'hash', 'App', '["https://app.example.com/cb"]') RETURNING id`,
-      [realm.id]
+      [defined(realm).id]
     );
-    return { userId: user.id, clientId: client.id };
+    return { userId: defined(user).id, clientId: defined(client).id };
   }
 
   /** One refresh token as 0037 stored it, with the creation time given. */
@@ -180,8 +181,12 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
       [FAMILY_B]
     );
     // Whole seconds, rounded, as the schema's `created_at` defaults are.
-    expect(Number(row.family_created_at)).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
-    expect(Number(row.family_created_at)).toBeLessThanOrEqual(Math.ceil(after / 1000) * 1000);
+    expect(Number(defined(row).family_created_at)).toBeGreaterThanOrEqual(
+      Math.floor(before / 1000) * 1000
+    );
+    expect(Number(defined(row).family_created_at)).toBeLessThanOrEqual(
+      Math.ceil(after / 1000) * 1000
+    );
   });
 
   it('keeps the start an insert names, even inside a known family', async () => {
@@ -379,7 +384,7 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
         await redemption.query('BEGIN');
         await redemption.query(
           'UPDATE authorization_codes SET used = true, used_at = $2 WHERE id = $1 AND used = false',
-          [code.id, Date.now()]
+          [defined(code).id, Date.now()]
         );
         await redemption.query(
           `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_id, expires_at)

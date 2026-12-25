@@ -1,4 +1,5 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -209,7 +210,7 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
       'SELECT count(*) AS count FROM refresh_tokens WHERE oauth_client_id = $1',
       [rowId]
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   /** How many active stored consents the user holds for the client with row id `rowId`. */
@@ -223,13 +224,13 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
         WHERE user_id = $1 AND oauth_client_id = $2 AND revoked_at IS NULL`,
       [userId, rowId]
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   it('gives a client without the refresh_token grant no refresh token under a remembered consent, and writes no refresh-token row', async () => {
     const app = server();
     const { cookie, userId, rowIds } = await setup(app);
-    const rowId = rowIds[CODE_ONLY_ID];
+    const rowId = defined(rowIds[CODE_ONLY_ID]);
 
     // The consent step, answered with "Remember this decision".
     const first = await authorize(app, cookie, CODE_ONLY_ID, true);
@@ -254,7 +255,7 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
   it('still gives a client with the refresh_token grant a refresh token under a remembered consent, which refreshes', async () => {
     const app = server();
     const { cookie, rowIds } = await setup(app);
-    const rowId = rowIds[REFRESHING_ID];
+    const rowId = defined(rowIds[REFRESHING_ID]);
 
     const first = await authorize(app, cookie, REFRESHING_ID, true);
     const firstTokens = await exchange(app, REFRESHING_ID, first.code, first.verifier);

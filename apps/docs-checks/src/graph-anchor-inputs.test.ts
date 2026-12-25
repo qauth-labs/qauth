@@ -30,9 +30,8 @@ const SOURCE_VALUE = /\bsource:[ \t]*['"]?([^\s'",{}]+)/g;
  * field named `source`, never a root-level file.
  */
 function anchoredPath(value: string): string | undefined {
-  const anchor = /^([^\s:]+?)(?::\d+)?$/.exec(value);
-  if (anchor === null) return undefined;
-  const path = anchor[1];
+  const path = /^([^\s:]+?)(?::\d+)?$/.exec(value)?.[1];
+  if (path === undefined) return undefined;
   return path.includes('/') || path !== value ? path : undefined;
 }
 
@@ -48,7 +47,7 @@ function anchoredFiles(): string[] {
   const found = new Set<string>();
   for (const file of graphFiles()) {
     for (const match of readFileSync(join(REPO_ROOT, file), 'utf8').matchAll(SOURCE_VALUE)) {
-      const path = anchoredPath(match[1]);
+      const path = anchoredPath(match[1] ?? '');
       if (path !== undefined) found.add(path);
     }
   }

@@ -80,7 +80,7 @@ describe('reading an HTML form as a browser submits it', () => {
       ['GET', '/a'],
       ['POST', '/b'],
     ]);
-    expect(readForms(page)[0].fields).toEqual([['q', '1']]);
+    expect(readForms(page)[0]?.fields).toEqual([['q', '1']]);
     expect(findForm(page, '/c')).toBeUndefined();
   });
 });

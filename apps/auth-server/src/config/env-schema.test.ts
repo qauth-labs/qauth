@@ -12,6 +12,7 @@ import {
   jwtEnvSchema,
   SERVER_CONFIG_KEYS,
 } from '@qauth-labs/server-config';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { envSchema } from './env-schema';
@@ -204,8 +205,8 @@ describe('the admin listener address, base URL and DPoP', () => {
     ]) {
       const issue = issueOn('ADMIN_API_BASE_URL', {
         ...production,
-        ADMIN_API_BASE_URL: baseUrl,
-        ADMIN_API_HOST: host,
+        ADMIN_API_BASE_URL: defined(baseUrl),
+        ADMIN_API_HOST: defined(host),
       });
       expect(issue?.message).toContain('must be an https URL in production (#520)');
     }
@@ -218,8 +219,8 @@ describe('the admin listener address, base URL and DPoP', () => {
       expect(
         issueOn('ADMIN_API_BASE_URL', {
           ...production,
-          ADMIN_API_BASE_URL: baseUrl,
-          ADMIN_API_HOST: host,
+          ADMIN_API_BASE_URL: defined(baseUrl),
+          ADMIN_API_HOST: defined(host),
         })
       ).toBeUndefined();
     }
@@ -309,7 +310,7 @@ describe('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT', () => {
     ] as Record<string, string>[]) {
       const issues = ceremonyIssues(extra);
       expect(issues.map((issue) => issue.path.join('.'))).toEqual(['CEREMONY_APP_PEER_RATE_LIMIT']);
-      expect(issues[0].message).toContain('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT');
+      expect(issues[0]?.message).toContain('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT');
     }
   });
 
@@ -326,7 +327,7 @@ describe('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT', () => {
     ] as Record<string, string>[]) {
       const issues = ceremonyIssues(extra);
       expect(issues.map((issue) => issue.path.join('.'))).toEqual(['CEREMONY_APP_PEERS']);
-      expect(issues[0].message).toContain('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT');
+      expect(issues[0]?.message).toContain('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT');
     }
   });
 });
@@ -417,7 +418,7 @@ describe('first-party login (ADR-017, #646)', () => {
     ] as [Record<string, string>, string][]) {
       const issues = firstPartyIssues(extra);
       expect(issues.map((issue) => issue.path.join('.'))).toEqual([missing]);
-      expect(issues[0].message).toContain(
+      expect(issues[0]?.message).toContain(
         'FIRST_PARTY_BACKEND_PEERS and FIRST_PARTY_BACKEND_PEER_RATE_LIMIT'
       );
     }

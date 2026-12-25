@@ -45,7 +45,7 @@ export function clientAddressKey(request: ClientAddressSource): string {
   const address = request.ip || request.socket?.remoteAddress;
   if (!address) return UNKNOWN_CLIENT_ADDRESS;
   try {
-    const bare = address.split('%')[0];
+    const [bare = address] = address.split('%');
     const prefixLength =
       isIPv6(bare) && TRANSLATED_IPV4.check(bare, 'ipv6') ? 128 : CLIENT_IPV6_PREFIX_LENGTH;
     return normalizeIP(address, prefixLength);

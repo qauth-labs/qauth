@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
 import { createUserCredentialsRepository } from './user-credentials.repository';
@@ -41,6 +41,7 @@ describe('userCredentials.acceptTotpStep (#653)', () => {
     );
     expect(queries).toHaveLength(1);
     const [query] = queries;
+    assert.isDefined(query);
     expect(query.text).toMatch(/^update "user_credentials"/);
     expect(query.text).toContain('"disabled_at" is null');
     expect(query.text).toContain(
@@ -78,6 +79,7 @@ describe('userCredentials.upsertTotp (#653)', () => {
     });
     expect(queries).toHaveLength(1);
     const [query] = queries;
+    assert.isDefined(query);
     expect(query.text).toMatch(/^insert into "user_credentials"/);
     expect(query.text).toContain(
       'on conflict ("realm_id","provider_type","external_sub") do update set'

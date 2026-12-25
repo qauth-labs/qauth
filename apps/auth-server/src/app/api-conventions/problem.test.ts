@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { codeForStatus, PROBLEM_CODES, problemCodeFor } from './problem';
 
 /**
@@ -39,7 +41,13 @@ function publishedTypes(page: string): [string, string, number, string, string][
     const facts = TYPE_FACTS.exec(lines[index + 2] ?? '');
     const meaning = lines[index + 4] ?? '';
     if (!facts) throw new Error(`no facts line under ${line}`);
-    types.push([heading[1], facts[1], Number(facts[2]), facts[3], meaning]);
+    types.push([
+      defined(heading[1]),
+      defined(facts[1]),
+      Number(facts[2]),
+      defined(facts[3]),
+      meaning,
+    ]);
   });
   return types;
 }

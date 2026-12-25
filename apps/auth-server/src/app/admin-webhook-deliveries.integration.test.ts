@@ -7,8 +7,9 @@ import {
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -208,7 +209,7 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     payload?: unknown,
     headers: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    const path = url.split('?')[0];
+    const path = defined(url.split('?')[0]);
     return admin().inject({
       method,
       url,
@@ -351,6 +352,7 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       page.items.map((item) => item.id)
     );
     const [failed] = page.items;
+    assert.isDefined(failed);
     expect(failed).toMatchObject({
       eventId,
       eventType: SIGNED_IN,
@@ -432,6 +434,7 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     const after = await send('GET', deliveriesPath(realm.id, hook.id), viewer.token);
     expect(after.statusCode, after.body).toBe(200);
     const [redone] = after.json<{ items: Delivery[] }>().items;
+    assert.isDefined(redone);
     expect(redone).toMatchObject({ id: failed.id, status: 'delivered', attemptCount: 1 });
     expect(redone.attempts.map(({ attempt, result }) => [attempt, result])).toEqual([
       [1, 'retry'],
@@ -567,7 +570,7 @@ describe('the delivery history of a webhook subscription (#538, real containers)
         WHERE destination_kind = 'webhook' AND destination_id = $1`,
       [other.id]
     );
-    const othersDelivery = rows[0].id;
+    const othersDelivery = defined(rows[0]).id;
 
     // Another subscription's delivery is not this one's.
     const params = { subscriptionId: hook.id, deliveryId: othersDelivery };

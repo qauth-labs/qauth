@@ -323,7 +323,8 @@ function echoOf(response: ProxyResponse): Echo {
 function headerValues(response: ProxyResponse, name: string): string[] {
   const values: string[] = [];
   for (let i = 0; i < response.rawHeaders.length; i += 2) {
-    if (response.rawHeaders[i].toLowerCase() === name) values.push(response.rawHeaders[i + 1]);
+    const value = response.rawHeaders[i + 1];
+    if (value !== undefined && response.rawHeaders[i]?.toLowerCase() === name) values.push(value);
   }
   return values;
 }
@@ -425,7 +426,7 @@ beforeAll(async () => {
     );
     started.push(container);
     const published = await docker('port', container, '443/tcp');
-    return { container, port: Number(published.split('\n')[0].split(':').pop()) };
+    return { container, port: Number(published.split('\n')[0]?.split(':').pop()) };
   };
 
   // The second proxy's site: the shipped one, with a hosted bot challenge.
@@ -624,7 +625,7 @@ describe('the reference proxy (#482)', () => {
       if (!prerequisites) return;
       const [policy] = headerValues(await send('/ui/login'), 'content-security-policy');
       const directives = new Map(
-        policy.split(';').map((directive) => {
+        (policy ?? '').split(';').map((directive) => {
           const [name, ...sources] = directive.trim().split(/\s+/);
           return [name, sources] as const;
         })
@@ -1080,7 +1081,7 @@ describe('the reference proxy (#482)', () => {
       );
       started.push(container);
       const published = async (port: number) =>
-        `http://127.0.0.1:${(await docker('port', container, `${port}/tcp`)).split('\n')[0].split(':').pop()}`;
+        `http://127.0.0.1:${(await docker('port', container, `${port}/tcp`)).split('\n')[0]?.split(':').pop()}`;
       origin = await published(3000);
       stepReads = await published(3001);
       await until('the local realm origin', async () => (await fetch(`${origin}/health`)).ok);

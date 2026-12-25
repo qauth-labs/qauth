@@ -163,8 +163,8 @@ describe('mintActChainToken (#523)', () => {
 
     // Its row, in the operation's transaction, with the token's own times.
     expect(createSession).toHaveBeenCalledTimes(1);
-    expect(createSession.mock.calls[0][0]).toBe(transaction);
-    expect(createSession.mock.calls[0][1]).toEqual({
+    expect(createSession.mock.calls[0]?.[0]).toBe(transaction);
+    expect(createSession.mock.calls[0]?.[1]).toEqual({
       realmId: REALM.id,
       userId: USER_ID,
       adminRealmId: OPERATOR.id,

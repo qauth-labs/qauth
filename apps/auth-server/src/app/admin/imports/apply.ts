@@ -254,7 +254,11 @@ function policyPatchOf(changes: readonly ImportChange[]): Record<string, unknown
   const patch: Record<string, unknown> = {};
   for (const change of changes) {
     const segments = change.path.split('.');
-    if (segments.some((segment) => segment === '' || UNSAFE_SEGMENTS.has(segment))) {
+    const last = segments.at(-1);
+    if (
+      last === undefined ||
+      segments.some((segment) => segment === '' || UNSAFE_SEGMENTS.has(segment))
+    ) {
       throw new ImportApplyError(`The policy change at ${change.path} names no policy field`);
     }
     let node = patch;
@@ -270,7 +274,7 @@ function policyPatchOf(changes: readonly ImportChange[]): Record<string, unknown
         throw new ImportApplyError(`The policy changes at ${change.path} overlap`);
       }
     }
-    node[segments[segments.length - 1]] = structuredClone(change.after);
+    node[last] = structuredClone(change.after);
   }
   return patch;
 }
@@ -589,12 +593,12 @@ function plannedMapper(key: string, value: unknown): PlannedMapper {
 
 /** What a mapper's attachment and name are, from its key, as a change that only names it holds them. */
 function mapperOfKey(key: string): Pick<PlannedMapper, 'client_id' | 'scope' | 'name'> {
-  const match = /^(client|scope):([^/]*)\/(.*)$/su.exec(key);
-  if (match === null) throw new ImportApplyError(`The plan names no mapper by ${key}`);
-  const value = match[2].replaceAll('~1', '/').replaceAll('~0', '~');
-  return match[1] === 'client'
-    ? { client_id: value, name: match[3] }
-    : { scope: value, name: match[3] };
+  const [, kind, encoded, name] = /^(client|scope):([^/]*)\/(.*)$/su.exec(key) ?? [];
+  if (encoded === undefined || name === undefined) {
+    throw new ImportApplyError(`The plan names no mapper by ${key}`);
+  }
+  const value = encoded.replaceAll('~1', '/').replaceAll('~0', '~');
+  return kind === 'client' ? { client_id: value, name } : { scope: value, name };
 }
 
 /** A token mapper row as the apply reads it. */
@@ -923,10 +927,11 @@ class PlanApplication {
     if (byKey.size === 0) return;
     const steps: Array<{ key: string; change: ImportChange }> = [];
     for (const [key, changes] of byKey) {
-      if (changes.length > 1) {
+      const [change] = changes;
+      if (change === undefined || changes.length > 1) {
         throw new ImportApplyError(`The plan changes the mapper ${key} more than once`);
       }
-      steps.push({ key, change: changes[0] });
+      steps.push({ key, change });
     }
     // Removed first, then changed, then added: a client or a scope at its
     // limit takes a mapper in place of one the plan removes.

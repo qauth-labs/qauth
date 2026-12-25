@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -262,7 +263,7 @@ describe('users.delete (#681, real containers)', () => {
        RETURNING id::text AS id`,
       [realmId, clientId, uri, uri === null ? null : 'client']
     );
-    return { id: rows[0].id, clientId };
+    return { id: defined(rows[0]).id, clientId };
   }
 
   /** Record that the session signed in to `clients`, as the code mint records it. */
@@ -372,8 +373,8 @@ describe('users.delete (#681, real containers)', () => {
     const withUriA = await relyingParty(realm.id, 'https://rp-a.example/logout');
     const withUriB = await relyingParty(realm.id, 'https://rp-b.example/logout');
     const withoutUri = await relyingParty(realm.id, null);
-    await served(browser.id, [withUriA, withUriB, withoutUri]);
-    await served(signUp.id, [withUriA]);
+    await served(defined(browser).id, [withUriA, withUriB, withoutUri]);
+    await served(defined(signUp).id, [withUriA]);
     await app().dbPool.query(
       `INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
        VALUES ($1, $2, $3, '["openid"]')`,
@@ -390,7 +391,7 @@ describe('users.delete (#681, real containers)', () => {
       [userId]
     );
     const liveSessions = live.map((row) => row.id).sort();
-    expect(liveSessions).toEqual(expect.arrayContaining([browser.id, signUp.id]));
+    expect(liveSessions).toEqual(expect.arrayContaining([defined(browser).id, defined(signUp).id]));
 
     // Without its approval, a person's call changes nothing.
     const unapproved = await remove(realm.id, userId, requester);
@@ -436,7 +437,7 @@ describe('users.delete (#681, real containers)', () => {
     }
     const { rows: registry } = await app().dbPool.query(
       'SELECT 1 FROM session_clients WHERE session_id = ANY($1)',
-      [[browser.id, signUp.id]]
+      [[defined(browser).id, defined(signUp).id]]
     );
     expect(registry).toEqual([]);
 
@@ -447,9 +448,9 @@ describe('users.delete (#681, real containers)', () => {
       notices.map((event) => `${String(event.data['sid'])} ${String(event.client_id)}`).sort()
     ).toEqual(
       [
-        `${browser.id} ${withUriA.clientId}`,
-        `${browser.id} ${withUriB.clientId}`,
-        `${signUp.id} ${withUriA.clientId}`,
+        `${defined(browser).id} ${withUriA.clientId}`,
+        `${defined(browser).id} ${withUriB.clientId}`,
+        `${defined(signUp).id} ${withUriA.clientId}`,
       ].sort()
     );
     for (const notice of notices) {
@@ -479,12 +480,12 @@ describe('users.delete (#681, real containers)', () => {
 
     const audited = (await auditRows(realm.id)).filter((row) => row.outcome === 'succeeded');
     expect(audited).toHaveLength(1);
-    expect(audited[0].masked_diff?.before).toMatchObject({
+    expect(audited[0]?.masked_diff?.before).toMatchObject({
       userId,
       enabled: true,
       endedSessions: liveSessions.length,
     });
-    expect(JSON.stringify(audited[0].masked_diff)).not.toContain(email);
+    expect(JSON.stringify(defined(audited[0]).masked_diff)).not.toContain(email);
 
     // The person is told once the deletion stands (#693).
     await expect

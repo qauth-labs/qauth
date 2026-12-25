@@ -1,5 +1,6 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { getEventType } from '@qauth-labs/shared-events';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
@@ -1066,7 +1067,7 @@ describe('the client operations in the registry (#632)', () => {
       ['clients.write', 'write'],
       ['clients.security', 'security'],
     ]) {
-      expect(OPERATION_REGISTRY.permissions.get(permission)?.class).toBe(cls);
+      expect(OPERATION_REGISTRY.permissions.get(defined(permission))?.class).toBe(cls);
     }
   });
 
@@ -1359,13 +1360,13 @@ describe('the client routes in the admin OpenAPI document (#632)', () => {
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/{sessionId}',
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/revoke-all',
       ]);
-      const one = document.paths['/admin/v1-rc.0/realms/{realmId}/clients/{clientId}'];
+      const one = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/clients/{clientId}']);
       expect(one['patch']).toMatchObject({
         operationId: 'clients.update',
         'x-qauth-class': 'security',
       });
-      expect(JSON.stringify(one['patch']['requestBody'])).toContain('AdminClientPatch');
-      expect(JSON.stringify(one['get']['responses'])).toContain('AdminClient');
+      expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain('AdminClientPatch');
+      expect(JSON.stringify(defined(one['get'])['responses'])).toContain('AdminClient');
       expect(JSON.stringify(document)).not.toMatch(/secretHash|secret_hash/i);
       // A client's sessions and families (#625): never a token or its hash.
       expect(JSON.stringify(document)).not.toMatch(/tokenHash|token_hash|refreshToken"/i);

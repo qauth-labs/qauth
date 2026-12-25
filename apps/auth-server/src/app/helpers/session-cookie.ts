@@ -72,9 +72,12 @@ interface CookieValueParts {
 function splitCookieValue(cookieValue: string | undefined | null): CookieValueParts | null {
   if (!cookieValue) return null;
   const parts = cookieValue.split(SEPARATOR);
-  if (parts.length !== 3) return null;
   const [kid, payload, provided] = parts;
   if (
+    parts.length !== 3 ||
+    kid === undefined ||
+    payload === undefined ||
+    provided === undefined ||
     !COOKIE_KID_PATTERN.test(kid) ||
     payload.length === 0 ||
     payload.length > MAX_COOKIE_PAYLOAD_LENGTH ||
@@ -713,7 +716,9 @@ export async function setWalletFlowCookie(
   bindings: readonly WalletFlowBinding[]
 ): Promise<void> {
   const live = pruneWalletFlowBindings(bindings);
-  if (live.length === 0) {
+  // `live` is sorted soonest-first, so the last entry is the latest deadline.
+  const latest = live.at(-1);
+  if (latest === undefined) {
     clearWalletFlowCookie(reply);
     return;
   }
@@ -722,11 +727,7 @@ export async function setWalletFlowCookie(
       [binding.handle, binding.binder, binding.expiresAt].join(WALLET_FLOW_FIELD_SEPARATOR)
     )
     .join(WALLET_FLOW_BINDING_SEPARATOR);
-  // `live` is sorted soonest-first, so the last entry is the latest deadline.
-  const maxAgeSeconds = Math.max(
-    1,
-    Math.ceil((live[live.length - 1].expiresAt - Date.now()) / 1000)
-  );
+  const maxAgeSeconds = Math.max(1, Math.ceil((latest.expiresAt - Date.now()) / 1000));
   const value = await signCookieValue(fastify, WALLET_FLOW_COOKIE_NAME, realmId, payload);
   reply.header(
     'Set-Cookie',

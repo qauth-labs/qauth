@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { EventValidationError, parseEvent } from '@qauth-labs/shared-events';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
 import { CHECKED_EVENT_ID } from '../../testing/user-events';
@@ -99,11 +99,11 @@ function droppingAt<Client extends object>(redis: Client, at: number): Client {
               if (command === 'exec') {
                 return async () => {
                   trip();
-                  return block['exec']();
+                  return block['exec']?.();
                 };
               }
               return (...args: unknown[]) => {
-                block[String(command)](...args);
+                block[String(command)]?.(...args);
                 return queued;
               };
             },
@@ -308,6 +308,7 @@ describe('interaction-expiry (#592)', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW + 1 });
     try {
       const [entry] = await expiredInteractionEntries(client, NOW + 1, 10);
+      assert.isDefined(entry);
       const claimed = await claimExpiredInteraction(client, log, entry);
       // A second claim of the same entry, as a second sweep would make it.
       const again = await claimExpiredInteraction(client, log, entry);

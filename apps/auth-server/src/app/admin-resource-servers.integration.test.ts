@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -201,7 +202,7 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     payload?: unknown,
     headers: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    const path = url.split('?')[0];
+    const path = defined(url.split('?')[0]);
     return admin().inject({
       method,
       url,

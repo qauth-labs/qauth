@@ -8,7 +8,7 @@ import {
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -84,6 +84,9 @@ function pemBody(pem: string): string[] {
 /** The header and payload of a compact JWS, and whether `publicKey` verifies it. */
 function readAssertion(jws: string, publicKey: KeyObject) {
   const [header, payload, signature] = jws.split('.');
+  assert.isDefined(header);
+  assert.isDefined(payload);
+  assert.isDefined(signature);
   return {
     header: JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as Record<
       string,
@@ -416,7 +419,7 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
       [realm.id]
     );
     expect(audit).toHaveLength(1);
-    expect(audit[0].text).toContain('APPLEKEY01');
+    expect(audit[0]?.text).toContain('APPLEKEY01');
     // Every event of the realm, whatever records the change.
     const { rows: events } = await app().dbPool.query<{ text: string }>(
       `SELECT row_to_json(e)::text AS text FROM events e WHERE realm_id = $1`,

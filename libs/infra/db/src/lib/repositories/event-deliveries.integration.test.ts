@@ -15,9 +15,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type {
   Database,
@@ -202,7 +203,7 @@ describe('event deliveries integration (real Postgres)', () => {
       const early = await createEventsRepository(db(), {
         now: () => now - 30_000,
       }).emitInOwnTransaction(signedIn(realm));
-      const backfillMs = { [KINDS[0]]: 60_000 };
+      const backfillMs = { [defined(KINDS[0])]: 60_000 };
 
       // The first fan-out starts the position before `early`, which is inside
       // the window; `old` is not.
@@ -329,10 +330,10 @@ describe('event deliveries integration (real Postgres)', () => {
       expect((await positions()).map((row) => row.destination_kind)).toEqual(['other']);
 
       // A node that serves only `test` moves the `test` position, never the other one.
-      await queue.fanOut({ kinds: ['test'], destinations: [both[0]], now: NOW });
+      await queue.fanOut({ kinds: ['test'], destinations: [defined(both[0])], now: NOW });
       const before = await positions();
       const signIn = await store.emitInOwnTransaction(signedIn(realm));
-      await queue.fanOut({ kinds: ['test'], destinations: [both[0]], now: NOW });
+      await queue.fanOut({ kinds: ['test'], destinations: [defined(both[0])], now: NOW });
       const after = await positions();
       expect(after.find((row) => row.destination_kind === 'other')).toEqual(
         before.find((row) => row.destination_kind === 'other')
@@ -341,7 +342,7 @@ describe('event deliveries integration (real Postgres)', () => {
         { destination_id: 'w', event_id: signIn, status: 'pending', attempt_count: 0 },
       ]);
       // The other kind's node still delivers the event to its destination.
-      await queue.fanOut({ kinds: ['other'], destinations: [both[1]], now: NOW });
+      await queue.fanOut({ kinds: ['other'], destinations: [defined(both[1])], now: NOW });
       expect((await rows()).map((row) => row.destination_id).sort()).toEqual(['s', 'w']);
     });
 
@@ -427,6 +428,7 @@ describe('event deliveries integration (real Postgres)', () => {
         leaseMs: LEASE,
         maxAttempts: 5,
       });
+      assert.isDefined(claim);
       expect(claim.event).toMatchObject({ id: claim.eventId, realm, type: SIGNED_IN });
       expect(claim.realmId).toBe(realm);
     });
@@ -435,10 +437,12 @@ describe('event deliveries integration (real Postgres)', () => {
       await queued(['a'], 1);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
       const [first] = await queue.claim({ ...pick, now: NOW });
+      assert.isDefined(first);
       expect(await queue.claim({ ...pick, now: NOW + LEASE - 1 })).toEqual([]);
       expect(await queue.dueDestinations(['test'], NOW + LEASE - 1)).toEqual([]);
 
       const [second] = await queue.claim({ ...pick, now: NOW + LEASE });
+      assert.isDefined(second);
       expect(second).toMatchObject({ id: first.id, eventId: first.eventId, attempt: 2 });
 
       expect(await queue.record(first, { result: 'delivered', statusCode: 200 }, NOW + LEASE)).toBe(
@@ -462,7 +466,9 @@ describe('event deliveries integration (real Postgres)', () => {
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
       // Attempt 1 stalls past its lease; attempt 2 delivers.
       const [stalled] = await queue.claim({ ...pick, now: NOW });
+      assert.isDefined(stalled);
       const [second] = await queue.claim({ ...pick, now: NOW + LEASE });
+      assert.isDefined(second);
       expect(
         await queue.record(second, { result: 'delivered', statusCode: 204 }, NOW + LEASE)
       ).toBe(true);
@@ -475,6 +481,7 @@ describe('event deliveries integration (real Postgres)', () => {
         [stalled.id, NOW + LEASE + 1]
       );
       const [fresh] = await queue.claim({ ...pick, now: NOW + LEASE + 1 });
+      assert.isDefined(fresh);
       expect(fresh).toMatchObject({ id: stalled.id, attempt: 1 });
       expect(fresh.lockedUntil).not.toBe(stalled.lockedUntil);
 
@@ -506,6 +513,7 @@ describe('event deliveries integration (real Postgres)', () => {
       await queued(['a'], 1);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
       const [first] = await queue.claim({ ...pick, now: NOW });
+      assert.isDefined(first);
       await queue.record(
         first,
         {
@@ -518,6 +526,7 @@ describe('event deliveries integration (real Postgres)', () => {
       );
       expect(await queue.claim({ ...pick, now: NOW + 29_999 })).toEqual([]);
       const [second] = await queue.claim({ ...pick, now: NOW + 30_000 });
+      assert.isDefined(second);
       await queue.record(
         second,
         { result: 'failed', errorClass: 'destination_gone' },
@@ -538,6 +547,7 @@ describe('event deliveries integration (real Postgres)', () => {
       await queued(['a'], 1);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 2 };
       const [first] = await queue.claim({ ...pick, now: NOW });
+      assert.isDefined(first);
       await queue.record(
         first,
         { result: 'retry', nextAttemptAt: NOW + 10, statusCode: 503, errorClass: 'http_status' },
@@ -547,6 +557,7 @@ describe('event deliveries integration (real Postgres)', () => {
       let at = NOW + 10;
       for (let hold = 0; hold < 3; hold += 1) {
         const [claim] = await queue.claim({ ...pick, now: at });
+        assert.isDefined(claim);
         expect(claim.attempt).toBe(2);
         expect(await queue.record(claim, { result: 'hold', nextAttemptAt: at + 30_000 }, at)).toBe(
           true
@@ -566,6 +577,7 @@ describe('event deliveries integration (real Postgres)', () => {
       }
 
       const [last] = await queue.claim({ ...pick, now: at });
+      assert.isDefined(last);
       expect(last.attempt).toBe(2);
       await queue.record(last, { result: 'delivered', statusCode: 202 }, at);
       expect((await queue.listForEvent(first.eventId))[0]).toMatchObject({
@@ -579,12 +591,16 @@ describe('event deliveries integration (real Postgres)', () => {
       await queued(['a'], 1);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
       const [first] = await queue.claim({ ...pick, now: NOW });
+      assert.isDefined(first);
       expect(await queue.release([first], NOW + 5)).toBe(1);
       expect(await queue.record(first, { result: 'delivered' }, NOW + 6)).toBe(false);
 
       const [second] = await queue.claim({ ...pick, now: NOW + 5 });
+      assert.isDefined(second);
       expect(second.attempt).toBe(2);
-      expect((await queue.listForEvent(first.eventId))[0].lastErrorClass).toBe(ATTEMPT_INTERRUPTED);
+      expect((await queue.listForEvent(first.eventId))[0]?.lastErrorClass).toBe(
+        ATTEMPT_INTERRUPTED
+      );
     });
 
     it('ends a row failed when its last attempt was interrupted', async () => {
@@ -592,6 +608,7 @@ describe('event deliveries integration (real Postgres)', () => {
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 2 };
       await queue.claim({ ...pick, now: NOW });
       const [second] = await queue.claim({ ...pick, now: NOW + LEASE });
+      assert.isDefined(second);
       expect(second.attempt).toBe(2);
 
       expect(await queue.claim({ ...pick, now: NOW + 2 * LEASE })).toEqual([]);
@@ -784,7 +801,7 @@ describe('event deliveries integration (real Postgres)', () => {
          RETURNING id::text`,
         [subscriptionId, eventId, status, at]
       );
-      return { id: written[0].id, eventId };
+      return { id: defined(written[0]).id, eventId };
     }
 
     it('answers each event’s type, newest first, and narrows by result and by type', async () => {
@@ -928,8 +945,10 @@ describe('event deliveries integration (real Postgres)', () => {
       ]);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 1 }], leaseMs: LEASE, maxAttempts: 5 };
       const [first] = await deliveryQueue.claim({ ...pick, now: NOW });
+      assert.isDefined(first);
       expect(await deliveryQueue.release([first], NOW)).toBe(1);
       const [second] = await deliveryQueue.claim({ ...pick, now: NOW });
+      assert.isDefined(second);
       expect(await deliveryQueue.record(second, { result: 'delivered' }, NOW)).toBe(true);
 
       expect(await deliveryQueue.pendingByKind()).toEqual({});

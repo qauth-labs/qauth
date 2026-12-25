@@ -22,6 +22,7 @@ import type {
 import { DbClient } from '../db';
 import { oauthClients, realms } from '../schema/core';
 import { withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 import { scanUnshowableRedirectUris } from './unshowable-redirect-uris';
 
 /** The client row `id` names in `realmId`: a client of another realm matches nothing (#489). */
@@ -228,7 +229,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
     async create(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient> {
       const invoker = tx ?? defaultDb;
       try {
-        const [client] = await invoker
+        const rows = await invoker
           .insert(oauthClients)
           // Never first party (ADR-017 Decision 2, #631): dynamic registration,
           // the developer API and the server's own system client create rows
@@ -237,7 +238,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
           // caller passed.
           .values({ ...data, ...NOT_FIRST_PARTY })
           .returning();
-        return client;
+        return returnedRow(rows, 'oauthClients.create');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint =
@@ -467,8 +468,8 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
     async createByAdmin(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient> {
       const invoker = tx ?? defaultDb;
       try {
-        const [client] = await invoker.insert(oauthClients).values(data).returning();
-        return client;
+        const rows = await invoker.insert(oauthClients).values(data).returning();
+        return returnedRow(rows, 'oauthClients.createByAdmin');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint =
@@ -647,7 +648,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      */
     async upsertCimdClient(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient> {
       const invoker = tx ?? defaultDb;
-      const [client] = await invoker
+      const rows = await invoker
         .insert(oauthClients)
         // A CIMD client is never operator-provisioned (ANT-2026-O8U3P920),
         // whatever the caller passed.
@@ -712,7 +713,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
           },
         })
         .returning();
-      return client;
+      return returnedRow(rows, 'oauthClients.upsertCimdClient');
     },
 
     /**

@@ -7,6 +7,7 @@ import {
   type RealmFileClient,
   realmFileClientSchema,
 } from '@qauth-labs/realm-file';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { parseSeedFile } from '../../helpers/seed-oauth-clients-command';
@@ -187,7 +188,7 @@ describe('selectSeedClients', () => {
 
   it('lets --rotate alone vouch for a client no operator path is known to have written', () => {
     const orphan = entry({ client_id: 'orphan' });
-    expect(vouchableClients(STATE, [orphan, file[2]], 'rotate')).toEqual(['orphan']);
+    expect(vouchableClients(STATE, [orphan, defined(file[2])], 'rotate')).toEqual(['orphan']);
     expect(vouchableClients(STATE, [orphan], 'sync')).toEqual([]);
     expect(vouchableClients(STATE, [orphan], 'create')).toEqual([]);
 
@@ -288,7 +289,7 @@ describe('seedAuditEntry', () => {
       operatingSystemUser: { name: 'deploy', uid: 1001, loginUid: 1000, sudoUser: 'alice' },
       host: 'db-host-1',
     });
-    expect(after['import']['clientsGivenASecret']).toEqual(['new', 'kept']);
+    expect(after['import']?.['clientsGivenASecret']).toEqual(['new', 'kept']);
     expect(after['seed']).toMatchObject({
       mode: 'rotate',
       dryRun: false,

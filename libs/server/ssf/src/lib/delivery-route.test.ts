@@ -15,7 +15,7 @@ import {
   RISC_ACCOUNT_PURGED,
   ssfStreamVerificationRequested,
 } from '@qauth-labs/shared-events';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 import { SSF_VERIFICATION_EVENT } from './constants';
 import {
@@ -180,7 +180,7 @@ describe('createSsfDeliveryRoute', () => {
       ciphertext: 'v1.k.i.c',
       context: `delivery:ssf_streams.authorization_header:${STREAM}`,
     });
-    expect(requests[0].headers).toMatchObject({ authorization: 'Bearer t' });
+    expect(requests[0]?.headers).toMatchObject({ authorization: 'Bearer t' });
   });
 
   it.each([
@@ -439,6 +439,12 @@ describe('the SETs of mapped event types (#540)', () => {
   };
 
   /** Deliver `delivered` and return the claims the route asked the signer to sign. */
+  function sampleOf(type: string): EventEnvelope {
+    const sample = SAMPLES[type];
+    if (sample === undefined) throw new Error(`No sample of ${type}`);
+    return sample;
+  }
+
   async function signed(
     delivered: EventEnvelope,
     streamOverrides: Partial<SsfDeliveryStream> = {},
@@ -456,7 +462,7 @@ describe('the SETs of mapped event types (#540)', () => {
   }
 
   it('sends a sign-out as CAEP session-revoked about the user, iss_sub under the realm issuer', async () => {
-    const { outcome, claims, hasSubject } = await signed(SAMPLES[userSignedOut.type]);
+    const { outcome, claims, hasSubject } = await signed(sampleOf(userSignedOut.type));
     expect(outcome).toEqual({ ok: true, statusCode: 202 });
     // Sent once the stream was found to have the user still.
     expect(hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
@@ -508,7 +514,7 @@ describe('the SETs of mapped event types (#540)', () => {
       [userDisabled.type, RISC_ACCOUNT_DISABLED],
       [userEnabled.type, RISC_ACCOUNT_ENABLED],
     ] as const) {
-      const { outcome, claims, hasSubject } = await signed(SAMPLES[type]);
+      const { outcome, claims, hasSubject } = await signed(sampleOf(type));
       expect(outcome, type).toEqual({ ok: true, statusCode: 202 });
       expect(hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
       expect(claims, type).toEqual({
@@ -523,7 +529,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it("sends an admin's deletion of an account as RISC account-purged about the user, by an admin (#681)", async () => {
-    const { outcome, claims, hasSubject } = await signed(SAMPLES[userDeleted.type]);
+    const { outcome, claims, hasSubject } = await signed(sampleOf(userDeleted.type));
     expect(outcome).toEqual({ ok: true, statusCode: 202 });
     expect(hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
     expect(claims).toEqual({
@@ -539,7 +545,7 @@ describe('the SETs of mapped event types (#540)', () => {
 
   it("sends a person's deletion of their own account as RISC account-purged about the user, by the user (#692)", async () => {
     const { outcome, claims } = await signed({
-      ...SAMPLES[userDeleted.type],
+      ...sampleOf(userDeleted.type),
       actor: { type: 'user', id: USER },
     });
     expect(outcome).toEqual({ ok: true, statusCode: 202 });
@@ -552,7 +558,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends the end of an unclaimed account as RISC account-purged about the ended account, never its successor (#641)', async () => {
-    const { outcome, claims, hasSubject } = await signed(SAMPLES[userUnclaimedEnded.type]);
+    const { outcome, claims, hasSubject } = await signed(sampleOf(userUnclaimedEnded.type));
     expect(outcome).toEqual({ ok: true, statusCode: 202 });
     expect(hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
     expect(claims).toEqual({
@@ -568,7 +574,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends the owner’s password reset as CAEP credential-change about the user, by the user (#642)', async () => {
-    const { outcome, claims, hasSubject } = await signed(SAMPLES[userPasswordReset.type]);
+    const { outcome, claims, hasSubject } = await signed(sampleOf(userPasswordReset.type));
     expect(outcome).toEqual({ ok: true, statusCode: 202 });
     expect(hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
     expect(claims).toEqual({
@@ -588,7 +594,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends a password change on the account page as CAEP credential-change about the user, by the user (#844)', async () => {
-    const { outcome, claims, hasSubject } = await signed(SAMPLES[userPasswordChanged.type]);
+    const { outcome, claims, hasSubject } = await signed(sampleOf(userPasswordChanged.type));
     expect(outcome).toEqual({ ok: true, statusCode: 202 });
     expect(hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
     expect(claims).toEqual({
@@ -608,7 +614,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends a bound passkey or authenticator app as CAEP credential-change create, and a removed one as delete (#1064)', async () => {
-    const added = await signed(SAMPLES[userCredentialAdded.type]);
+    const added = await signed(sampleOf(userCredentialAdded.type));
     expect(added.outcome).toEqual({ ok: true, statusCode: 202 });
     expect(added.hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
     expect(added.claims).toEqual({
@@ -625,7 +631,7 @@ describe('the SETs of mapped event types (#540)', () => {
         },
       },
     });
-    const removed = await signed(SAMPLES[userCredentialRemoved.type]);
+    const removed = await signed(sampleOf(userCredentialRemoved.type));
     expect(removed.claims).toMatchObject({
       events: { [CAEP_CREDENTIAL_CHANGE]: { credential_type: 'app', change_type: 'delete' } },
     });
@@ -641,7 +647,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends an API key change as CAEP credential-change about the key’s client, by its administrator', async () => {
-    const { claims } = await signed(SAMPLES[apiKeyRevoked.type]);
+    const { claims } = await signed(sampleOf(apiKeyRevoked.type));
     expect(claims).toMatchObject({
       sub_id: { format: 'opaque', id: 'receiver' },
       events: {
@@ -698,7 +704,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends a withdrawn consent as CAEP token-claims-change, to the consent’s own client only', async () => {
-    const { claims } = await signed(SAMPLES[consentRevoked.type]);
+    const { claims } = await signed(sampleOf(consentRevoked.type));
     expect(claims?.['events']).toEqual({
       [CAEP_TOKEN_CLAIMS_CHANGE]: {
         claims: { scope: '' },
@@ -717,7 +723,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends each session a disablement ended as session-revoked about the user and the session, by an admin (#893)', async () => {
-    const { outcome, claims, hasSubject } = await signed(SAMPLES[userSessionRevoked.type]);
+    const { outcome, claims, hasSubject } = await signed(sampleOf(userSessionRevoked.type));
     expect(outcome).toEqual({ ok: true, statusCode: 202 });
     // Matched on the user: a stream that added the user receives it.
     expect(hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
@@ -742,7 +748,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends an RFC 7009 revocation as the QAuth-defined token-revoked event', async () => {
-    const { claims } = await signed(SAMPLES[tokenRevoked.type]);
+    const { claims } = await signed(sampleOf(tokenRevoked.type));
     expect(QAUTH_TOKEN_REVOKED).toMatch(/^urn:qauth:secevent:token-revoked:v1(-rc\.\d+)?$/);
     expect(claims?.['events']).toEqual({
       [QAUTH_TOKEN_REVOKED]: { token_type_hint: 'refresh_token', event_timestamp: SECONDS },
@@ -750,7 +756,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends a replay’s family revocation as session-revoked by policy, with the reason', async () => {
-    const { claims } = await signed(SAMPLES[tokenFamilyRevoked.type]);
+    const { claims } = await signed(sampleOf(tokenFamilyRevoked.type));
     expect(claims?.['events']).toEqual({
       [CAEP_SESSION_REVOKED]: {
         reason_admin: { en: expect.stringContaining('refresh token') },
@@ -761,7 +767,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends an emergency key retirement about the key, naming its kid', async () => {
-    const { claims } = await signed(SAMPLES[keyEmergencyRetired.type]);
+    const { claims } = await signed(sampleOf(keyEmergencyRetired.type));
     expect(claims).toMatchObject({
       sub_id: { format: 'opaque', id: 'kid-7' },
       events: {
@@ -775,20 +781,20 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends a break-glass use about the realm, named by its issuer, and nothing for a realm with none', async () => {
-    const { claims } = await signed(SAMPLES[adminBreakGlassUsed.type]);
+    const { claims } = await signed(sampleOf(adminBreakGlassUsed.type));
     expect(claims).toMatchObject({
       sub_id: { format: 'uri', uri: ISSUER },
       events: {
         [QAUTH_BREAK_GLASS_USED]: { command: 'enrol-admin', initiating_entity: 'admin' },
       },
     });
-    const noIssuer = await signed(SAMPLES[adminBreakGlassUsed.type], { issuer: null });
+    const noIssuer = await signed(sampleOf(adminBreakGlassUsed.type), { issuer: null });
     expect(noIssuer.outcome).toEqual({ ok: false, errorClass: 'event_not_offered', retry: false });
     expect(noIssuer.requests).toHaveLength(0);
   });
 
   it('sends a host KEK rotation about the realm, naming both references and the operator, and nothing for a realm with no issuer', async () => {
-    const { claims } = await signed(SAMPLES[keyKekRotated.type]);
+    const { claims } = await signed(sampleOf(keyKekRotated.type));
     expect(claims).toMatchObject({
       sub_id: { format: 'uri', uri: ISSUER },
       events: {
@@ -803,7 +809,7 @@ describe('the SETs of mapped event types (#540)', () => {
     });
     // The approval id stays in the event's data: the SET does not carry it.
     expect(JSON.stringify(claims)).not.toContain('0192a000-0000-7000-8000-0000000000e1');
-    const noIssuer = await signed(SAMPLES[keyKekRotated.type], { issuer: null });
+    const noIssuer = await signed(sampleOf(keyKekRotated.type), { issuer: null });
     expect(noIssuer.outcome).toEqual({ ok: false, errorClass: 'event_not_offered', retry: false });
     expect(noIssuer.requests).toHaveLength(0);
   });
@@ -812,14 +818,14 @@ describe('the SETs of mapped event types (#540)', () => {
   // for hours. It is sent as the stream is at the attempt, not as it was at
   // the fan-out.
   it('sends nothing the receiver stopped requesting since the fan-out', async () => {
-    const dropped = await signed(SAMPLES[userSignedOut.type], {
+    const dropped = await signed(sampleOf(userSignedOut.type), {
       eventsRequested: [CAEP_CREDENTIAL_CHANGE],
     });
     expect(dropped.outcome).toEqual({ ok: false, errorClass: 'event_not_offered', retry: false });
     expect(dropped.requests).toHaveLength(0);
     expect(dropped.signer.signEventToken).not.toHaveBeenCalled();
     // A stream that still requests the event gets it.
-    const kept = await signed(SAMPLES[userSignedOut.type], {
+    const kept = await signed(sampleOf(userSignedOut.type), {
       eventsRequested: [CAEP_SESSION_REVOKED],
     });
     expect(kept.outcome).toEqual({ ok: true, statusCode: 202 });
@@ -833,7 +839,7 @@ describe('the SETs of mapped event types (#540)', () => {
       [apiKeyRevoked.type, { type: 'client', id: 'receiver' }],
       [clientSecretRotated.type, { type: 'client', id: 'receiver' }],
     ] as const) {
-      const removed = await signed(SAMPLES[type], {}, { hasSubject: false });
+      const removed = await signed(sampleOf(type), {}, { hasSubject: false });
       expect(removed.outcome, type).toEqual({
         ok: false,
         errorClass: 'event_not_offered',
@@ -847,7 +853,7 @@ describe('the SETs of mapped event types (#540)', () => {
 
   it('sends a key or realm event whatever subjects the stream has', async () => {
     for (const type of [keyEmergencyRetired.type, adminBreakGlassUsed.type, keyKekRotated.type]) {
-      const { outcome, hasSubject } = await signed(SAMPLES[type], {}, { hasSubject: false });
+      const { outcome, hasSubject } = await signed(sampleOf(type), {}, { hasSubject: false });
       expect(outcome, type).toEqual({ ok: true, statusCode: 202 });
       expect(hasSubject, type).not.toHaveBeenCalled();
     }
@@ -858,7 +864,7 @@ describe('the SETs of mapped event types (#540)', () => {
       event(tokenRevoked.type, { subject: undefined, client: { id: 'receiver' } })
     );
     expect(noSubject.outcome).toEqual({ ok: false, errorClass: 'event_not_offered', retry: false });
-    const noIssuer = await signed(SAMPLES[userSignedOut.type], { issuer: null });
+    const noIssuer = await signed(sampleOf(userSignedOut.type), { issuer: null });
     expect(noIssuer.outcome).toEqual({ ok: false, errorClass: 'event_not_offered', retry: false });
     expect([...noSubject.requests, ...noIssuer.requests]).toHaveLength(0);
   });
@@ -885,6 +891,7 @@ describe('the SETs of mapped event types (#540)', () => {
     };
     const route = createSsfDeliveryRoute({ streams, egress: { request: vi.fn() } });
     const [listed] = await route.destinations();
+    assert.isDefined(listed);
     expect(listed.types).toEqual(
       expect.arrayContaining([
         userSignedOut.type,
@@ -916,9 +923,9 @@ describe('the SETs of mapped event types (#540)', () => {
     it.each(mapped.map((definition) => [definition.type] as const))(
       '%s carries iat, jti and one event object, and no sub or exp (§2.2, §2.3)',
       async (type) => {
-        const { claims, signer } = await signed(SAMPLES[type]);
+        const { claims, signer } = await signed(sampleOf(type));
         expect(claims, `no SET for ${type}`).toBeDefined();
-        expect(signer.signEventToken.mock.calls[0][0].typ).toBe('secevent+jwt');
+        expect(signer.signEventToken.mock.calls[0]?.[0].typ).toBe('secevent+jwt');
         expect(claims?.['iat']).toBe(SECONDS);
         expect(claims?.['jti']).toBe(EVENT_ID);
         const events = claims?.['events'] as Record<string, unknown>;

@@ -124,12 +124,12 @@ const EXPORT_ADMIN_API_BASE_URL = 'http://127.0.0.1:3002';
 /** Read `--surface default|maximal` (or `--surface=…`) from the command line. */
 function parseFlagSurface(argv: readonly string[]): FlagSurface {
   const index = argv.findIndex((arg) => arg === '--surface' || arg.startsWith('--surface='));
-  const value =
-    index === -1
+  const flag = index === -1 ? undefined : argv[index];
+  const value = flag?.startsWith('--surface=')
+    ? flag.slice('--surface='.length)
+    : flag === undefined
       ? undefined
-      : argv[index].includes('=')
-        ? argv[index].slice('--surface='.length)
-        : argv[index + 1];
+      : argv[index + 1];
   if (!FLAG_SURFACES.includes(value as FlagSurface)) {
     throw new Error(
       `openapi-export: pass --surface ${FLAG_SURFACES.join('|')} (got ${value ?? 'nothing'})`

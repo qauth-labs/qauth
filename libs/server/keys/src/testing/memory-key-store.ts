@@ -1,3 +1,5 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import type { KeyRotationStore } from '../lib/key-rotation';
 import type {
   NewStoredKey,
@@ -240,7 +242,7 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
         (row) => row.key.realmId === realmId && row.key.kid === kid && row.key.status === from
       );
       if (index === -1) return undefined;
-      const { key } = rows[index];
+      const { key } = defined(rows[index]);
       if (change.status === 'active' && rows.some((row) => activeConflict(row.key, key))) {
         throw new Error('idx_realm_keys_one_active');
       }
@@ -264,7 +266,7 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
           row.key.realmId === realmId && row.key.kid === kid && row.key.status !== 'compromised'
       );
       if (index === -1) return undefined;
-      const { key } = rows[index];
+      const { key } = defined(rows[index]);
       const updated: MemoryStoredKey = {
         ...key,
         status: 'compromised',
@@ -282,7 +284,7 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
       calls.push({ method: 'deleteByScope', tx });
       const deleted: string[] = [];
       for (let index = rows.length - 1; index >= 0; index--) {
-        const { key } = rows[index];
+        const { key } = defined(rows[index]);
         if (key.realmId === realmId && key.purpose === purpose && key.scopeId === scopeId) {
           deleted.unshift(key.kid);
           rows.splice(index, 1);

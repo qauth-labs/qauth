@@ -27,6 +27,7 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { countKeysPerKek, listRealmIdsWithKeys, rotateKek } from './kek-rotation';
@@ -116,7 +117,7 @@ describe('rotateKek integration (real Postgres)', () => {
     await expect(listRealmIdsWithKeys(db, null, 10)).resolves.toEqual([realm?.id]);
     await expect(listRealmIdsWithKeys(db, realm?.id ?? null, 10)).resolves.toEqual([]);
     expect(consumed).toHaveLength(1);
-    expect(audited).toEqual([consumed[0].tx]);
+    expect(audited).toEqual([defined(consumed[0]).tx]);
     // A host with the new KEK alone opens every key.
     await expect(countKeysPerKek(deps({ KEK: KEK_B }))).resolves.toEqual([
       { kekRef: REF_B, rows: 4, current: true, opens: true },

@@ -197,7 +197,7 @@ describe('the HTTPS transport to Vault', () => {
       url: '/v1/transit/encrypt/qauth-kek',
       body: '{"plaintext":"AAAA"}',
     });
-    expect(seen[0].headers).toMatchObject({
+    expect(seen[0]?.headers).toMatchObject({
       'x-vault-token': 'hvs.test-token',
       'x-vault-request': 'true',
       'content-type': 'application/json',

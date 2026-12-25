@@ -309,7 +309,8 @@ function problemResponses(
       const codes = codesWithStatus(status).filter(
         (code) => !OPERATION_CODES.has(code) || also.includes(code)
       );
-      if (codes.length === 0) throw new Error(`no problem code is sent with ${status}`);
+      const [first] = codes;
+      if (first === undefined) throw new Error(`no problem code is sent with ${status}`);
       return [
         String(status),
         {
@@ -325,10 +326,10 @@ function problemResponses(
             'application/problem+json': {
               schema: ref('Problem'),
               example: {
-                type: problemTypeUri(codes[0]),
-                title: INTERACTION_PROBLEM_CODES[codes[0]].title,
+                type: problemTypeUri(first),
+                title: INTERACTION_PROBLEM_CODES[first].title,
                 status,
-                code: codes[0],
+                code: first,
                 trace_id: EXAMPLE_TRACE_ID,
               },
             },

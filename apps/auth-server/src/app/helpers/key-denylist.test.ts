@@ -1,4 +1,5 @@
 import type { DeniedKid } from '@qauth-labs/fastify-plugin-signer';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyBaseLogger } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,7 +69,7 @@ describe('parseKeyDenylistSnapshot', () => {
 describe('keyDenylistLoader', () => {
   it('reads the database first, as the whole list, and stores it as the snapshot when none is', async () => {
     const { redis } = fakeRedis();
-    const listDenied = vi.fn(async () => [{ ...DENIED[0], deniedAt: 1 }]);
+    const listDenied = vi.fn(async () => [{ ...defined(DENIED[0]), deniedAt: 1 }]);
     await expect(keyDenylistLoader({ redis: () => redis, listDenied })()).resolves.toEqual({
       entries: DENIED,
       complete: true,

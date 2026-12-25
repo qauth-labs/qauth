@@ -105,18 +105,20 @@ function withField(
 ): Record<string, unknown> {
   const copy = structuredClone(document) as Record<string, unknown>;
   const segments = path.split('.');
+  const last = segments.at(-1);
+  if (last === undefined) return copy;
   let node: Record<string, unknown> = copy;
   for (const segment of segments.slice(0, -1)) {
     const next = node[segment];
     if (!isRecord(next)) return copy;
     node = next;
   }
-  node[segments[segments.length - 1]] = structuredClone(value);
+  node[last] = structuredClone(value);
   return copy;
 }
 
 /** The group a field or a secret is in: the first segment of its path. */
-const groupOf = (path: string): string => path.split('.')[0];
+const groupOf = (path: string): string => path.split('.', 1)[0] ?? path;
 
 function diffPolicySection({ state, file }: ImportSectionContext): ImportSectionDiff {
   const after = file.policies as Readonly<Record<string, unknown>> | undefined;
@@ -172,7 +174,8 @@ export function exportedPolicies(state: Pick<ImportState, 'policies'>): Record<s
     for (const segment of segments.slice(0, -1)) {
       node = isRecord(node) ? node[segment] : undefined;
     }
-    if (isRecord(node)) delete node[segments[segments.length - 1]];
+    const last = segments.at(-1);
+    if (last !== undefined && isRecord(node)) delete node[last];
   }
   return REALM_POLICY_REGISTRY.parse(document, 'document');
 }
@@ -232,7 +235,8 @@ function withheldPolicies(
     const value = fieldAt(state.policies, field);
     if (value === undefined) {
       const parent = fieldAt(copy, field.slice(0, -1));
-      if (isRecord(parent)) delete parent[field[field.length - 1]];
+      const last = field.at(-1);
+      if (last !== undefined && isRecord(parent)) delete parent[last];
     } else {
       copy = withField(copy, field.join('.'), value);
     }

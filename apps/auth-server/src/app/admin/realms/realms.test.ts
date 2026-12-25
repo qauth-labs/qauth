@@ -12,6 +12,8 @@ vi.mock('../../../config/env', () => ({
   env: { NODE_ENV: 'test', BOT_CHALLENGE_PROVIDER: 'pow' },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { ADMIN_SCOPES } from '../../helpers/admin-scopes';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
@@ -162,7 +164,7 @@ describe('the classification of a policy patch (#517)', () => {
       document['registration'] = {
         ...document['registration'],
         cimd: {
-          ...(document['registration']['cimd'] as Record<string, unknown>),
+          ...(defined(document['registration'])['cimd'] as Record<string, unknown>),
           trustPolicy: 'allowlist',
           trustedDomains: ['clients.example'],
         },
@@ -555,7 +557,7 @@ describe('the realm representation (#517)', () => {
     // judged on the secret alone.
     expect(realmSchema.safeParse(resource(representation)).success).toBe(true);
     const leaked = structuredClone(representation);
-    leaked['mail']['smtp']['password'] = SMTP_PASSWORD;
+    defined(leaked['mail']?.['smtp'])['password'] = SMTP_PASSWORD;
     const parsed = realmSchema.safeParse(resource(leaked));
     // Stripped, or refused: either way the value is never sent.
     expect(parsed.success ? JSON.stringify(parsed.data) : '').not.toContain(SMTP_PASSWORD);
@@ -643,13 +645,13 @@ describe('the realm routes in the admin OpenAPI document (#517, #589)', () => {
         '/admin/v1-rc.0/realms/{realmId}/policies',
         '/admin/v1-rc.0/realms/{realmId}/policies/preview',
       ]);
-      const get = document.paths['/admin/v1-rc.0/realms/{realmId}']['get'];
+      const get = defined(document.paths['/admin/v1-rc.0/realms/{realmId}'])['get'];
       expect(get).toMatchObject({
         operationId: 'realms.get',
         'x-qauth-class': 'read',
         'x-qauth-permission': 'realms.read',
       });
-      const patch = document.paths['/admin/v1-rc.0/realms/{realmId}/policies']['patch'];
+      const patch = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/policies']?.['patch']);
       expect(patch).toMatchObject({
         operationId: 'realms.policies.update',
         'x-qauth-class': 'security',
@@ -658,7 +660,9 @@ describe('the realm routes in the admin OpenAPI document (#517, #589)', () => {
       });
       // The preview: a read, of the same body as the patch, answering the
       // one preview shape (#589).
-      const preview = document.paths['/admin/v1-rc.0/realms/{realmId}/policies/preview']['post'];
+      const preview = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/policies/preview']?.['post']
+      );
       expect(preview).toMatchObject({
         operationId: 'realms.policies.preview',
         'x-qauth-class': 'read',

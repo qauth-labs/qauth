@@ -12,7 +12,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms, userCredentials, userInvitations, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -59,6 +59,7 @@ describe('set-up links (real Postgres, #1388)', () => {
 
   async function realm(name: string): Promise<string> {
     const [row] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -106,6 +107,7 @@ describe('set-up links (real Postgres, #1388)', () => {
         credentialData: {},
       })
       .returning({ id: userCredentials.id });
+    assert.isDefined(row);
     return row.id;
   }
 

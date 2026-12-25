@@ -6,7 +6,7 @@ import {
   type KeyAad,
   runKekProviderContract,
 } from '@qauth-labs/server-keys/custody';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { createKmsDouble, DOUBLE_KEY_ARN, kmsError, OTHER_KEY_ARN } from '../testing/kms-double';
 import { createAwsKmsKekProvider } from './aws-kms-kek-provider';
@@ -77,13 +77,13 @@ describe('wrap', () => {
     const { wrapped } = await kek.wrap(randomBytes(32), AAD);
 
     expect(kms.requests.map((request) => request.operation)).toEqual(['encrypt', 'decrypt']);
-    expect(kms.requests[1].input).toEqual({
+    expect(kms.requests[1]?.input).toEqual({
       CiphertextBlob: wrapped,
       KeyId: DOUBLE_KEY_ARN,
       EncryptionContext: CONTEXT,
       EncryptionAlgorithm: 'SYMMETRIC_DEFAULT',
     });
-    expect(Buffer.from(kms.returnedPlaintexts[0]).equals(Buffer.alloc(32))).toBe(true);
+    expect(Buffer.from(kms.returnedPlaintexts[0] ?? []).equals(Buffer.alloc(32))).toBe(true);
   });
 
   it('names the key ARN and the key material that wrapped it in kekRef', async () => {
@@ -247,6 +247,7 @@ describe('unwrap', () => {
     const opened = await kek.unwrap(wrapped, AAD, kekRef);
 
     const fromKms = kms.returnedPlaintexts[kms.returnedPlaintexts.length - 1];
+    assert.isDefined(fromKms);
     expect(Buffer.from(fromKms).equals(Buffer.alloc(32))).toBe(true);
     expect(Buffer.from(opened)).toEqual(dek);
   });
@@ -265,7 +266,7 @@ describe('unwrap', () => {
     );
 
     expect(error.detail).toBe('the wrapped value is not a data key');
-    expect(Buffer.from(kms.returnedPlaintexts[0]).equals(Buffer.alloc(16))).toBe(true);
+    expect(Buffer.from(kms.returnedPlaintexts[0] ?? []).equals(Buffer.alloc(16))).toBe(true);
   });
 
   it('refuses an empty or oversized ciphertext, and unusable associated data, without a KMS call', async () => {
@@ -337,6 +338,7 @@ describe('health', () => {
     });
     // The probe carries the same encryption-context keys as a stored key.
     const probe = kms.requests[0];
+    assert.isDefined(probe);
     expect(Object.keys(probe.input.EncryptionContext ?? {}).sort()).toEqual(
       Object.keys(CONTEXT).sort()
     );

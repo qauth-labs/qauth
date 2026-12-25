@@ -247,7 +247,7 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
         const re = new RegExp(MD_LINK_RE.source, MD_LINK_RE.flags);
         let match: RegExpExecArray | null;
         while ((match = re.exec(content))) {
-          links.push({ file, url: match[1] });
+          links.push({ file, url: match[1] ?? '' });
         }
       }
     }

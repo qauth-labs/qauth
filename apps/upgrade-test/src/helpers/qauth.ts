@@ -114,7 +114,10 @@ function optionalString(body: Record<string, unknown>, name: string): string | u
 export function jwtClaims(token: string): Record<string, unknown> {
   const parts = token.split('.');
   expect(parts.length, 'a JWT has three parts').toBe(3);
-  return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as Record<string, unknown>;
+  return JSON.parse(Buffer.from(parts[1] ?? '', 'base64url').toString('utf8')) as Record<
+    string,
+    unknown
+  >;
 }
 
 function basicAuthorization(clientId: string, clientSecret: string): string {

@@ -218,8 +218,10 @@ function settingChanges(
     const now = lines(label);
     const was = old.get(label)?.lines(label) ?? [{ label, value: '(none)' }];
     if (JSON.stringify(now) === JSON.stringify(was)) continue;
-    if (now.length === 1 && was.length === 1) {
-      fields.push({ label, value: now[0].value, before: was[0].value });
+    const [line] = now;
+    const [before] = was;
+    if (line !== undefined && before !== undefined && now.length === 1 && was.length === 1) {
+      fields.push({ label, value: line.value, before: before.value });
     } else {
       fields.push(...(old.get(label)?.lines(`${label} before`) ?? []), ...now);
     }
@@ -228,9 +230,10 @@ function settingChanges(
   for (const { label, lines } of old.values()) {
     if (labels.has(label)) continue;
     const was = lines(label);
+    const [before] = was;
     fields.push(
-      ...(was.length === 1
-        ? [{ label, value: '(none)', before: was[0].value }]
+      ...(before !== undefined && was.length === 1
+        ? [{ label, value: '(none)', before: before.value }]
         : [...lines(`${label} before`), { label, value: '(none)' }])
     );
   }

@@ -310,7 +310,7 @@ type ClientRefusalReason = 'cimd_client' | FirstPartyGateRefusal;
 /** Whether the request's body is a form, whatever its parameters say of the charset. */
 export function isFormRequest(request: Pick<FastifyRequest, 'headers'>): boolean {
   const type = request.headers['content-type'];
-  return typeof type === 'string' && type.split(';')[0].trim().toLowerCase() === FORM_MEDIA_TYPE;
+  return typeof type === 'string' && type.split(';')[0]?.trim().toLowerCase() === FORM_MEDIA_TYPE;
 }
 
 /**

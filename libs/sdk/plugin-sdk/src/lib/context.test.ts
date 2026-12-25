@@ -213,7 +213,8 @@ describe('createAuthMethodContext', () => {
       const { host, parts: given } = parts();
       const context = createAuthMethodContext(createSampleAuthMethod(), given);
       await context.signer.signClientAssertion({ audience: 'https://provider.example', claims });
-      return (host.signer.signClientAssertion.mock.calls[0][1] as { claims: unknown }).claims;
+      return (host.signer.signClientAssertion.mock.calls[0]?.[1] as { claims: unknown } | undefined)
+        ?.claims;
     }
 
     it('lowers an exp past five minutes from now to five minutes from now', async () => {
@@ -262,7 +263,7 @@ describe('createAuthMethodContext', () => {
       const { host, parts: given } = parts();
       const context = createAuthMethodContext(createSampleAuthMethod(), given);
       await context.egress.request({ method: 'GET', url, purpose: 'upstream-discovery', source });
-      return (host.egress.request.mock.calls[0][0] as { source: string }).source;
+      return (host.egress.request.mock.calls[0]?.[0] as { source: string } | undefined)?.source;
     }
 
     it.each(['operator', 'admin'] as const)(
@@ -305,9 +306,9 @@ describe('createAuthMethodContext', () => {
           purpose: 'upstream-discovery',
           source: 'admin',
         });
-        expect((host.egress.request.mock.calls[0][0] as { source: string }).source).toBe(
-          'remote_document'
-        );
+        expect(
+          (host.egress.request.mock.calls[0]?.[0] as { source: string } | undefined)?.source
+        ).toBe('remote_document');
       }
       // Without the secrets named, the same config would open the origin.
       const { host, parts: given } = parts({ config });
@@ -318,7 +319,9 @@ describe('createAuthMethodContext', () => {
         purpose: 'upstream-discovery',
         source: 'admin',
       });
-      expect((host.egress.request.mock.calls[0][0] as { source: string }).source).toBe('admin');
+      expect(
+        (host.egress.request.mock.calls[0]?.[0] as { source: string } | undefined)?.source
+      ).toBe('admin');
     });
 
     it('keeps remote_document as it is', async () => {
@@ -461,7 +464,7 @@ describe('createAuthMethodContext', () => {
         },
         'm'
       );
-      expect(host.log.info.mock.calls[0][0]).toEqual({
+      expect(host.log.info.mock.calls[0]?.[0]).toEqual({
         authMethod: {
           clientSecret: '[Redacted]',
           codeVerifier: '[Redacted]',
@@ -479,7 +482,7 @@ describe('createAuthMethodContext', () => {
       let deep: Record<string, unknown> = { code: 'deep-code' };
       for (let i = 0; i < 20; i += 1) deep = { inner: deep };
       context.log.debug({ cyclic, deep }, 'shapes');
-      const line = JSON.stringify(host.log.debug.mock.calls[0][0]);
+      const line = JSON.stringify(host.log.debug.mock.calls[0]?.[0]);
       expect(line).toContain('[Circular]');
       expect(line).toContain('[Truncated]');
       expect(line).not.toContain('deep-code');

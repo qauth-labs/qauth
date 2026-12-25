@@ -23,7 +23,7 @@ import tls, { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import { stripVTControlCharacters } from 'node:util';
 
 import { build } from 'esbuild';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { explicitCurveCertificate, serverFirstFlight } from '../testing/hostile-handshake';
 import { createTestCertificate } from '../testing/test-certificate';
@@ -343,7 +343,8 @@ describe('fetch processes (integration: real processes, local TLS servers)', PRO
     const median = (values: readonly number[]): number => {
       const sorted = [...values].sort((x, y) => x - y);
       const mid = sorted.length >> 1;
-      return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+      const upper = sorted[mid] ?? Number.NaN;
+      return sorted.length % 2 === 1 ? upper : ((sorted[mid - 1] ?? Number.NaN) + upper) / 2;
     };
     const timed = async (fetches: ProcessPool, call: ExchangeJob): Promise<number> => {
       const startedAt = performance.now();
@@ -412,8 +413,10 @@ describe('fetch processes (integration: real processes, local TLS servers)', PRO
     await until(() => stallClosed === 1);
     await until(() => fetches.stats().processes === 1);
     if (LINUX) {
+      const [stalled] = stalledPids;
+      assert.isDefined(stalled);
       expect(stalledPids).toHaveLength(1);
-      expect(alive(stalledPids[0])).toBe(false);
+      expect(alive(stalled)).toBe(false);
       expect(fetchProcessPids()).not.toContain(stalledPids[0]);
     }
 
@@ -679,6 +682,7 @@ describe.skipIf(!LINUX)(
       );
       await until(() => stallOpen === 1);
       const [pid] = fetchProcessPids();
+      assert.isDefined(pid);
       process.kill(pid, 'SIGKILL');
       await expect(call).resolves.toEqual({
         kind: 'failed',
@@ -723,6 +727,7 @@ describe.skipIf(!LINUX)(
         const fetches = pool();
         expect(text(await fetches.exchange(okJob(), within(CALL_MS)))).toBe('ok');
         const [pid] = fetchProcessPids();
+        assert.isDefined(pid);
         const mine = new Set(openFiles('self').values());
         const theirs = openFiles(pid);
 
@@ -811,9 +816,11 @@ describe('fetchProcessProgram', () => {
       format: 'cjs',
       write: false,
     });
+    const script = compiled.outputFiles[0]?.text;
+    assert.isDefined(script);
     const child = spawn(
       process.execPath,
-      ['--input-type=commonjs', '--eval', compiled.outputFiles[0].text, FETCH_PROCESS_TAG],
+      ['--input-type=commonjs', '--eval', script, FETCH_PROCESS_TAG],
       { env: {}, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }
     );
     try {

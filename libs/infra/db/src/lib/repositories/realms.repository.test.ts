@@ -1,4 +1,5 @@
 import { BadRequestError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -13,12 +14,15 @@ import { createRealmsRepository, type NewRealm, type UpdateRealm } from './realm
  * than 90 days. A refused value never reaches PostgreSQL.
  */
 
+/** An insert that returns the row it wrote: the client answers it with one row of no values. */
+const INSERT_RETURNING = /^insert\b[\s\S]*\breturning\b/i;
+
 interface CapturedQuery {
   readonly text: string;
   readonly values: readonly unknown[];
 }
 
-/** A `pg` client that records queries and answers each with no row. */
+/** A `pg` client that records queries and answers each but such an insert with no row. */
 function createRecordingDb(): { db: DbClient; queries: CapturedQuery[] } {
   const queries: CapturedQuery[] = [];
   const client = {
@@ -26,7 +30,8 @@ function createRecordingDb(): { db: DbClient; queries: CapturedQuery[] } {
       const text = typeof config === 'string' ? config : (config.text ?? '');
       const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
       queries.push({ text, values: params });
-      return Promise.resolve({ rows: [], rowCount: 0, fields: [], command: '', oid: 0 });
+      const rows = INSERT_RETURNING.test(text) ? [[]] : [];
+      return Promise.resolve({ rows, rowCount: rows.length, fields: [], command: '', oid: 0 });
     },
   };
   return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
@@ -37,7 +42,7 @@ function insertedValue(query: CapturedQuery, column: string): unknown {
   const columns = /insert into "realms" \(([^)]*)\)/.exec(query.text)?.[1];
   if (columns === undefined) throw new Error(`not an insert into realms: ${query.text}`);
   const names = columns.split(', ').map((name) => name.replaceAll('"', ''));
-  const values = /values \(([^)]*)\)/.exec(query.text)?.[1].split(', ') ?? [];
+  const values = defined(/values \(([^)]*)\)/.exec(query.text)?.[1]).split(', ') ?? [];
   const placeholder = values[names.indexOf(column)];
   if (placeholder === 'default') return 'default';
   return query.values[Number(placeholder?.slice(1)) - 1];
@@ -74,8 +79,8 @@ describe('createRealmsRepository — event retention (#536)', () => {
 
     await realms.create({ name: 'seeded' });
 
-    expect(insertedValue(queries[0], 'user_event_retention_days')).toBe(30);
-    expect(insertedValue(queries[0], 'admin_event_retention_days')).toBe(400);
+    expect(insertedValue(defined(queries[0]), 'user_event_retention_days')).toBe(30);
+    expect(insertedValue(defined(queries[0]), 'admin_event_retention_days')).toBe(400);
   });
 
   // Since #695 the retention is a realm policy: only the policy seed and
@@ -88,8 +93,8 @@ describe('createRealmsRepository — event retention (#536)', () => {
 
     await realms.create({ name: 'own', adminEventRetentionDays: 120 } as unknown as NewRealm);
 
-    expect(insertedValue(queries[0], 'user_event_retention_days')).toBe(30);
-    expect(insertedValue(queries[0], 'admin_event_retention_days')).toBe(400);
+    expect(insertedValue(defined(queries[0]), 'user_event_retention_days')).toBe(30);
+    expect(insertedValue(defined(queries[0]), 'admin_event_retention_days')).toBe(400);
   });
 
   it('leaves the column defaults to a realm without seeds', async () => {
@@ -97,8 +102,8 @@ describe('createRealmsRepository — event retention (#536)', () => {
 
     await createRealmsRepository(db).create({ name: 'plain' });
 
-    expect(insertedValue(queries[0], 'user_event_retention_days')).toBe('default');
-    expect(insertedValue(queries[0], 'admin_event_retention_days')).toBe('default');
+    expect(insertedValue(defined(queries[0]), 'user_event_retention_days')).toBe('default');
+    expect(insertedValue(defined(queries[0]), 'admin_event_retention_days')).toBe('default');
   });
 
   it('refuses an admin retention of 89 days in a policy write, and accepts 90', async () => {
@@ -298,9 +303,9 @@ describe('createRealmsRepository — the locked policy read (#516)', () => {
     expect(await createRealmsRepository(db).lockPolicyRecord(id, db)).toBeUndefined();
 
     expect(queries).toHaveLength(1);
-    const text = queries[0].text.toLowerCase();
+    const text = defined(queries[0]).text.toLowerCase();
     expect(text).toMatch(/ for no key update$/);
     expect(text).not.toMatch(/ for update$/);
-    expect(queries[0].values).toEqual([id]);
+    expect(queries[0]?.values).toEqual([id]);
   });
 });

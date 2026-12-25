@@ -35,14 +35,15 @@ interface SlhDsaParameterSet {
  * spelling of draft-ietf-cose-sphincs-plus: SLH-DSA-SHA2-128f, the one ADR-022
  * chose. A `pqc_hbs_alg` not listed here is refused.
  */
-export const SLH_DSA_PARAMETER_SETS: Readonly<Record<string, SlhDsaParameterSet>> = Object.freeze({
-  'SLH-DSA-SHA2-128f': Object.freeze({
-    publicKeyBytes: 32,
-    signatureBytes: 17088,
-    verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
-      slh_dsa_sha2_128f.verify(signature, message, publicKey),
-  }),
-});
+export const SLH_DSA_PARAMETER_SETS: Readonly<Record<SlhDsaAlgorithm, SlhDsaParameterSet>> =
+  Object.freeze({
+    'SLH-DSA-SHA2-128f': Object.freeze({
+      publicKeyBytes: 32,
+      signatureBytes: 17088,
+      verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
+        slh_dsa_sha2_128f.verify(signature, message, publicKey),
+    }),
+  });
 
 /** A parameter set a hybrid token's `pqc_hbs_alg` may name. */
 export type SlhDsaAlgorithm = 'SLH-DSA-SHA2-128f';

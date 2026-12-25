@@ -206,10 +206,10 @@ function parseBasicAuthHeader(
   authHeader: string | undefined
 ): { clientId: string; clientSecret: string } | null {
   if (!authHeader) return null;
-  const match = authHeader.match(/^Basic\s+([A-Za-z0-9+/]+={0,2})$/);
-  if (!match) return null;
+  const encoded = /^Basic\s+([A-Za-z0-9+/]+={0,2})$/.exec(authHeader)?.[1];
+  if (encoded === undefined) return null;
   try {
-    const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+    const decoded = Buffer.from(encoded, 'base64').toString('utf8');
     const sep = decoded.indexOf(':');
     if (sep === -1) return null;
     const clientId = decodeURIComponent(decoded.slice(0, sep).replace(/\+/g, ' '));
@@ -507,6 +507,12 @@ export function validateScopes(
   return requested;
 }
 
+/** An `aud` value: the one audience as a string, several as a list. */
+function audienceClaim(audience: readonly string[]): string | string[] {
+  const [only] = audience;
+  return only !== undefined && audience.length === 1 ? only : [...audience];
+}
+
 /**
  * Resolve the `aud` JWT claim for a client.
  *
@@ -525,13 +531,13 @@ export function validateScopes(
  */
 export function resolveAudience(client: OAuthClientLike, resource?: string[]): string | string[] {
   if (resource && resource.length > 0) {
-    return resource.length === 1 ? resource[0] : resource;
+    return audienceClaim(resource);
   }
   const parsed = audienceSchema.safeParse(client.audience);
   if (!parsed.success || parsed.data.length === 0) {
     return client.clientId;
   }
-  return parsed.data.length === 1 ? parsed.data[0] : parsed.data;
+  return audienceClaim(parsed.data);
 }
 
 /**
@@ -557,7 +563,7 @@ export function resolveUserGrantAudience(
   if (resource !== undefined && resource.length > 0) return resolveAudience(client, resource);
   const audience = userGrantDefaultAudience(client);
   if (audience.length === 0) return client.clientId;
-  return audience.length === 1 ? audience[0] : [...audience];
+  return audienceClaim(audience);
 }
 
 /**

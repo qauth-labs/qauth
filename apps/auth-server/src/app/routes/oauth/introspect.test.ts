@@ -52,6 +52,8 @@ vi.mock('../../../config/env', () => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import errorHandler from '../../plugins/error-handler';
 import introspectRoute from './introspect';
 
@@ -1438,7 +1440,7 @@ describe('POST /oauth/introspect route', () => {
       }
 
       expect(introspectedEvents()).toHaveLength(1);
-      expect(introspectedEvents()[0][3]).toEqual(
+      expect(introspectedEvents()[0]?.[3]).toEqual(
         expect.objectContaining({ clientId: RESOURCE_SERVER.clientId, userId: USER })
       );
       // The marker is the realm's, the token's and the caller's, and lives
@@ -1466,7 +1468,7 @@ describe('POST /oauth/introspect route', () => {
 
     it('records every introspection while Redis does not answer, and still answers active', async () => {
       const { fastify, redis, introspect } = await introspection();
-      redis['set'].mockRejectedValue(new Error('ECONNRESET'));
+      defined(redis['set']).mockRejectedValue(new Error('ECONNRESET'));
 
       expect((await introspect(RESOURCE_SERVER)).active).toBe(true);
       expect((await introspect(RESOURCE_SERVER)).active).toBe(true);

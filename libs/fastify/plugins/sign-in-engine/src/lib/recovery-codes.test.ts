@@ -6,6 +6,7 @@ import {
   type RecoveryCodeHasher,
   type RecoveryCodeLookup,
 } from '@qauth-labs/server-sign-in-engine';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -200,13 +201,13 @@ describe('the recovery codes over the repository (#649)', () => {
   it('takes a code once, records its use in the take’s transaction, and tells the user after', async () => {
     const { codes, used, committed, writesIn } = setup();
     const { codes: set } = await issue(codes);
-    await expect(redeem(codes, set[3])).resolves.toEqual({ kind: 'redeemed' });
-    await expect(redeem(codes, set[3])).resolves.toEqual({ kind: 'refused' });
+    await expect(redeem(codes, defined(set[3]))).resolves.toEqual({ kind: 'redeemed' });
+    await expect(redeem(codes, defined(set[3]))).resolves.toEqual({ kind: 'refused' });
     const use = { ...ACCOUNT, clientId: 'client-a', unusedCodes: 9 };
     expect(used).toHaveBeenCalledTimes(1);
     expect(used).toHaveBeenCalledWith(use, expect.objectContaining({ id: expect.any(Number) }));
     // The use is recorded in the transaction that took the code.
-    const [, takenIn] = used.mock.calls[0];
+    const [, takenIn] = defined(used.mock.calls[0]);
     expect(writesIn).toContain(takenIn);
     expect(committed).toHaveBeenCalledTimes(1);
     expect(committed).toHaveBeenCalledWith(use);
@@ -230,21 +231,21 @@ describe('the recovery codes over the repository (#649)', () => {
     const { codes, used, committed } = setup();
     const { codes: set } = await issue(codes);
     used.mockRejectedValueOnce(new Error('event store down'));
-    await expect(redeem(codes, set[0])).rejects.toThrow('event store down');
+    await expect(redeem(codes, defined(set[0]))).rejects.toThrow('event store down');
     expect(committed).not.toHaveBeenCalled();
     await expect(codes.status(ACCOUNT)).resolves.toEqual({
       issued: true,
       unused: 10,
       confirmed: false,
     });
-    await expect(redeem(codes, set[0])).resolves.toEqual({ kind: 'redeemed' });
+    await expect(redeem(codes, defined(set[0]))).resolves.toEqual({ kind: 'redeemed' });
   });
 
   it('keeps the code unused when the take does not commit', async () => {
     const { codes, committed, failCommit } = setup();
     const { codes: set } = await issue(codes);
     failCommit();
-    await expect(redeem(codes, set[0])).rejects.toThrow('commit failed');
+    await expect(redeem(codes, defined(set[0]))).rejects.toThrow('commit failed');
     expect(committed).not.toHaveBeenCalled();
     await expect(codes.status(ACCOUNT)).resolves.toEqual({
       issued: true,
@@ -257,7 +258,7 @@ describe('the recovery codes over the repository (#649)', () => {
     const { codes, committed, report } = setup();
     const { codes: set } = await issue(codes);
     committed.mockRejectedValueOnce(new Error('mail down'));
-    await expect(redeem(codes, set[0])).resolves.toEqual({ kind: 'redeemed' });
+    await expect(redeem(codes, defined(set[0]))).resolves.toEqual({ kind: 'redeemed' });
     expect(report).toHaveBeenCalledWith(expect.any(Error), 'the recovery-code-used notice');
     await expect(codes.status(ACCOUNT)).resolves.toEqual({
       issued: true,
@@ -275,7 +276,7 @@ describe('the recovery codes over the repository (#649)', () => {
     for (const code of old) {
       await expect(redeem(codes, code)).resolves.toEqual({ kind: 'refused' });
     }
-    await expect(redeem(codes, fresh[0])).resolves.toEqual({ kind: 'redeemed' });
+    await expect(redeem(codes, defined(fresh[0]))).resolves.toEqual({ kind: 'redeemed' });
   });
 
   it('confirms the set the person saved, and a regenerated set waits for its own confirmation', async () => {
@@ -316,7 +317,7 @@ describe('the recovery codes found by a code alone (#655)', () => {
     expect(rows.every((row) => typeof row.lookupDigest === 'string')).toBe(true);
     const stored = JSON.stringify(rows);
     for (const code of set) expect(stored).not.toContain(code.replaceAll('-', ''));
-    await expect(codes.findAccount?.({ realmId: REALM, code: set[5] })).resolves.toEqual({
+    await expect(codes.findAccount?.({ realmId: REALM, code: defined(set[5]) })).resolves.toEqual({
       userId: USER,
     });
     await expect(

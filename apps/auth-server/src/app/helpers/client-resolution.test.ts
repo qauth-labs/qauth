@@ -22,6 +22,7 @@ vi.mock('../../config/env', () => ({ env: ENV }));
 vi.mock('./egress-get', () => ({ egressGet }));
 
 import { PolicyValidationError } from '@qauth-labs/fastify-plugin-realm-policy';
+import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { failedEgress } from '../../testing/egress';
 import { testPolicyStore } from '../../testing/realm-policies';
@@ -615,7 +616,7 @@ describe('resolveClient — the CIMD policy of the realm it is given (#534)', ()
       ])
     );
     stub.fastify.policyStore = {
-      ofRealm: vi.fn((row: { id: string }) => stores[row.id].ofRealm(row as never)),
+      ofRealm: vi.fn((row: { id: string }) => defined(stores[row.id]).ofRealm(row as never)),
     };
     stub.fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
     egressGet.mockResolvedValue(ok(DOC));

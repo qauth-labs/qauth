@@ -170,8 +170,8 @@ function splitSegments(paragraphText: string): Segment[] {
   let offset = 0;
   let current: Segment | undefined;
   for (let i = 0; i < parts.length; i += 2) {
-    const line = parts[i];
-    const precedingTerminator = i > 0 ? parts[i - 1] : '';
+    const line = parts[i] ?? '';
+    const precedingTerminator = parts[i - 1] ?? '';
     if (SYMBOL_LINE_RE.test(line)) {
       // Own segment, and `current` is cleared so the NEXT line starts fresh
       // rather than being absorbed as this claim's continuation.
@@ -241,23 +241,27 @@ function computeScope(content: string, matchIndex: number, matchLength: number):
   const paragraphIndex = paragraphs.findIndex(
     (paragraph, i) =>
       matchIndex >= paragraph.start &&
-      (i === paragraphs.length - 1 || matchIndex < paragraphs[i + 1].start)
+      matchIndex < (paragraphs[i + 1]?.start ?? Number.POSITIVE_INFINITY)
   );
   const paragraph = paragraphs[paragraphIndex];
+  if (paragraph === undefined) throw new RangeError(`No paragraph holds offset ${matchIndex}`);
   const localStart = matchIndex - paragraph.start;
   const localEnd = localStart + matchLength;
 
   const segments = splitSegments(paragraph.text);
-  const segIndex = [...segments.keys()].reverse().find((i) => segments[i].start <= localStart) ?? 0;
+  const [segIndex] = [...segments.entries()]
+    .reverse()
+    .find(([, candidate]) => candidate.start <= localStart) ?? [0];
   const segment = segments[segIndex];
+  if (segment === undefined) throw new RangeError('A paragraph has at least one segment');
   const clause = clauseWithin(segment.text, localStart - segment.start, localEnd - segment.start);
 
   if (segment.isList) return clause;
 
   let scope = clause;
   let i = segIndex + 1;
-  while (i < segments.length && segments[i].isList) {
-    scope += `\n${segments[i].text}`;
+  for (let next = segments[i]; next?.isList; next = segments[i]) {
+    scope += `\n${next.text}`;
     i += 1;
   }
   if (i === segments.length) {

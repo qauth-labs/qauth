@@ -16,7 +16,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { adminEnrolments, realms, userCredentials, users } from '../schema';
 import {
@@ -65,11 +65,13 @@ describe('admin enrolments (real Postgres, #602)', () => {
 
   async function realm(name: string): Promise<string> {
     const [row] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
   async function account(realmId: string): Promise<string> {
     const [row] = await db().insert(users).values({ realmId }).returning({ id: users.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -319,10 +321,10 @@ describe('admin enrolments (real Postgres, #602)', () => {
     await expect(
       repository.issue({ realmId: acme, accountId: taken, createdAt: T0, expiresAt: T0 + 1 })
     ).rejects.toThrow();
-    const [{ count }] = await db()
+    const [counted] = await db()
       .select({ count: sql<number>`count(*)::int` })
       .from(adminEnrolments);
-    expect(count).toBe(0);
+    expect(counted?.count).toBe(0);
   });
 
   it('goes with its account, and with its realm', async () => {
@@ -335,9 +337,9 @@ describe('admin enrolments (real Postgres, #602)', () => {
     expect(await repository.findByUser(realmId, second)).toBeDefined();
 
     await db().delete(realms).where(eq(realms.id, realmId));
-    const [{ count }] = await db()
+    const [counted] = await db()
       .select({ count: sql<number>`count(*)::int` })
       .from(adminEnrolments);
-    expect(count).toBe(0);
+    expect(counted?.count).toBe(0);
   });
 });

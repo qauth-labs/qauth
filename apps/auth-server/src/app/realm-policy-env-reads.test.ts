@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 import { CONFIG_KEY_REGISTRY } from '@qauth-labs/server-config';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
@@ -111,7 +112,7 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
       ['EMAIL_VERIFICATION_TOKEN_EXPIRY', 'mail.verificationTokenExpirySeconds'],
       ['EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND', 'mail.invalidateExistingTokensOnResend'],
     ]) {
-      expect(keys.get(key), key).toBe(path);
+      expect(keys.get(defined(key)), key).toBe(path);
     }
   });
 
@@ -122,7 +123,7 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
       ['CIMD_TRUST_POLICY', 'registration.cimd.trustPolicy'],
       ['CIMD_TRUSTED_DOMAINS', 'registration.cimd.trustedDomains'],
     ]) {
-      expect(keys.get(key), key).toBe(path);
+      expect(keys.get(defined(key)), key).toBe(path);
     }
     for (const key of [
       'CIMD_CACHE_DEFAULT_TTL',

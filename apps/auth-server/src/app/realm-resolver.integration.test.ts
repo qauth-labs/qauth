@@ -1,6 +1,7 @@
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import { INTERACTION_API_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -176,7 +177,7 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
   ): void {
     expect(response.statusCode).toBe(421);
     expect(response.headers['set-cookie']).toBeUndefined();
-    const path = url.split('?')[0];
+    const path = defined(url.split('?')[0]);
     const body = response.json() as Record<string, unknown>;
     if (OAUTH_ENDPOINTS.has(path)) {
       expect(response.headers['content-type']).toMatch(/^application\/json(?:;|$)/);
@@ -343,7 +344,7 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
       const { rows } = await database().dbPool.query<{ count: string }>(
         'SELECT count(*) FROM realms'
       );
-      expect(Number(rows[0].count)).toBe(1);
+      expect(Number(defined(rows[0]).count)).toBe(1);
 
       for (const host of [REALM_HOST, 'auth-server', 'auth-server:3000', '10.0.0.5:3000']) {
         const response = await app.inject({

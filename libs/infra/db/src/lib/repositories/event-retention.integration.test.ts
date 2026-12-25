@@ -16,10 +16,11 @@ import { randomUUID } from 'node:crypto';
 
 import type { EventCategory } from '@qauth-labs/shared-events';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { DAY_MS, type EventRetentionPolicy } from '@qauth-labs/shared-validation';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolClient } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type {
   AdminEventInput,
@@ -242,14 +243,14 @@ describe('event retention integration (real Postgres)', () => {
          VALUES ('own', 30, 120) RETURNING id::text`
       );
       const gone = randomUUID();
-      await userEventAt(own.id, 1);
+      await userEventAt(defined(own).id, 1);
       await userEventAt(gone, 1);
 
       const fallback = { userEventRetentionDays: 7, adminEventRetentionDays: 100 };
       expect(await retention.realms(fallback)).toEqual(
         expect.arrayContaining([
           {
-            realmId: own.id,
+            realmId: defined(own).id,
             realmExists: true,
             userEventRetentionDays: 30,
             adminEventRetentionDays: 120,
@@ -293,6 +294,7 @@ describe('event retention integration (real Postgres)', () => {
         leaseMs: LEASE,
         maxAttempts: 5,
       });
+      assert.isDefined(claim);
       expect(claim).toBeDefined();
       await queue.record(
         claim,
@@ -415,12 +417,15 @@ describe('event retention integration (real Postgres)', () => {
 
       expect(await prune(realm)).toBe(3);
       expect(await eventIds(realm)).toEqual(kept);
-      const anchor = { seq: BigInt(oldRows[2].seq), hash: oldRows[2].hash.toString('hex') };
+      const anchor = {
+        seq: BigInt(defined(oldRows[2]).seq),
+        hash: defined(oldRows[2]).hash.toString('hex'),
+      };
       const { rows: stored } = await pool().query(
         'SELECT seq::text, encode(hash, $2) AS hash FROM event_chain_anchors WHERE realm_id = $1',
         [realm, 'hex']
       );
-      expect(stored).toEqual([{ seq: oldRows[2].seq, hash: anchor.hash }]);
+      expect(stored).toEqual([{ seq: defined(oldRows[2]).seq, hash: anchor.hash }]);
 
       // From the anchor, by default, and from any point retention has passed.
       const after = await store.verifyChain(realm);
@@ -432,8 +437,8 @@ describe('event retention integration (real Postgres)', () => {
         head: before.ok ? before.head : null,
       });
       const fromOldPoint = await store.verifyChain(realm, {
-        seq: BigInt(oldRows[0].seq),
-        hash: oldRows[0].hash.toString('hex'),
+        seq: BigInt(defined(oldRows[0]).seq),
+        hash: defined(oldRows[0]).hash.toString('hex'),
       });
       expect(fromOldPoint).toMatchObject({ ok: true, from: anchor, rowsChecked: 2 });
       expect(
@@ -591,7 +596,7 @@ describe('event retention integration (real Postgres)', () => {
         };
         const counts = await Promise.all(repos.map(run));
 
-        expect(counts[0] + counts[1]).toBe(expected.length);
+        expect(defined(counts[0]) + defined(counts[1])).toBe(expected.length);
         const { rows } = await pool().query<{ id: string }>('SELECT id::text FROM events');
         expect(rows.map((row) => row.id).sort()).toEqual([...kept].sort());
         for (const realm of realms) {
@@ -668,6 +673,7 @@ describe('event retention integration (real Postgres)', () => {
           leaseMs: LEASE,
           maxAttempts: 5,
         });
+        assert.isDefined(claim);
         await queue.record(claim, { result: 'delivered' }, NOW);
       }
 

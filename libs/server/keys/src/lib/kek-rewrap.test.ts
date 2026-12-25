@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it, vi } from 'vitest';
 
 import { KEK_A, KEK_B, localProvider, testKek } from '../testing/keks';
@@ -86,7 +87,11 @@ function memoryStore() {
           row.wrappedDek.equals(change.fromWrappedDek)
       );
       if (index === -1) return false;
-      rows[index] = { ...rows[index], wrappedDek: change.wrappedDek, kekRef: change.kekRef };
+      rows[index] = {
+        ...defined(rows[index]),
+        wrappedDek: change.wrappedDek,
+        kekRef: change.kekRef,
+      };
       return true;
     },
   };
@@ -181,10 +186,10 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     for (const [index, row] of w.rows.entries()) {
       expect(row.kekRef).toBe(REF_B);
       // Only the wrapped data key changed.
-      expect(row.ciphertext).toEqual(before[index].ciphertext);
-      expect(row.iv).toEqual(before[index].iv);
-      expect(row.aadVersion).toBe(before[index].aadVersion);
-      expect(row.wrappedDek.equals(before[index].wrappedDek)).toBe(false);
+      expect(row.ciphertext).toEqual(defined(before[index]).ciphertext);
+      expect(row.iv).toEqual(defined(before[index]).iv);
+      expect(row.aadVersion).toBe(defined(before[index]).aadVersion);
+      expect(row.wrappedDek.equals(defined(before[index]).wrappedDek)).toBe(false);
       // The new KEK alone opens it, and the old one no longer does.
       expect(await opensWith(newNode(), row)).toBe(true);
       expect(await opensWith(oldNode(), row)).toBe(false);
@@ -218,8 +223,8 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     expect(kekRefsAtConsume).toEqual([REF_A, REF_A]);
     // The audit row is written in the transaction that consumed the approval.
     expect(w.audits).toHaveLength(1);
-    expect(w.audits[0].tx).toBe(tx);
-    expect(w.audits[0].record).toEqual({
+    expect(w.audits[0]?.tx).toBe(tx);
+    expect(w.audits[0]?.record).toEqual({
       operation: 'kek.rotate',
       approvalId: given.id,
       actor: OPERATOR,
@@ -457,15 +462,15 @@ describe('KEK rotation: re-wrapping every stored key', () => {
       ['kid-1', 'moved'],
       ['kid-2', 'rewrapped'],
     ]);
-    expect(await opensWith(newNode(), w.rows[1])).toBe(true);
+    expect(await opensWith(newNode(), defined(w.rows[1]))).toBe(true);
   });
 
   it('reports a key that does not open under the old KEK, moves the others, and is not complete', async () => {
     const w = await world(3);
     // The second row's wrapped data key is damaged.
-    const damaged = Buffer.from(w.rows[1].wrappedDek);
-    damaged[damaged.length - 1] ^= 0x01;
-    w.rows[1] = { ...w.rows[1], wrappedDek: damaged };
+    const damaged = Buffer.from(defined(w.rows[1]).wrappedDek);
+    damaged[damaged.length - 1] = (damaged[damaged.length - 1] ?? 0) ^ 0x01;
+    w.rows[1] = { ...defined(w.rows[1]), wrappedDek: damaged };
     const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
 
     const report = await rewrap.rewrapAll({
@@ -485,7 +490,7 @@ describe('KEK rotation: re-wrapping every stored key', () => {
         [REF_B, 2],
       ].sort(([a], [b]) => ((a as string) < (b as string) ? -1 : 1))
     );
-    expect(w.rows[1].kekRef).toBe(REF_A);
+    expect(w.rows[1]?.kekRef).toBe(REF_A);
   });
 
   it('reports a key wrapped under a KEK this node cannot open, and is not complete', async () => {

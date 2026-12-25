@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { assert, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { policyField } from './field';
@@ -808,7 +808,7 @@ describe('defaultsFromEnv', () => {
       { CIMD_TRUSTED_DOMAINS: 'example.com/path' },
       { ACCESS_TOKEN_LIFESPAN: 'Infinity' },
     ]) {
-      const [key, value] = Object.entries(env)[0];
+      const [key, value] = Object.entries(env)[0] ?? [];
       let caught: unknown;
       try {
         defaultsFromEnv(env);
@@ -1178,7 +1178,7 @@ describe('toJsonSchema', () => {
   const properties = (schema: Record<string, unknown>, ...path: string[]) => {
     let node = schema;
     for (const segment of path) {
-      node = (node['properties'] as Record<string, Record<string, unknown>>)[segment];
+      node = (node['properties'] as Record<string, Record<string, unknown>>)[segment] ?? {};
     }
     return node['properties'] as Record<string, Record<string, unknown>>;
   };
@@ -1229,6 +1229,7 @@ describe('toJsonSchema', () => {
       },
     });
     const laxity = properties(toJsonSchema('document'), 'posture')['maxEnvironmentLaxity'];
+    assert.isDefined(laxity);
     expect(laxity['x-qauth-policy']).toMatchObject({
       direction: 'ordered',
       order: ['development', 'staging', 'production'],
@@ -1236,6 +1237,7 @@ describe('toJsonSchema', () => {
     const scopes = properties(toJsonSchema('input'), 'registration')[
       'dynamicRegistrationAllowedScopes'
     ];
+    assert.isDefined(scopes);
     expect(scopes['uniqueItems']).toBe(true);
   });
 
@@ -1243,7 +1245,7 @@ describe('toJsonSchema', () => {
     expect(toJsonSchema('document')['additionalProperties']).toBe(false);
     expect(properties(toJsonSchema('input'), 'mail')).toBeDefined();
     expect(
-      (toJsonSchema('input')['properties'] as Record<string, Record<string, unknown>>)['mail'][
+      (toJsonSchema('input')['properties'] as Record<string, Record<string, unknown>>)['mail']?.[
         'additionalProperties'
       ]
     ).toBe(false);
@@ -1265,10 +1267,11 @@ describe('toJsonSchema', () => {
       ],
       [
         {
-          items: (
-            (properties(input, 'admin')['workloadIssuers']['items'] as Record<string, unknown>)[
-              'properties'
-            ] as Record<string, unknown>
+          items: properties(
+            (properties(input, 'admin')['workloadIssuers']?.['items'] ?? {}) as Record<
+              string,
+              unknown
+            >
           )['issuer'],
         },
         ISSUERS,
@@ -1278,6 +1281,7 @@ describe('toJsonSchema', () => {
       ],
     ] as const;
     for (const [property, samples, document] of cases) {
+      assert.isDefined(property);
       const pattern = new RegExp((property['items'] as { pattern: string }).pattern);
       for (const sample of [...samples.accepted, ...samples.refused]) {
         const accepted = REALM_POLICY_REGISTRY.schema('input').safeParse(

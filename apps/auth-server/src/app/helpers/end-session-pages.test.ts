@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { endSessionPage } from './end-session-pages';
@@ -13,7 +14,7 @@ const NONCE = 'n0nce';
 
 /** Every `href` of a page, in order: what it links or loads. */
 function hrefsOf(page: string): string[] {
-  return [...page.matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
+  return [...page.matchAll(/href="([^"]*)"/g)].map(([, href]) => defined(href));
 }
 
 describe('the refusal page (#675)', () => {

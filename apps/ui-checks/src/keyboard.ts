@@ -270,10 +270,10 @@ export async function checkKeyboard(
   const problems: string[] = [];
   const reached = new Set<string>();
   const visited = new Set<number>();
-  if (startsOnCandidate) {
-    const candidate = candidates[initial.index];
-    reached.add(candidate.group);
-    visited.add(candidate.index);
+  const first = startsOnCandidate ? candidates[initial.index] : undefined;
+  if (first !== undefined) {
+    reached.add(first.group);
+    visited.add(first.index);
     if (refocus) {
       await page.evaluate((index) => {
         const elements = (window as unknown as { __uiChecksCandidates: HTMLElement[] })
@@ -282,11 +282,11 @@ export async function checkKeyboard(
       }, initial.index);
       await settle(page);
       if (
-        !candidate.staticRing &&
-        (await shot(candidate.region)).equals(before.get(candidate.index) as Buffer)
+        !first.staticRing &&
+        (await shot(first.region)).equals(before.get(first.index) as Buffer)
       ) {
         problems.push(
-          `focus is not visible on ${candidate.description}: nothing changes when it has focus`
+          `focus is not visible on ${first.description}: nothing changes when it has focus`
         );
       }
     }
@@ -332,6 +332,7 @@ export async function checkKeyboard(
     }
     visited.add(stop.index);
     const candidate = candidates[stop.index];
+    if (candidate === undefined) throw new Error(`No candidate has the index ${stop.index}`);
     reached.add(candidate.group);
     if (candidate.staticRing) continue;
     const now = await shot(candidate.region);

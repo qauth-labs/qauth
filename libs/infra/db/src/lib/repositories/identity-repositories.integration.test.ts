@@ -10,7 +10,8 @@
  */
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { UserAttributesRepository, UserCredentialsRepository } from '../../types';
 import { realms, users } from '../schema';
@@ -52,6 +53,7 @@ describe('identity repositories integration (real Postgres)', () => {
       .insert(realms)
       .values({ name: `realm-${email}` })
       .returning({ id: realms.id });
+    assert.isDefined(realm);
     const [user] = await db.insert(users).values({ realmId: realm.id }).returning();
     return { realmId: realm.id, user };
   }
@@ -60,7 +62,7 @@ describe('identity repositories integration (real Postgres)', () => {
     const { realmId, user } = await seedUser();
 
     const created = await credentials.create({
-      userId: user.id,
+      userId: defined(user).id,
       realmId,
       providerType: 'password',
       externalSub: 'user@example.com',
@@ -69,7 +71,7 @@ describe('identity repositories integration (real Postgres)', () => {
 
     const bySub = await credentials.findByRealmProviderSub(realmId, 'password', 'user@example.com');
     expect(bySub?.id).toBe(created.id);
-    const byUser = await credentials.findByUserIdAndType(user.id, 'password');
+    const byUser = await credentials.findByUserIdAndType(defined(user).id, 'password');
     expect(byUser?.id).toBe(created.id);
     expect(byUser?.credentialData).toEqual({
       password_hash: '$argon2id$fake',
@@ -85,14 +87,14 @@ describe('identity repositories integration (real Postgres)', () => {
     const { realmId, user } = await seedUser('shared@example.com');
 
     await credentials.create({
-      userId: user.id,
+      userId: defined(user).id,
       realmId,
       providerType: 'password',
       externalSub: 'shared@example.com',
       credentialData: { password_hash: '$argon2id$fake', email_verified: true },
     });
     await credentials.create({
-      userId: user.id,
+      userId: defined(user).id,
       realmId,
       providerType: 'wallet',
       externalSub: 'shared@example.com',
@@ -109,7 +111,7 @@ describe('identity repositories integration (real Postgres)', () => {
     const other = await seedUser('other@example.com');
 
     await credentials.create({
-      userId: other.user.id,
+      userId: defined(other.user).id,
       realmId: other.realmId,
       providerType: 'password',
       externalSub: 'scoped@example.com',
@@ -124,7 +126,7 @@ describe('identity repositories integration (real Postgres)', () => {
   it('maps a (realm, provider, sub) duplicate onto UniqueConstraintError like the users repo', async () => {
     const { realmId, user } = await seedUser();
     const base = {
-      userId: user.id,
+      userId: defined(user).id,
       realmId,
       providerType: 'password',
       externalSub: 'user@example.com',
@@ -140,7 +142,7 @@ describe('identity repositories integration (real Postgres)', () => {
 
     await expect(
       credentials.create({
-        userId: user.id,
+        userId: defined(user).id,
         realmId,
         providerType: 'password',
         externalSub: 'user@example.com',
@@ -157,7 +159,7 @@ describe('identity repositories integration (real Postgres)', () => {
     // comparison against it flaky.
     const SEEDED_AT = 1_600_000_000_000;
     const created = await credentials.create({
-      userId: user.id,
+      userId: defined(user).id,
       realmId,
       providerType: 'password',
       externalSub: 'user@example.com',
@@ -184,31 +186,31 @@ describe('identity repositories integration (real Postgres)', () => {
   it('upsertMany inserts then conflict-updates on (user_id, source, attr_key)', async () => {
     const { user } = await seedUser();
 
-    const inserted = await attributes.upsertMany(user.id, [
+    const inserted = await attributes.upsertMany(defined(user).id, [
       { source: 'self_reported', attrKey: 'email', attrValue: 'user@example.com', verified: false },
     ]);
     expect(inserted).toHaveLength(1);
 
     // Same key tuple, new value + verified: must UPDATE in place, not duplicate.
-    const upserted = await attributes.upsertMany(user.id, [
+    const upserted = await attributes.upsertMany(defined(user).id, [
       { source: 'self_reported', attrKey: 'email', attrValue: 'new@example.com', verified: true },
     ]);
     expect(upserted).toHaveLength(1);
-    expect(upserted[0].id).toBe(inserted[0].id);
-    expect(upserted[0].attrValue).toBe('new@example.com');
-    expect(upserted[0].verified).toBe(true);
+    expect(upserted[0]?.id).toBe(defined(inserted[0]).id);
+    expect(upserted[0]?.attrValue).toBe('new@example.com');
+    expect(upserted[0]?.verified).toBe(true);
 
     // A different source keeps its own row for the same attr_key.
-    const walletRow = await attributes.upsertMany(user.id, [
+    const walletRow = await attributes.upsertMany(defined(user).id, [
       { source: 'wallet', attrKey: 'email', attrValue: 'w@example.com', verified: true },
     ]);
-    expect(walletRow[0].id).not.toBe(inserted[0].id);
+    expect(defined(walletRow[0]).id).not.toBe(defined(inserted[0]).id);
   });
 
   it('findVerifiedByUserIdAndKey returns only verified rows scoped to (user, key)', async () => {
     const { user } = await seedUser('claims@example.com');
     const { user: otherUser } = await seedUser('other@example.com');
-    await attributes.upsertMany(user.id, [
+    await attributes.upsertMany(defined(user).id, [
       { source: 'self_reported', attrKey: 'email', attrValue: 'self@example.com', verified: true },
       { source: 'wallet', attrKey: 'email', attrValue: 'wallet@example.com', verified: true },
       // Unverified — must be filtered by the SQL, not the caller.
@@ -216,17 +218,17 @@ describe('identity repositories integration (real Postgres)', () => {
       // Different key — out of scope.
       { source: 'self_reported', attrKey: 'name', attrValue: 'Someone', verified: true },
     ]);
-    await attributes.upsertMany(otherUser.id, [
+    await attributes.upsertMany(defined(otherUser).id, [
       { source: 'wallet', attrKey: 'email', attrValue: 'not-yours@example.com', verified: true },
     ]);
 
-    const rows = await attributes.findVerifiedByUserIdAndKey(user.id, 'email');
+    const rows = await attributes.findVerifiedByUserIdAndKey(defined(user).id, 'email');
 
     expect(rows.map((r) => r.attrValue).sort()).toEqual(['self@example.com', 'wallet@example.com']);
     expect(rows.every((r) => r.verified)).toBe(true);
 
     // No verified rows → empty array, never undefined.
-    const none = await attributes.findVerifiedByUserIdAndKey(otherUser.id, 'name');
+    const none = await attributes.findVerifiedByUserIdAndKey(defined(otherUser).id, 'name');
     expect(none).toEqual([]);
   });
 
@@ -235,7 +237,7 @@ describe('identity repositories integration (real Postgres)', () => {
 
     // Without the pre-statement dedup, Postgres rejects this with
     // "ON CONFLICT DO UPDATE command cannot affect row a second time".
-    const rows = await attributes.upsertMany(user.id, [
+    const rows = await attributes.upsertMany(defined(user).id, [
       {
         source: 'self_reported',
         attrKey: 'email',
@@ -251,8 +253,8 @@ describe('identity repositories integration (real Postgres)', () => {
     ]);
 
     expect(rows).toHaveLength(1);
-    expect(rows[0].attrValue).toBe('second@example.com');
-    expect(rows[0].verified).toBe(true);
+    expect(rows[0]?.attrValue).toBe('second@example.com');
+    expect(rows[0]?.verified).toBe(true);
   });
 
   it('email-verification markUsed is single-use: the second CAS attempt loses (#258)', async () => {
@@ -260,7 +262,7 @@ describe('identity repositories integration (real Postgres)', () => {
     const db = ctx.database.db;
     const { realmId, user } = await seedUser('cas@example.com');
     const cred = await credentials.create({
-      userId: user.id,
+      userId: defined(user).id,
       realmId,
       providerType: 'password',
       externalSub: 'cas@example.com',
@@ -284,20 +286,20 @@ describe('identity repositories integration (real Postgres)', () => {
 
   it('setVerified targets exactly one (user_id, source, attr_key) row', async () => {
     const { user } = await seedUser();
-    await attributes.upsertMany(user.id, [
+    await attributes.upsertMany(defined(user).id, [
       { source: 'self_reported', attrKey: 'email', attrValue: 'user@example.com', verified: false },
       { source: 'wallet', attrKey: 'email', attrValue: 'w@example.com', verified: false },
     ]);
 
-    const updated = await attributes.setVerified(user.id, 'self_reported', 'email', true);
+    const updated = await attributes.setVerified(defined(user).id, 'self_reported', 'email', true);
     expect(updated?.verified).toBe(true);
 
     // The wallet-sourced row is untouched.
-    const untouched = await attributes.setVerified(user.id, 'wallet', 'email', false);
+    const untouched = await attributes.setVerified(defined(user).id, 'wallet', 'email', false);
     expect(untouched?.attrValue).toBe('w@example.com');
 
     // Missing rows return undefined instead of throwing.
-    const missing = await attributes.setVerified(user.id, 'oidc_google', 'email', true);
+    const missing = await attributes.setVerified(defined(user).id, 'oidc_google', 'email', true);
     expect(missing).toBeUndefined();
   });
 });

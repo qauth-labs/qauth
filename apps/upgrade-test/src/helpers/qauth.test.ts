@@ -305,7 +305,7 @@ describe('an account and a developer token on a server without the /auth routes'
 
     await createAccount(baseUrl, baseUrl, 'a@example.com', PASSWORD);
 
-    expect(Object.fromEntries(authorizations[0])).toMatchObject({
+    expect(Object.fromEntries(authorizations[0] ?? [])).toMatchObject({
       client_id: 'upgrade-cli',
       prompt: 'create',
       code_challenge_method: 'S256',
@@ -324,8 +324,8 @@ describe('an account and a developer token on a server without the /auth routes'
       userId: 'user-1',
     });
 
-    expect(authorizations[1].get('resource')).toBe('urn:qauth:aud:developer:v1-rc.1');
-    expect(authorizations[1].get('prompt')).toBeNull();
+    expect(authorizations[1]?.get('resource')).toBe('urn:qauth:aud:developer:v1-rc.1');
+    expect(authorizations[1]?.get('prompt')).toBeNull();
     expect(Object.fromEntries(new URLSearchParams(exchanges[0]))).toMatchObject({
       grant_type: 'authorization_code',
       code: 'new',

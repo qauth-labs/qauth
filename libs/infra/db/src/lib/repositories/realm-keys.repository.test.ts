@@ -1,6 +1,7 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import type { RealmKeysRepository } from '../../types';
 import type { DbClient } from '../db';
@@ -201,12 +202,13 @@ describe('createRealmKeysRepository — statements', () => {
     const queries = await run('lockRealm');
 
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).toContain('pg_advisory_xact_lock(hashtextextended(');
-    expect(queries[0].values).toEqual([`qauth:realm-keys:${REALM_ID}`]);
+    expect(queries[0]?.text).toContain('pg_advisory_xact_lock(hashtextextended(');
+    expect(queries[0]?.values).toEqual([`qauth:realm-keys:${REALM_ID}`]);
   });
 
   it('anotherRealmPublishes reads the public rows of the other realms only, by key identity (#491)', async () => {
     const [query] = await run('anotherRealmPublishes');
+    assert.isDefined(query);
 
     expect(query.text.toLowerCase()).toContain('from "realm_public_keys"');
     expect(query.text).toContain('<>');
@@ -228,7 +230,7 @@ describe('createRealmKeysRepository — statements', () => {
 
   it('create copies the mirror columns from the stored key row', async () => {
     const queries = await run('create');
-    const publicInsert = queries[2];
+    const publicInsert = defined(queries[2]);
 
     expect(publicInsert.values).toEqual(
       expect.arrayContaining([
@@ -263,6 +265,7 @@ describe('createRealmKeysRepository — statements', () => {
     '%s looks a kid up inside the given realm only',
     async (method) => {
       const [query] = await run(method);
+      assert.isDefined(query);
       const text = query.text.toLowerCase();
 
       expect(text).toContain('"realm_keys"."realm_id" = $1');
@@ -273,6 +276,7 @@ describe('createRealmKeysRepository — statements', () => {
 
   it('listByRealm narrows by purpose, unscoped and status', async () => {
     const [query] = await run('listByRealm');
+    assert.isDefined(query);
     const text = query.text.toLowerCase();
 
     expect(text).toContain('"realm_keys"."purpose" = $2');
@@ -283,6 +287,7 @@ describe('createRealmKeysRepository — statements', () => {
 
   it('listKekCanaries takes the newest key in use under each KEK reference, any realm (#500)', async () => {
     const [query] = await run('listKekCanaries');
+    assert.isDefined(query);
     const text = query.text.toLowerCase();
 
     expect(text).toContain('select distinct on ("realm_keys"."kek_ref")');
@@ -296,6 +301,7 @@ describe('createRealmKeysRepository — statements', () => {
 
   it('listRealmIds pages through the realms that hold keys, in ascending order (#542)', async () => {
     const [query] = await run('listRealmIds');
+    assert.isDefined(query);
     const text = query.text.toLowerCase();
 
     expect(text).toContain('select distinct "realm_id" from "realm_keys"');
@@ -306,6 +312,7 @@ describe('createRealmKeysRepository — statements', () => {
 
   it('listPublicByRealm reads realm_public_keys of the given realm only, in a fixed order', async () => {
     const [query] = await run('listPublicByRealm');
+    assert.isDefined(query);
     const text = query.text.toLowerCase();
 
     expect(text).toContain('from "realm_public_keys"');
@@ -327,7 +334,7 @@ describe('createRealmKeysRepository — statements', () => {
       'update "realm_keys" set "status" = $1, "retire_at" = $2, "unpublish_at" = $3'
     );
     expect(texts[1]).toContain('"realm_keys"."status" = $6');
-    expect(queries[1].values).toEqual([
+    expect(queries[1]?.values).toEqual([
       'retired',
       1_800_000_000_000,
       1_801_209_600_000,
@@ -339,7 +346,7 @@ describe('createRealmKeysRepository — statements', () => {
     // window is written there.
     expect(texts[2]).toContain('update "realm_public_keys" set "unpublish_at" = $1');
     expect(texts[2]).not.toContain('"status"');
-    expect(queries[2].values).toEqual([1_801_209_600_000, REALM_ID, KID]);
+    expect(queries[2]?.values).toEqual([1_801_209_600_000, REALM_ID, KID]);
     expect(texts[3]).toBe('commit');
   });
 
@@ -354,14 +361,14 @@ describe('createRealmKeysRepository — statements', () => {
     expect(texts[1]).toContain('"unpublish_at" = greatest(');
     // A key compromised already matches nothing: two retirements cannot both write.
     expect(texts[1]).toContain(`"realm_keys"."status" <> 'compromised'`);
-    expect(queries[1].values).toContain('compromised');
-    expect(queries[1].values).toContain(REALM_ID);
-    expect(queries[1].values).toContain(KID);
+    expect(queries[1]?.values).toContain('compromised');
+    expect(queries[1]?.values).toContain(REALM_ID);
+    expect(queries[1]?.values).toContain(KID);
     expect(texts[2]).toContain('update "realm_public_keys" set "unpublish_at" = greatest(');
     expect(texts[2]).not.toContain('"status"');
     expect(texts[3]).toContain('insert into "realm_key_denylist"');
     expect(texts[3]).toContain('on conflict do nothing');
-    expect(queries[3].values).toEqual(
+    expect(queries[3]?.values).toEqual(
       expect.arrayContaining([REALM_ID, KID, STORED.purpose, STORED.algorithm])
     );
     expect(texts[4]).toBe('commit');
@@ -390,7 +397,7 @@ describe('createRealmKeysRepository — statements', () => {
     const texts = queries.map((query) => query.text.toLowerCase());
     expect(texts.filter((text) => text.startsWith('update'))).toHaveLength(1);
     expect(texts[1]).toContain('update "realm_keys" set "status" = $1, "activate_at" = $2');
-    expect(queries[1].values).toEqual(['active', 1_800_000_000_000, REALM_ID, KID, 'next']);
+    expect(queries[1]?.values).toEqual(['active', 1_800_000_000_000, REALM_ID, KID, 'next']);
   });
 
   it('updateStatus writes no public row for an unpublished key, nor for a key it did not move', async () => {
@@ -409,6 +416,7 @@ describe('createRealmKeysRepository — statements', () => {
 
   it('deleteByScope deletes the keys of one realm, purpose and scope only', async () => {
     const [query] = await run('deleteByScope');
+    assert.isDefined(query);
     const text = query.text.toLowerCase();
 
     expect(text).toContain('delete from "realm_keys"');
@@ -423,6 +431,6 @@ describe('createRealmKeysRepository — statements', () => {
 
     await createRealmKeysRepository(db).listByRealm(REALM_ID);
 
-    expect(queries[0].values).toEqual([REALM_ID]);
+    expect(queries[0]?.values).toEqual([REALM_ID]);
   });
 });

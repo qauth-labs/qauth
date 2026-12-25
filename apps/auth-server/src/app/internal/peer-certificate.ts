@@ -120,9 +120,9 @@ export function resolvePeerRole(
     const role = peerRoles.get(peerSanKey(san));
     if (role !== undefined) roles.add(role);
   }
-  if (roles.size === 0) return { refused: 'unknown' };
-  if (roles.size > 1) return { refused: 'ambiguous' };
   const [role] = roles;
+  if (role === undefined) return { refused: 'unknown' };
+  if (roles.size > 1) return { refused: 'ambiguous' };
   return { role };
 }
 

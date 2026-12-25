@@ -369,7 +369,7 @@ describe('an account enabled again does not bring back what it held before (#748
             'SELECT count(*) FROM sessions WHERE user_id = $1',
             [userId]
           )
-        ).rows[0].count
+        ).rows[0]?.count
       ).toBe('1');
       await operator.query('COMMIT');
     } catch (error) {

@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -28,7 +29,7 @@ function createRecordingDb(
       if (failOn !== undefined && text.startsWith(failOn)) {
         return Promise.reject(new Error(`${failOn} failed`));
       }
-      const command = text === 'commit' ? commitTag : text.split(' ')[0].toUpperCase();
+      const command = text === 'commit' ? commitTag : defined(text.split(' ')[0]).toUpperCase();
       return Promise.resolve({ rows: [], rowCount: 0, fields: [], command });
     },
   };
@@ -55,7 +56,7 @@ describe('afterCommit', () => {
 
     expect(result).toBe('done');
     expect(seen.map((entry) => entry.name)).toEqual(['first', 'second']);
-    expect(seen[0].statements).toEqual(['begin', 'commit']);
+    expect(seen[0]?.statements).toEqual(['begin', 'commit']);
   });
 
   it('drops the callbacks of a transaction that rolls back', async () => {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -217,7 +218,7 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     payload?: unknown,
     headers: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    const path = url.split('?')[0];
+    const path = defined(url.split('?')[0]);
     return admin().inject({
       method,
       url,
@@ -709,7 +710,7 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       'mappers.update',
       'mappers.delete',
     ]);
-    expect(mapperEvents[0].target).toEqual({ type: 'token_mapper', id: mapper.id });
+    expect(mapperEvents[0]?.target).toEqual({ type: 'token_mapper', id: mapper.id });
   });
 
   // Acceptance criterion (#704): a mappers section of the realm file, with

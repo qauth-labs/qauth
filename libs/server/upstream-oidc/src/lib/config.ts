@@ -117,7 +117,7 @@ export function upstreamUrlProblem(value: unknown): string | undefined {
   if (!URL_CHARACTERS.test(value)) return 'has a character no URL has';
   if (url.username !== '' || url.password !== '') return 'carries credentials';
   if (value.includes('#')) return 'has a fragment';
-  const written = WRITTEN_AUTHORITY.exec(value)?.[1].toLowerCase();
+  const written = WRITTEN_AUTHORITY.exec(value)?.[1]?.toLowerCase();
   if (written !== url.host && written !== `${url.host}:443`) {
     return `does not write its host as it is called: ${url.host}`;
   }

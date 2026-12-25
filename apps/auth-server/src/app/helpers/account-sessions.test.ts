@@ -15,6 +15,8 @@ vi.mock('./session-side-record', () => ({
   writeSessionSideRecord: vi.fn(async () => undefined),
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { createBrowserSessionFixture } from '../../testing/browser-sessions';
 import { endAccountSession, endAllAccountSessions, pageAccountSessions } from './account-sessions';
 import { InvalidCursorError } from './api-request-errors';
@@ -295,7 +297,9 @@ describe('endAllAccountSessions (#1110)', () => {
     // Codes first: one redeemed after the refresh sweep would survive it.
     expect(
       repositories.authorizationCodes.invalidateForUser.mock.invocationCallOrder[0]
-    ).toBeLessThan(repositories.refreshTokens.revokeAllForUser.mock.invocationCallOrder[0]);
+    ).toBeLessThan(
+      defined(repositories.refreshTokens.revokeAllForUser.mock.invocationCallOrder[0])
+    );
     expect(emitUserEvent).toHaveBeenCalledTimes(1);
     expect(emitUserEvent).toHaveBeenCalledWith(REQUEST, SIGNED_OUT, {}, expect.any(Object));
   });

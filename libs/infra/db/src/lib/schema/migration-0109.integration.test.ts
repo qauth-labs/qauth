@@ -22,6 +22,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -87,14 +88,14 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
     const {
       rows: [user],
     } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realm.id,
+      defined(realm).id,
     ]);
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
        VALUES ($1, 'app', 'hash', 'App', $2::jsonb) RETURNING id`,
-      [realm.id, JSON.stringify([REDIRECT_URI])]
+      [defined(realm).id, JSON.stringify([REDIRECT_URI])]
     );
     const {
       rows: [code],
@@ -103,9 +104,9 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
          (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at)
        VALUES ('code-1', $1, $2, $3, $4, 1)
        RETURNING id`,
-      [client.id, user.id, REDIRECT_URI, CHALLENGE]
+      [defined(client).id, defined(user).id, REDIRECT_URI, CHALLENGE]
     );
-    return { userId: user.id, clientId: client.id, codeId: code.id };
+    return { userId: defined(user).id, clientId: defined(client).id, codeId: defined(code).id };
   }
 
   /** The columns of a code a test may set; every other one takes its default. */

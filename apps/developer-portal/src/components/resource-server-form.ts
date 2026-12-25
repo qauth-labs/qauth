@@ -107,5 +107,8 @@ function scopeOf(value: unknown): CreateResourceServerInput['scopes'][number] {
     throw new ResourceServerInputError('Each scope needs a value and what a user is asked.');
   }
   const [checked] = scopesOfLines(`${entry['scope']} ${english}`);
+  if (checked === undefined) {
+    throw new ResourceServerInputError('Each scope needs a value and what a user is asked.');
+  }
   return entry['sensitive'] === true ? { ...checked, sensitive: true } : checked;
 }

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -304,7 +305,7 @@ describe('first-party profile write paths and the provisioned system client (rea
     );
     expect(rows).toEqual([
       {
-        id: placeholder.id,
+        id: defined(placeholder).id,
         token_endpoint_auth_method: 'private_key_jwt',
         first_party_profile: 'web_redirect',
         first_party_policy: null,

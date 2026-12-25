@@ -12,7 +12,7 @@
  */
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -60,6 +60,7 @@ describe('realm upstream providers (real Postgres, #639)', () => {
       .db.insert(realms)
       .values({ name: `${name}-${Math.random().toString(36).slice(2)}` })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -354,6 +355,7 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     }
     const linked = async (realmId: string, type: string, sub: string, kind = 'upstream') => {
       const [user] = await database().db.insert(users).values({ realmId }).returning();
+      assert.isDefined(user);
       const credential = await credentials.create({
         userId: user.id,
         realmId,

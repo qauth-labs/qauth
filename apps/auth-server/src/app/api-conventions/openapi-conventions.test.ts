@@ -413,7 +413,7 @@ describe('the API conventions check — fixture document (#506)', () => {
         ['GET /admin/v1-rc.0/realms/{realmId}', 'registry'],
         ['GET /admin/v1-rc.0/realms/{realmId}', 'registry'],
       ]);
-      expect(violations[0].message).toBe(
+      expect(violations[0]?.message).toBe(
         'x-qauth-class is read, but the registry gives realms.get the class write'
       );
     });
@@ -528,7 +528,7 @@ describe('the API conventions check — fixture document (#506)', () => {
       });
       const { violations } = check(doc);
       expect(violations.map((v) => v.rule)).toEqual(['naming']);
-      expect(violations[0].message).toContain('"display_name"');
+      expect(violations[0]?.message).toContain('"display_name"');
     });
 
     it('MUTATION: a snake_case member nested in a list item and in a request body', () => {

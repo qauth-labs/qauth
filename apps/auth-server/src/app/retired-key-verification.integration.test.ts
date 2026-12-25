@@ -1,4 +1,5 @@
 import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeProtectedHeader, importPKCS8, type JSONWebKeySet, SignJWT } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -314,7 +315,7 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     expect(rotation.retired).toEqual([
       expect.objectContaining({ kid: oldKid, algorithm: 'EdDSA' }),
     ]);
-    const [{ kid: newKid }] = rotation.activated;
+    const { kid: newKid } = defined(rotation.activated[0]);
     expect(newKid).not.toBe(oldKid);
     await closeAll();
 
@@ -445,9 +446,9 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     // New tokens name the new set, and the JWKS lists all six keys.
     const newHeader = decodeProtectedHeader(await machineToken(after));
     expect(newHeader).toMatchObject({
-      kid: rotation.activated[0].kid,
-      pqc_kid: rotation.activated[1].kid,
-      pqc_hbs_kid: rotation.activated[2].kid,
+      kid: defined(rotation.activated[0]).kid,
+      pqc_kid: defined(rotation.activated[1]).kid,
+      pqc_hbs_kid: defined(rotation.activated[2]).kid,
     });
     expect(await jwksKids(after)).toEqual(
       expect.arrayContaining([

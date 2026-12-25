@@ -1,6 +1,7 @@
 import type { EventEnvelope } from '@qauth-labs/shared-events';
 import { createManualClock, type ManualClock } from '@qauth-labs/shared-testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 import { createMemoryStore, type MemoryStore } from '../testing/memory-store';
 import {
@@ -172,8 +173,8 @@ describe('startDeliveryRole', () => {
       ])
     );
     expect(all.calls).toHaveLength(3);
-    expect(all.calls[0].context.signer).toBe(signer);
-    expect(all.calls[0].delivery).toMatchObject({
+    expect(all.calls[0]?.context.signer).toBe(signer);
+    expect(all.calls[0]?.delivery).toMatchObject({
       realmId: REALM,
       attempt: 1,
       destinationKind: 'test',
@@ -201,13 +202,13 @@ describe('startDeliveryRole', () => {
     await clock.advanceBy(POLL);
     await vi.waitFor(() => expect(flaky.calls).toHaveLength(1));
     for (let i = 0; i < 6; i += 1) await clock.advanceBy(20_000);
-    await vi.waitFor(() => expect(store.rows[0].status).toBe('delivered'));
+    await vi.waitFor(() => expect(store.rows[0]?.status).toBe('delivered'));
 
     const at = flaky.calls.map((call) => call.at);
-    const gaps = at.slice(1).map((time, i) => time - at[i]);
+    const gaps = at.slice(1).map((time, i) => time - defined(at[i]));
     expect(gaps).toHaveLength(3);
-    expect(gaps[1]).toBeGreaterThan(gaps[0]);
-    expect(gaps[2]).toBeGreaterThan(gaps[1]);
+    expect(gaps[1]).toBeGreaterThan(defined(gaps[0]));
+    expect(gaps[2]).toBeGreaterThan(defined(gaps[1]));
     expect(gaps[0]).toBeGreaterThanOrEqual(10_000);
     expect(store.rows[0]).toMatchObject({ attempt: 4, lastStatusCode: 204, lastErrorClass: null });
     expect(attempts.map((attempt) => attempt.result)).toEqual([
@@ -233,7 +234,7 @@ describe('startDeliveryRole', () => {
     store.append(envelope());
     await clock.advanceBy(POLL);
     for (let i = 0; i < 10; i += 1) await clock.advanceBy(1_000);
-    await vi.waitFor(() => expect(store.rows[0].status).toBe('failed'));
+    await vi.waitFor(() => expect(store.rows[0]?.status).toBe('failed'));
 
     expect(down.calls).toHaveLength(3);
     expect(store.rows[0]).toMatchObject({ attempt: 3, lastErrorClass: 'connect_failed' });
@@ -257,7 +258,7 @@ describe('startDeliveryRole', () => {
     });
     store.append(envelope());
     await clock.advanceBy(POLL);
-    await vi.waitFor(() => expect(store.rows[0].status).toBe('failed'));
+    await vi.waitFor(() => expect(store.rows[0]?.status).toBe('failed'));
     expect(gone.calls).toHaveLength(1);
     expect(store.rows[0]).toMatchObject({
       lastStatusCode: 410,
@@ -286,15 +287,17 @@ describe('startDeliveryRole', () => {
       await vi.waitFor(() => expect(held.calls).toHaveLength(calls));
     }
     const at = held.calls.map((call) => call.at);
-    expect(at.slice(1).every((time, i) => time - at[i] >= DELIVERY_HOLD_INTERVAL_MS)).toBe(true);
+    expect(at.slice(1).every((time, i) => time - defined(at[i]) >= DELIVERY_HOLD_INTERVAL_MS)).toBe(
+      true
+    );
     expect(held.calls.map((call) => call.delivery.attempt)).toEqual([1, 1, 1, 1, 1]);
     expect(store.rows[0]).toMatchObject({ status: 'pending', attempt: 0, lastErrorClass: null });
     expect(attempts).toEqual([]);
 
     holding = false;
     await clock.advanceBy(DELIVERY_HOLD_INTERVAL_MS);
-    await vi.waitFor(() => expect(store.rows[0].status).toBe('delivered'));
-    expect(store.rows[0].attempt).toBe(1);
+    await vi.waitFor(() => expect(store.rows[0]?.status).toBe('delivered'));
+    expect(store.rows[0]?.attempt).toBe(1);
     expect(attempts.map((attempt) => attempt.result)).toEqual(['delivered']);
   });
 
@@ -331,7 +334,7 @@ describe('startDeliveryRole', () => {
 
     signerUp = true;
     await clock.advanceBy(DELIVERY_HOLD_INTERVAL_MS);
-    await vi.waitFor(() => expect(store.rows[0].status).toBe('delivered'));
+    await vi.waitFor(() => expect(store.rows[0]?.status).toBe('delivered'));
     expect(attempts.map((attempt) => attempt.result)).toEqual(['delivered']);
   });
 
@@ -381,7 +384,7 @@ describe('startDeliveryRole', () => {
 
     signerUp = true;
     await clock.advanceBy(DELIVERY_HOLD_INTERVAL_MS);
-    await vi.waitFor(() => expect(store.rows[0].status).toBe('delivered'));
+    await vi.waitFor(() => expect(store.rows[0]?.status).toBe('delivered'));
     expect(role.signerHeld()).toEqual({ count: 0, oldestSeconds: 0 });
   });
 
@@ -398,8 +401,8 @@ describe('startDeliveryRole', () => {
     ]);
     store.append(envelope());
     await clock.advanceBy(POLL);
-    await vi.waitFor(() => expect(store.rows[0].lastErrorClass).toBe('route_error'));
-    expect(store.rows[0].status).toBe('pending');
+    await vi.waitFor(() => expect(store.rows[0]?.lastErrorClass).toBe('route_error'));
+    expect(store.rows[0]?.status).toBe('pending');
   });
 
   it('stops waiting at the time limit, records timeout, and retries', async () => {
@@ -420,9 +423,9 @@ describe('startDeliveryRole', () => {
     await clock.advanceBy(POLL);
     await vi.waitFor(() => expect(hanging.calls).toHaveLength(1));
     await clock.advanceBy(5_000);
-    await vi.waitFor(() => expect(store.rows[0].lastErrorClass).toBe('timeout'));
-    expect(hanging.calls[0].context.signal.aborted).toBe(true);
-    expect(store.rows[0].status).toBe('pending');
+    await vi.waitFor(() => expect(store.rows[0]?.lastErrorClass).toBe('timeout'));
+    expect(hanging.calls[0]?.context.signal.aborted).toBe(true);
+    expect(store.rows[0]?.status).toBe('pending');
   });
 
   it('keeps a hanging destination to its share of the slots, so another is delivered at once', async () => {
@@ -617,7 +620,7 @@ describe('startDeliveryRole', () => {
       history: [],
     });
     await clock.advanceBy(POLL);
-    await vi.waitFor(() => expect(store.rows[0].status).toBe('failed'));
+    await vi.waitFor(() => expect(store.rows[0]?.status).toBe('failed'));
     expect(store.rows[0]).toMatchObject({ attempt: 1, lastErrorClass: 'unreadable_event' });
     expect(unread.calls).toHaveLength(0);
   });
@@ -689,15 +692,16 @@ describe('startDeliveryRole', () => {
       await clock.advanceBy(POLL);
       await vi.waitFor(() => expect(answering.calls).toHaveLength(1));
       await clock.advanceBy(1_000);
-      await vi.waitFor(() => expect(store.rows[0].status).toBe('delivered'));
+      await vi.waitFor(() => expect(store.rows[0]?.status).toBe('delivered'));
 
-      const [first, second] = store.rows[0].history;
+      const [first, second] = defined(store.rows[0]).history;
+      assert.isDefined(first);
       expect(first).toMatchObject({
         result: 'retry',
         attempt: 1,
         statusCode: 502,
         errorClass: 'http_status',
-        startedAt: answering.calls[0].at,
+        startedAt: defined(answering.calls[0]).at,
       });
       expect(first.responseExcerpt).toHaveLength(RESPONSE_EXCERPT_MAX_LENGTH);
       expect(first.responseExcerpt?.startsWith('bad gateway x')).toBe(true);
@@ -706,7 +710,7 @@ describe('startDeliveryRole', () => {
         result: 'delivered',
         attempt: 2,
         statusCode: 204,
-        startedAt: answering.calls[1].at,
+        startedAt: defined(answering.calls[1]).at,
       });
     });
 
@@ -729,10 +733,14 @@ describe('startDeliveryRole', () => {
       await vi.waitFor(() => expect(mixed.calls).toHaveLength(1));
       expect(finished).not.toHaveBeenCalled();
       await clock.advanceBy(1_000);
-      await vi.waitFor(() => expect(store.rows[0].status).toBe('failed'));
+      await vi.waitFor(() => expect(store.rows[0]?.status).toBe('failed'));
       await vi.waitFor(() => expect(finished).toHaveBeenCalledTimes(1));
       expect(finished).toHaveBeenCalledWith(
-        expect.objectContaining({ id: store.rows[0].id, destinationId: 'mixed', attempt: 2 }),
+        expect.objectContaining({
+          id: defined(store.rows[0]).id,
+          destinationId: 'mixed',
+          attempt: 2,
+        }),
         { result: 'failed', errorClass: 'destination_gone', statusCode: 410, at: clock.now() }
       );
     });
@@ -745,7 +753,7 @@ describe('startDeliveryRole', () => {
       store.append(envelope());
       await clock.advanceBy(POLL);
       await vi.waitFor(() => expect(finished).toHaveBeenCalledTimes(1));
-      expect(finished.mock.calls[0][1]).toEqual({
+      expect(finished.mock.calls[0]?.[1]).toEqual({
         result: 'delivered',
         statusCode: 200,
         at: clock.now(),
@@ -783,11 +791,11 @@ describe('startDeliveryRole', () => {
       await clock.advanceBy(POLL);
       await vi.waitFor(() =>
         expect(log.warn).toHaveBeenCalledWith(
-          expect.objectContaining({ kind: 'test', deliveryId: store.rows[0].id }),
+          expect.objectContaining({ kind: 'test', deliveryId: defined(store.rows[0]).id }),
           'a delivery route could not take a finished delivery'
         )
       );
-      expect(store.rows[0].status).toBe('delivered');
+      expect(store.rows[0]?.status).toBe('delivered');
     });
   });
 
@@ -841,7 +849,7 @@ describe('startDeliveryRole', () => {
       const stopped = role.stop();
       await clock.advanceBy(2_000);
       await stopped;
-      expect(stuck.calls[0].context.signal.aborted).toBe(true);
+      expect(stuck.calls[0]?.context.signal.aborted).toBe(true);
       expect(store.rows[0]).toMatchObject({
         status: 'pending',
         attempt: 1,

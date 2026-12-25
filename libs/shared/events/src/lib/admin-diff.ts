@@ -172,7 +172,7 @@ function jsonEqual(a: JsonValue, b: JsonValue): boolean {
       Array.isArray(a) &&
       Array.isArray(b) &&
       a.length === b.length &&
-      a.every((item, index) => jsonEqual(item, b[index]))
+      a.every((item, index) => jsonEqual(item, b[index] as JsonValue))
     );
   }
   if (!isPlainObject(a) || !isPlainObject(b)) return false;
@@ -180,7 +180,9 @@ function jsonEqual(a: JsonValue, b: JsonValue): boolean {
   const other = presentKeys(b);
   return (
     keys.length === other.length &&
-    keys.every((key) => Object.hasOwn(b, key) && jsonEqual(a[key], b[key] as JsonValue))
+    keys.every(
+      (key) => Object.hasOwn(b, key) && jsonEqual(a[key] as JsonValue, b[key] as JsonValue)
+    )
   );
 }
 
@@ -462,7 +464,8 @@ export const DESCRIBING_WORDS: ReadonlySet<string> = new Set([
  */
 export function namesASecret(name: string): boolean {
   const words = fieldNameWords(name);
-  if (words.length === 0) return false;
+  const last = words.at(-1);
+  if (last === undefined) return false;
   const joined = words.join('');
   if (
     words.some((word) => LINK_WORDS.has(word)) &&
@@ -471,11 +474,11 @@ export function namesASecret(name: string): boolean {
   ) {
     return true;
   }
-  if (words.length > 1 && DESCRIBING_WORDS.has(words[words.length - 1])) return false;
+  if (words.length > 1 && DESCRIBING_WORDS.has(last)) return false;
   return words.some(
     (word, index) =>
       (DIFF_SECRET_WORDS.has(word) &&
-        !(index > 0 && NAMING_QUALIFIERS.get(word)?.has(words[index - 1]))) ||
+        !(index > 0 && NAMING_QUALIFIERS.get(word)?.has(words[index - 1] ?? ''))) ||
       DIFF_SECRET_STEMS.some((stem) => word.includes(stem))
   );
 }
@@ -528,8 +531,8 @@ function urlsIn(text: string): string[] | null {
     let floor = 0;
     for (let at = run.indexOf('://'); at !== -1; at = run.indexOf('://', at + 3)) {
       let start = at;
-      while (start > floor && SCHEME_CHARACTER.test(run[start - 1])) start -= 1;
-      while (start < at && !/[A-Za-z]/.test(run[start])) start += 1;
+      while (start > floor && SCHEME_CHARACTER.test(run.charAt(start - 1))) start -= 1;
+      while (start < at && !/[A-Za-z]/.test(run.charAt(start))) start += 1;
       if (start < at) starts.push(start);
       floor = at + 3;
     }
@@ -752,7 +755,7 @@ function maskWithin(
     presentKeys(value).map((key) => {
       checkMemberName(key, at);
       const path = [...at, key];
-      const member = value[key];
+      const member = value[key] as JsonValue;
       return [
         key,
         marked(marks, path) || hiddenByName(key, member) || (pair && key === 'value')
@@ -777,24 +780,24 @@ function diffObjects(
   for (const key of keys) {
     checkMemberName(key, at);
     const path = [...at, key];
-    const hasBefore = Object.hasOwn(before, key) && before[key] !== undefined;
-    const hasAfter = Object.hasOwn(after, key) && after[key] !== undefined;
-    const old = before[key];
-    const now = after[key];
+    const old = Object.hasOwn(before, key) ? before[key] : undefined;
+    const now = Object.hasOwn(after, key) ? after[key] : undefined;
     const byMark = marked(marks, path) || (pair && key === 'value');
     const secret = byMark || namesASecret(key);
     const side = (value: JsonValue) =>
       byMark || hiddenByName(key, value) ? masked(value) : maskWithin(value, path, marks);
 
-    if (hasBefore && hasAfter && !secret && isPlainObject(old) && isPlainObject(now)) {
-      diffObjects(old, now, path, marks, changes);
-      continue;
+    if (old !== undefined && now !== undefined) {
+      if (!secret && isPlainObject(old) && isPlainObject(now)) {
+        diffObjects(old, now, path, marks, changes);
+        continue;
+      }
+      if (jsonEqual(old, now)) continue;
     }
-    if (hasBefore && hasAfter && jsonEqual(old, now)) continue;
 
     const change: AdminDiffChange = { path: pointer(path) };
-    if (hasBefore) change.before = side(old);
-    if (hasAfter) change.after = side(now);
+    if (old !== undefined) change.before = side(old);
+    if (now !== undefined) change.after = side(now);
     changes.push(change);
   }
 }

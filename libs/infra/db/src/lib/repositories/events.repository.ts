@@ -44,6 +44,7 @@ import {
 } from '../events/position';
 import { uuidv7 } from '../events/uuidv7';
 import { eventChainAnchors, eventRetentionMarks, events } from '../schema/events';
+import { returnedRow } from './returned-row';
 
 /**
  * The layout of the rows this release writes (`events.schema_version`): how
@@ -352,7 +353,12 @@ async function appendToChain(
       select ${ENVELOPE_COLUMNS}, ${events.prevHash} as "prev_hash", ${events.hash} as "hash"
       from "events_own_row"(${row.id}::uuid) as ${events}
     `);
-    if (rows.length !== 1 || checkChainRow(rows[0], prevHash) !== undefined) {
+    const [stored] = rows;
+    if (
+      stored === undefined ||
+      rows.length !== 1 ||
+      checkChainRow(stored, prevHash) !== undefined
+    ) {
       throw new Error(
         `events: admin event ${row.id} does not hash as it was written; nothing was emitted`
       );
@@ -745,8 +751,9 @@ export function createEventsRepository(
               expectedPrev = row.hash;
               head = { id: row.id, seq, hash: row.hash.toString('hex') };
             }
-            if (rows.length < batchSize) break;
-            after = BigInt(rows[rows.length - 1].seq);
+            const last = rows.at(-1);
+            if (last === undefined || rows.length < batchSize) break;
+            after = BigInt(last.seq);
           }
           return { ok: true, realmId: realm, from: start, rowsChecked, head };
         },
@@ -792,15 +799,16 @@ export function createEventsRepository(
         .filter((row): row is ReadRow & EnvelopeRow => row.seq !== null)
         .map(toStoredEvent);
       let next: EventPosition;
-      if (page.length === limit) {
-        next = page[page.length - 1].position;
+      const last = page.length === limit ? page.at(-1) : undefined;
+      if (last !== undefined) {
+        next = last.position;
       } else {
         // Fewer rows than asked: every matching row below the horizon has been
         // returned, so reading on can start at the horizon itself. Rows of the
         // transaction at the horizon have seq >= 1 and still come after it.
         const horizon: EventPositionParts = {
           realmId: realm,
-          xid: BigInt(rows[0].horizon),
+          xid: BigInt(returnedRow(rows, 'events: reading the horizon').horizon),
           seq: 0n,
         };
         next = encodeEventPosition(compareEventPositions(horizon, from) > 0 ? horizon : from);
@@ -900,8 +908,9 @@ export function createEventsRepository(
       const page = rows
         .filter((row): row is StreamRow & EnvelopeRow => row.seq !== null)
         .map(toStoredEvent);
-      if (page.length === limit) {
-        return { expired: false, events: page, next: page[page.length - 1].position };
+      const last = page.length === limit ? page.at(-1) : undefined;
+      if (last !== undefined) {
+        return { expired: false, events: page, next: last.position };
       }
       // Fewer rows than asked, of a full window: every row of the window the
       // filters match has been returned, so reading on starts after it.

@@ -145,8 +145,8 @@ export function classifyByField<State>(
   return (request, currentState) => {
     const parts: Classification[] = [];
     for (const field of spec.changedFields(request, currentState)) {
-      if (!Object.hasOwn(spec.fields, field)) throw new UnknownFieldError(field);
-      const rule = spec.fields[field];
+      const rule = Object.hasOwn(spec.fields, field) ? spec.fields[field] : undefined;
+      if (rule === undefined) throw new UnknownFieldError(field);
       parts.push(typeof rule === 'function' ? rule(request, currentState) : rule);
     }
     return parts.length === 0 ? spec.unchanged : mergeClassifications(parts);

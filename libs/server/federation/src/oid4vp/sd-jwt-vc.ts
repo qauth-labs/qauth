@@ -338,18 +338,17 @@ interface SplitPresentation {
 
 /** Split the compact serialization, requiring a Key Binding JWT. */
 function splitPresentation(presentation: string): SplitPresentation {
-  const segments = presentation.split('~');
+  const [issuerSignedJwt, ...rest] = presentation.split('~');
+  const keyBindingJwt = rest.at(-1);
 
-  if (segments.length < 2) {
+  if (issuerSignedJwt === undefined || keyBindingJwt === undefined) {
     throw rejectPresentation(
       'malformed-presentation',
       'not an SD-JWT compact serialization (no ~ separator)'
     );
   }
 
-  const issuerSignedJwt = segments[0];
-  const keyBindingJwt = segments[segments.length - 1];
-  const disclosures = segments.slice(1, -1);
+  const disclosures = rest.slice(0, -1);
 
   if (keyBindingJwt === '') {
     throw rejectPresentation(
@@ -798,12 +797,13 @@ async function verifyKeyBinding(
   hashAlgorithm: string
 ): Promise<VerifiedKeyBinding> {
   const segments = split.keyBindingJwt.split('.');
+  const [headerSegment] = segments;
 
-  if (segments.length !== 3) {
+  if (headerSegment === undefined || segments.length !== 3) {
     throw rejectPresentation('holder-binding-invalid', 'the Key Binding JWT is not a compact JWS');
   }
 
-  const header = decodeJoseSegment(segments[0], 'the Key Binding JWT header');
+  const header = decodeJoseSegment(headerSegment, 'the Key Binding JWT header');
   const algorithm = readPermittedAlgorithm(
     header,
     context.signatureAlgorithms,
@@ -1145,15 +1145,16 @@ export async function validateSdJwtVcPresentation(
 
   const split = splitPresentation(presentation);
   const jwtSegments = split.issuerSignedJwt.split('.');
+  const [headerSegment, payloadSegment] = jwtSegments;
 
-  if (jwtSegments.length !== 3) {
+  if (headerSegment === undefined || payloadSegment === undefined || jwtSegments.length !== 3) {
     throw rejectPresentation(
       'malformed-presentation',
       'the Issuer-signed JWT is not a compact JWS'
     );
   }
 
-  const header = decodeJoseSegment(jwtSegments[0], 'the Issuer-signed JWT header');
+  const header = decodeJoseSegment(headerSegment, 'the Issuer-signed JWT header');
   const algorithm = readPermittedAlgorithm(header, context.signatureAlgorithms, 'the credential');
 
   if (header['typ'] !== SD_JWT_VC_TYP) {
@@ -1163,7 +1164,7 @@ export async function validateSdJwtVcPresentation(
     );
   }
 
-  const unverifiedPayload = decodeJoseSegment(jwtSegments[1], 'the Issuer-signed JWT payload');
+  const unverifiedPayload = decodeJoseSegment(payloadSegment, 'the Issuer-signed JWT payload');
   const claimedIssuer = unverifiedPayload['iss'];
 
   if (typeof claimedIssuer !== 'string' || claimedIssuer.length === 0) {
@@ -1254,14 +1255,18 @@ export async function validateSdJwtVcPresentation(
 
   const sdAlgClaim = verifiedPayload['_sd_alg'] ?? DEFAULT_SD_HASH_ALGORITHM;
 
-  if (typeof sdAlgClaim !== 'string' || !Object.hasOwn(SD_HASH_ALGORITHMS, sdAlgClaim)) {
+  const hashAlgorithm =
+    typeof sdAlgClaim === 'string' && Object.hasOwn(SD_HASH_ALGORITHMS, sdAlgClaim)
+      ? SD_HASH_ALGORITHMS[sdAlgClaim]
+      : undefined;
+
+  if (hashAlgorithm === undefined) {
     throw rejectPresentation(
       'malformed-presentation',
       `'_sd_alg' names an unsupported hash algorithm (supported: ${Object.keys(SD_HASH_ALGORITHMS).join(', ')})`
     );
   }
 
-  const hashAlgorithm = SD_HASH_ALGORITHMS[sdAlgClaim];
   const toleranceSeconds =
     context.clockToleranceSeconds ?? DEFAULT_PRESENTATION_CLOCK_TOLERANCE_SECONDS;
   // Read ONCE and shared by every temporal check below, including the

@@ -91,7 +91,7 @@ function relativeImportsOf(path: string): string[] {
   const specifiers: string[] = [];
 
   for (const match of source.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]*)['"]/g)) {
-    specifiers.push(match[1]);
+    specifiers.push(match[1] ?? '');
   }
 
   return specifiers;

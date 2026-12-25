@@ -114,11 +114,18 @@ class FakeRedis implements LadderRedis {
     throw new Error('ERR unknown script');
   }
 
-  private reserve([counter, known]: string[], argv: string[]): unknown {
-    const [now, free, first, longest, retention, freeRetention, knownMs, knownFree] = argv
-      .slice(0, 8)
-      .map(Number);
-    const ip = argv[8];
+  private reserve([counter = '', known = '']: string[], argv: string[]): unknown {
+    const [
+      now = 0,
+      free = 0,
+      first = 0,
+      longest = 0,
+      retention = 0,
+      freeRetention = 0,
+      knownMs = 0,
+      knownFree = 0,
+    ] = argv.slice(0, 8).map(Number);
+    const ip = argv[8] ?? '';
     const longFrom = Number(argv[10]);
     let knownIp = false;
     if (knownMs > 0 && ip !== '') {
@@ -129,7 +136,7 @@ class FakeRedis implements LadderRedis {
     let n = Number(state?.get('n') ?? 0);
     const excess = Number(state?.get('w') ?? 0) - longest;
     const waitUntil = Number(state?.get('until') ?? 0) - Math.max(excess, 0);
-    const run = state?.get('run') ?? argv[9];
+    const run = state?.get('run') ?? argv[9] ?? '';
     const k = Number(state?.get('k') ?? 0);
     if (waitUntil > now && !(knownIp && k < knownFree)) return [0, Math.trunc(waitUntil - now)];
     n += 1;
@@ -152,7 +159,7 @@ class FakeRedis implements LadderRedis {
     return [1, n, run];
   }
 
-  private settleSuccess([counter, known]: string[], argv: string[]): unknown {
+  private settleSuccess([counter = '', known = '']: string[], argv: string[]): unknown {
     const now = Number(argv[0]);
     if (this.hashes.get(counter)?.get('run') !== argv[2]) {
       // Another run: nothing to settle on it.
@@ -171,7 +178,7 @@ class FakeRedis implements LadderRedis {
     const knownMs = Number(argv[3]);
     if (knownMs > 0 && argv[4] !== '') {
       const set = this.sets.get(known) ?? new Map<string, number>();
-      set.set(argv[4], now);
+      set.set(argv[4] ?? '', now);
       for (const [member, score] of set) if (score <= now - knownMs) set.delete(member);
       const excess = set.size - Number(argv[5]);
       if (excess > 0) {
@@ -551,7 +558,7 @@ describe('the Redis failure ladder', () => {
     await attempt();
     await attempt();
     expect(evalSpy).toHaveBeenCalledTimes(1);
-    expect(evalSpy.mock.calls[0][0]).toBe(RESERVE_SCRIPT);
+    expect(evalSpy.mock.calls[0]?.[0]).toBe(RESERVE_SCRIPT);
     expect(SETTLE_SUCCESS_SCRIPT).toContain("redis.call('ZADD'");
   });
 

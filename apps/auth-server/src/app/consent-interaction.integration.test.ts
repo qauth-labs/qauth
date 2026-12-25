@@ -4,6 +4,7 @@ import {
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -285,7 +286,7 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
   /** The consent step's params of a step read. */
   function consentParams(step: StepRead): Record<string, unknown> {
     expect(step.step).toBe(CONSENT);
-    return step.params[CONSENT];
+    return defined(step.params[CONSENT]);
   }
 
   /** Authorize from `jar` and return the consent step it starts. */
@@ -1072,7 +1073,10 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       ['js-app', javascriptUri],
       ['ipv6-app', ipv6Uri],
     ]) {
-      const refused = await authorize(jar, { client_id: clientId, redirect_uri: redirectUri });
+      const refused = await authorize(jar, {
+        client_id: defined(clientId),
+        redirect_uri: defined(redirectUri),
+      });
       expect(refused.statusCode, refused.body).toBe(400);
       expect(refused.json()).toMatchObject({ error: 'invalid_request' });
       expect(refused.headers['location']).toBeUndefined();

@@ -84,7 +84,7 @@ function issuerProblem(issuer: string, secrets: readonly string[]): string | und
     return 'The issuer holds a user name or a password, which goes in no file.';
   }
   if (holdsSecret(issuer, secrets)) return `The issuer cannot go in a file. ${HOLDS_SECRET}`;
-  const written = /^https:\/\/([^/?#\\]+)(?:\/[^?#\\]*)?$/.exec(issuer)?.[1].toLowerCase();
+  const written = /^https:\/\/([^/?#\\]+)(?:\/[^?#\\]*)?$/.exec(issuer)?.[1]?.toLowerCase();
   const host = URL.parse(issuer)?.host;
   const isAscii = /^[\x21-\x7e]+$/.test(issuer);
   if (written === undefined || !isAscii || (written !== host && written !== `${host}:443`)) {

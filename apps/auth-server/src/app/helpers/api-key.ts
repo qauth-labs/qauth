@@ -140,11 +140,9 @@ export function parseApiKeyPrefix(presented: string | undefined): string | null 
   if (!presented) {
     return null;
   }
-  const bearer = presented.match(/^Bearer\s+(.+)$/i);
-  const raw = (bearer ? bearer[1] : presented).trim();
+  const raw = (/^Bearer\s+(.+)$/i.exec(presented)?.[1] ?? presented).trim();
   // `qauth_<16 hex>_<secret>` — the prefix is the scheme + key id.
-  const match = raw.match(/^(qauth_[0-9a-f]{16})_[0-9a-f]+$/);
-  return match ? match[1] : null;
+  return /^(qauth_[0-9a-f]{16})_[0-9a-f]+$/.exec(raw)?.[1] ?? null;
 }
 
 /** The successfully authenticated client behind a valid API key. */

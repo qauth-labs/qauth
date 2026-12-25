@@ -1,4 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -226,9 +227,9 @@ describe('the resource server representation (#1087)', () => {
   it('copies the row, so a change of the representation never reaches it', () => {
     const stored = row();
     const shown = adminResourceServerOf(stored);
-    (shown.scopes[0].text as Record<string, string>)['en'] = 'Changed';
+    (defined(shown.scopes[0]).text as Record<string, string>)['en'] = 'Changed';
     (shown.clients as string[]).push('other');
-    expect(stored.scopes[0].text['en']).toBe('Read your notes');
+    expect(stored.scopes[0]?.text['en']).toBe('Read your notes');
     expect(stored.clientIds).toHaveLength(2);
   });
 
@@ -339,7 +340,7 @@ describe('a merge patch of a resource server (#1087)', () => {
     const body = { scopes: [NOTES_READ], clients: ['notes-app'] };
     const before = structuredClone({ state, body });
     const settings = applyResourceServerPatch(state, body);
-    (settings.scopes[0].text as Record<string, string>)['en'] = 'Changed';
+    (defined(settings.scopes[0]).text as Record<string, string>)['en'] = 'Changed';
     expect({ state, body }).toEqual(before);
   });
 
@@ -838,15 +839,18 @@ describe('the resource server routes in the admin OpenAPI document (#1087)', () 
         '/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}',
         '/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}/preview',
       ]);
-      const one =
-        document.paths['/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}'];
+      const one = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}']
+      );
       expect(one['patch']).toMatchObject({
         operationId: 'resourceServers.update',
         'x-qauth-class': 'security',
         'x-qauth-effects': ['token-content'],
       });
-      expect(JSON.stringify(one['patch']['requestBody'])).toContain('AdminResourceServerPatch');
-      expect(JSON.stringify(one['get']['responses'])).toContain('AdminResourceServer');
+      expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain(
+        'AdminResourceServerPatch'
+      );
+      expect(JSON.stringify(defined(one['get'])['responses'])).toContain('AdminResourceServer');
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(6);

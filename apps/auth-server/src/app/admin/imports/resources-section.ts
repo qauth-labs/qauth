@@ -96,11 +96,7 @@ export function storedResourceOf(entry: RealmFileResource): StoredResource {
     scopes: entry.scopes
       .map((scope) => ({
         scope: scope.scope,
-        text: Object.fromEntries(
-          Object.keys(scope.text)
-            .sort(byCodeUnit)
-            .map((locale) => [locale, scope.text[locale]])
-        ),
+        text: Object.fromEntries(Object.entries(scope.text).sort(([a], [b]) => byCodeUnit(a, b))),
         sensitive: scope.sensitive === true,
       }))
       .sort((a, b) => byCodeUnit(a.scope, b.scope)),
@@ -292,7 +288,8 @@ function withheldResources(
   for (const path of withheld) {
     const segments = promotionPathSegments(path);
     if (segments === undefined || segments[0] !== 'resources' || segments.length !== 2) continue;
-    const key = segments[1];
+    const [, key] = segments;
+    if (key === undefined) continue;
     const realm = held.get(key);
     if (realm === undefined) entries.delete(key);
     else entries.set(key, structuredClone(realm));

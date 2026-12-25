@@ -35,7 +35,11 @@ import { AuthMethodFaultError } from './errors.js';
  * @experimental
  */
 
-const ASSURANCE_LEVELS: readonly AssuranceLevel[] = ['low', 'substantial', 'high'];
+const ASSURANCE_LEVELS: readonly [AssuranceLevel, ...AssuranceLevel[]] = [
+  'low',
+  'substantial',
+  'high',
+];
 
 /**
  * A control character an attribute value may not hold: NUL (which Postgres

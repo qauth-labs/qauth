@@ -344,7 +344,7 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
       (row) => row.operation_id === 'realms.policies.update'
     );
     expect(rows.map((row) => row.outcome)).toEqual(['succeeded', 'succeeded']);
-    expect(rows[0].masked_diff).toMatchObject({
+    expect(rows[0]?.masked_diff).toMatchObject({
       before: {
         policies: {
           tokens: {
@@ -385,7 +385,7 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
     expect(done.statusCode, done.body).toBe(200);
     expect(done.json<RealmBody>().policies.password.minScore).toBe(lowered.password.minScore);
     // The approver was shown the score beside the value it replaces.
-    expect(responses[1].json()).toMatchObject({
+    expect(responses[1]?.json()).toMatchObject({
       display: {
         fields: expect.arrayContaining([
           {

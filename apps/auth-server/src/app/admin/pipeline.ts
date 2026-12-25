@@ -1408,7 +1408,9 @@ const BODYLESS_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'TRACE']);
  */
 function urlParameterNames(url: string): string[] {
   const path = url.replaceAll('::', '');
-  const names = [...path.matchAll(/:([A-Za-z0-9_]+)/g)].map(([, name]) => name);
+  const names = [...path.matchAll(/:([A-Za-z0-9_]+)/g)].flatMap(([, name]) =>
+    name === undefined ? [] : [name]
+  );
   return path.includes('*') ? [...names, '*'] : names;
 }
 
@@ -1458,7 +1460,9 @@ function operationRouteProblem(
   const operation = typeof id === 'string' ? registry.get(id) : undefined;
   if (operation === undefined) return undefined;
   const methods = [route.method].flat().map((method) => String(method).toUpperCase());
+  const [method] = methods;
   const where = `${methods.join(',')} ${route.url}`;
+  if (method === undefined) return `${where} performs ${operation.id} under no method`;
   const schema = (route.schema ?? {}) as Record<string, unknown>;
   if (operation.class === 'security' && !isApprovalEngineOperation(operation)) {
     if (operation.render === undefined) {
@@ -1482,7 +1486,7 @@ function operationRouteProblem(
     if (named === undefined || unnamed.length > 0) {
       return `${where}: the params schema of the security operation ${operation.id} is not a Zod object naming every path parameter (${unnamed.join(', ') || 'none named'}), so an approval would not bind what its handler reads`;
     }
-    if (!BODYLESS_METHODS.has(methods[0]) && schemaPart(schema, 'body') === undefined) {
+    if (!BODYLESS_METHODS.has(method) && schemaPart(schema, 'body') === undefined) {
       return `${where}: the security operation ${operation.id} has no Zod body schema, so its handler would read a body no schema parsed`;
     }
     // An approval keeps a digest of the request that a copy of the approvals
@@ -1513,7 +1517,7 @@ function operationRouteProblem(
     return isSchemaPart(value) ? { [name]: value } : {};
   };
   routes.set(operation.id, {
-    method: methods[0],
+    method,
     url: route.url,
     ...part('params'),
     ...part('querystring'),

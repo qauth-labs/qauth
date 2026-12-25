@@ -74,7 +74,7 @@ const PACKAGES = workspacePackages();
 function resolveWorkspaceImport(specifier: string): string | undefined {
   const match = /^(@qauth-labs\/[^/]+)(?:\/(.+))?$/.exec(specifier);
   if (!match) return undefined;
-  const found = PACKAGES.get(match[1]);
+  const found = PACKAGES.get(match[1] ?? '');
   if (!found) return undefined;
   const subpath = match[2];
   const { dir, manifest } = found;
@@ -237,8 +237,8 @@ describe('the back-channel logout route has no import path to key-loading code (
   ])('fails for a deliberate import of %s', (_label, text, culprit) => {
     const found = violations([{ file: DELIBERATE, text }]);
     expect(found.length).toBeGreaterThan(0);
-    expect(found[0].reason).toContain(culprit);
-    expect(found[0].chain[0]).toBe('libs/server/backchannel-logout/src/lib/deliberate.ts');
+    expect(found[0]?.reason).toContain(culprit);
+    expect(found[0]?.chain[0]).toBe('libs/server/backchannel-logout/src/lib/deliberate.ts');
   });
 
   it('fails for a path that reaches key-loading code through another workspace library', () => {

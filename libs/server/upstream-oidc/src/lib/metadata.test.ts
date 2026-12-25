@@ -73,7 +73,7 @@ describe('discovery', () => {
     const provider = await createFakeProvider({ issuer: `${ISSUER}/tenant/` });
     const { egress, calls } = egressOf(provider);
     await fetchDiscoveryDocument(egress, `${ISSUER}/tenant/`);
-    expect(calls[0].url).toBe(`${ISSUER}/tenant/.well-known/openid-configuration`);
+    expect(calls[0]?.url).toBe(`${ISSUER}/tenant/.well-known/openid-configuration`);
   });
 
   it.each([

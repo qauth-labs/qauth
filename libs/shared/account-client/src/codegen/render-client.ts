@@ -95,7 +95,8 @@ const key = (name: string) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : 
 /** A doc comment for `description` (its first paragraph), or nothing. */
 function docComment(description: unknown, indent = ''): string {
   if (typeof description !== 'string' || description === '') return '';
-  const text = description.split('\n\n')[0].replace(/\*\//g, '*\\/').replace(/\n/g, ' ');
+  const [first = ''] = description.split('\n\n');
+  const text = first.replace(/\*\//g, '*\\/').replace(/\n/g, ' ');
   return `${indent}/** ${text} */\n`;
 }
 
@@ -257,8 +258,11 @@ function bodyMedia(entry: OperationEntry) {
   const content = entry.operation.requestBody?.content;
   if (content === undefined) return undefined;
   const media = Object.entries(content);
-  if (media.length !== 1) throw new Error(`${entry.id}: a request body has one media type`);
-  const [[mediaType, { schema }]] = media;
+  const [only] = media;
+  if (only === undefined || media.length !== 1) {
+    throw new Error(`${entry.id}: a request body has one media type`);
+  }
+  const [mediaType, { schema }] = only;
   return { mediaType, schema, required: entry.operation.requestBody?.required === true };
 }
 

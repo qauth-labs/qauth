@@ -58,7 +58,7 @@ export function hasPlainPath(url: string): boolean {
   if (rest.includes('\\')) return false;
   const pathStart = rest.indexOf('/');
   if (pathStart === -1) return true;
-  const path = rest.slice(pathStart).split(/[?#]/, 1)[0];
+  const [path = ''] = rest.slice(pathStart).split(/[?#]/, 1);
   return !path.split('/').some(isDotSegment);
 }
 

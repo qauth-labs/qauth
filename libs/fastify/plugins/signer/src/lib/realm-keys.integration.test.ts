@@ -29,8 +29,9 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { EnvironmentKeySettings } from '../types';
 import { signerPlugin } from './fastify-plugin-signer';
@@ -89,7 +90,9 @@ async function verifyWithKeys(
   token: string,
   keys: readonly VerificationKey['publicJwk'][]
 ): Promise<Record<string, unknown>> {
-  const header = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8')) as {
+  const header = JSON.parse(
+    Buffer.from(defined(token.split('.')[0]), 'base64url').toString('utf8')
+  ) as {
     alg: JwsAlgorithm;
     kid?: string;
   };
@@ -99,7 +102,7 @@ async function verifyWithKeys(
   expect(candidates).toHaveLength(1);
   const { claims } = await verifyWithHeader(
     token,
-    await importPublicSigningJwk(candidates[0], header.alg),
+    await importPublicSigningJwk(defined(candidates[0]), header.alg),
     { algorithms: [header.alg], issuer: ISSUER }
   );
   return claims;
@@ -134,8 +137,8 @@ describe('realm key boot integration (real Postgres)', () => {
       testCtx.skip();
       return;
     }
-    await databases[0].pool.query(truncateDomainTablesStatement());
-    await createRealmsRepository(databases[0].db).createWithPrimaryHost(
+    await defined(databases[0]).pool.query(truncateDomainTablesStatement());
+    await createRealmsRepository(defined(databases[0]).db).createWithPrimaryHost(
       { name: REALM, issuer: ISSUER },
       'auth.example.test'
     );
@@ -159,7 +162,7 @@ describe('realm key boot integration (real Postgres)', () => {
       },
     });
     await app.register(signerPlugin, {
-      db: databases[options.node ?? 0].db,
+      db: defined(databases[options.node ?? 0]).db,
       kekEnv: options.kekEnv ?? KEK_ENV,
       enabledSignatureAlgorithms: ['EdDSA'],
       hybridSigning: false,
@@ -175,13 +178,13 @@ describe('realm key boot integration (real Postgres)', () => {
   }
 
   async function realmId(): Promise<string> {
-    const realm = await createRealmsRepository(databases[0].db).findByName(REALM);
+    const realm = await createRealmsRepository(defined(databases[0]).db).findByName(REALM);
     if (realm === undefined) throw new Error('no realm');
     return realm.id;
   }
 
   async function storedKeys(): Promise<string[]> {
-    const { rows } = await databases[0].pool.query<{ purpose: string; algorithm: string }>(
+    const { rows } = await defined(databases[0]).pool.query<{ purpose: string; algorithm: string }>(
       'SELECT purpose, algorithm FROM realm_keys WHERE realm_id = $1 ORDER BY purpose, algorithm',
       [await realmId()]
     );
@@ -253,11 +256,11 @@ describe('realm key boot integration (real Postgres)', () => {
   it('imports nothing on a second boot with the variables still set, and warns once per variable', async () => {
     const first = await boot(OLD_VARIABLES);
     await first.app.close();
-    const { rows: before } = await databases[0].pool.query('SELECT kid FROM realm_keys');
+    const { rows: before } = await defined(databases[0]).pool.query('SELECT kid FROM realm_keys');
 
     const second = await boot(OLD_VARIABLES);
 
-    const { rows: after } = await databases[0].pool.query('SELECT kid FROM realm_keys');
+    const { rows: after } = await defined(databases[0]).pool.query('SELECT kid FROM realm_keys');
     expect(after).toEqual(before);
     const variableWarnings = second.warnings.filter((entry) => entry.variable !== undefined);
     expect(variableWarnings.map((entry) => entry.variable)).toEqual([
@@ -289,7 +292,7 @@ describe('realm key boot integration (real Postgres)', () => {
       ed25519: { privateKey: { value: next.privateKey, variables: ['JWT_PRIVATE_KEY'] } },
     });
 
-    const { rows } = await databases[0].pool.query<{ status: string }>(
+    const { rows } = await defined(databases[0]).pool.query<{ status: string }>(
       `SELECT status FROM realm_keys
        WHERE realm_id = $1 AND purpose = 'token_signing' AND algorithm = 'EdDSA'`,
       [await realmId()]
@@ -449,7 +452,7 @@ describe('realm key boot integration (real Postgres)', () => {
   });
 
   it('stops the boot when the default realm does not exist', async () => {
-    await databases[0].pool.query(truncateDomainTablesStatement());
+    await defined(databases[0]).pool.query(truncateDomainTablesStatement());
 
     await expect(boot({})).rejects.toThrow('The realm "master" does not exist');
   });
@@ -501,6 +504,7 @@ describe('createRealmKey integration (real Postgres)', () => {
       purpose: 'token_signing',
       algorithm: 'RS256',
     });
+    assert.isDefined(key);
 
     expect(key).toMatchObject({ purpose: 'token_signing', algorithm: 'RS256', status: 'active' });
     expect(key.publicJwk).toMatchObject({ kty: 'RSA', kid: key.kid, alg: 'RS256' });

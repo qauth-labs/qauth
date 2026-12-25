@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -432,7 +433,7 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     expect(planned.changes).toEqual([]);
     expect(planned.withheld.map((entry) => entry.path)).toEqual([CEILING, '/clients/dev-tool']);
     for (const entry of planned.withheld) expect(entry.reason).not.toBe('');
-    expect(planned.withheld[1].reason).toContain('development');
+    expect(planned.withheld[1]?.reason).toContain('development');
 
     // The plan of the same sandbox as a file shows both as changes.
     const exported = await send('GET', `${realmPath(sandbox.id)}/realm-file`, viewer.token);
@@ -731,7 +732,7 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
 
     const rows = (await auditRows(live.id)).slice(rowsBefore);
     expect(rows.map(({ operation_id: id }) => id)).toEqual([APPLY]);
-    const diff = rows[0].masked_diff as {
+    const diff = defined(rows[0]).masked_diff as {
       after: {
         import: {
           digest: string;

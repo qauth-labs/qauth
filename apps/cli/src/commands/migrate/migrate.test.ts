@@ -12,7 +12,7 @@ import { join } from 'node:path';
 
 import { verify } from '@node-rs/argon2';
 import { safeParseRealmFile } from '@qauth-labs/realm-file';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 
 import { runCli } from '../../cli';
 import { EXIT } from '../../exit-codes';
@@ -73,6 +73,9 @@ async function converted(fixture: string, ...flags: string[]): Promise<Output> {
   const [realm, json, markdown] = ['realm.json', 'report.json', 'report.md'].map((name) =>
     readFileSync(join(out, name), 'utf8')
   );
+  assert.isDefined(realm);
+  assert.isDefined(json);
+  assert.isDefined(markdown);
   return {
     file: JSON.parse(realm) as Output['file'],
     report: JSON.parse(json) as MigrationReport,

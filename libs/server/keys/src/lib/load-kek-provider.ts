@@ -32,7 +32,7 @@ function isMissingPackage(error: unknown, specifier: string): boolean {
   if (!(error instanceof Error)) return false;
   const code = (error as NodeJS.ErrnoException).code;
   if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') return false;
-  const firstLine = error.message.split('\n', 1)[0];
+  const [firstLine = ''] = error.message.split('\n', 1);
   return firstLine.includes(`'${specifier}'`) || firstLine.includes(`"${specifier}"`);
 }
 

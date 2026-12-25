@@ -20,6 +20,7 @@ import type {
 import { DbClient } from '../db';
 import { oid4vpRequestStates } from '../schema/oid4vp';
 import { withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 
 /**
  * The SET fragment every redemption carries besides `redeemed_at`: the three
@@ -94,8 +95,8 @@ export function createOid4vpRequestStatesRepository(
      */
     async create(data: NewOid4vpRequestState, tx?: DbClient): Promise<Oid4vpRequestState> {
       const invoker = tx ?? defaultDb;
-      const [created] = await invoker.insert(oid4vpRequestStates).values(data).returning();
-      return created;
+      const rows = await invoker.insert(oid4vpRequestStates).values(data).returning();
+      return returnedRow(rows, 'oid4vpRequestStates.create');
     },
 
     /**

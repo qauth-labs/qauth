@@ -38,6 +38,8 @@ const { ENV } = vi.hoisted(() => ({
 
 vi.mock('../../config/env', () => ({ env: ENV }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import {
   ID_JAG_TYP,
   idJagCredentialProviderType,
@@ -75,7 +77,7 @@ async function realmEdDsaKid(realm: { readonly id: string }): Promise<string> {
   const keys = await SIGNER.signer.getVerificationKeys('local', realm.id, 'token_signing');
   const active = keys.filter((key) => key.algorithm === 'EdDSA' && key.status === 'active');
   expect(active).toHaveLength(1);
-  return active[0].kid;
+  return defined(active[0]).kid;
 }
 const IDP_ISSUER = 'https://idp.example.com';
 const CLIENT_ID = 'mcp-client-1';
@@ -707,7 +709,7 @@ describe('validateIdJagAssertion — replay protection', () => {
       resolver: trustedResolver(),
     });
 
-    const [, , , ttl] = redis.set.mock.calls[0];
+    const [, , , ttl] = defined(redis.set.mock.calls[0]);
     expect(ttl).toBeGreaterThanOrEqual(
       skew + ENV.ID_JAG_MAX_ASSERTION_LIFETIME + ENV.ID_JAG_CLOCK_SKEW_LEEWAY
     );

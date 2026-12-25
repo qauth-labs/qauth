@@ -135,7 +135,7 @@ describe('listForUser', () => {
       revokedAt: null,
       revokedReason: null,
     });
-    expect(page.items[1].clients.map((client) => client.clientId)).toEqual(['app', 'portal']);
+    expect(page.items[1]?.clients.map((client) => client.clientId)).toEqual(['app', 'portal']);
     expect(page.items[0]).toMatchObject({ userAgent: 'Phone/2.0', clients: [] });
   });
 
@@ -221,7 +221,7 @@ describe('listForUser', () => {
       page: { limit: 1, cursor: first.nextCursor ?? '' },
     });
 
-    expect([first.items[0].sid, second.items[0].sid]).toEqual(expected);
+    expect([first.items[0]?.sid, second.items[0]?.sid]).toEqual(expected);
     expect(second.nextCursor).toBeNull();
   });
 
@@ -323,7 +323,7 @@ describe('listLiveForUser (#1110)', () => {
     expect(page.nextCursor).toBeNull();
     expect(page.items.map((item) => item.sid)).toEqual([used, newest]);
     expect(page.items.every((item) => item.state === 'live')).toBe(true);
-    expect(page.items[0].clients.map((client) => client.clientId)).toEqual(['app']);
+    expect(page.items[0]?.clients.map((client) => client.clientId)).toEqual(['app']);
     expect(page.items[1]).toMatchObject({ userAgent: 'Phone/2.0', clients: [] });
   });
 
@@ -408,7 +408,7 @@ describe('listForClient', () => {
     });
 
     expect(items.map((item) => item.sid)).toEqual([appOnly, both]);
-    expect(items[1].clients.map((client) => client.clientId)).toEqual(['app', 'portal']);
+    expect(items[1]?.clients.map((client) => client.clientId)).toEqual(['app', 'portal']);
     expect(
       (await service.listForClient({ realmId: REALM_B, oauthClientId: APP.oauthClientId })).items
     ).toEqual([]);
@@ -647,10 +647,10 @@ describe('revokeAllForUser', () => {
 
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({ realmId: REALM_A, reason: 'sign_out_everywhere' });
-    expect(notices[0].actor).toEqual(ALICE_ACTOR);
+    expect(notices[0]?.actor).toEqual(ALICE_ACTOR);
     expect(noticedSids()).toEqual([a, b].sort());
     expect(
-      notices[0].sessions.find((ended) => ended.session.id === b)?.clients.map((c) => c.clientId)
+      notices[0]?.sessions.find((ended) => ended.session.id === b)?.clients.map((c) => c.clientId)
     ).toEqual(['portal']);
   });
 
@@ -845,7 +845,7 @@ describe('endLapsed', () => {
       [REALM_A, 'idle', 'system'],
       [REALM_B, 'expired', 'system'],
     ]);
-    expect(notices.find((notice) => notice.reason === 'idle')?.sessions[0].clients).toEqual([
+    expect(notices.find((notice) => notice.reason === 'idle')?.sessions[0]?.clients).toEqual([
       expect.objectContaining({ clientId: 'app' }),
     ]);
     expect(await service.endLapsed()).toEqual({ ended: 0 });
@@ -954,7 +954,7 @@ describe('purge', () => {
 
     await service.endLapsed();
     expect(noticedSids()).toEqual([lapsed]);
-    expect(notices[0].sessions[0].clients.map((client) => client.clientId)).toEqual(['app']);
+    expect(notices[0]?.sessions[0]?.clients.map((client) => client.clientId)).toEqual(['app']);
     expect(await service.purge({ endedBefore: clock.now() - 30 * DAY })).toEqual({ deleted: 0 });
 
     clock.advance(31 * DAY);

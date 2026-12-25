@@ -133,6 +133,8 @@ function valueAt(root: unknown, segments: readonly string[]): unknown {
 
 /** Set `value` at `segments`, making a plain object of every member on the way that is not one. */
 function setAt(root: Record<string, unknown>, segments: readonly string[], value: unknown): void {
+  const name = segments.at(-1);
+  if (name === undefined) throw new RangeError('A policy path names a member');
   let node = root;
   for (const segment of segments.slice(0, -1)) {
     const next = hasOwn(node, segment) ? node[segment] : undefined;
@@ -144,13 +146,13 @@ function setAt(root: Record<string, unknown>, segments: readonly string[], value
       node = next;
     }
   }
-  node[segments[segments.length - 1]] = value;
+  node[name] = value;
 }
 
 /** Remove the member at `segments`, and every group it leaves empty. */
 function deleteAt(root: Record<string, unknown>, segments: readonly string[]): void {
   const [head, ...rest] = segments;
-  if (!hasOwn(root, head)) return;
+  if (head === undefined || !hasOwn(root, head)) return;
   if (rest.length === 0) {
     delete root[head];
     return;

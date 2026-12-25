@@ -7,6 +7,7 @@ import {
   startLocalHttpsFixture,
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import {
   calculateJwkThumbprint,
@@ -395,7 +396,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     expect(call?.url).toBe(`${adminUrl}/admin/v1-rc.0/realms/${realm.id}/realm-file`);
     const accessToken = (call?.headers['authorization'] ?? '').replace(/^DPoP /, '');
     const proofHeader = (proof: string | undefined) =>
-      JSON.parse(Buffer.from((proof ?? '').split('.')[0], 'base64url').toString()) as {
+      JSON.parse(Buffer.from(defined((proof ?? '').split('.')[0]), 'base64url').toString()) as {
         typ: string;
         alg: string;
         jwk: JWK;
@@ -454,7 +455,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
         stdout
       );
     if (match === null) throw new Error(`no secret block in:\n${stdout}`);
-    const secret = match[1];
+    const secret = defined(match[1]);
     expect(stdout.split(secret)).toHaveLength(2);
     expect(running.stderr()).not.toContain(secret);
 

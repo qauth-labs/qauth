@@ -25,6 +25,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -765,7 +766,7 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
 
     const { rows } = await db().query<{ id: string }>(`SELECT id FROM events`);
     expect(rows).toHaveLength(1);
-    const id = rows[0].id;
+    const id = defined(rows[0]).id;
     // 48 bits of the row's created_at, version 7, the old id's other bits.
     expect(id.replace(/-/g, '').slice(0, 12)).toBe(at.toString(16).padStart(12, '0'));
     expect(id[14]).toBe('7');

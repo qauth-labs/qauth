@@ -18,6 +18,7 @@ import {
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, truncateDomainTables } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
   decodeProtectedHeader,
@@ -522,7 +523,7 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       });
       await app().dbPool.query(
         'INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)',
-        [sid, rows[0].id]
+        [sid, defined(rows[0]).id]
       );
       const revoked = await app().sessionService.revoke({
         realmId: realm,
@@ -537,7 +538,7 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
         timeout: 20_000,
         interval: 200,
       });
-      const form = new URLSearchParams(logoutReceiver.requests[0].body.toString('utf8'));
+      const form = new URLSearchParams(defined(logoutReceiver.requests[0]).body.toString('utf8'));
       const logoutToken = String(form.get('logout_token'));
       expect(decodeJwtClaims(logoutToken)).toMatchObject({ sid, aud: clientId });
       // Signed with the key of the realm's ID tokens (§2.4): RS256.
@@ -607,7 +608,7 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
         timeout: 15_000,
         interval: 100,
       });
-      const set = setReceiver.requests[0].body.toString('utf8');
+      const set = defined(setReceiver.requests[0]).body.toString('utf8');
       expect(decodeJwtClaims(set)).toMatchObject({
         aud: receiverId,
         events: { [VERIFICATION]: { state: 'hybrid-state' } },

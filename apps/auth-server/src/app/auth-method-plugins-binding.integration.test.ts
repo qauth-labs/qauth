@@ -1,5 +1,6 @@
 import type { AuthMethod } from '@qauth-labs/fastify-plugin-federation';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyRequest, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -392,7 +393,7 @@ describe("a realm's plugin state is bound to the plugin that wrote it (#949, rea
         ORDER BY seq DESC LIMIT 1`,
       [realm.id]
     );
-    expect(JSON.stringify(audited.rows[0].diff)).toContain(held.mapper.id);
+    expect(JSON.stringify(defined(audited.rows[0]).diff)).toContain(held.mapper.id);
     expect(configured.json()).toMatchObject({
       enabled: false,
       secrets: [{ path: 'clientSecret', set: true }],

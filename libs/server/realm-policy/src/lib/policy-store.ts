@@ -1,6 +1,7 @@
 import { isSetDirection } from './field';
 import { REALM_POLICY_REGISTRY, REALM_POLICY_RULES, type RealmPolicies } from './realm-policies';
 import {
+  memberName,
   mergePolicyPatch,
   type PolicyDiff,
   type PolicyIssue,
@@ -497,7 +498,7 @@ function setAt(root: Record<string, unknown>, segments: readonly string[], value
       node = created;
     }
   }
-  node[segments[segments.length - 1]] = value;
+  node[memberName(segments)] = value;
 }
 
 function deepFreeze<T>(value: T): T {
@@ -808,7 +809,7 @@ export function createPolicyStore<Row, Tx>(
       if (!hasAt(rest, entry.segments)) continue;
       const value = valueAt(rest, entry.segments);
       const parent = valueAt(rest, entry.segments.slice(0, -1)) as Record<string, unknown>;
-      delete parent[entry.segments[entry.segments.length - 1]];
+      delete parent[memberName(entry.segments)];
       if (value === null) {
         writes.push({ path: entry.path, value: null });
       } else if (values === 'unread') {

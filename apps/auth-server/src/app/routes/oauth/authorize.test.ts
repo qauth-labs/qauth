@@ -74,6 +74,7 @@ vi.mock('../../helpers/background-tasks', async (importOriginal) => {
 });
 
 import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { env } from '../../../config/env';
 import {
@@ -395,8 +396,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
     // The consent is re-read under a lock, in the transaction the code is
     // written in.
-    const [, tx] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0];
+    const [, tx] = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    );
     expect(tx).toMatchObject({ tx: true });
     // Both consent reads are in the request's realm (#489).
     expect(fastify.repositories.oauthConsents.findActive).toHaveBeenCalledWith(
@@ -466,7 +468,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     expect(state.redirected).toContain('code=');
     const create = fastify.repositories.authorizationCodes.create as unknown as Mock;
     const recordClient = fastify.repositories.sessions.recordClient as unknown as Mock;
-    const [code, tx] = create.mock.calls[0];
+    const [code, tx] = defined(create.mock.calls[0]);
     expect(code).toMatchObject({ sessionId: 'sid-549', userId: 'user-1' });
     // #916: the skip rests on a standing approval, and never serves an agent.
     expect(code).toMatchObject({ remembered: true, agentClient: false });
@@ -479,7 +481,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     });
     // Recorded first: a session that ended gets no code at all.
     expect(recordClient.mock.invocationCallOrder[0]).toBeLessThan(
-      create.mock.invocationCallOrder[0]
+      defined(create.mock.invocationCallOrder[0])
     );
   });
 
@@ -733,8 +735,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     );
 
     expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.resource).toEqual(['https://api.example.com/v1']);
   });
 
@@ -786,8 +789,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
         DEVELOPER_AUDIENCE,
       ]);
       expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
-      const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-        .calls[0][0];
+      const createArg = defined(
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      )[0];
       expect(createArg.resource).toEqual([DEVELOPER_AUDIENCE]);
     });
   });
@@ -821,8 +825,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       reply
     );
 
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.resource).toEqual([]);
   });
 
@@ -857,8 +862,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       reply
     );
 
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.resource).toEqual([
       'https://api.example.com/v1',
       'https://api2.example.com/v1',
@@ -953,8 +959,9 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     expect(state.redirected).toContain('state=xyz');
 
     // OIDC Core §2: the REAL session auth-time (ms) is persisted on the code.
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.authTime).toBe(session.authTime);
     // #552: and the session's absolute end, which caps the refresh family.
     expect(createArg.sessionExpiresAt).toBe(session.expiresAt);
@@ -1007,8 +1014,9 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
         reply
       );
 
-      const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-        .calls[0][0];
+      const createArg = defined(
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      )[0];
       expect(createArg.assuranceLevel).toBe(expected);
     }
   );
@@ -1100,8 +1108,9 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
       reply
     );
 
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.resource).toEqual(['https://api.example.com/v1']);
   });
 });
@@ -1734,7 +1743,7 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
   function codeFor(fastify: FastifyInstance) {
     const create = fastify.repositories.authorizationCodes.create as unknown as Mock;
     expect(create).toHaveBeenCalledOnce();
-    const [code] = create.mock.calls[0];
+    const [code] = defined(create.mock.calls[0]);
     return { userId: code.userId, sessionId: code.sessionId };
   }
 
@@ -1987,9 +1996,9 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
     await hinted.call();
 
     expect(codeFor(hinted.fastify)).toEqual({ userId: BOB.userId, sessionId: BOB.sid });
-    const cookie = hinted.state.headers['Set-Cookie'];
+    const cookie = defined(hinted.state.headers['Set-Cookie']);
     expect(cookie).toMatch(/^__Host-qauth_session=/);
-    const value = cookie.split(';')[0].slice('__Host-qauth_session='.length);
+    const value = defined(cookie.split(';')[0]).slice('__Host-qauth_session='.length);
     await expect(readSessionCookie(hinted.fastify, REALM.id, value)).resolves.toEqual({
       sessionIds: [BOB.sid, ALICE.sid],
       activeSessionId: BOB.sid,
@@ -2550,8 +2559,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       });
       expect(state.redirected).toContain('https://example.com/cb?code=');
       expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
-      const [code, tx] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-        .calls[0];
+      const [code, tx] = defined(
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      );
       // #958: the code records that the administrative consent let it through,
       // which the token endpoint reads to decide on a refresh family.
       expect(code).toMatchObject({ consentBasis: 'administrative' });
@@ -3568,8 +3578,9 @@ describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
     // Site 3 boundary: the values handed to the repository are untruncated.
     // (The varchar(255) DDL that used to reject them lives in infra-db and is
     // asserted against real Postgres in repositories.integration.test.ts.)
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.state).toBe(LONG_STATE);
     expect(createArg.nonce).toBe(LONG_NONCE);
 
@@ -3650,8 +3661,9 @@ describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 94
 
   it('stores the thumbprint on the code while DPoP is on', async () => {
     const { fastify, state } = await issueCode(true, JKT);
-    const [created] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0];
+    const [created] = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    );
     expect(created.dpopJkt).toBe(JKT);
     expect(state.redirected).toContain('code=');
   });
@@ -3674,8 +3686,9 @@ describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 94
     // of any length went through; with DPoP off it still does.
     for (const value of [JKT, 'not-a-thumbprint', [JKT, JKT], 'x'.repeat(5000)]) {
       const { fastify, state } = await issueCode(false, value);
-      const [created] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-        .calls[0];
+      const [created] = defined(
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      );
       expect(created.dpopJkt).toBeNull();
       expect(state.redirected).toContain('code=');
     }
