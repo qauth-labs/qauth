@@ -67,12 +67,14 @@ const NAMES_THEM_AS_GONE = [
 /**
  * The apps that sign in as clients of the auth server, with sign-in routes of
  * their own, the suite that runs the portal's, and the release's check that
- * one image of each serves two realm hosts (#1513), which calls theirs.
+ * one image of each serves two realm hosts (#1513), which calls theirs; and
+ * the suite that signs in to both consoles (#1601).
  */
 const OWN_SIGN_IN_ROUTES = [
   'apps/account-console',
   'apps/admin-console',
   'apps/auth-server/src/app/developer-portal-sign-in.integration.test.ts',
+  'apps/consoles-e2e',
   'apps/developer-portal',
   'apps/ui-checks',
   'libs/ui',
