@@ -227,10 +227,9 @@ functions 65, lines 70 — and the comment there is explicit that they sit comfo
 numbers so the gate passes now and fails on a real regression, to be ratcheted up as the
 container-backed suite grows.
 
-CI runs this in its **own job**, `coverage`, separate from the affected per-project
-`test` targets, which the `affected (test)` job runs. The reason, from that job's
-comment: the per-project runs write per-project coverage directories, so the threshold has to be
-evaluated once across the whole fast unit suite rather than per project. Running
+CI runs this in its **own job**, `coverage`, and has no job for the
+per-project `test` targets: this one run holds every one of those tests, under the same settings.
+The threshold is evaluated once across the whole fast unit suite rather than per project. Running
 `nx affected -t test` locally therefore tells you nothing about the gate; run the command above
 before assuming a large deletion is safe.
 
