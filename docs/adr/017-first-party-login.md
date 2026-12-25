@@ -515,14 +515,47 @@
 >
 > F1d and question 5 are edited in place.
 
+> **Amended 2026-12-25** with #1603, which makes the realm's `bruteForce` policies rule the password
+> ladder of Decision 7. ADR-020 §3 sets the thresholds per realm, and nothing had read them since
+> #711. What each setting means now:
+>
+> - `bruteForce.maxAttempts` is the ladder's free failures: the consecutive failures from which the
+>   next attempt waits. 1 to 5, and 5 by default.
+> - `bruteForce.lockoutSeconds` is the ladder's longest wait, where the doubling stops. 900 (15
+>   minutes) to 86400 (a day), and 900 by default. The first wait stays 1 second.
+> - `bruteForce.enabled` is removed. Nothing turns the ladder off, so it had nothing to switch.
+> - `bruteForce.windowSeconds` is removed. The ladder counts failures in a row, not those of a
+>   window. How long a run is kept is Decision 7's retention, which no realm sets: a longer one
+>   would undo what #969 did for the store, and a shorter one would give a guesser more tries.
+>
+> The floor is the ladder every realm had: a realm may be stricter, never looser. The disable at 100
+> consecutive failures is no setting, for the reason Decision 7 gives. A stored value past the floor
+> reads as the floor, which is what the realm's sign-ins met already, and a stricter one starts to
+> work. The day is the bound of #517: anyone who knows an identifier can start its wait.
+>
+> The numbers rule the password's counter alone, on every surface that counts there. The other three
+> keep the ladder this record gives them:
+>
+> - The email codes'. A mailed code is the way back from a disabled password, and its counter is
+>   keyed on an address a stranger may know. With a realm's wait of a day, that stranger could keep
+>   the owner's reset closed, and Decision 7 arms the disable only while nobody can.
+> - TOTP's and the recovery codes'. Only a holder of the first factor reaches them, and a recovery
+>   code is the way back from a disabled TOTP.
+>
+> A realm's ladder is read by the realm's id, never by the identifier, so an address with no account
+> meets the same waits as one with an account. The short retention follows the realm's numbers where
+> Decision 7's own rule asks for it: with a longest wait above 12 hours it is up to 4 days.
+>
+> Decision 7 is edited in place.
+
 > **As implemented 2026-12-23 (#711).** F1c is built. `/auth/login`, `/auth/logout`, `/auth/register`,
 > `/auth/verify` and `/auth/resend-verification` are removed directly, with no freeze phase, and
 > answer `404`. The headless hand-off was already gone (#524). The emailed verification page
 > (`GET /auth/verify`) and its form went with them: the hosted pages verify an address with a mailed
 > code (Decision 8). The developer portal's "Create account" starts the hosted registration
 > (`prompt=create`), and the migration runner gives the system client the `register` flow for it.
-> The realm's `bruteForce` policies, which covered these routes alone, have no effect any more; the
-> failure ladder (Decision 7) and the round limits stand in their place. The text below that calls
+> The realm's `bruteForce` policies, which covered these routes alone, had no effect from then until
+> #1603; the failure ladder (Decision 7) and the round limits stand in their place. The text below that calls
 > these routes live describes the state before this change.
 
 ## Context
@@ -1319,6 +1352,11 @@ values):
   its 20 free failures again, as it gives any address its 5. The exemption never skips a
   second-factor wait: only a holder of the first factor reaches that ladder (amended 2026-11-03,
   #968).
+- Per realm (amended 2026-12-25, #1603). A realm may make its password ladder stricter:
+  `bruteForce.maxAttempts`, 1 to 5, takes the place of the 5 free failures, and
+  `bruteForce.lockoutSeconds`, 15 minutes to a day, that of the 15-minute cap. The numbers of the
+  table are the defaults and the floor. The first wait, the disable at 100, the known-IP exemption
+  and every other counter are the same in every realm.
 - One counter across surfaces, whatever `FIRST_PARTY_LOGIN_ENABLED` says: from the first release
   that ships the engine, this endpoint, the Interaction API (and the hosted pages on it),
   `/ui/login` while it exists and `/auth/login` until F1c all increment the engine's per-account
