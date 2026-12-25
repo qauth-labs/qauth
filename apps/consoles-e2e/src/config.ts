@@ -1,3 +1,5 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -15,6 +17,23 @@ export const WORKSPACE_ROOT = fileURLToPath(new URL('../../../', import.meta.url
 
 /** The docs page whose commands the suite runs, from the repository's root. */
 export const CONSOLES_PAGE = 'apps/docs-site/src/content/docs/operate/consoles.md';
+
+/** Where the suite writes what it did, from the repository's root. */
+export const RUN_RECORD = 'dist/consoles-e2e/run.log';
+
+/**
+ * Add a line to the record of the run, and print it. Nx prints nothing of a
+ * task that passed, so CI's `integration` job prints the record: it shows how
+ * the page went. Hand it nothing secret, such as the enrolment link.
+ *
+ * @param line - what the suite did or saw; it may hold line breaks
+ * @param file - the record's path
+ */
+export function record(line: string, file = `${WORKSPACE_ROOT}${RUN_RECORD}`): void {
+  mkdirSync(dirname(file), { recursive: true });
+  appendFileSync(file, `${line}\n`);
+  console.info(`consoles-e2e: ${line}`);
+}
 
 /** The heading of the page's walkthrough. */
 export const WALKTHROUGH = 'Set both up on one machine';

@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { composeIsRecentEnough } from './checkout';
-import { onCi, takesSuite } from './config';
+import { onCi, record, takesSuite } from './config';
 
 describe('takesSuite', () => {
   it('takes the suite on the first shard, and on a run with no shard', () => {
@@ -22,6 +26,27 @@ describe('onCi', () => {
       false,
       false,
       false,
+    ]);
+  });
+});
+
+describe('record', () => {
+  it('adds each line to a file it makes, and prints it', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'consoles-e2e-record-'));
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    onTestFinished(() => {
+      info.mockRestore();
+      rmSync(directory, { recursive: true });
+    });
+    const file = join(directory, 'dist', 'run.log');
+
+    record('started', file);
+    record('signed in:\nOverview', file);
+
+    expect(readFileSync(file, 'utf8')).toBe('started\nsigned in:\nOverview\n');
+    expect(info.mock.calls).toEqual([
+      ['consoles-e2e: started'],
+      ['consoles-e2e: signed in:\nOverview'],
     ]);
   });
 });

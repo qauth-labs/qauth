@@ -744,6 +744,13 @@ jobs:
         env:
           QAUTH_INTEGRATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
 
+      # Nx prints nothing of a task that passed. This is what the consoles-e2e
+      # suite did (#1601): the commands of the docs page operate/consoles on an
+      # empty checkout, up to the admin console signed in with a passkey.
+      - name: The run of the consoles page
+        if: ${{ !cancelled() && hashFiles('dist/consoles-e2e/run.log') != '' }}
+        run: cat dist/consoles-e2e/run.log
+
   # The check named `integration`, as it was before the suites were split: it
   # passes only when every shard did. `always()`, so the job runs and fails
   # when a shard failed or the run was cancelled: a job its condition skips

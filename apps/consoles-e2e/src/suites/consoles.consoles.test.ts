@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest';
 
 import { Checkout, dockerProblem, run } from '../checkout';
-import { CONSOLES_PAGE, onCi, WALKTHROUGH, WORKSPACE_ROOT } from '../config';
+import { CONSOLES_PAGE, onCi, record, RUN_RECORD, WALKTHROUGH, WORKSPACE_ROOT } from '../config';
 import { stepsOf } from '../page-commands';
 import { Person } from '../person';
 
@@ -67,6 +67,7 @@ describe.skipIf(problem !== undefined)('the consoles page, on an empty checkout'
   }
 
   beforeAll(async () => {
+    rmSync(join(WORKSPACE_ROOT, RUN_RECORD), { force: true });
     if (onCi(process.env)) {
       const install = 'pnpm exec playwright install --with-deps chromium-headless-shell';
       const installed = await run('bash', ['-c', install], {
@@ -119,7 +120,7 @@ describe.skipIf(problem !== undefined)('the consoles page, on an empty checkout'
               `"${step.title}" failed (${result.code}):\n${command}\n${result.stderr.slice(-8_000)}`
             );
           }
-          say(`${step.title}: done in ${Math.round((Date.now() - started) / 1000)} s`);
+          record(`${step.title}: done in ${Math.round((Date.now() - started) / 1000)} s`);
           output = result.stdout;
         }
       }
@@ -149,12 +150,14 @@ describe.skipIf(problem !== undefined)('the consoles page, on an empty checkout'
         ...['exec', '-T', service, 'node', '-e', probe(`http://127.0.0.1:3002${path}`)]
       );
       expect(inside.trim(), service).toBe('401');
+      record(`the admin API answers ${inside.trim()} without a token in the ${service} container`);
     }
     // Another container of the network is refused.
     const beside = await own.compose(
       ...['exec', '-T', 'ceremony-app', 'node', '-e', probe(`http://auth-server:3002${path}`)]
     );
     expect(beside.trim()).toBe('ECONNREFUSED');
+    record(`the admin API's port answers ${beside.trim()} in the ceremony-app container`);
 
     // No published port leads to it: not by the containers' own list...
     const containers = await own.containers();
@@ -171,13 +174,14 @@ describe.skipIf(problem !== undefined)('the consoles page, on an empty checkout'
       const response = await fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual' });
       expect(response.status, `port ${port}`).not.toBe(200);
       expect(response.status, `port ${port}`).not.toBe(401);
+      record(`port ${port} of the host answers ${response.status} on the admin API's path`);
     }
   });
 
   it('enrols the first admin from the link the page has them open', async () => {
     stack();
     expect(await browser().enrol(enrolmentLink)).toEqual(['passkey']);
-    say('the first admin has a passkey');
+    record('the first admin has a passkey');
   });
 
   it('signs the admin in to the admin console with the passkey', async () => {
@@ -190,14 +194,14 @@ describe.skipIf(problem !== undefined)('the consoles page, on an empty checkout'
     expect(overview).toContain(await operatorRealmId());
     expect(overview).toContain('master');
     expect(overview).toContain('http://localhost:3000');
-    say(`signed in to the admin console at ${browser().page.url()}:\n${overview}`);
+    record(`signed in to the admin console at ${browser().page.url()}:\n${overview}`);
   });
 
   it('signs the same account in to the account console, beside the admin console', async () => {
     stack();
     const { page } = browser();
     const asked = await browser().signIn(ACCOUNT_CONSOLE);
-    say(`signed in to the account console, asked for: ${asked.join(', ') || 'nothing'}`);
+    record(`signed in to the account console, asked for: ${asked.join(', ') || 'nothing'}`);
 
     // The account that signed in to the admin console a moment ago.
     await page.goto(`${ACCOUNT_CONSOLE}/connected-apps`);

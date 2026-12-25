@@ -33,7 +33,8 @@ stop your own stack first. It has a Compose project of its own (`qauth-consoles-
 removes at the end with its volumes. `QAUTH_E2E_KEEP=1` leaves it running and prints its directory.
 
 Without Docker the suite skips, and on CI it fails. CI's `integration` job runs it on its first
-shard, when a pull request changes a file among the target's inputs (`project.json`).
+shard, when a pull request changes a file among the target's inputs (`project.json`), and prints what
+the run did: the suite records it in `dist/consoles-e2e/run.log`.
 
 `pnpm nx test consoles-e2e` runs the project's unit tests, which need no Docker: the reader of the
 page's commands, on the page itself, and `scripts/console-clients.mjs`.
