@@ -38,41 +38,53 @@ describe('the realm settings', () => {
       ssoSessionMaxLifespan: 31_536_000,
       bruteForceProtected: true,
       failureFactor: 500,
-      maxDeltaTimeSeconds: 30,
-      maxFailureWaitSeconds: 900,
+      maxFailureWaitSeconds: 60,
     });
     expect(result.file.policies).toMatchObject({
       tokens: { accessTokenLifespanSeconds: 86_400, refreshTokenLifespanSeconds: 7_776_000 },
-      bruteForce: { maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 900 },
+      bruteForce: { maxAttempts: 5, lockoutSeconds: 900 },
     });
     expect(realmLine(result, 'accessTokenLifespan')).toMatchObject({
       status: 'changed',
       value: 172_800,
       detail: expect.stringContaining('this became 86400'),
     });
+    expect(realmLine(result, 'failureFactor')).toMatchObject({
+      status: 'changed',
+      value: 500,
+      detail: expect.stringContaining('QAuth takes 1 to 5, so this became 5.'),
+    });
+    expect(realmLine(result, 'maxFailureWaitSeconds')).toMatchObject({
+      status: 'changed',
+      value: 60,
+      detail: expect.stringContaining('QAuth takes 900 to 86400, so this became 900.'),
+    });
   });
 
-  it('says of every lockout setting it carries over that it has no effect (#711)', async () => {
+  it('carries a stricter lockout over onto the failure ladder, and says what its numbers rule (#1603)', async () => {
     const result = await convert({
       bruteForceProtected: true,
-      failureFactor: 30,
-      maxDeltaTimeSeconds: 900,
-      maxFailureWaitSeconds: 900,
+      failureFactor: 3,
+      maxDeltaTimeSeconds: 43_200,
+      maxFailureWaitSeconds: 3_600,
     });
-    expect(result.file.policies).toMatchObject({
-      bruteForce: { enabled: true, maxAttempts: 30, windowSeconds: 900, lockoutSeconds: 900 },
+    expect(result.file.policies?.bruteForce).toEqual({ maxAttempts: 3, lockoutSeconds: 3_600 });
+    expect(realmLine(result, 'bruteForceProtected')?.status).toBe('mapped');
+    expect(realmLine(result, 'failureFactor')).toMatchObject({
+      status: 'changed',
+      target: 'policies.bruteForce.maxAttempts',
+      detail: expect.stringContaining('first wait is one second'),
     });
-    for (const member of [
-      'bruteForceProtected',
-      'failureFactor',
-      'maxDeltaTimeSeconds',
-      'maxFailureWaitSeconds',
-    ]) {
-      expect(realmLine(result, member), member).toMatchObject({
-        status: 'changed',
-        detail: expect.stringContaining('no effect'),
-      });
-    }
+    expect(realmLine(result, 'maxFailureWaitSeconds')).toMatchObject({
+      status: 'changed',
+      target: 'policies.bruteForce.lockoutSeconds',
+      detail: expect.stringContaining('doubles from one second up to this'),
+    });
+    // The ladder has no window, so the setting carries nowhere, and says so.
+    const window = realmLine(result, 'maxDeltaTimeSeconds');
+    expect(window).toMatchObject({ status: 'dropped', value: 43_200 });
+    expect(window?.target).toBeUndefined();
+    expect(JSON.stringify(result.report)).not.toContain('no effect');
   });
 
   it('keeps the default, and asks the operator, for a number that is none', async () => {
@@ -87,7 +99,7 @@ describe('the realm settings', () => {
   it('leaves the lockout settings at their defaults when the export’s are off', async () => {
     const result = await convert({ bruteForceProtected: false, failureFactor: 30 });
     expect(result.file.policies).toMatchObject({
-      bruteForce: { enabled: true, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 },
+      bruteForce: { maxAttempts: 5, lockoutSeconds: 900 },
     });
     expect(realmLine(result, 'bruteForceProtected')?.status).toBe('changed');
     expect(realmLine(result, 'failureFactor')?.status).toBe('dropped');

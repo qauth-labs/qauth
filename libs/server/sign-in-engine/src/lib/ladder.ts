@@ -55,24 +55,31 @@ export interface LadderPolicy {
    */
   readonly knownIpFreeFailures: number;
   /**
-   * How long a run that has reached a wait (`freeFailures` counted failures
-   * or more) is kept after its last counted failure; each counted failure
+   * The consecutive counted failures from which a run is kept `retentionMs`
+   * rather than `freeRetentionMs`: `freeFailures`, or more. A realm with fewer
+   * free failures keeps the 5 of ADR-017 Decision 7 here (#1603): were its
+   * runs kept long from their first wait, a spray that tries each made-up
+   * identifier once would leave every key for `retentionMs` (#969).
+   */
+  readonly longRetentionFrom: number;
+  /**
+   * How long a run of `longRetentionFrom` counted failures or more is kept
+   * after its last counted failure; each counted failure
    * starts it again. A run ends at a success, at the owner's reset, or after
    * its retention with no counted failure. ADR-017 Decision 7: 30 days.
    */
   readonly retentionMs: number;
   /**
-   * How long a run still within its free failures (fewer than `freeFailures`,
-   * so no wait yet) is kept after its last counted failure: short, so a spray
+   * How long a run of fewer than `longRetentionFrom` counted failures
+   * is kept after its last counted failure: short, so a spray
    * of made-up identifiers, each tried a few times, leaves no key for long
-   * (#969). From the failure that sets its first wait the run is kept
-   * `retentionMs`. Both retentions depend on the count alone, the same for
+   * (#969). Both retentions depend on the count alone, the same for
    * every identifier, held by an account or not, so the decay tells nothing
    * about who exists.
    *
-   * A guesser who stays below the ladder gets `freeFailures − 1` tries per
-   * `freeRetentionMs`, and never meets a wait or the hard ceiling. So it is
-   * at least `freeFailures − 1` longest waits (no faster than the ladder's
+   * A guesser who stays below that count gets `longRetentionFrom − 1` tries per
+   * `freeRetentionMs`, and never meets the longest waits or the hard ceiling. So it is
+   * at least `longRetentionFrom − 1` longest waits (no faster than the ladder's
    * steady pace) and, with a hard ceiling, long enough that those tries are
    * no more than the `hardCeiling − 1` a run can spend per `retentionMs`
    * without firing it; at most `retentionMs`. A counter only a holder of the
@@ -102,6 +109,9 @@ const DAY_MS = 86_400_000;
  * any other address does; a run is kept after its last counted failure 2 days while it has
  * fewer than 5, and 30 days once it has reached a wait. `development` may
  * relax these (ADR-008 §5); `staging` and `production` keep them.
+ *
+ * It is a realm's ladder until its admins make it stricter
+ * ({@link realmPasswordLadder}), and the floor no realm goes below.
  */
 export const PASSWORD_LADDER_POLICY: LadderPolicy = Object.freeze({
   freeFailures: 5,
@@ -110,6 +120,7 @@ export const PASSWORD_LADDER_POLICY: LadderPolicy = Object.freeze({
   hardCeiling: 100,
   knownIpMs: 30 * DAY_MS,
   knownIpFreeFailures: 20,
+  longRetentionFrom: 5,
   retentionMs: 30 * DAY_MS,
   freeRetentionMs: 2 * DAY_MS,
   onSuccess: 'clear',
@@ -137,6 +148,7 @@ export const EMAIL_CODE_LADDER_POLICY: LadderPolicy = Object.freeze({
   hardCeiling: null,
   knownIpMs: 30 * DAY_MS,
   knownIpFreeFailures: 20,
+  longRetentionFrom: 5,
   retentionMs: 30 * DAY_MS,
   freeRetentionMs: 2 * DAY_MS,
   onSuccess: 'clear',
@@ -161,6 +173,7 @@ export const RECOVERY_CODE_LADDER_POLICY: LadderPolicy = Object.freeze({
   hardCeiling: 100,
   knownIpMs: 0,
   knownIpFreeFailures: 0,
+  longRetentionFrom: 5,
   retentionMs: 30 * DAY_MS,
   freeRetentionMs: 30 * DAY_MS,
   onSuccess: 'clear',
@@ -184,10 +197,50 @@ export const TOTP_LADDER_POLICY: LadderPolicy = Object.freeze({
   hardCeiling: 100,
   knownIpMs: 0,
   knownIpFreeFailures: 0,
+  longRetentionFrom: 5,
   retentionMs: 30 * DAY_MS,
   freeRetentionMs: 30 * DAY_MS,
   onSuccess: 'clear',
 });
+
+/** What a realm sets of its password ladder (#1603): the numbers its admins may make stricter. */
+export interface PasswordLadderThresholds {
+  /** {@link LadderPolicy.freeFailures}: at most the {@link PASSWORD_LADDER_POLICY}'s. */
+  readonly freeFailures: number;
+  /** {@link LadderPolicy.maxWaitMs}: at least the {@link PASSWORD_LADDER_POLICY}'s. */
+  readonly maxWaitMs: number;
+}
+
+/**
+ * The password ladder of a realm (#1603, ADR-017 Decision 7): the
+ * {@link PASSWORD_LADDER_POLICY} with the realm's free failures and longest
+ * wait. With the ladder's own numbers it is that policy exactly.
+ *
+ * Every other number stays: the first wait and its doubling, the hard ceiling
+ * (NIST SP 800-63B-4 §3.2.2), the known-IP exemption and the count from which
+ * a run is kept long, so fewer free failures cost the store nothing. The short
+ * retention alone follows the realm's longest wait, where it has to: a longer
+ * wait would otherwise let a guesser who never gets a run kept long try faster
+ * than one who climbs ({@link LadderPolicy.freeRetentionMs}).
+ *
+ * @throws Error for numbers looser than the {@link PASSWORD_LADDER_POLICY}'s,
+ *   or a ladder that cannot hold: the caller refuses the round
+ */
+export function realmPasswordLadder(thresholds: PasswordLadderThresholds): LadderPolicy {
+  const { freeFailures, maxWaitMs } = thresholds;
+  const floor = PASSWORD_LADDER_POLICY;
+  if (!(freeFailures <= floor.freeFailures) || !(maxWaitMs >= floor.maxWaitMs)) {
+    throw new Error('ladder policy: a realm’s password ladder is looser than the floor');
+  }
+  return Object.freeze(
+    checkLadderPolicy({
+      ...floor,
+      freeFailures,
+      maxWaitMs,
+      freeRetentionMs: Math.max(floor.freeRetentionMs, (floor.longRetentionFrom - 1) * maxWaitMs),
+    })
+  );
+}
 
 /** The largest doubling the wait is computed through: past it every wait is `maxWaitMs`. */
 const MAX_DOUBLINGS = 40;
@@ -256,9 +309,13 @@ export function checkLadderPolicy(policy: LadderPolicy): LadderPolicy {
   if (!whole(policy.retentionMs, policy.maxWaitMs)) {
     throw new Error('ladder policy: retentionMs shorter than the longest wait');
   }
-  // Staying below the ladder must not pay: its `freeFailures − 1` tries per
-  // `freeRetentionMs` are no faster than one try per longest wait on it...
-  const freeFloor = Math.max(policy.maxWaitMs, (policy.freeFailures - 1) * policy.maxWaitMs);
+  if (!whole(policy.longRetentionFrom, policy.freeFailures)) {
+    throw new Error('ladder policy: longRetentionFrom below freeFailures');
+  }
+  // Staying below the count a run is kept long from must not pay: its
+  // `longRetentionFrom − 1` tries per `freeRetentionMs` are no faster than one
+  // try per longest wait on the ladder...
+  const freeFloor = Math.max(policy.maxWaitMs, (policy.longRetentionFrom - 1) * policy.maxWaitMs);
   if (!whole(policy.freeRetentionMs, freeFloor)) {
     throw new Error('ladder policy: freeRetentionMs shorter than the free failures’ longest waits');
   }
@@ -266,7 +323,7 @@ export function checkLadderPolicy(policy: LadderPolicy): LadderPolicy {
   // run may spend per `retentionMs` without firing it.
   if (
     policy.hardCeiling !== null &&
-    (policy.freeFailures - 1) * policy.retentionMs >
+    (policy.longRetentionFrom - 1) * policy.retentionMs >
       (policy.hardCeiling - 1) * policy.freeRetentionMs
   ) {
     throw new Error('ladder policy: freeRetentionMs gives more tries below the hard ceiling');

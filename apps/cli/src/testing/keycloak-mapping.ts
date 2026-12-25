@@ -7,9 +7,7 @@ import {
   MAX_ACCESS_TOKEN_LIFESPAN_SECONDS,
   MAX_FAILED_LOGIN_ATTEMPTS,
   MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
-  MAX_FAILED_LOGIN_WINDOW_SECONDS,
   MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
-  MIN_FAILED_LOGIN_WINDOW_SECONDS,
 } from '@qauth-labs/server-config';
 import {
   DEFAULT_PASSWORD_MIN_LENGTH,
@@ -172,7 +170,7 @@ const secondFactor = (requirement: 'REQUIRED' | 'CONDITIONAL'): Members => ({
 const BRUTE_FORCE: Members = {
   bruteForceProtected: true,
   failureFactor: MAX_FAILED_LOGIN_ATTEMPTS,
-  maxDeltaTimeSeconds: MAX_FAILED_LOGIN_WINDOW_SECONDS,
+  maxDeltaTimeSeconds: 43_200,
   maxFailureWaitSeconds: MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
 };
 const NO_BRUTE_FORCE: Members = { ...BRUTE_FORCE, bruteForceProtected: false };
@@ -194,15 +192,20 @@ const REALM_CASES: readonly Case[] = [
   ofRealm('bruteForceProtected', is(true), BRUTE_FORCE),
   ofRealm('bruteForceProtected', is(false), NO_BRUTE_FORCE),
   ofRealm('failureFactor', PROTECTED + between(1, MAX_FAILED_LOGIN_ATTEMPTS), BRUTE_FORCE),
-  ofRealm(
-    'maxDeltaTimeSeconds',
-    PROTECTED + between(MIN_FAILED_LOGIN_WINDOW_SECONDS, MAX_FAILED_LOGIN_WINDOW_SECONDS),
-    BRUTE_FORCE
-  ),
+  ofRealm('failureFactor', `${PROTECTED}more than ${is(MAX_FAILED_LOGIN_ATTEMPTS)}`, {
+    ...BRUTE_FORCE,
+    failureFactor: 30,
+  }),
+  ofRealm('maxDeltaTimeSeconds', `${is('bruteForceProtected')} is on`, BRUTE_FORCE),
   ofRealm(
     'maxFailureWaitSeconds',
     PROTECTED + between(MIN_FAILED_LOGIN_LOCKOUT_SECONDS, MAX_FAILED_LOGIN_LOCKOUT_SECONDS),
     BRUTE_FORCE
+  ),
+  ofRealm(
+    'maxFailureWaitSeconds',
+    `${PROTECTED}less than ${is(MIN_FAILED_LOGIN_LOCKOUT_SECONDS)}`,
+    { ...BRUTE_FORCE, maxFailureWaitSeconds: 60 }
   ),
   ...['failureFactor', 'maxDeltaTimeSeconds', 'maxFailureWaitSeconds'].map((setting) =>
     ofRealm(setting, `${is('bruteForceProtected')} is off`, NO_BRUTE_FORCE)

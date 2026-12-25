@@ -684,13 +684,9 @@ export interface AdminRealmPolicyPatchInput {
     breachListSource?: unknown;
   };
   bruteForce?: {
-    /** Has no effect now, because the lockout it switched ran on the removed password routes alone; every sign-in counts failures on the per-account failure ladder, whatever this says. null gives it its default; the merged value is checked against the policy schema (422). */
-    enabled?: unknown;
-    /** Has no effect now, as `bruteForce.enabled` says: how many failed sign-ins within the window locked an identifier out, at most 100 (the floor). null gives it its default; the merged value is checked against the policy schema (422). */
+    /** How many wrong passwords in a row an address has before each further attempt waits, from 1 to 5 (the floor), whether or not an account has the address. null gives it its default; the merged value is checked against the policy schema (422). */
     maxAttempts?: unknown;
-    /** Has no effect now, as `bruteForce.enabled` says: the window, in seconds, over which failed sign-ins were counted, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
-    windowSeconds?: unknown;
-    /** Has no effect now, as `bruteForce.enabled` says: how long, in seconds, a locked-out identifier was refused, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
+    /** The longest an attempt waits after repeated wrong passwords, in seconds, from 900 (the floor) to 86400 (a day): the wait starts at 1 second and doubles with each further one, for the owner of an account too when someone else guesses at it. null gives it its default; the merged value is checked against the policy schema (422). */
     lockoutSeconds?: unknown;
   };
   botChallenge?: {
@@ -2992,9 +2988,7 @@ export interface AdminRealm {
       breachListSource: 'off' | 'local' | 'k_anonymity';
     };
     bruteForce: {
-      enabled: boolean;
       maxAttempts: number;
-      windowSeconds: number;
       lockoutSeconds: number;
     };
     botChallenge: {
@@ -3223,9 +3217,7 @@ export interface AdminRealmCreated {
       breachListSource: 'off' | 'local' | 'k_anonymity';
     };
     bruteForce: {
-      enabled: boolean;
       maxAttempts: number;
-      windowSeconds: number;
       lockoutSeconds: number;
     };
     botChallenge: {
@@ -3435,9 +3427,7 @@ export interface AdminOperatorRealmSplit {
       breachListSource: 'off' | 'local' | 'k_anonymity';
     };
     bruteForce: {
-      enabled: boolean;
       maxAttempts: number;
-      windowSeconds: number;
       lockoutSeconds: number;
     };
     botChallenge: {

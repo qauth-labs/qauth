@@ -107,9 +107,7 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
       ['REQUIRE_VERIFIED_ACCOUNT', 'accounts.requireVerifiedAccount'],
       ['REQUIRE_EMAIL_VERIFIED', 'accounts.requireVerifiedAccount'],
       ['PASSWORD_MIN_SCORE', 'password.minScore'],
-      ['FAILED_LOGIN_TRACKING_ENABLED', 'bruteForce.enabled'],
       ['FAILED_LOGIN_MAX_ATTEMPTS', 'bruteForce.maxAttempts'],
-      ['FAILED_LOGIN_WINDOW', 'bruteForce.windowSeconds'],
       ['FAILED_LOGIN_LOCKOUT_DURATION', 'bruteForce.lockoutSeconds'],
       ['EMAIL_VERIFICATION_TOKEN_EXPIRY', 'mail.verificationTokenExpirySeconds'],
       ['EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND', 'mail.invalidateExistingTokensOnResend'],
@@ -138,19 +136,19 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
   });
 
   it('finds a read in each form it looks for, and nothing in a comment, a message or a write', () => {
-    const watched = new Set(['PASSWORD_MIN_SCORE', 'FAILED_LOGIN_WINDOW']);
+    const watched = new Set(['PASSWORD_MIN_SCORE', 'FAILED_LOGIN_MAX_ATTEMPTS']);
 
     expect(
       readsIn(
         [
           'const a = env.PASSWORD_MIN_SCORE;',
-          "const b = env['FAILED_LOGIN_WINDOW'];",
+          "const b = env['FAILED_LOGIN_MAX_ATTEMPTS'];",
           'const { PASSWORD_MIN_SCORE } = env;',
-          'const { FAILED_LOGIN_WINDOW: window } = process.env;',
+          'const { FAILED_LOGIN_MAX_ATTEMPTS: attempts } = process.env;',
           'const c = process.env.PASSWORD_MIN_SCORE;',
-          'const d = env?.FAILED_LOGIN_WINDOW;',
+          'const d = env?.FAILED_LOGIN_MAX_ATTEMPTS;',
           'const e = env[`PASSWORD_MIN_SCORE`];',
-          'function f({ FAILED_LOGIN_WINDOW }: Env) {}',
+          'function f({ FAILED_LOGIN_MAX_ATTEMPTS }: Env) {}',
         ].join('\n'),
         watched
       ).map((read) => read.line)

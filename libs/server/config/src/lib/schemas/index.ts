@@ -117,9 +117,7 @@ export {
 export {
   MAX_FAILED_LOGIN_ATTEMPTS,
   MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
-  MAX_FAILED_LOGIN_WINDOW_SECONDS,
   MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
-  MIN_FAILED_LOGIN_WINDOW_SECONDS,
   type ObservabilityEnv,
   observabilityEnvSchema,
 } from './observability';

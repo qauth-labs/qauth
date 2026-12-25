@@ -38,7 +38,7 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * ADR-020 §2 B and §3), saved through the admin API and read by the server,
  * against a real Postgres and Redis:
  *
- * - A brute-force value past the floor, and a password minimum below 8, are
+ * - A brute-force value past the floor (#1603), and a password minimum below 8, are
  *   refused (422) before any approval is asked, and nothing is stored.
  * - The sign-in engine reads the realm's MFA policy (`signIn.mfa`) on every
  *   round: a change saved between two rounds of one sign-in decides the
@@ -274,15 +274,16 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
     const before = await row(realm.id);
 
     const bruteForce = await patch(realm.id, security.token, {
-      bruteForce: { maxAttempts: 101, windowSeconds: 59, lockoutSeconds: 59 },
+      bruteForce: { maxAttempts: 6, lockoutSeconds: 899 },
     });
     expect(bruteForce.statusCode, bruteForce.body).toBe(422);
     expect(bruteForce.json()).toMatchObject({ code: 'unprocessable_content' });
-    expect(pointers(bruteForce)).toEqual([
-      '/bruteForce/lockoutSeconds',
-      '/bruteForce/maxAttempts',
-      '/bruteForce/windowSeconds',
-    ]);
+    expect(pointers(bruteForce)).toEqual(['/bruteForce/lockoutSeconds', '/bruteForce/maxAttempts']);
+    // The two settings that mean nothing on the ladder are no settings any more.
+    for (const removed of [{ enabled: false }, { windowSeconds: 900 }]) {
+      const refused = await patch(realm.id, security.token, { bruteForce: removed });
+      expect(refused.statusCode, refused.body).toBe(400);
+    }
 
     const password = await patch(realm.id, security.token, { password: { minLength: 7 } });
     expect(password.statusCode, password.body).toBe(422);
@@ -299,16 +300,22 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
     expect(previewed.statusCode, previewed.body).toBe(422);
     expect(await row(realm.id)).toEqual(before);
 
-    // The floor itself is a value: a loosening, saved once approved.
-    const atFloor = await approvedPatch(realm.id, security, {
-      bruteForce: { maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 60 },
+    // A stricter ladder saves at once. The floor itself is a value: going back
+    // to it is a loosening, saved once approved.
+    const stricter = { bruteForce: { maxAttempts: 3, lockoutSeconds: 3_600 } };
+    const tightened = await patch(realm.id, security.token, stricter);
+    expect(tightened.statusCode, tightened.body).toBe(200);
+    expect((await row(realm.id)).policies).toMatchObject(stricter);
+    const floor = {
+      bruteForce: { maxAttempts: 5, lockoutSeconds: 900 },
       password: { minLength: 8 },
-    });
+    };
+    const unapproved = await patch(realm.id, security.token, floor);
+    expect(unapproved.statusCode, unapproved.body).toBeGreaterThanOrEqual(400);
+    expect((await row(realm.id)).policies).toMatchObject(stricter);
+    const atFloor = await approvedPatch(realm.id, security, floor);
     expect(atFloor.statusCode, atFloor.body).toBe(200);
-    expect((await row(realm.id)).policies).toMatchObject({
-      bruteForce: { maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 60 },
-      password: { minLength: 8 },
-    });
+    expect((await row(realm.id)).policies).toMatchObject(floor);
   });
 
   // ── The sign-in methods (#1504) ──────────────────────────────────────────

@@ -132,9 +132,7 @@ const PAGES = [
     title: en.t('admin.brute-force.title'),
     nav: en.t('admin.nav.settings-brute-force'),
     settings: [
-      'bruteForce.enabled',
       'bruteForce.maxAttempts',
-      'bruteForce.windowSeconds',
       'bruteForce.lockoutSeconds',
       'botChallenge.requiredAtSignUp',
       'botChallenge.difficulty',
@@ -667,9 +665,8 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
   it('refuse a brute-force value past the floor and a password shorter than 8', async () => {
     const { post } = await signedIn();
     for (const body of [
-      { bruteForce: { maxAttempts: 101 } },
-      { bruteForce: { lockoutSeconds: 59 } },
-      { bruteForce: { windowSeconds: 59 } },
+      { bruteForce: { maxAttempts: 6 } },
+      { bruteForce: { lockoutSeconds: 899 } },
       { password: { minLength: 7 } },
     ]) {
       const answer = await post({

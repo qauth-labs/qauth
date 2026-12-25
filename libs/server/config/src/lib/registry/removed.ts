@@ -135,6 +135,20 @@ export const REMOVED_CONFIG_KEYS: readonly RemovedConfigKey[] = Object.freeze([
     replacement:
       'POST /auth/logout is gone: an app ends its session at the end-session endpoint (/oauth/end-session), and a person signs out everywhere in the account console.',
   },
+  // #1603 (ADR-017 Decision 7): the two of the four lockout settings that mean
+  // nothing on the failure ladder.
+  {
+    name: 'FAILED_LOGIN_TRACKING_ENABLED',
+    removedIn: '0.3.2',
+    replacement:
+      'Every sign-in counts its wrong passwords on the per-account failure ladder, which nothing turns off; FAILED_LOGIN_MAX_ATTEMPTS and FAILED_LOGIN_LOCKOUT_DURATION seed how strict a new realm makes it.',
+  },
+  {
+    name: 'FAILED_LOGIN_WINDOW',
+    removedIn: '0.3.2',
+    replacement:
+      'The per-account failure ladder counts wrong passwords in a row, not those of a window; FAILED_LOGIN_MAX_ATTEMPTS and FAILED_LOGIN_LOCKOUT_DURATION seed how strict a new realm makes it.',
+  },
 ]);
 
 /**

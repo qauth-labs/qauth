@@ -1860,7 +1860,9 @@ test('admin-console, the sign-in policy screens’ reviews, dialog and errors', 
     [
       CONSOLE_BRUTE_FORCE as Target,
       async (loaded) => {
-        await loaded.getByRole('spinbutton', { name: 'Lockout (seconds)', exact: true }).fill('59');
+        await loaded
+          .getByRole('spinbutton', { name: 'Longest wait (seconds)', exact: true })
+          .fill('899');
         await expect(loaded.getByRole('button', { name: 'Review the change' })).toBeDisabled();
       },
     ],

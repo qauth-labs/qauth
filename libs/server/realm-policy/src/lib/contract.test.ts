@@ -82,9 +82,7 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   'password.minLength': ['PASSWORD_MIN_LENGTH', 'higher-is-stricter', 'loosening'],
   'password.minScore': ['PASSWORD_MIN_SCORE', 'higher-is-stricter', 'loosening'],
   'password.breachListSource': ['PASSWORD_BREACH_LIST_SOURCE', 'ordered', 'loosening'],
-  'bruteForce.enabled': ['FAILED_LOGIN_TRACKING_ENABLED', 'true-is-stricter', 'loosening'],
   'bruteForce.maxAttempts': ['FAILED_LOGIN_MAX_ATTEMPTS', 'lower-is-stricter', 'loosening'],
-  'bruteForce.windowSeconds': ['FAILED_LOGIN_WINDOW', 'higher-is-stricter', 'loosening'],
   'bruteForce.lockoutSeconds': ['FAILED_LOGIN_LOCKOUT_DURATION', 'higher-is-stricter', 'loosening'],
   'botChallenge.requiredAtSignUp': [
     'BOT_CHALLENGE_REQUIRED_AT_SIGN_UP',

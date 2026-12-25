@@ -9,9 +9,9 @@
     "needs-operator": 18,
     "unsupported": 0,
     "needs-secret": 4,
-    "changed": 27,
-    "mapped": 53,
-    "dropped": 253
+    "changed": 25,
+    "mapped": 54,
+    "dropped": 254
   },
   "realm": [
     {
@@ -212,10 +212,9 @@
     },
     {
       "element": "bruteForceProtected",
-      "status": "changed",
+      "status": "mapped",
       "value": true,
-      "target": "policies.bruteForce.enabled",
-      "detail": "QAuth’s sign-in slows wrong passwords down by itself, which no setting changes. The `bruteForce` policies are carried over, but have no effect now."
+      "detail": "QAuth slows wrong passwords down in every realm, so there is nothing to turn on."
     },
     {
       "element": "permanentLockout",
@@ -225,53 +224,52 @@
     {
       "element": "maxTemporaryLockouts",
       "status": "dropped",
-      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+      "detail": "QAuth’s wait after wrong passwords starts at one second and doubles, which no setting changes."
     },
     {
       "element": "bruteForceStrategy",
       "status": "dropped",
-      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+      "detail": "QAuth’s wait after wrong passwords starts at one second and doubles, which no setting changes."
     },
     {
       "element": "maxFailureWaitSeconds",
       "status": "changed",
       "value": 900,
       "target": "policies.bruteForce.lockoutSeconds",
-      "detail": "Carried over, but the `bruteForce` policies have no effect now: QAuth’s own delays apply, which no setting changes."
+      "detail": "QAuth’s wait doubles from one second up to this."
     },
     {
       "element": "minimumQuickLoginWaitSeconds",
       "status": "dropped",
-      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+      "detail": "QAuth’s wait after wrong passwords starts at one second and doubles, which no setting changes."
     },
     {
       "element": "waitIncrementSeconds",
       "status": "dropped",
-      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+      "detail": "QAuth’s wait after wrong passwords starts at one second and doubles, which no setting changes."
     },
     {
       "element": "quickLoginCheckMilliSeconds",
       "status": "dropped",
-      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+      "detail": "QAuth’s wait after wrong passwords starts at one second and doubles, which no setting changes."
     },
     {
       "element": "maxDeltaTimeSeconds",
-      "status": "changed",
+      "status": "dropped",
       "value": 43200,
-      "target": "policies.bruteForce.windowSeconds",
-      "detail": "Carried over, but the `bruteForce` policies have no effect now: QAuth’s own delays apply, which no setting changes."
+      "detail": "QAuth counts wrong passwords in a row, and forgets them after a right one or once none came for some days, which no setting changes."
     },
     {
       "element": "failureFactor",
       "status": "changed",
       "value": 30,
       "target": "policies.bruteForce.maxAttempts",
-      "detail": "Carried over, but the `bruteForce` policies have no effect now: QAuth’s own delays apply, which no setting changes."
+      "detail": "QAuth takes 1 to 5, so this became 5. After this many wrong passwords in a row QAuth’s first wait is one second, and each further one doubles it."
     },
     {
       "element": "maxSecondaryAuthFailures",
       "status": "dropped",
-      "detail": "QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes."
+      "detail": "QAuth’s wait after wrong passwords starts at one second and doubles, which no setting changes."
     },
     {
       "element": "roles.realm[\"default-roles-acme\"]",

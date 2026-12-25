@@ -150,7 +150,7 @@ await store.seedRealms(tx); // at boot: fill realms with no policies, complete m
 
 ## Versions
 
-`REALM_POLICY_SCHEMA_VERSION` is `1-rc.6`. Before QAuth 1.0.0 a breaking change raises the rc
+`REALM_POLICY_SCHEMA_VERSION` is `1-rc.7`. Before QAuth 1.0.0 a breaking change raises the rc
 number; from 1.0.0 it is `1`, and every change inside it is additive: a new field with a default,
 never a removal. `1-rc.1` (#517) bounds `bruteForce.windowSeconds` and
 `bruteForce.lockoutSeconds` at 86400 (a day); a realm that stored more under `1-rc.0` reads the
@@ -162,7 +162,9 @@ brute-force floor: `bruteForce.maxAttempts` at most 100, `bruteForce.windowSecon
 `bruteForce.lockoutSeconds` at least 60; a stored value past the floor reads as the floor. `1-rc.5`
 (#1504) sets the least `signIn.stepUp.freshSignInSeconds` to 60; a stored number under it reads as 60.
 `1-rc.6` (#1094) makes the person's display name the default of `userProfile.fields`; a realm that
-stored no schema keeps having none.
+stored no schema keeps having none. `1-rc.7` (#1603) gives `bruteForce` the password failure ladder
+to rule: `bruteForce.maxAttempts` is at most 5 and `bruteForce.lockoutSeconds` at least 900, a stored
+value past either reads as it, and `bruteForce.enabled` and `bruteForce.windowSeconds` are removed.
 
 A release that changes the version ships an upgrade from the one before it, appended to
 `REALM_POLICY_UPGRADES` (`src/lib/upgrades.ts`): a function from a stored document of the old

@@ -27,6 +27,7 @@ import {
   DEFAULT_SIGN_IN_POLICY,
   PASSWORD_LADDER_POLICY,
   type PasswordVerifier,
+  realmPasswordLadder,
   RECOVERY_CODE_LADDER_POLICY,
   type RoundContext,
   type RoundResult,
@@ -516,6 +517,44 @@ describe('the failure ladder over real Redis and Postgres', () => {
       expect(await counter(identifier)).toMatchObject({ n: '6', run: runs[i]?.run });
     }
     for (const hmac of hmacs) expectTtls(await keysOf(hmac), PASSWORD_LADDER_POLICY.retentionMs);
+  });
+
+  it('runs a realm’s own ladder in the script: its first wait, its retention, and a longest wait shortened while one runs (#1603)', async (testCtx) => {
+    if (!dockerUp || redis === undefined) return testCtx.skip();
+    const cache = redis;
+    const DAY_MS = 86_400_000;
+    let maxWaitMs = DAY_MS;
+    const ladder = createRedisFailureLadder(cache, {
+      ipDigest,
+      now: () => now,
+      realmLadderPolicyOf: async () => realmPasswordLadder({ freeFailures: 2, maxWaitMs }),
+    });
+    const identifierHmac = await identifierDigest({ realmId, identifier: 'strict@example.com' });
+    const attempt = async () => {
+      const verdict = await ladder.reserve({ realmId, identifierHmac, factor: 'password' });
+      if (verdict.kind === 'wait') return verdict.retryAfterSeconds;
+      await verdict.settle('failure');
+      return 0;
+    };
+    const keptDays = async () =>
+      (await cache.pttl(ladderCounterKey(realmId, identifierHmac, 'password'))) / DAY_MS;
+
+    // The first wait comes after 2 failures; the long retention only at the 5th.
+    expect(await attempt()).toBe(0);
+    expect(await attempt()).toBe(0);
+    expect(await attempt()).toBe(1);
+    expect(await keptDays()).toBeCloseTo(4, 1);
+    let wait = 1;
+    for (; wait < DAY_MS / 1_000; wait = await attempt()) now += wait * 1_000;
+    expect(await keptDays()).toBeCloseTo(30, 1);
+
+    // An admin who goes back to 15 minutes ends the day-long wait.
+    now += 60_000;
+    expect(await attempt()).toBe(DAY_MS / 1_000 - 60);
+    maxWaitMs = 15 * 60_000;
+    expect(await attempt()).toBe(14 * 60);
+    now += 14 * 60_000;
+    expect(await attempt()).toBe(0);
   });
 
   it('lets Redis drop a counter that never reached a wait once its short retention passes, and keeps one that did (#969)', async (testCtx) => {

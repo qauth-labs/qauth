@@ -32,7 +32,7 @@ const signInTime = dropped(
 );
 const mailedCode = dropped('QAuth sets this itself: a mailed code lasts ten minutes.');
 const ownDelays = dropped(
-  'QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes.'
+  'QAuth’s wait after wrong passwords starts at one second and doubles, which no setting changes.'
 );
 const cache = dropped('A cache setting of Keycloak’s own.');
 const theme = whenSet({

@@ -7,6 +7,7 @@ import {
   BRUTE_FORCE_FLOOR_UPGRADE,
   CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE,
   DISPLAY_NAME_FIELD_UPGRADE,
+  PASSWORD_LADDER_UPGRADE,
   type PolicySchemaUpgrade,
   REALM_POLICY_UPGRADES,
   STEP_UP_WINDOW_FLOOR_UPGRADE,
@@ -295,13 +296,56 @@ describe('the least step-up window (1-rc.4 to 1-rc.5, #1504)', () => {
   });
 });
 
+describe('the password failure ladder (1-rc.6 to 1-rc.7, #1603)', () => {
+  const { upgrade } = PASSWORD_LADDER_UPGRADE;
+  /** A 1-rc.6 document with `bruteForce`, and a group the step does not touch. */
+  const documentWith = (bruteForce?: unknown): Record<string, unknown> => ({
+    tokens: { accessTokenLifespanSeconds: 900 },
+    ...(bruteForce === undefined ? {} : { bruteForce }),
+  });
+
+  it('goes from 1-rc.6 to 1-rc.7, the last step of the list', () => {
+    expect(PASSWORD_LADDER_UPGRADE).toMatchObject({ from: '1-rc.6', to: '1-rc.7' });
+    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(PASSWORD_LADDER_UPGRADE);
+  });
+
+  it('removes the two fields that mean nothing on the ladder, whatever they hold', () => {
+    for (const enabled of [true, false]) {
+      expect(
+        upgrade(documentWith({ enabled, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 }))
+      ).toEqual(documentWith({ maxAttempts: 5, lockoutSeconds: 900 }));
+    }
+  });
+
+  it('reads a value past the floor as the floor, which is stricter', () => {
+    expect(upgrade(documentWith({ maxAttempts: 100, lockoutSeconds: 60 }))).toEqual(
+      documentWith({ maxAttempts: 5, lockoutSeconds: 900 })
+    );
+  });
+
+  it('keeps a value within the floor, which starts to work', () => {
+    const strict = { maxAttempts: 3, lockoutSeconds: 86_400 };
+    expect(upgrade(documentWith({ ...strict }))).toEqual(documentWith(strict));
+  });
+
+  it('leaves a document without the group, and a value that is no number, unchanged', () => {
+    expect(upgrade(documentWith())).toEqual(documentWith());
+    expect(upgrade(documentWith('x'))).toEqual(documentWith('x'));
+    expect(upgrade(documentWith({ maxAttempts: '500', lockoutSeconds: null }))).toEqual(
+      documentWith({ maxAttempts: '500', lockoutSeconds: null })
+    );
+  });
+});
+
 describe('the display name of a new realm (1-rc.5 to 1-rc.6, #1094)', () => {
   const { upgrade } = DISPLAY_NAME_FIELD_UPGRADE;
   const tokens = { accessTokenLifespanSeconds: 900 };
 
-  it('goes from 1-rc.5 to 1-rc.6, the last step of the list', () => {
+  it('goes from 1-rc.5 to 1-rc.6, the step of the list from 1-rc.5', () => {
     expect(DISPLAY_NAME_FIELD_UPGRADE).toMatchObject({ from: '1-rc.5', to: '1-rc.6' });
-    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(DISPLAY_NAME_FIELD_UPGRADE);
+    expect(REALM_POLICY_UPGRADES.find(({ from }) => from === '1-rc.5')).toBe(
+      DISPLAY_NAME_FIELD_UPGRADE
+    );
   });
 
   it('writes down that a realm which stored no profile schema has none', () => {

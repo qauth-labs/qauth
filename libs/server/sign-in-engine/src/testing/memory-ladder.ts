@@ -41,7 +41,7 @@ export interface MemoryLadderRun {
   /**
    * When the run expires with no further counted failure, in epoch ms: its
    * last counted failure plus `freeRetentionMs` while it has fewer than
-   * `freeFailures`, plus `retentionMs` from then on, as the Redis script's
+   * `longRetentionFrom`, plus `retentionMs` from then on, as the Redis script's
    * `PEXPIRE` sets it.
    */
   readonly expiresAt: number;
@@ -155,7 +155,7 @@ export function createMemoryLadder(
       const waitUntil = Math.max(at + ladderWaitMs(failures, policy), state?.waitUntil ?? 0);
       // The retention follows the count alone, as the Redis script's PEXPIRE.
       const retention =
-        failures >= policy.freeFailures ? policy.retentionMs : policy.freeRetentionMs;
+        failures >= policy.longRetentionFrom ? policy.retentionMs : policy.freeRetentionMs;
       counters.set(key, {
         failures,
         waitUntil,

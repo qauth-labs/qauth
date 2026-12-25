@@ -309,9 +309,8 @@ function valid(document: Record<string, unknown>, known: ReadonlySet<string>): b
     // #696: the password minimum, the brute-force floor and the step-up window.
     ['password.minLength', 8, 64],
     ['password.minScore', 0, 4],
-    ['bruteForce.maxAttempts', 1, 100],
-    ['bruteForce.windowSeconds', 60, 86_400],
-    ['bruteForce.lockoutSeconds', 60, 86_400],
+    ['bruteForce.maxAttempts', 1, 5],
+    ['bruteForce.lockoutSeconds', 900, 86_400],
     ['botChallenge.difficulty', 1, 32],
     ['signIn.stepUp.freshSignInSeconds', 60, 3_600],
   ];
