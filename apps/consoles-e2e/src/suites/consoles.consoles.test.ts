@@ -58,6 +58,14 @@ describe.skipIf(problem !== undefined)('the consoles page, on an empty checkout'
     return person;
   }
 
+  /** The operator realm's id, as step 4 wrote it to `.env`. */
+  async function operatorRealmId(): Promise<string> {
+    const line = await stack().shell('sed -n "s/^ADMIN_CONSOLE_REALM_ID=//p" .env');
+    const id = line.stdout.trim();
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error(`.env names no operator realm: "${id}"`);
+    return id;
+  }
+
   beforeAll(async () => {
     if (onCi(process.env)) {
       const install = 'pnpm exec playwright install --with-deps chromium-headless-shell';
@@ -130,7 +138,8 @@ describe.skipIf(problem !== undefined)('the consoles page, on an empty checkout'
 
   it('answers the admin API to the consoles alone', async () => {
     const own = stack();
-    const path = '/admin/v1-rc.0/realms';
+    // The operator realm, which the admin console's overview reads.
+    const path = `/admin/v1-rc.0/realms/${await operatorRealmId()}`;
     const probe = (url: string) =>
       `fetch('${url}').then((r) => console.log(r.status), (e) => console.log(e.cause?.code))`;
 
@@ -177,10 +186,8 @@ describe.skipIf(problem !== undefined)('the consoles page, on an empty checkout'
     expect(await browser().signIn(ADMIN_CONSOLE)).toEqual(['passkey', 'recovery codes', 'consent']);
 
     // The overview shows the operator realm as the admin API returned it.
-    const realmId = (await own.shell('sed -n "s/^ADMIN_CONSOLE_REALM_ID=//p" .env')).stdout.trim();
     const overview = await browser().text();
-    expect(realmId).not.toBe('');
-    expect(overview).toContain(realmId);
+    expect(overview).toContain(await operatorRealmId());
     expect(overview).toContain('master');
     expect(overview).toContain('http://localhost:3000');
     say(`signed in to the admin console at ${browser().page.url()}:\n${overview}`);
