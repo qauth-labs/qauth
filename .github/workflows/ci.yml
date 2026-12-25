@@ -20,6 +20,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Does the pull request change prose alone? Then the jobs that read none are
+  # skipped: each carries `if: needs.changes.outputs.docs-only != 'true'`, and
+  # the gate takes their skip only when this job succeeded and said so. What
+  # counts as prose is a list in scripts/ci-gate/lib.mjs, written from what the
+  # tests read and not from the extension: a page a library's or an app's tests
+  # compare with its code is left out of it. Everything runs when a file is not
+  # on the list, is deleted or renamed, when the difference cannot be read, and
+  # on every push to main. The other jobs run either way: formatting, the
+  # secret scan, the workflow lint, the affected legs (which build the docs
+  # site) and `docs-checks`.
+  changes:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      docs-only: ${{ steps.prose.outputs.docs-only }}
+    steps:
+      # Two commits deep: the merge commit and its parents.
+      - uses: actions/checkout@v7.0.1
+        with:
+          filter: tree:0
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      # No install: the script uses Node's standard library only. If it
+      # crashes, the output is missing, which counts as `false`.
+      - name: Does the pull request change prose alone
+        id: prose
+        run: node scripts/ci-gate/docs-only.mjs | tee -a "$GITHUB_OUTPUT"
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
   # The affected Nx targets, one matrix leg per target, so lint, typecheck
   # and build run side by side instead of one after another in a single
   # `nx affected -t lint typecheck build`. Each leg installs and computes
@@ -482,28 +520,21 @@ jobs:
           PROJECTS: ${{ needs.ui-checks-project.result }}
           AFFECTED: ${{ needs.ui-checks-plan.outputs.projects }}
 
-  # Unit tests and the coverage gate: a single repo-wide vitest run
-  # (vitest.unit.config.mts) runs every unit test, the UI projects' browser
-  # tests included (each project's `test` target runs a subset of the same
-  # files under the same settings, so CI has no `test` leg), and enforces the
-  # global thresholds in vitest.config.mts, failing CI on a regression. The threshold
-  # is evaluated once across the whole fast unit suite. The Docker-backed
-  # integration suite (#167,
-  # `*.integration.test.ts`) is excluded here, so no Postgres/Redis is
-  # needed — the `integration` job below runs it instead.
-  #
-  # Not affected-scoped, so the docs checks of apps/docs-checks (#1044) run on
-  # every pull request, a docs-only one included: the generated pages, the
-  # realm policy docs links, the pages flagged experimental and the evidence
-  # paths, compared with the libraries' code.
-  #
-  # Its own job, beside the `affected` legs rather than after them: nothing in
-  # it reads build output (every workspace package resolves to its sources) or
-  # git history (none of it is affected-scoped), so it needs neither a build
-  # first nor nx-set-shas' full clone.
-  coverage:
+  # The checks of the docs, on every pull request, one that changes prose alone
+  # included, and on every push to main: the vector files against the
+  # qauth-vectors format, and the issue-state check. When the pull request
+  # changes prose alone, `coverage` is skipped and this job runs the unit tests
+  # that read prose: the docs site's (links, anchors, status claims, the
+  # decision records), apps/docs-checks (#1044: the generated pages, the realm
+  # policy docs links, the pages flagged experimental and the evidence paths,
+  # compared with the libraries' code), the release notes made from
+  # CHANGELOG.md, and the searches for removed names, which cover the docs
+  # pages and the files at the root. Otherwise `coverage` runs them with every
+  # other test.
+  docs-checks:
+    needs: changes
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -530,6 +561,79 @@ jobs:
       # file against the qauth-vectors format. It takes about a second, so it
       # runs on every PR rather than affected-scoped.
       - run: pnpm exec nx run test-vectors:validate
+
+      # `node` is the project of vitest.unit.config.mts without a browser.
+      - name: The unit tests that read prose
+        if: needs.changes.outputs.docs-only == 'true'
+        run: >-
+          pnpm exec vitest run --config vitest.unit.config.mts --project node
+          apps/docs-checks/src/
+          apps/docs-site/src/
+          scripts/removed-auth-routes.test.ts
+          scripts/removed-portal-consents.test.ts
+          scripts/removed-sign-in-pages.test.ts
+          scripts/sdk-release/lib.test.ts
+
+      # Issue-state drift guard (#399). The evidence-path half of
+      # `status-claims.ts` is a unit test; this half needs the GitHub API, so it
+      # is a step of its own.
+      #
+      # `if: always()` is deliberate. The check is about prose, not code, so a
+      # failing test suite tells you nothing about whether the docs list a
+      # closed issue as open work — and skipping it whenever something else is
+      # red is how a claim stays stale for weeks. It cannot mask a real failure:
+      # a red suite above already fails the job.
+      #
+      # Cadence note: per-PR, NOT on the spec pin log's quarterly cadence.
+      # `#379` closed and `MVP-PRD.md` was wrong within 24 hours.
+      - name: Issue-state claims are not stale
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node --experimental-strip-types scripts/check-issue-state-claims.mts
+
+  # Unit tests and the coverage gate: a single repo-wide vitest run
+  # (vitest.unit.config.mts) runs every unit test, the UI projects' browser
+  # tests included (each project's `test` target runs a subset of the same
+  # files under the same settings, so CI has no `test` leg), and enforces the
+  # global thresholds in vitest.config.mts, failing CI on a regression. The threshold
+  # is evaluated once across the whole fast unit suite. The Docker-backed
+  # integration suite (#167,
+  # `*.integration.test.ts`) is excluded here, so no Postgres/Redis is
+  # needed — the `integration` job below runs it instead.
+  #
+  # Not affected-scoped. A pull request that changes prose alone skips it, and
+  # the `docs-checks` job runs the tests that read prose.
+  #
+  # Its own job, beside the `affected` legs rather than after them: nothing in
+  # it reads build output (every workspace package resolves to its sources) or
+  # git history (none of it is affected-scoped), so it needs neither a build
+  # first nor nx-set-shas' full clone.
+  coverage:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
 
       # The PKCS#11 KEK adapter's suite (#579) runs the KEK provider contract
       # against SoftHSM, a software token, through the pkcs11js binding, which
@@ -564,24 +668,6 @@ jobs:
           name: vitest-report
           path: dist/vitest-report.json
           if-no-files-found: error
-
-      # Issue-state drift guard (#399). The evidence-path half of
-      # `status-claims.ts` runs inside the unit suite above; this half needs the
-      # GitHub API, so it runs here.
-      #
-      # `if: always()` is deliberate. The check is about prose, not code, so a
-      # failing test suite tells you nothing about whether the docs list a
-      # closed issue as open work — and skipping it whenever something else is
-      # red is how a claim stays stale for weeks. It cannot mask a real failure:
-      # a red suite above already fails the job.
-      #
-      # Cadence note: per-PR, NOT on the spec pin log's quarterly cadence.
-      # `#379` closed and `MVP-PRD.md` was wrong within 24 hours.
-      - name: Issue-state claims are not stale
-        if: always()
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node --experimental-strip-types scripts/check-issue-state-claims.mts
 
   # The `affected` and `coverage` jobs above can never exercise real DDL: every
   # unit suite mocks the repositories, and both vitest.config.mts and the
@@ -689,6 +775,8 @@ jobs:
   # affected-scoped, like docker-smoke: the generator boots the whole app, so
   # almost any change can move a surface. The timeout is the issue's budget.
   stable-surface:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -747,6 +835,8 @@ jobs:
   # writes the default realm (#484). The job runs the migration runner first,
   # as docker-compose.yml does, so it also checks that image.
   docker-smoke:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
@@ -942,6 +1032,8 @@ jobs:
   # assembled from the lockfile and every workspace package, so almost any
   # change can break it.
   wire-suite:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     permissions:
@@ -1163,9 +1255,10 @@ jobs:
   # Spec-conformance matrix (#400), joining the unit suite's report from
   # `coverage` and the wire suite's (#450). It runs only when both jobs passed:
   # a failed suite leaves a partial report, and matrix noise on top of a real
-  # test failure helps nobody. The joiner itself exits 2 on a missing or empty
-  # report, so neither suite can drop out of the evidence silently. It does
-  # not wait for the `affected` legs: neither report comes from them.
+  # test failure helps nobody. When both are skipped, for a pull request that
+  # changes prose alone, so is this job. The joiner itself exits 2 on a missing
+  # or empty report, so neither suite can drop out of the evidence silently. It
+  # does not wait for the `affected` legs: neither report comes from them.
   conformance-matrix:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -1225,6 +1318,8 @@ jobs:
   # two realms at once, by configuration alone. Not affected-scoped, for the
   # same reason as docker-smoke.
   portal-smoke:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -1388,6 +1483,8 @@ jobs:
   # also serves two realms at once, by configuration alone. Not
   # affected-scoped, for the same reason as docker-smoke.
   ceremony-smoke:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -1609,6 +1706,8 @@ jobs:
   # fails with any one of five rules taken out. Not affected-scoped, like
   # ceremony-smoke: the image builds from most of the workspace.
   proxy-headers:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -1658,6 +1757,8 @@ jobs:
   # signs people in to two realms at once, by configuration alone. Not
   # affected-scoped, for the same reason as docker-smoke.
   console-smoke:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
@@ -1962,7 +2063,8 @@ jobs:
   # The gate (#1543): the one check the ruleset of `main` requires, so a pull
   # request merges only when this job passed. It needs every job above, and
   # fails when one failed or was cancelled, or was skipped for a reason
-  # scripts/ci-gate/lib.mjs does not name (`MAY_SKIP`, `PULL_REQUEST_ONLY`).
+  # scripts/ci-gate/lib.mjs does not name (`MAY_SKIP`, `PULL_REQUEST_ONLY`, and
+  # `SKIPPED_FOR_DOCS` when `changes` said the pull request is prose alone).
   #
   # A new job goes into `needs`: the unit suite and the gate itself refuse a
   # job that is missing there.
@@ -1985,6 +2087,7 @@ jobs:
   ci-ok:
     name: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' && 'ci-ok (not into main)' || 'ci-ok' }}
     needs:
+      - changes
       - affected
       - format
       - actionlint
@@ -1992,6 +2095,7 @@ jobs:
       - ui-checks-plan
       - ui-checks-project
       - ui-checks
+      - docs-checks
       - coverage
       - integration-shard
       - integration
