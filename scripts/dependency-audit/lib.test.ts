@@ -176,7 +176,7 @@ const GHSA = {
 } as const;
 
 const ACCEPTED =
-  'Advisories accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) are left out; each entry there says why and until when.';
+  'Advisories accepted in `pnpm-workspace.yaml` (`audit.ignore`) are left out; each entry there says why and until when.';
 
 describe('broughtAdvisories', () => {
   // The acceptance criterion of #1552: an advisory published against what main
@@ -260,7 +260,7 @@ describe('renderChange', () => {
     );
 
     expect(summary.split('\n')[2]).toBe(
-      `This change brings 1 advisory that its base does not have, high or critical: [${GHSA.new}](https://example.test/${GHSA.new}). Fix each one, or accept it with a reason in \`pnpm-workspace.yaml\` under \`auditConfig.ignoreGhsas\` when no release fixes it.`
+      `This change brings 1 advisory that its base does not have, high or critical: [${GHSA.new}](https://example.test/${GHSA.new}). Fix each one, or accept it with a reason in \`pnpm-workspace.yaml\` under \`audit.ignore\` when no release fixes it.`
     );
   });
 });
