@@ -11,6 +11,9 @@ import {
   extensibleEnum,
   host,
   type JsonSchema,
+  map,
+  MESSAGE_TAGS,
+  messageText,
   NEVER,
   object,
   openObject,
@@ -949,6 +952,52 @@ export const notificationPreferencesSchema = object(
   },
   ['delivery', 'notices'],
   'The security notices the account receives. Which may be switched off is the realm’s setting (ADR-020 §3); this version reads them.'
+);
+
+// ---------------------------------------------------------------------------
+// Texts
+// ---------------------------------------------------------------------------
+
+/**
+ * A message key of the account console (`account.`) or of the components it shares with the
+ * other apps (`ui.`).
+ */
+export const TEXT_OVERRIDE_KEY_PATTERN = '^(?:account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$';
+
+/** The longest message key. */
+export const TEXT_OVERRIDE_KEY_MAX_LENGTH = 128;
+
+export const textOverridesSchema = object(
+  {
+    overrides: map(
+      {
+        type: 'string',
+        minLength: 2,
+        maxLength: 35,
+        pattern: '^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$',
+        description: 'A BCP 47 language tag.',
+      },
+      map(
+        {
+          type: 'string',
+          minLength: 4,
+          maxLength: TEXT_OVERRIDE_KEY_MAX_LENGTH,
+          pattern: TEXT_OVERRIDE_KEY_PATTERN,
+          description:
+            'The key of a message of QAuth’s account console (`account.`) or of the components it shares (`ui.`).',
+        },
+        messageText(
+          `The realm’s text for the message: ICU MessageFormat, with the message’s own arguments (\`{count}\`) and tags (${MESSAGE_TAGS.map((tag) => `\`<${tag}>\``).join(', ')}). Any other tag, and a tag with an attribute, is not sent. Never HTML: a console writes it as text.`
+        ),
+        1000,
+        'The texts of one locale, by message key.'
+      ),
+      32,
+      'The texts by locale; empty when the realm overrides none. A console shows a message as the realm’s text for its page’s own locale, compared without regard to case, and as its own when the realm has none or the page cannot format it.'
+    ),
+  },
+  ['overrides'],
+  'The realm’s own texts for messages of QAuth’s account console, by locale and message key (ADR-020 fork F, #1599). An admin sets them in the realm’s `localization` policy; they are the same for every account of the realm.'
 );
 
 // ---------------------------------------------------------------------------

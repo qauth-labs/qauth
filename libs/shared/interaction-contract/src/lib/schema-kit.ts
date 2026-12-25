@@ -67,6 +67,44 @@ export function displayText(
   };
 }
 
+/**
+ * The tags a message of QAuth's pages may hold: the parts a page fills in itself, such as the
+ * address in `Sent to <account></account>`. A name alone, never an attribute: the page renders
+ * each one, so none is markup of the answer.
+ */
+export const MESSAGE_TAGS = [
+  'account',
+  'code',
+  'id',
+  'name',
+  'strong',
+  'terms',
+  'wait',
+  'when',
+] as const;
+
+const MESSAGE_TAG = `</?(?:${MESSAGE_TAGS.join('|')})>`;
+
+/**
+ * The text of a message (ICU MessageFormat): a display value ({@link DISPLAY_TEXT_PATTERN}) that
+ * may also hold the tags of {@link MESSAGE_TAGS}, and no other `<` or `>`.
+ */
+export const MESSAGE_TEXT_PATTERN = `^(?:[^<>\\p{C}\\p{Z}${FILLERS}]|${MESSAGE_TAG})(?:(?:[^<>\\p{C}\\p{Zl}\\p{Zp}${FILLERS}]|${MESSAGE_TAG})*(?:[^<>\\p{C}\\p{Z}${FILLERS}]|${MESSAGE_TAG}))?$`;
+
+/** The longest text of a message a realm overrides, as its `localization` policy bounds it. */
+export const MESSAGE_TEXT_MAX_LENGTH = 1000;
+
+/** A realm's own text for one of QAuth's messages; see {@link MESSAGE_TEXT_PATTERN}. */
+export function messageText(description: string): JsonSchema {
+  return {
+    type: 'string',
+    minLength: 1,
+    maxLength: MESSAGE_TEXT_MAX_LENGTH,
+    pattern: MESSAGE_TEXT_PATTERN,
+    description,
+  };
+}
+
 /** A base64url string (RFC 4648 §5, no padding) of `min` to `max` characters. */
 export function base64url(min: number, max: number, description: string): JsonSchema {
   return {

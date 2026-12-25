@@ -25,6 +25,7 @@ import {
   personalDataSchema,
   problemSchema,
   redirectResultSchema,
+  textOverridesSchema,
 } from './envelope';
 import { errorPageDescription } from './error-page';
 import {
@@ -813,6 +814,7 @@ export function buildInteractionOpenApi(): OpenApiDocument {
         ['ClientDisplay', clientDisplaySchema],
         ['Brand', brandSchema],
         ['BrandStrings', brandStringsSchema],
+        ['TextOverrides', textOverridesSchema],
         ['Asset', assetSchema],
         ['Problem', problemSchema],
         ...STEPS.flatMap(stepComponents),

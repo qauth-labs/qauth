@@ -72,6 +72,44 @@ export function displayText(
   };
 }
 
+/**
+ * The tags a message of QAuth's pages may hold: the parts a page fills in itself, such as the
+ * address in `Sent to <account></account>`. A name alone, never an attribute: the page renders
+ * each one, so none is markup of the answer.
+ */
+export const MESSAGE_TAGS = [
+  'account',
+  'code',
+  'id',
+  'name',
+  'strong',
+  'terms',
+  'wait',
+  'when',
+] as const;
+
+const MESSAGE_TAG = `</?(?:${MESSAGE_TAGS.join('|')})>`;
+
+/**
+ * The text of a message (ICU MessageFormat): a display value ({@link DISPLAY_TEXT_PATTERN}) that
+ * may also hold the tags of {@link MESSAGE_TAGS}, and no other `<` or `>`.
+ */
+export const MESSAGE_TEXT_PATTERN = `^(?:[^<>\\p{C}\\p{Z}${FILLERS}]|${MESSAGE_TAG})(?:(?:[^<>\\p{C}\\p{Zl}\\p{Zp}${FILLERS}]|${MESSAGE_TAG})*(?:[^<>\\p{C}\\p{Z}${FILLERS}]|${MESSAGE_TAG}))?$`;
+
+/** The longest text of a message a realm overrides, as its `localization` policy bounds it. */
+export const MESSAGE_TEXT_MAX_LENGTH = 1000;
+
+/** A realm's own text for one of QAuth's messages; see {@link MESSAGE_TEXT_PATTERN}. */
+export function messageText(description: string): JsonSchema {
+  return {
+    type: 'string',
+    minLength: 1,
+    maxLength: MESSAGE_TEXT_MAX_LENGTH,
+    pattern: MESSAGE_TEXT_PATTERN,
+    description,
+  };
+}
+
 /** An RFC 3339 UTC time, such as `2026-10-26T09:30:00Z` (the API conventions' time rule). */
 export function dateTime(description: string): JsonSchema {
   return {
@@ -217,4 +255,24 @@ export function array(
   description: string
 ): JsonSchema {
   return { type: 'array', description, items, minItems: min, maxItems: max };
+}
+
+/**
+ * A map of at most `max` members whose names the contract does not fix, such
+ * as the fields of a realm's profile schema: every name matches `names` and
+ * every value `values`, so it is closed as {@link object} is.
+ */
+export function map(
+  names: JsonSchema,
+  values: JsonSchema,
+  max: number,
+  description: string
+): JsonSchema {
+  return {
+    type: 'object',
+    description,
+    propertyNames: names,
+    additionalProperties: values,
+    maxProperties: max,
+  };
 }

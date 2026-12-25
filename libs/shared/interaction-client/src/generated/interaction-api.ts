@@ -41,6 +41,7 @@ export interface Interaction {
   csrf: Csrf;
   client?: ClientDisplay;
   brand: Brand;
+  textOverrides?: TextOverrides;
   /** The `ui_locales` of the authorization request, validated, in order. */
   uiLocales?: string[];
   /** The language the person chose on a page of this interaction (`interactions.locale.set`, #1365): one BCP 47 tag. A page shows itself in it when it has a locale that serves the tag, before the languages of the browser’s `Accept-Language`, and falls back as it would without it when it has none. The choice lives and ends with the interaction, and with the interaction that continues the same sign-in once it finishes, such as its consent. It is no setting of the account: a new interaction starts without it, and so does the sign-in a user switch starts again. Absent until the person chooses, so a page that does not know the member reads the same step as before. `uiLocales` keeps its meaning: what the client asked for. */
@@ -356,6 +357,13 @@ export interface BrandStrings {
   /** A short notice at the foot of every page. */
   footer?: string;
 }
+
+/** The realm’s own texts for messages of QAuth’s sign-in pages, by locale and message key (ADR-020 fork F, #1599). A page shows a message as the realm’s text for the page’s own locale (`lang`), compared without regard to case, and as its own when the realm has none or the page cannot format it. Absent when the realm overrides nothing, and on the `consent`, `logout_confirm` and `approval` steps, whose words are the page’s own in every realm: a page never applies an override there. A page with messages of its own may ignore the member. */
+export type TextOverrides = {
+  [key: string]: {
+    [key: string]: string;
+  };
+};
 
 /** An image an admin uploaded, re-encoded by the server and served from the realm origin. Never a URL a client supplied (ADR-019 Decision 6). */
 export interface Asset {

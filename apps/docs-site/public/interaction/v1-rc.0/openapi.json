@@ -6334,6 +6334,9 @@
           "brand": {
             "$ref": "#/components/schemas/Brand"
           },
+          "textOverrides": {
+            "$ref": "#/components/schemas/TextOverrides"
+          },
           "uiLocales": {
             "type": "array",
             "description": "The `ui_locales` of the authorization request, validated, in order.",
@@ -8067,6 +8070,37 @@
           }
         },
         "additionalProperties": false
+      },
+      "TextOverrides": {
+        "type": "object",
+        "description": "The realm’s own texts for messages of QAuth’s sign-in pages, by locale and message key (ADR-020 fork F, #1599). A page shows a message as the realm’s text for the page’s own locale (`lang`), compared without regard to case, and as its own when the realm has none or the page cannot format it. Absent when the realm overrides nothing, and on the `consent`, `logout_confirm` and `approval` steps, whose words are the page’s own in every realm: a page never applies an override there. A page with messages of its own may ignore the member.",
+        "propertyNames": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 35,
+          "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$",
+          "description": "A BCP 47 language tag."
+        },
+        "additionalProperties": {
+          "type": "object",
+          "description": "The texts of one locale, by message key.",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 128,
+            "pattern": "^(?:ceremony|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$",
+            "description": "The key of a message of QAuth’s sign-in pages (`ceremony.`) or of the components they share (`ui.`)."
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "pattern": "^(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|id|name|strong|terms|wait|when)>)(?:(?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|id|name|strong|terms|wait|when)>)*(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|id|name|strong|terms|wait|when)>))?$",
+            "description": "The realm’s text for the message: ICU MessageFormat, with the message’s own arguments (`{realm}`) and tags (`<account>`, `<code>`, `<id>`, `<name>`, `<strong>`, `<terms>`, `<wait>`, `<when>`). Any other tag, and a tag with an attribute, is not sent. Never HTML: a page writes it as text."
+          },
+          "maxProperties": 1000
+        },
+        "maxProperties": 32
       },
       "Asset": {
         "type": "object",

@@ -9,6 +9,7 @@ import {
 import type { OpenApiDocument } from './openapi';
 import { INTERACTION_PROBLEM_CODES } from './problems';
 import { API_RULES, DOCUMENT_PATH_RULE, RESERVED_PREFIX_RULE, VERSIONING_RULES } from './rules';
+import { MESSAGE_TAGS } from './schema-kit';
 import type { StepDefinition } from './step-definition';
 import { stepSchemaFile } from './step-schema';
 import { STEPS } from './steps';
@@ -21,7 +22,7 @@ import { STEPS } from './steps';
  */
 
 /** The date the page's prose was last checked; change it with the prose. */
-export const INTERACTION_PAGE_LAST_VERIFIED = '2026-12-22';
+export const INTERACTION_PAGE_LAST_VERIFIED = '2026-12-25';
 
 /** The shared test vectors of the built-in proof of work, by their path in the repository. */
 export const PROOF_OF_WORK_VECTORS_PATH = 'test-vectors/interaction/proof-of-work.json';
@@ -145,7 +146,15 @@ ${STEPS.map(stepRow).join('\n')}
 ${STEPS.map(stepSection).join('\n\n')}`,
     `## Brand
 
-Every step read carries the realm's ${code('brand')}: the theme tier of ADR-019 Decision 5. It holds a logo an admin uploaded (served from the realm origin), light and dark colours, a font from the safe list (${BRAND_FONTS.map(code).join(', ')}), links to the terms, the privacy notice and help, the realm's strings by locale, and whether dark mode is enabled. There are no uploaded templates, CSS or script. A realm that set nothing gets the defaults: ${code('system')} and dark mode enabled, and every member left out keeps the ceremony app's own value.`,
+Every step read carries the realm's ${code('brand')}: the theme tier of ADR-019 Decision 5. It holds a logo an admin uploaded (served from the realm origin), light and dark colours, a font from the safe list (${BRAND_FONTS.map(code).join(', ')}), links to the terms, the privacy notice and help, the realm's strings by locale, and whether dark mode is enabled. There are no uploaded templates, CSS or script. A realm that set nothing gets the defaults: ${code('system')} and dark mode enabled, and every member left out keeps the ceremony app's own value.
+
+The logo's path holds the image's SHA-256: a changed logo has a new path, so the next page shows it whatever a browser or a proxy cached.
+
+## Text overrides
+
+A step read also carries the realm's own texts for messages of QAuth's sign-in pages, in ${code('textOverrides')}: by locale, then by message key (${code('ceremony.sign-in.identifier.heading')}). A page of QAuth's shows a message as the realm's text for the page's own locale, and as its own when the realm has none. The texts are ICU MessageFormat, as QAuth's messages are, with the message's own arguments and tags (${MESSAGE_TAGS.map((tag) => code(`<${tag}>`)).join(', ')}), and never HTML. A page that cannot format one (it is not valid, it names an argument the message does not have, or it lacks a tag of it) shows its own message. A text the display rule refuses is not sent.
+
+The ${code('consent')}, ${code('logout_confirm')} and ${code('approval')} steps carry none: there a person decides on another party's request, and the words are QAuth's in every realm (ADR-019 Decision 6). A replacement app with messages of its own may ignore the member.`,
     `## Errors
 
 An error is an RFC 9457 problem details document (${code('application/problem+json')}) with a stable ${code('code')} and a ${code('trace_id')}, as on the other API families ([API conventions](/reference/api-conventions/#errors)). Its ${code('type')} and ${code('title')} are the code's entry on [Problem types](/reference/problem-types/). It carries no ${code('detail')}, ${code('instance')} or ${code('errors')} list: a page shows its own text for the code, with the trace id. A page treats a code it does not know by its HTTP status.
