@@ -19,7 +19,8 @@ import {
   PROVIDER_HOSTS,
   standInProviders,
 } from '../src/hosted-challenge.js';
-import { CEREMONY, inLocaleOf, TARGETS } from './targets.js';
+import { solidPng } from '../src/png.js';
+import { CEREMONY, inLocaleOf, PAGES, TARGETS } from './targets.js';
 
 // #618, ADR-019 Decision 5: every ceremony page and state, served under the reference proxy's
 // policy (the app's front sends the one deploy/reference/proxy sets on /ui/), with JavaScript
@@ -5715,5 +5716,181 @@ test.describe('the admin console’s keys and realm sessions screens', () => {
 
     const violations = await policy.read();
     expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
+// #1599: the realm's brand and its own texts on the pages people see. An admin saves a logo, a
+// colour, a name and a text in the admin console, each through its own form; the ceremony app then
+// shows a sign-in of that realm, read by its server from a step read and drawn under the reference
+// proxy's policy. Between the two stands the auth server, which the checks do not run: the ceremony
+// app's stub makes the step read of what the fake realm holds, as `helpers/realm-brand.ts` does,
+// and the auth server's own integration test holds that (`realm-brand.integration.test.ts`).
+const CONSOLE_BRAND = TARGETS.find((target) => target.id === 'admin-console/settings-brand');
+/** A realm whose settings no other check opens or saves. */
+const BRANDED_REALM_ID = '5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8e';
+
+test.describe('a brand saved in the admin console', () => {
+  test.skip(CONSOLE_BRAND === undefined, 'the admin console is not among the apps checked');
+
+  test('is on the realm’s next sign-in page: the logo, the colour, the name and a text', async ({
+    page,
+    context,
+  }) => {
+    const origin = new URL((CONSOLE_BRAND as NonNullable<typeof CONSOLE_BRAND>).url).origin;
+    const ceremony = PAGES.apps.find((app) => app.project === 'ceremony-app')?.server.url;
+    if (ceremony === undefined) throw new Error('pages.json lists no ceremony-app');
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const consolePolicy = await watchPolicy(page);
+    const save = async () => {
+      await page.getByRole('button', { name: 'Review the change' }).click();
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.locator('[data-outcome]')).toContainText('The settings are saved.');
+    };
+
+    // The logo is saved as it is chosen; the colour and the name are one reviewed change.
+    await page.goto(`${origin}/settings/brand?realm=${BRANDED_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await page.getByLabel('Upload a light mode logo (PNG)').setInputFiles({
+      name: 'logo.png',
+      mimeType: 'image/png',
+      buffer: solidPng(120, 40, [0x0f, 0x76, 0x6e]),
+    });
+    await expect(page.getByText('Logo saved.')).toBeVisible();
+    const light = page.locator('[data-setting="brand.colors.light"]');
+    await light.getByLabel('Use the realm’s own colours').check();
+    await light.getByLabel(/^Primary/).fill('#0f766e');
+    await page.getByRole('textbox', { name: 'Service name', exact: true }).fill('Example Clinic');
+    await page
+      .getByRole('textbox', { name: 'Sign-in heading', exact: true })
+      .fill('Sign in to Example Clinic');
+    await save();
+
+    // A text of the sign-in page.
+    await page.goto(`${origin}/settings/localization?realm=${BRANDED_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    const key = 'ceremony.sign-in.identifier.label';
+    if ((await page.getByLabel(key, { exact: true }).count()) === 0) {
+      await page.getByLabel('Message to override', { exact: true }).fill(key);
+      await page.getByRole('button', { name: 'Add override', exact: true }).click();
+    }
+    await page.getByLabel(key, { exact: true }).fill('Your clinic email');
+    await save();
+    const inConsole = await consolePolicy.read();
+    expect(inConsole, describeViolations(inConsole)).toEqual([]);
+
+    // The realm's next sign-in.
+    const settings = await page.request.get(
+      `${origin}/__checks/page-settings?realm=${BRANDED_REALM_ID}`
+    );
+    const started = await page.request.post(`${ceremony}/__checks/page-settings`, {
+      data: await settings.json(),
+    });
+    const { interactionId } = (await started.json()) as { interactionId: string };
+    const signIn = await context.newPage();
+    const policy = await watchPolicy(signIn);
+    await signIn.goto(`${ceremony}/ui/interaction/${interactionId}`, { waitUntil: 'networkidle' });
+    await expect(signIn.getByRole('heading', { level: 1 })).toHaveText('Sign in to Example Clinic');
+    const logo = signIn.getByRole('img', { name: 'Example Clinic' });
+    await expect(logo).toBeVisible();
+    expect(
+      await logo.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])
+    ).toEqual([120, 40]);
+    await expect(signIn.getByRole('button', { name: 'Continue' })).toHaveCSS(
+      'background-color',
+      'rgb(15, 118, 110)'
+    );
+    await expect(signIn.getByLabel('Your clinic email')).toBeVisible();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
+/** The stub's interactions with a realm's own texts (`TEXTS_ID`, `TEXTS_CONSENT_ID`). */
+const TEXTS_PAGE = '/ui/interaction/b3duLXRleHRzLXJlYWxtLWludGVyYWN0aW9uLS0tLS0';
+const TEXTS_CONSENT_PAGE = '/ui/interaction/b3duLXRleHRzLWNvbnNlbnQtaW50ZXJhY3Rpb24tLS0';
+const DARK_MODE_OFF = TARGETS.find((target) => target.id === 'ceremony-app/start/dark-mode-off');
+
+test.describe('the realm’s own texts on the sign-in pages', () => {
+  test.skip(START === undefined, 'the ceremony app is not among the apps checked');
+  const start = START as NonNullable<typeof START>;
+
+  test('replace QAuth’s in the page’s language, but for one the page cannot format', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(new URL(TEXTS_PAGE, start.url).href, { waitUntil: 'networkidle' });
+    await expect(page).toHaveTitle('Welcome to Example');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in to Example');
+    // Its markup is taken out, never drawn.
+    await expect(page.getByLabel('Your work email')).toBeVisible();
+    await expect(page.locator('label b')).toHaveCount(0);
+    // `Go on {nowhere` is no message: QAuth's own is shown.
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('never change the consent, whatever its read carries', async ({ page }) => {
+    await page.goto(new URL(TEXTS_CONSENT_PAGE, start.url).href, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Allow access to your account?'
+    );
+    await expect(page.getByText('Nothing to see here')).toHaveCount(0);
+    expect(await page.title()).not.toContain('Nothing to see here');
+  });
+
+  test('leave a realm with dark mode off light, on a device that prefers dark', async ({
+    page,
+  }) => {
+    const target = DARK_MODE_OFF as NonNullable<typeof DARK_MODE_OFF>;
+    const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(target.url, { waitUntil: 'networkidle' });
+    const light = await background();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(target.url, { waitUntil: 'networkidle' });
+    expect(await background()).toBe(light);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('[data-theme-toggle]')).toHaveCount(0);
+    // A realm with dark mode on does go dark there.
+    await page.goto(start.url, { waitUntil: 'networkidle' });
+    expect(await background()).not.toBe(light);
+  });
+});
+
+// #1599: the same of the account console, on the pages of one person, whose realm's texts the
+// check server sets (`apps/account-console/checks/serve.mts`): every other check reads QAuth's.
+const TEXTS_PERSON = '1599f0a0-0000-4000-8000-000000001599';
+
+test.describe('the realm’s own texts on the account console', () => {
+  test.skip(ACCOUNT_SECURITY === undefined, 'the account console is not among the apps checked');
+
+  test('replace QAuth’s once the person is signed in, and stay once the page runs', async ({
+    browser,
+  }) => {
+    const front = new URL((ACCOUNT_SECURITY as NonNullable<typeof ACCOUNT_SECURITY>).url).origin;
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([
+        { name: 'qauth-checks-own-browser', value: '1', url: front },
+        { name: 'fake-realm-person', value: TEXTS_PERSON, url: front },
+      ]);
+      const page = await context.newPage();
+      const policy = await watchPolicy(page);
+      await page.goto(`${front}/auth/login?returnTo=${encodeURIComponent('/')}`, {
+        waitUntil: 'networkidle',
+      });
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Everything about you');
+      await expect(page).toHaveTitle(/Example account/);
+      // `Leave {nowhere` is no message: QAuth's own is shown.
+      await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
 });

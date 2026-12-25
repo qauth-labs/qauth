@@ -120,6 +120,8 @@ export interface FakeBrandLogos {
   ): { readonly operation: string; run(): Response } | undefined;
   /** The realm's stored logo of `scheme`, as the admin API shows it, or `null`. */
   logoOf(realmId: string, scheme: 'light' | 'dark'): Record<string, unknown> | null;
+  /** The same logo with its bytes, as the realm's sign-in pages load it (#1599). */
+  pictureOf(realmId: string, scheme: 'light' | 'dark'): FakePicture | undefined;
 }
 
 export function createFakeBrandLogos(): FakeBrandLogos {
@@ -189,5 +191,6 @@ export function createFakeBrandLogos(): FakeBrandLogos {
       return undefined;
     },
     logoOf,
+    pictureOf: (realmId, scheme) => logos.get(keyOf(realmId, scheme)),
   };
 }

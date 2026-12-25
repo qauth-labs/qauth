@@ -63,6 +63,7 @@ import {
   DARK_LOGO_PATH,
   DEVICE_START,
   LOGO_PATH,
+  PAGE_SETTINGS_START,
 } from './interaction-stub.mts';
 
 const FRONT_PORT = 4430;
@@ -248,9 +249,15 @@ const front = createServer((request, response) => {
     response.end(brandImage);
     return;
   }
-  if (path.startsWith('/interaction/') || path === ADMIN_ENROLMENT_START || path === DEVICE_START) {
+  if (
+    path.startsWith('/interaction/') ||
+    path === ADMIN_ENROLMENT_START ||
+    path === DEVICE_START ||
+    path === PAGE_SETTINGS_START
+  ) {
     // The Interaction API, the admin enrolment's start (#622) and the device code entry's (#661),
-    // as the reference proxy routes them to the auth server.
+    // as the reference proxy routes them to the auth server; and the stub's own start of a
+    // sign-in with a realm's page settings (#1599).
     const toApi = httpRequest(
       {
         host: HOST,

@@ -14,6 +14,7 @@ import {
   parseAllowlist,
   parsePages,
   selectApps,
+  servedApps,
   staleEntries,
   targetsOf,
   UI_CHECKS_ROOT,
@@ -82,6 +83,24 @@ describe('pages.json', () => {
       expect(() => parsePages(file(app({ server: { command: 'x', cwd: 'a', url } })))).toThrow(
         /127\.0\.0\.1/
       );
+    }
+  });
+
+  it('starts the servers of the apps a named app also serves, and checks their pages in no run but their own', () => {
+    const pages = parsePages(
+      file(
+        app({ alsoServes: ['portal'] }),
+        app({ project: 'portal', server: { command: 'x', cwd: 'a', url: 'http://127.0.0.1:4411' } })
+      )
+    );
+    const served = (selection: string) =>
+      servedApps(pages, selectApps(pages, selection)).map((each) => each.project);
+    expect(served('gallery')).toEqual(['gallery', 'portal']);
+    expect(served('gallery,portal')).toEqual(['gallery', 'portal']);
+    expect(served('portal')).toEqual(['portal']);
+    expect(selectApps(pages, 'gallery').map((each) => each.project)).toEqual(['gallery']);
+    for (const name of ['gallery', 'nobody']) {
+      expect(() => parsePages(file(app({ alsoServes: [name] })))).toThrow(/also serves/);
     }
   });
 

@@ -175,6 +175,16 @@
  *   one, `UPSTREAM_LINK_EXISTING_ID`, the same with no new account offered,
  *   and `UPSTREAM_LINK_REFUSED`, one id for each reason the link was refused;
  *   and `UPSTREAM_LINKING_ID`, the sign-in to the account it joins.
+ * - The realm's own texts (#1599): `TEXTS_ID`, the identifier step of a realm
+ *   that wrote its own heading (`strings.title`) and its own text for messages
+ *   of the page, one of which the page cannot format and one with markup; and
+ *   `TEXTS_CONSENT_ID`, a consent whose read carries texts all the same, which
+ *   the auth server never sends: the app must ignore them. `POST
+ *   /__checks/page-settings` (the stub's own, not the API's) takes what the
+ *   admin console's checks answer of a realm (its brand, logos and texts), and
+ *   answers the id of a new interaction whose step read carries them, as the
+ *   auth server reads them from the realm's policies; its logos are at the
+ *   auth server's path, `/interaction/v1-rc.0/brand/logo/{sha256}`.
  * - `READ_LIMITED_ID` and `READ_DOWN_ID`, whose every request is refused,
  *   with `429` and `503`.
  *
@@ -383,6 +393,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 /** The contract's example interaction id (`EXAMPLE_INTERACTION_ID`). */
@@ -390,6 +401,8 @@ export const INTERACTION_ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 
 /** An interaction of a realm with dark mode off. */
 export const DARK_MODE_OFF_ID = 'ZGFyay1tb2RlLW9mZi1yZWFsbS1pbnRlcmFjdGlvbi0';
+export const TEXTS_ID = 'b3duLXRleHRzLXJlYWxtLWludGVyYWN0aW9uLS0tLS0';
+export const TEXTS_CONSENT_ID = 'b3duLXRleHRzLWNvbnNlbnQtaW50ZXJhY3Rpb24tLS0';
 
 /** An interaction at a step the ceremony app has no screen for. */
 export const UNKNOWN_STEP_ID = 'dW5rbm93bi1zdGVwLWludGVyYWN0aW9uLWlkLW9mLTM';
@@ -746,6 +759,10 @@ const accountEnd = (result: 'closed' | 'cancelled') =>
 /** Where the realm origin serves the stub's logos (`serve.mts`). */
 export const LOGO_PATH = '/brand/logo.svg';
 export const DARK_LOGO_PATH = '/brand/logo-dark.svg';
+/** Where the auth server serves a realm's logo, by its SHA-256 (#1599). */
+const LOGO_PREFIX = '/interaction/v1-rc.0/brand/logo/';
+/** The stub's own path that starts a sign-in of a realm with the settings posted (#1599). */
+export const PAGE_SETTINGS_START = '/__checks/page-settings';
 
 /** Where a right password sends the browser: the client, on an origin of its own (`serve.mts`). */
 export const CLIENT_CALLBACK = 'http://127.0.0.1:4433/callback?code=stub-authorization-code';
@@ -939,6 +956,21 @@ function brand(darkMode: 'enabled' | 'disabled') {
     darkMode,
   };
 }
+
+/**
+ * A realm's own texts, in the page's language and in another: one the page shows, one with markup
+ * it takes out, one it cannot format, so QAuth's own shows, and one of the consent.
+ */
+const OWN_TEXTS = {
+  en: {
+    'ceremony.title': 'Welcome to Example',
+    'ceremony.sign-in.identifier.label': 'Your work <b>email</b>',
+    'ceremony.sign-in.identifier.submit': 'Go on {nowhere',
+    'ceremony.consent.heading': 'Nothing to see here',
+    'ceremony.consent.title': 'Nothing to see here',
+  },
+  de: { 'ceremony.sign-in.identifier.label': 'E-Mail-Adresse' },
+};
 
 interface StepRead {
   readonly step: string;
@@ -1429,6 +1461,17 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [THROTTLED_ID, stepRead('identifier', 'enabled', [], { notice: 'throttled', retryAfter: 30 })],
   [UNAVAILABLE_ID, stepRead('identifier', 'enabled', [], { notice: 'unavailable' })],
   [DARK_MODE_OFF_ID, stepRead('identifier', 'disabled')],
+  [
+    TEXTS_ID,
+    stepRead('identifier', 'enabled', [], {
+      brand: {
+        ...brand('enabled'),
+        strings: { en: { name: 'Example realm', title: 'Sign in to Example' } },
+      },
+      textOverrides: OWN_TEXTS,
+    }),
+  ],
+  [TEXTS_CONSENT_ID, { ...(CONSENT_READS[0]?.[1] as StepRead), textOverrides: OWN_TEXTS }],
   [UNKNOWN_STEP_ID, stepRead('not_a_step', 'enabled')],
   [PASSWORD_ID, stepRead('password', 'enabled', ['identifier'])],
   [LANGUAGE_ID, stepRead('identifier', 'enabled')],
@@ -1667,6 +1710,9 @@ interface StubState {
   readonly usedCodes: Set<string>;
   readonly taken: Set<string>;
   readonly chosen: Map<string, string>;
+  /** The step reads made from a realm's page settings, and the logos they name by SHA-256 (#1599). */
+  readonly branded: Map<string, StepRead>;
+  readonly logos: Map<string, Buffer>;
 }
 
 /** The interaction an id's read is a step of: the language flow's two ids are one (#1365). */
@@ -1699,7 +1745,7 @@ function askedForAgo(read: StepRead): StepRead {
  * names the language chosen for its interaction (`chosenLocale`, #1365).
  */
 function readOf(id: string, state: StubState): StepRead | undefined {
-  const known = INTERACTIONS.get(id);
+  const known = INTERACTIONS.get(id) ?? state.branded.get(id);
   const left = APPROVAL_TIME_LEFT.get(id);
   const read =
     known !== undefined && SHOWN_ONCE.has(id) && state.taken.has(id)
@@ -2766,9 +2812,72 @@ function leavePage(href: string): string {
   );
 }
 
+/** A realm's page settings, as the admin console's checks answer them (`/__checks/page-settings`). */
+interface PageSettings {
+  readonly brand: {
+    readonly colors: Record<'light' | 'dark', Record<string, string> | null>;
+    readonly font: string;
+    readonly darkMode: boolean;
+    readonly links: Record<string, string | null>;
+    readonly strings: Record<string, Record<string, string>>;
+  };
+  readonly localization: { readonly overrides: Record<string, Record<string, string>> };
+  readonly logos: readonly {
+    readonly scheme: 'light' | 'dark';
+    readonly width: number;
+    readonly height: number;
+    readonly sha256: string;
+    readonly image: string;
+  }[];
+}
+
+/** The members of `record` that hold a value: the contract leaves out what the realm did not set. */
+const setMembers = <T,>(record: Record<string, T | null>) =>
+  Object.fromEntries(Object.entries(record).filter(([, value]) => value !== null));
+
+/**
+ * `POST /__checks/page-settings`: a sign-in of the realm whose settings the body holds, at its
+ * identifier step, as the auth server's step read carries them (`helpers/realm-brand.ts`).
+ */
+async function startBranded(
+  request: IncomingMessage,
+  response: ServerResponse,
+  state: StubState
+): Promise<void> {
+  const { brand, localization, logos } = JSON.parse(await bodyOf(request)) as PageSettings;
+  const logo: Record<string, unknown> = {};
+  for (const { scheme, width, height, sha256, image } of logos) {
+    state.logos.set(sha256, Buffer.from(image, 'base64'));
+    logo[scheme] = { url: `${LOGO_PREFIX}${sha256}`, width, height };
+  }
+  const id = randomBytes(32).toString('base64url');
+  state.branded.set(
+    id,
+    stepRead('identifier', 'enabled', [], {
+      brand: {
+        ...(logo['light'] === undefined ? {} : { logo }),
+        colors: setMembers(brand.colors),
+        font: brand.font,
+        links: setMembers(brand.links),
+        strings: brand.strings,
+        darkMode: brand.darkMode ? 'enabled' : 'disabled',
+      },
+      textOverrides: localization.overrides,
+    })
+  );
+  response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  response.end(JSON.stringify({ interactionId: id }));
+}
+
 /** The stub's server, not yet listening. */
 export function createInteractionStub(): Server {
-  const state: StubState = { usedCodes: new Set(), taken: new Set(), chosen: new Map() };
+  const state: StubState = {
+    usedCodes: new Set(),
+    taken: new Set(),
+    chosen: new Map(),
+    branded: new Map(),
+    logos: new Map(),
+  };
   return createServer((request, response) => {
     const url = request.url ?? '';
     if (request.method === 'POST' && url === ADMIN_ENROLMENT_START) {
@@ -2780,6 +2889,23 @@ export function createInteractionStub(): Server {
     const [path, query] = url.split('?');
     if (request.method === 'GET' && path === DEVICE_START) {
       startDevice(response, new URLSearchParams(query));
+      return;
+    }
+    if (request.method === 'POST' && url === PAGE_SETTINGS_START) {
+      startBranded(request, response, state).catch(() => {
+        response.destroy();
+      });
+      return;
+    }
+    if (request.method === 'GET' && url.startsWith(LOGO_PREFIX)) {
+      const image = state.logos.get(url.slice(LOGO_PREFIX.length));
+      if (image === undefined) return problem(response, 404, 'not_found');
+      response.writeHead(200, {
+        'content-type': 'image/png',
+        'cache-control': 'public, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      });
+      response.end(image);
       return;
     }
     const [id = '', operation] = url.startsWith(PREFIX) ? url.slice(PREFIX.length).split('/') : [];
