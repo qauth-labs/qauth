@@ -1481,6 +1481,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **testcontainers and postcss-selector-parser raised, and the glob and
+  minimatch acceptances gone**. testcontainers 12.2.3 replaces archiver with
+  tar-fs, which takes glob 10 and the older minimatch copies out of the tree.
+  The four advisories accepted for them, GHSA-3g3m-2fjr-6pw4,
+  GHSA-c6wh-w8c3-cv3g, GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, leave
+  `pnpm-workspace.yaml`, as do the cross-spawn and brace-expansion 2.x floors,
+  which nothing asks for any more. It reaches only the integration-test
+  harness; undici 8 moves to 8.14.1 with it, the version it asks for.
+  postcss-selector-parser moves to 7.2.1, past the 7.1.8 fix for
+  GHSA-67xj-gfww-g738 (CVE-2026-144684), a denial of service on crafted
+  selectors. It reaches only the docs site's build, through the code
+  highlighter, on the site's own CSS. Neither package is in a published
+  image.
 - **Every container image is pinned by digest** ([#1547]). The Dockerfiles, the
   Compose files and the workflows named their images by tag alone, so the same
   checkout could build on, or run, other content the next day. Each now carries
