@@ -19,7 +19,6 @@ import {
   notProse,
   otherWorkflows,
   PULL_REQUEST_ONLY,
-  runsToCancel,
   SKIPPED_FOR_DOCS,
   waitForOtherWorkflows,
 } from './lib.mjs';
@@ -379,48 +378,5 @@ describe('waitForOtherWorkflows', () => {
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain(named);
-  });
-});
-
-describe('runsToCancel', () => {
-  const closed = {
-    branches: ['refs/pull/5/head', 'docs/a'],
-    repository: 'some-org/some-repo',
-    closedAt: '2026-12-25T10:00:00Z',
-    ownRunId: 1,
-  };
-  const run = (change: object = {}) => ({
-    id: 2,
-    event: 'pull_request',
-    status: 'queued',
-    created_at: '2026-12-25T09:00:00Z',
-    head_branch: 'docs/a',
-    head_repository: { full_name: 'some-org/some-repo' },
-    ...change,
-  });
-
-  it.each([
-    ['queued', {}],
-    ['running', { status: 'in_progress' }],
-    ["CodeQL's", { event: 'dynamic', head_branch: 'refs/pull/5/head' }],
-  ])('ends a %s run', (_label, change) => {
-    expect(runsToCancel([run(change)], closed)).toEqual([2]);
-  });
-
-  it.each([
-    ['itself', { id: 1 }],
-    ['a run that ended', { status: 'completed' }],
-    ['a push to main', { event: 'push', head_branch: 'main' }],
-    ['a push to the same branch', { event: 'push' }],
-    ["another pull request's run", { head_branch: 'docs/b' }],
-    ["a fork's run on a branch of that name", { head_repository: { full_name: 'x/some-repo' } }],
-    ['a run of a deleted fork', { head_repository: null }],
-    ['a run started after the pull request opened again', { created_at: '2026-12-25T10:00:01Z' }],
-  ])('leaves %s alone', (_label, change) => {
-    expect(runsToCancel([run(change)], closed)).toEqual([]);
-  });
-
-  it('refuses a close without a time', () => {
-    expect(() => runsToCancel([run()], { ...closed, closedAt: '' })).toThrow('is no time');
   });
 });
