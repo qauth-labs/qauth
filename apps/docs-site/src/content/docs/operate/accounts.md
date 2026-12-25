@@ -134,6 +134,12 @@ was taken over back in this order:
    password?" on the sign-in page, which mails a code: only when the mailbox is
    theirs alone.
 
+   For an account that holds an admin grant, `users.links.copy` answers `409`.
+   Once it is enabled, `admins.credentials.update` removes its passkeys and
+   authenticator apps and issues a new enrolment link
+   ([Admins](/reference/admin-api/#admins-admin-roles-and-service-accounts)).
+   If it has a password too, its owner replaces that with "Forgot password?".
+
    The new password ends every session and refresh token of the account. It
    does not remove a passkey, an authenticator app, a linked account or a client
    that whoever knew the old password added meanwhile: repeat steps 1 to 3 for

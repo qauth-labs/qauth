@@ -3992,12 +3992,13 @@ nothing, with no word about it
 and an invalid value stops the server from starting, with a message that names
 the setting.
 
-To see what changes, run this in the old checkout, then in the new one, with the
-same `.env`, and compare the two files. They hold your secrets, so delete them
-afterwards:
+To see what changes, run the first command in the old checkout and the second in
+the new one, with the same `.env`, and compare the two files. They hold your
+secrets, so delete them afterwards:
 
 ```bash
-(umask 077 && docker compose config auth-server > ../auth-server-settings.yml)
+(umask 077 && docker compose config auth-server > ../auth-server-old.yml)
+(umask 077 && docker compose config auth-server > ../auth-server-new.yml)
 ```
 
 A name with `null` is not set, and the server keeps its default. A name with

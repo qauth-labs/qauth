@@ -184,11 +184,20 @@ Follow the same steps, with these differences:
 - Consoles that ran without `docker-compose.consoles.yml` hold the ports the
   auth server now publishes. Remove their containers before step 1:
   `docker compose --profile consoles rm -sf account-console admin-console`.
-- `ADMIN_CONSOLE_ISSUER` and `ACCOUNT_CONSOLE_ISSUER` are your `JWT_ISSUER`,
-  exactly as you wrote it there.
+- Take `ADMIN_CONSOLE_CLIENT_ID`, `ACCOUNT_CONSOLE_CLIENT_ID`,
+  `ACCOUNT_CONSOLE_CLIENT_JWKS` and `ACCOUNT_CONSOLE_CLIENT_JWKS_URI` out of
+  `.env`. Step 3 registers `admin-console` and `account-console` with new keys;
+  with a key variable set, the migration runner puts the account console's old
+  key back at the next `docker compose up`.
 - `--realm master` is your operator realm: `DEFAULT_REALM_NAME`, unless the
   [operator-realm split](/operate/topology/#the-operator-realm) has run. Pass
   the same name to the script in step 3, with `--realm`.
+- `ADMIN_CONSOLE_ISSUER` and `ACCOUNT_CONSOLE_ISSUER` are that realm's issuer:
+  your `JWT_ISSUER`, exactly as you wrote it there, or after the split the
+  operator realm's own. Step 3 registers both consoles at the operator realm, so
+  after the split this account console serves the admins alone. For another
+  realm's people, [the migration runner](/operate/docker/#the-account-consoles-client)
+  registers an account console at their realm.
 - `WEBAUTHN_ENABLED=true` also offers a passkey to people who sign in with a
   password, unless the realm turns that off (`passkeys.offerAfterSignIn`). The
   first passkey fixes the realm's passkey host, `WEBAUTHN_RP_ID`, for good.
