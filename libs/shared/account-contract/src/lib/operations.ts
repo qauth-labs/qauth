@@ -941,7 +941,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
         overrides: {
           en: {
             'account.name': 'Example ID',
-            'account.connected-apps.client-id': 'App ID <id></id>',
+            'account.connected-apps.list.heading': 'Apps that use your Example ID',
           },
         },
       },
