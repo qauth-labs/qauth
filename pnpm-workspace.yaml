@@ -111,12 +111,6 @@ injectWorkspacePackages: true
 # server ships a bundle (#1549); both settings stay for whoever deploys a
 # package of this workspace that way.
 deployAllFiles: true
-onlyBuiltDependencies:
-  - '@swc/core'
-  - 'esbuild'
-  - 'nx'
-  - 'protobufjs'
-  - 'ssh2'
 # Security floors for vulnerable transitive deps with no parent fix available
 # (mostly dev tooling). Direct runtime deps are bumped in the catalog instead.
 # Each entry maps to a Dependabot/`pnpm audit` finding — prune once it clears.
@@ -959,9 +953,9 @@ catalog:
   # resolution, so the guard can never silently drift onto a second,
   # differently-behaved copy of the same algorithm.
   github-slugger: '2.0.0'
-# pnpm 11 requires an explicit build decision per dependency with a postinstall
-# script (it no longer infers them from onlyBuiltDependencies). Mirror the
-# approved set; cpu-features is an optional ssh2 native accel we don't build.
+# pnpm asks for an explicit decision on every dependency with an install script:
+# `true` runs the script, `false` leaves it out. cpu-features is an optional
+# ssh2 native accel we don't build.
 allowBuilds:
   '@swc/core': true
   cpu-features: false
