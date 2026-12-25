@@ -89,6 +89,7 @@ export {
   readIdentifier,
   readPasswordMinLength,
   readSignInTransaction,
+  realmPasswordLadder,
   type RealmSignInPolicy,
   RECOVERY_CODE_COUNT,
   RECOVERY_CODE_LADDER_POLICY,

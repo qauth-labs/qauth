@@ -82,6 +82,8 @@ export {
   type LadderPolicy,
   ladderWaitMs,
   PASSWORD_LADDER_POLICY,
+  type PasswordLadderThresholds,
+  realmPasswordLadder,
   RECOVERY_CODE_LADDER_POLICY,
   TOTP_LADDER_POLICY,
 } from './lib/ladder';

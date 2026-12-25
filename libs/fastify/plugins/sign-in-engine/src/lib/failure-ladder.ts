@@ -67,6 +67,9 @@ import {
  * The braces are a Redis Cluster hash tag: both keys of an account sit in one
  * slot, so one script may read the one and write the other.
  *
+ * The password's ladder is the realm's (`passwordPolicyOf`, #1603): its admins
+ * may make it stricter than `PASSWORD_LADDER_POLICY`, never looser.
+ *
  * Fail closed: every Redis call is bounded by `timeoutMs`, and any error or
  * timeout of a reservation rejects, which the engine and the account API
  * turn into a refused round before any credential is checked.
@@ -102,6 +105,17 @@ export interface RedisFailureLadderOptions {
    * (fail closed). The password's and the email codes' by default.
    */
   readonly policies?: Partial<Record<LadderCounter, LadderPolicy>>;
+  /**
+   * The password ladder of a realm (#1603, ADR-017 Decision 7), in place of
+   * the one `policies` holds: read for every reservation of the password's
+   * counter and every soft threshold asked of it, so a change an admin saves
+   * reaches the next attempt. It is asked about the realm alone, never the
+   * identifier, so the ladder is the same whether or not an account holds it.
+   * A read that fails, and a policy that cannot hold, reject the call, and the
+   * round is refused before any credential is checked. No other counter
+   * follows the realm.
+   */
+  readonly passwordPolicyOf?: (realmId: string) => Promise<LadderPolicy>;
   /** The clock, in epoch ms. `Date.now` by default. */
   readonly now?: () => number;
   /** How long one Redis call may take. {@link LADDER_REDIS_TIMEOUT_MS} by default. */
@@ -293,6 +307,18 @@ export function createRedisFailureLadder(
   const now = options.now ?? (() => Date.now());
   const timeoutMs = options.timeoutMs ?? LADDER_REDIS_TIMEOUT_MS;
 
+  /** The rules of a counter in a realm, or `undefined` for a counter without a ladder. */
+  const policyOf = async (
+    realmId: string,
+    factor: LadderCounter
+  ): Promise<LadderPolicy | undefined> => {
+    const policy = policies[factor];
+    if (factor !== 'password' || policy === undefined || options.passwordPolicyOf === undefined) {
+      return policy;
+    }
+    return checkLadderPolicy(await options.passwordPolicyOf(realmId));
+  };
+
   const run = async (
     script: string,
     sha: string,
@@ -351,9 +377,10 @@ export function createRedisFailureLadder(
     }
   ): Promise<LadderVerdict> {
     const { realmId, factor, endUserIp } = input;
-    const policy = policies[factor];
-    if (policy === undefined) throw new Error(`sign-in ladder: no ladder for ${factor}`);
+    if (policies[factor] === undefined) throw new Error(`sign-in ladder: no ladder for ${factor}`);
     const part = subjectPart(realmId, input, factor);
+    const policy = await policyOf(realmId, factor);
+    if (policy === undefined) throw new Error(`sign-in ladder: no ladder for ${factor}`);
     const counter = ladderCounterKey(realmId, part, factor);
     const known = ladderKnownIpsKey(realmId, part);
     const ip =
@@ -424,21 +451,19 @@ export function createRedisFailureLadder(
     async softThreshold(input) {
       const { realmId, counters } = input;
       const read = await Promise.all(
-        counters.flatMap((factor) => {
-          const policy = policies[factor];
-          if (policy === undefined) return [];
+        counters.map(async (factor) => {
+          if (policies[factor] === undefined) return { policy: undefined, value: null };
           const counter = ladderCounterKey(realmId, subjectPart(realmId, input, factor), factor);
-          return [
-            bounded(redis.hget(counter, 'n'), timeoutMs, 'soft threshold').then((value) => ({
-              policy,
-              value,
-            })),
-          ];
+          const [policy, value] = await Promise.all([
+            policyOf(realmId, factor),
+            bounded(redis.hget(counter, 'n'), timeoutMs, 'soft threshold'),
+          ]);
+          return { policy, value };
         })
       );
       let soft = false;
       for (const { policy, value } of read) {
-        if (value === null) continue;
+        if (policy === undefined || value === null) continue;
         const failures = Number(value);
         if (!Number.isSafeInteger(failures) || failures < 0) {
           throw new Error('sign-in ladder: a counter answered out of shape');

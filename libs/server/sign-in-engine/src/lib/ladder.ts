@@ -102,6 +102,9 @@ const DAY_MS = 86_400_000;
  * any other address does; a run is kept after its last counted failure 2 days while it has
  * fewer than 5, and 30 days once it has reached a wait. `development` may
  * relax these (ADR-008 §5); `staging` and `production` keep them.
+ *
+ * It is a realm's ladder until its admins make it stricter
+ * ({@link realmPasswordLadder}), and the floor no realm goes below.
  */
 export const PASSWORD_LADDER_POLICY: LadderPolicy = Object.freeze({
   freeFailures: 5,
@@ -188,6 +191,45 @@ export const TOTP_LADDER_POLICY: LadderPolicy = Object.freeze({
   freeRetentionMs: 30 * DAY_MS,
   onSuccess: 'clear',
 });
+
+/** What a realm sets of its password ladder (#1603): the numbers its admins may make stricter. */
+export interface PasswordLadderThresholds {
+  /** {@link LadderPolicy.freeFailures}: at most the {@link PASSWORD_LADDER_POLICY}'s. */
+  readonly freeFailures: number;
+  /** {@link LadderPolicy.maxWaitMs}: at least the {@link PASSWORD_LADDER_POLICY}'s. */
+  readonly maxWaitMs: number;
+}
+
+/**
+ * The password ladder of a realm (#1603, ADR-017 Decision 7): the
+ * {@link PASSWORD_LADDER_POLICY} with the realm's free failures and longest
+ * wait. With the ladder's own numbers it is that policy exactly.
+ *
+ * Every other number stays: the first wait and its doubling, the hard ceiling
+ * (NIST SP 800-63B-4 §3.2.2) and the known-IP exemption. The short retention
+ * alone follows the realm's numbers, where it has to: a longer longest wait
+ * would otherwise let a guesser who stays below the free failures try faster
+ * than one who climbs ({@link LadderPolicy.freeRetentionMs}), so it is at
+ * least the free failures less one times the longest wait.
+ *
+ * @throws Error for numbers looser than the {@link PASSWORD_LADDER_POLICY}'s,
+ *   or a ladder that cannot hold: the caller refuses the round
+ */
+export function realmPasswordLadder(thresholds: PasswordLadderThresholds): LadderPolicy {
+  const { freeFailures, maxWaitMs } = thresholds;
+  const floor = PASSWORD_LADDER_POLICY;
+  if (!(freeFailures <= floor.freeFailures) || !(maxWaitMs >= floor.maxWaitMs)) {
+    throw new Error('ladder policy: a realm’s password ladder is looser than the floor');
+  }
+  return Object.freeze(
+    checkLadderPolicy({
+      ...floor,
+      freeFailures,
+      maxWaitMs,
+      freeRetentionMs: Math.max(floor.freeRetentionMs, (freeFailures - 1) * maxWaitMs),
+    })
+  );
+}
 
 /** The largest doubling the wait is computed through: past it every wait is `maxWaitMs`. */
 const MAX_DOUBLINGS = 40;
