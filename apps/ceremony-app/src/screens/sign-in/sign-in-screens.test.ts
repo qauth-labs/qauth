@@ -75,6 +75,73 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** A brand block with the realm's own heading of the sign-in page. */
+const TITLED = {
+  font: 'system',
+  darkMode: 'enabled',
+  strings: { en: { name: 'Example', title: 'Sign in to Example' } },
+};
+
+describe('the realm’s own words on the sign-in pages (#1599)', () => {
+  it.each([
+    ['identifier', {}],
+    ['webauthn_get', { alternatives: [urn('password'), urn('identifier')] }],
+    ['upstream', { params: { [urn('upstream')]: { providers: [] } } }],
+  ] as const)('head the first page of a sign-in, at the %s step', async (step, extra) => {
+    const html = await page(read(step, { ...extra, brand: TITLED }));
+    expect(only(html, /<h1[^>]*>.*?<\/h1>/)).toContain('>Sign in to Example</h1>');
+    // The page's name for the browser stays QAuth's.
+    expect(html).toContain('<title>Sign in</title>');
+  });
+
+  it('mark a heading in another language than the page’s', async () => {
+    const html = await page(
+      read('identifier', {
+        uiLocales: ['fr-CA'],
+        brand: { ...TITLED, strings: { 'fr-CA': { title: 'Connexion à Exemple' } } },
+      })
+    );
+    const heading = only(html, /<h1[^>]*>.*?<\/h1>/);
+    expect(heading).toContain('lang="fr-CA"');
+    expect(heading).toContain('dir="auto"');
+    expect(heading).toContain('Connexion à Exemple');
+  });
+
+  it('leave the heading of a repeated sign-in, a registration and the password as they are', async () => {
+    const again = await page(
+      read('identifier', { alternatives: [urn('add_account')], brand: TITLED })
+    );
+    expect(again).toContain('>Confirm it’s you</h1>');
+    const register = await page(
+      read('identifier', { alternatives: [urn('sign_in')], brand: TITLED })
+    );
+    expect(register).toContain('>Create your account</h1>');
+    const password = await page(read('password', { brand: TITLED }));
+    expect(password).not.toContain('Sign in to Example');
+  });
+
+  it('are texts of the messages in the page’s locale, and QAuth’s where one cannot be formatted', async () => {
+    const html = await page(
+      read('identifier', {
+        textOverrides: {
+          en: {
+            'ceremony.title': 'Welcome back',
+            'ceremony.sign-in.identifier.label': 'Work <b>email</b>',
+            'ceremony.sign-in.identifier.submit': 'Go on {nowhere',
+          },
+          de: { 'ceremony.sign-in.identifier.heading': 'Anmelden' },
+        },
+      })
+    );
+    expect(html).toContain('<title>Welcome back</title>');
+    expect(html).toMatch(/<label[^>]*for="login-hint"[^>]*>Work email<\/label>/);
+    expect(html).toContain('>Continue</button>');
+    expect(html).toContain('>Sign in</h1>');
+    expect(html).not.toContain('Go on');
+    expect(html).not.toContain('Anmelden');
+  });
+});
+
 describe('the identifier screen', () => {
   it('asks for the address in one field a password manager and a passkey fill', async () => {
     const html = await page(read('identifier'));

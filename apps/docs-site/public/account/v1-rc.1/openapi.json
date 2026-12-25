@@ -55,6 +55,10 @@
     {
       "name": "Notifications",
       "description": "The security notices the account receives."
+    },
+    {
+      "name": "Texts",
+      "description": "The realm’s own texts for the account console."
     }
   ],
   "paths": {
@@ -8813,6 +8817,237 @@
           }
         }
       }
+    },
+    "/account/v1-rc.1/text-overrides": {
+      "get": {
+        "operationId": "account.textOverrides.get",
+        "summary": "Read the realm’s texts for the console",
+        "description": "The realm’s own texts for messages of QAuth’s account console, by locale and message key (ADR-020 fork F). They are display data of the realm, not of the account: a console that shows QAuth’s messages shows these in their place, and one with messages of its own needs no call.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
+        "tags": [
+          "Texts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "textOverrides.read",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "accepted",
+        "responses": {
+          "200": {
+            "description": "The realm’s texts, empty when it overrides none.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextOverrides"
+                },
+                "example": {
+                  "overrides": {
+                    "en": {
+                      "account.name": "Example ID",
+                      "account.connected-apps.list.heading": "Apps that use your Example ID"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: `bad_request`.",
+            "x-qauth-problem-codes": [
+              "bad_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "bad_request": {
+                    "$ref": "#/components/examples/bad_request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: `unauthorized` or `access_token_expired` or `invalid_access_token` or `invalid_dpop_proof`.",
+            "x-qauth-problem-codes": [
+              "unauthorized",
+              "access_token_expired",
+              "invalid_access_token",
+              "invalid_dpop_proof"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/Challenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "$ref": "#/components/examples/unauthorized"
+                  },
+                  "access_token_expired": {
+                    "$ref": "#/components/examples/access_token_expired"
+                  },
+                  "invalid_access_token": {
+                    "$ref": "#/components/examples/invalid_access_token"
+                  },
+                  "invalid_dpop_proof": {
+                    "$ref": "#/components/examples/invalid_dpop_proof"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden`.",
+            "x-qauth-problem-codes": [
+              "forbidden"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/ScopeChallenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "forbidden": {
+                    "$ref": "#/components/examples/forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "misdirected_request": {
+                    "$ref": "#/components/examples/misdirected_request"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "too_many_requests": {
+                    "$ref": "#/components/examples/too_many_requests"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "internal_error": {
+                    "$ref": "#/components/examples/internal_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "service_unavailable": {
+                    "$ref": "#/components/examples/service_unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10712,6 +10947,47 @@
           "notice",
           "mandatory",
           "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "TextOverrides": {
+        "type": "object",
+        "description": "The realm’s own texts for messages of QAuth’s account console, by locale and message key (ADR-020 fork F, #1599). An admin sets them in the realm’s `localization` policy; they are the same for every account of the realm.",
+        "properties": {
+          "overrides": {
+            "type": "object",
+            "description": "The texts by locale; empty when the realm overrides none. A console shows a message as the realm’s text for its page’s own locale, compared without regard to case, and as its own when the realm has none or the page cannot format it.",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35,
+              "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$",
+              "description": "A BCP 47 language tag."
+            },
+            "additionalProperties": {
+              "type": "object",
+              "description": "The texts of one locale, by message key.",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 4,
+                "maxLength": 128,
+                "pattern": "^(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$",
+                "description": "The key of a message of QAuth’s account console (`account.`) or of the components it shares (`ui.`)."
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "^(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|strong|terms|wait|when)>)(?:(?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|strong|terms|wait|when)>)*(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|strong|terms|wait|when)>))?$",
+                "description": "The realm’s text for the message: ICU MessageFormat, with the message’s own arguments (`{count}`) and tags (`<account>`, `<code>`, `<strong>`, `<terms>`, `<wait>`, `<when>`). Any other tag, and a tag with an attribute, is not sent. Never HTML: a console writes it as text."
+              },
+              "maxProperties": 1000
+            },
+            "maxProperties": 32
+          }
+        },
+        "required": [
+          "overrides"
         ],
         "additionalProperties": false
       }

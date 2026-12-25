@@ -66,6 +66,7 @@ An app adds itself to `pages.json`:
     "cwd": "apps/developer-portal", // from the repository root
     "url": "http://127.0.0.1:4420", // loopback only, a port no other app uses
   },
+  "alsoServes": ["ceremony-app"], // optional: apps an end-to-end test goes on to; their servers start too
   "staticFocusRing": "[data-gallery-state='focus']", // optional: inside it, a ring is drawn without focus
   "pages": [
     { "id": "home", "path": "/" },

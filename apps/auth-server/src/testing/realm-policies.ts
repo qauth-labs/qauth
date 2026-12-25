@@ -46,10 +46,21 @@ export function testPolicyStore(
       schemaVersion: REALM_POLICY_SCHEMA_VERSION,
       policies,
     })),
-    get: vi.fn(async () => {
+    get: vi.fn(async (_realmId: string): Promise<RealmPolicySnapshot> => {
       throw new Error('testPolicyStore: a token flow reads the row it loaded, never get()');
     }),
   };
+}
+
+/**
+ * TEST SUPPORT — {@link testPolicyStore} for a stub server that answers step
+ * reads, which take the realm's brand and texts from its policies, read anew
+ * (#1599): `get` hands out the same policies `ofRealm` does, for `realm`.
+ */
+export function testStepReadPolicyStore(realm: RealmRow, groups: TestPolicyOverrides = {}) {
+  const store = testPolicyStore({}, groups);
+  store.get.mockImplementation(async () => store.ofRealm(realm));
+  return store;
 }
 
 /**

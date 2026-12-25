@@ -123,6 +123,12 @@ const appSchema = z
         url: loopbackOrigin,
       })
       .strict(),
+    /**
+     * Other listed apps whose servers a run on this one starts too: an end-to-end test of this app
+     * goes on to their pages, as from a brand saved in the admin console to the sign-in page that
+     * shows it (#1599). Their own pages are not checked in that run.
+     */
+    alsoServes: z.array(kebab).min(1).optional(),
     pages: z.array(pageSchema).min(1),
     /**
      * A CSS selector for parts of the pages whose controls draw a focus ring all the time, as a
@@ -165,6 +171,15 @@ const pagesFileSchema = z
       ['apps']
     );
     file.apps.forEach((app, a) => {
+      for (const name of app.alsoServes ?? []) {
+        if (name === app.project || !file.apps.some((other) => other.project === name)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `also serves ${name}, which is not another app the file lists`,
+            path: ['apps', a, 'alsoServes'],
+          });
+        }
+      }
       // Whatever the path's spelling, the checks open only the app's own origin.
       const origin = new URL(app.server.url).origin;
       for (const path of app.pages.flatMap((page) => [
@@ -320,6 +335,15 @@ export function selectApps(file: PagesFile, selection: string | undefined): Regi
     }
     return app;
   });
+}
+
+/**
+ * The apps whose servers a run on `apps` starts: those apps, and the ones they also serve
+ * (`alsoServes`), each once.
+ */
+export function servedApps(file: PagesFile, apps: readonly RegisteredApp[]): RegisteredApp[] {
+  const names = new Set(apps.flatMap((app) => [app.project, ...(app.alsoServes ?? [])]));
+  return file.apps.filter((app) => names.has(app.project));
 }
 
 const allowlistEntrySchema = z

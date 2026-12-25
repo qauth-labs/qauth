@@ -14,6 +14,7 @@ import {
   parseAllowlist,
   parsePages,
   selectApps,
+  servedApps,
   staleEntries,
   targetsOf,
   UI_CHECKS_ROOT,
@@ -22,7 +23,7 @@ import {
 
 interface ProjectJson {
   name: string;
-  targets?: Record<string, { options?: { env?: Record<string, string> } }>;
+  targets?: Record<string, { inputs?: unknown[]; options?: { env?: Record<string, string> } }>;
 }
 
 /** Every project.json under apps/ and libs/, by project name. */
@@ -65,6 +66,12 @@ describe('pages.json', () => {
       expect(project?.targets?.['ui-checks']?.options?.env?.['UI_CHECKS_APP']).toBe(
         registered.project
       );
+      // An app served beside it changes what the run checks, so Nx must know of it.
+      for (const served of registered.alsoServes ?? []) {
+        expect(project?.targets?.['ui-checks']?.inputs, registered.project).toContain(
+          `{workspaceRoot}/apps/${served}/**/*`
+        );
+      }
     }
   });
 
@@ -82,6 +89,24 @@ describe('pages.json', () => {
       expect(() => parsePages(file(app({ server: { command: 'x', cwd: 'a', url } })))).toThrow(
         /127\.0\.0\.1/
       );
+    }
+  });
+
+  it('starts the servers of the apps a named app also serves, and checks their pages in no run but their own', () => {
+    const pages = parsePages(
+      file(
+        app({ alsoServes: ['portal'] }),
+        app({ project: 'portal', server: { command: 'x', cwd: 'a', url: 'http://127.0.0.1:4411' } })
+      )
+    );
+    const served = (selection: string) =>
+      servedApps(pages, selectApps(pages, selection)).map((each) => each.project);
+    expect(served('gallery')).toEqual(['gallery', 'portal']);
+    expect(served('gallery,portal')).toEqual(['gallery', 'portal']);
+    expect(served('portal')).toEqual(['portal']);
+    expect(selectApps(pages, 'gallery').map((each) => each.project)).toEqual(['gallery']);
+    for (const name of ['gallery', 'nobody']) {
+      expect(() => parsePages(file(app({ alsoServes: [name] })))).toThrow(/also serves/);
     }
   });
 

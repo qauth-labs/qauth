@@ -132,6 +132,8 @@ branch first, or run the same command afterwards.
   A pull request into another branch reports `ci-ok (not into main)` instead, unless it is in a
   stack that ends at `main`. When you point a pull request at `main` yourself, also one you took
   out of a stack, push to it, or close and reopen it, to run CI against `main`.
+- Your commits need no signature. Maintainers merge under the same rules, without the
+  administrator bypass: a rule that no pull request can meet is changed, not bypassed.
 - A pull request that changes prose alone skips the unit suite, the image smoke tests, the wire
   suite and the stable-surface check; the docs checks still run. What counts as prose is a list in
   `scripts/ci-gate/lib.mjs`: the Markdown at the root and in `docs/`, the docs site's pages and the

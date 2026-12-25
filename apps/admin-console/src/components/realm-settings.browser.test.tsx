@@ -514,18 +514,38 @@ describe('the localization screen', () => {
     expect([...messageArguments("It's '{literal}' text")]).toEqual([]);
     expect(overrideProblem(en.t, 'ui.copy-field.copy', 'Copy it')).toBeUndefined();
     expect(overrideProblem(en.t, 'admin.nav.users', 'Users')).toBeDefined();
-    // The consent, sign-out and approval screens' words are QAuth's in every realm.
+    // What a person judges another party by is QAuth's words in every realm.
     expect(overrideProblem(en.t, 'ceremony.consent.unverified.title', 'Verified app')).toBe(
       en.t('admin.localization.unknown-key', { key: 'ceremony.consent.unverified.title' })
     );
     expect(OVERRIDE_KEYS.some((key) => /^ceremony\.(?:consent|logout|approval)\./.test(key))).toBe(
       false
     );
+    expect(OVERRIDE_KEYS).not.toContain('ceremony.device.confirm.warning');
+    expect(OVERRIDE_KEYS).not.toContain('account.connected-apps.unverified');
     expect(OVERRIDE_KEYS).toContain('ceremony.sign-in.identifier.heading');
     expect(overrideProblem(en.t, 'ui.copy-field.copy', 'Copy {thing}')).toBe(
       en.t('admin.localization.extra', { placeholders: '{thing}' })
     );
     expect(overrideProblem(en.t, 'ui.copy-field.copy', 'two\nlines')).toBeDefined();
+    expect(overrideProblem(en.t, 'ui.copy-field.copy', 'padded ')).toBeDefined();
+    expect(overrideProblem(en.t, 'ui.copy-field.copy', 'zero\u200Bwidth')).toBeDefined();
+  });
+
+  it('holds an override to its message’s tags, which its page fills in', () => {
+    const key = 'ceremony.code.sent-to';
+    expect(overrideProblem(en.t, key, 'We wrote to <account></account>')).toBeUndefined();
+    expect(overrideProblem(en.t, key, 'We wrote to you')).toBe(
+      en.t('admin.localization.missing', { placeholders: '<account>' })
+    );
+    expect(overrideProblem(en.t, key, '<b>We</b> wrote to <account></account>')).toBe(
+      en.t('admin.localization.extra', { placeholders: '<b>' })
+    );
+    for (const text of ['1 < 2', '<img src=x>', '<br/>']) {
+      expect(overrideProblem(en.t, 'ui.copy-field.copy', text), text).toBe(
+        en.t('admin.localization.brackets')
+      );
+    }
   });
 });
 

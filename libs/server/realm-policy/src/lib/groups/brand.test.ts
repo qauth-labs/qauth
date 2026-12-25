@@ -8,7 +8,7 @@ import { BRAND_POLICY_GROUP, brandContrastRatio } from './brand';
 import {
   LOCALIZATION_POLICY_GROUP,
   OVERRIDE_KEY_PATTERN,
-  PROTECTED_OVERRIDE_SCREENS,
+  PROTECTED_OVERRIDE_MESSAGES,
 } from './localization';
 
 const WORKSPACE_ROOT = resolve(__dirname, '..', '..', '..', '..', '..', '..');
@@ -108,6 +108,23 @@ describe('the localization overrides', () => {
     ).toBe(false);
   });
 
+  it('takes the texts the pages are sent, and no other', () => {
+    const take = (text: string) =>
+      overrides.safeParse({ en: { 'ceremony.code.sent-to': text } }).success;
+    expect(take('We wrote to <account></account>')).toBe(true);
+    for (const text of [
+      ' padded',
+      'padded ',
+      ' ',
+      'zero\u200bwidth',
+      '<b>Bold</b>',
+      '<account class="x"></account>',
+      '1 < 2',
+    ]) {
+      expect(take(text), JSON.stringify(text)).toBe(false);
+    }
+  });
+
   it('refuses overrides longer than 256 KiB together', () => {
     const locale = (text: string) =>
       Object.fromEntries(
@@ -118,30 +135,47 @@ describe('the localization overrides', () => {
     expect(overrides.safeParse({ en: locale('a'.repeat(100)) }).success).toBe(true);
   });
 
-  it('refuses every message of the consent, sign-out and approval screens', () => {
+  it('refuses every message a person judges another party by', () => {
     for (const key of [
       'ceremony.consent.unverified.title',
       'ceremony.consent.allow',
       'ceremony.logout.asked-by-domain',
       'ceremony.approval.requester.other',
+      'ceremony.device.confirm.warning',
+      'ceremony.device.confirm.deny',
+      'account.connected-apps.unverified',
+      'account.connected-apps.unverified-named',
+      'account.connected-apps.how.unverified',
+      'account.connected-apps.shared-hosting',
     ]) {
       expect(overrides.safeParse({ en: { [key]: 'Verified app' } }).success, key).toBe(false);
     }
-    // A key that only begins like one of them is another screen's.
-    expect(
-      overrides.safeParse({ en: { 'ceremony.consents-page.heading': 'Your apps' } }).success
-    ).toBe(true);
+    // A key that only begins like one of them is another message's.
+    for (const key of [
+      'ceremony.consents-page.heading',
+      'ceremony.device.code.heading',
+      'account.connected-apps.unverified-list',
+      'account.connected-apps.list.heading',
+    ]) {
+      expect(overrides.safeParse({ en: { [key]: 'Your apps' } }).success, key).toBe(true);
+    }
   });
 
-  it('names screens whose messages the catalog holds, with the same pattern the console offers', () => {
+  it('names messages the catalog holds, with the same pattern the console offers', () => {
     const catalog = JSON.parse(
       readFileSync(join(WORKSPACE_ROOT, 'libs', 'ui', 'locales', 'en.json'), 'utf8')
     ) as Record<string, unknown>;
     const keys = Object.keys(catalog);
-    for (const screen of PROTECTED_OVERRIDE_SCREENS) {
-      const own = keys.filter((key) => key.startsWith(`${screen}.`));
-      expect(own.length, screen).toBeGreaterThan(0);
-      for (const key of own) expect(OVERRIDE_KEY_PATTERN.test(key), key).toBe(false);
+    const isProtected = (key: string) =>
+      PROTECTED_OVERRIDE_MESSAGES.some((name) => key === name || key.startsWith(`${name}.`));
+    for (const name of PROTECTED_OVERRIDE_MESSAGES) {
+      expect(
+        keys.some((key) => key === name || key.startsWith(`${name}.`)),
+        name
+      ).toBe(true);
+    }
+    for (const key of keys.filter((name) => /^(?:ceremony|account|ui)\./.test(name))) {
+      expect(OVERRIDE_KEY_PATTERN.test(key), key).toBe(!isProtected(key));
     }
     const console = readFileSync(
       join(

@@ -117,6 +117,20 @@ describe('realm brand logos (real Postgres, #695)', () => {
     expect((await repo.find(beta, 'light'))?.sha256).toBe(SHA_A);
   });
 
+  it('finds an image by its digest in its own realm, until another replaces it', async () => {
+    const alpha = await realm('alpha');
+    const beta = await realm('beta');
+    await repo.put(logo(alpha));
+    await repo.put(logo(alpha, { scheme: 'dark', image: Buffer.from([9]), sha256: SHA_B }));
+
+    expect(await repo.findImage(alpha, SHA_A)).toEqual(Buffer.from([1, 2, 3, 4]));
+    expect(await repo.findImage(alpha, SHA_B)).toEqual(Buffer.from([9]));
+    expect(await repo.findImage(beta, SHA_A)).toBeUndefined();
+
+    await repo.put(logo(alpha, { image: Buffer.from([7]), sha256: SHA_B }));
+    expect(await repo.findImage(alpha, SHA_A)).toBeUndefined();
+  });
+
   it('stores on the condition it is given, and writes nothing when it does not hold', async () => {
     const realmId = await realm('alpha');
 

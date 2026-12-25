@@ -440,6 +440,31 @@ describe('the client display data and the problem body', () => {
     expect(interaction({ ...read, chosenLocale: ['de'] })).toBe(false);
   });
 
+  it('carry a realm’s texts by locale and message key, of the sign-in pages and their components alone (#1599)', () => {
+    const texts = validator.schema('TextOverrides');
+    const heading = 'ceremony.sign-in.identifier.heading';
+    for (const value of [
+      {},
+      { en: {} },
+      { 'de-CH': { [heading]: 'Bei {realm} anmelden', 'ui.copy-field.copy': 'Kopieren' } },
+    ]) {
+      expect(texts(value), describeErrors(texts)).toBe(true);
+    }
+    for (const value of [
+      { DE: { [heading]: 'x' } },
+      { en: { 'account.name': 'x' } },
+      { en: { 'admin.nav.users': 'x' } },
+      { en: { heading: 'x' } },
+      { en: { [heading]: '<b>x</b>' } },
+      { en: { [heading]: '' } },
+      { en: { [heading]: 'x'.repeat(1001) } },
+      { en: 'x' },
+    ]) {
+      expect(texts(value), JSON.stringify(value).slice(0, 80)).toBe(false);
+    }
+    expect(schemas['Interaction']?.['required']).not.toContain('textOverrides');
+  });
+
   it('refuse a problem document that carries prose', () => {
     const problem = validator.schema('Problem');
     const base = {

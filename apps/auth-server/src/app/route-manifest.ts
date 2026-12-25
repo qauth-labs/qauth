@@ -266,6 +266,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/interaction-api'),
   },
   {
+    // The logos of the realm's brand (#1599): an image, and no sign-in.
+    module: 'interaction-brand-logo',
+    roles: ['web'],
+    plugins: [],
+    repositories: ['realmBrandLogos'],
+    load: () => import('./routes/interaction-brand-logo'),
+  },
+  {
     // The logo an admin gave a client (#1511): an image, and no sign-in.
     module: 'interaction-client-logo',
     roles: ['web'],

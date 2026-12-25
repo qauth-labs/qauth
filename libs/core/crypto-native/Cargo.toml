@@ -1,7 +1,9 @@
 [package]
 name = "qauth-crypto-native"
 version = "0.0.0"
-edition = "2021"
+edition = "2024"
+# The oldest compiler the crate is built with: the line rust-toolchain.toml pins.
+rust-version = "1.100"
 publish = false
 # Matches the workspace licence. Required so `cargo deny check licenses` can
 # evaluate the FULL graph (an unlicensed root fails the gate) — #277.
@@ -24,6 +26,13 @@ aws-lc-rs = { version = "=1.18.2" }
 
 [build-dependencies]
 napi-build = "2"
+
+[lints.rust]
+# No unsafe code is written in this crate: the FFI is in its dependencies and in
+# what napi's macros generate. `deny`, not `forbid`: that generated code carries
+# its own `#[allow(unsafe_code)]`, which `forbid` rejects (E0453). So an `#[allow]`
+# in this source would lift the lint too, and a review must not let one in.
+unsafe_code = "deny"
 
 [profile.release]
 lto = true

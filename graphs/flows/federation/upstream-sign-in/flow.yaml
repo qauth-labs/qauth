@@ -212,7 +212,7 @@ states:
       PICK:
         target: resolvingProvider
         say: "the person picks a provider: the upstream step of the sign-in's first round (Interaction API)"
-        source: apps/auth-server/src/app/routes/interaction-api.ts:955
+        source: apps/auth-server/src/app/routes/interaction-api.ts:958
       ROUTE:
         target: resolvingProvider
         effect: [route]

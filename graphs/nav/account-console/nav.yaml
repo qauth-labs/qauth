@@ -20,6 +20,8 @@
 #   sign-in to the realm's passkey set-up, and back to the page, and so do Link <provider> and Add a wallet on the linked
 #   sign-ins page. The recovery codes page of an account with no passkey
 #   and no authenticator app links to the pages that add one, since its first codes come with it.
+# - The words are QAuth's own. A realm may write its own for a message of any page, the sections' names included
+#   (flows/account/console-texts, #1599).
 # - The persona is signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
 schema: delurio-graph/0
@@ -46,10 +48,10 @@ frames:
   shell:
     title: Every signed-in page (the console's name, the sections, who is signed in, Sign out and the dark mode switch)
     menu: Sections
-    source: apps/account-console/src/components/console-shell.tsx:88
+    source: apps/account-console/src/components/console-shell.tsx:89
   bare:
     title: The console's name and the dark mode switch alone (the signed-out page and the error pages)
-    source: apps/account-console/src/components/console-shell.tsx:88
+    source: apps/account-console/src/components/console-shell.tsx:89
   realm:
     title: The realm's own pages, outside the console
 
@@ -167,39 +169,39 @@ pages:
     kind: missing
     frame: bare
     byAddress: true
-    source: apps/account-console/src/routes/__root.tsx:80
+    source: apps/account-console/src/routes/__root.tsx:84
 
 entries:
   - from: frame:shell
     to: start
     how: menu
     label: Nav.overview
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   - from: frame:shell
     to: profile
     how: menu
     label: Nav.profile
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   - from: frame:shell
     to: security
     how: menu
     label: Nav.security
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   - from: frame:shell
     to: sessions
     how: menu
     label: Nav.sessions
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   - from: frame:shell
     to: securityLog
     how: menu
     label: Nav.securityLog
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   - from: frame:shell
     to: connectedApps
     how: menu
     label: Nav.connectedApps
-    source: apps/account-console/src/components/console-shell.tsx:107
+    source: apps/account-console/src/components/console-shell.tsx:108
   # The overview lists the sections again, each with its line, as links.
   - from: start
     to: profile
@@ -230,7 +232,7 @@ entries:
     to: signOut
     how: user
     label: Nav.signOut
-    source: apps/account-console/src/components/console-shell.tsx:136
+    source: apps/account-console/src/components/console-shell.tsx:137
   # The profile section's way to its address page, and back (#690). An account whose realm lets only an admin change
   # its sign-in address has no link there.
   - from: profile # "Change your email address", or for a passkey-only account "Change your contact address" or "Add a contact address"

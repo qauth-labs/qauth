@@ -1282,7 +1282,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/localization-settings.tsx:172
+    source: apps/admin-console/src/components/localization-settings.tsx:191
   localizationSectionBody:
     type: text
     component: Text
@@ -1300,14 +1300,14 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/localization-settings.tsx:173
+    source: apps/admin-console/src/components/localization-settings.tsx:192
   noOverrides:
     type: text
     component: Text
     text: { key: Localization.none }
     when: "screen == 'localization' and edit == 'none'"
     in: [editing, saved]
-    source: apps/admin-console/src/components/localization-settings.tsx:258
+    source: apps/admin-console/src/components/localization-settings.tsx:277
   # One for each override of the language: its key labels it.
   overrideField:
     type: field
@@ -1317,14 +1317,18 @@ nodes:
     value: { literal: 'Sign in to {realm}' }
     when: "screen == 'localization' and edit != 'none'"
     in: [editing, previewing, previewFailed, reviewing, saving, notMade]
-    source: apps/admin-console/src/components/localization-settings.tsx:280
+    source: apps/admin-console/src/components/localization-settings.tsx:299
   overrideProblem:
     type: text
     component: Text
-    text: { oneOf: [Localization.missing, Localization.extra, Localization.empty] }
+    text:
+      {
+        oneOf:
+          [Localization.missing, Localization.extra, Localization.brackets, Localization.empty],
+      }
     when: "screen == 'localization' and edit == 'invalid'"
     in: [editing, previewFailed]
-    source: apps/admin-console/src/components/localization-settings.tsx:297
+    source: apps/admin-console/src/components/localization-settings.tsx:316
   removeOverrideButton:
     type: action
     component: Button
@@ -1335,7 +1339,7 @@ nodes:
     when: "screen == 'localization' and edit != 'none'"
     in: [editing, previewing, previewFailed, reviewing, saving, notMade]
     disabledIn: [previewing, reviewing, saving, notMade]
-    source: apps/admin-console/src/components/localization-settings.tsx:302
+    source: apps/admin-console/src/components/localization-settings.tsx:321
   addOverrideField:
     type: field
     component: TextField
@@ -1355,7 +1359,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/localization-settings.tsx:326
+    source: apps/admin-console/src/components/localization-settings.tsx:345
   addOverrideButton:
     type: action
     component: Button
@@ -1388,7 +1392,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/localization-settings.tsx:346
+    source: apps/admin-console/src/components/localization-settings.tsx:365
 
   # The sign-in methods screen (#696). The sign-in reads every setting on it on each step (#1504), so a save reaches
   # the sign-ins in progress. Unticking a method the realm allows today says whom it locks out, before the review:
@@ -2745,7 +2749,7 @@ rules:
     rule: >-
       A draft the admin API would refuse is refused on the screen first, with why under its control: a number out of
       bounds, admin events kept fewer than 90 days, brand colours under 4.5:1, an override that drops or adds a
-      placeholder.
+      placeholder or a tag of its message.
   - id: fixed-values-read-only
     rule: >-
       What QAuth's code fixes for every realm (the passkey relying party and its lock, user verification, the

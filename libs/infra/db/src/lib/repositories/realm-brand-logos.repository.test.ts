@@ -97,6 +97,16 @@ describe('realmBrandLogos (#695)', () => {
     expect(queries[0].values).toEqual(expect.arrayContaining([REALM_ID, 'dark']));
   });
 
+  it('reads an image alone, by realm and digest', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createRealmBrandLogosRepository(db).findImage(REALM_ID, SHA256);
+
+    expect(columnsOf(queries[0].text)).toEqual(['"image"']);
+    expect(queries[0].text).toMatch(/"realm_id" = \$\d+ and "realm_brand_logos"\."sha256" = \$\d+/);
+    expect(queries[0].values).toEqual(expect.arrayContaining([REALM_ID, SHA256]));
+  });
+
   it('upserts on the realm and the scheme, stamps updated_at, and returns no bytes', async () => {
     const { db, queries } = createRecordingDb();
     const image = Buffer.from('png');
@@ -179,6 +189,7 @@ describe('realmBrandLogos (#695)', () => {
 
     await expect(repo.listByRealm('nope')).resolves.toEqual([]);
     await expect(repo.find('nope', 'light')).resolves.toBeUndefined();
+    await expect(repo.findImage('nope', SHA256)).resolves.toBeUndefined();
     await expect(repo.delete('nope', 'light')).resolves.toBeUndefined();
     await expect(
       repo.put({ ...LOGO, realmId: 'nope', image: Buffer.from('x') }, { expectedSha256: SHA256 })

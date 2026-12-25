@@ -752,14 +752,34 @@ ceremony app's error page when the realm names one.
 
 Every step read carries the realm's `brand`: the logo, the colours for light and
 dark, the font, the footer links and the realm's own texts
-([the brand block](/reference/interaction-api/#brand)). A realm's
-[`brand` policy](/reference/realm-policies/) does not reach the step read yet: every read carries the default, the system font with dark mode on.
+([the brand block](/reference/interaction-api/#brand)). It is the realm's
+[`brand` policy](/reference/realm-policies/) and its logos as an admin last saved
+them: the next page shows a change. A realm that set nothing gets the system
+font with dark mode on.
 
-The reference app draws the logo or the realm's name, the footer notice, the
-terms, privacy and help links, the primary colours and dark mode. It does not
-apply a background colour or another font yet. Its texts come from one catalog,
-and a page is shown in the language the person chose for the interaction, else
-in the first language of `Accept-Language` the app has. It has English only.
+The reference app draws the logo or the realm's name, the sign-in heading, the
+footer notice, the terms, privacy and help links, the primary colours and dark
+mode. With dark mode off its pages stay light. It does not apply a background
+colour or another font yet. Its texts come from one catalog, and a page is shown
+in the language the person chose for the interaction, else in the first language
+of `Accept-Language` the app has. It has English only.
+
+A realm may put its own text in place of a message of these pages, in its
+[`localization` policy](/reference/realm-policies/) or on the admin console's
+Localization screen. The step read carries the texts
+([text overrides](/reference/interaction-api/#text-overrides)), and the page
+shows QAuth's own message for one it cannot format. The account console shows
+the realm's texts for its messages the same way. Four things keep QAuth's words
+whatever the realm wrote:
+
+- the consent, sign-out, approval and device confirmation pages, where a person
+  decides on another party's request;
+- the lines of the account console's Connected apps page that say who runs an
+  app and whether that was verified;
+- the error and end pages that belong to no interaction, such as an expired
+  request's, which also show no brand;
+- the account console's signed-out page, since the console reads the texts with
+  the token of a signed-in person.
 
 Most pages work without JavaScript. Passkeys, a wallet on the same device, the
 bot challenge and the account chooser's list need it.

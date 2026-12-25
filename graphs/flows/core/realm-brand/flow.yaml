@@ -1,0 +1,172 @@
+# What a sign-in page shows of its realm (#1599; ADR-019 Decision 5, ADR-020 forks C and F): the realm's brand and the
+# realm's own text for a message of the page, from the realm's `brand` and `localization` policies and its logos, by the
+# step read, to the ceremony app's page.
+#
+# - Written with the code, so every state cites it (`source:`): the auth server's step read
+#   (apps/auth-server/src/app/routes/interaction-api.ts, readRealmPageSettings in
+#   apps/auth-server/src/app/helpers/realm-brand.ts and the texts' rule in
+#   apps/auth-server/src/app/helpers/text-overrides.ts), the ceremony app's page
+#   (apps/ceremony-app/src/server/pages.ts, apps/ceremony-app/src/text-overrides.ts) and the translator of libs/ui
+#   (libs/ui/src/i18n), which decides whether a text can stand for a message.
+# - The brand is on every step: the light and dark logo, the colours, the links, the realm's name, heading and footer,
+#   and dark mode. A member the realm did not set is left out of the read, and the page keeps its own for it. A dark
+#   logo alone shows none. With dark mode off the page is light on a device that prefers dark, and offers no switch.
+# - The realm's texts are on every step but four: the consent, the sign-out, the approval and the device confirmation,
+#   whose words are QAuth's in every realm. The server leaves them out of those reads and the app ignores them there.
+# - The flow follows one message of one page. The logo's own address is flows/admin/brand-logo's, the same texts on the
+#   account console are flows/account/console-texts', and what each step's page shows and does is its own flow's.
+# - It has no ui.yaml: the brand and the words are drawn on every step's page, whose screens the steps' own flows hold.
+schema: delurio-graph/0
+kind: flow
+id: core.realm-brand
+status: proposed
+title: Show the realm's brand and its own texts on a sign-in page
+summary: >-
+  Every step read carries the realm's brand as an admin last saved it, and the page is drawn with it. On every step but
+  the consent, the sign-out, the approval and the device confirmation, the read also carries the realm's own texts for
+  messages of the page. A message whose text the page can format, in the page's language, shows the realm's words; every other message shows
+  QAuth's.
+
+scope:
+  shows: "one load of a step's page: what it shows of the realm, and the words of one message on it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the step's own content and what the person does on the page (each step's flow)"
+    - 'an interaction the read refuses: expired, unknown, or read too often (flows/core/authorization)'
+    - "the pages that read no interaction, such as an expired request's, which show QAuth's own brand and texts"
+    - 'a background colour and a font other than the system one, which the read carries and the reference app does not apply'
+
+context:
+  step:
+    values: [open, fixed]
+    initial: any
+    say:
+      open: 'the step is any but the four below'
+      fixed: 'the step is the consent, the sign-out, the approval or the device confirmation, whose words are QAuth’s in every realm'
+  text:
+    values: [none, fits, unfit, unformattable]
+    initial: any
+    say:
+      none: "the realm wrote no text for the message in the page's language"
+      fits: 'it wrote one the page can format'
+      unfit: "it wrote one the contract's display rule refuses, such as one with an invisible character"
+      unformattable: 'it wrote one that is no message the page can format, such as one with an open brace'
+
+guards:
+  fixedStep: "step == 'fixed'"
+  carried: "text in ['fits', 'unformattable']"
+  formats: "text == 'fits'"
+
+failures:
+  readingSettings: { from: realmStore, server: [server_error] }
+
+# The main story: a person signs in at a realm that wrote its own words for the page.
+main:
+  given:
+    step: open
+    text: fits
+  events: [LOAD_PAGE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a step's page to be loaded
+    source: apps/ceremony-app/src/server/pages.ts:171
+    on:
+      LOAD_PAGE:
+        target: readingSettings
+        say: "a browser loads the page of a step, and the ceremony app's server reads the step"
+        source: apps/ceremony-app/src/server/pages.ts:171
+
+  readingSettings:
+    title: Read the realm's brand, its logos and its texts for the step read
+    description: >-
+      The realm's policies and its stored logos, read from the database for every step read and never from a cache, so
+      what an admin saves is on the next page. A member the realm did not set is left out of the read's brand.
+    source: apps/auth-server/src/app/helpers/realm-brand.ts:119
+    invoke: { external: realmStore }
+    on:
+      DONE:
+        target: carryingTexts
+        say: "the realm's settings are read"
+        source: apps/auth-server/src/app/helpers/realm-brand.ts:124
+      FAIL.server:
+        target: server_error.settings_read
+        say: 'the database fails, or the realm has no policies to read'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:525
+
+  carryingTexts:
+    title: Carry the realm's texts the step and the contract take
+    description: >-
+      Only the messages of the sign-in pages and of the components they share, and only a text the contract's display
+      rule takes; the page shows QAuth's own message in place of any other.
+    source: apps/auth-server/src/app/helpers/realm-brand.ts:125
+    always:
+      - guard: fixedStep
+        target: page.qauth_text
+        say: 'the read carries the brand and no text, and the app takes none on these steps'
+        source: apps/ceremony-app/src/text-overrides.ts:36
+      - guard: carried
+        target: formattingText
+        say: "the read carries the text, and the page is in the text's language"
+        source: apps/ceremony-app/src/server/pages.ts:190
+      - target: page.qauth_text
+        say: "the realm has no text for the message in the page's language, or one the display rule refuses"
+        source: apps/auth-server/src/app/helpers/text-overrides.ts:51
+
+  formattingText:
+    title: Format the realm's text as the message it replaces
+    description: >-
+      The text is read as the message is: with the message's own values, and with no tag but the message's own. Any
+      other tag is taken out first.
+    source: libs/ui/src/i18n/resolve-messages.ts:141
+    always:
+      - guard: formats
+        target: page.realm_text
+        say: 'the page formats it'
+        source: libs/ui/src/i18n/resolve-messages.ts:142
+      - target: page.qauth_text
+        say: "it is no message, or it needs a value the message has none of: the catalog's own is formatted instead"
+        source: libs/ui/src/i18n/translator.ts:156
+
+  page.realm_text:
+    type: final
+    title: Show the page with the realm's brand and the realm's words for the message
+    source: apps/ceremony-app/src/routes/__root.tsx:109
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the step's page in the realm's brand, the message in the realm's words"
+
+  page.qauth_text:
+    type: final
+    title: Show the page with the realm's brand and QAuth's words for the message
+    source: apps/ceremony-app/src/routes/__root.tsx:109
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the step's page in the realm's brand, the message in QAuth's words"
+
+  server_error.settings_read:
+    type: final
+    title: Fail the step read on a store error
+    source: apps/auth-server/src/app/plugins/error-handler.ts:525
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+      body: { code: internal_error }
+
+assertions:
+  - id: fixed-steps-keep-qauth-words
+    never: "state == 'page.realm_text' and step == 'fixed'"
+    say: "The realm's words never stand on the consent, the sign-out, the approval or the device confirmation"
+    source: apps/ceremony-app/src/text-overrides.ts:36
+  - id: only-a-text-that-formats-is-shown
+    never: "state == 'page.realm_text' and text != 'fits'"
+    say: "A text the page cannot format never shows: QAuth's own message does"
+    source: libs/ui/src/i18n/translator.ts:156
