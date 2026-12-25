@@ -100,15 +100,14 @@ with them.
 
 ## Failed Sign-Ins
 
-Three counters in Redis slow whoever guesses. None is configurable:
+Three counters in Redis slow whoever guesses:
 
-- the per-account failure ladder, for guesses at one account;
+- the per-account failure ladder, for guesses at one account, which a realm may
+  make [stricter](#a-stricter-ladder-for-a-realm);
 - the per-address send caps, for mailed codes;
 - the round limits, for one client address or network.
 
-The `bruteForce` policies of a realm, and the `FAILED_LOGIN_*` keys that seed
-them, have no effect any more: they set the lockout of the removed password
-routes alone.
+The last two are not configurable.
 
 ### Per-account failure ladder
 
@@ -122,7 +121,8 @@ reserved on the per-account failure ladder (ADR-017 Decision 7).
   and sets the next wait, so parallel guesses meet the same ladder as guesses
   sent one at a time. A correct password clears the count.
 - **The wait.** From 5 consecutive failures the next attempt waits
-  2^(n−5) seconds, capped at 15 minutes. An attempt inside the wait gets
+  2^(n−5) seconds, capped at 15 minutes, unless the realm
+  [set stricter numbers](#a-stricter-ladder-for-a-realm). An attempt inside the wait gets
   `429 Too Many Requests` with `Retry-After`, and is neither verified nor
   counted; its `user.sign_in_failed` event has the reason `locked_out`.
 - **Known IPs.** An end-user IP with a successful sign-in to the account in
@@ -194,6 +194,31 @@ reserved on the per-account failure ladder (ADR-017 Decision 7).
   recorded, once a day per account; nothing is disabled. A realm that turned
   this notice off (`notices.recoveryCodesFailed`) is sent no mail; the alert
   and the event stay.
+
+#### A stricter ladder for a realm
+
+Two policies of the realm rule its ladder for passwords
+([`bruteForce`](/reference/realm-policies/#bruteforce)). Set them on the admin
+console's **Brute force** page, through the admin API or in the realm file. A
+saved change reaches the next attempt, with no restart.
+
+| Policy                      | What it rules                                                      | Range                             | Default |
+| --------------------------- | ------------------------------------------------------------------ | --------------------------------- | ------- |
+| `bruteForce.maxAttempts`    | The wrong passwords in a row from which each further attempt waits | 1 to 5                            | 5       |
+| `bruteForce.lockoutSeconds` | The longest wait, where the doubling stops                         | 900 (15 minutes) to 86400 (a day) | 900     |
+
+- **A realm can only be stricter.** A value past the range is refused with its
+  name. Nothing turns the ladder off, and the first wait of 1 second, the
+  known-IP exemption and the hard action at 100 are the same in every realm.
+- **It says nothing about an account.** The numbers are the realm's, so an
+  address no account has meets the same waits and answers.
+- **It rules passwords alone.** Wrong mailed codes, authenticator app codes and
+  recovery codes keep the ladder above: they are how an owner comes back.
+- **A long wait has a price.** Anyone who knows an address can make it wait. Its
+  owner still signs in from an address they used lately, as **Known IPs** says,
+  with a passkey, or after a password reset, which ends the count.
+- **Counts are kept longer where the longest wait is over 12 hours:** a count
+  that has reached no wait then stays up to 4 days, not 2, so size Redis for it.
 
 ### Per-address send caps
 

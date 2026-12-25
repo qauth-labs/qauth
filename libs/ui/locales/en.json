@@ -10884,27 +10884,15 @@
     "description": "The heading of the section of the brute-force page that holds the thresholds."
   },
   "admin.brute-force.section-body": {
-    "message": "These have no effect now: every failed sign-in counts on the failure ladder below. A threshold past the floor is refused. Raising the attempts or shortening the window or the lockout is a security change: after the review, your passkey approves it. The other way saves at once.",
-    "description": "Under the heading of the failed sign-ins section: that the thresholds have no effect now, the floor and what each kind of change needs."
-  },
-  "admin.brute-force.enabled": {
-    "message": "Lockout",
-    "description": "The name of the setting bruteForce.enabled on the brute-force page and in its diff."
-  },
-  "admin.brute-force.enabled-text": {
-    "message": "Refuse an identifier for a while after repeated failed sign-ins",
-    "description": "Beside the checkbox of the lockout setting: what ticking it does."
+    "message": "After this many wrong passwords in a row, each further attempt waits: 1 second first, then twice as long each time, up to the longest wait. This holds for every address, with an account or not. A value past the floor is refused. Raising the attempts or shortening the longest wait is a security change: after the review, your passkey approves it. The other way saves at once.",
+    "description": "Under the heading of the failed sign-ins section: what the two thresholds rule, the floor and what each kind of change needs."
   },
   "admin.brute-force.max-attempts": {
-    "message": "Attempts",
+    "message": "Wrong passwords before the wait",
     "description": "The name of the setting bruteForce.maxAttempts on the brute-force page and in its diff."
   },
-  "admin.brute-force.window": {
-    "message": "Window (seconds)",
-    "description": "The name of the setting bruteForce.windowSeconds on the brute-force page and in its diff."
-  },
   "admin.brute-force.lockout": {
-    "message": "Lockout (seconds)",
+    "message": "Longest wait (seconds)",
     "description": "The name of the setting bruteForce.lockoutSeconds on the brute-force page and in its diff."
   },
   "admin.brute-force.challenge-section": {
@@ -10956,11 +10944,11 @@
     "description": "The name of the read-only bounds of the brute-force thresholds."
   },
   "admin.brute-force.floor-value": {
-    "message": "At most {attempts} attempts; a window and a lockout of at least {window} and {lockout} seconds",
-    "description": "The read-only brute-force floor. {attempts}, {window} and {lockout} are its numbers."
+    "message": "At most {attempts} wrong passwords before the wait; a longest wait of at least {lockout} seconds",
+    "description": "The read-only brute-force floor. {attempts} and {lockout} are its numbers."
   },
   "admin.brute-force.floor-summary": {
-    "message": "No realm allows more attempts or a shorter window or lockout than this, as NIST SP 800-63B-4 asks.",
+    "message": "No realm starts to wait later, or stops lengthening the wait sooner.",
     "description": "What the read-only brute-force floor is."
   },
   "admin.brute-force.ladder": {
@@ -10968,12 +10956,12 @@
     "description": "The name of the read-only password failure ladder."
   },
   "admin.brute-force.ladder-value": {
-    "message": "{free} free failures, then a wait of {first} second that doubles up to {longest} minutes",
-    "description": "The read-only failure ladder. {free}, {first} and {longest} are its numbers."
+    "message": "{first, plural, one {A first wait of # second} other {A first wait of # seconds}} that doubles; the password is disabled after {ceiling} wrong ones in a row",
+    "description": "The read-only part of the failure ladder. {first} and {ceiling} are its numbers."
   },
   "admin.brute-force.ladder-summary": {
-    "message": "Every account is slowed this way, whatever the realm sets, and never locked: past the free failures each attempt passes the bot challenge first, and after {ceiling} in a row the password is disabled until its owner resets it, where the hosted reset is on.",
-    "description": "What the read-only failure ladder does. {ceiling} is the failures in a row at which the password is disabled."
+    "message": "No realm changes this, and an account is never locked: once attempts wait, each passes the bot challenge first, and a disabled password works again once its owner resets it, where the hosted reset is on.",
+    "description": "What the read-only part of the failure ladder does."
   },
   "admin.environment.title": {
     "message": "Environment posture",

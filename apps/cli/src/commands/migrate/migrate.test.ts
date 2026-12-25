@@ -223,7 +223,7 @@ describe.each(EXPORTS)(
       expect(file['policies']).toMatchObject({
         tokens: { accessTokenLifespanSeconds: 300, refreshTokenLifespanSeconds: 36_000 },
         accounts: { allowSignUp: true, requireVerifiedAccount: true },
-        bruteForce: { enabled: true, maxAttempts: 30, windowSeconds: 43_200, lockoutSeconds: 900 },
+        bruteForce: { maxAttempts: 5, lockoutSeconds: 900 },
         password: { minLength: 16 },
         mail: {
           provider: 'smtp',
@@ -240,7 +240,7 @@ describe.each(EXPORTS)(
         browserFlow: 'needs-operator',
         verifyEmail: 'mapped',
         failureFactor: 'changed',
-        maxDeltaTimeSeconds: 'changed',
+        maxDeltaTimeSeconds: 'dropped',
         maxFailureWaitSeconds: 'changed',
         'smtpServer.host': 'mapped',
         'smtpServer.password': 'needs-secret',

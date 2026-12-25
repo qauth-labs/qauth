@@ -872,11 +872,11 @@ come from the row:
   upgrade, until a node of this release boots again).
 - The verified-account gate, the lowest password score and the failed sign-in
   lockout ([#528](https://github.com/qauth-labs/qauth/issues/528)):
-  `REQUIRE_VERIFIED_ACCOUNT`, `PASSWORD_MIN_SCORE` and the four
+  `REQUIRE_VERIFIED_ACCOUNT`, `PASSWORD_MIN_SCORE` and the
   `FAILED_LOGIN_*` keys apply to a realm only while it has no policies, and
   each realm's own `accounts` and `password` policies apply once it has them
-  (the `bruteForce` policies have
-  [no effect any more](#the-password-routes-under-auth-are-gone)). In particular, on a deployment that already ran this release,
+  (the `bruteForce` policies rule the
+  [failure ladder](#the-realms-brute-force-settings-rule-the-failure-ladder) now). In particular, on a deployment that already ran this release,
   setting `REQUIRE_VERIFIED_ACCOUNT=false` no longer lets unverified accounts
   of the existing realms sign in; change the realm's stored policy instead.
 - The mail transport and sender
@@ -3384,9 +3384,9 @@ time:
   gives the agent no refresh token, even when a stored consent covers the request; until now the page
   hid the box then and counted the approval as remembered
   ([An AI agent client](/integrate/hosted-ui/#an-ai-agent-client));
-- the realm's `bruteForce` policy no longer covers the browser sign-in, which counts failures on the
-  per-account failure ladder alone. The policy has no effect any more
-  ([below](#the-password-routes-under-auth-are-gone));
+- the realm's `bruteForce` policy starts no lockout of its own any more. A browser sign-in counts
+  failures on the per-account failure ladder, which the policy rules
+  ([below](#the-realms-brute-force-settings-rule-the-failure-ladder));
 - the realm's MFA policy, required actions and breach list apply to every browser sign-in, and a
   passkey or an authenticator app is asked for;
 - the 100th wrong password in a row disables the password, where the deployment can mail its owner
@@ -3478,13 +3478,48 @@ After the upgrade:
   manifest's `system_client` then. Until the row has the flow, the portal's "Create account" ends
   in `unauthorized_client`. The portal has no registration or verification page of its own any more:
   `/register` leads to the hosted sign-up, and `/verify` is gone.
-- **These realm policies have no effect any more:** `bruteForce.*`,
-  `mail.verificationTokenExpirySeconds` and `mail.invalidateExistingTokensOnResend`, with the
-  environment keys that seed them. They configured the removed routes alone, and may stay set: the
-  server names each key that is set in a warning at boot.
-  Failed passwords are held back by the
-  [per-account failure ladder](/operate/observability/#per-account-failure-ladder) and the round
-  limits, which are not configurable.
+- **These realm policies have no effect any more:** `mail.verificationTokenExpirySeconds` and
+  `mail.invalidateExistingTokensOnResend`, with the environment keys that seed them. They configured
+  the removed routes alone, and may stay set: the server names each key that is set in a warning at
+  boot. The `bruteForce` policies configured them too, and rule the
+  [failure ladder](#the-realms-brute-force-settings-rule-the-failure-ladder) now.
+
+### The realm's brute-force settings rule the failure ladder
+
+Two of the four `bruteForce` policies now set how strict the realm's
+[per-account failure ladder](/operate/observability/#a-stricter-ladder-for-a-realm) is, for every
+password a person types ([#1603](https://github.com/qauth-labs/qauth/issues/1603)). The other two are
+gone, because the ladder is never off and counts wrong passwords in a row, not in a window. There is
+no migration.
+
+| Until now                   | Now                                                                        |
+| --------------------------- | -------------------------------------------------------------------------- |
+| `bruteForce.maxAttempts`    | The wrong passwords in a row from which each further attempt waits: 1 to 5 |
+| `bruteForce.lockoutSeconds` | The longest wait in seconds: 900 to 86400                                  |
+| `bruteForce.enabled`        | Removed                                                                    |
+| `bruteForce.windowSeconds`  | Removed                                                                    |
+
+Before the upgrade:
+
+- **Unset `FAILED_LOGIN_TRACKING_ENABLED` and `FAILED_LOGIN_WINDOW`**, whatever their value. The server
+  does not start while one is set.
+- **Check `FAILED_LOGIN_MAX_ATTEMPTS` and `FAILED_LOGIN_LOCKOUT_DURATION`.** They seed new realms, and
+  the server does not start with more than 5 of the first or less than 900 of the second.
+- **Look at what each realm has saved.** A realm keeps its values, and they start to work: one with
+  `maxAttempts` 3 makes an address wait after 3 wrong passwords, no longer 5. A value looser than the
+  range reads as its end, 5 or 900, which is how every sign-in on the hosted pages behaved already. A
+  realm that saved nothing behaves as before.
+- **Stop the nodes of the previous release before the new one boots.** They read a realm written by
+  this release without its two removed settings, and take the values their environment seeds.
+
+After it:
+
+- **Take the two removed policies out of realm files and scripts.** An import and the admin API refuse
+  a document that names one, and one with a value out of the range, with the name of the setting. A
+  file that an earlier `qauth migrate keycloak` wrote names both: run the command again, or delete the
+  two lines.
+- **`GET` of a realm's policies answers without them**, so a program that reads them must not expect
+  them.
 
 ### First-party native backends use DPoP by default
 
