@@ -10,9 +10,11 @@
 # clients and keys, the first admin and the sign-in. It needs Docker Compose
 # 2.24.4 or newer, for `!reset`.
 #
-# The admin API's listener answers plain http on loopback alone, and the admin
-# console calls plain http on loopback alone: both refuse anything else, since
-# an admin token and its proof would cross a network in the clear. So both
+# The admin API's listener answers plain http, on loopback unless
+# ADMIN_API_HOST says otherwise. The admin console calls plain http on loopback
+# alone, and in production the auth server takes a plain http
+# ADMIN_API_BASE_URL only when both it and ADMIN_API_HOST are loopback: an
+# admin token and its proof would cross a network in the clear. So both
 # consoles run in the auth-server container's network namespace, where
 # `localhost` is the auth server too: its public port 3000, and the admin
 # listener on 127.0.0.1:3002. No other container reaches that listener, and no

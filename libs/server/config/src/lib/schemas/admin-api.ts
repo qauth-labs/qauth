@@ -70,7 +70,7 @@ function withoutTrailingSlashes(value: string): string {
 export const adminApiEnvSchema = z.object({
   /**
    * Run the admin listener on a process that holds the `admin` role. Off by
-   * default until #517 ships; off, the process serves no admin API at all.
+   * default; off, the process serves no admin API at all.
    */
   ADMIN_API_ENABLED: strictBoolean(false),
   /** The address the admin listener binds to. Loopback by default. */

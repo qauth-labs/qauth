@@ -4000,8 +4000,13 @@ afterwards:
 (umask 077 && docker compose config auth-server > ../auth-server-settings.yml)
 ```
 
-A name with `null` is not set, and the server keeps its default. Remove from
-`.env` what you do not want. An override file of yours that added a setting to
+A name with `null` is not set, and the server keeps its default. A name with
+`""` is set to an empty value, which is `0` for many numbers: a blank
+`SECURITY_HSTS_MAX_AGE=` tells browsers to forget HSTS. Look first at the
+settings that can lower security: `SECURITY_HSTS_ENABLED`,
+`SECURITY_HSTS_MAX_AGE`, `INTERNAL_TLS_ALLOW_X25519_DOWNGRADE`,
+`PLUGIN_API_ENABLED`, `ENABLE_SWAGGER`, `DEFAULT_DYNAMIC_REGISTRATION_SCOPES`
+and `DYNAMIC_CLIENT_BADGE_DAYS`. Remove from `.env` what you do not want. An override file of yours that added a setting to
 the list still works, and is no longer needed for that.
 
 There is no migration.

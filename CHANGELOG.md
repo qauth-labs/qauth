@@ -1585,6 +1585,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checkout to an admin signed in with a passkey. **Upgrading:** a setting that
   has been in your `.env` without effect takes effect now; see the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#compose-passes-every-setting-on).
+- **The admin console's sign-in and sign-out reach the realm in every browser**
+  ([#1601]). Chromium and WebKit apply `form-action` to the redirect after a
+  form, so with the realm on another origin the "Sign in" button did nothing;
+  the policy now names the realm's origin. The sign-out was refused with `403`,
+  because its form carries `Origin: null`: `Sec-Fetch-Site` now decides whether
+  a post comes from the console's own pages, as in the account console.
 - **A page in a right-to-left language mirrors** ([#1559], ADR-020 fork F). The
   components of `libs/ui` and the pages of the admin console put margins,
   borders and text on the left or the right by name, so a language added as

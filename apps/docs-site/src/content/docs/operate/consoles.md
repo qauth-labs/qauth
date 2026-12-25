@@ -47,13 +47,15 @@ Copy the example file, readable by you alone, since it will hold keys:
 (umask 077 && cp .env.docker.example .env)
 ```
 
-Then add the key-encryption key, the switches and the consoles' own settings.
-Where `.env` names a variable twice, the last line counts:
+Then add a database password, the key-encryption key, the switches and the
+consoles' own settings. Where `.env` names a variable twice, the last line
+counts:
 
 ```bash
 cat >> .env <<EOF
 
 # The consoles
+DB_PASSWORD=$(openssl rand -hex 24)
 KEK=$(openssl rand -base64 32)
 COMPOSE_FILE=docker-compose.yml:docker-compose.consoles.yml
 DPOP_ENABLED=true
@@ -72,6 +74,10 @@ EOF
 The two consoles are on different names of this machine on purpose. A browser
 shares cookies between the ports of one host, so on `localhost` both, signing
 in to one would sign you out of the other.
+
+`docker-compose.yml` publishes Postgres, with the password above, and Redis,
+with none, on every address of this machine. Do this on a network you trust, or
+[take their ports away](#in-a-deployment).
 
 ### 2. Start the stack
 
@@ -145,9 +151,11 @@ operations need another admin's approval, and
 ## Where the admin API listens
 
 The admin API has a listener of its own, apart from the public port. It speaks
-plain HTTP on loopback only, and so does the console: anywhere else both ask
-for `https`, because an admin's token would cross the network in the clear
-([The admin listener](/operate/service-roles/#the-admin-listener)).
+plain HTTP, and binds to loopback unless `ADMIN_API_HOST` says otherwise. An
+admin's token must not cross a network in the clear, so the admin console calls
+plain HTTP on loopback alone, and in production the auth server does not start
+with a plain-HTTP `ADMIN_API_BASE_URL` unless both it and `ADMIN_API_HOST` are
+loopback ([The admin listener](/operate/service-roles/#the-admin-listener)).
 
 So `docker-compose.consoles.yml` runs both consoles in the auth server
 container's network namespace. There, port 3002 on loopback is the admin API,
@@ -164,9 +172,18 @@ loopback address alone.
 
 Follow the same steps, with these differences:
 
-- Keep your `.env`, and leave out the `cp` and the `KEK` line. **A new KEK
-  cannot open the keys the old one wrapped**, and the auth server would refuse
-  to start.
+- Keep your `.env`, and leave out the `cp` and the `KEK` and `DB_PASSWORD`
+  lines. **A new KEK cannot open the keys the old one wrapped**, and the auth
+  server would refuse to start; Postgres keeps the password its volume was made
+  with.
+- Make `.env` readable by you alone before it gets the consoles' keys:
+  `chmod 600 .env`.
+- `COMPOSE_FILE` replaces the list of files Compose finds by itself. If you have
+  an override file, such as `docker-compose.override.yml`, name it there too, at
+  the end, or its settings no longer apply.
+- Consoles that ran without `docker-compose.consoles.yml` hold the ports the
+  auth server now publishes. Remove their containers before step 1:
+  `docker compose --profile consoles rm -sf account-console admin-console`.
 - `ADMIN_CONSOLE_ISSUER` and `ACCOUNT_CONSOLE_ISSUER` are your `JWT_ISSUER`,
   exactly as you wrote it there.
 - `--realm master` is your operator realm: `DEFAULT_REALM_NAME`, unless the
@@ -186,19 +203,39 @@ own under `https`:
   `--admin-url` and `--account-url` in step 3. Both issuers are the realm's
   public `https` issuer, which the auth server's container must reach, since
   the consoles share its network.
-- Your reverse proxy terminates TLS for both hosts and sends everything on: to
-  ports 3003 and 3004 of this machine's loopback address when it runs on the
-  machine, or to those ports of `auth-server` when it is a container of the
-  Compose network. For a container, name its address in
-  `ADMIN_CONSOLE_TRUST_PROXY` and `ACCOUNT_CONSOLE_TRUST_PROXY`, so each
-  visitor counts apart in the sign-in limit; `172.30.80.20` is the `proxy`
-  service's.
+- Your reverse proxy terminates TLS for both hosts and sends everything on, to
+  ports 3003 and 3004 of `auth-server`. Run it as a container of the Compose
+  network with a fixed address, as
+  [the realm's own proxy](/operate/docker/#realm-origin) does, and name that
+  address in `ADMIN_CONSOLE_TRUST_PROXY` and `ACCOUNT_CONSOLE_TRUST_PROXY`, so
+  each visitor counts apart in the sign-in limit; `172.30.80.20` is the `proxy`
+  service's. A proxy on the machine itself reaches both consoles on its loopback
+  address, but there every visitor comes from one address: together they get 20
+  sign-ins a minute, so anyone can use up the admins' share.
+- Take away the ports `docker-compose.yml` publishes for a local setup, in an
+  override file that `COMPOSE_FILE` names last. Postgres and Redis must not
+  answer the network, and `realm-origin` and `ceremony-app` speak plain HTTP,
+  past your proxy:
+
+  ```yaml
+  services:
+    postgres:
+      ports: !reset []
+    redis:
+      ports: !reset []
+    realm-origin:
+      ports: !reset []
+    ceremony-app:
+      ports: !reset []
+  ```
+
 - `ADMIN_API_BASE_URL` stays as it is: the admin console is the only caller.
   For other callers of the admin API, such as a CI job with the
   [admin SDK](/sdks/admin/), or for a console on another machine, put a TLS
   proxy in front of the listener. Set `ADMIN_API_HOST` to an address the proxy
   reaches and `ADMIN_API_BASE_URL` to its `https` URL, which every caller then
-  uses, the console among them.
+  uses, the console among them. The listener itself still speaks plain HTTP on
+  that address, so only the proxy may reach it, over a private network.
 
 Each console's README lists all of its settings:
 [admin console](https://github.com/qauth-labs/qauth/blob/main/apps/admin-console/README.md#settings),
