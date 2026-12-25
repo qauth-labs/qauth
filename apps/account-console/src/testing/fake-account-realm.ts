@@ -773,6 +773,9 @@ interface IssuedToken {
   readonly sid?: string;
 }
 
+/** A realm's own texts, by locale and message key. */
+export type FakeTextOverrides = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
 export interface FakeAccountRealmOptions {
   /** The realm's issuer, its OpenID endpoints under it and the account API on its origin. */
   readonly issuer: string;
@@ -887,6 +890,12 @@ export interface FakeAccountRealm {
   profileOf(subject: string): FakeProfile;
   /** Give `subject` this profile, from now on. */
   setProfile(subject: string, profile: FakeProfile): void;
+  /**
+   * The realm's own texts from now on (#1599), by locale and message key, as `/text-overrides`
+   * answers them; none at first. With `subject`, for that person's pages alone: the browser
+   * checks share the realm, and only the check of the texts is to see them.
+   */
+  setTextOverrides(overrides: FakeTextOverrides, subject?: string): void;
   /** `subject`'s addresses now, as `/addresses` answers them. */
   addressesOf(subject: string): {
     readonly signInAddress: string | null;
@@ -1066,6 +1075,8 @@ export async function createFakeAccountRealm(
   const codesSent = new Map<string, number>();
   const mail: FakeMail[] = [];
   let addressChangesBlocked = false;
+  let textOverrides: FakeTextOverrides = {};
+  const textOverridesOf = new Map<string, FakeTextOverrides>();
   /** `subject`'s addresses: as set, else as their sign-in methods say. */
   const addressesHeld = (subject: string) => {
     const set = addresses.get(subject);
@@ -2107,6 +2118,10 @@ document.getElementById('create').addEventListener('click', async () => {
     if (path === '/profile' && (request.method === 'GET' || request.method === 'PATCH')) {
       return profile(held, request, text);
     }
+    if (request.method === 'GET' && path === '/text-overrides') {
+      const overrides = textOverridesOf.get(held.subject) ?? textOverrides;
+      return json(200, { overrides }, { 'cache-control': 'no-store' });
+    }
     if (request.method === 'GET' && path === '/sign-in-methods') {
       return json(200, methodsAnswered(held.subject), { 'cache-control': 'no-store' });
     }
@@ -2539,6 +2554,10 @@ document.getElementById('create').addEventListener('click', async () => {
     addressesOf: addressesHeld,
     setAddresses(subject, set) {
       addresses.set(subject, { ...set });
+    },
+    setTextOverrides(overrides, subject) {
+      if (subject === undefined) textOverrides = overrides;
+      else textOverridesOf.set(subject, overrides);
     },
     blockAddressChanges(blocked) {
       addressChangesBlocked = blocked;
