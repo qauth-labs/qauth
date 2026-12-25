@@ -527,7 +527,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
     const ladder = createRedisFailureLadder(cache, {
       ipDigest,
       now: () => now,
-      passwordPolicyOf: async () => realmPasswordLadder({ freeFailures: 2, maxWaitMs }),
+      realmLadderPolicyOf: async () => realmPasswordLadder({ freeFailures: 2, maxWaitMs }),
     });
     const identifierHmac = await identifierDigest({ realmId, identifier: 'strict@example.com' });
     const attempt = async () => {

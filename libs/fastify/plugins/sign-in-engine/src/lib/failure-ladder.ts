@@ -68,7 +68,7 @@ import {
  * The braces are a Redis Cluster hash tag: both keys of an account sit in one
  * slot, so one script may read the one and write the other.
  *
- * The password's ladder is the realm's (`passwordPolicyOf`, #1603): its admins
+ * The password's ladder is the realm's (`realmLadderPolicyOf`, #1603): its admins
  * may make it stricter than `PASSWORD_LADDER_POLICY`, never looser.
  *
  * Fail closed: every Redis call is bounded by `timeoutMs`, and any error or
@@ -116,7 +116,7 @@ export interface RedisFailureLadderOptions {
    * round is refused before any credential is checked. No other counter
    * follows the realm.
    */
-  readonly passwordPolicyOf?: (realmId: string) => Promise<LadderPolicy>;
+  readonly realmLadderPolicyOf?: (realmId: string) => Promise<LadderPolicy>;
   /** The clock, in epoch ms. `Date.now` by default. */
   readonly now?: () => number;
   /** How long one Redis call may take. {@link LADDER_REDIS_TIMEOUT_MS} by default. */
@@ -322,10 +322,14 @@ export function createRedisFailureLadder(
     factor: LadderCounter
   ): Promise<LadderPolicy | undefined> => {
     const policy = policies[factor];
-    if (factor !== 'password' || policy === undefined || options.passwordPolicyOf === undefined) {
+    if (
+      factor !== 'password' ||
+      policy === undefined ||
+      options.realmLadderPolicyOf === undefined
+    ) {
       return policy;
     }
-    return checkLadderPolicy(await options.passwordPolicyOf(realmId));
+    return checkLadderPolicy(await options.realmLadderPolicyOf(realmId));
   };
 
   const run = async (

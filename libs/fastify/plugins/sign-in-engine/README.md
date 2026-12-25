@@ -42,7 +42,7 @@ password is read, refused inside its wait, and settled after the check. The plug
 `passwordHardAction` in production, the hard action the engine's password step calls at the
 ceiling.
 
-`createRedisFailureLadder` takes the realm's own password ladder through `passwordPolicyOf` (#1603):
+`createRedisFailureLadder` takes the realm's own password ladder through `realmLadderPolicyOf` (#1603):
 asked by the realm's id for every password attempt and for the soft threshold, and a read that fails
 refuses the attempt. The other counters keep one ladder in every realm.
 

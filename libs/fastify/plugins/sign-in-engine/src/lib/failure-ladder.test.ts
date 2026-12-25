@@ -800,13 +800,13 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
     let clock = Date.UTC(2026, 11, 25);
     const redis = new FakeRedis(() => clock);
     const strict = realmPasswordLadder({ freeFailures: 3, maxWaitMs: 60 * MINUTE });
-    const passwordPolicyOf = vi.fn(async (realmId: string) =>
+    const realmLadderPolicyOf = vi.fn(async (realmId: string) =>
       realmId === STRICT_REALM ? strict : PASSWORD_LADDER_POLICY
     );
     const ladder = createRedisFailureLadder(redis, {
       ipDigest,
       now: () => clock,
-      passwordPolicyOf,
+      realmLadderPolicyOf,
     });
     /** `times` wrong passwords, or email codes, with each wait let pass; how long the next attempt waits. */
     const waitsAfter = async (
@@ -827,7 +827,7 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
       const next = await ladder.reserve(input);
       return next.kind === 'wait' ? next.retryAfterSeconds : 0;
     };
-    return { redis, ladder, passwordPolicyOf, waitsAfter };
+    return { redis, ladder, realmLadderPolicyOf, waitsAfter };
   }
 
   it('starts to wait at each realm’s own number, up to its own longest wait', async () => {
@@ -873,22 +873,22 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
   });
 
   it('leaves the email codes’ counter on its own ladder', async () => {
-    const { passwordPolicyOf, waitsAfter } = setupRealms();
+    const { realmLadderPolicyOf, waitsAfter } = setupRealms();
     expect(await waitsAfter(STRICT_REALM, 4, 'email_code')).toBe(0);
     expect(await waitsAfter(STRICT_REALM, 0, 'email_code')).toBe(1);
-    expect(passwordPolicyOf).not.toHaveBeenCalled();
+    expect(realmLadderPolicyOf).not.toHaveBeenCalled();
   });
 
   it('is asked about the realm alone, for every attempt, so a saved change reaches the next one', async () => {
-    const { passwordPolicyOf, waitsAfter } = setupRealms();
+    const { realmLadderPolicyOf, waitsAfter } = setupRealms();
     expect(await waitsAfter(REALM, 2)).toBe(0);
-    passwordPolicyOf.mockResolvedValue(
+    realmLadderPolicyOf.mockResolvedValue(
       realmPasswordLadder({ freeFailures: 3, maxWaitMs: 15 * MINUTE })
     );
     // Three are counted already; the fourth is let through, and is past the new number.
     expect(await waitsAfter(REALM, 1)).toBe(2);
-    expect(passwordPolicyOf.mock.calls.every((call) => call.length === 1)).toBe(true);
-    expect(new Set(passwordPolicyOf.mock.calls.flat())).toEqual(new Set([REALM]));
+    expect(realmLadderPolicyOf.mock.calls.every((call) => call.length === 1)).toBe(true);
+    expect(new Set(realmLadderPolicyOf.mock.calls.flat())).toEqual(new Set([REALM]));
   });
 
   it('shortens a wait that runs when the realm shortens its longest one, and lengthens none', async () => {
@@ -898,7 +898,7 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
     const ladder = createRedisFailureLadder(redis, {
       ipDigest,
       now: () => clock,
-      passwordPolicyOf: async () => realmPasswordLadder({ freeFailures: 5, maxWaitMs }),
+      realmLadderPolicyOf: async () => realmPasswordLadder({ freeFailures: 5, maxWaitMs }),
     });
     const input = { realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'password' } as const;
     const waitNow = async () => {
@@ -931,8 +931,8 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
 
   it('refuses the attempt, counting nothing, when the realm’s ladder cannot be read or cannot hold', async () => {
     const redis = new FakeRedis(() => 0);
-    const over = (passwordPolicyOf: (realmId: string) => Promise<LadderPolicy>) =>
-      createRedisFailureLadder(redis, { ipDigest, passwordPolicyOf });
+    const over = (realmLadderPolicyOf: (realmId: string) => Promise<LadderPolicy>) =>
+      createRedisFailureLadder(redis, { ipDigest, realmLadderPolicyOf });
     const attempt = {
       realmId: REALM,
       identifierHmac: IDENTIFIER_HMAC,

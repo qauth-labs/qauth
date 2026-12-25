@@ -186,7 +186,7 @@ export function createServerLadderParts(
     identifierDigest,
     ladder: createRedisFailureLadder(fastify.redis, {
       ipDigest,
-      passwordPolicyOf: (realmId) => realmPasswordLadderReader(fastify.policyStore)(realmId),
+      realmLadderPolicyOf: (realmId) => realmPasswordLadderReader(fastify.policyStore)(realmId),
     }),
     hardAction: createPasswordHardAction({
       credentials: {
