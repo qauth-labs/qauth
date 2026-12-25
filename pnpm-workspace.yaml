@@ -40,8 +40,8 @@ minimumReleaseAgeExclude:
 # reason. Remove an entry as soon as a fix can land. `pnpm audit --ignore <id>`
 # writes an entry into this file as well, with no reason beside it: give it
 # one, or edit the list by hand.
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     # glob >=9 <13.0.7, moderate: aborting a walk through its AbortSignal
     # does not stop it, so it goes on reading directories after the timeout.
     # Fixed in 13.0.7 and 14.0.2. The auth-server image's copy, under
@@ -192,7 +192,7 @@ overrides:
   # `wildcard: false`, which swagger-ui never sets, and glob passes only its
   # own options. A floor rather than a bump: the lockfile simply held 11.0.9.
   # Selected and bounded to the 11.x line, so the minimatch 5 and 9
-  # copies stay where their dependents ask (see auditConfig.ignoreGhsas).
+  # copies stay where their dependents ask (see audit.ignore).
   'minimatch@11': '>=11.0.10 <12'
   # One floor per major, each capped at that major. This replaces a blanket
   # '>=5.0.9' that was premised on GHSA-mh99-v99m-4gvg having no 1.x/2.x fix;

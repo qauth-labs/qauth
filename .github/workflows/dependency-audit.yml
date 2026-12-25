@@ -14,8 +14,8 @@ name: Dependency audit
 #   go unseen.
 #
 # An npm advisory that no release fixes is accepted in one place,
-# `auditConfig.ignoreGhsas` in pnpm-workspace.yaml, each entry with why and
-# until when, and neither of the first two jobs reports it.
+# `audit.ignore` in pnpm-workspace.yaml, each entry with why and until when,
+# and neither of the first two jobs reports it.
 #
 # This is not a job of the CI workflow because the verdict depends on the base
 # branch: a pull request moved to another base is audited again (`edited`), and
