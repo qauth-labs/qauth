@@ -604,9 +604,11 @@ the environment in the app's code and fails if it finds another variable, or one
 it holds a key other than the client key's file.
 
 The console's client is registered at the realm as a confidential client with
-`token_endpoint_auth_method` `private_key_jwt`, the public JWK, the redirect URI above, the grant
-types `authorization_code` and `refresh_token`, and the scopes the console asks for: `openid`
-(without it the realm issues no ID token, and the sign-in fails) and the three admin scopes.
+`token_endpoint_auth_method` `private_key_jwt`, the public JWK, the redirect URI above, the
+post-logout redirect URI `<origin>/signed-out`, the grant types `authorization_code` and
+`refresh_token`, the admin API's audience `urn:qauth:aud:admin:v1-rc.0`, and the scopes the console
+asks for: `openid` (without it the realm issues no ID token, and the sign-in fails) and the three
+admin scopes. `scripts/console-clients.mjs` writes that client, with a new key, as a seed manifest.
 
 ## Run, build, check
 
@@ -641,6 +643,8 @@ In `docker-compose.yml` the `admin-console` service sits behind the `consoles` p
 set `ADMIN_CONSOLE_SESSION_SECRET` in `.env`, then `docker compose --profile consoles up -d admin-console`.
 It starts with sign-in not set up until the sign-in settings are given too.
 Without a service name the command starts both consoles, and the other one needs its own secret.
+[Consoles](https://docs.qauth.dev/operate/consoles/) sets both up with sign-in, step by step, with
+`docker-compose.consoles.yml` on top of that file; `apps/consoles-e2e` runs its commands.
 
 ## Imports
 

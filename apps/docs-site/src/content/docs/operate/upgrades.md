@@ -3981,6 +3981,31 @@ the database set a limit itself. Check two things before you upgrade:
 
 There is no migration.
 
+### Compose passes every setting on
+
+Only a deployment that runs the repository's `docker-compose.yml` is concerned.
+That file passes the auth server a fixed list of settings, and until now it left
+out many of them, such as `SMTP_HOST`, `WEBAUTHN_ENABLED`, `SERVICE_ROLES`, the
+`INTERNAL_*` settings and most of the rate limits. One of those in `.env` did
+nothing, with no word about it
+([#1601](https://github.com/qauth-labs/qauth/issues/1601)). It takes effect now,
+and an invalid value stops the server from starting, with a message that names
+the setting.
+
+To see what changes, run this in the old checkout, then in the new one, with the
+same `.env`, and compare the two files. They hold your secrets, so delete them
+afterwards:
+
+```bash
+(umask 077 && docker compose config auth-server > ../auth-server-settings.yml)
+```
+
+A name with `null` is not set, and the server keeps its default. Remove from
+`.env` what you do not want. An override file of yours that added a setting to
+the list still works, and is no longer needed for that.
+
+There is no migration.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

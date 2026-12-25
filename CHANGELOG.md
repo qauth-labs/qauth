@@ -1573,6 +1573,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Docker Compose turns on the admin API, passkeys and both consoles**
+  ([#1601], ADR-019 Decision 7). `docker-compose.yml` passed the auth server a
+  fixed list of settings, and many were missing from it, so `ADMIN_API_ENABLED`,
+  `WEBAUTHN_ENABLED`, `FIRST_PARTY_LOGIN_ENABLED`, the `SMTP_*` settings and
+  others did nothing in `.env`. Every setting an operator makes now arrives, and
+  a test fails when a new one does not. `docker-compose.consoles.yml` puts the
+  consoles where they reach the admin API, which stays off every published
+  port, `scripts/console-clients.mjs` makes their keys and clients, and
+  [Consoles](https://docs.qauth.dev/operate/consoles/) goes from an empty
+  checkout to an admin signed in with a passkey. **Upgrading:** a setting that
+  has been in your `.env` without effect takes effect now; see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#compose-passes-every-setting-on).
 - **A page in a right-to-left language mirrors** ([#1559], ADR-020 fork F). The
   components of `libs/ui` and the pages of the admin console put margins,
   borders and text on the left or the right by name, so a language added as
@@ -10823,6 +10835,7 @@ token carries; see Changed.
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 [#1548]: https://github.com/qauth-labs/qauth/issues/1548
 [#1599]: https://github.com/qauth-labs/qauth/issues/1599
+[#1601]: https://github.com/qauth-labs/qauth/issues/1601
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
