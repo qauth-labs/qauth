@@ -4,7 +4,15 @@
  * fails here first, in the unit suite.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  globSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -151,6 +159,13 @@ describe("QAuth's CHANGELOG", () => {
   it('as committed, gives the dry run a version every SDK can be stamped with', () => {
     const committed = readFileSync(join(REPO_ROOT, 'CHANGELOG.md'), 'utf8');
     expect(() => distTagFor(latestReleasedVersion(committed))).not.toThrow();
+  });
+
+  it('as committed, makes the notes of the version it names', () => {
+    const committed = readFileSync(join(REPO_ROOT, 'CHANGELOG.md'), 'utf8');
+    expect(() =>
+      releaseFiles(committed, latestReleasedVersion(committed), REPOSITORY)
+    ).not.toThrow();
   });
 });
 
@@ -381,5 +396,51 @@ describe('the committed SDKs', () => {
     expect(
       Object.keys(valueExportsFromReport(readFileSync(join(root, 'api-report.md'), 'utf8')))
     ).toEqual(expect.arrayContaining([manifest.name]));
+  });
+});
+
+describe('the pull requests that start release-npm', () => {
+  const workflow = readFileSync(join(REPO_ROOT, '.github/workflows/release-npm.yml'), 'utf8');
+  const block = /^ {2}pull_request:\n {4}paths:\n((?: {6}- '[^']+'\n)+)/m.exec(workflow)?.[1] ?? '';
+  const paths = [...block.matchAll(/'([^']+)'/g)].map(([, path]) => path as string);
+  const listed = (directory: string) =>
+    paths.some((path) => path.endsWith('/**') && `${directory}/`.startsWith(path.slice(0, -2)));
+
+  /** The directory and the dependencies of every workspace package, by name. */
+  const packages = new Map(
+    globSync('{apps,libs}/**/package.json', {
+      cwd: REPO_ROOT,
+      exclude: (path) => /(?:^|\/)(?:node_modules|dist|examples)$/.test(path),
+    }).map((path) => {
+      const manifest = JSON.parse(readFileSync(join(REPO_ROOT, path), 'utf8'));
+      const dependencies = { ...manifest.dependencies, ...manifest.peerDependencies };
+      return [manifest.name as string, { directory: dirname(path), dependencies }] as const;
+    })
+  );
+
+  /** The directories of a package and of every workspace package it depends on. */
+  function packed(name: string, seen = new Set<string>()): Set<string> {
+    const found = packages.get(name);
+    if (found === undefined || seen.has(found.directory)) return seen;
+    seen.add(found.directory);
+    for (const dependency of Object.keys(found.dependencies)) packed(dependency, seen);
+    return seen;
+  }
+
+  it('include one that changes an SDK, the command, or a library in either', () => {
+    const roots = [...packages].filter(
+      ([, { directory }]) => directory === 'apps/cli' || dirname(directory) === 'libs/sdk'
+    );
+    const directories = new Set(roots.flatMap(([name]) => [...packed(name)]));
+
+    expect(directories.size).toBeGreaterThan(5);
+    expect([...directories].filter((directory) => !listed(directory))).toEqual([]);
+  });
+
+  it('name only files and directories that exist', () => {
+    expect(paths.length).toBeGreaterThan(0);
+    for (const path of paths) {
+      expect(existsSync(join(REPO_ROOT, path.replace(/\/\*\*$/, ''))), path).toBe(true);
+    }
   });
 });

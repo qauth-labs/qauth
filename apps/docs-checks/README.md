@@ -39,4 +39,4 @@ nothing else.
 
 The libraries' own tests still check what each registry renders; this project checks the committed
 files. CI runs these tests in the `coverage` job's repository-wide Vitest run, like every other unit
-test.
+test, or in the `docs-checks` job when a pull request changes prose alone.
