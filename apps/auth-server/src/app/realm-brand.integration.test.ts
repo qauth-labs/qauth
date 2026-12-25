@@ -167,7 +167,7 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
           ...(consent
             ? {
                 client: {
-                  kind: 'admin_registered' as const,
+                  kind: 'unverified' as const,
                   redirect: { target: 'host' as const, host: 'client.example.com' },
                   declaredName: 'Notes',
                   newClient: false,
