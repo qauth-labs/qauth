@@ -718,8 +718,8 @@ describe('adminGrants.revoke (#489, #510)', () => {
     // an account that lives in the realm it is given (#1320): never one the
     // realm is merely the target of.
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).toBe('select "id" from "admin_grants_revoke"($1::uuid, $2::uuid)');
-    expect(queries[0].values).toEqual([REALM_ID, ID]);
+    expect(queries[0]?.text).toBe('select "id" from "admin_grants_revoke"($1::uuid, $2::uuid)');
+    expect(queries[0]?.values).toEqual([REALM_ID, ID]);
   });
 
   it('reads from the realm a grant covers too', async () => {
@@ -727,6 +727,6 @@ describe('adminGrants.revoke (#489, #510)', () => {
 
     await createAdminGrantsRepository(db).findById(REALM_ID, ID);
 
-    expect(queries[0].text).toContain('"target_realm_id" =');
+    expect(queries[0]?.text).toContain('"target_realm_id" =');
   });
 });

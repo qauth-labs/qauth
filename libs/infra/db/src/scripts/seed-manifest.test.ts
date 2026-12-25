@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -268,7 +269,7 @@ describe('isCimdClientIdShape', () => {
       const parsed = manifestSchema.parse(
         nativeClient([APK_ORIGIN, 'https://App.Example.com:443'])
       );
-      expect(parsed.clients?.[0].webauthn_allowed_origins).toEqual([
+      expect(parsed.clients?.[0]?.webauthn_allowed_origins).toEqual([
         APK_ORIGIN,
         'https://app.example.com',
       ]);
@@ -282,7 +283,7 @@ describe('isCimdClientIdShape', () => {
     ])('refuses %s, naming the entry', (_name, origin) => {
       const result = manifestSchema.safeParse(nativeClient([origin]));
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0].message).toContain(`"${origin}"`);
+      expect(result.error?.issues[0]?.message).toContain(`"${origin}"`);
     });
 
     it('refuses more than 20 origins', () => {
@@ -306,14 +307,14 @@ describe('isCimdClientIdShape', () => {
     });
 
     it('accepts true and false, and leaves it out when omitted', () => {
-      expect(manifestSchema.parse(dpopClient(true)).clients?.[0].dpop_bound_access_tokens).toBe(
+      expect(manifestSchema.parse(dpopClient(true)).clients?.[0]?.dpop_bound_access_tokens).toBe(
         true
       );
-      expect(manifestSchema.parse(dpopClient(false)).clients?.[0].dpop_bound_access_tokens).toBe(
+      expect(manifestSchema.parse(dpopClient(false)).clients?.[0]?.dpop_bound_access_tokens).toBe(
         false
       );
       expect(
-        manifestSchema.parse(dpopClient(undefined)).clients?.[0].dpop_bound_access_tokens
+        defined(manifestSchema.parse(dpopClient(undefined)).clients?.[0]).dpop_bound_access_tokens
       ).toBeUndefined();
     });
 
@@ -341,13 +342,13 @@ describe('isCimdClientIdShape', () => {
 
     it('stores the domain lower case and in its xn-- form, and leaves it out when omitted', () => {
       expect(
-        manifestSchema.parse(verifiedClient('Notes.Example.com')).clients?.[0].verified_domain
+        manifestSchema.parse(verifiedClient('Notes.Example.com')).clients?.[0]?.verified_domain
       ).toBe('notes.example.com');
       expect(
-        manifestSchema.parse(verifiedClient('bücher.example')).clients?.[0].verified_domain
+        manifestSchema.parse(verifiedClient('bücher.example')).clients?.[0]?.verified_domain
       ).toBe('xn--bcher-kva.example');
       expect(
-        manifestSchema.parse(verifiedClient(undefined)).clients?.[0].verified_domain
+        defined(manifestSchema.parse(verifiedClient(undefined)).clients?.[0]).verified_domain
       ).toBeUndefined();
     });
 
@@ -359,7 +360,7 @@ describe('isCimdClientIdShape', () => {
     ])('refuses %s, naming the entry', (_name, value) => {
       const result = manifestSchema.safeParse(verifiedClient(value));
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0].message).toContain(`"${value}"`);
+      expect(result.error?.issues[0]?.message).toContain(`"${value}"`);
     });
 
     it('refuses a redirect URI the consent screen cannot show, naming it', () => {
@@ -375,7 +376,7 @@ describe('isCimdClientIdShape', () => {
         ],
       });
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0].message).toContain('"https://notes_app.example.com/cb"');
+      expect(result.error?.issues[0]?.message).toContain('"https://notes_app.example.com/cb"');
     });
 
     // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929).
@@ -398,8 +399,8 @@ describe('isCimdClientIdShape', () => {
       });
       expect(result.success).toBe(false);
       expect(result.error?.issues).toHaveLength(1);
-      expect(result.error?.issues[0].path).toEqual(['clients', 0, 'redirect_uris', 1]);
-      expect(result.error?.issues[0].message).toBe(
+      expect(result.error?.issues[0]?.path).toEqual(['clients', 0, 'redirect_uris', 1]);
+      expect(result.error?.issues[0]?.message).toBe(
         `"${uri}": the query carries "${name}", a parameter of the authorization response, which a redirect URI must not carry`
       );
     });
@@ -416,7 +417,7 @@ describe('isCimdClientIdShape', () => {
               redirect_uris: ['https://notes.example.com/cb?tab=1'],
             },
           ],
-        }).clients?.[0].redirect_uris
+        }).clients?.[0]?.redirect_uris
       ).toEqual(['https://notes.example.com/cb?tab=1']);
     });
 
@@ -458,10 +459,10 @@ describe('isCimdClientIdShape', () => {
         'https://notes.example.com/bye?state=a',
       ];
       expect(
-        manifestSchema.parse(logoutClient(uris)).clients?.[0].post_logout_redirect_uris
+        manifestSchema.parse(logoutClient(uris)).clients?.[0]?.post_logout_redirect_uris
       ).toEqual(uris);
       expect(
-        manifestSchema.parse(logoutClient()).clients?.[0].post_logout_redirect_uris
+        defined(manifestSchema.parse(logoutClient()).clients?.[0]).post_logout_redirect_uris
       ).toBeUndefined();
     });
 
@@ -471,7 +472,7 @@ describe('isCimdClientIdShape', () => {
     ])('refuses %s, naming it', (_label, uri) => {
       const result = manifestSchema.safeParse(logoutClient(['https://notes.example.com/bye', uri]));
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0].path).toEqual(['clients', 0, 'post_logout_redirect_uris', 1]);
+      expect(result.error?.issues[0]?.path).toEqual(['clients', 0, 'post_logout_redirect_uris', 1]);
     });
   });
 
@@ -554,10 +555,10 @@ describe('isCimdClientIdShape', () => {
     it('accepts a list of scopes the client holds, and leaves it out when omitted', () => {
       expect(
         manifestSchema.parse(receiverClient({ client_credentials_scopes: ['ssf:stream'] }))
-          .clients?.[0].client_credentials_scopes
+          .clients?.[0]?.client_credentials_scopes
       ).toEqual(['ssf:stream']);
       expect(
-        manifestSchema.parse(receiverClient({})).clients?.[0].client_credentials_scopes
+        defined(manifestSchema.parse(receiverClient({})).clients?.[0]).client_credentials_scopes
       ).toBeUndefined();
     });
 
@@ -567,8 +568,8 @@ describe('isCimdClientIdShape', () => {
       );
       expect(result.success).toBe(false);
       expect(result.error?.issues).toHaveLength(1);
-      expect(result.error?.issues[0].path).toEqual(['clients', 0, 'client_credentials_scopes']);
-      expect(result.error?.issues[0].message).toContain('"notes:write"');
+      expect(result.error?.issues[0]?.path).toEqual(['clients', 0, 'client_credentials_scopes']);
+      expect(result.error?.issues[0]?.message).toContain('"notes:write"');
     });
 
     it('refuses any scope when the entry has no scopes', () => {
@@ -576,7 +577,7 @@ describe('isCimdClientIdShape', () => {
         receiverClient({ scopes: undefined, client_credentials_scopes: ['ssf:stream'] })
       );
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0].message).toContain('"ssf:stream"');
+      expect(result.error?.issues[0]?.message).toContain('"ssf:stream"');
     });
 
     it('refuses it on a client without the client_credentials grant', () => {
@@ -587,13 +588,13 @@ describe('isCimdClientIdShape', () => {
         })
       );
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0].message).toContain('client_credentials grant');
+      expect(result.error?.issues[0]?.message).toContain('client_credentials grant');
     });
 
     it('refuses an empty list, and says how to give the client no token of its own', () => {
       const result = manifestSchema.safeParse(receiverClient({ client_credentials_scopes: [] }));
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0].message).toContain('leave client_credentials out');
+      expect(result.error?.issues[0]?.message).toContain('leave client_credentials out');
     });
 
     it.each([
@@ -624,10 +625,10 @@ describe('isCimdClientIdShape', () => {
     it('accepts a list of scopes the entry grants, and leaves it out when omitted', () => {
       expect(
         manifestSchema.parse(cimdEntry({ client_credentials_scopes: ['ssf:stream'] }))
-          .cimd_clients?.[0].client_credentials_scopes
+          .cimd_clients?.[0]?.client_credentials_scopes
       ).toEqual(['ssf:stream']);
       expect(
-        manifestSchema.parse(cimdEntry({})).cimd_clients?.[0].client_credentials_scopes
+        defined(manifestSchema.parse(cimdEntry({})).cimd_clients?.[0]).client_credentials_scopes
       ).toBeUndefined();
     });
 
@@ -637,12 +638,12 @@ describe('isCimdClientIdShape', () => {
       );
       expect(result.success).toBe(false);
       expect(result.error?.issues).toHaveLength(1);
-      expect(result.error?.issues[0].path).toEqual([
+      expect(result.error?.issues[0]?.path).toEqual([
         'cimd_clients',
         0,
         'client_credentials_scopes',
       ]);
-      expect(result.error?.issues[0].message).toContain('"notes:write"');
+      expect(result.error?.issues[0]?.message).toContain('"notes:write"');
     });
 
     it('refuses any scope when the entry grants none', () => {
@@ -650,7 +651,7 @@ describe('isCimdClientIdShape', () => {
         cimdEntry({ scopes: [], client_credentials_scopes: ['ssf:stream'] })
       );
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0].message).toContain('"ssf:stream"');
+      expect(result.error?.issues[0]?.message).toContain('"ssf:stream"');
     });
 
     // `scopes` refuses QAuth's own scopes first; the list can name none either.
@@ -664,7 +665,7 @@ describe('isCimdClientIdShape', () => {
     it('refuses an empty list, and says that leaving it out gives no token', () => {
       const result = manifestSchema.safeParse(cimdEntry({ client_credentials_scopes: [] }));
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0].message).toContain('leave it out');
+      expect(result.error?.issues[0]?.message).toContain('leave it out');
     });
 
     it.each([

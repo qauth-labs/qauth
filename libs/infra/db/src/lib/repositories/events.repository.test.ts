@@ -1,7 +1,8 @@
 import { type EventEnvelope, EventValidationError } from '@qauth-labs/shared-events';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { assert, describe, expect, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
 
 import type {
@@ -249,8 +250,8 @@ describe('telemetry (issue #541)', () => {
     });
 
     expect(handed).toHaveLength(1);
-    expect(handed[0].statements.at(-1)).toBe('commit');
-    expect(handed[0].event).toEqual({
+    expect(handed[0]?.statements.at(-1)).toBe('commit');
+    expect(handed[0]?.event).toEqual({
       id,
       type: SIGNED_IN.type,
       time: new Date(NOW).toISOString(),
@@ -286,8 +287,8 @@ describe('telemetry (issue #541)', () => {
     const id = await repo.emitInOwnTransaction(SIGNED_IN);
 
     expect(handed.map((entry) => entry.event.id)).toEqual([id]);
-    expect(handed[0].statements).toHaveLength(1);
-    expect(handed[0].statements[0]).toMatch(/^insert into "events"/);
+    expect(handed[0]?.statements).toHaveLength(1);
+    expect(handed[0]?.statements[0]).toMatch(/^insert into "events"/);
   });
 
   it('a sink that throws fails neither write', async () => {
@@ -365,6 +366,7 @@ describe('readAfter', () => {
 
     expect(queries).toHaveLength(1);
     const [read] = queries;
+    assert.isDefined(read);
     const text = read.text.replace(/\s+/g, ' ');
     expect(text).toContain('pg_snapshot_xmin(pg_current_snapshot())');
     expect(text).toContain('"events"."xid" < "horizon"."xmin"');
@@ -408,8 +410,8 @@ describe('readAfter', () => {
 
     expect(page.events.map((stored) => stored.event)).toEqual([
       {
-        id: rows[0].id,
-        type: rows[0].type,
+        id: defined(rows[0]).id,
+        type: defined(rows[0]).type,
         time: new Date(NOW).toISOString(),
         realm: REALM_ID,
         category: 'user',
@@ -419,8 +421,8 @@ describe('readAfter', () => {
         data: { method: 'password' },
       },
       {
-        id: rows[1].id,
-        type: rows[1].type,
+        id: defined(rows[1]).id,
+        type: defined(rows[1]).type,
         time: new Date(NOW).toISOString(),
         realm: REALM_ID,
         category: 'user',
@@ -433,7 +435,7 @@ describe('readAfter', () => {
       { realmId: REALM_ID, xid: 800n, seq: 3n },
       { realmId: REALM_ID, xid: 801n, seq: 7n },
     ]);
-    expect(page.next).toBe(page.events[1].position);
+    expect(page.next).toBe(defined(page.events[1]).position);
   });
 
   it('continues from the horizon after a short page, and never from before the position read from', async () => {
@@ -482,7 +484,7 @@ describe('oldestUnreadEventAge', () => {
 
     await expect(repo.oldestUnreadEventAge()).resolves.toBe(42.5);
     // Through the function, so a role with only the writer's grants reads it.
-    expect(queries[0].text).toContain('"events_oldest_unread_time"()');
+    expect(queries[0]?.text).toContain('"events_oldest_unread_time"()');
   });
 });
 
@@ -495,7 +497,7 @@ function insertedColumns(insert: CapturedQuery): Record<string, unknown> {
   const placeholders = valueList.split(', ');
   return Object.fromEntries(
     columns.flatMap((column, i) => {
-      const match = /^\$(\d+)$/.exec(placeholders[i]);
+      const match = /^\$(\d+)$/.exec(defined(placeholders[i]));
       return match ? [[column, insert.values[Number(match[1]) - 1]]] : [];
     })
   );
@@ -578,7 +580,7 @@ describe('emitAdminEvent', () => {
       'release savepoint',
       'commit',
     ]);
-    expect(queries[1].values).toEqual(['qauth:events:admin-chain:', REALM_ID]);
+    expect(queries[1]?.values).toEqual(['qauth:events:admin-chain:', REALM_ID]);
     const inserted = insertedColumns(insertOf(queries));
     expect(inserted).toMatchObject({
       id,
@@ -627,7 +629,7 @@ describe('emitAdminEvent', () => {
     const { db, queries } = createRecordingDb([], chainResponder());
     const repo = createEventsRepository(db, { now: () => NOW });
     await db.transaction((tx) => repo.emitAdminEvent(tx, ADMIN_CHANGE));
-    expect(queries[2].text).toContain('pg_current_xact_id()::text as "xid"');
+    expect(queries[2]?.text).toContain('pg_current_xact_id()::text as "xid"');
     expect(insertedColumns(insertOf(queries))).not.toHaveProperty('xid');
 
     const moved = createRecordingDb(
@@ -690,7 +692,7 @@ describe('emitAdminEvent', () => {
       data: {},
     });
 
-    expect(queries[0].text).toContain('pg_advisory_xact_lock');
+    expect(queries[0]?.text).toContain('pg_advisory_xact_lock');
     expect(insertedColumns(insertOf(queries))['hash']).toBeInstanceOf(Buffer);
   });
 
@@ -717,7 +719,7 @@ describe('emitAdminEvent', () => {
     const { db, queries } = createRecordingDb([], chainResponder());
     const repo = createEventsRepository(db, { now: () => NOW });
     const [first] = ADMIN_CHANGE.approvals ?? [];
-    const approval = { ...first, note: 'from a decoded token' };
+    const approval = { ...defined(first), note: 'from a decoded token' };
 
     await repo.emitAdminEvent(asTransaction(db), { ...ADMIN_CHANGE, approvals: [approval] });
 

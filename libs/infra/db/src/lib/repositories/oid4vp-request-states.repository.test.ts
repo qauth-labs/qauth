@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -65,7 +66,7 @@ describe('createOid4vpRequestStatesRepository.redeem', () => {
     await createOid4vpRequestStatesRepository(db).redeem(REALM_ID, STATE_HASH, RESPONSE_CODE);
 
     expect(queries).toHaveLength(1);
-    expect(queries[0].text.toLowerCase()).not.toContain('select');
+    expect(defined(queries[0]).text.toLowerCase()).not.toContain('select');
   });
 
   it('(OID4VP 1.0 §14.3.2) guards the update on unredeemed AND unexpired, and returns the row', async () => {
@@ -73,7 +74,7 @@ describe('createOid4vpRequestStatesRepository.redeem', () => {
 
     await createOid4vpRequestStatesRepository(db).redeem(REALM_ID, STATE_HASH, RESPONSE_CODE);
 
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
 
     expect(sql).toContain('update "oid4vp_request_states"');
     expect(sql).toContain('set "redeemed_at"');
@@ -109,7 +110,7 @@ describe('createOid4vpRequestStatesRepository.redeem', () => {
 
     await createOid4vpRequestStatesRepository(db).redeem(REALM_ID, STATE_HASH, RESPONSE_CODE);
 
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const setClause = sql.slice(sql.indexOf(' set '), sql.indexOf(' where '));
 
     expect(setClause).toContain('"response_encryption_kid" = null');
@@ -130,16 +131,16 @@ describe('createOid4vpRequestStatesRepository.redeem', () => {
     await createOid4vpRequestStatesRepository(db).redeem(REALM_ID, STATE_HASH, RESPONSE_CODE);
 
     expect(queries).toHaveLength(1);
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const setClause = sql.slice(sql.indexOf(' set '), sql.indexOf(' where '));
 
     expect(setClause).toContain('"response_code_hash" =');
     expect(setClause).toContain('"response_code_expires_at" =');
     expect(setClause).toContain('"response_encryption_kid" = null');
     // Bound, never interpolated — and it is the DIGEST that is bound.
-    expect(queries[0].values).toContain(CODE_HASH);
-    expect(queries[0].values).toContain(CODE_EXPIRES_AT);
-    expect(queries[0].text).not.toContain(CODE_HASH);
+    expect(queries[0]?.values).toContain(CODE_HASH);
+    expect(queries[0]?.values).toContain(CODE_EXPIRES_AT);
+    expect(defined(queries[0]).text).not.toContain(CODE_HASH);
     // The guard is untouched by the new columns.
     const whereClause = sql.slice(sql.indexOf(' where '), sql.indexOf('returning'));
     expect(whereClause).not.toContain('"response_code');
@@ -183,7 +184,7 @@ describe('createOid4vpRequestStatesRepository.redeemByEncryptionKid', () => {
     );
 
     expect(queries).toHaveLength(1);
-    expect(queries[0].text.toLowerCase()).not.toContain('select');
+    expect(defined(queries[0]).text.toLowerCase()).not.toContain('select');
   });
 
   it('guards on the kid, unredeemed AND unexpired, and returns the row', async () => {
@@ -195,7 +196,7 @@ describe('createOid4vpRequestStatesRepository.redeemByEncryptionKid', () => {
       RESPONSE_CODE
     );
 
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
 
     expect(sql).toContain('update "oid4vp_request_states"');
     expect(sql).toContain('set "redeemed_at"');
@@ -217,8 +218,8 @@ describe('createOid4vpRequestStatesRepository.redeemByEncryptionKid', () => {
       RESPONSE_CODE
     );
 
-    expect(queries[0].values).toContain(KID);
-    expect(queries[0].text).not.toContain(KID);
+    expect(queries[0]?.values).toContain(KID);
+    expect(defined(queries[0]).text).not.toContain(KID);
   });
 
   it('returns undefined when nothing matched (unknown / expired / already consumed)', async () => {
@@ -254,7 +255,7 @@ describe('createOid4vpRequestStatesRepository.redeemByEncryptionKid', () => {
     );
 
     expect(queries).toHaveLength(1);
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const setClause = sql.slice(sql.indexOf(' set '), sql.indexOf(' from '));
 
     expect(setClause).toContain('"redeemed_at" =');
@@ -273,7 +274,7 @@ describe('createOid4vpRequestStatesRepository.redeemByEncryptionKid', () => {
       RESPONSE_CODE
     );
 
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const returning = sql.slice(sql.indexOf('returning'));
 
     // The second image of the row, joined by primary key — and the guard still
@@ -307,15 +308,15 @@ describe('createOid4vpRequestStatesRepository.redeemByEncryptionKid', () => {
     );
 
     expect(queries).toHaveLength(1);
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const setClause = sql.slice(sql.indexOf(' set '), sql.indexOf(' from '));
 
     expect(setClause).toContain('"response_code_hash" =');
     expect(setClause).toContain('"response_code_expires_at" =');
     expect(setClause).toContain('"response_encryption_kid" = null');
-    expect(queries[0].values).toContain(CODE_HASH);
-    expect(queries[0].values).toContain(CODE_EXPIRES_AT);
-    expect(queries[0].text).not.toContain(CODE_HASH);
+    expect(queries[0]?.values).toContain(CODE_HASH);
+    expect(queries[0]?.values).toContain(CODE_EXPIRES_AT);
+    expect(defined(queries[0]).text).not.toContain(CODE_HASH);
     // New values, not pre-update ones: nothing about the code is projected
     // from the `before` image, and the guard does not read the new columns.
     const returning = sql.slice(sql.indexOf('returning'));
@@ -339,7 +340,7 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
     await createOid4vpRequestStatesRepository(db).redeemResponseCode(REALM_ID, CODE_HASH);
 
     expect(queries).toHaveLength(1);
-    expect(queries[0].text.toLowerCase()).not.toContain('select');
+    expect(defined(queries[0]).text.toLowerCase()).not.toContain('select');
   });
 
   it('guards on all five predicates: digest, code unredeemed, code unexpired, row redeemed, same-device', async () => {
@@ -347,7 +348,7 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
 
     await createOid4vpRequestStatesRepository(db).redeemResponseCode(REALM_ID, CODE_HASH);
 
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const whereClause = sql.slice(sql.indexOf(' where '), sql.indexOf('returning'));
 
     expect(sql).toContain('update "oid4vp_request_states"');
@@ -365,7 +366,7 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
     expect(whereClause).not.toContain('"redeemed_at" is null');
     // 5. Only on a row whose code was ever emitted.
     expect(whereClause).toContain('"same_device" =');
-    expect(queries[0].values).toContain(true);
+    expect(queries[0]?.values).toContain(true);
   });
 
   it('binds the digest as a parameter, never interpolated', async () => {
@@ -373,8 +374,8 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
 
     await createOid4vpRequestStatesRepository(db).redeemResponseCode(REALM_ID, CODE_HASH);
 
-    expect(queries[0].values).toContain(CODE_HASH);
-    expect(queries[0].text).not.toContain(CODE_HASH);
+    expect(queries[0]?.values).toContain(CODE_HASH);
+    expect(defined(queries[0]).text).not.toContain(CODE_HASH);
   });
 
   it('returns ONLY state_hash — never the row, never a key column', async () => {
@@ -386,7 +387,7 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
 
     await createOid4vpRequestStatesRepository(db).redeemResponseCode(REALM_ID, CODE_HASH);
 
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const returning = sql.slice(sql.indexOf('returning'));
 
     expect(returning).toContain('"state_hash"');

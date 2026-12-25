@@ -21,8 +21,9 @@
  */
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DbClient, RefreshToken, RefreshTokensRepository } from '../../types';
 import { oauthClients, oauthConsents, refreshTokens } from '../schema';
@@ -456,7 +457,7 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, other.id));
-      expect(otherRow[0].revoked).toBe(false);
+      expect(otherRow[0]?.revoked).toBe(false);
     });
 
     it('deleteExpired deletes a family whole once its newest token has expired, and keeps every family with a live token', async () => {
@@ -619,6 +620,7 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, token.id));
+      assert.isDefined(row);
       expect(row.revokedReason).toBe('rotated');
     });
 
@@ -653,6 +655,7 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, alreadyRevoked.id));
+      assert.isDefined(previous);
       expect(previous.revokedReason).toBe('rotated');
     });
 
@@ -751,6 +754,7 @@ describe('repository integration (real Postgres)', () => {
           .database.db.select()
           .from(refreshTokens)
           .where(eq(refreshTokens.id, rotation.child.id));
+        assert.isDefined(child);
         expect(child.revoked).toBe(true);
         expect(child.revokedReason).not.toBe('rotated');
       });
@@ -807,7 +811,7 @@ describe('repository integration (real Postgres)', () => {
             WHERE locktype = 'advisory' AND NOT granted
               AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
         );
-        if (Number(rows[0].waiting) >= count) return;
+        if (Number(defined(rows[0]).waiting) >= count) return;
         if (Date.now() > deadline) {
           throw new Error(`expected ${count} sessions waiting on an advisory lock`);
         }
@@ -899,6 +903,7 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, parent.id));
+      assert.isDefined(stored);
       expect(stored.revokedReason).toBe('first_party_profile_removed');
     });
 
@@ -996,6 +1001,7 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, id));
+      assert.isDefined(row);
       return row;
     }
 
@@ -1448,7 +1454,7 @@ describe('repository integration (real Postgres)', () => {
         .from(oauthConsents)
         .where(eq(oauthConsents.id, grant.id));
       expect(all).toHaveLength(1);
-      expect(all[0].revokedAt).toBeTypeOf('number');
+      expect(all[0]?.revokedAt).toBeTypeOf('number');
     });
 
     it('upsertGrant unions scopes on the active row instead of dropping any', async () => {
@@ -2052,9 +2058,9 @@ describe('repository integration (real Postgres)', () => {
       const activity = await audit.findByRealmAndActorClientId(realm.id, 'agent-a');
       expect(activity).toHaveLength(2);
       // Newest first (created_at desc).
-      expect(activity[0].event).toBe('oauth.stepup.elevation');
-      expect(activity[0].scopeMode).toBe('exec');
-      expect(activity[1].scopeMode).toBe('readonly');
+      expect(activity[0]?.event).toBe('oauth.stepup.elevation');
+      expect(activity[0]?.scopeMode).toBe('exec');
+      expect(activity[1]?.scopeMode).toBe('readonly');
       // Strictly scoped to agent-a — agent-b's action is not returned.
       expect(activity.every((r) => r.actorClientId === 'agent-a')).toBe(true);
 
@@ -2063,7 +2069,7 @@ describe('repository integration (real Postgres)', () => {
         eventType: 'token',
       });
       expect(tokenOnly).toHaveLength(1);
-      expect(tokenOnly[0].event).toBe('oauth.token.exchange.success');
+      expect(tokenOnly[0]?.event).toBe('oauth.token.exchange.success');
     });
 
     it('findByRealmAndActorClientId is REALM-ISOLATED — same client_id in two realms does not leak', async () => {
@@ -2101,13 +2107,13 @@ describe('repository integration (real Postgres)', () => {
 
       const activityA = await audit.findByRealmAndActorClientId(realmA.id, 'agent-shared');
       expect(activityA).toHaveLength(1);
-      expect(activityA[0].userId).toBe(userA.id);
-      expect(activityA[0].scopeMode).toBe('readonly');
+      expect(activityA[0]?.userId).toBe(userA.id);
+      expect(activityA[0]?.scopeMode).toBe('readonly');
 
       const activityB = await audit.findByRealmAndActorClientId(realmB.id, 'agent-shared');
       expect(activityB).toHaveLength(1);
-      expect(activityB[0].userId).toBe(userB.id);
-      expect(activityB[0].scopeMode).toBe('exec');
+      expect(activityB[0]?.userId).toBe(userB.id);
+      expect(activityB[0]?.scopeMode).toBe('exec');
     });
   });
 

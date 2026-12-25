@@ -22,6 +22,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -78,23 +79,27 @@ describe('migration 0042 — authorization code session (seed-then-migrate)', ()
     const {
       rows: [user],
     } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realm.id,
+      defined(realm).id,
     ]);
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
        VALUES ($1, 'app', 'hash', 'App', '["https://app.example.com/cb"]') RETURNING id`,
-      [realm.id]
+      [defined(realm).id]
     );
     const {
       rows: [session],
     } = await db().query<{ id: string }>(
       `INSERT INTO sessions (realm_id, user_id, auth_time, expires_at)
        VALUES ($1, $2, 1, $3) RETURNING id`,
-      [realm.id, user.id, EXPIRES_AT]
+      [defined(realm).id, defined(user).id, EXPIRES_AT]
     );
-    return { userId: user.id, clientId: client.id, sessionId: session.id };
+    return {
+      userId: defined(user).id,
+      clientId: defined(client).id,
+      sessionId: defined(session).id,
+    };
   }
 
   /** A code as 0041 and the previous release insert it: no session column. */
@@ -110,7 +115,7 @@ describe('migration 0042 — authorization code session (seed-then-migrate)', ()
        VALUES ($1, $2, $3, 'https://app.example.com/cb', 'challenge', 1, $4, $4) RETURNING id`,
       [code, owner.clientId, owner.userId, EXPIRES_AT]
     );
-    return row.id;
+    return defined(row).id;
   }
 
   async function sessionOf(codeId: string): Promise<string | null | undefined> {

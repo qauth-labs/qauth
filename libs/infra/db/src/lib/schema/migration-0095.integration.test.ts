@@ -24,6 +24,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -83,16 +84,16 @@ describe('migration 0095 — consent_basis (seed-then-migrate)', () => {
     const {
       rows: [user],
     } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realm.id,
+      defined(realm).id,
     ]);
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
        VALUES ($1, 'app', 'hash', 'App', '["https://app.example.com/cb"]') RETURNING id`,
-      [realm.id]
+      [defined(realm).id]
     );
-    return { userId: user.id, clientId: client.id };
+    return { userId: defined(user).id, clientId: defined(client).id };
   }
 
   /**
@@ -116,7 +117,7 @@ describe('migration 0095 — consent_basis (seed-then-migrate)', () => {
         ? [code, owner.clientId, owner.userId, Date.now() + 60_000]
         : [code, owner.clientId, owner.userId, Date.now() + 60_000, basis]
     );
-    return row.id;
+    return defined(row).id;
   }
 
   /**

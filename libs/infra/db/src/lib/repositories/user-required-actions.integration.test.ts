@@ -11,8 +11,9 @@
  */
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   adminGrants,
@@ -60,7 +61,9 @@ describe('user required actions repository integration (real Postgres, #635)', (
 
   async function seedUser(name: string) {
     const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(realm);
     const [user] = await db().insert(users).values({ realmId: realm.id }).returning();
+    assert.isDefined(user);
     return { realmId: realm.id, userId: user.id };
   }
 
@@ -131,7 +134,7 @@ describe('user required actions repository integration (real Postgres, #635)', (
 
     const rows = await repository.listForUser(realmId, userId);
     expect(rows).toEqual([first]);
-    expect(rows[0].source).toBe('admin');
+    expect(rows[0]?.source).toBe('admin');
   });
 
   it('lists the pending actions of one user, oldest first', async () => {
@@ -271,10 +274,12 @@ describe('user required actions repository integration (real Postgres, #635)', (
      */
     async function seedGroup(name: string, count: number, serviceAccountAt?: number) {
       const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+      assert.isDefined(realm);
       const [group] = await db()
         .insert(groups)
         .values({ realmId: realm.id, name: 'staff' })
         .returning({ id: groups.id });
+      assert.isDefined(group);
       if (count === 0) return { realmId: realm.id, groupId: group.id, userIds: [] };
       const members = await db()
         .insert(users)
@@ -301,10 +306,15 @@ describe('user required actions repository integration (real Postgres, #635)', (
     it('writes the action for every member once, in batches, and counts each', async () => {
       // One member owes it already; one is a service account's; one is an admin.
       const { realmId, groupId, userIds } = await seedGroup('realm-bulk', 25, 1);
-      await repository.add({ realmId, userId: userIds[0], action: 'setup_mfa', source: 'admin' });
+      await repository.add({
+        realmId,
+        userId: defined(userIds[0]),
+        action: 'setup_mfa',
+        source: 'admin',
+      });
       await db()
         .insert(adminGrants)
-        .values({ userId: userIds[2], builtInRole: 'viewer', targetRealmId: realmId });
+        .values({ userId: defined(userIds[2]), builtInRole: 'viewer', targetRealmId: realmId });
 
       const started = await repository.startJob({
         realmId,
@@ -326,7 +336,7 @@ describe('user required actions repository integration (real Postgres, #635)', (
         skipped: 2,
         finishedAt: expect.any(Number),
       });
-      expect(await repository.listForUser(realmId, userIds[3])).toEqual([
+      expect(await repository.listForUser(realmId, defined(userIds[3]))).toEqual([
         {
           id: expect.any(String),
           action: 'setup_mfa',
@@ -335,8 +345,8 @@ describe('user required actions repository integration (real Postgres, #635)', (
           createdAt: expect.any(Number),
         },
       ]);
-      expect(await repository.listForUser(realmId, userIds[1])).toEqual([]);
-      expect(await repository.listForUser(realmId, userIds[2])).toEqual([]);
+      expect(await repository.listForUser(realmId, defined(userIds[1]))).toEqual([]);
+      expect(await repository.listForUser(realmId, defined(userIds[2]))).toEqual([]);
 
       // Run again: nothing is written twice.
       const again = await repository.startJob({
@@ -390,9 +400,9 @@ describe('user required actions repository integration (real Postgres, #635)', (
         alreadyPending: 0,
         skipped: 0,
       });
-      expect(await repository.listForUser(realmId, kept[0])).toHaveLength(1);
-      expect(await repository.listForUser(realmId, kept[1])).toHaveLength(1);
-      expect(await repository.listForUser(realmId, kept[2])).toEqual([]);
+      expect(await repository.listForUser(realmId, defined(kept[0]))).toHaveLength(1);
+      expect(await repository.listForUser(realmId, defined(kept[1]))).toHaveLength(1);
+      expect(await repository.listForUser(realmId, defined(kept[2]))).toEqual([]);
     });
 
     it('runs one job per group and action, finds it only in its realm and group, and fails one', async () => {

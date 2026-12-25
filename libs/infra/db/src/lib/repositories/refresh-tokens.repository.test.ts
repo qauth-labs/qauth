@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +21,9 @@ import { createRefreshTokensRepository } from './refresh-tokens.repository';
  * race against Postgres.
  */
 
+/** An insert that returns the row it wrote: the client answers it with one row of no values. */
+const INSERT_RETURNING = /^insert\b[\s\S]*\breturning\b/i;
+
 interface CapturedQuery {
   readonly text: string;
   readonly values: readonly unknown[];
@@ -33,7 +37,8 @@ function createRecordingDb(): { db: DbClient; queries: CapturedQuery[] } {
       const text = typeof config === 'string' ? config : (config.text ?? '');
       const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
       queries.push({ text, values: params });
-      return Promise.resolve({ rows: [], rowCount: 0, fields: [], command: '', oid: 0 });
+      const rows = INSERT_RETURNING.test(text) ? [[]] : [];
+      return Promise.resolve({ rows, rowCount: rows.length, fields: [], command: '', oid: 0 });
     },
   };
   return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
@@ -60,7 +65,7 @@ describe('refresh-token rotation lock', () => {
     expect(update).toBeGreaterThan(lock);
     // Keyed on the owner of the token being rotated, read from the row.
     expect(sql[lock]).toContain('"user_id"');
-    expect(queries[lock].values).toContain('token-1');
+    expect(queries[lock]?.values).toContain('token-1');
   });
 
   it.each([
@@ -133,14 +138,14 @@ describe('refresh-token rotation lock', () => {
     const update = sql.findIndex((t) => t.startsWith('update "refresh_tokens"'));
     expect(sql[lock]).toContain('"user_id"');
     expect(sql[lock]).toContain('"authorization_code_id"');
-    expect(queries[lock].values).toContain(CODE_ID);
+    expect(queries[lock]?.values).toContain(CODE_ID);
     // The family is named under the lock, before the UPDATE.
     expect(family).toBeGreaterThan(lock);
     expect(update).toBeGreaterThan(family);
-    expect(queries[family].values).toContain(CODE_ID);
+    expect(queries[family]?.values).toContain(CODE_ID);
     // The whole family, found through the token that carries the link.
     expect(sql[update]).toContain('"family_id" in (select "family_id"');
-    expect(queries[update].values).toContain(CODE_ID);
+    expect(queries[update]?.values).toContain(CODE_ID);
   });
 
   it("uses the caller's transaction when one is passed", async () => {
@@ -207,7 +212,7 @@ describe('the client token lock (#631)', () => {
     // Keyed on the client of the token being rotated, read from the row.
     expect(sql[clientLock]).toContain('"oauth_client_id"');
     expect(sql[clientLock]).toContain('::uuid::text');
-    expect(queries[clientLock].values).toContain('token-1');
+    expect(queries[clientLock]?.values).toContain('token-1');
   });
 
   it('every insert takes the client lock shared first, in a transaction it opens when given none', async () => {
@@ -236,14 +241,14 @@ describe('the client token lock (#631)', () => {
     expect(insert).toBeGreaterThan(lock);
     expect(commit).toBeGreaterThan(insert);
     expect(ownSql[lock]).toContain(CLIENT_KEY);
-    expect(own.queries[lock].values).toContain(CLIENT_ID);
+    expect(own.queries[lock]?.values).toContain(CLIENT_ID);
 
     const caller = createRecordingDb();
     await createRefreshTokensRepository(caller.db).create(token, caller.db);
     const callerSql = texts(caller.queries);
     expect(callerSql).not.toContain('begin');
     expect(callerSql[0]).toContain(CLIENT_KEY);
-    expect(callerSql[1].startsWith('insert into "refresh_tokens"')).toBe(true);
+    expect(callerSql[1]?.startsWith('insert into "refresh_tokens"')).toBe(true);
   });
 
   it('revokeAllForClient takes only the client lock, exclusive, before its UPDATE', async () => {
@@ -263,7 +268,7 @@ describe('the client token lock (#631)', () => {
     // One lock, however many users hold the client's tokens.
     expect(locks).toHaveLength(1);
     expect(sql[lock]).toContain(CLIENT_KEY);
-    expect(queries[lock].values).toContain(CLIENT_ID);
+    expect(queries[lock]?.values).toContain(CLIENT_ID);
     expect(begin).toBeGreaterThanOrEqual(0);
     expect(lock).toBeGreaterThan(begin);
     expect(update).toBeGreaterThan(lock);
@@ -296,8 +301,8 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
     expect(sql[2]).toMatch(/pg_advisory_xact_lock\(/);
     expect(sql[2]).toContain(REALM_KEY);
     expect(sql[2]).not.toContain(CLIENT_KEY);
-    expect(queries[2].values).toContain(REALM_ID);
-    expect(sql[3].startsWith('update "refresh_tokens"')).toBe(true);
+    expect(queries[2]?.values).toContain(REALM_ID);
+    expect(sql[3]?.startsWith('update "refresh_tokens"')).toBe(true);
     // The realm's clients by a subquery, not a list of their ids.
     expect(sql[3]).toContain('from "oauth_clients" where "oauth_clients"."realm_id" =');
     expect(sql[3]).toContain('"created_at" >=');
@@ -329,14 +334,14 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
     const sql = texts(queries);
     expect(sql[2]).toMatch(/pg_advisory_xact_lock\(/);
     expect(sql[2]).toContain(REALM_KEY);
-    expect(sql[3].startsWith('update "refresh_tokens"')).toBe(true);
+    expect(sql[3]?.startsWith('update "refresh_tokens"')).toBe(true);
     expect(sql[3]).toContain('from "oauth_clients" where "oauth_clients"."realm_id" =');
     expect(sql[3]).toContain('"family_created_at" >=');
     expect(sql[3]).toContain('"auth_time" <=');
     // A family that names no sign-in goes with the session it is linked to.
     expect(sql[3]).toContain('"auth_time" is null and exists (select 1 from');
     expect(sql[3]).toContain('"sessions"."revoked_at" is not null');
-    expect(queries[3].values).toEqual(
+    expect(queries[3]?.values).toEqual(
       expect.arrayContaining([1_800_000_000_000, 1_800_000_005_000])
     );
     expect(sql).toHaveLength(5);
@@ -400,14 +405,14 @@ describe('refresh-token purge', () => {
     const sql = texts(queries);
     expect(sql).toHaveLength(4);
     expect(sql[1]).toContain('set_config(name');
-    const statement = sql[2];
+    const statement = defined(sql[2]);
     expect(statement.startsWith('delete from "refresh_tokens"')).toBe(true);
     // The family test is correlated on family_id and asks for a live row,
     // so a rotated token outlives its own expiry while its family is live.
     expect(statement).toMatch(/not exists \(select 1 from "refresh_tokens" "live"/);
     expect(statement).toContain('"live"."family_id" = "refresh_tokens"."family_id"');
     expect(statement).toContain('"live"."expires_at" >=');
-    const [before, after] = queries[2].values;
+    const [before, after] = defined(queries[2]).values;
     expect(before).toBe(after);
   });
 });
@@ -449,9 +454,9 @@ describe('the refresh families of a logout-only session (#1144)', () => {
     expect(sql[link]).toContain('"authorization_codes"."id" = $');
     expect(sql[link]).toContain(`"sessions"."kind" <> 'browser'`);
     expect(sql[link]).toContain('on conflict do nothing');
-    expect(queries[link].values).toEqual(expect.arrayContaining([FAMILY_ID, CODE_ID]));
+    expect(queries[link]?.values).toEqual(expect.arrayContaining([FAMILY_ID, CODE_ID]));
     // The refresh row itself names no session (#549).
-    expect(JSON.stringify(queries[insert].values)).not.toContain(SESSION_ID);
+    expect(JSON.stringify(defined(queries[insert]).values)).not.toContain(SESSION_ID);
   });
 
   it('links an administrative family to its code’s session whatever its kind (#958)', async () => {
@@ -486,7 +491,7 @@ describe('the refresh families of a logout-only session (#1144)', () => {
     );
     expect(select).toContain('"session_refresh_families"."family_id" = $');
     expect(select).toContain('"sessions"."realm_id" = $');
-    expect(queries[0].values).toEqual(expect.arrayContaining([FAMILY_ID, REALM_ID]));
+    expect(queries[0]?.values).toEqual(expect.arrayContaining([FAMILY_ID, REALM_ID]));
   });
 
   it('links nothing for a rotation, which no code started', async () => {
@@ -542,7 +547,7 @@ describe("a client's refresh families (#625)", () => {
     // only as whether it is set.
     expect(select).not.toContain('"token_hash"');
     expect(select).toContain('("refresh_tokens"."previous_token_hash" is not null)');
-    expect(queries[0].values).toEqual(
+    expect(queries[0]?.values).toEqual(
       expect.arrayContaining([REALM_ID, CLIENT_ID, 1_700_000_000_000, FAMILY_ID, 21])
     );
   });

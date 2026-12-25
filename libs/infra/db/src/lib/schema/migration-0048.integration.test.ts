@@ -23,6 +23,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -91,7 +92,7 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
     const {
       rows: [realm],
     } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
-    return realm.id;
+    return defined(realm).id;
   }
 
   async function seedUser(realmId: string): Promise<string> {
@@ -100,7 +101,7 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
     } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
       realmId,
     ]);
-    return user.id;
+    return defined(user).id;
   }
 
   /** A client as the previous release writes one: it does not name the new columns. */
@@ -112,7 +113,7 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
        VALUES ($1, $2, 'hash', 'Notes', '["https://notes.example.com/cb"]', true) RETURNING id`,
       [realmId, clientId]
     );
-    return client.id;
+    return defined(client).id;
   }
 
   /**
@@ -182,10 +183,10 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
          FROM oauth_clients WHERE id = $1`,
       [id]
     );
-    expect(afterRow.row).toEqual(beforeRow.row);
-    expect(afterRow.first_party_profile).toBeNull();
-    expect(afterRow.first_party_policy).toBeNull();
-    expect(afterRow.first_party_reason).toBeNull();
+    expect(defined(afterRow).row).toEqual(defined(beforeRow).row);
+    expect(defined(afterRow).first_party_profile).toBeNull();
+    expect(defined(afterRow).first_party_policy).toBeNull();
+    expect(defined(afterRow).first_party_reason).toBeNull();
   });
 
   it('adds nullable columns with no default, so the previous release keeps writing clients', async () => {

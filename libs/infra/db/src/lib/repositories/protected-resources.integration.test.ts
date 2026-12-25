@@ -10,7 +10,7 @@
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -70,6 +70,7 @@ describe('protected resources (real Postgres, #1087)', () => {
       .db.insert(realms)
       .values({ name: `${name}-${Math.random().toString(36).slice(2)}` })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -181,6 +182,7 @@ describe('protected resources (real Postgres, #1087)', () => {
   /** A user of the realm, the developer who registers a resource (#605). */
   async function developer(realmId: string): Promise<string> {
     const [row] = await database().db.insert(users).values({ realmId }).returning({ id: users.id });
+    assert.isDefined(row);
     return row.id;
   }
 

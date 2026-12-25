@@ -22,6 +22,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { isVerifiedDomain } from '@qauth-labs/shared-validation';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -79,7 +80,7 @@ describe('migration 0047 — oauth_clients.verified_domain (seed-then-migrate)',
     const {
       rows: [realm],
     } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
-    return realm.id;
+    return defined(realm).id;
   }
 
   /** A client as the previous release writes one: it does not name the new column. */
@@ -91,7 +92,7 @@ describe('migration 0047 — oauth_clients.verified_domain (seed-then-migrate)',
        VALUES ($1, $2, 'hash', 'Notes', '["https://notes.example.com/cb"]', true) RETURNING id`,
       [realmId, clientId]
     );
-    return client.id;
+    return defined(client).id;
   }
 
   async function setVerifiedDomain(id: string, value: string | null): Promise<void> {
@@ -116,8 +117,8 @@ describe('migration 0047 — oauth_clients.verified_domain (seed-then-migrate)',
       `SELECT ${ROW_WITHOUT_VERIFIED_DOMAIN} AS row, verified_domain FROM oauth_clients WHERE id = $1`,
       [id]
     );
-    expect(afterRow.row).toEqual(beforeRow.row);
-    expect(afterRow.verified_domain).toBeNull();
+    expect(defined(afterRow).row).toEqual(defined(beforeRow).row);
+    expect(defined(afterRow).verified_domain).toBeNull();
   });
 
   it('adds a nullable column with no default, so the previous release keeps writing clients', async () => {
@@ -150,7 +151,7 @@ describe('migration 0047 — oauth_clients.verified_domain (seed-then-migrate)',
       `SELECT verified_domain FROM oauth_clients WHERE id = $1`,
       [id]
     );
-    expect(row.verified_domain).toBe('notes.example.com');
+    expect(defined(row).verified_domain).toBe('notes.example.com');
   });
 
   it('holds a verified domain only in the form the screens show, as isVerifiedDomain reads it', async () => {

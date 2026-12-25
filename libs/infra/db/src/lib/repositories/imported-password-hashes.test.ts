@@ -1,6 +1,7 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
 import { createUserCredentialsRepository } from './user-credentials.repository';
@@ -47,6 +48,7 @@ describe('userCredentials.replacePasswordHash (#1342)', () => {
     );
     expect(queries).toHaveLength(1);
     const [query] = queries;
+    assert.isDefined(query);
     expect(query.text).toMatch(/^update "user_credentials"/);
     expect(query.text).toMatch(/"user_credentials"\."credential_data" ->> 'password_hash' = \$\d+/);
     expect(query.values).toEqual(
@@ -62,7 +64,7 @@ describe('userCredentials.replacePasswordHash (#1342)', () => {
       OLD_HASH,
       REPLACEMENT
     );
-    const set = queries[0].text.slice(0, queries[0].text.indexOf(' where '));
+    const set = defined(queries[0]).text.slice(0, defined(queries[0]).text.indexOf(' where '));
     expect(set).toMatch(
       /"credential_data" = "user_credentials"\."credential_data" \|\| \$\d+::jsonb/
     );
@@ -89,6 +91,8 @@ describe('userCredentials.listImportedPasswordHashes (#1342)', () => {
     await credentials.listImportedPasswordHashes(REALM_ID, { limit: 500 });
     await credentials.listImportedPasswordHashes(REALM_ID, { after: CREDENTIAL_ID, limit: 500 });
     const [first, next] = queries;
+    assert.isDefined(first);
+    assert.isDefined(next);
     expect(first.text).toMatch(/order by "user_credentials"\."id" asc limit \$\d+$/);
     expect(first.text).not.toMatch(/"id" > /);
     expect(first.values).toEqual([
@@ -111,8 +115,8 @@ describe('userCredentials.findImportedHashFormats (#1342)', () => {
     ]);
     expect(formats).toEqual(new Map([[CREDENTIAL_ID, 'pbkdf2-sha256']]));
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).toContain('from "user_credentials_imported_hash_formats"(');
-    expect(queries[0].values).toEqual([REALM_ID, [USER_ID]]);
+    expect(queries[0]?.text).toContain('from "user_credentials_imported_hash_formats"(');
+    expect(queries[0]?.values).toEqual([REALM_ID, [USER_ID]]);
   });
 
   it('asks nothing for no account', async () => {

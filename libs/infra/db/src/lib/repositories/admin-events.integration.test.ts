@@ -14,10 +14,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolClient } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { AdminEventInput, Database, DbTransaction, EventsRepository } from '../../types';
 import { canonicalizeJson } from '../admin-audit/canonical-json';
@@ -210,7 +211,7 @@ describe('admin events integration (real Postgres)', () => {
       const rows = await chainRows(realm);
       const hex = (hash: Buffer) => hash.toString('hex');
       expect(rows).toHaveLength(50);
-      expect(hex(rows[0].prev_hash)).toBe(GENESIS_HEX);
+      expect(hex(defined(rows[0]).prev_hash)).toBe(GENESIS_HEX);
       expect(rows.slice(1).map((row) => hex(row.prev_hash))).toEqual(
         rows.slice(0, -1).map((row) => hex(row.hash))
       );
@@ -223,9 +224,9 @@ describe('admin events integration (real Postgres)', () => {
         from: { seq: 0n, hash: GENESIS_HEX },
         rowsChecked: 50,
         head: {
-          id: rows[49].id,
-          seq: BigInt(rows[49].seq),
-          hash: rows[49].hash.toString('hex'),
+          id: defined(rows[49]).id,
+          seq: BigInt(defined(rows[49]).seq),
+          hash: defined(rows[49]).hash.toString('hex'),
         },
       });
       expect(await store.verifyChain(other)).toMatchObject({ ok: true, rowsChecked: 10 });
@@ -235,13 +236,14 @@ describe('admin events integration (real Postgres)', () => {
       const realm = randomUUID();
       await emitInTx(change(realm));
       const [row] = await chainRows(realm);
+      assert.isDefined(row);
       const page = await store.readAfter(realm, eventStreamStart(realm), 10);
 
       const expected = createHash('sha256')
         .update(`${EVENT_CHAIN_FORMAT}\0`, 'utf8')
         .update(row.prev_hash)
         .update(xidBytes(row.xid))
-        .update(canonicalizeJson(page.events[0].event), 'utf8')
+        .update(canonicalizeJson(defined(page.events[0]).event), 'utf8')
         .digest();
       expect(row.hash.toString('hex')).toBe(expected.toString('hex'));
     });
@@ -310,7 +312,7 @@ describe('admin events integration (real Postgres)', () => {
       expect(wrong).toMatchObject({
         ok: false,
         rowsChecked: 0,
-        break: { id: rows[2].id, seq: first.head.seq, reason: 'anchor_mismatch' },
+        break: { id: defined(rows[2]).id, seq: first.head.seq, reason: 'anchor_mismatch' },
       });
     });
 
@@ -337,7 +339,7 @@ describe('admin events integration (real Postgres)', () => {
       await tamper([
         [
           `UPDATE events SET data = jsonb_set(data, '{operation}', '"realms.delete"') WHERE id = $1`,
-          [rows[2].id],
+          [defined(rows[2]).id],
         ],
       ]);
 
@@ -346,29 +348,35 @@ describe('admin events integration (real Postgres)', () => {
         realmId: realm,
         from: { seq: 0n, hash: GENESIS_HEX },
         rowsChecked: 2,
-        break: { id: rows[2].id, seq: BigInt(rows[2].seq), reason: 'hash_mismatch' },
+        break: {
+          id: defined(rows[2]).id,
+          seq: BigInt(defined(rows[2]).seq),
+          reason: 'hash_mismatch',
+        },
       });
     });
 
     it('fails at the next row when the edited row was given a correct new hash', async () => {
       const realm = randomUUID();
       const rows = await fiveRows(realm);
-      await tamper([[`UPDATE events SET actor_id = 'someone-else' WHERE id = $1`, [rows[1].id]]]);
+      await tamper([
+        [`UPDATE events SET actor_id = 'someone-else' WHERE id = $1`, [defined(rows[1]).id]],
+      ]);
       const page = await store.readAfter(realm, eventStreamStart(realm), 10);
-      const edited = page.events.find((stored) => stored.event.id === rows[1].id);
+      const edited = page.events.find((stored) => stored.event.id === defined(rows[1]).id);
       if (!edited) throw new Error('edited row not read');
       const rehash = createHash('sha256')
         .update(`${EVENT_CHAIN_FORMAT}\0`, 'utf8')
-        .update(rows[1].prev_hash)
-        .update(xidBytes(rows[1].xid))
+        .update(defined(rows[1]).prev_hash)
+        .update(xidBytes(defined(rows[1]).xid))
         .update(canonicalizeJson(edited.event), 'utf8')
         .digest();
-      await tamper([[`UPDATE events SET hash = $2 WHERE id = $1`, [rows[1].id, rehash]]]);
+      await tamper([[`UPDATE events SET hash = $2 WHERE id = $1`, [defined(rows[1]).id, rehash]]]);
 
       expect(await store.verifyChain(realm)).toMatchObject({
         ok: false,
         rowsChecked: 2,
-        break: { id: rows[2].id, reason: 'prev_hash_mismatch' },
+        break: { id: defined(rows[2]).id, reason: 'prev_hash_mismatch' },
       });
     });
 
@@ -385,7 +393,10 @@ describe('admin events integration (real Postgres)', () => {
 
       await asOwner([
         'ALTER TABLE events DISABLE TRIGGER events_no_update',
-        [`UPDATE events SET xid = $2::xid8 WHERE id = $1`, [rows[4].id, rows[0].xid]],
+        [
+          `UPDATE events SET xid = $2::xid8 WHERE id = $1`,
+          [defined(rows[4]).id, defined(rows[0]).xid],
+        ],
         'ALTER TABLE events ENABLE TRIGGER events_no_update',
       ]);
 
@@ -395,7 +406,11 @@ describe('admin events integration (real Postgres)', () => {
         realmId: realm,
         from: { seq: 0n, hash: GENESIS_HEX },
         rowsChecked: 4,
-        break: { id: rows[4].id, seq: BigInt(rows[4].seq), reason: 'hash_mismatch' },
+        break: {
+          id: defined(rows[4]).id,
+          seq: BigInt(defined(rows[4]).seq),
+          reason: 'hash_mismatch',
+        },
       });
     });
 
@@ -404,14 +419,18 @@ describe('admin events integration (real Postgres)', () => {
     it('fails at the row after one deleted from the middle', async () => {
       const realm = randomUUID();
       const rows = await fiveRows(realm);
-      await pool().query('DELETE FROM events WHERE id = $1', [rows[2].id]);
+      await pool().query('DELETE FROM events WHERE id = $1', [defined(rows[2]).id]);
 
       expect(await store.verifyChain(realm)).toEqual({
         ok: false,
         realmId: realm,
         from: { seq: 0n, hash: GENESIS_HEX },
         rowsChecked: 2,
-        break: { id: rows[3].id, seq: BigInt(rows[3].seq), reason: 'prev_hash_mismatch' },
+        break: {
+          id: defined(rows[3]).id,
+          seq: BigInt(defined(rows[3]).seq),
+          reason: 'prev_hash_mismatch',
+        },
       });
     });
 
@@ -421,13 +440,13 @@ describe('admin events integration (real Postgres)', () => {
       await tamper([
         [
           `UPDATE events SET category = 'user', prev_hash = NULL, hash = NULL WHERE id = $1`,
-          [rows[1].id],
+          [defined(rows[1]).id],
         ],
       ]);
 
       expect(await store.verifyChain(realm)).toMatchObject({
         ok: false,
-        break: { id: rows[2].id, reason: 'prev_hash_mismatch' },
+        break: { id: defined(rows[2]).id, reason: 'prev_hash_mismatch' },
       });
     });
 
@@ -439,7 +458,7 @@ describe('admin events integration (real Postgres)', () => {
       if (!kept.ok || !kept.head) throw new Error('expected a head');
       await pool().query('DELETE FROM events WHERE realm_id = $1 AND seq >= $2', [
         realm,
-        rows[3].seq,
+        defined(rows[3]).seq,
       ]);
 
       expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 3 });
@@ -457,30 +476,32 @@ describe('admin events integration (real Postgres)', () => {
       const rows = await fiveRows(realm);
       const kept = await store.verifyChain(realm);
       if (!kept.ok || !kept.head) throw new Error('expected a head');
-      await tamper([[`UPDATE events SET actor_id = 'someone-else' WHERE id = $1`, [rows[4].id]]]);
-      expect(await store.verifyChain(realm, kept.head)).toMatchObject({
-        ok: false,
-        break: { id: rows[4].id, reason: 'anchor_mismatch' },
-      });
-
       await tamper([
-        [`UPDATE events SET hash = $2 WHERE id = $1`, [rows[4].id, Buffer.alloc(32, 3)]],
+        [`UPDATE events SET actor_id = 'someone-else' WHERE id = $1`, [defined(rows[4]).id]],
       ]);
       expect(await store.verifyChain(realm, kept.head)).toMatchObject({
         ok: false,
-        break: { id: rows[4].id, reason: 'anchor_mismatch' },
+        break: { id: defined(rows[4]).id, reason: 'anchor_mismatch' },
+      });
+
+      await tamper([
+        [`UPDATE events SET hash = $2 WHERE id = $1`, [defined(rows[4]).id, Buffer.alloc(32, 3)]],
+      ]);
+      expect(await store.verifyChain(realm, kept.head)).toMatchObject({
+        ok: false,
+        break: { id: defined(rows[4]).id, reason: 'anchor_mismatch' },
       });
     });
 
     it('reports a row it cannot read back as unreadable', async () => {
       const realm = randomUUID();
       const rows = await fiveRows(realm);
-      await tamper([[`UPDATE events SET schema_version = 9 WHERE id = $1`, [rows[4].id]]]);
+      await tamper([[`UPDATE events SET schema_version = 9 WHERE id = $1`, [defined(rows[4]).id]]]);
 
       expect(await store.verifyChain(realm)).toMatchObject({
         ok: false,
         rowsChecked: 4,
-        break: { id: rows[4].id, reason: 'unreadable_row' },
+        break: { id: defined(rows[4]).id, reason: 'unreadable_row' },
       });
     });
   });
@@ -527,6 +548,7 @@ describe('admin events integration (real Postgres)', () => {
       const realm = randomUUID();
       await emitInTx(change(realm));
       const [head] = await chainRows(realm);
+      assert.isDefined(head);
       const insert = (category: string, prev: Buffer | null, hash: Buffer | null) =>
         pool().query(
           `INSERT INTO events (id, realm_id, category, type, time, data, schema_version, prev_hash, hash)
@@ -557,6 +579,7 @@ describe('admin events integration (real Postgres)', () => {
       const realm = randomUUID();
       await emitInTx(change(realm));
       const [head] = await chainRows(realm);
+      assert.isDefined(head);
 
       await expect(
         pool().query(
@@ -578,7 +601,7 @@ describe('admin events integration (real Postgres)', () => {
         `SELECT seq::text FROM events WHERE realm_id = $1 AND hash IS NOT NULL`,
         [realm]
       );
-      const below = BigInt(rows[0].seq) - 1n;
+      const below = BigInt(defined(rows[0]).seq) - 1n;
 
       // An unused seq below the head's, with the head's hash as prev_hash:
       // kept, it would leave the head where it was, and every later writer
@@ -589,7 +612,7 @@ describe('admin events integration (real Postgres)', () => {
             `INSERT INTO events (seq, id, realm_id, category, type, time, data, schema_version, prev_hash, hash)
              OVERRIDING SYSTEM VALUE
              VALUES ($4, uuidv7(), $1, 'admin', 'urn:qauth:event:admin.change_applied:v1-rc.0', 0, '{}', 1, $2, $3)`,
-            [realm, head.hash, Buffer.alloc(32, 7), seq.toString()]
+            [realm, defined(head).hash, Buffer.alloc(32, 7), seq.toString()]
           )
         ).rejects.toMatchObject({ code: '23514', constraint: 'events_seq_from_identity' });
       }
@@ -673,7 +696,7 @@ describe('admin events integration (real Postgres)', () => {
       await emitInTx(change(realm, { approvals }));
 
       const page = await store.readAfter(realm, eventStreamStart(realm), 10);
-      expect(page.events[0].event).toMatchObject({
+      expect(page.events[0]?.event).toMatchObject({
         category: 'admin',
         type: 'urn:qauth:event:admin.change_applied:v1-rc.0',
         data: { approvals },
@@ -793,6 +816,7 @@ describe('admin events integration (real Postgres)', () => {
       const realm = randomUUID();
       const id = await emitInTx(change(realm));
       const [head] = await chainRows(realm);
+      assert.isDefined(head);
       if (!writer) throw new Error('no writer pool');
 
       const { rows: heads } = await writer.query(

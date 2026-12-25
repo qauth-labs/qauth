@@ -11,10 +11,11 @@
  */
 import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { InvalidRealmHostError } from '@qauth-labs/shared-validation';
 import { eq } from 'drizzle-orm';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realmHosts, realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -773,8 +774,8 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       const all = await repo.pageAll({ limit: 100 });
       expect(all).toHaveLength(ids.length);
       for (let index = 1; index < all.length; index += 1) {
-        const previous = all[index - 1];
-        const current = all[index];
+        const previous = defined(all[index - 1]);
+        const current = defined(all[index]);
         const before =
           previous.createdAt > current.createdAt ||
           (previous.createdAt === current.createdAt && previous.id > current.id);
@@ -786,17 +787,18 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       for (;;) {
         const page = await repo.pageAll({ limit: 1, ...(after === undefined ? {} : { after }) });
         if (page.length === 0) break;
-        const last = page[page.length - 1];
+        const last = defined(page[page.length - 1]);
         seen.push(...page.map((realm) => realm.id));
         after = { at: last.createdAt, id: last.id };
       }
       expect(seen).toEqual(all.map((realm) => realm.id));
 
       // Only the realms a caller may read: the same order, the same keyset.
-      const only = [ids[0], ids[2], ids[3]];
+      const only = [defined(ids[0]), defined(ids[2]), defined(ids[3])];
       const named = (await repo.pageAll({ limit: 100 }, { only })).map((realm) => realm.id);
       expect(named).toEqual(all.map((realm) => realm.id).filter((id) => only.includes(id)));
       const [first] = await repo.pageAll({ limit: 1 }, { only });
+      assert.isDefined(first);
       expect(
         (
           await repo.pageAll({ limit: 100, after: { at: first.createdAt, id: first.id } }, { only })

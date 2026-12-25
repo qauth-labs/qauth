@@ -14,6 +14,7 @@
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { resolveFirstPartyProfile } from '@qauth-labs/shared-validation';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -97,7 +98,7 @@ describe('provisionSystemClient (real Postgres)', () => {
       clientId: 'system',
       firstPartyChanged: true,
     });
-    const row = await systemRow(realmId);
+    const row = defined(await systemRow(realmId));
     expect(row).toMatchObject({
       clientId: 'system',
       // The developer API's audience from the start (#524), as the auth
@@ -203,7 +204,7 @@ describe('provisionSystemClient (real Postgres)', () => {
   it('gives a row provisioned without hosted flows its sign-up on the next run, with no profile event', async () => {
     const realmId = await realm('master');
     await provisionSystemClient(db(), 'master', SPEC);
-    const first = await systemRow(realmId);
+    const first = defined(await systemRow(realmId));
     await db().update(oauthClients).set({ hostedFlows: null }).where(eq(oauthClients.id, first.id));
 
     const again = await provisionSystemClient(db(), 'master', SPEC);
@@ -266,7 +267,7 @@ describe('provisionSystemClient (real Postgres)', () => {
       systemClientSpecSchema.parse({ client_id: 'portal', redirect_uris: [CALLBACK], jwks: JWKS })
     );
 
-    expect((await systemRow(acme, 'portal')).firstPartyProfile).toBe('web_redirect');
+    expect((await systemRow(acme, 'portal'))?.firstPartyProfile).toBe('web_redirect');
     expect(await systemRow(other, 'portal')).toBeUndefined();
     expect(await systemRow(acme, 'system')).toBeUndefined();
   });
@@ -288,7 +289,7 @@ describe('provisionSystemClient (real Postgres)', () => {
       [realmId]
     );
     const cases = [
-      ['developer_owned', { developerId: developer.id }],
+      ['developer_owned', { developerId: defined(developer).id }],
       ['agent', { isAgent: true }],
       ['dynamic', { dynamicRegisteredAt: 1, metadata: { registrationType: 'dynamic' } }],
       ['cimd', { metadata: { registrationType: 'cimd' } }],

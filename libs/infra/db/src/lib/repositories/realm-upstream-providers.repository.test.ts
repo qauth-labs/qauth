@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -47,8 +48,8 @@ describe('realmUpstreamProviders (#639)', () => {
     await createRealmUpstreamProvidersRepository(db).listByRealm(REALM_ID);
 
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).toMatch(/"realm_id" = \$1/);
-    expect(queries[0].text).toMatch(
+    expect(queries[0]?.text).toMatch(/"realm_id" = \$1/);
+    expect(queries[0]?.text).toMatch(
       /order by "realm_upstream_providers"."display_order" asc, "realm_upstream_providers"."type" asc/i
     );
   });
@@ -68,7 +69,7 @@ describe('realmUpstreamProviders (#639)', () => {
         expect.arrayContaining(read.filter((name) => name !== 'realm_upstream_providers'))
       );
     }
-    expect(queries[0].text).toMatch(
+    expect(queries[0]?.text).toMatch(
       /order by "realm_upstream_providers"."display_order" asc, "realm_upstream_providers"."type" asc/i
     );
   });
@@ -80,12 +81,12 @@ describe('realmUpstreamProviders (#639)', () => {
       enabled: false,
     });
 
-    expect(queries[0].text).toMatch(/^update "realm_upstream_providers" set .*"updated_at" = /i);
-    expect(queries[0].text).toMatch(
+    expect(queries[0]?.text).toMatch(/^update "realm_upstream_providers" set .*"updated_at" = /i);
+    expect(queries[0]?.text).toMatch(
       /"realm_id" = \$\d+ and "realm_upstream_providers"\."type" = /i
     );
-    expect(queries[0].values).toContain(REALM_ID);
-    expect(queries[0].values).toContain('oidc_corp');
+    expect(queries[0]?.values).toContain(REALM_ID);
+    expect(queries[0]?.values).toContain('oidc_corp');
   });
 
   it('answers a realm id that is not a UUID without a statement', async () => {
@@ -112,12 +113,12 @@ describe('realmUpstreamProviders (#639)', () => {
     await repo.update(REALM_ID, 'oidc_corp', { hidden: true }, { expectedVersion: 7 });
     await repo.delete(REALM_ID, 'oidc_corp', { expectedVersion: 8 });
 
-    expect(queries[0].text).toMatch(/"version" = "realm_upstream_providers"\."version" \+ 1/);
-    expect(queries[0].text).not.toMatch(/where .*"version" = \$/);
-    expect(queries[1].text).toMatch(/where .*"realm_upstream_providers"\."version" = \$\d+/);
-    expect(queries[1].values).toContain(7);
-    expect(queries[2].text).toMatch(/^delete .*"realm_upstream_providers"\."version" = \$\d+/);
-    expect(queries[2].values).toContain(8);
+    expect(queries[0]?.text).toMatch(/"version" = "realm_upstream_providers"\."version" \+ 1/);
+    expect(defined(queries[0]).text).not.toMatch(/where .*"version" = \$/);
+    expect(queries[1]?.text).toMatch(/where .*"realm_upstream_providers"\."version" = \$\d+/);
+    expect(queries[1]?.values).toContain(7);
+    expect(queries[2]?.text).toMatch(/^delete .*"realm_upstream_providers"\."version" = \$\d+/);
+    expect(queries[2]?.values).toContain(8);
   });
 
   it('locks a provider’s trust per realm and type, shared to use it and alone to change it (#714)', async () => {
@@ -133,8 +134,8 @@ describe('realmUpstreamProviders (#639)', () => {
       'select pg_advisory_xact_lock(hashtextextended($1::text, 0))',
       'select pg_advisory_xact_lock(hashtextextended($1::text, 0))',
     ]);
-    expect(queries[0].values).toEqual(queries[1].values);
-    expect(queries[2].values).not.toEqual(queries[1].values);
+    expect(queries[0]?.values).toEqual(defined(queries[1]).values);
+    expect(defined(queries[2]).values).not.toEqual(defined(queries[1]).values);
   });
 
   it('ends a provider’s links through the definer function, and answers them (#714)', async () => {
@@ -147,9 +148,9 @@ describe('realmUpstreamProviders (#639)', () => {
       createRealmUpstreamProvidersRepository(db).endLinks(REALM_ID, 'oidc_corp', db)
     ).resolves.toEqual([{ credentialId: 'credential', userId: 'user' }]);
     // Every account's link at once, so its time limits are raised first (#1548).
-    expect(queries[0].text).toContain('set_config(name');
-    expect(queries[1].text).toContain('"upstream_provider_end_links"($1::uuid, $2::text)');
-    expect(queries[1].values).toEqual([REALM_ID, 'oidc_corp']);
+    expect(queries[0]?.text).toContain('set_config(name');
+    expect(queries[1]?.text).toContain('"upstream_provider_end_links"($1::uuid, $2::text)');
+    expect(queries[1]?.values).toEqual([REALM_ID, 'oidc_corp']);
   });
 
   it('says whether a delete removed a row', async () => {

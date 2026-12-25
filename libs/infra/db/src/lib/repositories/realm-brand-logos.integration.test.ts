@@ -11,7 +11,7 @@
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms } from '../schema';
 import { BRAND_LOGO_MAX_STORED_BYTES } from '../schema/realm-brand-logos';
@@ -59,6 +59,7 @@ describe('realm brand logos (real Postgres, #695)', () => {
       .db.insert(realms)
       .values({ name: `${name}-${Math.random().toString(36).slice(2)}` })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 

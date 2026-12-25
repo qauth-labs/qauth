@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { getTableConfig, PgDialect } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
@@ -95,7 +96,7 @@ describe('migration 0128 (the indexes admin approvals are removed by)', () => {
       return first !== undefined && 'name' in first ? first.name : undefined;
     });
     for (const key of foreignKeys) {
-      expect(leading).toContain(key.reference().columns[0].name);
+      expect(leading).toContain(defined(key.reference().columns[0]).name);
     }
   });
 });

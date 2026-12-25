@@ -24,6 +24,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -85,20 +86,20 @@ describe('migration 0054 — admin_approvals keep no request body (seed-then-mig
     const {
       rows: [user],
     } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realm.id,
+      defined(realm).id,
     ]);
     const canonical = {
       operationId: 'keys.rotate',
       method: 'POST',
-      params: { realmId: realm.id, keyId: 'signing-1' },
+      params: { realmId: defined(realm).id, keyId: 'signing-1' },
       query: { dryRun: 'false' },
       body: { smtpPassword: SECRET },
-      realmId: realm.id,
-      requester: { kind: 'human', realmId: realm.id, accountId: user.id },
+      realmId: defined(realm).id,
+      requester: { kind: 'human', realmId: defined(realm).id, accountId: defined(user).id },
     };
     const requestHash = createHash('sha256').update(JSON.stringify(canonical)).digest();
     const nonce = randomBytes(32);
-    const given = status === 'pending' ? [] : [{ approverId: user.id }];
+    const given = status === 'pending' ? [] : [{ approverId: defined(user).id }];
     const {
       rows: [approval],
     } = await db().query<{ id: string }>(
@@ -109,8 +110,8 @@ describe('migration 0054 — admin_approvals keep no request body (seed-then-mig
                '{"class": "security", "effects": [], "permissions": []}', 1, $7, $8, $9, $10, $11)
        RETURNING id`,
       [
-        realm.id,
-        user.id,
+        defined(realm).id,
+        defined(user).id,
         JSON.stringify(canonical),
         requestHash,
         randomBytes(32),
@@ -122,7 +123,7 @@ describe('migration 0054 — admin_approvals keep no request body (seed-then-mig
         status === 'consumed' ? NOW + 1_000 : null,
       ]
     );
-    return { id: approval.id, realmId: realm.id, requestHash, nonce };
+    return { id: defined(approval).id, realmId: defined(realm).id, requestHash, nonce };
   }
 
   interface Row {
@@ -143,7 +144,7 @@ describe('migration 0054 — admin_approvals keep no request body (seed-then-mig
          FROM admin_approvals WHERE id = $1`,
       [id]
     );
-    return row;
+    return defined(row);
   }
 
   it('moves the method, path parameters and query to their columns, and keeps no body or hash', async () => {
@@ -170,7 +171,7 @@ describe('migration 0054 — admin_approvals keep no request body (seed-then-mig
       `SELECT count(*) FROM information_schema.columns
         WHERE table_name = 'admin_approvals' AND column_name IN ('canonical_request', 'request_hash')`
     );
-    expect(Number(dropped.count)).toBe(0);
+    expect(Number(defined(dropped).count)).toBe(0);
   });
 
   it('retires an approval still open as expired: it has no display to show', async () => {

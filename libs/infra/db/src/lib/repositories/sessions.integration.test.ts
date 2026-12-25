@@ -16,9 +16,10 @@
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { NewSession, SessionsRepository } from '../../types';
 import type { DbClient } from '../db';
@@ -436,8 +437,8 @@ describe('sessions integration (real Postgres)', () => {
       expect(captured).toHaveLength(1);
 
       const { rows } = await pool().query(
-        `EXPLAIN (FORMAT JSON) ${captured[0].text}`,
-        captured[0].values
+        `EXPLAIN (FORMAT JSON) ${defined(captured[0]).text}`,
+        defined(captured[0]).values
       );
       const plan = rows[0]['QUERY PLAN'][0].Plan as Record<string, unknown>;
 
@@ -882,19 +883,21 @@ describe('sessions integration (real Postgres)', () => {
       await recordAt(older.id, app, now - 30_000);
 
       const [newest, second] = [a, b].sort((x, y) => (x.id < y.id ? 1 : -1));
+      assert.isDefined(newest);
+      assert.isDefined(second);
       const first = await repo.listForUser(realm, user, { limit: 2 });
       expect(first.map((row) => row.session.id)).toEqual([newest.id, second.id]);
-      const last = first[first.length - 1].session;
+      const last = defined(first[first.length - 1]).session;
       const rest = await repo.listForUser(realm, user, {
         limit: 10,
         after: { createdAt: last.createdAt, id: last.id },
       });
       expect(rest.map((row) => row.session.id)).toEqual([older.id, revoked.id]);
-      expect(rest[0].clients).toEqual([
+      expect(rest[0]?.clients).toEqual([
         expect.objectContaining({ oauthClientId: app, clientName: 'app' }),
       ]);
-      expect(rest[1].session.revokedReason).toBe('sign_out');
-      expect(rest[1].clients).toEqual([]);
+      expect(rest[1]?.session.revokedReason).toBe('sign_out');
+      expect(rest[1]?.clients).toEqual([]);
 
       expect(await repo.listForUser(other, user, { limit: 10 })).toEqual([]);
       expect(
@@ -939,16 +942,18 @@ describe('sessions integration (real Postgres)', () => {
       const live = { now, defaultMaxLifespanMs: 4 * HOUR };
 
       const [first, second] = [a, b].sort((x, y) => (x.id < y.id ? 1 : -1));
+      assert.isDefined(first);
+      assert.isDefined(second);
       const page = await repo.listLiveForUser(realm, user, { ...live, limit: 2 });
       expect(page.map((row) => row.session.id)).toEqual([first.id, second.id]);
-      const last = page[page.length - 1].session;
+      const last = defined(page[page.length - 1]).session;
       const rest = await repo.listLiveForUser(realm, user, {
         ...live,
         limit: 10,
         after: { lastSeenAt: last.lastSeenAt, id: last.id },
       });
       expect(rest.map((row) => row.session.id)).toEqual([newest.id]);
-      expect(rest[0].clients).toEqual([
+      expect(rest[0]?.clients).toEqual([
         expect.objectContaining({ oauthClientId: app, clientName: 'app' }),
       ]);
       // A session past SESSION_COOKIE_TTL, in a realm with no maximum.
@@ -982,8 +987,8 @@ describe('sessions integration (real Postgres)', () => {
       });
 
       expect(ended.map((row) => row.session.id)).toEqual([old.id]);
-      expect(ended[0].session.revokedReason).toBe('reset');
-      expect(ended[0].clients.map((client) => client.oauthClientId)).toEqual([app]);
+      expect(ended[0]?.session.revokedReason).toBe('reset');
+      expect(ended[0]?.clients.map((client) => client.oauthClientId)).toEqual([app]);
       expect(await used(code)).toBe(true);
       for (const live of [kept, fresh, theirs]) {
         expect((await repo.findById(realm, live.id))?.revokedAt).toBeNull();
@@ -1345,6 +1350,7 @@ describe('sessions integration (real Postgres)', () => {
       );
 
       const [listed] = await repo.listForUser(realm, user, { limit: 10 });
+      assert.isDefined(listed);
       expect(listed.session.id).toBe(created.id);
       expect(listed.clients).toEqual([]);
       expect(await repo.listForClient(realm, app, { limit: 10 })).toEqual([]);

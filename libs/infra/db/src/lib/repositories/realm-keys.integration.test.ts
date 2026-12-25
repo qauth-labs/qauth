@@ -12,9 +12,10 @@
  */
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { NewRealmKey, RealmKeysRepository } from '../../types';
 import { realms } from '../schema';
@@ -66,6 +67,7 @@ describe('realm_keys integration (real Postgres)', () => {
       .insert(realms)
       .values({ name: `realm-${Math.random().toString(36).slice(2)}` })
       .returning({ id: realms.id });
+    assert.isDefined(realm);
     return realm.id;
   }
 
@@ -608,7 +610,7 @@ describe('realm_keys integration (real Postgres)', () => {
             [`qauth:realm-keys:${id}`]
           );
           await client.query('ROLLBACK');
-          return rows[0].free;
+          return defined(rows[0]).free;
         } finally {
           client.release();
         }
@@ -683,8 +685,8 @@ describe('realm_keys integration (real Postgres)', () => {
       const page = await keys.listByKekRef('kek-old', null, 2);
       const byId = [first, second, retired].sort((a, b) => (a.id < b.id ? -1 : 1));
       expect(page).toEqual(byId.slice(0, 2).map(({ id, realmId, kid }) => ({ id, realmId, kid })));
-      await expect(keys.listByKekRef('kek-old', page[1].id, 2)).resolves.toEqual([
-        { id: byId[2].id, realmId: byId[2].realmId, kid: byId[2].kid },
+      await expect(keys.listByKekRef('kek-old', defined(page[1]).id, 2)).resolves.toEqual([
+        { id: defined(byId[2]).id, realmId: defined(byId[2]).realmId, kid: defined(byId[2]).kid },
       ]);
     });
 
@@ -1015,12 +1017,14 @@ describe('realm_keys integration (real Postgres)', () => {
           .sort()
       );
       expect(await keys.listByRealm(otherRealm)).toHaveLength(1);
-      expect((await keys.listPublicByRealm(realmId)).map((key) => key.kid)).toEqual([kept[1].kid]);
+      expect((await keys.listPublicByRealm(realmId)).map((key) => key.kid)).toEqual([
+        defined(kept[1]).kid,
+      ]);
 
       // The provider's keys go the same way, with their public rows.
       await expect(
         keys.deleteByScope(realmId, 'upstream_client_assertion', 'sub-1')
-      ).resolves.toEqual([kept[1].kid]);
+      ).resolves.toEqual([defined(kept[1]).kid]);
       await expect(keys.listPublicByRealm(realmId)).resolves.toEqual([]);
       await expect(keys.deleteByScope(realmId, 'webhook_signing', 'sub-1')).resolves.toEqual([]);
     });

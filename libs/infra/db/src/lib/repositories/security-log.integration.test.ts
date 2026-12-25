@@ -16,7 +16,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { EmitEvent, EventsRepository } from '../../types';
 import { realms, userDevices, users } from '../schema';
@@ -95,7 +95,9 @@ describe('device records and the security log reads (real Postgres, #689)', () =
 
   async function seedUser(name: string) {
     const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(realm);
     const [user] = await db().insert(users).values({ realmId: realm.id }).returning();
+    assert.isDefined(user);
     return { realmId: realm.id, userId: user.id };
   }
 
@@ -120,6 +122,7 @@ describe('device records and the security log reads (real Postgres, #689)', () =
     it('keeps one browser apart per account: the same browser is new to a second account', async () => {
       const first = await seedUser('realm-first');
       const [second] = await db().insert(users).values({ realmId: first.realmId }).returning();
+      assert.isDefined(second);
       const deviceHash = hashOf(randomUUID());
       await devices.recordSignIn({ ...first, deviceHash, at: 1_000 });
       await expect(

@@ -11,7 +11,8 @@
  * (`requireDockerOrSkip`).
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { UserCredentialsRepository } from '../../types';
 import { realms, users } from '../schema';
@@ -58,12 +59,14 @@ describe('imported password hashes (real Postgres, #1342)', () => {
 
   async function seedRealm(name: string): Promise<string> {
     const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(realm);
     return realm.id;
   }
 
   /** An account of the realm whose password is stored as `hash`, as an import stores one. */
   async function seedAccount(realmId: string, address: string, hash: string) {
     const [user] = await db().insert(users).values({ realmId }).returning({ id: users.id });
+    assert.isDefined(user);
     const credential = await credentials.create({
       userId: user.id,
       realmId,
@@ -158,7 +161,7 @@ describe('imported password hashes (real Postgres, #1342)', () => {
 
     const first = await credentials.listImportedPasswordHashes(realmId, { limit: 2 });
     const rest = await credentials.listImportedPasswordHashes(realmId, {
-      after: first[1].id,
+      after: defined(first[1]).id,
       limit: 2,
     });
     expect([...first, ...rest].map((row) => row.id)).toEqual([...ids].sort());
