@@ -231,7 +231,7 @@ export function opensslSetup(
   const flags: string[] = [];
   let config: string | undefined;
   for (let i = 0; i < given.length; i += 1) {
-    const flag = given[i];
+    const flag = given[i] ?? '';
     if (OPENSSL_FLAGS.includes(flag)) {
       if (!flags.includes(flag)) flags.push(flag);
     } else if (flag.startsWith('--openssl-config=')) {
@@ -332,8 +332,8 @@ function parseFailure(
   if (payload.length < 7) return undefined;
   const code = payload.readUInt8(4);
   const length = payload.readUInt16BE(5);
-  if (code >= FETCH_PROCESS_FAILURE_REASONS.length) return undefined;
   const reason = FETCH_PROCESS_FAILURE_REASONS[code];
+  if (reason === undefined) return undefined;
   // The reason is the pool's where it can tell. A `timeout` is never the
   // process's to give: the pool keeps the deadlines. The body cap is passed
   // only once a response is coming, after the TLS handshake: a `size` before
@@ -556,7 +556,8 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
   /** The idle process that last ran an exchange of `origin`, if any. */
   const idleFor = (origin: string): FetchProcess | undefined => {
     for (let i = idle.length - 1; i >= 0; i -= 1) {
-      if (idle[i].origin === origin) return idle[i];
+      const proc = idle[i];
+      if (proc?.origin === origin) return proc;
     }
     return undefined;
   };
@@ -882,7 +883,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
    * The idle process to end for room: the one idle longest whose origin no
    * waiting call wants, else the one idle longest.
    */
-  const toEnd = (): FetchProcess => {
+  const toEnd = (): FetchProcess | undefined => {
     for (const proc of idle) {
       if (!waiting.some((call) => call.origin === proc.origin)) return proc;
     }
@@ -910,6 +911,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
     promised.clear();
     for (let i = 0; i < waiting.length;) {
       const call = waiting[i];
+      if (call === undefined) break;
       const family = (held.get(call.family) ?? 0) + (promised.get(call.family) ?? 0);
       if (family >= limits.maxProcessesPerFamily) {
         i += 1;
@@ -922,10 +924,11 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
         start(call);
         continue;
       }
+      const ending = leaving > 0 ? undefined : toEnd();
       if (leaving > 0) {
         leaving -= 1;
-      } else if (idle.length > 0) {
-        kill(toEnd(), undefined, false);
+      } else if (ending !== undefined) {
+        kill(ending, undefined, false);
       } else {
         // Nothing to promise: the first process to finish is ended for it.
         i += 1;

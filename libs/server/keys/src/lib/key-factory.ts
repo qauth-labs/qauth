@@ -379,7 +379,7 @@ interface KeyRequest {
   readonly definition: KeyPurposeDefinition;
   readonly scopeId: string | null;
   /** The requested algorithm first, then the hybrid companion, then the hash-based key. */
-  readonly algorithms: readonly KeyAlgorithm[];
+  readonly algorithms: readonly [KeyAlgorithm, ...KeyAlgorithm[]];
   readonly status: NewKeyStatus;
 }
 
@@ -475,7 +475,7 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       );
     }
 
-    const algorithms: KeyAlgorithm[] = [algorithm];
+    const algorithms: [KeyAlgorithm, ...KeyAlgorithm[]] = [algorithm];
     const companions = hybridCompanionsOf(definition);
     // Every classical key of a purpose that pairs its keys leads a set of its
     // own (ADR-022 §5, #1235): an RS256 token key as well as the realm's
@@ -806,8 +806,8 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
                 stored: { key: { ...row, publishAt: null } },
                 created: Object.freeze({ ...base, publishAt: null }),
               };
-          const [created] = await writeKeys([prepared], tx);
-          return created;
+          await writeKeys([prepared], tx);
+          return prepared.created;
         }, input.tx);
       } finally {
         material.fill(0);
@@ -903,14 +903,15 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
         );
         const next = keys.filter((key) => key.status === 'next');
         const active = keys.filter((key) => key.status === 'active');
-        if (next.length !== 1) {
+        const [incoming] = next;
+        if (incoming === undefined || next.length !== 1) {
           throw new KeyChangeRefusedError(
             'NO_NEXT_KEY',
             `The scope holds no next '${algorithm}' key for purpose '${purpose}'`
           );
         }
         const at = now();
-        const notBefore = shownAt(next[0]) + prepublishMs;
+        const notBefore = shownAt(incoming) + prepublishMs;
         if (at < notBefore) {
           throw new KeyChangeRefusedError(
             'OVERLAP_NOT_ELAPSED',
@@ -933,14 +934,14 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
         }
         const activated = await store.updateStatus(
           realmId,
-          next[0].kid,
+          incoming.kid,
           { status: 'active', activateAt: at },
           tx
         );
         if (activated === undefined) throw keyChanged(purpose);
 
         return Object.freeze({
-          activatedKid: next[0].kid,
+          activatedKid: incoming.kid,
           retiredKid: active[0]?.kid ?? null,
           activateAt: at,
           unpublishAt: active.length > 0 ? unpublishAt : null,

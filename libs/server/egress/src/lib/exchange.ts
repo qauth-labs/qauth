@@ -109,7 +109,12 @@ export const dialPinned: Dial = (hostname, addresses, port) => {
       callback(null, pinned);
       return;
     }
-    callback(null, pinned[0].address, pinned[0].family);
+    const [first] = pinned;
+    if (first === undefined) {
+      callback(new Error('No checked address to dial'), '');
+      return;
+    }
+    callback(null, first.address, first.family);
   };
   return netConnect({
     host: hostname,
@@ -685,7 +690,7 @@ function utf8Prefix(text: string, maxBytes: number): Buffer {
   let end = maxBytes;
   // A continuation byte (10xxxxxx) after the cut: the cut is inside a
   // character, which is left out whole.
-  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end -= 1;
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
   return bytes.subarray(0, end);
 }
 

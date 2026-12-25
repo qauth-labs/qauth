@@ -1309,7 +1309,8 @@ export function createInProcessSignerWithKeyLists(
       const usable = (status: SignerKeyRecord['status']) =>
         records.filter((key) => key.status === status && key.algorithm === 'HS256');
       const active = usable('active');
-      if (active.length !== 1) {
+      const [current] = active;
+      if (current === undefined || active.length !== 1) {
         throw new SignerKeyNotFoundError(realmId, 'webhook_signing', { algorithm: 'HS256' });
       }
       // During a rotation the next secret signs too, so a receiver that has
@@ -1317,7 +1318,7 @@ export function createInProcessSignerWithKeyLists(
       // headers"). The key list is oldest first, so the order is stable.
       const content = bufferSource(webhookSignedContent(id, timestamp, body));
       const signatures: string[] = [];
-      for (const record of [active[0], ...usable('next')]) {
+      for (const record of [current, ...usable('next')]) {
         const key = await webhookKey(realmId, subscriptionId, record);
         signatures.push(formatWebhookSignature(await crypto.subtle.sign('HMAC', key, content)));
       }
@@ -1676,7 +1677,7 @@ function resolveWebhookBody(body: unknown): Uint8Array {
  * {@link MAX_REQUEST_OBJECT_CERTIFICATE_LENGTH} characters. A frozen copy, so
  * what is checked is what is signed.
  */
-function resolveCertificateChain(chain: unknown): readonly string[] {
+function resolveCertificateChain(chain: unknown): readonly [string, ...string[]] {
   const refusal = () =>
     new SignerRequestRefusedError(
       'INVALID_CERTIFICATE_CHAIN',
@@ -1701,7 +1702,7 @@ function resolveCertificateChain(chain: unknown): readonly string[] {
       throw refusal();
     }
   }
-  return Object.freeze(copy as string[]);
+  return Object.freeze(copy as [string, ...string[]]);
 }
 
 /** The public key identity a base64 DER certificate holds, or a refusal. */
@@ -1838,8 +1839,8 @@ export function signingKeyOf(
   at: number
 ): SignerKeyRecord | undefined {
   const active = records.filter((key) => key.status === 'active' && key.algorithm === algorithm);
-  if (active.length !== 1) return undefined;
   const [key] = active;
+  if (key === undefined || active.length !== 1) return undefined;
   if (key.activateAt === null || key.activateAt <= at) return key;
   const outgoing = records.filter(
     (record) =>
@@ -1887,8 +1888,8 @@ function signingLeadOf(
   const active = records.filter(
     (key) => key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
   );
-  if (active.length !== 1) return undefined;
   const [key] = active;
+  if (key === undefined || active.length !== 1) return undefined;
   if (key.activateAt === null || key.activateAt <= at) return key;
   const outgoing = records.filter(
     (record) =>

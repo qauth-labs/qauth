@@ -16,7 +16,7 @@ function isTrustProxyEntry(entry: string): boolean {
  * family. A named range is not one.
  */
 export function isAddressOrCidr(entry: string): boolean {
-  const [address, prefix, ...rest] = entry.split('/');
+  const [address = '', prefix, ...rest] = entry.split('/');
   if (rest.length > 0) return false;
   const family = isIP(address);
   if (family === 0) return false;

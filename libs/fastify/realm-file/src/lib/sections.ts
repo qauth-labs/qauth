@@ -764,8 +764,10 @@ function canonicalPolicies(value: unknown): unknown {
     for (const segment of segments.slice(0, -1)) {
       parent = isRecord(parent) ? parent[segment] : undefined;
     }
-    const last = segments[segments.length - 1];
-    if (isRecord(parent) && isStringList(parent[last])) parent[last] = sortedSet(parent[last]);
+    const last = segments.at(-1);
+    if (last === undefined || !isRecord(parent)) continue;
+    const list = parent[last];
+    if (isStringList(list)) parent[last] = sortedSet(list);
   }
   return canonical;
 }

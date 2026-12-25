@@ -137,7 +137,7 @@ export function isMissingAuthMethodPlugin(error: unknown, packageName: string): 
   if (!(error instanceof Error)) return false;
   const code = (error as NodeJS.ErrnoException).code;
   if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') return false;
-  const firstLine = error.message.split('\n', 1)[0];
+  const [firstLine = ''] = error.message.split('\n', 1);
   return firstLine.includes(`'${packageName}'`) || firstLine.includes(`"${packageName}"`);
 }
 

@@ -168,10 +168,10 @@ export async function verifyMlDsaJwsWithHeader(
     throw new CryptoVerificationError('invalid', { detail: 'the token is not a string' });
   }
   const parts = token.split('.');
-  if (parts.length !== 3 || parts.some((part) => part.length === 0)) {
+  const [encodedHeader, encodedPayload, encodedSignature] = parts;
+  if (parts.length !== 3 || !encodedHeader || !encodedPayload || !encodedSignature) {
     throw new CryptoVerificationError('invalid', { detail: 'not a compact JWS' });
   }
-  const [encodedHeader, encodedPayload, encodedSignature] = parts;
 
   let header: unknown;
   try {

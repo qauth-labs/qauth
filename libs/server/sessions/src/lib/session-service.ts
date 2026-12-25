@@ -901,7 +901,9 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
           groups.set(key, [...(groups.get(key) ?? []), item]);
         }
         for (const group of groups.values()) {
-          const { realmId, revokedReason } = group[0].session;
+          const [first] = group;
+          if (first === undefined) continue;
+          const { realmId, revokedReason } = first.session;
           await notify({
             realmId,
             reason: revokedReason ?? 'expired',

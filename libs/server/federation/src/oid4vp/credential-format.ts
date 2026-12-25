@@ -208,7 +208,7 @@ export const sdJwtVcAdapter: CredentialFormatAdapter = {
     // `<Issuer-signed JWT>~<Disclosure>*~<KB-JWT>?` — the tilde-separated form.
     // A trailing `~` (no Key Binding JWT) is valid and yields an empty last
     // segment, so only the FIRST segment is constrained here.
-    const [issuerSignedJwt] = value.split('~');
+    const [issuerSignedJwt = ''] = value.split('~');
 
     if (!COMPACT_JWS_PATTERN.test(issuerSignedJwt)) {
       throw new Error(

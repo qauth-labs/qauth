@@ -92,8 +92,8 @@ export function readAwsKmsSettings(
       { variable: KEY_ID_VARIABLE }
     );
   }
-  const match = KEY_ARN.exec(keyArn);
-  if (match === null) {
+  const arnRegion = KEY_ARN.exec(keyArn)?.[1];
+  if (arnRegion === undefined) {
     throw new InvalidConfigurationError(
       ALIAS.test(keyArn)
         ? `${KEY_ID_VARIABLE} names a KMS alias. Give the key ARN instead: an alias can be moved to another key, which would change the KEK without a configuration change. See this error's "details" for the value.`
@@ -101,7 +101,6 @@ export function readAwsKmsSettings(
       { variable: KEY_ID_VARIABLE, value: keyArn }
     );
   }
-  const arnRegion = match[1];
 
   const region = setting(env, REGION_VARIABLE);
   if (region !== undefined && !REGION.test(region)) {

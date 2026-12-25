@@ -95,7 +95,7 @@ export function describeStricterWhen(field: PolicyField): string {
       return 'not ordered';
     default: {
       const order = typeof direction === 'string' ? [] : direction.order;
-      return `closer to ${valueCode(order[order.length - 1])} (${order.map(valueCode).join(' < ')})`;
+      return `closer to ${valueCode(order.at(-1) ?? '')} (${order.map(valueCode).join(' < ')})`;
     }
   }
 }
