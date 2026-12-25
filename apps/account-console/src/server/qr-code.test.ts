@@ -13,8 +13,8 @@ import {
 
 /** A value the tables and matrices below are known to hold. */
 function defined<T>(value: T | undefined): T {
-  assert.isDefined(value);
-  return value as T;
+  if (value === undefined) throw new Error('The test expected a value here and got undefined');
+  return value;
 }
 
 /** The module at column `x` of row `y`. */
