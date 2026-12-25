@@ -586,7 +586,8 @@ describe('createPolicyStore — secrets never reach the stored document', () => 
       expect(stringsIn(stored)).not.toContain(SECRET);
       expect(JSON.stringify(stored)).not.toContain(SECRET);
       const mail = (stored as { mail: Record<string, Record<string, unknown>> }).mail;
-      expect(Object.keys(mail['smtp'] ?? {})).not.toContain('password');
+      assert.isDefined(mail['smtp']);
+      expect(Object.keys(mail['smtp'])).not.toContain('password');
       expect(Object.keys(mail['resend'] ?? {})).not.toContain('apiKey');
     }
     expect(JSON.stringify(snapshot)).not.toContain(SECRET);
