@@ -427,9 +427,7 @@ services:
       LOG_PRETTY:
       LOG_REDACT_PATHS:
       REQUEST_ID_HEADER:
-      FAILED_LOGIN_TRACKING_ENABLED:
       FAILED_LOGIN_MAX_ATTEMPTS:
-      FAILED_LOGIN_WINDOW:
       FAILED_LOGIN_LOCKOUT_DURATION:
       # Events as OpenTelemetry log records (#541), off unless
       # OTEL_EVENTS_ENABLED=true. A *_CERTIFICATE or *_CLIENT_KEY variable is

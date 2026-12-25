@@ -201,10 +201,10 @@ Email provider selection and credentials (`EMAIL_PROVIDER` — `mock`, `resend` 
 ### observabilityEnvSchema
 
 Log presentation, request-id propagation, the Prometheus `/metrics` surface, and
-failed-login throttling: `LOG_PRETTY`, `REQUEST_ID_HEADER`, `METRICS_ENABLED`,
-`FAILED_LOGIN_TRACKING_ENABLED`, `FAILED_LOGIN_MAX_ATTEMPTS`,
-`FAILED_LOGIN_WINDOW`, `FAILED_LOGIN_LOCKOUT_DURATION`. (`LOG_LEVEL` itself lives
-in `baseEnvSchema`.) The four `FAILED_LOGIN_*` keys, `PASSWORD_MIN_LENGTH`,
+the seeds of the password failure ladder: `LOG_PRETTY`, `REQUEST_ID_HEADER`,
+`METRICS_ENABLED`, `FAILED_LOGIN_MAX_ATTEMPTS`,
+`FAILED_LOGIN_LOCKOUT_DURATION`. (`LOG_LEVEL` itself lives
+in `baseEnvSchema`.) The two `FAILED_LOGIN_*` keys, `PASSWORD_MIN_LENGTH`,
 `PASSWORD_MIN_SCORE`, `PASSWORD_BREACH_LIST_SOURCE`,
 `REQUIRE_VERIFIED_ACCOUNT` and `ALLOW_SIGN_UP` are `realm-seed` keys: they seed a new realm's
 `bruteForce`, `password` and `accounts` policies, and the auth server reads a

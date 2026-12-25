@@ -415,6 +415,19 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
     expect(invalid.statusCode, invalid.body).toBe(422);
     expect(JSON.stringify(invalid.json())).toContain('/file/clients/0/grant_types');
 
+    // A failure ladder looser than the floor, named setting by setting (#1603).
+    const loose = await plan(realm.id, token, {
+      mode: 'dry-run',
+      file: {
+        realm: 'delta',
+        policies: { bruteForce: { maxAttempts: 6, lockoutSeconds: 899 } },
+      },
+    });
+    expect(loose.statusCode, loose.body).toBe(422);
+    for (const setting of ['maxAttempts', 'lockoutSeconds']) {
+      expect(JSON.stringify(loose.json())).toContain(`/file/policies/bruteForce/${setting}`);
+    }
+
     const owned = await plan(realm.id, token, {
       mode: 'dry-run',
       file: {

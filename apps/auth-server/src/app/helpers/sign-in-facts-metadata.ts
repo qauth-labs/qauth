@@ -7,17 +7,18 @@ import {
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
   MAX_FAILED_LOGIN_ATTEMPTS,
+  MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
   MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
-  MIN_FAILED_LOGIN_WINDOW_SECONDS,
 } from '@qauth-labs/server-config';
 
 /**
  * THE FIXED SIGN-IN VALUES THE ADMIN CONSOLE SHOWS (#696, ADR-020 §2 B and
- * §3): the authenticator app codes (SHA-1, six digits, 30 seconds), the
- * failure ladder that slows a password after its free failures, asks for the
- * bot challenge, and disables the password at its hard ceiling until a reset
- * (the account itself is never locked), and the brute-force floor a realm's thresholds stay
- * within. The server's code sets them, never a realm, so the console shows
+ * §3): the authenticator app codes (SHA-1, six digits, 30 seconds),
+ * what no realm sets of the failure ladder that slows a password after its free
+ * failures (its first wait, and the hard ceiling at which it disables the
+ * password until a reset; the account itself is never locked), and the bounds
+ * the realm's own numbers of it stay within (#1603). The server's code sets
+ * them, never a realm, so the console shows
  * them read-only, from a file this module writes
  * (`sign-in-facts-metadata.test.ts`, `pnpm nx test auth-server -- -u`).
  */
@@ -29,7 +30,7 @@ export const SIGN_IN_FACTS_METADATA_PATH = 'libs/shared/admin-settings/src/lib/s
 export function signInFactsMetadata() {
   return {
     description:
-      'The fixed sign-in values the admin console shows read-only (ADR-020 §2 B and §3): the authenticator app codes, the password failure ladder and the brute-force floor. Generated from the auth server; never edited by hand.',
+      'The fixed sign-in values the admin console shows read-only (ADR-020 §2 B and §3): the authenticator app codes, what no realm sets of the password failure ladder, and the bounds of what a realm does. Generated from the auth server; never edited by hand.',
     totp: {
       algorithm: TOTP_ALGORITHM,
       digits: TOTP_DIGITS,
@@ -37,15 +38,13 @@ export function signInFactsMetadata() {
       toleranceSteps: TOTP_TOLERANCE_STEPS,
     },
     ladder: {
-      freeFailures: PASSWORD_LADDER_POLICY.freeFailures,
       firstWaitSeconds: PASSWORD_LADDER_POLICY.firstWaitMs / 1000,
-      maxWaitSeconds: PASSWORD_LADDER_POLICY.maxWaitMs / 1000,
       hardCeiling: PASSWORD_LADDER_POLICY.hardCeiling,
     },
     bruteForceFloor: {
       maxAttempts: MAX_FAILED_LOGIN_ATTEMPTS,
-      minWindowSeconds: MIN_FAILED_LOGIN_WINDOW_SECONDS,
       minLockoutSeconds: MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
+      maxLockoutSeconds: MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
     },
   };
 }

@@ -1,3 +1,4 @@
+import type { RealmPolicyStoreOfRealms } from '@qauth-labs/fastify-plugin-realm-policy';
 import {
   createDerivedKeyEmailCodeDigest,
   createDerivedKeyIdentifierDigest,
@@ -10,9 +11,11 @@ import {
   type HardActionArming,
   type HardActionArmingSources,
   type IdentifierDigest,
+  type LadderPolicy,
   type PasswordAttempts,
   type PasswordDisabledNotices,
   type PasswordHardAction,
+  realmPasswordLadder,
   type RedisFailureLadder,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance } from 'fastify';
@@ -132,11 +135,39 @@ export function serverHardActionArming(sources: ServerHardActionSources): HardAc
 }
 
 /**
+ * The password ladder of a realm (#1603, ADR-017 Decision 7), from its
+ * `bruteForce` policies: `maxAttempts` is the ladder's free failures and
+ * `lockoutSeconds` its longest wait. Read from the realm row for every attempt,
+ * as the sign-in policy is, so a change an admin saves reaches the next attempt
+ * on every node.
+ *
+ * It asks about the realm alone, so an address no account has meets the same
+ * ladder. A realm that has no policies yet reads as its fill will leave it.
+ *
+ * A realm the store cannot find, policies the schema refuses, or a read that
+ * fails, throws: the attempt is refused before a password is checked, and never
+ * counted on a ladder the realm did not set.
+ */
+export function realmPasswordLadderReader(
+  policyStore: Pick<RealmPolicyStoreOfRealms, 'get'>
+): (realmId: string) => Promise<LadderPolicy> {
+  return async (realmId) => {
+    const snapshot = await policyStore.get(realmId);
+    if (snapshot === undefined) {
+      throw new Error('the realm of the attempt has no policies to read');
+    }
+    const { maxAttempts, lockoutSeconds } = snapshot.policies.bruteForce;
+    return realmPasswordLadder({ freeFailures: maxAttempts, maxWaitMs: lockoutSeconds * 1_000 });
+  };
+}
+
+/**
  * The failure ladder's parts over the process's Redis, its cookie keys and its
  * `user_credentials` repository: the account API's password change reaches them through
  * {@link createServerPasswordAttempts}, the sign-in engine of the Interaction
  * API directly (#616). Both key an account by the same HMAC of the same
- * cookie key, so one run of failures counts across them.
+ * cookie key, so one run of failures counts across them, on the ladder the
+ * realm's policies set ({@link realmPasswordLadderReader}).
  *
  * The hard action is armed by {@link serverHardActionArming}: while the owner
  * can be told.
@@ -153,7 +184,10 @@ export function createServerLadderParts(
   const arming = serverHardActionArming(sources);
   return {
     identifierDigest,
-    ladder: createRedisFailureLadder(fastify.redis, { ipDigest }),
+    ladder: createRedisFailureLadder(fastify.redis, {
+      ipDigest,
+      passwordPolicyOf: (realmId) => realmPasswordLadderReader(fastify.policyStore)(realmId),
+    }),
     hardAction: createPasswordHardAction({
       credentials: {
         ...fastify.repositories.userCredentials,

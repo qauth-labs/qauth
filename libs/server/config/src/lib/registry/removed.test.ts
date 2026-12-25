@@ -130,6 +130,9 @@ const AUTH_ROUTE_LIMITS = [
   'LOGOUT_RATE_WINDOW',
 ];
 
+/** What the lockout of those routes had, and the failure ladder has no use for. */
+const LOCKOUT_SETTINGS = ['FAILED_LOGIN_TRACKING_ENABLED', 'FAILED_LOGIN_WINDOW'];
+
 describe('REMOVED_CONFIG_KEYS', () => {
   it('names no key the registry still reads, under its name or an old one', () => {
     const read = new Set(
@@ -140,7 +143,7 @@ describe('REMOVED_CONFIG_KEYS', () => {
     }
   });
 
-  it('holds the two private-address switches, the two PQC delivery settings, the two portal session settings, the account chooser switch, the two switches of the hosted pages and the limits of the removed /auth routes', () => {
+  it('holds the two private-address switches, the two PQC delivery settings, the two portal session settings, the account chooser switch, the two switches of the hosted pages, the limits of the removed /auth routes and the two lockout settings the failure ladder has no use for', () => {
     expect(REMOVED_CONFIG_KEYS.map(({ name }) => name)).toEqual([
       ...SWITCHES,
       'PQC_SELF_CONTAINED_ACK',
@@ -151,7 +154,26 @@ describe('REMOVED_CONFIG_KEYS', () => {
       'INTERACTION_UI_ENABLED',
       'CEREMONY_APP_DEPLOYED',
       ...AUTH_ROUTE_LIMITS,
+      ...LOCKOUT_SETTINGS,
     ]);
+  });
+});
+
+describe('the lockout settings the failure ladder has no use for (#1603)', () => {
+  it.each(LOCKOUT_SETTINGS.flatMap((name) => ['true', 'false', '900'].map((v) => [name, v])))(
+    '%s=%s stops the boot, naming the keys that seed the ladder',
+    (name, value) => {
+      const refuse = () => refuseRemovedKeys({ [name]: value });
+      expect(refuse).toThrow(`${name} was removed in 0.3.2 and is set.`);
+      expect(refuse).toThrow('FAILED_LOGIN_MAX_ATTEMPTS and FAILED_LOGIN_LOCKOUT_DURATION');
+      expect(refuse).toThrow(`Unset ${name}.`);
+    }
+  );
+
+  it('lets a blank one through, as a compose file forwards an unset variable', () => {
+    expect(() =>
+      refuseRemovedKeys(Object.fromEntries(LOCKOUT_SETTINGS.map((name) => [name, ''])))
+    ).not.toThrow();
   });
 });
 

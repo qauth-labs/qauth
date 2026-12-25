@@ -1,5 +1,5 @@
 {
-  "policySchemaVersion": "1-rc.6",
+  "policySchemaVersion": "1-rc.7",
   "description": "The realm policy settings, generated from the realm policy schema (libs/server/realm-policy): what the admin console shows beside each setting. Never edited by hand.",
   "settings": [
     {
@@ -359,26 +359,8 @@
       "environmentBound": false
     },
     {
-      "path": "bruteForce.enabled",
-      "summary": "Has no effect now, because the lockout it switched ran on the removed password routes alone; every sign-in counts failures on the per-account failure ladder, whatever this says.",
-      "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
-      "default": true,
-      "secret": false,
-      "direction": "true-is-stricter",
-      "securityWhen": "loosening",
-      "class": {
-        "tightening": "write",
-        "loosening": "security",
-        "neutral": "security"
-      },
-      "effects": [
-        "credential-path"
-      ],
-      "environmentBound": false
-    },
-    {
       "path": "bruteForce.maxAttempts",
-      "summary": "Has no effect now, as `bruteForce.enabled` says: how many failed sign-ins within the window locked an identifier out, at most 100 (the floor).",
+      "summary": "How many wrong passwords in a row an address has before each further attempt waits, from 1 to 5 (the floor), whether or not an account has the address.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
       "default": 5,
       "secret": false,
@@ -395,26 +377,8 @@
       "environmentBound": false
     },
     {
-      "path": "bruteForce.windowSeconds",
-      "summary": "Has no effect now, as `bruteForce.enabled` says: the window, in seconds, over which failed sign-ins were counted, from 60 (the floor) to 86400 (a day).",
-      "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
-      "default": 900,
-      "secret": false,
-      "direction": "higher-is-stricter",
-      "securityWhen": "loosening",
-      "class": {
-        "tightening": "write",
-        "loosening": "security",
-        "neutral": "security"
-      },
-      "effects": [
-        "credential-path"
-      ],
-      "environmentBound": false
-    },
-    {
       "path": "bruteForce.lockoutSeconds",
-      "summary": "Has no effect now, as `bruteForce.enabled` says: how long, in seconds, a locked-out identifier was refused, from 60 (the floor) to 86400 (a day).",
+      "summary": "The longest an attempt waits after repeated wrong passwords, in seconds, from 900 (the floor) to 86400 (a day): the wait starts at 1 second and doubles with each further one, for the owner of an account too when someone else guesses at it.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
       "default": 900,
       "secret": false,

@@ -78,7 +78,7 @@ interface RealmBody {
   policies: {
     password: { minScore: number; minLength: number };
     tokens: { accessTokenLifespanSeconds: number; refreshTokenLifespanSeconds: number };
-    bruteForce: { lockoutSeconds: number; windowSeconds: number };
+    bruteForce: { lockoutSeconds: number; maxAttempts: number };
     mail: { provider: string; smtp: Record<string, unknown> };
     ceremonyApp: { errorPage: string | null };
   };
@@ -566,7 +566,7 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
     const tooLong = await patch(
       realm.id,
       editor.token,
-      { bruteForce: { lockoutSeconds: 86_401, windowSeconds: 86_401 } },
+      { bruteForce: { lockoutSeconds: 86_401, maxAttempts: 6 } },
       etag
     );
     expect(tooLong.statusCode).toBe(422);
@@ -576,7 +576,7 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
         .json<{ errors: { pointer: string }[] }>()
         .errors.map((error) => error.pointer)
         .sort()
-    ).toEqual(['/bruteForce/lockoutSeconds', '/bruteForce/windowSeconds']);
+    ).toEqual(['/bruteForce/lockoutSeconds', '/bruteForce/maxAttempts']);
     expect((await read(realm.id, editor.token)).etag).toBe(etag);
   });
 

@@ -52,6 +52,12 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   'accounts.requireVerifiedAccount',
   'password.minLength',
   'password.minScore',
+  // The password failure ladder (`realmPasswordLadderReader` in
+  // `helpers/password-attempts.ts`, #1603): the wrong passwords in a row
+  // before each attempt waits, and the longest wait, read for every password
+  // the server checks.
+  'bruteForce.maxAttempts',
+  'bruteForce.lockoutSeconds',
   // The realm's mail sender (`helpers/realm-secrets.ts`, #529): its
   // transport and sender, read for every mail. The SMTP password and the
   // Resend API key are secrets, seeded once into the realm's secret store,
@@ -131,16 +137,11 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
 /**
  * The realm policies nothing reads, neither from the realm row nor from the
  * environment: only the password routes that #711 removed applied the
- * lockout, the verification link's lifetime and the resend rule. Failed
- * sign-ins are held back by the failure ladder, which no policy configures.
- * The boot step says so for each of their keys the environment sets, and
- * never that the realm's stored value applies.
+ * verification link's lifetime and the resend rule. The boot step says so for
+ * each of their keys the environment sets, and never that the realm's stored
+ * value applies.
  */
 export const POLICIES_WITHOUT_EFFECT: ReadonlySet<string> = new Set([
-  'bruteForce.enabled',
-  'bruteForce.maxAttempts',
-  'bruteForce.windowSeconds',
-  'bruteForce.lockoutSeconds',
   'mail.verificationTokenExpirySeconds',
   'mail.invalidateExistingTokensOnResend',
 ]);

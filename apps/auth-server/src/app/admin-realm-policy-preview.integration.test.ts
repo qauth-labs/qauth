@@ -784,7 +784,7 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     }
 
     const tooLong = await preview(realm.id, editor.token, {
-      bruteForce: { lockoutSeconds: 86_401, windowSeconds: 86_401 },
+      bruteForce: { lockoutSeconds: 86_401, maxAttempts: 6 },
     });
     expect(tooLong.statusCode).toBe(422);
     expect(tooLong.json()).toMatchObject({ code: 'unprocessable_content' });
@@ -793,7 +793,7 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
         .json<{ errors: { pointer: string }[] }>()
         .errors.map((error) => error.pointer)
         .sort()
-    ).toEqual(['/bruteForce/lockoutSeconds', '/bruteForce/windowSeconds']);
+    ).toEqual(['/bruteForce/lockoutSeconds', '/bruteForce/maxAttempts']);
     // A rule of the store the save would refuse it by, after its approval:
     // SMTP without a host, port, user, sender or password.
     const smtp = await preview(realm.id, editor.token, { mail: { provider: 'smtp' } });

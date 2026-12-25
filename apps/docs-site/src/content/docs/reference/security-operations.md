@@ -605,8 +605,8 @@ ships, and may add cases but never drop one or lower its effects.
 
 - lowers the password minimum length: at least `credential-path`.
 - lowers the password score: at least `credential-path`.
-- switches brute-force protection off: at least `credential-path`.
-- shortens the lockout: at least `credential-path`.
+- allows more wrong passwords before the wait: at least `credential-path`.
+- shortens the longest wait: at least `credential-path`.
 - lets anyone sign up: at least `credential-path`.
 - lowers the MFA policy: at least `credential-path`.
 - allows another sign-in method: at least `credential-path`.
