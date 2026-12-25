@@ -285,3 +285,118 @@ describe('docs-only.mjs', () => {
     expect(stdout).toBe('docs-only=false\n');
   });
 });
+
+describe('cancel-closed.mjs', () => {
+  interface Run {
+    id: number;
+    event: string;
+    status: string;
+    created_at: string;
+    head_branch: string;
+    head_repository: { full_name: string };
+    /** Ends only when forced, like a run with jobs under `always()`. */
+    stubborn?: boolean;
+  }
+  const RUN: Run = {
+    id: 20,
+    event: 'pull_request',
+    status: 'queued',
+    created_at: '2026-12-25T09:00:00Z',
+    head_branch: 'docs/a',
+    head_repository: { full_name: 'some-org/some-repo' },
+  };
+  let api: Server;
+  let runs: Run[] = [];
+  let open: { number: number }[] = [];
+  let posts: string[] = [];
+  let deaf = false;
+
+  beforeAll(async () => {
+    api = createServer((request, response) => {
+      const url = new URL(request.url ?? '', 'http://api');
+      const post = /\/actions\/runs\/(\d+)\/(cancel|force-cancel)$/.exec(url.pathname);
+      response.setHeader('content-type', 'application/json');
+      if (request.method === 'POST' && post !== null) {
+        posts.push(`${post[2]} ${post[1]}`);
+        const run = runs.find(({ id }) => id === Number(post[1]));
+        if (run && !deaf && (post[2] === 'force-cancel' || !run.stubborn)) run.status = 'completed';
+        response.statusCode = 202;
+        response.end('{}');
+      } else if (url.pathname.endsWith('/pulls')) {
+        response.end(JSON.stringify(open));
+      } else {
+        const listed = runs.filter((run) => run.head_branch === url.searchParams.get('branch'));
+        response.end(JSON.stringify({ workflow_runs: listed }));
+      }
+    });
+    await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
+  });
+
+  beforeEach(() => {
+    runs = [];
+    open = [];
+    posts = [];
+    deaf = false;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => api.close(resolve));
+  });
+
+  const check = (environment: Record<string, string> = {}) =>
+    run('cancel-closed.mjs', [], {
+      PR_NUMBER: '5',
+      HEAD_REF: 'docs/a',
+      CLOSED_AT: '2026-12-25T10:00:00Z',
+      GITHUB_TOKEN: 'a-token',
+      GITHUB_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+      GITHUB_REPOSITORY: 'some-org/some-repo',
+      GITHUB_RUN_ID: '7',
+      CANCEL_WAIT_MS: '0',
+      ...environment,
+    });
+
+  it('asks for nothing when no run is left', async () => {
+    expect((await check()).status).toBe(EXIT_OK);
+    expect(posts).toEqual([]);
+  });
+
+  it('cancels the runs, and forces only the one that stays', async () => {
+    runs = [
+      { ...RUN },
+      { ...RUN, id: 21, stubborn: true },
+      { ...RUN, id: 22, event: 'push', head_branch: 'main' },
+      { ...RUN, id: 23, event: 'dynamic', head_branch: 'refs/pull/5/head' },
+    ];
+
+    const { status, output } = await check();
+
+    expect(status, output).toBe(EXIT_OK);
+    expect(posts).toEqual(['cancel 23', 'cancel 20', 'cancel 21', 'force-cancel 21']);
+  });
+
+  it('leaves the runs of a branch another open pull request has', async () => {
+    runs = [{ ...RUN }, { ...RUN, id: 23, event: 'dynamic', head_branch: 'refs/pull/5/head' }];
+    open = [{ number: 6 }];
+
+    expect((await check()).status).toBe(EXIT_OK);
+    expect(posts).toEqual(['cancel 23']);
+  });
+
+  it('fails when a run does not end', async () => {
+    runs = [{ ...RUN }];
+    deaf = true;
+
+    const { status, output } = await check();
+
+    expect(status).toBe(EXIT_REFUSED);
+    expect(output).toContain('::error::run 20 did not end');
+  });
+
+  it('exits 2 without the time of the close, asking nothing', async () => {
+    runs = [{ ...RUN }];
+
+    expect((await check({ CLOSED_AT: '' })).status).toBe(EXIT_INPUT);
+    expect(posts).toEqual([]);
+  });
+});
