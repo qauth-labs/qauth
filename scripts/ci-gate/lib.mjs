@@ -1,12 +1,15 @@
 /**
  * The rules of CI's gate (#1543): the `ci-ok` job, the one check the ruleset
- * of `main` requires, and the `other-workflows` job it needs. `jobs.mjs` and
- * `other-workflows.mjs` are the CLIs the two jobs run; this module holds the
- * rules, so the tests drive them on plain values.
+ * of `main` requires, and of the `changes` and `other-workflows` jobs it needs.
+ * `jobs.mjs`, `docs-only.mjs` and `other-workflows.mjs` are the CLIs the three
+ * jobs run; this module holds the rules, so the tests drive them on plain
+ * values.
  *
  * Every rule fails closed. A job that did not succeed fails the gate whatever
  * the reason, a job of the workflow the gate does not wait for fails it too,
- * and so does another workflow's run that cannot be read in time.
+ * and so does another workflow's run that cannot be read in time. A difference
+ * that cannot be read, or holds a file that is not on the list of prose, runs
+ * every job.
  *
  * Zero runtime dependencies — no imports at all.
  */
@@ -23,6 +26,62 @@ export const MAY_SKIP = Object.freeze(['ui-checks-project']);
  * a pull request a skipped one fails the gate like any other.
  */
 export const PULL_REQUEST_ONLY = Object.freeze(['gitleaks']);
+
+/** The job that says whether the pull request changes prose alone (`docs-only.mjs`). */
+export const CHANGES_JOB = 'changes';
+
+/** That job's output; only the string `true` lets the jobs below be skipped. */
+export const DOCS_ONLY_OUTPUT = 'docs-only';
+
+/**
+ * The jobs that read no file {@link isProse} accepts, so a pull request that
+ * changes prose alone skips them. A skipped one passes the gate only when
+ * {@link CHANGES_JOB} succeeded and said so.
+ */
+export const SKIPPED_FOR_DOCS = Object.freeze([
+  'coverage',
+  'stable-surface',
+  'docker-smoke',
+  'wire-suite',
+  'conformance-matrix',
+  'portal-smoke',
+  'ceremony-smoke',
+  'proxy-headers',
+  'console-smoke',
+]);
+
+/**
+ * Where prose lives: the Markdown at the root and under `docs/`, the pages of
+ * the docs site, and the instructions for coding agents. Not every Markdown
+ * file: a package's README is packed or tested with the package, and an
+ * `api-report.md` is generated from its code. A test that reads a file these
+ * patterns match must run in the `docs-checks` job, or the file goes into
+ * {@link CHECKED_WITH_CODE}.
+ */
+const PROSE = Object.freeze([
+  /^[^/]+\.md$/,
+  /^docs\/(?:[^/]+\/)*[^/]+\.md$/,
+  /^apps\/docs-site\/src\/content\/docs\/(?:[^/]+\/)*[^/]+\.mdx?$/,
+  /^\.claude\/(?:agents|skills)\/(?:[^/]+\/)*[^/]+\.md$/,
+]);
+
+/**
+ * The pages among them that the unit tests of an app or a library compare with
+ * its code, or generate from it. Those tests run in `coverage`, so a change to
+ * one of these pages runs everything.
+ */
+export const CHECKED_WITH_CODE = Object.freeze([
+  'apps/docs-site/src/content/docs/operate/keycloak-migration.md',
+  'apps/docs-site/src/content/docs/reference/account-api.md',
+  'apps/docs-site/src/content/docs/reference/admin-permissions.md',
+  'apps/docs-site/src/content/docs/reference/api-conventions.md',
+  'apps/docs-site/src/content/docs/reference/events.md',
+  'apps/docs-site/src/content/docs/reference/interaction-api.md',
+  'apps/docs-site/src/content/docs/reference/problem-types.md',
+  'apps/docs-site/src/content/docs/reference/security-operations.md',
+  'apps/docs-site/src/content/docs/reference/ssf-events.md',
+  'docs/spec-pin-log.md',
+]);
 
 /** The conclusions of another workflow's run that let a pull request through. */
 const PASSING = new Set(['success', 'skipped', 'neutral']);
@@ -55,9 +114,53 @@ export function jobsOf(text) {
 }
 
 /**
+ * Whether a file is prose that no job of {@link SKIPPED_FOR_DOCS} reads.
+ *
+ * @param {string} path relative to the repository root
+ * @returns {boolean}
+ */
+export function isProse(path) {
+  return PROSE.some((pattern) => pattern.test(path)) && !CHECKED_WITH_CODE.includes(path);
+}
+
+const RAW_ENTRY = /^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([A-Z])\d*$/;
+const REGULAR_FILE = '100644';
+const NO_FILE = '000000';
+
+/**
+ * What keeps a difference from being prose alone. Only an edit of a prose
+ * file, or a new one, is prose: a deleted or renamed page can be named by a
+ * file no docs check reads, and a symbolic link reaches any file.
+ *
+ * @param {string} raw the output of `git diff --raw -z --no-renames`
+ * @returns {string[]} one reason per change that is not prose; empty when the
+ *   difference is prose alone
+ * @throws Error when the output cannot be read, or names no change
+ */
+export function notProse(raw) {
+  const fields = raw.split('\0');
+  if (fields.pop() !== '' || fields.length === 0 || fields.length % 2 !== 0) {
+    throw new Error('the difference is empty or cut off');
+  }
+  const reasons = [];
+  for (let index = 0; index < fields.length; index += 2) {
+    const entry = RAW_ENTRY.exec(fields[index]);
+    const path = fields[index + 1];
+    if (entry === null || path === '')
+      throw new Error('the difference holds a line of another form');
+    const [, before, after, status] = entry;
+    const edited = status === 'M' && before === REGULAR_FILE && after === REGULAR_FILE;
+    const added = status === 'A' && before === NO_FILE && after === REGULAR_FILE;
+    if (!isProse(path)) reasons.push(`${path} is not on the list of prose`);
+    else if (!edited && !added) reasons.push(`${path} is not a plain edit or a new file`);
+  }
+  return reasons;
+}
+
+/**
  * What the jobs of the gate's own workflow say against it.
  *
- * @param {Record<string, { result: string }>} needs the job's `needs` context
+ * @param {Record<string, { result: string, outputs?: Record<string, string> }>} needs the job's `needs` context
  * @param {readonly string[]} jobs every job of the workflow ({@link jobsOf})
  * @param {string} gate the gate's own job id
  * @param {string} event the name of the event that started the workflow
@@ -68,7 +171,16 @@ export function jobProblems(needs, jobs, gate, event) {
   const problems = jobs
     .filter((job) => job !== gate && !Object.hasOwn(needs, job))
     .map((job) => `\`${job}\` is not in the \`needs\` of \`${gate}\`: add it there`);
-  const maySkip = event === 'pull_request' ? MAY_SKIP : [...MAY_SKIP, ...PULL_REQUEST_ONLY];
+  const changes = Object.hasOwn(needs, CHANGES_JOB) ? needs[CHANGES_JOB] : undefined;
+  const docsOnly =
+    event === 'pull_request' &&
+    changes?.result === 'success' &&
+    changes.outputs?.[DOCS_ONLY_OUTPUT] === 'true';
+  const maySkip = [
+    ...MAY_SKIP,
+    ...(event === 'pull_request' ? [] : PULL_REQUEST_ONLY),
+    ...(docsOnly ? SKIPPED_FOR_DOCS : []),
+  ];
   for (const [job, { result }] of Object.entries(needs)) {
     if (result === 'success') continue;
     if (result === 'skipped' && maySkip.includes(job)) continue;

@@ -4,8 +4,9 @@
  * the flag that gates it. qauth.dev reads the feed of the latest release, so
  * the site says what that release holds without a hand-kept copy.
  *
- * `release-npm.yml` builds the feed on every pull request, as a dry run, and
- * attaches it to the draft release a tag starts. `site-rebuild.yml` asks the
+ * `release-npm.yml` builds the feed as a dry run on a pull request that changes
+ * what a release packs, and attaches it to the draft release a tag starts;
+ * `export.test.ts` builds it on every code change. `site-rebuild.yml` asks the
  * site to rebuild once a release is published.
  *
  *   node scripts/site-status/export.mts <version> <out-file>
