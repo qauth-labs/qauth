@@ -3,21 +3,35 @@
  * them: a job added to `ci.yml` and not to the `needs` of `ci-ok` fails here,
  * in the pull request that adds it.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import {
+  CHANGES_JOB,
+  CHECKED_WITH_CODE,
+  DOCS_ONLY_OUTPUT,
+  isProse,
   jobProblems,
   jobsOf,
   MAY_SKIP,
+  notProse,
   otherWorkflows,
   PULL_REQUEST_ONLY,
+  runsToCancel,
+  SKIPPED_FOR_DOCS,
   waitForOtherWorkflows,
 } from './lib.mjs';
 
-const CI = readFileSync(join(import.meta.dirname, '../../.github/workflows/ci.yml'), 'utf8');
+const ROOT = join(import.meta.dirname, '../..');
+const CI = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+
+/** The lines of one job. */
+function jobText(workflow: string, job: string): string {
+  const rest = workflow.split(new RegExp(`^  ${job}:$`, 'm'))[1] ?? '';
+  return rest.split(/^ {2}\S/m)[0] ?? '';
+}
 
 /** The ids a job's `needs:` list names, one per line. */
 function needsOf(workflow: string, job: string): string[] {
@@ -35,7 +49,119 @@ describe('ci.yml', () => {
   });
 
   it('lets only jobs it has be skipped', () => {
-    expect(jobsOf(CI)).toEqual(expect.arrayContaining([...MAY_SKIP, ...PULL_REQUEST_ONLY]));
+    expect(jobsOf(CI)).toEqual(
+      expect.arrayContaining([...MAY_SKIP, ...PULL_REQUEST_ONLY, ...SKIPPED_FOR_DOCS, CHANGES_JOB])
+    );
+  });
+
+  it('skips for prose the jobs the gate lets be skipped, and no other', () => {
+    const condition = `    needs: ${CHANGES_JOB}\n    if: needs.${CHANGES_JOB}.outputs.${DOCS_ONLY_OUTPUT} != 'true'\n`;
+    const conditional = jobsOf(CI).filter((job) => jobText(CI, job).includes(condition));
+
+    // It has no condition of its own: it needs two of the others.
+    expect(jobText(CI, 'conformance-matrix')).toContain('    needs: [coverage, wire-suite]\n');
+    expect([...conditional, 'conformance-matrix'].sort()).toEqual([...SKIPPED_FOR_DOCS].sort());
+  });
+
+  it('names tests that exist in the docs checks', () => {
+    const command = /vitest run [^\n]*\n((?: {10}\S+\n)+)/.exec(jobText(CI, 'docs-checks'))?.[1];
+    const paths = (command ?? '').trim().split(/\s+/);
+
+    expect(paths).toContain('apps/docs-checks/src/');
+    expect(paths.filter((path) => !existsSync(join(ROOT, path)))).toEqual([]);
+  });
+});
+
+describe('isProse', () => {
+  it.each([
+    'README.md',
+    'CHANGELOG.md',
+    'docs/adr/018-1-0-scope-and-stability.md',
+    'apps/docs-site/src/content/docs/index.mdx',
+    'apps/docs-site/src/content/docs/operate/images.md',
+    '.claude/skills/api-design/SKILL.md',
+  ])('takes %s', (path) => {
+    expect(isProse(path)).toBe(true);
+  });
+
+  it.each([
+    'apps/auth-server/src/main.ts',
+    'package.json',
+    '.github/workflows/ci.yml',
+    '.github/pull_request_template.md',
+    // Generated, or compared with the code.
+    'stable-surface/openapi.json',
+    'apps/docs-site/public/openapi.json',
+    'docs/api-baseline/openapi-admin.json',
+    'docs/conformance/specs.json',
+    'libs/sdk/node/api-report.md',
+    // Packed with the package, or read by its tests.
+    'libs/sdk/node/README.md',
+    'apps/ceremony-app/README.md',
+    // The docs site's own code, its status record included.
+    'apps/docs-site/src/lib/status.ts',
+    'apps/docs-site/src/components/Note.astro',
+    'docs/tool.md.ts',
+    ...CHECKED_WITH_CODE,
+  ])('leaves out %s', (path) => {
+    expect(isProse(path)).toBe(false);
+  });
+
+  it('leaves out only pages that exist', () => {
+    expect(CHECKED_WITH_CODE.filter((path) => !existsSync(join(ROOT, path)))).toEqual([]);
+  });
+
+  // Nx runs a project's targets when a file its inputs name changes: a page
+  // among them is read by that project, whose tests run in `coverage`.
+  it('leaves out every page a project other than the docs ones names as its input', () => {
+    const projects = globSync('{apps,libs,deploy,tools}/**/project.json', {
+      cwd: ROOT,
+      exclude: (path) => /(?:^|\/)(?:node_modules|dist)$/.test(path),
+    }).filter((path) => !/^apps\/docs-(?:site|checks)\//.test(path));
+    const pages = projects.flatMap((path) =>
+      [
+        ...readFileSync(join(ROOT, path), 'utf8').matchAll(/"\{workspaceRoot\}\/([^"]+\.mdx?)"/g),
+      ].map(([, page]) => page as string)
+    );
+
+    expect(pages).toContain('apps/docs-site/src/content/docs/reference/events.md');
+    expect(pages.filter(isProse)).toEqual([]);
+  });
+});
+
+describe('notProse', () => {
+  const BLOBS = `${'a'.repeat(9)} ${'b'.repeat(9)}`;
+  const edit = (path: string) => `:100644 100644 ${BLOBS} M\0${path}\0`;
+
+  it('finds nothing against edited and new prose', () => {
+    const added = `:000000 100644 ${BLOBS} A\0docs/new page.md\0`;
+
+    expect(notProse(edit('README.md') + added)).toEqual([]);
+  });
+
+  it('names the one code file among the prose', () => {
+    const raw = edit('README.md') + edit('libs/server/jwt/src/index.ts') + edit('docs/docker.md');
+
+    expect(notProse(raw)).toEqual(['libs/server/jwt/src/index.ts is not on the list of prose']);
+  });
+
+  it.each([
+    ['a deleted page', `:100644 000000 ${BLOBS} D\0docs/docker.md\0`],
+    ['a page turned into a link', `:100644 120000 ${BLOBS} T\0docs/docker.md\0`],
+    ['a new link', `:000000 120000 ${BLOBS} A\0docs/docker.md\0`],
+    ['a page made executable', `:100644 100755 ${BLOBS} M\0docs/docker.md\0`],
+  ])('does not take %s', (_label, raw) => {
+    expect(notProse(raw)).toHaveLength(1);
+  });
+
+  it.each([
+    ['no change', ''],
+    ['a cut-off list', edit('README.md').slice(0, -1)],
+    ['an entry without its path', `:100644 100644 ${BLOBS} M\0`],
+    ['another form', 'M\0README.md\0'],
+    ['a rename, which has two paths', `:100644 100644 ${BLOBS} R100\0a.md\0b.md\0`],
+  ])('refuses %s', (_label, raw) => {
+    expect(() => notProse(raw)).toThrow();
   });
 });
 
@@ -97,6 +223,43 @@ describe('jobProblems', () => {
     expect(jobProblems(needs, [...jobs, 'gitleaks'], 'ci-ok', 'pull_request')).toEqual([
       '`gitleaks` ended as skipped',
     ]);
+  });
+
+  describe('with the skip of a job that reads no prose', () => {
+    const all = ['changes', 'lint', 'coverage', 'ci-ok'];
+    const needs = (output: string | undefined, change: object = {}) => ({
+      changes: { result: 'success', outputs: output === undefined ? {} : { 'docs-only': output } },
+      lint: { result: 'success' },
+      coverage: { result: 'skipped' },
+      ...change,
+    });
+    const problems = (given: Parameters<typeof jobProblems>[0], event = 'pull_request') =>
+      jobProblems(given, all, 'ci-ok', event);
+
+    it('takes it when the pull request changes prose alone', () => {
+      expect(problems(needs('true'))).toEqual([]);
+    });
+
+    it.each([
+      ['code changed', needs('false')],
+      ['the deciding job said nothing', needs(undefined)],
+      ['the deciding job failed', needs('true', { changes: { result: 'failure', outputs: {} } })],
+      [
+        'the deciding job failed after it answered',
+        needs('true', { changes: { result: 'failure', outputs: { 'docs-only': 'true' } } }),
+      ],
+    ])('refuses it when %s', (_label, given) => {
+      expect(problems(given)).toContain('`coverage` ended as skipped');
+    });
+
+    it('refuses it on a push', () => {
+      expect(problems(needs('true'), 'push')).toEqual(['`coverage` ended as skipped']);
+    });
+
+    it('refuses the skip of any other job, and a failed one', () => {
+      expect(problems(needs('true', { lint: { result: 'skipped' } }))).toHaveLength(1);
+      expect(problems(needs('true', { coverage: { result: 'failure' } }))).toHaveLength(1);
+    });
   });
 
   it('refuses a job the gate does not wait for', () => {
@@ -216,5 +379,48 @@ describe('waitForOtherWorkflows', () => {
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain(named);
+  });
+});
+
+describe('runsToCancel', () => {
+  const closed = {
+    branches: ['refs/pull/5/head', 'docs/a'],
+    repository: 'some-org/some-repo',
+    closedAt: '2026-12-25T10:00:00Z',
+    ownRunId: 1,
+  };
+  const run = (change: object = {}) => ({
+    id: 2,
+    event: 'pull_request',
+    status: 'queued',
+    created_at: '2026-12-25T09:00:00Z',
+    head_branch: 'docs/a',
+    head_repository: { full_name: 'some-org/some-repo' },
+    ...change,
+  });
+
+  it.each([
+    ['queued', {}],
+    ['running', { status: 'in_progress' }],
+    ["CodeQL's", { event: 'dynamic', head_branch: 'refs/pull/5/head' }],
+  ])('ends a %s run', (_label, change) => {
+    expect(runsToCancel([run(change)], closed)).toEqual([2]);
+  });
+
+  it.each([
+    ['itself', { id: 1 }],
+    ['a run that ended', { status: 'completed' }],
+    ['a push to main', { event: 'push', head_branch: 'main' }],
+    ['a push to the same branch', { event: 'push' }],
+    ["another pull request's run", { head_branch: 'docs/b' }],
+    ["a fork's run on a branch of that name", { head_repository: { full_name: 'x/some-repo' } }],
+    ['a run of a deleted fork', { head_repository: null }],
+    ['a run started after the pull request opened again', { created_at: '2026-12-25T10:00:01Z' }],
+  ])('leaves %s alone', (_label, change) => {
+    expect(runsToCancel([run(change)], closed)).toEqual([]);
+  });
+
+  it('refuses a close without a time', () => {
+    expect(() => runsToCancel([run()], { ...closed, closedAt: '' })).toThrow('is no time');
   });
 });
