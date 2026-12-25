@@ -23,10 +23,12 @@
 # It is built at the tag's version and run in a job with no checkout, as a
 # person who downloads it runs it.
 #
-# Every pull request packs, stamps, checks and installs the same way as a dry
-# run, at the newest version CHANGELOG.md names, builds and runs the `qauth`
-# command, builds the release body, notes and status feed, and publishes
-# nothing.
+# A pull request that changes what is packed (an SDK, the `qauth` command and
+# the libraries bundled into it, the lockfile and the build's settings) or how
+# (this file, scripts/sdk-release, scripts/site-status) packs, stamps, checks
+# and installs the same way as a dry run, at the newest version CHANGELOG.md
+# names, builds and runs the `qauth` command, builds the release body, notes
+# and status feed, and publishes nothing.
 #
 # npm's trusted publisher for each @qauth-labs SDK names this file:
 # release-npm.yml, environment npm.
@@ -35,7 +37,36 @@ name: release-npm
 on:
   push:
     tags: ['v*']
+  # The libraries are the ones apps/cli depends on, directly or through another;
+  # scripts/sdk-release/lib.test.ts fails when one is missing here. CHANGELOG.md
+  # and the status feed's data are not listed, because the unit suite builds the
+  # release notes and the feed from them on every change.
   pull_request:
+    paths:
+      - '.github/workflows/release-npm.yml'
+      - 'scripts/sdk-release/**'
+      - 'scripts/site-status/**'
+      - 'libs/sdk/**'
+      - 'apps/cli/**'
+      - 'libs/core/crypto/**'
+      - 'libs/fastify/realm-file/**'
+      - 'libs/infra/db/**'
+      - 'libs/server/config/**'
+      - 'libs/server/egress/**'
+      - 'libs/server/realm-policy/**'
+      - 'libs/shared/admin-settings/**'
+      - 'libs/shared/claim-mappers/**'
+      - 'libs/shared/errors/**'
+      - 'libs/shared/events/**'
+      - 'libs/shared/interaction-contract/**'
+      - 'libs/shared/user-profile/**'
+      - 'libs/shared/validation/**'
+      - 'LICENSE'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'nx.json'
+      - 'tsconfig.base.json'
   workflow_dispatch:
 
 permissions: {}

@@ -134,6 +134,12 @@ branch first, or run the same command afterwards.
   out of a stack, push to it, or close and reopen it, to run CI against `main`.
 - Your commits need no signature. Maintainers merge under the same rules, without the
   administrator bypass: a rule that no pull request can meet is changed, not bypassed.
+- A pull request that changes prose alone skips the unit suite, the image smoke tests, the wire
+  suite and the stable-surface check; the docs checks still run. What counts as prose is a list in
+  `scripts/ci-gate/lib.mjs`: the Markdown at the root and in `docs/`, the docs site's pages and the
+  agent instructions, without the pages a library's or an app's tests compare with its code. A
+  deleted or renamed page runs everything. A test you add that reads a listed file goes into the
+  `docs-checks` job, or the file into `CHECKED_WITH_CODE` there.
 - A PR that adds, renames or removes an environment key registers it in the
   configuration key registry in the same PR, with its tier, role, default and
   one sentence (see [`libs/server/config`](./libs/server/config/README.md#configuration-key-registry)).
