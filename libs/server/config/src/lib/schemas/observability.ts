@@ -1,48 +1,33 @@
 import { z } from 'zod';
 
 /**
- * The longest window, in seconds, over which failed logins may be counted: one
- * day. The bound came with the admin API's realm policy update (#517, decided
- * 2026-11-01), the first path that lets a realm admin set it: a window that
- * reaches back further keeps one identifier's failures counting for days.
- */
-export const MAX_FAILED_LOGIN_WINDOW_SECONDS = 86_400;
-
-/**
- * The longest lockout, in seconds, after repeated failed logins: one day. The
- * bound came with the admin API's realm policy update (#517, decided
- * 2026-11-01): a lockout is started by anyone who knows an identifier, so a
- * long one lets them keep its account out for as long as it lasts.
+ * The longest a realm may make a sign-in wait after repeated wrong passwords,
+ * in seconds: one day. The bound came with the admin API's realm policy update
+ * (#517, decided 2026-11-01): the wait is started by anyone who knows an
+ * identifier, so a long one lets them keep its account out for as long as it
+ * lasts.
  */
 export const MAX_FAILED_LOGIN_LOCKOUT_SECONDS = 86_400;
 
 /**
- * The floor of the failed-login lockout (ADR-020 §3, #696): the most failed
- * logins of one identifier a window may count before the lockout starts.
- * NIST SP 800-63B-4 §3.2.2 limits consecutive failed attempts on one account
- * to no more than 100, and the sign-in engine's ladder disables a password at
- * 100 (ADR-017 Decision 7); a threshold above it would never lock anything
- * out that the ladder had not already disabled.
+ * The floor of the wrong passwords in a row before each attempt waits (#1603,
+ * ADR-017 Decision 7): the five of the sign-in engine's password ladder. A
+ * realm may set fewer, never more.
  */
-export const MAX_FAILED_LOGIN_ATTEMPTS = 100;
+export const MAX_FAILED_LOGIN_ATTEMPTS = 5;
 
 /**
- * The floor of the failed-login window, in seconds (ADR-020 §3, #696): a
- * minute. A shorter window forgets each failure before the next guess comes.
+ * The floor of the longest wait after repeated wrong passwords, in seconds
+ * (#1603, ADR-017 Decision 7): the 15 minutes of the sign-in engine's password
+ * ladder. A realm may set a longer one, never a shorter.
  */
-export const MIN_FAILED_LOGIN_WINDOW_SECONDS = 60;
-
-/**
- * The floor of the failed-login lockout, in seconds (ADR-020 §3, #696): a
- * minute. A shorter lockout lets a guesser go on almost at once.
- */
-export const MIN_FAILED_LOGIN_LOCKOUT_SECONDS = 60;
+export const MIN_FAILED_LOGIN_LOCKOUT_SECONDS = 900;
 
 /**
  * Observability environment configuration schema.
  *
  * Covers structured logging presentation, request-id propagation, the Prometheus
- * metrics endpoint, and failed-login throttling/lockout (QAuth §3.1.12 / §3.3).
+ * metrics endpoint, and the seeds of the password failure ladder (QAuth §3.1.12 / §3.3).
  * `LOG_LEVEL` itself lives on the base schema and is honoured by the pino logger.
  */
 export const observabilityEnvSchema = z.object({
@@ -74,23 +59,14 @@ export const observabilityEnvSchema = z.object({
     .transform((val) => val === 'true' || val === '1'),
 
   /**
-   * Enable failed-login throttling/lockout (QAuth §3.1.12). When disabled the
-   * login route still logs failures (§3.1 #125) but never blocks. Defaults to
-   * on.
+   * The wrong passwords in a row after which each further attempt at an
+   * address waits: from 1 to {@link MAX_FAILED_LOGIN_ATTEMPTS}, the floor of
+   * the realm policy.
    *
-   * This key and the three below seed a new realm's `bruteForce` policies
-   * (#528). The auth server reads each realm's own policies from the realm
-   * row; a later change of a key leaves a realm that has its policies as it is.
-   */
-  FAILED_LOGIN_TRACKING_ENABLED: z
-    .enum(['true', 'false', '1', '0'])
-    .default('true')
-    .transform((val) => val === 'true' || val === '1'),
-
-  /**
-   * Number of failed login attempts (per identifier) within the window before
-   * the identifier is temporarily locked out. At most
-   * {@link MAX_FAILED_LOGIN_ATTEMPTS}, the floor of the realm policy (#696).
+   * This key and the one below seed a new realm's `bruteForce` policies
+   * (#528), which the sign-in engine's failure ladder reads from the realm row
+   * (#1603); a later change of a key leaves a realm that has its policies as
+   * it is.
    */
   FAILED_LOGIN_MAX_ATTEMPTS: z.coerce
     .number()
@@ -100,23 +76,10 @@ export const observabilityEnvSchema = z.object({
     .default(5),
 
   /**
-   * Sliding window, in seconds, over which failed attempts are counted. The
-   * counter key expires after this window with no further failures, giving a
-   * natural decay/reset. From {@link MIN_FAILED_LOGIN_WINDOW_SECONDS}, the
-   * floor of the realm policy (#696), to {@link MAX_FAILED_LOGIN_WINDOW_SECONDS}.
-   */
-  FAILED_LOGIN_WINDOW: z.coerce
-    .number()
-    .int()
-    .min(MIN_FAILED_LOGIN_WINDOW_SECONDS)
-    .max(MAX_FAILED_LOGIN_WINDOW_SECONDS)
-    .default(900),
-
-  /**
-   * Lockout duration in seconds once `FAILED_LOGIN_MAX_ATTEMPTS` is reached.
-   * During the lockout, login attempts for the identifier are rejected before
-   * any credential verification. From {@link MIN_FAILED_LOGIN_LOCKOUT_SECONDS},
-   * the floor of the realm policy (#696), to {@link MAX_FAILED_LOGIN_LOCKOUT_SECONDS}.
+   * The longest that wait gets, in seconds: it starts at one second and
+   * doubles with each further wrong password. From
+   * {@link MIN_FAILED_LOGIN_LOCKOUT_SECONDS}, the floor of the realm policy,
+   * to {@link MAX_FAILED_LOGIN_LOCKOUT_SECONDS}.
    */
   FAILED_LOGIN_LOCKOUT_DURATION: z.coerce
     .number()

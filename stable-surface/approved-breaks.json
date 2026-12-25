@@ -5,10 +5,10 @@
       "change": {
         "rule": "request-property-max-decreased",
         "operation": "POST /realm-file-v1",
-        "fingerprint": "da1346edaa1d",
-        "text": "the `policies/bruteForce/maxAttempts` request property's max was decreased to `100.00`"
+        "fingerprint": "bbff052507f8",
+        "text": "the `policies/bruteForce/maxAttempts` request property's max was decreased to `5.00`"
       },
-      "ref": "#696",
+      "ref": "#1603",
       "release": "v0.4.0"
     },
     {
@@ -16,21 +16,10 @@
       "change": {
         "rule": "request-property-min-increased",
         "operation": "POST /realm-file-v1",
-        "fingerprint": "29d8dbcf7bd0",
-        "text": "the `policies/bruteForce/lockoutSeconds` request property's min was increased to `60.00`"
+        "fingerprint": "033991c6183c",
+        "text": "the `policies/bruteForce/lockoutSeconds` request property's min was increased to `900.00`"
       },
-      "ref": "#696",
-      "release": "v0.4.0"
-    },
-    {
-      "surface": "realm-file-v1",
-      "change": {
-        "rule": "request-property-min-increased",
-        "operation": "POST /realm-file-v1",
-        "fingerprint": "aa414f2d4e68",
-        "text": "the `policies/bruteForce/windowSeconds` request property's min was increased to `60.00`"
-      },
-      "ref": "#696",
+      "ref": "#1603",
       "release": "v0.4.0"
     },
     {

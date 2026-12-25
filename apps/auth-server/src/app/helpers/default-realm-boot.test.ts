@@ -597,27 +597,27 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
       ...settings,
       seedKeysSet: [
         {
-          key: 'FAILED_LOGIN_MAX_ATTEMPTS',
-          path: 'bruteForce.maxAttempts',
+          key: 'EMAIL_VERIFICATION_TOKEN_EXPIRY',
+          path: 'mail.verificationTokenExpirySeconds',
           readFromRealmRow: false,
           withoutEffect: true,
         },
       ],
-      // Stricter than the stored 5: a policy the server read would say so.
-      environmentSeeds: defaultsFromEnv({ FAILED_LOGIN_MAX_ATTEMPTS: '3' }),
+      // Stricter than the stored day: a policy the server read would say so.
+      environmentSeeds: defaultsFromEnv({ EMAIL_VERIFICATION_TOKEN_EXPIRY: '3600' }),
     });
 
     expect(seedKeyLines(warn)).toEqual([
       [
         {
-          variable: 'FAILED_LOGIN_MAX_ATTEMPTS',
+          variable: 'EMAIL_VERIFICATION_TOKEN_EXPIRY',
           realm: 'master',
-          policy: 'bruteForce.maxAttempts',
+          policy: 'mail.verificationTokenExpirySeconds',
         },
         seedKeyWithoutEffectWarning(
-          'FAILED_LOGIN_MAX_ATTEMPTS',
+          'EMAIL_VERIFICATION_TOKEN_EXPIRY',
           'master',
-          'bruteForce.maxAttempts'
+          'mail.verificationTokenExpirySeconds'
         ),
       ],
     ]);
@@ -755,14 +755,14 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
     const { deps, warn } = existingRealm({
       ...NOTHING,
       skipped: [
-        { realmId: REALM_ID, realmName: 'master', schemaVersion: '1-rc.7', reason: 'newer' },
+        { realmId: REALM_ID, realmName: 'master', schemaVersion: '1-rc.99', reason: 'newer' },
       ],
     });
 
     await bootDefaultRealm(deps, { ...settings, seedKeysSet: [] });
 
     expect(warn).toHaveBeenCalledWith(
-      { realm: 'master', realmId: REALM_ID, schemaVersion: '1-rc.7' },
+      { realm: 'master', realmId: REALM_ID, schemaVersion: '1-rc.99' },
       'realm policies of another schema version left as they are: a node of this release does not complete them'
     );
   });

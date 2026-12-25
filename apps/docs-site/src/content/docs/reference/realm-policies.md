@@ -23,8 +23,9 @@ passkey after a password sign-in, the ceremony app's error page, whether a resou
 developer registers waits for an admin's approval, whether a person may change the address
 their account signs in with or delete their account, where the realm's account console is, and
 which of the security notices a realm may switch off still go out. Every other security notice
-always goes out, and has no field here. Six fields are stored and have no effect:
-the `bruteForce` group and the verification link's lifetime and resend rule, which only password
+always goes out, and has no field here. The `bruteForce` group sets how strict the realm's
+[failure ladder](/operate/observability/#per-account-failure-ladder) for passwords is. Two fields are
+stored and have no effect: the verification link's lifetime and resend rule, which only password
 routes QAuth has removed read
 ([The password routes under `/auth/` are gone](/operate/upgrades/#the-password-routes-under-auth-are-gone)). The
 `admin` group, which no environment key seeds, is read from the realm row as well: the two-admin
@@ -45,7 +46,7 @@ is refused, and so is one that selects `smtp` or changes its host, port or TLS m
 the password again, or that names `localhost`, a non-public IP address or a cloud metadata address as
 its SMTP host when the operator's `SMTP_ALLOWED_HOSTS` does not list it (a metadata address never).
 
-Schema version: `1-rc.6`.
+Schema version: `1-rc.7`.
 
 ## How a change is classified
 
@@ -80,7 +81,9 @@ needs what its strictest change needs.
   1-rc.4 raises a stored brute-force value past the floor to the floor: at most 100 attempts, a
   window and a lockout of at least 60 seconds. 1-rc.5 raises a stored
   `signIn.stepUp.freshSignInSeconds` under 60 to 60. 1-rc.6 gives a new realm the profile field
-  `name`; a realm that stored no `userProfile.fields` is written down as having none.
+  `name`; a realm that stored no `userProfile.fields` is written down as having none. 1-rc.7 moves a
+  stored `bruteForce.maxAttempts` above 5 to 5 and a stored `bruteForce.lockoutSeconds` under 900 to
+  900, and removes `bruteForce.enabled` and `bruteForce.windowSeconds`.
 - A field added within a schema version always has a default, so a stored document that predates
   it still parses.
 - **Secret** fields, such as the SMTP password, are write-only. Their value is never stored in the
@@ -141,12 +144,10 @@ needs what its strictest change needs.
 
 ### `bruteForce`
 
-| Field                       | Default | Seeded from                     | Stricter when | Class                                                      | Description                                                                                                                                                                       |
-| --------------------------- | ------- | ------------------------------- | ------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bruteForce.enabled`        | `true`  | `FAILED_LOGIN_TRACKING_ENABLED` | `true`        | `security` when loosened (`credential-path`), else `write` | Has no effect now, because the lockout it switched ran on the removed password routes alone; every sign-in counts failures on the per-account failure ladder, whatever this says. |
-| `bruteForce.maxAttempts`    | `5`     | `FAILED_LOGIN_MAX_ATTEMPTS`     | lower         | `security` when loosened (`credential-path`), else `write` | Has no effect now, as `bruteForce.enabled` says: how many failed sign-ins within the window locked an identifier out, at most 100 (the floor).                                    |
-| `bruteForce.windowSeconds`  | `900`   | `FAILED_LOGIN_WINDOW`           | higher        | `security` when loosened (`credential-path`), else `write` | Has no effect now, as `bruteForce.enabled` says: the window, in seconds, over which failed sign-ins were counted, from 60 (the floor) to 86400 (a day).                           |
-| `bruteForce.lockoutSeconds` | `900`   | `FAILED_LOGIN_LOCKOUT_DURATION` | higher        | `security` when loosened (`credential-path`), else `write` | Has no effect now, as `bruteForce.enabled` says: how long, in seconds, a locked-out identifier was refused, from 60 (the floor) to 86400 (a day).                                 |
+| Field                       | Default | Seeded from                     | Stricter when | Class                                                      | Description                                                                                                                                                                                                                                     |
+| --------------------------- | ------- | ------------------------------- | ------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bruteForce.maxAttempts`    | `5`     | `FAILED_LOGIN_MAX_ATTEMPTS`     | lower         | `security` when loosened (`credential-path`), else `write` | How many wrong passwords in a row an address has before each further attempt waits, from 1 to 5 (the floor), whether or not an account has the address.                                                                                         |
+| `bruteForce.lockoutSeconds` | `900`   | `FAILED_LOGIN_LOCKOUT_DURATION` | higher        | `security` when loosened (`credential-path`), else `write` | The longest an attempt waits after repeated wrong passwords, in seconds, from 900 (the floor) to 86400 (a day): the wait starts at 1 second and doubles with each further one, for the owner of an account too when someone else guesses at it. |
 
 ### `botChallenge`
 

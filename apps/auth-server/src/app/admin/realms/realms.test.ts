@@ -333,17 +333,27 @@ describe('the state a policy patch is checked against (#517)', () => {
     expect(inside.server.policyStore.representation).toHaveBeenCalledWith(REALM, tx);
   });
 
-  // #517: a lockout or window longer than a day is refused, by field.
-  it('refuses a brute-force lockout or window above a day with 422, naming the field', async () => {
+  // #517, #1603: a value past either bound is refused, by field, and so is a
+  // field that rules nothing.
+  it('refuses a brute-force value out of its bounds, or a removed one, with 422, naming the field', async () => {
     expect(MAX_FAILED_LOGIN_LOCKOUT_SECONDS).toBe(86_400);
-    const fields = await refusal(
-      load({ bruteForce: { lockoutSeconds: 86_401, windowSeconds: 172_800 } })
-    );
-    expect(fields.map((field) => field.pointer).sort()).toEqual([
-      '/bruteForce/lockoutSeconds',
-      '/bruteForce/windowSeconds',
-    ]);
-    await expect(load({ bruteForce: { lockoutSeconds: 86_400 } })).resolves.toBeDefined();
+    for (const bruteForce of [
+      { maxAttempts: 6, lockoutSeconds: 86_401 },
+      { maxAttempts: 0, lockoutSeconds: 899 },
+    ]) {
+      const fields = await refusal(load({ bruteForce }));
+      expect(fields.map((field) => field.pointer).sort()).toEqual([
+        '/bruteForce/lockoutSeconds',
+        '/bruteForce/maxAttempts',
+      ]);
+    }
+    for (const bruteForce of [{ enabled: true }, { windowSeconds: 900 }]) {
+      const fields = await refusal(load({ bruteForce }));
+      expect(JSON.stringify(fields)).toContain(Object.keys(bruteForce)[0]);
+    }
+    await expect(
+      load({ bruteForce: { maxAttempts: 1, lockoutSeconds: 86_400 } })
+    ).resolves.toBeDefined();
   });
 
   it('refuses a value of the wrong type with 422, naming the field', async () => {

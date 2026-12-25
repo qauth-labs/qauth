@@ -47,8 +47,9 @@ summary: >-
   policy and the step-up window (one minute to one hour), with the passkey relying party and the authenticator app
   values read-only, and warns whom turning a method off locks out before the change is reviewed (#1504); Password
   policy the shortest password (at least 8), the lowest strength score and the breach list, with no composition rule
-  and no expiry; Brute force the failed sign-in thresholds within their floor and the bot challenge, with the floor,
-  the failure ladder and the provider read-only; Environment the laxest environment profile a client may get; and
+  and no expiry; Brute force how many wrong passwords in a row the realm's failure ladder takes before
+  attempts wait, its longest wait, both within their floor (#1603), and the bot challenge, with the floor, the rest of
+  the ladder and the provider read-only; Environment the laxest environment profile a client may get; and
   Self-registration whether clients may register themselves, the scopes they may hold and the CIMD trust policy with
   its allowed and denied domains; and Resource server approval whether a resource server a developer registers waits for
   an admin to approve it, which the resource server list's queue then holds. A draft the screen refuses keeps Review

@@ -39,9 +39,10 @@ import {
  *
  * - `sign-in-ladder:{<realm id>:<identifier HMAC>}:<counter>`: a hash of the
  *   run's consecutive counted failures (`n`), until when an attempt waits
- *   (`until`, epoch ms), the run's id (`run`) and, once one came from a known
+ *   (`until`, epoch ms) and how long that wait was when it was set (`w`, ms),
+ *   the run's id (`run`) and, once one came from a known
  *   IP, how many of them did (`k`, #968), kept after the last counted
- *   failure `freeRetentionMs` while `n` is below `freeFailures` and
+ *   failure `freeRetentionMs` while `n` is below `longRetentionFrom` and
  *   `retentionMs` once it is not (#969): a spray that tries each made-up
  *   identifier a few times ages out in 2 days, and an account under attack
  *   keeps its run. The retention follows the count alone, so it is the same
@@ -66,6 +67,9 @@ import {
  *
  * The braces are a Redis Cluster hash tag: both keys of an account sit in one
  * slot, so one script may read the one and write the other.
+ *
+ * The password's ladder is the realm's (`realmLadderPolicyOf`, #1603): its admins
+ * may make it stricter than `PASSWORD_LADDER_POLICY`, never looser.
  *
  * Fail closed: every Redis call is bounded by `timeoutMs`, and any error or
  * timeout of a reservation rejects, which the engine and the account API
@@ -102,6 +106,17 @@ export interface RedisFailureLadderOptions {
    * (fail closed). The password's and the email codes' by default.
    */
   readonly policies?: Partial<Record<LadderCounter, LadderPolicy>>;
+  /**
+   * The password ladder of a realm (#1603, ADR-017 Decision 7), in place of
+   * the one `policies` holds: read for every reservation of the password's
+   * counter and every soft threshold asked of it, so a change an admin saves
+   * reaches the next attempt. It is asked about the realm alone, never the
+   * identifier, so the ladder is the same whether or not an account holds it.
+   * A read that fails, and a policy that cannot hold, reject the call, and the
+   * round is refused before any credential is checked. No other counter
+   * follows the realm.
+   */
+  readonly realmLadderPolicyOf?: (realmId: string) => Promise<LadderPolicy>;
   /** The clock, in epoch ms. `Date.now` by default. */
   readonly now?: () => number;
   /** How long one Redis call may take. {@link LADDER_REDIS_TIMEOUT_MS} by default. */
@@ -131,13 +146,18 @@ export interface RedisFailureLadder extends LadderHook {
  * Reserve an attempt. KEYS: the counter, the known-IP set. ARGV: now,
  * freeFailures, firstWaitMs, maxWaitMs, retentionMs, freeRetentionMs,
  * knownIpMs, knownIpFreeFailures, the IP's HMAC (empty for none), a new run
- * id. Returns `{0, ms left}` for an attempt inside the wait, `{1, n, run}`
+ * id, longRetentionFrom. Returns `{0, ms left}` for an attempt inside the wait, `{1, n, run}`
  * for a counted one. A known IP skips the wait only while fewer than
  * knownIpFreeFailures of the run's counted failures came from known IPs
  * (`k`, written only once one has); from then on it waits as any other
  * address does (#968). A counted attempt keeps the counter
- * `freeRetentionMs` while `n` is below freeFailures and `retentionMs` from
+ * `freeRetentionMs` while `n` is below longRetentionFrom and `retentionMs` from
  * then on.
+ *
+ * A wait that is running is never longer than the longest one of now: when a
+ * realm shortened it (#1603), the excess of the stored wait's length (`w`) is
+ * taken off its end. A wait set by a release that stored no length runs as it
+ * was set.
  *
  * Redis runs scripts on Lua 5.1: numbers are doubles (an epoch in ms is exact
  * well past 2^50), a missing hash field reads as `false`, and a number a
@@ -153,14 +173,17 @@ local freeRetention = tonumber(ARGV[6])
 local knownMs = tonumber(ARGV[7])
 local knownFree = tonumber(ARGV[8])
 local ip = ARGV[9]
+local longFrom = tonumber(ARGV[11])
 local known = false
 if knownMs > 0 and ip ~= '' then
   local seen = redis.call('ZSCORE', KEYS[2], ip)
   if seen and now - tonumber(seen) < knownMs then known = true end
 end
-local state = redis.call('HMGET', KEYS[1], 'n', 'until', 'run', 'k')
+local state = redis.call('HMGET', KEYS[1], 'n', 'until', 'run', 'k', 'w')
 local n = tonumber(state[1]) or 0
 local waitUntil = tonumber(state[2]) or 0
+local excess = (tonumber(state[5]) or 0) - longest
+if excess > 0 then waitUntil = waitUntil - excess end
 local run = state[3]
 if not run then run = ARGV[10] end
 local k = tonumber(state[4]) or 0
@@ -179,9 +202,9 @@ if n >= free then
 end
 local nextUntil = now + wait
 if nextUntil < waitUntil then nextUntil = waitUntil end
-redis.call('HSET', KEYS[1], 'n', n, 'until', nextUntil, 'run', run)
+redis.call('HSET', KEYS[1], 'n', n, 'until', nextUntil, 'run', run, 'w', nextUntil - now)
 if known then redis.call('HINCRBY', KEYS[1], 'k', 1) end
-if n >= free then
+if n >= longFrom then
   redis.call('PEXPIRE', KEYS[1], retention)
 else
   redis.call('PEXPIRE', KEYS[1], freeRetention)
@@ -293,6 +316,22 @@ export function createRedisFailureLadder(
   const now = options.now ?? (() => Date.now());
   const timeoutMs = options.timeoutMs ?? LADDER_REDIS_TIMEOUT_MS;
 
+  /** The rules of a counter in a realm, or `undefined` for a counter without a ladder. */
+  const policyOf = async (
+    realmId: string,
+    factor: LadderCounter
+  ): Promise<LadderPolicy | undefined> => {
+    const policy = policies[factor];
+    if (
+      factor !== 'password' ||
+      policy === undefined ||
+      options.realmLadderPolicyOf === undefined
+    ) {
+      return policy;
+    }
+    return checkLadderPolicy(await options.realmLadderPolicyOf(realmId));
+  };
+
   const run = async (
     script: string,
     sha: string,
@@ -351,9 +390,10 @@ export function createRedisFailureLadder(
     }
   ): Promise<LadderVerdict> {
     const { realmId, factor, endUserIp } = input;
-    const policy = policies[factor];
-    if (policy === undefined) throw new Error(`sign-in ladder: no ladder for ${factor}`);
+    if (policies[factor] === undefined) throw new Error(`sign-in ladder: no ladder for ${factor}`);
     const part = subjectPart(realmId, input, factor);
+    const policy = await policyOf(realmId, factor);
+    if (policy === undefined) throw new Error(`sign-in ladder: no ladder for ${factor}`);
     const counter = ladderCounterKey(realmId, part, factor);
     const known = ladderKnownIpsKey(realmId, part);
     const ip =
@@ -376,6 +416,7 @@ export function createRedisFailureLadder(
         policy.knownIpFreeFailures,
         ip,
         newRun,
+        policy.longRetentionFrom,
       ],
       'reserve'
     );
@@ -424,21 +465,19 @@ export function createRedisFailureLadder(
     async softThreshold(input) {
       const { realmId, counters } = input;
       const read = await Promise.all(
-        counters.flatMap((factor) => {
-          const policy = policies[factor];
-          if (policy === undefined) return [];
+        counters.map(async (factor) => {
+          if (policies[factor] === undefined) return { policy: undefined, value: null };
           const counter = ladderCounterKey(realmId, subjectPart(realmId, input, factor), factor);
-          return [
-            bounded(redis.hget(counter, 'n'), timeoutMs, 'soft threshold').then((value) => ({
-              policy,
-              value,
-            })),
-          ];
+          const [policy, value] = await Promise.all([
+            policyOf(realmId, factor),
+            bounded(redis.hget(counter, 'n'), timeoutMs, 'soft threshold'),
+          ]);
+          return { policy, value };
         })
       );
       let soft = false;
       for (const { policy, value } of read) {
-        if (value === null) continue;
+        if (policy === undefined || value === null) continue;
         const failures = Number(value);
         if (!Number.isSafeInteger(failures) || failures < 0) {
           throw new Error('sign-in ladder: a counter answered out of shape');

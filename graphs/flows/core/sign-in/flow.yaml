@@ -271,7 +271,9 @@ context:
         past its free failures) or of the ladder (the round's identifier past the password's or the email code's free
         failures), while the transaction holds no unspent pass of an earlier challenge
       lockedOut: >-
-        the identifier's ladder is inside a wait: the identifier HMAC's counter, whether or not an account holds it
+        the identifier's ladder is inside a wait: the identifier HMAC's counter, whether or not an account holds it, on
+        the ladder of the realm (bruteForce.maxAttempts and bruteForce.lockoutSeconds, never looser than 5 failures and
+        15 minutes, #1603)
   # Whether the transport serves the captcha step: the Interaction API does; a FiPA client that did not list it in
   # its first_party_policy.steps does not (#643).
   captchaServed:

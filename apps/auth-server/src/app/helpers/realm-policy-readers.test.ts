@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { defaultsFromEnv, realmSecretPaths } from '@qauth-labs/fastify-plugin-realm-policy';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -33,7 +36,7 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
     }
   });
 
-  it('holds the two policies the server read from the row before #516, the token lifetimes (#527), the account policies (#528), the mail transport and sender (#529), CIMD (#534), the minimum password length (#634), the bot challenge (#643), the passkey offer (#1083), the new-factor window (#1064), the ceremony app’s error page (#1106), the two-admin set (#521), the trusted workload issuers (#526), the resource server approval (#605), and the MFA policy, the dynamic registration switch and the CIMD denylist (#696), the sign-in address change switch (#690), the self-deletion switch (#692), the rest of the sign-in policy (#1504), and the console address, the mail’s brand and the notices (#693), and the sign-in pages’ brand and the text overrides (#1599)', () => {
+  it('holds the two policies the server read from the row before #516, the token lifetimes (#527), the account policies (#528), the mail transport and sender (#529), CIMD (#534), the minimum password length (#634), the bot challenge (#643), the passkey offer (#1083), the new-factor window (#1064), the ceremony app’s error page (#1106), the two-admin set (#521), the trusted workload issuers (#526), the resource server approval (#605), and the MFA policy, the dynamic registration switch and the CIMD denylist (#696), the sign-in address change switch (#690), the self-deletion switch (#692), the rest of the sign-in policy (#1504), the console address, the mail’s brand and the notices (#693), the sign-in pages’ brand and the text overrides (#1599), and the password failure ladder (#1603)', () => {
     expect([...POLICIES_READ_FROM_REALM_ROW].sort()).toEqual([
       'accounts.allowIdentifierChange',
       'accounts.allowSelfDeletion',
@@ -52,6 +55,8 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
       'brand.links.privacy',
       'brand.links.terms',
       'brand.strings',
+      'bruteForce.lockoutSeconds',
+      'bruteForce.maxAttempts',
       'ceremonyApp.errorPage',
       'localization.overrides',
       'mail.fromAddress',
@@ -94,13 +99,43 @@ describe('POLICIES_WITHOUT_EFFECT (#711)', () => {
       expect(POLICIES_READ_FROM_REALM_ROW.has(path), path).toBe(false);
     }
     expect([...POLICIES_WITHOUT_EFFECT].sort()).toEqual([
-      'bruteForce.enabled',
-      'bruteForce.lockoutSeconds',
-      'bruteForce.maxAttempts',
-      'bruteForce.windowSeconds',
       'mail.invalidateExistingTokensOnResend',
       'mail.verificationTokenExpirySeconds',
     ]);
+  });
+});
+
+describe('the brute-force page of the admin console (#1603)', () => {
+  /** The settings the screen draws: each row and each control names its path. */
+  function settingsOfScreen(): string[] {
+    const source = readFileSync(
+      join(__dirname, '../../../../admin-console/src/components/sign-in-settings.tsx'),
+      'utf8'
+    );
+    const start = source.indexOf('export function BruteForceScreen');
+    const screen = source.slice(start, source.indexOf('\nexport function ', start + 1));
+    return [...screen.matchAll(/<RealmSettingRow\s+path="([^"]+)"/g)].map(([, path]) => path ?? '');
+  }
+
+  it('shows no setting the server does not read', () => {
+    const shown = settingsOfScreen();
+    expect(shown.sort()).toEqual([
+      'botChallenge.difficulty',
+      'botChallenge.requiredAtSignUp',
+      'bruteForce.lockoutSeconds',
+      'bruteForce.maxAttempts',
+    ]);
+    for (const path of shown) {
+      expect(POLICIES_READ_FROM_REALM_ROW.has(path), path).toBe(true);
+      expect(POLICIES_WITHOUT_EFFECT.has(path), path).toBe(false);
+    }
+  });
+
+  it('shows every setting of the group, so none is out of the admins’ sight', () => {
+    const shown = settingsOfScreen();
+    for (const name of Object.keys(defaultsFromEnv({}).bruteForce)) {
+      expect(shown, name).toContain(`bruteForce.${name}`);
+    }
   });
 });
 

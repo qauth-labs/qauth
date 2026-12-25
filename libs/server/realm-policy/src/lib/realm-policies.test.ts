@@ -49,7 +49,7 @@ const TABLE_DEFAULTS: RealmPolicies = {
     stepUp: { freshSignInSeconds: 120 },
   },
   password: { minLength: 15, minScore: 2, breachListSource: 'off' },
-  bruteForce: { enabled: true, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 },
+  bruteForce: { maxAttempts: 5, lockoutSeconds: 900 },
   botChallenge: { requiredAtSignUp: false, difficulty: 18 },
   passkeys: { offerAfterSignIn: true },
   ceremonyApp: { errorPage: null },
@@ -342,17 +342,7 @@ describe('diffPolicies', () => {
         'loosening',
         'security',
       ],
-      [{ bruteForce: { enabled: false } }, 'bruteForce.enabled', 'loosening', 'security'],
-      [{ bruteForce: { maxAttempts: 10 } }, 'bruteForce.maxAttempts', 'loosening', 'security'],
       [{ bruteForce: { maxAttempts: 3 } }, 'bruteForce.maxAttempts', 'tightening', 'write'],
-      [{ bruteForce: { windowSeconds: 60 } }, 'bruteForce.windowSeconds', 'loosening', 'security'],
-      [{ bruteForce: { windowSeconds: 3600 } }, 'bruteForce.windowSeconds', 'tightening', 'write'],
-      [
-        { bruteForce: { lockoutSeconds: 60 } },
-        'bruteForce.lockoutSeconds',
-        'loosening',
-        'security',
-      ],
       [
         { bruteForce: { lockoutSeconds: 3600 } },
         'bruteForce.lockoutSeconds',
@@ -583,37 +573,55 @@ describe('diffPolicies', () => {
   });
 });
 
-describe('the brute-force bounds (#517)', () => {
-  // Acceptance criterion of #517: a lockout or a window above a day is
-  // refused, with the field's path.
-  it('refuses a lockout or a window above 86400 seconds, naming the path', () => {
-    for (const name of ['lockoutSeconds', 'windowSeconds']) {
-      const refused = (() => {
-        try {
-          diffPolicyPatch(TABLE_DEFAULTS, { bruteForce: { [name]: 86_401 } });
-        } catch (error) {
-          return error;
-        }
-        return undefined;
-      })();
-      expect(refused).toBeInstanceOf(PolicyValidationError);
-      expect((refused as PolicyValidationError).issues.map((issue) => issue.path)).toEqual([
-        `bruteForce.${name}`,
+describe('the bounds of the password failure ladder (#517, #1603)', () => {
+  // Acceptance criterion of #1603: a value past the floor is refused, with the
+  // setting's name; #517 bounds the longest wait at a day.
+  it.each([
+    ['maxAttempts', 6, 5],
+    ['maxAttempts', 0, 1],
+    ['lockoutSeconds', 899, 900],
+    ['lockoutSeconds', 86_401, 86_400],
+  ])('refuses a %s of %i, naming the path, and takes %i', (name, past, bound) => {
+    const refused = (() => {
+      try {
+        diffPolicyPatch(TABLE_DEFAULTS, { bruteForce: { [name]: past } });
+      } catch (error) {
+        return error;
+      }
+      return undefined;
+    })();
+    expect(refused).toBeInstanceOf(PolicyValidationError);
+    expect((refused as PolicyValidationError).issues.map((issue) => issue.path)).toEqual([
+      `bruteForce.${name}`,
+    ]);
+    expect(() => parseRealmPolicies(withPolicies({ bruteForce: { [name]: past } }))).toThrow(
+      PolicyValidationError
+    );
+    expect(
+      parseRealmPolicies(withPolicies({ bruteForce: { [name]: bound } })).bruteForce
+    ).toMatchObject({ [name]: bound });
+  });
+
+  it('counts a move back toward the floor as a loosening, which needs a passkey', () => {
+    const strict = withPolicies({ bruteForce: { maxAttempts: 3, lockoutSeconds: 3600 } });
+    for (const [name, value] of [
+      ['maxAttempts', 5],
+      ['lockoutSeconds', 900],
+    ] as const) {
+      expect(diffPolicyPatch(strict, { bruteForce: { [name]: value } }).changes).toMatchObject([
+        { path: `bruteForce.${name}`, direction: 'loosening', class: 'security' },
       ]);
-      expect(() => parseRealmPolicies(withPolicies({ bruteForce: { [name]: 86_401 } }))).toThrow(
-        PolicyValidationError
-      );
-      expect(
-        parseRealmPolicies(withPolicies({ bruteForce: { [name]: 86_400 } })).bruteForce
-      ).toMatchObject({ [name]: 86_400 });
     }
   });
 
-  it('refuses to seed a realm from an environment that sets more', () => {
+  it('refuses to seed a realm from an environment that is out of the bounds', () => {
+    expect(() => defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '899' })).toThrow(
+      PolicySeedError
+    );
+    expect(() => defaultsFromEnv({ FAILED_LOGIN_MAX_ATTEMPTS: '6' })).toThrow(PolicySeedError);
     expect(() => defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '86401' })).toThrow(
       PolicySeedError
     );
-    expect(() => defaultsFromEnv({ FAILED_LOGIN_WINDOW: '86401' })).toThrow(PolicySeedError);
     expect(defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '86400' }).bruteForce).toMatchObject({
       lockoutSeconds: 86_400,
     });
@@ -698,7 +706,7 @@ describe('defaultsFromEnv', () => {
     const policies = defaultsFromEnv({
       ACCESS_TOKEN_LIFESPAN: '300',
       REQUIRE_VERIFIED_ACCOUNT: 'false',
-      FAILED_LOGIN_TRACKING_ENABLED: '0',
+      BOT_CHALLENGE_REQUIRED_AT_SIGN_UP: '1',
       DEFAULT_DYNAMIC_REGISTRATION_SCOPES: 'openid, profile  email',
       CIMD_TRUSTED_DOMAINS: '',
       CIMD_TRUST_POLICY: 'allowlist',
@@ -709,7 +717,7 @@ describe('defaultsFromEnv', () => {
     });
     expect(policies.tokens.accessTokenLifespanSeconds).toBe(300);
     expect(policies.accounts.requireVerifiedAccount).toBe(false);
-    expect(policies.bruteForce.enabled).toBe(false);
+    expect(policies.botChallenge.requiredAtSignUp).toBe(true);
     expect(policies.registration.dynamicRegistrationAllowedScopes).toEqual([
       'openid',
       'profile',
@@ -1143,8 +1151,10 @@ describe('the representation', () => {
     delete withoutAccounts['accounts'];
     expect(schema.safeParse(withoutAccounts).success).toBe(false);
     expect(
-      schema.safeParse({ ...loosened, bruteForce: { ...loosened.bruteForce, enabled: undefined } })
-        .success
+      schema.safeParse({
+        ...loosened,
+        bruteForce: { ...loosened.bruteForce, maxAttempts: undefined },
+      }).success
     ).toBe(false);
   });
 
@@ -1351,7 +1361,7 @@ describe('registerPolicyGroup on the shared registry', () => {
   });
 });
 
-describe('the sign-in policy, the self-registration fields and the brute-force floor (#696)', () => {
+describe('the sign-in policy, the self-registration fields and the password minimum (#696)', () => {
   const change = (before: Record<string, unknown>, after: Record<string, unknown>) =>
     diffPolicies(withPolicies(before as never), withPolicies(after as never)).changes;
   const signIn = (members: Record<string, unknown>) => ({
@@ -1462,30 +1472,9 @@ describe('the sign-in policy, the self-registration fields and the brute-force f
     }
   });
 
-  it('refuses a brute-force value below the floor, and a password minimum below 8', () => {
-    for (const members of [
-      { maxAttempts: 101 },
-      { windowSeconds: 59 },
-      { lockoutSeconds: 59 },
-      { lockoutSeconds: 1 },
-    ]) {
-      expect(() => parseRealmPolicies({ bruteForce: members }), JSON.stringify(members)).toThrow(
-        PolicyValidationError
-      );
-    }
-    expect(
-      parseRealmPolicies({
-        bruteForce: { maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 60 },
-      }).bruteForce
-    ).toMatchObject({ maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 60 });
+  it('refuses a password minimum below 8', () => {
     expect(() => parseRealmPolicies({ password: { minLength: 7 } })).toThrow(PolicyValidationError);
     expect(parseRealmPolicies({ password: { minLength: 8 } }).password.minLength).toBe(8);
-  });
-
-  it('refuses an environment that would seed a brute-force value below the floor', () => {
-    expect(() => defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '30' })).toThrow();
-    expect(() => defaultsFromEnv({ FAILED_LOGIN_MAX_ATTEMPTS: '101' })).toThrow();
-    expect(defaultsFromEnv({ FAILED_LOGIN_WINDOW: '60' }).bruteForce.windowSeconds).toBe(60);
   });
 });
 

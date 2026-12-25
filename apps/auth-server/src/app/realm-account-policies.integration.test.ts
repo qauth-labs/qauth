@@ -31,8 +31,9 @@ import { SESSION_COOKIE } from '../testing/session-cookie-value';
  *
  * Two realms of one deployment differ: one asks an unverified account for a
  * mailed code after its password and the other lets it in; one accepts a weak
- * new password and the other refuses it; and the failed sign-ins of one are
- * never counted for the same address in the other. `REQUIRE_VERIFIED_ACCOUNT`,
+ * new password and the other refuses it; the failed sign-ins of one are
+ * never counted for the same address in the other, and each starts to make
+ * attempts wait at its own number (#1603). `REQUIRE_VERIFIED_ACCOUNT`,
  * `PASSWORD_MIN_SCORE` and the `FAILED_LOGIN_*` keys only seed a new realm: a
  * node that boots with other values applies the stored ones. A change of a
  * realm's policies reaches its next request without a restart.
@@ -50,8 +51,8 @@ const SUITE_KEYS = [
   'REGISTRATION_RATE_LIMIT',
   'REQUIRE_VERIFIED_ACCOUNT',
   'PASSWORD_MIN_SCORE',
-  'FAILED_LOGIN_TRACKING_ENABLED',
   'FAILED_LOGIN_MAX_ATTEMPTS',
+  'FAILED_LOGIN_LOCKOUT_DURATION',
 ] as const;
 
 const HOST_A = 'auth.example.com';
@@ -68,6 +69,7 @@ const REDIRECT_URI = 'https://client.example.com/callback';
 const IDENTIFIER = stepUrn('identifier');
 const PASSWORD = stepUrn('password');
 const EMAIL_CODE = stepUrn('email_code');
+const CAPTCHA = stepUrn('captcha');
 const NEW_PASSWORD = stepUrn('new_password');
 
 /** Sends a request as a browser: the harness's step helpers take one. */
@@ -296,12 +298,7 @@ describe('account policies read from the realm row (#528, real containers)', () 
       });
       expect(policies?.notices).toEqual({ newDevice: true, recoveryCodesFailed: true });
       expect(policies?.password).toEqual({ minLength: 15, minScore: 2, breachListSource: 'off' });
-      expect(policies?.bruteForce).toEqual({
-        enabled: true,
-        maxAttempts: 5,
-        windowSeconds: 900,
-        lockoutSeconds: 900,
-      });
+      expect(policies?.bruteForce).toEqual({ maxAttempts: 5, lockoutSeconds: 900 });
     }
 
     // Under those defaults an unverified account is asked for the mailed code
@@ -408,20 +405,119 @@ describe('account policies read from the realm row (#528, real containers)', () 
     expect(await counters(defaultId)).toHaveLength(1);
   });
 
+  /** The address of an account in both realms, and one no account of either has. */
+  const ADDRESSES = ['held@example.com', 'nobody@example.com'];
+
+  /** The default realm with the ladder it has always had, and one that waits after 2 failures. */
+  async function twoLadders(app: FastifyInstance) {
+    const defaultId = await realmIdOf(app, E2E_REALM_NAME);
+    const betaId = await createBetaRealm(app);
+    await updatePolicies(app, betaId, { bruteForce: { maxAttempts: 2, lockoutSeconds: 3_600 } });
+    for (const host of [HOST_A, HOST_B]) {
+      await registerPasswordAccount(app, 'held@example.com', E2E_PASSWORD, { host });
+    }
+    return [
+      { host: HOST_A, realmId: defaultId, failures: 5 },
+      { host: HOST_B, realmId: betaId, failures: 2 },
+    ];
+  }
+
+  // Acceptance criteria of #1603. `passwordAttempts` is the gate of the account
+  // API's password change, on the ladder the sign-in engine counts on too. The
+  // attempts follow each other within the second the first wait takes.
+  it('starts to wait at each realm’s own number of wrong passwords, whether or not an account has the address', async () => {
+    const app = server();
+    for (const { realmId, failures } of await twoLadders(app)) {
+      for (const identifier of ADDRESSES) {
+        const verdicts: string[] = [];
+        for (let i = 0; i < 6; i += 1) {
+          const attempt = await app.passwordAttempts.reserve({ realmId, identifier });
+          verdicts.push(attempt.kind);
+          if (attempt.kind === 'wait') {
+            expect(attempt.retryAfterSeconds).toBe(1);
+            break;
+          }
+          await attempt.failed(async () => null);
+        }
+        expect(verdicts, `${identifier}, ${failures} failures`).toEqual([
+          ...Array.from({ length: failures }, () => 'reserved'),
+          'wait',
+        ]);
+      }
+    }
+  });
+
+  // The hosted pages say so whatever the clock: once an address is at its
+  // realm's number, the next sign-in passes the bot challenge first (#643).
+  it('answers the same run of wrong passwords on the hosted pages by each realm’s own number, the same for an address with no account', async () => {
+    const app = server();
+    /** One sign-in with a wrong password, from an address of its own: what the pages answered. */
+    const wrongPassword = async (host: string, email: string, remoteAddress: string) => {
+      const jar = new CookieJar();
+      const send: Send = async (from, options) => {
+        const response = await app.inject({
+          ...options,
+          remoteAddress,
+          headers: { ...options.headers, host },
+        });
+        from.absorb(response.headers['set-cookie']);
+        return response;
+      };
+      const opened = await send(jar, { method: 'GET', url: '/device' });
+      const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+      const stepOf = (response: LightMyRequestResponse) =>
+        response.json<{ interaction: { step: string; error?: string } }>().interaction;
+      const named = await answerInteractionStep(
+        app,
+        browser,
+        { type: IDENTIFIER, login_hint: email },
+        send
+      );
+      expect(named.statusCode, named.body).toBe(200);
+      if (stepOf(named).step === CAPTCHA) return 'challenged';
+      const answered = await answerInteractionStep(
+        app,
+        browser,
+        { type: PASSWORD, password: WRONG_PASSWORD },
+        send
+      );
+      expect(answered.statusCode, answered.body).toBe(200);
+      const { step, error } = stepOf(answered);
+      expect(step).toBe(PASSWORD);
+      return error;
+    };
+
+    let client = 0;
+    for (const { host, failures } of await twoLadders(app)) {
+      for (const email of ADDRESSES) {
+        const answers: (string | undefined)[] = [];
+        for (let i = 0; i <= failures; i += 1) {
+          client += 1;
+          answers.push(await wrongPassword(host, email, `198.51.100.${client}`));
+        }
+        expect(answers, `${email} at ${host}`).toEqual([
+          ...Array.from({ length: failures }, () => 'invalid_credentials'),
+          'challenged',
+        ]);
+      }
+    }
+  });
+
   it('applies the stored policies on a node booted with other values, which seed only the realms it creates', async () => {
     const app = server();
     const defaultId = await realmIdOf(app, E2E_REALM_NAME);
     await unverifiedAccount(app, HOST_A, 'stored@example.com');
 
-    // Another node of the deployment, booted with looser values, on the same
+    // Another node of the deployment, booted with other values, on the same
     // database, whose default realm already has its policies.
-    const looser = {
+    const others = {
       REQUIRE_VERIFIED_ACCOUNT: 'false',
       PASSWORD_MIN_SCORE: '0',
-      FAILED_LOGIN_TRACKING_ENABLED: 'false',
-      FAILED_LOGIN_MAX_ATTEMPTS: '9',
+      // Never looser than the floor, so these seed a stricter ladder (#1603).
+      FAILED_LOGIN_MAX_ATTEMPTS: '2',
+      FAILED_LOGIN_LOCKOUT_DURATION: '3600',
     };
-    const other = await bootAuthServer(environment(looser));
+    const other = await bootAuthServer(environment(others));
     try {
       expect((await hostedSignIn(other.app, HOST_A, 'stored@example.com')).json()).toMatchObject(
         CODE_ASKED
@@ -431,7 +527,7 @@ describe('account policies read from the realm row (#528, real containers)', () 
       expect((await other.app.policyStore.get(defaultId))?.policies).toMatchObject({
         accounts: { requireVerifiedAccount: true },
         password: { minScore: 2 },
-        bruteForce: { enabled: true, maxAttempts: 5 },
+        bruteForce: { maxAttempts: 5, lockoutSeconds: 900 },
       });
 
       // A realm that node creates gets its environment's values.
@@ -442,11 +538,11 @@ describe('account policies read from the realm row (#528, real containers)', () 
       expect((await other.app.policyStore.get(gamma.id))?.policies).toMatchObject({
         accounts: { requireVerifiedAccount: false },
         password: { minScore: 0 },
-        bruteForce: { enabled: false, maxAttempts: 9 },
+        bruteForce: { maxAttempts: 2, lockoutSeconds: 3_600 },
       });
     } finally {
       await other.close();
-      for (const key of Object.keys(looser)) delete process.env[key];
+      for (const key of Object.keys(others)) delete process.env[key];
     }
 
     // The first node, unchanged, applies the stored policies too.

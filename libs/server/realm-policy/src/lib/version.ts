@@ -16,6 +16,10 @@
  *   server reads it (#1504); a stored number under it reads as 60.
  * - `1-rc.6`: the default of `userProfile.fields` is the person's display name
  *   (#1094); a realm that stored no schema keeps having none.
+ * - `1-rc.7`: the `bruteForce` group rules the password failure ladder (#1603):
+ *   `bruteForce.maxAttempts` is at most 5 and `bruteForce.lockoutSeconds` at
+ *   least 900, and a stored value past either reads as it;
+ *   `bruteForce.enabled` and `bruteForce.windowSeconds` are removed.
  *
  * The admin API's realm representation carries it as `policySchemaVersion`,
  * the realm row stores it beside the policies, and the realm file names it
@@ -76,7 +80,7 @@
  *    release boots; only a change the previous release reads as strictly
  *    may roll.
  */
-export const REALM_POLICY_SCHEMA_VERSION = '1-rc.6';
+export const REALM_POLICY_SCHEMA_VERSION = '1-rc.7';
 
 /**
  * The schema version of the first stored policy documents (migration 0046,

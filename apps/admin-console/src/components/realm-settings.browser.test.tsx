@@ -726,19 +726,21 @@ describe('the password and brute-force screens (#696)', () => {
     expect(posted).toEqual([]);
   });
 
-  it('refuse a lockout shorter than the floor, and show the floor and the failure ladder', async () => {
+  it('refuse a longest wait shorter than the floor, and show the floor and the failure ladder', async () => {
     const store = newStore();
     const posted = stepUpOver(store);
     await mount(<BruteForceScreen data={policiesOf(store)} view={VIEW} />);
-    await userEvent.fill(number(en.t('admin.brute-force.lockout')), '59');
+    await userEvent.fill(number(en.t('admin.brute-force.lockout')), '899');
     await expect
       .element(setting('bruteForce.lockoutSeconds'))
-      .toMatchTextContent(en.t('admin.realm-settings.integer', { min: 60, max: 86_400 }));
+      .toMatchTextContent(en.t('admin.realm-settings.integer', { min: 900, max: 86_400 }));
     expect(posted).toEqual([]);
     expect(find('[data-fact="bruteForce.floor"]')?.textContent).toContain(
-      en.t('admin.brute-force.floor-value', { attempts: 100, window: 60, lockout: 60 })
+      en.t('admin.brute-force.floor-value', { attempts: 5, lockout: 900 })
     );
-    expect(find('[data-fact="ladder"]')).not.toBeNull();
+    expect(find('[data-fact="ladder"]')?.textContent).toContain(
+      en.t('admin.brute-force.ladder-value', { first: 1, ceiling: 100 })
+    );
     expect(find('[data-fact="botChallenge.provider"]')?.textContent).toContain(
       en.t('admin.brute-force.provider-unknown')
     );

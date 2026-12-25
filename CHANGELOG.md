@@ -1053,12 +1053,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `access_denied` and leaves `registration_endpoint` out of discovery) and
   `registration.cimd.deniedDomains` (a denied host is refused whatever the
   trust policy says, written with a trailing dot or without). The admin
-  API's realm gains `passkeyRelyingParty` and `botChallenge`, read-only. **Upgrading:** the brute-force floor
-  allows at most 100 attempts and a window and a lockout of at least 60
-  seconds. The realm policy schema steps to `1-rc.4`, and the first boot
-  moves a stored value past the floor to it; `FAILED_LOGIN_MAX_ATTEMPTS`
-  above 100, or `FAILED_LOGIN_WINDOW` or `FAILED_LOGIN_LOCKOUT_DURATION`
-  under 60, no longer boots. While nodes of the previous release still run,
+  API's realm gains `passkeyRelyingParty` and `botChallenge`, read-only. **Upgrading:** the bounds of the
+  brute-force thresholds are those of [#1603], under **Changed**. While nodes of the previous release still run,
   they ignore the `signIn` group, `registration.dynamicRegistrationEnabled` and
   `registration.cimd.deniedDomains`: finish the roll before relying on them.
 - **The user profile schema, with its admin console screen** ([#697],
@@ -1226,6 +1222,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The realm's brute-force settings rule the sign-in failure ladder** ([#1603],
+  ADR-017 Decision 7, ADR-020 §3). **Breaking.** They ruled the lockout of the
+  removed password routes alone. `bruteForce.maxAttempts` is now the number of
+  wrong passwords in a row from which each further attempt at an address waits,
+  1 to 5, and `bruteForce.lockoutSeconds` the longest that wait gets, 15 minutes
+  to a day; it still starts at 1 second and doubles. The numbers every sign-in
+  had, 5 and 15 minutes, are the defaults and the floor: a realm can be
+  stricter, and nothing turns the ladder off or moves the disable at 100. They
+  hold for every password a person types, on the hosted pages, at the
+  first-party login endpoint and in the account API, whether or not an account
+  has the address; wrong mailed, authenticator app and recovery codes keep the
+  ladder they had. `bruteForce.enabled` and `bruteForce.windowSeconds` mean
+  nothing on the ladder and are removed, from the admin API, the realm file and
+  the console's **Brute force** page too. `qauth migrate keycloak` carries
+  `failureFactor` and `maxFailureWaitSeconds` over within the new range and says
+  what became of the rest. The realm policy schema steps to `1-rc.7`.
+  **Upgrading:** a realm that saved values keeps them, those the environment
+  seeded included, and they start to work; one looser than the floor reads as
+  the floor. Unset
+  `FAILED_LOGIN_TRACKING_ENABLED` and `FAILED_LOGIN_WINDOW`, and set
+  `FAILED_LOGIN_MAX_ATTEMPTS` to at most 5 and `FAILED_LOGIN_LOCKOUT_DURATION`
+  to at least 900, or the server does not start. Take the two removed settings
+  out of realm files and scripts. Stop the previous release's nodes first. See
+  the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realms-brute-force-settings-rule-the-failure-ladder).
 - **The auth-server image runs a bundle** ([#1549]). **Breaking** for a
   deployment that runs operator commands in the image or adds a KEK adapter to
   it. The image held the TypeScript sources of the server and its libraries and
@@ -1378,9 +1399,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The developer portal's `/register` leads to the realm's hosted sign-up, and
   its sign-in page links to it only while the realm offers one; its `/verify`
   page is gone. The migration runner gives the portal's client the `register`
-  flow. The realm policies `bruteForce.*`,
-  `mail.verificationTokenExpirySeconds` and
-  `mail.invalidateExistingTokensOnResend` have no effect any more.
+  flow. The realm policies `mail.verificationTokenExpirySeconds` and
+  `mail.invalidateExistingTokensOnResend` have no effect any more, and the
+  `bruteForce` ones rule the failure ladder ([#1603]).
   **Upgrading:** a verification link mailed before the upgrade answers `404`;
   its owner signs in with their password and gets a code by mail. Run the
   migration runner with its `SYSTEM_CLIENT_*` variables, or the portal's
@@ -10865,6 +10886,7 @@ token carries; see Changed.
 [#1548]: https://github.com/qauth-labs/qauth/issues/1548
 [#1599]: https://github.com/qauth-labs/qauth/issues/1599
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
+[#1603]: https://github.com/qauth-labs/qauth/issues/1603
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

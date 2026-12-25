@@ -1,7 +1,7 @@
 /**
  * The fixed sign-in values the admin console shows read-only (#696, ADR-020
- * §2 B and §3): the authenticator app codes, the failure ladder that slows
- * every account, and the brute-force floor no realm goes below. They are set
+ * §2 B and §3): the authenticator app codes, what no realm sets of the
+ * password failure ladder, and the bounds of what a realm does. They are set
  * in the auth server's code, never by a realm. Generated from it
  * (`apps/auth-server/src/app/helpers/sign-in-facts-metadata.ts`), never edited
  * by hand.
@@ -17,13 +17,13 @@ export interface TotpFacts {
   readonly toleranceSteps: number;
 }
 
-/** The failure ladder of a password: the wait that grows with each wrong one; the account is never locked. */
+/**
+ * What no realm sets of the failure ladder of a password, whose wait grows with each wrong one; the
+ * account is never locked. The realm sets when it starts and its longest wait.
+ */
 export interface LadderFacts {
-  /** The wrong passwords in a row an account has before the first wait. */
-  readonly freeFailures: number;
+  /** The first wait: each further wrong password doubles it, up to the realm's longest. */
   readonly firstWaitSeconds: number;
-  /** The longest wait: the ladder doubles up to it. */
-  readonly maxWaitSeconds: number;
   /**
    * The wrong passwords in a row at which the password is disabled until its owner resets it,
    * while the hard action is armed (the hosted reset is on and the deployment can send the
@@ -34,10 +34,12 @@ export interface LadderFacts {
 
 /** The bounds of the realm's brute-force thresholds. */
 export interface BruteForceFloor {
-  /** The most attempts a realm may allow in its window. */
+  /** The most wrong passwords in a row a realm may allow before the first wait. */
   readonly maxAttempts: number;
-  readonly minWindowSeconds: number;
+  /** The shortest a realm may make the longest wait. */
   readonly minLockoutSeconds: number;
+  /** The longest a realm may make it. */
+  readonly maxLockoutSeconds: number;
 }
 
 /** The generated file. */

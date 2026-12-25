@@ -1,0 +1,8 @@
+{
+  "realm": "master",
+  "policies": {
+    "bruteForce": {
+      "lockoutSeconds": 899
+    }
+  }
+}
