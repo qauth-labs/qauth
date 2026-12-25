@@ -27,6 +27,12 @@ aws-lc-rs = { version = "=1.18.2" }
 [build-dependencies]
 napi-build = "2"
 
+[lints.rust]
+# No unsafe code is written in this crate: the FFI is in its dependencies and in
+# what napi's macros generate. `forbid`, so an `#[allow]` in the source cannot
+# lift it.
+unsafe_code = "forbid"
+
 [profile.release]
 lto = true
 strip = "symbols"
