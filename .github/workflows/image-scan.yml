@@ -1,25 +1,27 @@
 # Known vulnerabilities in the published images (#1546).
 #
 # release-images.yml calls this with the digests it has just pushed, and sets
-# no tag until it passes: a critical finding with a fix stops the release. The
-# weekly run scans the images of the latest release again, so an advisory
-# published after a release is seen without waiting for the next one; GitHub
-# tells the workflow's owner when a scheduled run fails.
+# no tag until it passes. The weekly run scans the images of the latest release
+# again, so an advisory published after a release is seen without waiting for
+# the next one; GitHub tells the workflow's owner when a scheduled run fails.
 #
-# The scanner is Grype, from the makers of the tool that writes the images'
-# SBOMs. It lists the packages of the image itself rather than of its SBOM,
-# since only the image says which layer brought a package:
-# scripts/image-scan reports a finding when the image adds the package to its
-# base image or when a version fixes it, and leaves out what only the base
-# image's makers can act on. A finding is accepted in `.grype.yaml`, which
-# Grype reads from the checkout (RELEASING.md).
+# The scanner is ENOCSI. Its Container Analyzer lists the packages of an image,
+# sends the list encrypted, and waits for the verdict of the policy that the
+# project `qauth` has there: block on a critical finding that a newer version
+# fixes. The policy, the findings and the accepted ones are in ENOCSI, not in
+# this repository (RELEASING.md). Only `Pass` lets the job pass: it fails on
+# `Block`, and also with no verdict, as on a wrong token, an ENOCSI that does
+# not answer, or 15 minutes without a result.
 #
 # No pull request runs this unless it changes the scan itself, so a new
-# advisory fails no unrelated change. Such a run scans the latest release to
-# prove that the scan works; what it finds is not that change's doing, so it
-# warns and does not fail.
+# advisory fails no unrelated change. Such a run reads the images of the latest
+# release, writes the encrypted list to a file and sends nothing: it proves the
+# analyzer and the image list, with no token.
 #
-# It reads the packages with the run's own token and uses no other secret.
+# The token is a secret of the `image-scan` environment, whose deployment
+# policy admits main and the release tags alone, so a pull request's job cannot
+# reach it even by naming the environment. The images are read with the run's
+# own token.
 name: image-scan
 
 on:
@@ -29,16 +31,18 @@ on:
         description: The images to scan, as JSON from image name to digest
         required: true
         type: string
+    secrets:
+      ENOCSI_CUSTOM_TOKEN:
+        description: The secret of the `image-scan` environment, passed by name
+        required: true
   schedule:
     - cron: '41 5 * * 1'
   workflow_dispatch:
   pull_request:
     paths:
       - '.github/workflows/image-scan.yml'
-      - '.grype.yaml'
       - 'scripts/image-scan/**'
       # What the scripts above import.
-      - 'scripts/dependency-audit/lib.mjs'
       - 'scripts/release-images/lib.mjs'
 
 permissions:
@@ -88,21 +92,24 @@ jobs:
     name: scan (${{ matrix.image }})
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Longer than the 15 minutes the analyzer waits for a verdict.
+    timeout-minutes: 25
+    environment: ${{ github.event_name != 'pull_request' && 'image-scan' || '' }}
+    # No checkout, so nothing of the repository runs beside the token.
     permissions:
-      contents: read
       packages: read
+    # The analyzer asks for the verdict by the image's name alone, so of two
+    # scans of one image at once, one could read the other's. This keeps them
+    # apart; that an upload replaces the verdict of an earlier scan is ENOCSI's
+    # part, and RELEASING.md has it proven before the first release.
+    concurrency:
+      group: image-scan-${{ matrix.image }}-${{ github.event_name == 'pull_request' && github.run_id || 'verdict' }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.images) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26
       # The packages may still be private: a new one is until a maintainer
       # changes it (RELEASING.md).
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
@@ -110,29 +117,41 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Severities decide nothing here (`fail-build`): the next step does. The
-      # step still fails when Grype cannot read the image or has no current
-      # vulnerability database.
-      - id: scan
-        name: Scan the image
-        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
-        with:
-          # From the registry, and never from a Docker daemon that has the name.
-          image: ${{ format('registry:{0}', matrix.ref) }}
-          grype-version: v0.124.0
-          output-format: json
-          severity-cutoff: critical
-          fail-build: false
-      - name: No critical finding has a fix
+      # The analyzer asks a registry without this login, but looks in the
+      # Docker daemon first, by the same reference.
+      - name: Pull the image
         env:
-          EVENT: ${{ github.event_name }}
-          REPORT: ${{ steps.scan.outputs.json }}
+          REF: ${{ matrix.ref }}
+        run: docker pull --quiet "$REF"
+      # The checksum is the one of the release's own checksums.txt; both move
+      # together.
+      - name: The ENOCSI Container Analyzer
+        env:
+          VERSION: v1.8
+          SHA256: 60a1c66b0d4d198f8f04e2291877a753a4c33bb8778116d0aed93617cb43d34b
         run: |
-          status=0
-          node scripts/image-scan/report.mjs "$REPORT" >> "$GITHUB_STEP_SUMMARY" || status=$?
-          # 3 is a critical finding with a fix, and nothing else is.
-          if [ "$status" -eq 3 ] && [ "$EVENT" = pull_request ]; then
-            echo "::warning::The latest release has critical findings with a fix. They are not this change's, so they do not fail it."
-            exit 0
+          set -euo pipefail
+          curl -fsSL --retry 3 -o container-analyzer \
+            "https://github.com/enocsi/cli/releases/download/$VERSION/container-analyzer-linux-amd64"
+          echo "$SHA256  container-analyzer" | sha256sum -c -
+          chmod +x container-analyzer
+      - name: Read the image, and send nothing
+        if: github.event_name == 'pull_request'
+        env:
+          REF: ${{ matrix.ref }}
+          ENOCSI_ENVIRONMENT: Production
+        run: ./container-analyzer -i "$REF" --output scan.data
+      - name: ENOCSI passes the image
+        if: github.event_name != 'pull_request'
+        env:
+          REF: ${{ matrix.ref }}
+          ENOCSI_API_URL: https://api.enocsi.com
+          ENOCSI_PROJECT_NAME: qauth
+          ENOCSI_REPOSITORY_NAME: ${{ matrix.image }}
+          ENOCSI_ENVIRONMENT: Production
+          ENOCSI_CUSTOM_TOKEN: ${{ secrets.ENOCSI_CUSTOM_TOKEN }}
+        run: |
+          if ! ./container-analyzer -i "$REF"; then
+            echo "::error::No Pass from ENOCSI for $ENOCSI_REPOSITORY_NAME. The log above says whether it blocked the image or gave no verdict; RELEASING.md says what to do."
+            exit 1
           fi
-          exit "$status"
