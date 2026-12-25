@@ -30,6 +30,13 @@ minimumReleaseAgeExclude:
   - '@delurio/cli-linux-x64-gnu@0.28.0'
   - '@delurio/cli-linux-x64-musl@0.28.0'
   - '@delurio/cli-win32-x64-msvc@0.28.0'
+# Refuse a version published with weaker evidence of its origin than an earlier
+# release of the same package had, such as one with no provenance after releases
+# from a trusted publisher: a release made with a stolen npm token looks like
+# that. When an install is refused, find out why the evidence dropped first. A
+# version that proves legitimate is listed under trustPolicyExclude, by its
+# exact version and with the reason.
+trustPolicy: no-downgrade
 # Advisories accepted rather than fixed (#795). CI fails a pull request on the
 # high and critical advisories it brings, on any path, development tooling
 # included, and a daily run keeps an issue of every advisory open on main, of
