@@ -54,11 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Published images](https://docs.qauth.dev/operate/images/) and
   [Install it](https://docs.qauth.dev/operate/realm-file/#install-it).
 - **The published images are scanned for known vulnerabilities** ([#1546]). A
-  release scans every digest with Grype before it sets a tag, and a critical
-  finding that a newer version fixes stops it. The images of the latest release
-  are scanned again every week. The scan reports what an image adds to its base
-  image and what a newer version fixes, and only counts the base image's
-  findings that nobody has fixed. See
+  release sends the package list of every digest to ENOCSI before it sets a
+  tag, and stops unless ENOCSI passes them all: its policy for QAuth blocks a
+  critical finding that a newer version fixes. The images of the latest release
+  are scanned again every week. See
   [Published images](https://docs.qauth.dev/operate/images/#known-vulnerabilities).
 - **A realm's keys, and a realm-wide sign-out, in the admin API and the admin
   console** ([#1510], ADR-019 Decisions 7 and 9, ADR-020 Appendix). The **Keys**
