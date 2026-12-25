@@ -31,6 +31,10 @@ platform-specific `qauth-crypto-native.<platform>.node` (gitignored) **and its
 unless the two are byte-identical; `scripts/smoke-addon.mjs <file>` loads a
 build and checks its keys and signatures against OpenSSL.
 
+`pnpm nx run crypto-native:lint-native` checks the Rust code as the `lint` job
+of the crypto-native workflow does: `cargo fmt --check`, then `cargo clippy`
+with every warning an error. `Cargo.toml` forbids unsafe code in the crate.
+
 The binding loads on first use, never at import: `nativeAddonStatus()` says
 whether it loaded (and its SHA-256), is absent on this host, or was refused.
 When no binding is built for a host, `isNativeAddonAvailable()` returns `false`.
