@@ -74,9 +74,9 @@ function numberedParts(content: string): Set<number> {
     Number(m[1])
   );
   if (headings.length > 0) return new Set(headings);
-  const decision = content.match(/^## Decision\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
-  if (!decision) return new Set();
-  return new Set([...decision[1].matchAll(/^(\d+)\.\s/gm)].map((m) => Number(m[1])));
+  const decision = content.match(/^## Decision\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1];
+  if (decision === undefined) return new Set();
+  return new Set([...decision.matchAll(/^(\d+)\.\s/gm)].map((m) => Number(m[1])));
 }
 
 /**
@@ -116,9 +116,9 @@ export function parseAdr(file: string, content: string): AdrRecord {
     number: Number(file.slice(0, 3)),
     file,
     headingNumber: heading ? Number(heading[1]) : undefined,
-    title: heading ? heading[2] : '',
-    status: status ? status[1] : '',
-    date: date ? date[1] : '',
+    title: heading?.[2] ?? '',
+    status: status?.[1] ?? '',
+    date: date?.[1] ?? '',
     parts: numberedParts(content),
     paragraphs,
     flat: paragraphs.map((paragraph) => paragraph.text).join(' '),
@@ -194,7 +194,7 @@ export function findCrossReferenceViolations(adrs: readonly AdrRecord[]): {
       const target = records.get(Number(match[1]));
       if (!target) continue;
       checked += 1;
-      for (const part of numbersIn(match[2] ?? match[3])) {
+      for (const part of numbersIn(match[2] ?? match[3] ?? '')) {
         if (!target.parts.has(part)) {
           violations.push({
             file: adr.file,
@@ -266,7 +266,7 @@ export function findAmendmentClaimViolations(adrs: readonly AdrRecord[]): {
   for (const adr of adrs) {
     for (const { pattern, adr: adrGroup, date: dateGroup } of claims) {
       for (const match of adr.flat.matchAll(pattern)) {
-        check(adr, match[0], Number(match[adrGroup]), match[dateGroup]);
+        check(adr, match[0], Number(match[adrGroup]), match[dateGroup] ?? '');
       }
     }
     for (const { text, amendment } of adr.paragraphs) {
@@ -307,7 +307,7 @@ export function findQuoteViolations(adrs: readonly AdrRecord[]): {
         const target = records.get(Number(match[1]));
         if (!target || target.number === adr.number) continue;
         checked += 1;
-        if (!target.flat.includes(match[2])) {
+        if (match[2] === undefined || !target.flat.includes(match[2])) {
           violations.push({
             file: adr.file,
             statement: match[0],
@@ -344,7 +344,13 @@ export function parseAdrIndex(readme: string): AdrIndexRow[] {
         'gm'
       )
     ),
-  ].map((m) => ({ number: m[1], file: m[2], title: m[3], status: m[4], date: m[5] }));
+  ].map(([, number = '', file = '', title = '', status = '', date = '']) => ({
+    number,
+    file,
+    title,
+    status,
+    date,
+  }));
 }
 
 /** The first word of a status: Accepted, Proposed, Deprecated, Superseded or Rejected. */

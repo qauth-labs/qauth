@@ -446,7 +446,8 @@ function mapCode(
   key: string | undefined,
   httpStatus: number
 ): string {
-  return key !== undefined && Object.hasOwn(map, key) ? map[key] : codeForStatus(httpStatus);
+  const code = key !== undefined && Object.hasOwn(map, key) ? map[key] : undefined;
+  return code ?? codeForStatus(httpStatus);
 }
 
 /**
@@ -500,7 +501,7 @@ async function readError(res: Response): Promise<ResultError> {
   }
   if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
     const body = parsed as Record<string, unknown>;
-    const mediaType = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    const mediaType = (res.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
     if (mediaType === PROBLEM_MEDIA_TYPE) return problemError(body, res.status);
     const error = nonEmptyString(body['error']);
     if (error !== undefined) return oauthError(error, body, res.status);

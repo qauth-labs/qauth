@@ -22,7 +22,7 @@ export function resolveSiteOrigin(repoRoot: string): string {
   const configPath = join(repoRoot, 'apps', 'docs-site', 'astro.config.mjs');
   const configText = readFileSync(configPath, 'utf8');
   const match = configText.match(/\bsite:\s*['"]([^'"]+)['"]/);
-  if (!match) {
+  if (match?.[1] === undefined) {
     throw new Error(`Could not find a "site:" field in ${configPath}`);
   }
   // Trailing slash trimmed so `${siteOrigin}/` (below) never doubles up.
@@ -69,7 +69,7 @@ export function extractLinkTargets(content: string): string[] {
     const pattern = new RegExp(re.source, re.flags);
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(content))) {
-      targets.push(match[1].trim());
+      targets.push((match[1] ?? '').trim());
     }
   }
   return targets;

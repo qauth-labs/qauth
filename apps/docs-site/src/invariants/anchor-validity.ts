@@ -25,7 +25,7 @@ function findBacktickSpans(text: string): BacktickSpan[] {
   const re = /`([^`\n]+)`/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(text))) {
-    spans.push({ content: match[1], start: match.index, end: match.index + match[0].length });
+    spans.push({ content: match[1] ?? '', start: match.index, end: match.index + match[0].length });
   }
   return spans;
 }
@@ -49,6 +49,7 @@ function findAdjacentSymbol(
 ): string | undefined {
   const prev = spans[index - 1];
   const current = spans[index];
+  if (current === undefined) return undefined;
   if (
     prev &&
     SYMBOL_SHAPE_RE.test(prev.content) &&
@@ -83,12 +84,11 @@ export function findInvalidAnchors(pages: AnchorablePage[], repoRoot: string): A
 
   for (const page of pages) {
     const spans = findBacktickSpans(page.content);
-    for (let i = 0; i < spans.length; i += 1) {
-      const span = spans[i];
+    for (const [i, span] of spans.entries()) {
       const anchorMatch = span.content.match(ANCHOR_SHAPE_RE);
       if (!anchorMatch) continue;
 
-      const [, filePart] = anchorMatch;
+      const [, filePart = ''] = anchorMatch;
       const absolutePath = join(repoRoot, filePart);
       if (!existsSync(absolutePath)) {
         violations.push({

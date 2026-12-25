@@ -98,8 +98,7 @@ export function extractRegisteredRoutes(routesRoot: string): RouteEntry[] {
     let prefix = dirRel === '.' ? '' : '/' + dirRel.split(sep).join('/');
     for (const file of files) {
       const source = readFileSync(file, 'utf8');
-      const overrideMatch = source.match(AUTO_PREFIX_RE);
-      if (overrideMatch) prefix = overrideMatch[1];
+      prefix = source.match(AUTO_PREFIX_RE)?.[1] ?? prefix;
     }
 
     for (const file of files) {
@@ -107,7 +106,7 @@ export function extractRegisteredRoutes(routesRoot: string): RouteEntry[] {
       const pattern = new RegExp(METHOD_CALL_RE.source, METHOD_CALL_RE.flags);
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(source))) {
-        const [, method, rawPath] = match;
+        const [, method = '', rawPath = ''] = match;
         const fullPath = toOpenApiPath(prefix + rawPath);
         const key = `${method.toUpperCase()} ${fullPath}`;
         if (seen.has(key)) continue;
@@ -162,7 +161,7 @@ export function extractDocumentedPaths(referenceContent: string): string[] {
   const paths = new Set<string>();
   let match: RegExpExecArray | null;
   while ((match = re.exec(referenceContent))) {
-    paths.add(match[1]);
+    paths.add(match[1] ?? '');
   }
   return [...paths];
 }
@@ -246,7 +245,8 @@ export function extractDocumentedOperations(content: string): string[] {
   const operations = new Set<string>();
   let match: RegExpExecArray | null;
   while ((match = re.exec(content))) {
-    for (const method of match[1].split('|')) operations.add(`${method} ${match[2]}`);
+    const [, methods = '', path = ''] = match;
+    for (const method of methods.split('|')) operations.add(`${method} ${path}`);
   }
   return [...operations];
 }
@@ -276,7 +276,7 @@ export function findPageOperationsMissingFromDocument(
     `GET ${familyDocumentPath(family, document)}`,
   ]);
   return extractDocumentedOperations(pageContent).filter(
-    (operation) => operation.split(' ')[1].startsWith(prefix) && !known.has(operation)
+    (operation) => operation.split(' ')[1]?.startsWith(prefix) && !known.has(operation)
   );
 }
 
@@ -315,8 +315,8 @@ function resolveTemplate(template: string, constants: Map<string, string>): stri
 
 function pathConstants(source: string): Map<string, string> {
   const raw = new Map<string, string>();
-  for (const match of source.matchAll(PATH_CONSTANT_RE)) {
-    raw.set(match[1], match[2] ?? match[3] ?? match[4] ?? '');
+  for (const [, name = '', single, double, template] of source.matchAll(PATH_CONSTANT_RE)) {
+    raw.set(name, single ?? double ?? template ?? '');
   }
   // A constant may be built from one declared before it, as `${CLIENTS_PATH}/:clientId` is.
   const constants = new Map<string, string>();
@@ -344,7 +344,7 @@ export function extractConstantPathRoutes(root: string, prefix: string): RouteEn
     const source = readFileSync(file, 'utf8');
     const constants = pathConstants(source);
     for (const match of source.matchAll(ROUTE_CALL_RE)) {
-      const [, method, constant, single, double, template] = match;
+      const [, method = '', constant, single, double, template] = match;
       const rawPath =
         constant !== undefined
           ? constants.get(constant)

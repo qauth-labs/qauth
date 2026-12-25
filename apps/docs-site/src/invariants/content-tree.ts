@@ -40,12 +40,12 @@ export function parseFrontmatter(raw: string): {
   if (!match) {
     return { frontmatter: {}, body: raw };
   }
-  const [, block, body] = match;
+  const [, block = '', body = ''] = match;
   const frontmatter: Record<string, string | boolean> = {};
   for (const line of block.split(/\r?\n/)) {
     const fieldMatch = line.match(/^([A-Za-z0-9_]+):\s*(.*)$/);
     if (!fieldMatch) continue; // indented / nested line — not a top-level scalar
-    const [, key, rawValue] = fieldMatch;
+    const [, key = '', rawValue = ''] = fieldMatch;
     const value = rawValue.trim();
     if (value === 'true') frontmatter[key] = true;
     else if (value === 'false') frontmatter[key] = false;
@@ -131,7 +131,7 @@ export function extractHeadingAnchors(body: string): Set<string> {
   let match: RegExpExecArray | null;
   const re = new RegExp(HEADING_RE);
   while ((match = re.exec(body))) {
-    anchors.add(slugger.slug(match[1].replace(/`/g, '')));
+    anchors.add(slugger.slug((match[1] ?? '').replace(/`/g, '')));
   }
   return anchors;
 }

@@ -2117,7 +2117,9 @@ function passkeyRight(read: StepRead, answer: Record<string, unknown>): boolean 
   const data = fromBase64url(inner['authenticatorData']);
   const rpIdHash = createHash('sha256').update(PASSKEY_RP_ID).digest();
   // Flags: user present (0x01) and user verified (0x04).
-  return data.length >= 37 && data.subarray(0, 32).equals(rpIdHash) && (data[32] & 0x05) === 0x05;
+  return (
+    data.length >= 37 && data.subarray(0, 32).equals(rpIdHash) && ((data[32] ?? 0) & 0x05) === 0x05
+  );
 }
 
 /** Where a right passkey leads from each passkey step; a sign-in's goes to the client. */

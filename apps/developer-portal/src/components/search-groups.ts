@@ -29,10 +29,12 @@ const clientPage = (recordId: string) => `/clients/${encodeURIComponent(recordId
  * command palette show the same groups, so a result reads alike in both.
  */
 export function searchGroupsOf(answer: SearchAnswer): SearchGroup[] {
-  const pageOf = (clientId: string) =>
-    Object.hasOwn(answer.clientPages, clientId)
-      ? clientPage(answer.clientPages[clientId])
-      : '/clients';
+  const pageOf = (clientId: string) => {
+    const id = Object.hasOwn(answer.clientPages, clientId)
+      ? answer.clientPages[clientId]
+      : undefined;
+    return id === undefined ? '/clients' : clientPage(id);
+  };
   const groups: SearchGroup[] = [
     {
       id: 'clients',

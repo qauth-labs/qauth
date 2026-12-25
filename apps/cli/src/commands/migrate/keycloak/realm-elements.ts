@@ -287,7 +287,8 @@ function components({ realm, ledger }: Context): void {
       continue;
     }
     for (const { name, providerId } of list) {
-      const finding = Object.hasOwn(COMPONENTS, type) ? COMPONENTS[type] : UNKNOWN_COMPONENT;
+      const known = Object.hasOwn(COMPONENTS, type) ? COMPONENTS[type] : undefined;
+      const finding = known ?? UNKNOWN_COMPONENT;
       ledger.add(
         'components',
         { ...finding, ...(typeof providerId === 'string' ? { value: providerId } : {}) },

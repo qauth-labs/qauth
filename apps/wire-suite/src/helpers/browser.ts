@@ -107,8 +107,8 @@ export class Browser {
         const last = result.hops[result.hops.length - 1];
         const text = await result.response.text();
         throw new Error(
-          `expected a redirect to a ceremony page or to the redirect URI — ${last.method} ` +
-            `${last.url} answered ${result.response.status}: ${text.slice(0, 300)}`
+          `expected a redirect to a ceremony page or to the redirect URI — ${last?.method} ` +
+            `${last?.url} answered ${result.response.status}: ${text.slice(0, 300)}`
         );
       }
       next = result.stoppedAt;
