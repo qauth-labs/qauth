@@ -61,6 +61,7 @@ import {
   securityLogKindSchema,
   sessionSchema,
   signInMethodsSchema,
+  textOverridesSchema,
   totpConfirmRequestSchema,
   totpConfirmResultSchema,
   totpEnrollmentSchema,
@@ -429,6 +430,7 @@ export function buildAccountOpenApi(): OpenApiDocument {
         DeletionRequest: deletionRequestSchema,
         NotificationPreferences: notificationPreferencesSchema,
         NoticePreference: noticePreferenceSchema,
+        TextOverrides: textOverridesSchema,
       },
       examples: Object.fromEntries(
         (Object.keys(ACCOUNT_PROBLEM_CODES) as AccountProblemCodeName[]).map((code) => [

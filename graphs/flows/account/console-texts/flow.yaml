@@ -1,0 +1,162 @@
+# The realm's own texts on the account console (#1599; ADR-020 fork F): the read every page of a signed-in person makes
+# as it is rendered (account.textOverrides.get, GET /account/v1-rc.1/text-overrides), and which words one message of the
+# page then shows.
+#
+# - Written with the code, so every state cites it (`source:`): the root route's loader (loadRoot in
+#   apps/account-console/src/server/pages.ts), the read (apps/account-console/src/server/text-overrides.ts), the account
+#   API's operation (apps/auth-server/src/app/routes/account/text-overrides.ts) and the translator of libs/ui
+#   (libs/ui/src/i18n).
+# - The page never fails for its words: every way the read can fail shows QAuth's own. The page's other reads are
+#   their sections' flows, and the gate of a signed-in page is flows/account/console-sign-in's.
+# - The console holds the person's token, so a page with nobody signed in, the signed-out page above all, has none to
+#   ask with and shows QAuth's own words.
+# - The browser takes the texts with the page and never asks for them: they are in the state the page hydrates from.
+# - The lines of the connected-apps page that say who runs an app and whether that was verified are QAuth's in every
+#   realm: the policy refuses a text for one, and the operation carries none.
+# - It has no ui.yaml: the words are on every page of the console, whose screens the sections' own flows hold.
+schema: delurio-graph/0
+kind: flow
+id: account.console-texts
+status: proposed
+title: Show the realm's own texts on the account console
+summary: >-
+  A signed-in person's page of the account console shows the realm's own words for a message an admin wrote a text for,
+  in the page's language. The console reads the texts from the account API for every page, with the person's own token.
+  A message with no text, or with one the page cannot format, shows QAuth's own words, and so does every page whose
+  read fails or that nobody is signed in on.
+
+scope:
+  shows: 'one page of the console being rendered, and the words of one message on it'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the page's own reads and what the person does on it (its section's flow)"
+    - 'where a browser with no session, or with an ended one, is sent (flows/account/console-sign-in)'
+    - 'the same texts on the sign-in pages, which each step read carries (flows/core/realm-brand)'
+
+context:
+  session:
+    values: [live, none]
+    initial: any
+    say:
+      live: "the browser's session cookie names a session of the console"
+      none: 'it names none, as on the signed-out page'
+  text:
+    values: [none, fits, unformattable]
+    initial: any
+    say:
+      none: "the realm's answer has no text for the message in the page's language"
+      fits: 'it has one the page can format'
+      unformattable: 'it has one that is no message the page can format, such as one with an open brace'
+
+guards:
+  noSession: "session == 'none'"
+  written: "text != 'none'"
+  formats: "text == 'fits'"
+
+failures:
+  readingTexts:
+    from: accountApi
+    ended: [session_ended, session_not_found, unauthorized]
+    failed: [forbidden, rate_limited, server_error, network, timeout, undeclared_answer]
+
+# The main story: a person opens a page of the console in a realm that wrote its own words for it.
+main:
+  given:
+    session: live
+    text: fits
+  events: [OPEN_PAGE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a page of the console to be opened
+    source: apps/account-console/src/routes/__root.tsx:16
+    on:
+      OPEN_PAGE:
+        target: checkingSession
+        say: "a browser opens a page of the console, and the console's server renders it"
+        source: apps/account-console/src/server/pages.ts:22
+
+  checkingSession:
+    title: See whether anybody is signed in
+    source: apps/account-console/src/server/text-overrides.ts:41
+    always:
+      - guard: noSession
+        target: page.qauth_text
+        say: 'nobody is: there is no token to ask the account API with'
+        source: apps/account-console/src/server/text-overrides.ts:42
+      - target: readingTexts
+        say: 'a person is'
+
+  readingTexts:
+    title: Read the realm's texts from the account API, as the person
+    description: >-
+      GET /text-overrides with the person's own access token: the realm's texts for messages of the console and of the
+      components it shares, by language and message key, as an admin last saved them. The console takes those of the
+      page's language.
+    source: apps/account-console/src/server/text-overrides.ts:43
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        - guard: written
+          target: formattingText
+          say: 'the realm wrote a text for the message'
+          source: apps/account-console/src/server/text-overrides.ts:47
+        - target: page.qauth_text
+          say: 'it wrote none in this language'
+          source: apps/account-console/src/server/text-overrides.ts:47
+      FAIL.ended:
+        target: page.qauth_text
+        say: "the person's session has ended: the page's own loader sends the browser to the signed-out page"
+        source: apps/account-console/src/server/text-overrides.ts:49
+      FAIL.failed:
+        target: page.qauth_text
+        say: "the read fails otherwise: the console logs one warning with the page's trace id"
+        source: apps/account-console/src/server/text-overrides.ts:51
+
+  formattingText:
+    title: Format the realm's text as the message it replaces
+    description: >-
+      The text is read as the message is: with the message's own values, and with no tag but the message's own. Any
+      other tag is taken out first.
+    source: libs/ui/src/i18n/resolve-messages.ts:141
+    always:
+      - guard: formats
+        target: page.realm_text
+        say: 'the page formats it'
+        source: libs/ui/src/i18n/resolve-messages.ts:142
+      - target: page.qauth_text
+        say: "it is no message, or it needs a value the message has none of: the catalog's own is formatted instead"
+        source: libs/ui/src/i18n/translator.ts:156
+
+  page.realm_text:
+    type: final
+    title: Show the page with the realm's words for the message
+    source: apps/account-console/src/routes/__root.tsx:64
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the console's page, the message in the realm's words"
+
+  page.qauth_text:
+    type: final
+    title: Show the page with QAuth's words for the message
+    source: apps/account-console/src/routes/__root.tsx:64
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the console's page, the message in QAuth's words"
+
+assertions:
+  - id: only-a-text-that-formats-is-shown
+    never: "state == 'page.realm_text' and text != 'fits'"
+    say: "A text the page cannot format never shows: QAuth's own message does"
+    source: libs/ui/src/i18n/translator.ts:156
+  - id: nothing-asked-with-nobody-signed-in
+    never: "state == 'readingTexts' and session == 'none'"
+    say: 'The console asks for the texts only with the token of a signed-in person'
+    source: apps/account-console/src/server/text-overrides.ts:42

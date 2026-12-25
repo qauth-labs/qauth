@@ -139,6 +139,7 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /account/v1-rc.1/security-log',
   'GET /account/v1-rc.1/sessions',
   'GET /account/v1-rc.1/sign-in-methods',
+  'GET /account/v1-rc.1/text-overrides',
   'GET /account/v1-rc.1/wallets',
   'GET /developer/v1-rc.1/clients',
   'GET /developer/v1-rc.1/clients/:clientId',
@@ -204,6 +205,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // the Interaction API's prefix (#709), and the callbacks of the realm's
   // OpenID Connect providers.
   'GET /interaction/v1-rc.0/upstream/:type/start',
+  // The logos of the realm's brand (#1599).
+  'GET /interaction/v1-rc.0/brand/logo/:digest',
   // The logo an admin gave a client (#1511).
   'GET /interaction/v1-rc.0/client/:clientId/logo/:digest',
   // The icon of an upstream provider's button (#714).

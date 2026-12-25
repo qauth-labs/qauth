@@ -11,6 +11,9 @@ import {
   host,
   httpsUrl,
   type JsonSchema,
+  map,
+  MESSAGE_TAGS,
+  messageText,
   NEVER,
   object,
   openObject,
@@ -170,6 +173,42 @@ export const brandSchema = object(
   },
   ['font', 'darkMode'],
   'The realm’s brand settings, the theme tier of ADR-019 Decision 5: a logo, colours, a font from a safe list, links, per-locale strings and dark mode. No uploaded templates, CSS or script. Admins set them in the admin console; a realm that set nothing gets the defaults, and every member left out keeps the ceremony app’s own.'
+);
+
+/**
+ * A message key of the pages the Interaction API serves: of the sign-in pages (`ceremony.`) or
+ * of the components they share with the other apps (`ui.`).
+ */
+export const TEXT_OVERRIDE_KEY_PATTERN = '^(?:ceremony|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$';
+
+/** The longest message key. */
+export const TEXT_OVERRIDE_KEY_MAX_LENGTH = 128;
+
+/** The most locales the overrides name. */
+export const TEXT_OVERRIDE_MAX_LOCALES = 32;
+
+/** The most messages one locale overrides. */
+export const TEXT_OVERRIDE_MAX_MESSAGES = 1000;
+
+export const textOverridesSchema = map(
+  localeTag,
+  map(
+    {
+      type: 'string',
+      minLength: 4,
+      maxLength: TEXT_OVERRIDE_KEY_MAX_LENGTH,
+      pattern: TEXT_OVERRIDE_KEY_PATTERN,
+      description:
+        'The key of a message of QAuth’s sign-in pages (`ceremony.`) or of the components they share (`ui.`).',
+    },
+    messageText(
+      `The realm’s text for the message: ICU MessageFormat, with the message’s own arguments (\`{realm}\`) and tags (${MESSAGE_TAGS.map((tag) => `\`<${tag}>\``).join(', ')}). Any other tag, and a tag with an attribute, is not sent. Never HTML: a page writes it as text.`
+    ),
+    TEXT_OVERRIDE_MAX_MESSAGES,
+    'The texts of one locale, by message key.'
+  ),
+  TEXT_OVERRIDE_MAX_LOCALES,
+  'The realm’s own texts for messages of QAuth’s sign-in pages, by locale and message key (ADR-020 fork F, #1599). A page shows a message as the realm’s text for the page’s own locale (`lang`), compared without regard to case, and as its own when the realm has none or the page cannot format it. Absent when the realm overrides nothing, and on the `consent`, `logout_confirm`, `approval` and `device_confirm` steps, whose words are the page’s own in every realm: a page never applies an override there. A page with messages of its own may ignore the member.'
 );
 
 /** The longest client id URL: the bound the auth server puts on any `client_id`. */
@@ -397,6 +436,7 @@ export const interactionSchema = object(
     csrf: { $ref: '#/components/schemas/Csrf' },
     client: { $ref: '#/components/schemas/ClientDisplay' },
     brand: { $ref: '#/components/schemas/Brand' },
+    textOverrides: { $ref: '#/components/schemas/TextOverrides' },
     uiLocales: {
       type: 'array',
       description: 'The `ui_locales` of the authorization request, validated, in order.',

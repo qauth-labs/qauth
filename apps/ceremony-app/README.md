@@ -34,6 +34,9 @@ brand block (`src/brand.ts`) when the page has one and from the app's defaults o
   only from the page's own host, written as a path, since the proxy allows images of the realm
   origin alone (`img-src 'self'`); a light logo and, when dark mode is on, a dark one;
 - its footer notice, and its terms, privacy and help links (`http` and `https` only);
+- its sign-in heading (`strings.title`), in place of "Sign in" on the first page of a sign-in. A
+  page's other headings, such as "Sign in again", say what the page is for and stay, and so does the
+  browser tab's title, which is a message;
 - the realm's strings in the first of the interaction's `uiLocales` it has strings for, then in
   the page's own language; strings in a language other than the page's carry it in `lang`, with
   `dir="auto"`;
@@ -61,6 +64,13 @@ without an interaction, it is the request's language: the first language of its 
 the app has installed, else English (`@qauth-labs/ui/i18n`). No cookie and no query parameter
 chooses it. The document's `lang` and `dir` name it, and every text comes from the catalog,
 `libs/ui/locales/en.json`. 1.0 installs English alone.
+
+A realm may write its own text for a message of the page (#1599): the step read carries them in
+`textOverrides`, by locale and message key, and `src/text-overrides.ts` takes those of the page's
+own locale, for the page and for its `<title>`. `libs/ui` formats one as the message it replaces and
+shows the catalog's own where it cannot: a text that is not valid ICU MessageFormat, names a value
+the message has none of, or lacks one of the message's tags. The consent, sign-out, approval and
+device confirmation pages take none, whatever the read carries, and a page with no step read has none.
 
 Once the app has more than one locale installed, a step's page draws the language picker below the
 realm's links: a form with a button per installed language, which posts the chosen one with the

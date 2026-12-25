@@ -58,6 +58,14 @@ an error with no message into the page's state for the browser, and the cause go
 (`src/router.tsx`). Every page is `libs/ui`'s `AppShell`, phone first (ADR-020 §5, criterion 7).
 The messages are `libs/ui/locales/en.json`'s `account.*`, English only.
 
+A realm may write its own text for one of them, or for a `ui.*` message of the components the
+console shares (#1599). The root route reads the texts on the server for each page
+(`src/server/text-overrides.ts`), from the account API with the person's own token
+(`account.textOverrides.get`), and gives those of the page's locale to `I18nProvider`; the browser
+gets them with the page and asks for nothing. A text that cannot be formatted shows the catalog's
+message. A page with nobody signed in, the signed-out page above all, has no token to ask with and
+shows the catalog's messages, and so does a page whose read fails, which logs one warning.
+
 ## Profile and email address
 
 `/profile` (`src/components/profile.tsx`) reads `account.profile.get` and `account.addresses.get` on

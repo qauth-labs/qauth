@@ -154,6 +154,8 @@ describe('the copies of the Interaction API contract', () => {
     expect(account.DISPLAY_TEXT_PATTERN).toBe(interactionKit.DISPLAY_TEXT_PATTERN);
     expect(account.DISPLAY_SOURCES).toEqual(interactionKit.DISPLAY_SOURCES);
     expect(account.NEVER).toEqual(interactionKit.NEVER);
+    expect(account.MESSAGE_TAGS).toEqual(interactionKit.MESSAGE_TAGS);
+    expect(account.MESSAGE_TEXT_PATTERN).toBe(interactionKit.MESSAGE_TEXT_PATTERN);
   });
 
   it('build the same schemas', () => {
@@ -190,6 +192,8 @@ describe('the copies of the Interaction API contract', () => {
         interactionKit.closedObject({ a: string }, [], 'd'),
       ],
       ['array', account.array(string, 0, 3, 'd'), interactionKit.array(string, 0, 3, 'd')],
+      ['messageText', account.messageText('d'), interactionKit.messageText('d')],
+      ['map', account.map(string, string, 3, 'd'), interactionKit.map(string, string, 3, 'd')],
     ];
     for (const [name, copy, original] of pairs) expect(copy, name).toEqual(original);
   });

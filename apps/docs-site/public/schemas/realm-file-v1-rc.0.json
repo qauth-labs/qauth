@@ -1478,13 +1478,13 @@
                 "propertyNames": {
                   "type": "string",
                   "maxLength": 128,
-                  "pattern": "^(?!ceremony\\.(?:consent|logout|approval)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                  "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
                 },
                 "additionalProperties": {
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 1000,
-                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "pattern": "^(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>)(?:(?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>)*(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>))?$",
                   "not": {
                     "type": "string",
                     "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"

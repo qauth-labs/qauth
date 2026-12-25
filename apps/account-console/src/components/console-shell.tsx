@@ -4,6 +4,7 @@ import { rootRouteId } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
 import type { ConsoleView } from '../server/console-data';
+import type { RootData } from '../server/pages';
 import { ThemeSwitch } from './theme-switch';
 
 /** The console's sections, in the navigation's order. */
@@ -153,11 +154,11 @@ interface HeadMatch {
 
 /**
  * The translator of a route's `head`, which renders outside the page's
- * components: the locale the root route loaded for the request
- * (`server/pages.ts`), English while it has loaded none.
+ * components: the locale and the realm's texts the root route loaded for the
+ * request (`server/pages.ts`), QAuth's English while it has loaded none.
  */
 export function headTranslator(matches: readonly HeadMatch[]): Translator {
   const root = matches.find((match) => match.routeId === rootRouteId)?.loaderData;
-  const locale = (root as { readonly locale?: unknown } | undefined)?.locale;
-  return translatorFor(typeof locale === 'string' ? locale : SOURCE_LOCALE);
+  const { locale, overrides } = (root ?? {}) as Partial<RootData>;
+  return translatorFor(typeof locale === 'string' ? locale : SOURCE_LOCALE, overrides);
 }

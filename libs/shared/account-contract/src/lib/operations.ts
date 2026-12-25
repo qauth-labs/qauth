@@ -24,6 +24,7 @@ export const ACCOUNT_TAGS = {
   'Connected apps': 'The apps the person consented to, and their revocation.',
   Account: 'Deleting the account.',
   Notifications: 'The security notices the account receives.',
+  Texts: 'The realm’s own texts for the account console.',
 } as const;
 
 export type AccountTag = keyof typeof ACCOUNT_TAGS;
@@ -912,6 +913,37 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
           mandatory: NOTICES[notice].mandatory,
           enabled: true,
         })),
+      },
+    },
+  },
+
+  // Texts ----------------------------------------------------------------------
+  {
+    id: 'account.textOverrides.get',
+    method: 'get',
+    path: '/text-overrides',
+    tag: 'Texts',
+    summary: 'Read the realm’s texts for the console',
+    description:
+      'The realm’s own texts for messages of QAuth’s account console, by locale and message key (ADR-020 fork F). They are display data of the realm, not of the account: a console that shows QAuth’s messages shows these in their place, and one with messages of its own needs no call.',
+    class: 'read',
+    permission: 'textOverrides.read',
+    freshAuthentication: 'none',
+    actChain: 'accepted',
+    success: {
+      status: 200,
+      schema: 'TextOverrides',
+      description: 'The realm’s texts, empty when it overrides none.',
+    },
+    example: {
+      summary: 'A realm that calls the account its own name',
+      response: {
+        overrides: {
+          en: {
+            'account.name': 'Example ID',
+            'account.connected-apps.list.heading': 'Apps that use your Example ID',
+          },
+        },
       },
     },
   },

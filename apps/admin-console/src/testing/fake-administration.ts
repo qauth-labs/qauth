@@ -28,7 +28,7 @@
  * answers. Erasable TypeScript only, for Node's type stripping. Never shipped.
  */
 
-import { createFakeBrandLogos } from './fake-brand-logos.ts';
+import { createFakeBrandLogos, type FakePicture } from './fake-brand-logos.ts';
 import { clientsTitleOf, createFakeClients } from './fake-clients.ts';
 import { createFakeEvents, EVENT_TYPES } from './fake-events.ts';
 import { COMPROMISED_KEY_ID, createFakeKeys, keysTitleOf } from './fake-keys.ts';
@@ -136,6 +136,8 @@ export interface FakeAdministration {
   createClient(realmId: string, body: unknown): Record<string, unknown>;
   /** The realm's stored brand logo of `scheme`, as `realms.brand.logos.list` shows it, or `null`. */
   brandLogoOf(realmId: string, scheme: 'light' | 'dark'): Record<string, unknown> | null;
+  /** The same logo with its bytes (#1599). */
+  brandPictureOf(realmId: string, scheme: 'light' | 'dark'): FakePicture | undefined;
   /** The realm's ETag, which a policy update names in `If-Match`. */
   etagOf(realmId: string): string;
   /** Raise the realm's version, as a change of the realm itself does (#1505). */
@@ -1147,6 +1149,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     policiesOf,
     createClient: clients.create,
     brandLogoOf: brandLogos.logoOf,
+    brandPictureOf: brandLogos.pictureOf,
     etagOf,
     raiseVersion,
     accounts: (realmId) =>

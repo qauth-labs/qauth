@@ -97,11 +97,23 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // `helpers/account-policies.ts`, #693), which no environment key seeds:
   // where `/auth/security-log` leads, and whether a notice links there.
   'accounts.consoleUrl',
-  // What the realm's mail looks like (`helpers/realm-secrets.ts`, #693),
-  // which no environment key seeds: the light colours, and the English name
-  // and footer, read for every mail with its transport.
+  // The realm's brand on its sign-in pages (`readRealmPageSettings` in
+  // `helpers/realm-brand.ts`, #1599), which no environment key seeds: read on
+  // every step read. The realm's mail takes the light colours, and the English
+  // name and footer (`helpers/realm-secrets.ts`, #693), read for every mail
+  // with its transport.
   'brand.colors.light',
+  'brand.colors.dark',
+  'brand.font',
+  'brand.darkMode',
+  'brand.links.terms',
+  'brand.links.privacy',
+  'brand.links.help',
   'brand.strings',
+  // The realm's own texts for messages of its pages (`helpers/realm-brand.ts`,
+  // #1599), which no environment key seeds: read on every step read, and by
+  // the account API's read of the account console's.
+  'localization.overrides',
   // The security notices a realm may switch off (#693), which no environment
   // key seeds: read for every mail, and by the account API's read of the
   // notification preferences.

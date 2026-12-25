@@ -39,6 +39,9 @@
 #   one locale installed, so no state or variable of this flow says when it shows. It answers no step: its form posts
 #   the chosen language with the step's CSRF value to the Interaction API (interactions.locale.set), which keeps it on
 #   the interaction, and the same step is shown again in that language. It moves this flow to no other state.
+# - The words are QAuth's own. A realm may write its own for a message of the page, and a heading of its own for the
+#   first page (`brand.strings.title`), which stands in place of "Sign in" there and on no other heading (#1599): both,
+#   and the brand around the page, are flows/core/realm-brand's.
 schema: delurio-graph/0
 kind: ui
 id: core.sign-in

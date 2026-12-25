@@ -392,7 +392,7 @@ states:
     description: >-
       The creation options, which hold no personal data; the user entity is in the personal data. The step has no
       alternative: it cannot be declined, and there is no password to fall back on.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1022
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1025
     response:
       status: 200
       headers:
@@ -422,7 +422,7 @@ states:
   showingPersonal:
     title: Return the step's user entity
     description: Only to the browser whose flow cookie binds the interaction, and never from another origin.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1041
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1044
     response:
       status: 200
       headers:
@@ -464,7 +464,7 @@ states:
     description: >-
       The step's answer is the registration response alone. A refusal gives the turn back; the step and its CSRF value
       stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:720
+    source: apps/auth-server/src/app/routes/interaction-api.ts:723
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
@@ -545,7 +545,7 @@ states:
     description: >-
       The record is deleted and its secret leaves the flow cookie; interaction.answered is recorded. The interaction
       signs nobody in: its transaction is empty, no session is opened and no code is minted.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1113
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1116
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -581,7 +581,7 @@ states:
     description: >-
       The same account and user handle, a new challenge, invalid_credentials on the step; the turn is given back and
       the enrolment stays unspent.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:512
+    source: apps/auth-server/src/app/routes/interaction-api.ts:515
     response:
       status: 303
       headers:
@@ -624,7 +624,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted, its secret leaves the flow cookie, and
       interaction.cancelled is recorded. Nothing is stored and the enrolment stays unspent: the URL works until it
       expires.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1249
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1252
     invoke: { external: interactionStore }
     on:
       DONE:

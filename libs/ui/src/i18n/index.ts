@@ -45,6 +45,7 @@ export {
   MAX_OVERRIDE_LENGTH,
   type MessageOverrides,
   type Messages,
+  messageTags,
   overrideText,
   type ResolvedMessage,
   resolveMessages,

@@ -61,6 +61,17 @@ describe('the brand a page shows', () => {
     expect(pageBrand(brand, { ...context, uiLocales: ['x y'] }).stringsLang).toBeUndefined();
   });
 
+  it('takes the realm’s heading of the sign-in page with its other strings', () => {
+    const strings = { 'fr-CA': { title: 'Connexion à Exemple' } };
+    const brand = { font: 'system', darkMode: 'enabled', strings } as never;
+    expect(pageBrand(brand, { ...context, uiLocales: ['fr-CA'] })).toEqual({
+      title: 'Connexion à Exemple',
+      stringsLang: 'fr-CA',
+      links: [],
+      darkMode: true,
+    });
+  });
+
   it('leaves out an empty or over-long string', () => {
     const brand = {
       font: 'system',

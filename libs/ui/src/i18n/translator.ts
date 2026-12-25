@@ -1,10 +1,15 @@
-import type { MessageFormatElement } from '@formatjs/icu-messageformat-parser';
+import { type MessageFormatElement, TYPE } from '@formatjs/icu-messageformat-parser';
 import { IntlMessageFormat } from 'intl-messageformat';
 import { createElement, Fragment, type ReactNode } from 'react';
 
 import { type MessageKey, SOURCE_CATALOG, SOURCE_LOCALE } from './catalog';
 import { installedLocales, type TextDirection, textDirection } from './locales';
-import { type Messages, resolveMessages } from './resolve-messages';
+import {
+  type MessageOverrides,
+  type Messages,
+  type ResolvedMessage,
+  resolveMessages,
+} from './resolve-messages';
 
 /** A value of a message's argument: `{label}`, `{count, plural, …}`, `{when, date}`. */
 export type MessageValue = string | number | bigint | boolean | Date | null | undefined;
@@ -43,50 +48,119 @@ export interface Translator {
 
 type Formatted = string | ReactNode | (string | ReactNode)[];
 
+/** The names a parsed message takes: its arguments and its tags, at any depth. */
+interface Placeholders {
+  readonly args: Set<string>;
+  readonly tags: Set<string>;
+}
+
+function placeholdersOf(
+  elements: readonly MessageFormatElement[],
+  found: Placeholders = { args: new Set(), tags: new Set() }
+): Placeholders {
+  for (const element of elements) {
+    if (element.type === TYPE.literal || element.type === TYPE.pound) continue;
+    if (element.type === TYPE.tag) {
+      found.tags.add(element.value);
+      placeholdersOf(element.children, found);
+      continue;
+    }
+    found.args.add(element.value);
+    if (element.type === TYPE.select || element.type === TYPE.plural) {
+      for (const option of Object.values(element.options)) placeholdersOf(option.value, found);
+    }
+  }
+  return found;
+}
+
+/** One of the messages a key may be shown as. */
+interface Candidate {
+  readonly format: IntlMessageFormat;
+  /** An override's arguments, each of which the page must pass a value for. */
+  readonly args?: ReadonlySet<string>;
+}
+
+/** Whether `values` gives every argument of an override a value, a tag's function not being one. */
+const passesAll = (args: ReadonlySet<string>, values: RichValues | undefined): boolean =>
+  [...args].every(
+    (name) =>
+      values !== undefined && Object.hasOwn(values, name) && typeof values[name] !== 'function'
+  );
+
+const sameNames = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
+  a.size === b.size && [...a].every((name) => b.has(name));
+
 /**
  * A translator for `locale`, formatting `messages` (by default the locale's catalog, through
- * {@link resolveMessages}). A message that fails to format in the locale, as one of a community
- * catalog with a broken argument could, is formatted from the English catalog instead; one that
- * fails in English too throws, since its caller passed the wrong values.
+ * {@link resolveMessages}). A message that cannot be formatted gives way to the next one there is:
+ *
+ * 1. a realm's override, unless it is not valid ICU MessageFormat, names an argument the page
+ *    passes no value for, fails to format, or lacks a tag of its message: the page fills that
+ *    element in (`Sent to <account></account>`), and its script looks for it;
+ * 2. the locale's own catalog message, unless it fails, as one of a community catalog with a
+ *    broken argument could;
+ * 3. the English message. One that fails too throws, since its caller passed the wrong values.
  */
 export function createTranslator(
   locale: string = SOURCE_LOCALE,
   messages: Messages = resolveMessages(locale)
 ): Translator {
-  const plain = new Map<MessageKey, IntlMessageFormat>();
-  const tagged = new Map<MessageKey, IntlMessageFormat>();
+  const catalog = resolveMessages(locale);
+  const plain = new Map<MessageKey, readonly Candidate[]>();
+  const tagged = new Map<MessageKey, readonly Candidate[]>();
   const dateFormats = new Map<string, Intl.DateTimeFormat>();
   const numberFormats = new Map<string, Intl.NumberFormat>();
 
-  function compiled(key: MessageKey, withTags: boolean): IntlMessageFormat {
+  function compile(message: ResolvedMessage, withTags: boolean): IntlMessageFormat {
+    return new IntlMessageFormat(
+      typeof message === 'string' ? message : (message as MessageFormatElement[]),
+      locale,
+      undefined,
+      { ignoreTag: !withTags }
+    );
+  }
+
+  /** The messages `key` may be shown as, in the order of the list above. */
+  function candidates(key: MessageKey, withTags: boolean): readonly Candidate[] {
     const cache = withTags ? tagged : plain;
-    let format = cache.get(key);
-    if (format === undefined) {
-      const message = messages[key];
-      format = new IntlMessageFormat(
-        typeof message === 'string' ? message : (message as MessageFormatElement[]),
-        locale,
-        undefined,
-        { ignoreTag: !withTags }
-      );
-      cache.set(key, format);
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+    const source = compile(SOURCE_CATALOG[key].message, withTags);
+    const found: Candidate[] = [];
+    if (messages[key] !== catalog[key]) {
+      try {
+        const override = compile(messages[key], withTags);
+        const { args, tags } = placeholdersOf(override.getAst());
+        if (sameNames(tags, placeholdersOf(source.getAst()).tags)) {
+          found.push({ format: override, args });
+        }
+      } catch {
+        // Not ICU MessageFormat: the message the override would replace is shown.
+      }
     }
-    return format;
+    if (catalog[key] !== SOURCE_CATALOG[key].message) {
+      try {
+        found.push({ format: compile(catalog[key], withTags) });
+      } catch {
+        // A catalog's broken message: the English one is shown.
+      }
+    }
+    found.push({ format: source });
+    cache.set(key, found);
+    return found;
   }
 
   function format(key: MessageKey, values: RichValues | undefined, withTags: boolean): Formatted {
-    const run = (formatter: IntlMessageFormat): Formatted =>
-      formatter.format<ReactNode>(values as Record<string, MessageValue | RichTag>);
-    try {
-      return run(compiled(key, withTags));
-    } catch (error) {
-      if (messages[key] === SOURCE_CATALOG[key].message) throw error;
-      return run(
-        new IntlMessageFormat(SOURCE_CATALOG[key].message, locale, undefined, {
-          ignoreTag: !withTags,
-        })
-      );
+    let failure: unknown;
+    for (const candidate of candidates(key, withTags)) {
+      if (candidate.args !== undefined && !passesAll(candidate.args, values)) continue;
+      try {
+        return candidate.format.format<ReactNode>(values as Record<string, MessageValue | RichTag>);
+      } catch (error) {
+        failure = error;
+      }
     }
+    throw failure;
   }
 
   return {
@@ -127,11 +201,18 @@ export function createTranslator(
 const translators = new Map<string, Translator>();
 
 /**
- * The translator of `locale` with its catalog's messages and no override. A locale of
- * {@link installedLocales} (the test locale included) gets one made once and kept; any other
- * gets a new one each time, so callers cannot fill the cache.
+ * The translator of `locale`: its catalog's messages, and a realm's `overrides` for the locale
+ * over them when there are any. Without overrides, a locale of {@link installedLocales} (the test
+ * locale included) gets one made once and kept; any other gets a new one each time, so callers
+ * cannot fill the cache.
  */
-export function translatorFor(locale: string = SOURCE_LOCALE): Translator {
+export function translatorFor(
+  locale: string = SOURCE_LOCALE,
+  overrides?: MessageOverrides | null
+): Translator {
+  if (overrides !== undefined && overrides !== null) {
+    return createTranslator(locale, resolveMessages(locale, overrides));
+  }
   if (!installedLocales({ pseudo: true }).includes(locale)) return createTranslator(locale);
   let translator = translators.get(locale);
   if (translator === undefined) {

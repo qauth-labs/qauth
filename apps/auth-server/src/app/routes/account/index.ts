@@ -15,6 +15,7 @@ import { registerAccountRecoveryCodeRoutes } from './recovery-codes';
 import { registerAccountSecurityLogRoutes } from './security-log';
 import { registerAccountSessionRoutes } from './sessions';
 import { registerAccountSignInMethodRoutes } from './sign-in-methods';
+import { registerAccountTextOverrideRoutes } from './text-overrides';
 import { registerAccountTotpRoutes } from './totp';
 import { registerAccountWalletRoutes } from './wallets';
 
@@ -33,7 +34,8 @@ import { registerAccountWalletRoutes } from './wallets';
  * deletion by its person, and the preview of what goes with it (#692); then
  * the linked wallets and their removal (#1507); then the notification
  * preferences, which security notices the account receives (#693); then the
- * profile and its change (#698).
+ * profile and its change (#698); then the realm's texts for the account
+ * console (#1599).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -92,4 +94,5 @@ export default async function (fastify: FastifyInstance) {
   // The deletion's last notice goes out through it too (#692).
   registerAccountDeletionRoutes(fastify, mailer);
   registerAccountNotificationPreferenceRoutes(fastify);
+  registerAccountTextOverrideRoutes(fastify);
 }

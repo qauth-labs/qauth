@@ -201,6 +201,20 @@ export interface FakeOperatorRealmOptions {
   readonly privateRealms?: boolean;
 }
 
+/** What a realm's own pages show of it ({@link FakeOperatorRealm.pageSettingsOf}). */
+export interface FakePageSettings {
+  readonly brand: unknown;
+  readonly localization: unknown;
+  readonly logos: readonly {
+    readonly scheme: 'light' | 'dark';
+    readonly width: number;
+    readonly height: number;
+    readonly sha256: string;
+    /** The PNG, in base64. */
+    readonly image: string;
+  }[];
+}
+
 export interface FakeOperatorRealm {
   /** The id of the realm the console signs in to. */
   readonly realmId: string;
@@ -240,6 +254,12 @@ export interface FakeOperatorRealm {
   readonly realmFileOf: (realmId: string) => Record<string, unknown> | undefined;
   /** The bodies of the realm-file imports that ran (#707), oldest first. */
   readonly appliedImports: () => readonly Record<string, unknown>[];
+  /**
+   * What the realm's own pages show of it (#1599): its `brand` and `localization` policies, and
+   * its logos with their bytes. An auth server reads the same for a step read; the end-to-end
+   * test of the brand hands it to the ceremony app's checks.
+   */
+  readonly pageSettingsOf: (realmId: string) => FakePageSettings;
   /** The realm's stored brand logo of `scheme` (#695), as the admin API shows it, or `null`. */
   readonly brandLogoOf: (
     realmId: string,
@@ -1188,6 +1208,16 @@ export async function createFakeOperatorRealm(
     realmFileOf: (id) => administration.realmFileOf(id),
     appliedImports: () => administration.appliedImports(),
     brandLogoOf: (id, scheme) => administration.brandLogoOf(id, scheme),
+    pageSettingsOf(id) {
+      const { brand, localization } = administration.policiesOf(id);
+      const logos = (['light', 'dark'] as const).flatMap((scheme) => {
+        const picture = administration.brandPictureOf(id, scheme);
+        if (picture === undefined) return [];
+        const { width, height, sha256, image } = picture;
+        return [{ scheme, width, height, sha256, image: image.toString('base64') }];
+      });
+      return { brand, localization, logos };
+    },
     issuedTokens: () => [...issued],
     signInAs(subject) {
       nextSubject = subject;
