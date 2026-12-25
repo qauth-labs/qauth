@@ -3,7 +3,7 @@ title: Accounts
 description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, what ends an unclaimed account, how an admin deletes an account, and what goes when a person deletes their own.
 sidebar:
   order: 13
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-25'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
@@ -75,10 +75,15 @@ account that was taken over:
    ORDER BY time;
    ```
 
-2. Replace the password. QAuth has no password reset yet
-   ([#642](https://github.com/qauth-labs/qauth/issues/642)): an account taken
-   over with its password signs in with it again once it is enabled, so keep
-   such an account disabled until its password can be replaced.
+2. Prepare the new password. The old one signs in again from the moment the
+   account is enabled until it is replaced, and a disabled account can neither
+   ask for a reset nor open a reset link. So have the owner at hand when you
+   enable the account, and at once
+   [copy a reset link](#manage-accounts-through-the-admin-api)
+   (`users.links.copy`) and give it to them. Where no admin API is set up, the
+   owner resets it with "Forgot password?" on the sign-in page, which mails a
+   code: only when the mailbox is theirs alone. The new password ends every
+   session and refresh token the account got in between.
 3. Remove every credential added since the takeover, such as a linked wallet.
    List the account's credentials and delete those you did not expect:
 

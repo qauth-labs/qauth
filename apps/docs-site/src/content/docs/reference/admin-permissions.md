@@ -3,18 +3,17 @@ title: Admin permissions
 description: The admin scopes, every permission of the admin API with its class, and the built-in admin roles, generated from the registry in apps/auth-server.
 sidebar:
   order: 6
-lastVerified: '2026-12-06'
+lastVerified: '2026-12-25'
 ---
 
 <!-- Generated from apps/auth-server/src/app/helpers/admin-permissions.ts by its tests. Do not edit by hand: change the registry and run `pnpm nx test auth-server -- -u`. -->
 
-The admin API is to authorize each request by scope and by role
+The admin API authorizes each request by scope and by role
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/), Decision 7).
 A role grants permissions. The token's scopes decide which classes of those permissions this
 token may use. This page lists the scopes, every permission and the built-in roles, and states
-the rule the admin API will enforce. No admin API route reads the catalog yet, so the rule
-protects nothing today; the `qauth:` scope namespace is already reserved, as listed below. The page is
-generated from the registry in `apps/auth-server/src/app/helpers/admin-permissions.ts`.
+the rule. It is generated from the registry the admin API reads,
+`apps/auth-server/src/app/helpers/admin-permissions.ts`.
 
 ## Scopes
 
@@ -37,8 +36,7 @@ generated from the registry in `apps/auth-server/src/app/helpers/admin-permissio
 
 ## How a request is authorized
 
-Under the rule the admin API will enforce, a permission is effective for a request when both
-hold:
+A permission is effective for a request when both hold:
 
 1. one of the caller's admin roles grants it, and
 2. the token carries the scope of its class.
@@ -52,7 +50,7 @@ a security permission, and a request that touches both needs both.
 The caller's roles come from its admin grants, which name a role and a realm, or every realm. They
 are read from the database on every request, never from the token, so a revoked grant counts from
 the next request ([Admin authority](/reference/api-conventions/#admin-authority)). The token
-endpoint already applies the scope side: it issues an admin scope only to an account whose live
+endpoint applies the scope side too: it issues an admin scope only to an account whose live
 grants reach that scope's class, through a client that lists the admin API's audience.
 
 ## Permissions
