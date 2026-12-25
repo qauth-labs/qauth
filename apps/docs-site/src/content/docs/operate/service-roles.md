@@ -3,7 +3,7 @@ title: Service roles
 description: Run the auth server as one process, or split it into web, api, admin, signer and delivery processes with SERVICE_ROLES, and keep keys on the signer only.
 sidebar:
   order: 12
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-25'
 ---
 
 The auth server is one codebase that starts as one or more **service roles**
@@ -354,6 +354,8 @@ admin call needs a DPoP-bound admin token, except
 `GET /admin/v1-rc.0/openapi.json`
 ([API conventions](/reference/api-conventions/#the-admin-listener)). The public
 listener never serves the admin API. `ADMIN_API_PORT` must differ from `PORT`.
+[Consoles](/operate/consoles/) turns the listener on with Docker Compose, for
+the admin console to call.
 
 ## See also
 

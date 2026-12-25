@@ -3,7 +3,7 @@ title: Docker Guide
 description: Running QAuth with Docker Compose — production and development, service details, and troubleshooting.
 sidebar:
   order: 1
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-25'
 ---
 
 This guide covers the Docker setup for QAuth: **production** (prod build, no watch) and **development** (dev image, Compose Watch + `nx serve --watch`).
@@ -21,6 +21,9 @@ QAuth uses Docker Compose to orchestrate the following services:
 | **ceremony-app**     | Custom               | The sign-in and consent pages, under `/ui/`                                       |
 | **realm-origin**     | `nginx:1.30-alpine`  | `http://localhost:3000`: `/ui/*` to the ceremony app, the rest to the auth server |
 | **developer-portal** | Custom               | TanStack Start web UI for sign-in and OAuth clients                               |
+
+The admin console and the account console are services too, behind the
+`consoles` profile: [Consoles](/operate/consoles/) turns them on.
 
 Compose builds the custom images from source. Each release from 0.4.0 on also
 publishes every one of them, signed and attested, and the account and admin
@@ -48,7 +51,7 @@ Both `auth-server` and `developer-portal` follow this convention: a multi-stage
 
 - Docker **23.0+** (BuildKit on by default) or earlier Docker with `DOCKER_BUILDKIT=1` set. The auth-server and migration-runner Dockerfiles use `# syntax=docker/dockerfile:1.7` and a `--mount=type=cache` pnpm-store mount, both of which require BuildKit.
 - Docker Compose 2.0+
-- Docker Compose **2.24.4+** for development (`docker-compose.dev.yml` uses the `!reset` merge tag; `--watch` needs 2.22+)
+- Docker Compose **2.24.4+** for development and for the [consoles](/operate/consoles/) (`docker-compose.dev.yml` and `docker-compose.consoles.yml` use the `!reset` merge tag; `--watch` needs 2.22+)
 - OpenSSL (for generating the KEK)
 
 ## Quick Start
@@ -345,7 +348,8 @@ applied:
 
 The seed manifest can write the same row as a `clients` entry instead, with
 these members, the `name` every entry has, `first_party_profile: web_redirect`
-and the `first_party_reason` a profile requires.
+and the `first_party_reason` a profile requires. [Consoles](/operate/consoles/)
+does it that way, with a script that makes the console's key too.
 
 #### The roles' database users
 
@@ -581,8 +585,11 @@ docker exec qauth-developer-portal node -p process.version
 > to its schema default inside the container no matter what `.env` says,
 > silently.
 >
-> Every variable documented on this page is on that map, so `.env` works for all
-> of them. Entries take one of two forms: `VAR: ${VAR:-default}` restates a
+> Every setting of the auth server is on that map, so `.env` works for all of
+> them, but for a few the file sets itself, such as `DATABASE_URL`, and the
+> ones that belong to a test or to another service. A test in
+> `libs/server/config` lists those with the reason, and fails when a new
+> setting is neither on the map nor on its list. Entries take one of two forms: `VAR: ${VAR:-default}` restates a
 > default in the file, while a bare `VAR:` is a null value that Compose resolves
 > from `.env` (or the shell) and omits entirely when unset, letting the schema
 > default apply without this file having to track it. Prefer the bare form when

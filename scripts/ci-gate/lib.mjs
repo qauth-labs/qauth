@@ -72,6 +72,7 @@ const PROSE = Object.freeze([
  * one of these pages runs everything.
  */
 export const CHECKED_WITH_CODE = Object.freeze([
+  'apps/docs-site/src/content/docs/operate/consoles.md',
   'apps/docs-site/src/content/docs/operate/keycloak-migration.md',
   'apps/docs-site/src/content/docs/reference/account-api.md',
   'apps/docs-site/src/content/docs/reference/admin-permissions.md',

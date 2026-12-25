@@ -1,0 +1,98 @@
+# The consoles' overlay on docker-compose.yml: the account console and the
+# admin console with sign-in, and the admin console's way to the admin API.
+#
+# Name both files in .env, and `docker compose` reads them on every run:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.consoles.yml
+#
+# https://docs.qauth.dev/operate/consoles/ sets it up step by step: the
+# switches (ADMIN_API_ENABLED, DPOP_ENABLED, WEBAUTHN_ENABLED), the consoles'
+# clients and keys, the first admin and the sign-in. It needs Docker Compose
+# 2.24.4 or newer, for `!reset`.
+#
+# The admin API's listener answers plain http, on loopback unless
+# ADMIN_API_HOST says otherwise. The admin console calls plain http on loopback
+# alone, and in production the auth server takes a plain http
+# ADMIN_API_BASE_URL only when both it and ADMIN_API_HOST are loopback: an
+# admin token and its proof would cross a network in the clear. So both
+# consoles run in the auth-server container's network namespace, where
+# `localhost` is the auth server too: its public port 3000, and the admin
+# listener on 127.0.0.1:3002. No other container reaches that listener, and no
+# `ports:` entry publishes it. The ceremony app's published port 3002 is
+# another container's.
+#
+# A container keeps the namespace it started in. Compose recreates or restarts
+# the consoles when it does so to the auth server. When Docker alone restarts
+# a crashed auth server, the consoles are left in the old namespace and turn
+# unhealthy: `docker compose restart account-console admin-console`.
+
+services:
+  auth-server:
+    # The consoles' ports, on this machine alone: a container in another's
+    # network namespace publishes none of its own. In a deployment, your
+    # reverse proxy sends each console's host here.
+    ports:
+      - '127.0.0.1:3003:3003'
+      - '127.0.0.1:3004:3004'
+
+  account-console:
+    network_mode: service:auth-server
+    networks: !reset null
+    ports: !reset []
+    environment:
+      PORT: 3003
+      ACCOUNT_CONSOLE_CLIENT_KEY_FILE: /run/secrets/account_console_client_key
+    secrets:
+      - source: account_console_client_key
+        # The console's own user: the key is readable by nobody else.
+        uid: '1001'
+        gid: '1001'
+        mode: 0400
+    depends_on:
+      auth-server:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      # The console listens, and the auth server answers in this namespace.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "Promise.all([3003, 3000].map((port) => fetch('http://127.0.0.1:' + port + '/health'))).then((all) => process.exit(all.every((r) => r.ok) ? 0 : 1), () => process.exit(1))",
+        ]
+
+  admin-console:
+    network_mode: service:auth-server
+    networks: !reset null
+    ports: !reset []
+    environment:
+      PORT: 3004
+      ADMIN_CONSOLE_CLIENT_KEY_FILE: /run/secrets/admin_console_client_key
+      # The URL the admin API checks each proof against, unless set apart.
+      ADMIN_CONSOLE_ADMIN_API_URL: ${ADMIN_CONSOLE_ADMIN_API_URL:-${ADMIN_API_BASE_URL:-}}
+    secrets:
+      - source: admin_console_client_key
+        uid: '1001'
+        gid: '1001'
+        mode: 0400
+    depends_on:
+      auth-server:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "Promise.all([3004, 3000].map((port) => fetch('http://127.0.0.1:' + port + '/health'))).then((all) => process.exit(all.every((r) => r.ok) ? 0 : 1), () => process.exit(1))",
+        ]
+
+# Each console's private key, one JWK, from .env. A console whose key is not
+# set does not start, and Compose names the missing variable.
+secrets:
+  account_console_client_key:
+    environment: ACCOUNT_CONSOLE_CLIENT_KEY
+  admin_console_client_key:
+    environment: ADMIN_CONSOLE_CLIENT_KEY

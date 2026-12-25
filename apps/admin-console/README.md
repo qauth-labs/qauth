@@ -95,9 +95,14 @@ error with no message into the page's state for the browser, and the cause goes 
   DPoP key. The browser gets `__Host-qauth-session` (`HttpOnly`, `Secure`, `SameSite=Lax`; plain
   `qauth-session` on a loopback `http` origin) holding the session's id. A sign-in that fails
   lands on `/signed-out?failed=true`.
-- `POST /auth/logout`, from the console's own pages (`Origin`) with the session's check value
+- `POST /auth/logout`, from the console's own pages with the session's check value
   (`csrf`, an HMAC of the session id under the session secret), revokes the refresh token, drops
   the session and sends the browser to the realm's end-session endpoint.
+
+A post comes from the console's own pages when the browser's `Sec-Fetch-Site` says `same-origin`,
+or, from a browser that sends none, its `Origin` is the console's: the rule the auth server keeps
+for its own pages (ADR-019 Decision 6). `Sec-Fetch-Site` decides alone because a form post from a
+page with no referrer, as the console's are, carries `Origin: null`.
 
 A session lives eight hours; its access token is refreshed as it runs out. The store is this
 process's memory, so several instances of the console need sticky sessions.
@@ -571,11 +576,16 @@ The approvals and two-admin rule pages (#680, ADR-019 Decision 7, ADR-020 §4) l
 
 Every answer carries these headers (`src/server/headers.ts`), whichever rule gave it:
 
-| Header                    | Value                                                                                                                                                                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Content-Security-Policy` | `default-src 'none'; script-src 'self' 'nonce-<new for each answer>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'` |
-| `Referrer-Policy`         | `no-referrer`                                                                                                                                                                                                                |
-| `X-Content-Type-Options`  | `nosniff`                                                                                                                                                                                                                    |
+| Header                    | Value                                                                                                                                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Security-Policy` | `default-src 'none'; script-src 'self' 'nonce-<new for each answer>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self' <realm origin>; base-uri 'none'; object-src 'none'; frame-ancestors 'none'` |
+| `Referrer-Policy`         | `no-referrer`                                                                                                                                                                                                                               |
+| `X-Content-Type-Options`  | `nosniff`                                                                                                                                                                                                                                   |
+
+`form-action` names the realm's origin when sign-in is set up and the realm is on another origin:
+Chromium and WebKit apply it to the redirects that follow a form submission too, and the signed-out
+page's sign-in form goes on to the realm's `/oauth/authorize`, the sign-out post to its
+end-session endpoint.
 
 Start writes the nonce on every inline script it renders (the router's state and the hydration)
 and in a `<meta property="csp-nonce">`, where the router reads it in the browser. No answer is
@@ -604,9 +614,11 @@ the environment in the app's code and fails if it finds another variable, or one
 it holds a key other than the client key's file.
 
 The console's client is registered at the realm as a confidential client with
-`token_endpoint_auth_method` `private_key_jwt`, the public JWK, the redirect URI above, the grant
-types `authorization_code` and `refresh_token`, and the scopes the console asks for: `openid`
-(without it the realm issues no ID token, and the sign-in fails) and the three admin scopes.
+`token_endpoint_auth_method` `private_key_jwt`, the public JWK, the redirect URI above, the
+post-logout redirect URI `<origin>/signed-out`, the grant types `authorization_code` and
+`refresh_token`, the admin API's audience `urn:qauth:aud:admin:v1-rc.0`, and the scopes the console
+asks for: `openid` (without it the realm issues no ID token, and the sign-in fails) and the three
+admin scopes. `scripts/console-clients.mjs` writes that client, with a new key, as a seed manifest.
 
 ## Run, build, check
 
@@ -641,6 +653,8 @@ In `docker-compose.yml` the `admin-console` service sits behind the `consoles` p
 set `ADMIN_CONSOLE_SESSION_SECRET` in `.env`, then `docker compose --profile consoles up -d admin-console`.
 It starts with sign-in not set up until the sign-in settings are given too.
 Without a service name the command starts both consoles, and the other one needs its own secret.
+[Consoles](https://docs.qauth.dev/operate/consoles/) sets both up with sign-in, step by step, with
+`docker-compose.consoles.yml` on top of that file; `apps/consoles-e2e` runs its commands.
 
 ## Imports
 

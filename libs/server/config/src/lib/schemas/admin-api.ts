@@ -5,11 +5,10 @@ import { z } from 'zod';
  *
  * The admin API runs on its own internal listener, a second HTTP server beside
  * the public one, on a process that holds the `admin` service role, once an
- * operator turns it on: it is off by default until the first admin operations
- * (#517) ship. It binds to loopback by default. The listener grants nothing
- * for a caller's network position: every call but the one for its OpenAPI
- * document carries a DPoP-bound admin token and a proof for it (#520), whose
- * `htu` is checked against `ADMIN_API_BASE_URL`.
+ * operator turns it on: it is off by default. It binds to loopback by default.
+ * The listener grants nothing for a caller's network position: every call but
+ * the one for its OpenAPI document carries a DPoP-bound admin token and a
+ * proof for it (#520), whose `htu` is checked against `ADMIN_API_BASE_URL`.
  * A plain `z.object`, so the auth server can spread its `.shape`.
  */
 
@@ -71,7 +70,7 @@ function withoutTrailingSlashes(value: string): string {
 export const adminApiEnvSchema = z.object({
   /**
    * Run the admin listener on a process that holds the `admin` role. Off by
-   * default until #517 ships; off, the process serves no admin API at all.
+   * default; off, the process serves no admin API at all.
    */
   ADMIN_API_ENABLED: strictBoolean(false),
   /** The address the admin listener binds to. Loopback by default. */

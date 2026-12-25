@@ -14,10 +14,11 @@
         { "env": "CI" },
         { "dependentTasksOutputFiles": "**/*.js", "transitive": true },
         "{workspaceRoot}/.env.example",
+        "{workspaceRoot}/docker-compose.yml",
         "{workspaceRoot}/apps/developer-portal/src/**/*.{ts,tsx}"
       ],
       "metadata": {
-        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. The configuration key registry tests (src/lib/registry) read two things outside it: `.env.example` (every stable key appears there) and the developer portal's sources (every `process.env` read there is registered). Without them, editing one would leave this target's cache hash unchanged and replay a stale pass. The check of the generated docs page `operate/configuration.md` lives in the `docs-checks` project (`pnpm nx test docs-checks -- -u` rewrites the page), so a docs edit does not mark this library and its dependents affected (#1044). Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared."
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. The configuration key registry tests (src/lib/registry) read three things outside it: `.env.example` (every stable key appears there), `docker-compose.yml` (every key is forwarded to the service that reads it, or listed with the reason, #1601) and the developer portal's sources (every `process.env` read there is registered). Without them, editing one would leave this target's cache hash unchanged and replay a stale pass. The check of the generated docs page `operate/configuration.md` lives in the `docs-checks` project (`pnpm nx test docs-checks -- -u` rewrites the page), so a docs edit does not mark this library and its dependents affected (#1044). Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared."
       }
     }
   }

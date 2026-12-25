@@ -3,7 +3,7 @@ title: Topology
 description: How a QAuth deployment is laid out — one host and one issuer per realm on a dedicated host, DNS and TLS per realm, endpoint hosts for server-side callers, service roles and mutual TLS between them, database users, and the reverse proxy in front.
 sidebar:
   order: 1
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-25'
 ---
 
 This page describes the layout of a QAuth deployment, as
@@ -336,6 +336,7 @@ API, and the admin console is its client.
 In **simple mode**, one realm on one host, the default realm is also the
 operator realm. Its first boot marks it so (`realms.is_operator`), and a
 one-host deployment needs no second realm, host or issuer for administration.
+[Consoles](/operate/consoles/) sets up its admin console and its first admin.
 
 Adding a second realm splits the two, in the **operator-realm split**. The
 default realm keeps its host and its issuer, which are permanent. The operator

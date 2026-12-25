@@ -139,9 +139,19 @@ services:
       # the signing keys, and imports this one at the first boot.
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
       JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
+      # A *_PATH is a path inside the container: mount the file too.
+      JWT_PRIVATE_KEY_PATH:
+      JWT_PUBLIC_KEY_PATH:
       JWT_ISSUER: ${JWT_ISSUER:-http://localhost:3000}
       ACCESS_TOKEN_LIFESPAN: ${ACCESS_TOKEN_LIFESPAN:-900}
+      DEV_ACCESS_TOKEN_LIFESPAN:
       REFRESH_TOKEN_LIFESPAN: ${REFRESH_TOKEN_LIFESPAN:-604800}
+      # An RS256 key for relying parties that verify nothing else (#309).
+      JWT_RS256_PRIVATE_KEY:
+      JWT_RS256_PRIVATE_KEY_PATH:
+      JWT_RS256_PUBLIC_KEY:
+      JWT_RS256_PUBLIC_KEY_PATH:
+      JWT_RS256_KID:
 
       # Server
       NODE_ENV: ${NODE_ENV:-production}
@@ -228,13 +238,13 @@ services:
       EMAIL_VERIFICATION_TOKEN_EXPIRY:
       EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND:
       # Resend provider (only needed if EMAIL_PROVIDER=resend)
-      # RESEND_API_KEY: ${RESEND_API_KEY}
+      RESEND_API_KEY:
       # SMTP provider (only needed if EMAIL_PROVIDER=smtp)
-      # SMTP_HOST: ${SMTP_HOST}
-      # SMTP_PORT: ${SMTP_PORT}
-      # SMTP_SECURE: ${SMTP_SECURE}
-      # SMTP_USER: ${SMTP_USER}
-      # SMTP_PASSWORD: ${SMTP_PASSWORD}
+      SMTP_HOST:
+      SMTP_PORT:
+      SMTP_SECURE:
+      SMTP_USER:
+      SMTP_PASSWORD:
       # Operator-only: a relay without STARTTLS, or a non-public SMTP host such
       # as a relay container on this network, needs these. Forwarded with the
       # defaults (off, none), so setting them in .env reaches the container.
@@ -331,13 +341,13 @@ services:
       OID4VP_STATUS_LIST_SIGNERS: ${OID4VP_STATUS_LIST_SIGNERS:-}
 
       # ── Operator-settable, forwarded by pass-through ──────────────────────
-      # Every variable below is documented on /operate/docker/ or
-      # /operate/observability/ as settable from `.env`, and none of them
-      # reached the container before: this `environment:` map is an explicit
-      # allowlist, there is no `env_file:`, and `.dockerignore` keeps `.env` out
-      # of the image. So `CIMD_TRUST_POLICY=allowlist` was silently discarded
-      # and the helper kept its accept-any-https default; likewise
-      # `METRICS_ENABLED=false` left the metrics served.
+      # This `environment:` map is an explicit allowlist: there is no
+      # `env_file:`, and `.dockerignore` keeps `.env` out of the image. A key
+      # that is missing here is dropped without a word, whatever `.env` says.
+      # So every key of the configuration registry is on this map, or on the
+      # list of the keys left out with the reason for each, in
+      # libs/server/config/src/lib/registry/compose-forwarding.test.ts, which
+      # fails on a new key that is on neither (#1601).
       #
       # The bare `VAR:` form is deliberate and differs from the
       # `${VAR:-default}` style above. A null value means "resolve from `.env`
@@ -347,9 +357,79 @@ services:
       # hand. Restating each default here is what let the two lists drift apart
       # in the first place.
 
-      # Redirect URI schemes without a period that native apps call back on,
-      # such as `cursor` (#774). Empty by default.
+      # What this process runs (ADR-019 Decision 7): every role unless set. A
+      # process without the signer role calls the signer service at SIGNER_URL,
+      # over the internal listener's mutual TLS. The TLS files are paths inside
+      # the container: mount the files too.
+      SERVICE_ROLES:
+      SIGNER_URL:
+      SIGNER_SAN:
+      INTERNAL_HOST:
+      INTERNAL_PORT:
+      INTERNAL_PEER_ROLES:
+      INTERNAL_TLS_CERT_PATH:
+      INTERNAL_TLS_KEY_PATH:
+      INTERNAL_TLS_CA_PATH:
+      INTERNAL_TLS_ALLOW_X25519_DOWNGRADE:
+      # A planned change of a setting every node shares (#499).
+      CONFIG_DIGEST_ROLLOUT:
+
+      # The admin API, on a listener of its own that no `ports:` entry of this
+      # file publishes. Off unless ADMIN_API_ENABLED=true, which also needs
+      # DPOP_ENABLED=true and ADMIN_API_BASE_URL. The admin console reaches it
+      # with docker-compose.consoles.yml: /operate/consoles/ in the docs.
+      ADMIN_API_ENABLED:
+      ADMIN_API_BASE_URL:
+      ADMIN_API_HOST:
+      ADMIN_API_PORT:
+
+      # Passkeys (#655). Off unless set; admins sign in with nothing else.
+      WEBAUTHN_ENABLED:
+      WEBAUTHN_RP_ID:
+      WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN:
+      WEBAUTHN_APPLE_APP_IDS:
+      WEBAUTHN_ANDROID_APPS:
+      # Seeds passkeys.offerAfterSignIn of a new realm (#1083).
+      PASSKEY_OFFER_AFTER_SIGN_IN:
+
+      # First-party login (ADR-017, experimental). Off unless set.
+      FIRST_PARTY_LOGIN_ENABLED:
+      FIRST_PARTY_AUTH_SESSION_TTL:
+      FIRST_PARTY_BACKEND_PEERS:
+      FIRST_PARTY_BACKEND_PEER_RATE_LIMIT:
+
+      # AuthMethod plugins: npm packages the image must hold, so an image of
+      # your own built on this one. PLUGIN_API_ENABLED (experimental) lets one
+      # outside the first-party list load.
+      AUTH_METHOD_PLUGINS:
+      PLUGIN_API_ENABLED:
+
+      # The HTTP server: how long one request may take to arrive, HSTS, and
+      # the Swagger UI at /docs.
+      REQUEST_TIMEOUT_MS:
+      SECURITY_HSTS_ENABLED:
+      SECURITY_HSTS_MAX_AGE:
+      ENABLE_SWAGGER:
+      # How long the boot waits for the migrations of its release.
+      DB_MIGRATION_WAIT_MS:
+
+      # Client registration: redirect URI schemes without a period that native
+      # apps call back on, such as `cursor` (#774), empty by default; the
+      # scopes a new realm lets dynamic registration ask for; how long the
+      # consent screen marks a new client; the clients one developer may own.
       REDIRECT_URI_CUSTOM_SCHEMES:
+      DEFAULT_DYNAMIC_REGISTRATION_SCOPES:
+      DYNAMIC_CLIENT_BADGE_DAYS:
+      MAX_CLIENTS_PER_DEVELOPER:
+
+      # The browser sign-in ceremony and the device authorization grant
+      # (RFC 8628). A *_DB_PATH is a MaxMind DB file inside the container:
+      # mount the file too.
+      INTERACTION_TTL:
+      DEVICE_CODE_LIFETIME:
+      DEVICE_CODE_INTERVAL:
+      DEVICE_LOCATION_DB_PATH:
+      DEVICE_NETWORK_DB_PATH:
 
       # Client ID Metadata Documents (CIMD)
       CIMD_ENABLED:
@@ -398,6 +478,13 @@ services:
       JWT_MLDSA_KID:
       JWT_MLDSA_PRIVATE_KEY:
       JWT_MLDSA_PRIVATE_KEY_PATH:
+      # Worker threads for the SLH-DSA signatures of hybrid tokens.
+      PQC_HBS_SIGNING_THREADS:
+
+      # Key rotation, in days (ADR-019 Decision 9).
+      KEY_ROTATION_PERIOD_DAYS:
+      KEY_PREPUBLISH_DAYS:
+      KEY_RETIRED_RETENTION_DAYS:
 
       # DPoP-bound tokens (RFC 9449, #480). Off unless set.
       DPOP_ENABLED:
@@ -456,6 +543,9 @@ services:
       EVENT_DELIVERY_RETRY_INITIAL_DELAY:
       EVENT_DELIVERY_RETRY_MAX_DELAY:
       WEBHOOK_DISABLE_AFTER_FAILURES:
+      # Seed a new realm's event retention, in days (#536).
+      EVENT_RETENTION_USER_DAYS:
+      EVENT_RETENTION_ADMIN_DAYS:
 
       # OID4VP subject binding (#308) — required once the wallet flag is on
       OID4VP_SUBJECT_RESOLUTION:
@@ -506,6 +596,28 @@ services:
       INTROSPECT_RATE_LIMIT: ${INTROSPECT_RATE_LIMIT:-30}
       INTROSPECT_CLIENT_RATE_LIMIT: ${INTROSPECT_CLIENT_RATE_LIMIT:-600}
       INTROSPECT_RATE_WINDOW: ${INTROSPECT_RATE_WINDOW:-60}
+      AUTHORIZE_RATE_LIMIT:
+      AUTHORIZE_RATE_LIMIT_LENIENT:
+      AUTHORIZE_RATE_WINDOW:
+      TOKEN_RATE_LIMIT:
+      TOKEN_RATE_LIMIT_LENIENT:
+      TOKEN_RATE_WINDOW:
+      TOKEN_INSPECT_RATE_LIMIT:
+      TOKEN_INSPECT_RATE_WINDOW:
+      USERINFO_RATE_LIMIT:
+      USERINFO_RATE_WINDOW:
+      REGISTER_CLIENT_RATE_LIMIT:
+      REGISTER_CLIENT_RATE_WINDOW:
+      DEVICE_AUTHORIZATION_RATE_LIMIT:
+      DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT:
+      DEVICE_AUTHORIZATION_RATE_WINDOW:
+      CIMD_VALIDATE_RATE_LIMIT:
+      CIMD_VALIDATE_USER_RATE_LIMIT:
+      CIMD_VALIDATE_RATE_WINDOW:
+      OID4VP_RESPONSE_RATE_LIMIT:
+      OID4VP_RESPONSE_RATE_WINDOW:
+      OID4VP_REQUEST_OBJECT_RATE_LIMIT:
+      OID4VP_REQUEST_OBJECT_RATE_WINDOW:
     # Bounded memory, and back up after a crash or an out-of-memory kill. 1 GiB
     # holds the Node heap plus the concurrent Argon2id hashes (half of
     # UV_THREADPOOL_SIZE, PASSWORD_MEMORY_COST each); raise it if you raise
@@ -817,11 +929,13 @@ services:
     networks:
       - qauth-network
 
-  # The admin console (#573): the console of a realm's administration. Sign-in
-  # is not set up yet, so every page but the signed-out one redirects to it.
-  # It holds no key; its only secret is its own session secret, and it
-  # refuses to start without one (32 characters or more, e.g.
-  # `openssl rand -base64 48` in `.env`).
+  # The admin console (#573, #677): the console of a realm's administration. It
+  # signs admins in through the operator realm, with a passkey, once its sign-in
+  # settings are given; without them every page but the signed-out one redirects
+  # to it. It refuses to start without its session secret (32 characters or
+  # more, e.g. `openssl rand -base64 48` in `.env`). It calls the admin API,
+  # which answers plain http on loopback alone: docker-compose.consoles.yml
+  # puts both consoles where they reach it (/operate/consoles/ in the docs).
   admin-console:
     # Started only with `docker compose --profile consoles up -d`: the
     # console needs its session secret first, and signs admins in once its

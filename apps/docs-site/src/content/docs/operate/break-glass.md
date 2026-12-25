@@ -72,7 +72,8 @@ node break-glass.js enrol-admin --realm operator --role security-admin
 A new deployment has no admin, and nothing but this command creates one.
 Enrol the first in the operator realm
 ([Topology](/operate/topology/#the-operator-realm)), or in the realm it
-administers:
+administers. The admin then signs in to the admin console, which
+[Consoles](/operate/consoles/) sets up:
 
 ```console
 node break-glass.js enrol-admin --realm operator --role security-admin
