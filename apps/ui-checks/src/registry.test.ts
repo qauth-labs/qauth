@@ -23,7 +23,7 @@ import {
 
 interface ProjectJson {
   name: string;
-  targets?: Record<string, { options?: { env?: Record<string, string> } }>;
+  targets?: Record<string, { inputs?: unknown[]; options?: { env?: Record<string, string> } }>;
 }
 
 /** Every project.json under apps/ and libs/, by project name. */
@@ -66,6 +66,12 @@ describe('pages.json', () => {
       expect(project?.targets?.['ui-checks']?.options?.env?.['UI_CHECKS_APP']).toBe(
         registered.project
       );
+      // An app served beside it changes what the run checks, so Nx must know of it.
+      for (const served of registered.alsoServes ?? []) {
+        expect(project?.targets?.['ui-checks']?.inputs, registered.project).toContain(
+          `{workspaceRoot}/apps/${served}/**/*`
+        );
+      }
     }
   });
 

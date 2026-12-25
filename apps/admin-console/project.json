@@ -46,6 +46,7 @@
         "default",
         "^default",
         "{workspaceRoot}/apps/ui-checks/**/*",
+        "{workspaceRoot}/apps/ceremony-app/**/*",
         {
           "externalDependencies": [
             "@playwright/test",
@@ -65,7 +66,7 @@
         "forwardAllArgs": true
       },
       "metadata": {
-        "description": "The UI checks of apps/ui-checks (#557, ADR-020 §5 criteria 6, 7 and 8) on the admin console's pages, as apps/ui-checks/pages.json registers them: axe-core's WCAG 2.2 A and AA rules in light and dark, the keyboard check, the phone check at 360 and 320 px, and the visual check against apps/ui-checks/snapshots/admin-console. Builds the app and serves it with checks/serve.mts on 127.0.0.1:4450, under the app's own headers. CI runs it in the Playwright container (the `ui-checks` job); the visual check passes only there, where the baselines were made. Never cached: the result depends on the browser, which Nx does not hash."
+        "description": "The UI checks of apps/ui-checks (#557, ADR-020 §5 criteria 6, 7 and 8) on the admin console's pages, as apps/ui-checks/pages.json registers them: axe-core's WCAG 2.2 A and AA rules in light and dark, the keyboard check, the phone check at 360 and 320 px, and the visual check against apps/ui-checks/snapshots/admin-console. Builds the app and serves it with checks/serve.mts on 127.0.0.1:4450, under the app's own headers. The end-to-end test of a realm's brand (#1599) goes on to a sign-in page, so the ceremony app is served beside it on 127.0.0.1:4430. CI runs it in the Playwright container (the `ui-checks` job); the visual check passes only there, where the baselines were made. Never cached: the result depends on the browser, which Nx does not hash."
       }
     }
   }
