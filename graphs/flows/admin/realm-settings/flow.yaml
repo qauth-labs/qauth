@@ -43,7 +43,7 @@ summary: >-
   transport, the sender and the SMTP server, its password write-only; Event retention the days user and admin events
   are kept, admin events at least 90; Brand the colours by scheme, which must be 4.5:1 apart, the font, dark mode, the
   footer links and the texts by language; Localization the realm's own text for QAuth's messages, by language, which
-  must keep each message's placeholders. Sign-in methods holds the methods the realm allows, passkey-first, the MFA
+  must keep each message's placeholders and tags. Sign-in methods holds the methods the realm allows, passkey-first, the MFA
   policy and the step-up window (one minute to one hour), with the passkey relying party and the authenticator app
   values read-only, and warns whom turning a method off locks out before the change is reviewed (#1504); Password
   policy the shortest password (at least 8), the lowest strength score and the breach list, with no composition rule

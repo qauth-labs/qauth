@@ -526,6 +526,23 @@ describe('the localization screen', () => {
       en.t('admin.localization.extra', { placeholders: '{thing}' })
     );
     expect(overrideProblem(en.t, 'ui.copy-field.copy', 'two\nlines')).toBeDefined();
+    expect(overrideProblem(en.t, 'ui.copy-field.copy', 'zero\u200Bwidth')).toBeDefined();
+  });
+
+  it('holds an override to its message’s tags, which its page fills in', () => {
+    const key = 'ceremony.code.sent-to';
+    expect(overrideProblem(en.t, key, 'We wrote to <account></account>')).toBeUndefined();
+    expect(overrideProblem(en.t, key, 'We wrote to you')).toBe(
+      en.t('admin.localization.missing', { placeholders: '<account>' })
+    );
+    expect(overrideProblem(en.t, key, '<b>We</b> wrote to <account></account>')).toBe(
+      en.t('admin.localization.extra', { placeholders: '<b>' })
+    );
+    for (const text of ['1 < 2', '<img src=x>', '<br/>']) {
+      expect(overrideProblem(en.t, 'ui.copy-field.copy', text), text).toBe(
+        en.t('admin.localization.brackets')
+      );
+    }
   });
 });
 
