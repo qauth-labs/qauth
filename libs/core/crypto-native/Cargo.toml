@@ -29,9 +29,10 @@ napi-build = "2"
 
 [lints.rust]
 # No unsafe code is written in this crate: the FFI is in its dependencies and in
-# what napi's macros generate. `forbid`, so an `#[allow]` in the source cannot
-# lift it.
-unsafe_code = "forbid"
+# what napi's macros generate. `deny`, not `forbid`: that generated code carries
+# its own `#[allow(unsafe_code)]`, which `forbid` rejects (E0453). So an `#[allow]`
+# in this source would lift the lint too, and a review must not let one in.
+unsafe_code = "deny"
 
 [profile.release]
 lto = true
