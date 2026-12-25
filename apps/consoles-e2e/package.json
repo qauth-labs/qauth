@@ -1,0 +1,13 @@
+{
+  "name": "@qauth-labs/consoles-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "devDependencies": {
+    "@qauth-labs/infra-db": "workspace:*",
+    "@qauth-labs/shared-validation": "workspace:*",
+    "@types/node": "catalog:",
+    "playwright": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

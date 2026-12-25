@@ -642,7 +642,8 @@ jobs:
       # the repositories reaches infra-db and its dependents. A pull request
       # that changes only docs (the docs site's pages under src/content/docs,
       # docs/ or CHANGELOG.md) runs no suite: no `test-integration` input names
-      # a docs file. The OpenAPI documents auth-server generates
+      # a docs file, but for operate/consoles.md, whose commands the consoles-e2e
+      # suite runs (#1601). The OpenAPI documents auth-server generates
       # (stable-surface/openapi.json, apps/docs-site/public/openapi.json) are
       # not docs pages: auth-server's suites read them, so they are its inputs.
       # The inputs are the `integration` named input in nx.json, plus what a
