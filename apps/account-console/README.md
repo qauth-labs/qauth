@@ -628,6 +628,8 @@ In `docker-compose.yml` the `account-console` service sits behind the `consoles`
 set `ACCOUNT_CONSOLE_SESSION_SECRET` in `.env`, then `docker compose --profile consoles up -d account-console`.
 It starts with sign-in not set up until the sign-in settings are given too.
 Without a service name the command starts both consoles, and the other one needs its own secret.
+[Consoles](https://docs.qauth.dev/operate/consoles/) sets both up with sign-in, step by step, with
+`docker-compose.consoles.yml` on top of that file; `apps/consoles-e2e` runs its commands.
 
 ## Imports
 

@@ -20,8 +20,16 @@ export function newNonce(): string {
  * The Content-Security-Policy of an answer whose inline scripts carry `nonce`.
  * Everything not named here falls to `default-src 'none'`: frames, workers,
  * media, a manifest.
+ *
+ * `formTargets` are the origins beside the console's own that a form of its
+ * pages leads to through a redirect: the realm's, when sign-in is set up.
+ * Chromium and WebKit apply `form-action` to the redirects that follow a form
+ * submission too (#619, `apps/auth-server/src/app/helpers/form-action.ts`):
+ * the signed-out page's sign-in form goes on to the realm's
+ * `/oauth/authorize`, and the sign-out's post to its end-session endpoint, so
+ * with `'self'` alone both would stop at the console.
  */
-export function contentSecurityPolicy(nonce: string): string {
+export function contentSecurityPolicy(nonce: string, formTargets: readonly string[] = []): string {
   return [
     "default-src 'none'",
     `script-src 'self' 'nonce-${nonce}'`,
@@ -29,7 +37,7 @@ export function contentSecurityPolicy(nonce: string): string {
     "img-src 'self'",
     "font-src 'self'",
     "connect-src 'self'",
-    "form-action 'self'",
+    `form-action ${["'self'", ...formTargets].join(' ')}`,
     "base-uri 'none'",
     "object-src 'none'",
     "frame-ancestors 'none'",
@@ -37,9 +45,12 @@ export function contentSecurityPolicy(nonce: string): string {
 }
 
 /** What each answer carries, by header. */
-export function securityHeaders(nonce: string): Readonly<Record<string, string>> {
+export function securityHeaders(
+  nonce: string,
+  formTargets: readonly string[] = []
+): Readonly<Record<string, string>> {
   return {
-    'content-security-policy': contentSecurityPolicy(nonce),
+    'content-security-policy': contentSecurityPolicy(nonce, formTargets),
     // No page of the console is the referrer of a request elsewhere: a
     // console URL may name a session, a client or a user.
     'referrer-policy': 'no-referrer',
@@ -73,6 +84,10 @@ export function withHeaders(
 }
 
 /** `response` with the security headers set, replacing any of the same name. */
-export function withSecurityHeaders(response: Response, nonce: string): Response {
-  return withHeaders(response, securityHeaders(nonce));
+export function withSecurityHeaders(
+  response: Response,
+  nonce: string,
+  formTargets: readonly string[] = []
+): Response {
+  return withHeaders(response, securityHeaders(nonce, formTargets));
 }

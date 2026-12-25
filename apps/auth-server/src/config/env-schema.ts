@@ -82,7 +82,7 @@ export const envSchema = z
     // whose digest differs from a running node's into a warning.
     ...deploymentNodesEnvSchema.shape,
     // The admin API's internal listener (ADR-019 Decisions 7 and 8, #511,
-    // #520): ADMIN_API_ENABLED (default off until #517), ADMIN_API_HOST
+    // #520): ADMIN_API_ENABLED (default off), ADMIN_API_HOST
     // (default loopback), ADMIN_API_PORT and ADMIN_API_BASE_URL, for a
     // process holding `admin`.
     ...adminApiEnvSchema.shape,

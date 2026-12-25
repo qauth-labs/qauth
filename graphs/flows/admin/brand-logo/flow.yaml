@@ -138,7 +138,7 @@ states:
       LOAD_PICTURE:
         target: checkingSite
         say: "the page's picture of a stored logo loads /settings/brand/logo/<scheme>"
-        source: apps/admin-console/src/server/handler.ts:380
+        source: apps/admin-console/src/server/handler.ts:390
       LOAD_SERVED:
         target: checkingAddress
         say: "a sign-in page loads the realm's address of a logo, /interaction/v1-rc.0/brand/logo/<sha256>"

@@ -349,7 +349,43 @@ describe('signing out', () => {
       body: new URLSearchParams({ csrf }).toString(),
     });
     expect(noOrigin.status).toBe(403);
+    // A browser's own word on where the post came from decides: another
+    // site's form carries the console's Origin in vain.
+    const crossSite = await browser.fetch('/auth/logout', {
+      method: 'POST',
+      headers: {
+        origin: CONSOLE_ORIGIN,
+        'sec-fetch-site': 'cross-site',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ csrf }).toString(),
+    });
+    expect(crossSite.status).toBe(403);
     expect((await browser.fetch('/')).status).toBe(200);
+  });
+
+  it('takes the form post a browser sends from the console’s page, whose Origin is null', async () => {
+    const { browser, csrf } = await signedIn();
+    const out = await browser.fetch('/auth/logout', {
+      method: 'POST',
+      headers: {
+        origin: 'null',
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ csrf }).toString(),
+    });
+    expect(out.status).toBe(303);
+    const location = new URL(out.headers.get('location') ?? '');
+    expect(`${location.origin}${location.pathname}`).toBe(`${TEST_ISSUER}/oauth/end-session`);
+  });
+
+  it('lets its forms lead on to the realm, whose answers they are redirected to', async () => {
+    const { browser } = await signedIn();
+    for (const path of ['/', '/signed-out']) {
+      const policy = (await browser.fetch(path)).headers.get('content-security-policy') ?? '';
+      expect(policy, path).toContain(`form-action 'self' ${TEST_ISSUER};`);
+    }
   });
 });
 

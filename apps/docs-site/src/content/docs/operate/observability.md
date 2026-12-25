@@ -3,7 +3,7 @@ title: Observability Guide
 description: QAuth's observability surface — structured logging, request-id tracking, auth events, failed sign-in throttling, health and readiness, Prometheus metrics, events as OpenTelemetry logs, and alerting.
 sidebar:
   order: 3
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-25'
 ---
 
 This guide covers QAuth's observability surface: structured logging, request-id
@@ -451,9 +451,7 @@ each list as **open** — a new call site can add a value without a schema chang
   `qauth_session_last_seen_writes_total` it is `written`, `skipped` (the stored
   time was recent, usually because another node wrote it first) or `error`.
   `last_seen_at` is written at most once per `SESSION_LAST_SEEN_INTERVAL`
-  (60 seconds by default) per session. The session service that counts these
-  is in place, but the browser sign-in does not use it yet, so they stay at zero for
-  now.
+  (60 seconds by default) per session.
 - `source` on `qauth_breached_password_checks_total` is the realm's
   `password.breachListSource`, `local` or `k_anonymity` (a realm set to `off`
   checks nothing and counts nothing). `result` is `listed`, `not_listed` or
@@ -556,20 +554,15 @@ use for the internal listener, the listener too.
 > are listed.** The `auth-server` service in `docker-compose.yml` declares an
 > explicit `environment:` map and no `env_file:`, so that map is an
 > **allowlist**: only the variables named in it are forwarded. Every variable
-> on this page but the internal listener's is on it — `METRICS_ENABLED`,
-> `LOG_PRETTY`, `LOG_REDACT_PATHS` and `REQUEST_ID_HEADER` are forwarded as
-> bare `VAR:` entries, a null value that Compose resolves from `.env` (or the
-> shell) and omits entirely when unset, so an unset variable still falls
-> through to its schema default. `METRICS_ENABLED=false` in `.env` therefore
-> does unregister `GET /internal/metrics`. The internal listener's settings
-> (`INTERNAL_HOST`, `INTERNAL_PORT`, the three `INTERNAL_TLS_*` files and
-> `INTERNAL_PEER_ROLES`) are not on it, so under Compose the metrics answer on
+> on this page is on it, as a bare `VAR:` entry, a null value that Compose
+> resolves from `.env` (or the shell) and omits entirely when unset, so an
+> unset variable still falls through to its schema default.
+> `METRICS_ENABLED=false` in `.env` therefore does unregister
+> `GET /internal/metrics`. By default the metrics answer on
 > `http://127.0.0.1:3443/internal/metrics` inside the container only. A
-> scraper in another container needs an override file that adds them to the
-> map and mounts the TLS files. The allowlist itself is the thing to
-> remember: a variable you add to `.env` later is **not** reachable from
-> Compose until you also add it to that map. See
-> [Docker](/operate/docker/#environment-variables).
+> scraper in another container needs `INTERNAL_HOST`, the internal TLS files
+> and `INTERNAL_PEER_ROLES` in `.env`, and an override file that mounts the
+> TLS files. See [Docker](/operate/docker/#environment-variables).
 
 ### Event store lag
 
@@ -597,8 +590,8 @@ ORDER BY xact_start;
 
 The delivery role hands every event to every destination of a delivery route,
 such as a webhook subscription, at least once and with the event's own id. It
-runs in the auth server, beside the other roles. No route is built yet, so
-today it only publishes its metrics.
+runs in the auth server, beside the other roles. Its routes are webhooks, the
+[SSF transmitter](/operate/ssf-transmitter/)'s streams and back-channel logout.
 
 A delivery that fails is tried again after 30 seconds, then after twice as long
 each time, at most 6 hours, less up to 20% at random. After the last of its 12
@@ -645,9 +638,11 @@ policy, stored on the realm row (`realms.user_event_retention_days`,
 `realms.admin_event_retention_days`). `EVENT_RETENTION_USER_DAYS` and
 `EVENT_RETENTION_ADMIN_DAYS` only seed a new realm's values: changing them
 later leaves existing realms as they are (see
-[Configuration](/operate/configuration/)). Until the admin API exists, change
-an existing realm's retention with SQL; the row refuses an admin retention
-below 90 days.
+[Configuration](/operate/configuration/)). Change an existing realm's
+retention on the admin console's **Event retention** page, or through the
+admin API: `retention.userEventDays` and `retention.adminEventDays` of
+`realms.policies.update` ([Realm policies](/reference/realm-policies/)).
+Neither takes an admin retention below 90 days, and the row refuses one too.
 
 The `event-retention` job runs every hour, on one node at a time. It deletes a
 realm's events once they are older than the realm's retention and every
@@ -719,8 +714,8 @@ An admin event records a change made by an administrator, a service account or
 an operator on the server host: what changed, as a diff with every secret value
 `***`, and the approvals the change ran on (see
 [Admin events](/reference/events/#admin-events)). Admin events are always on; no
-environment key and no realm setting turns them off. The admin API, which will
-write most of them, is not built yet.
+environment key and no realm setting turns them off. The
+[admin API](/reference/admin-api/) writes most of them.
 
 A realm's admin events form a hash chain: each stores the hash of the one
 before it. Check a realm's chain from a host that holds the database

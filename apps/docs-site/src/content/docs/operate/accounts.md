@@ -3,7 +3,7 @@ title: Accounts
 description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, what ends an unclaimed account, how an admin deletes an account, and what goes when a person deletes their own.
 sidebar:
   order: 13
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-25'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
@@ -61,8 +61,8 @@ so no receiver hears of it ([Disable or enable an account](#disable-or-enable-an
 ## After a takeover
 
 Disabling ends what the account holds, not what whoever took it changed or
-added. Enabling the account gives that back with it. Before you enable an
-account that was taken over:
+added. Enabling the account gives that back with it. So give an account that
+was taken over back in this order:
 
 1. Find what the account did since the takeover. Its events name it, such as
    `wallet.linked`, `client.created`, `client.secret_rotated`,
@@ -75,11 +75,7 @@ account that was taken over:
    ORDER BY time;
    ```
 
-2. Replace the password. QAuth has no password reset yet
-   ([#642](https://github.com/qauth-labs/qauth/issues/642)): an account taken
-   over with its password signs in with it again once it is enabled, so keep
-   such an account disabled until its password can be replaced.
-3. Remove every credential added since the takeover, such as a linked wallet.
+2. Remove every credential added since the takeover, such as a linked wallet.
    List the account's credentials and delete those you did not expect:
 
    ```sql
@@ -91,7 +87,7 @@ account that was taken over:
    DELETE FROM user_credentials WHERE id = '<credential id>';
    ```
 
-4. Suspend every client the account created since the takeover, and every
+3. Suspend every client the account created since the takeover, and every
    client whose secret it rotated, to which it added a secret beside the one
    the owner holds, or to which it added an API key. A client lives on while
    its developer is disabled, and its secrets and keys with it:
@@ -127,6 +123,27 @@ account that was taken over:
    (`DELETE /api/clients/:clientId/api-keys/:keyId`) through the developer
    API, or delete a client they did not create. Then lift the suspension of
    the clients they keep, with `--lift`.
+
+4. Enable the account last, with the owner at hand, and replace its password at
+   once. Until then the old password signs in, and a disabled account can
+   neither ask for a reset nor open a reset link.
+   [Copy a reset link](#manage-accounts-through-the-admin-api)
+   (`users.links.copy`) and give it to the owner. The approval it needs can only
+   be asked for once the account is enabled, so where the realm wants a second
+   admin's, have them at hand too. Without the admin API, the owner uses "Forgot
+   password?" on the sign-in page, which mails a code: only when the mailbox is
+   theirs alone.
+
+   For an account that holds an admin grant, `users.links.copy` answers `409`.
+   Once it is enabled, `admins.credentials.update` removes its passkeys and
+   authenticator apps and issues a new enrolment link
+   ([Admins](/reference/admin-api/#admins-admin-roles-and-service-accounts)).
+   If it has a password too, its owner replaces that with "Forgot password?".
+
+   The new password ends every session and refresh token of the account. It
+   does not remove a passkey, an authenticator app, a linked account or a client
+   that whoever knew the old password added meanwhile: repeat steps 1 to 3 for
+   the time since you enabled the account.
 
 ## Enabling an account again
 
