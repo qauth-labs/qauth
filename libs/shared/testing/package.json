@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./defined": "./src/lib/defined.ts",
+    "./package.json": "./package.json"
+  },
   "dependencies": {
     "drizzle-orm": "catalog:",
     "fastify": "catalog:",
