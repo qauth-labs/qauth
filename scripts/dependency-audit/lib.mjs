@@ -5,10 +5,10 @@
  * a high or critical advisory, and `issue.mjs` keeps the issue that lists what
  * is open on main.
  *
- * An advisory accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) is
- * not in a report, so it is neither compared nor listed. Every advisory is
- * listed by the paths it is reached through, never by a development or
- * production label: the paths say which code pulls it in.
+ * An advisory accepted in `pnpm-workspace.yaml` (`audit.ignore`) is not in a
+ * report, so it is neither compared nor listed. Every advisory is listed by
+ * the paths it is reached through, never by a development or production label:
+ * the paths say which code pulls it in.
  *
  * A report that does not have the shape below is refused rather than read in
  * part, so a change in pnpm's output shows up as a failed run and not as an
@@ -211,9 +211,9 @@ function reportLines(advisories) {
 
 const HEADING = '## Dependency audit';
 const ACCEPTED =
-  'Advisories accepted in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) are left out; each entry there says why and until when.';
+  'Advisories accepted in `pnpm-workspace.yaml` (`audit.ignore`) are left out; each entry there says why and until when.';
 const FIX =
-  'Fix each one, or accept it with a reason in `pnpm-workspace.yaml` under `auditConfig.ignoreGhsas` when no release fixes it.';
+  'Fix each one, or accept it with a reason in `pnpm-workspace.yaml` under `audit.ignore` when no release fixes it.';
 
 const markdown = (blocks) => `${blocks.flat().join('\n')}\n`;
 

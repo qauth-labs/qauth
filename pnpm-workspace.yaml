@@ -30,6 +30,13 @@ minimumReleaseAgeExclude:
   - '@delurio/cli-linux-x64-gnu@0.28.0'
   - '@delurio/cli-linux-x64-musl@0.28.0'
   - '@delurio/cli-win32-x64-msvc@0.28.0'
+# Refuse a version published with weaker evidence of its origin than an earlier
+# release of the same package had, such as one with no provenance after releases
+# from a trusted publisher: a release made with a stolen npm token looks like
+# that. When an install is refused, find out why the evidence dropped first. A
+# version that proves legitimate is listed under trustPolicyExclude, by its
+# exact version and with the reason.
+trustPolicy: no-downgrade
 # Advisories accepted rather than fixed (#795). CI fails a pull request on the
 # high and critical advisories it brings, on any path, development tooling
 # included, and a daily run keeps an issue of every advisory open on main, of
@@ -40,8 +47,8 @@ minimumReleaseAgeExclude:
 # reason. Remove an entry as soon as a fix can land. `pnpm audit --ignore <id>`
 # writes an entry into this file as well, with no reason beside it: give it
 # one, or edit the list by hand.
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     # glob >=9 <13.0.7, moderate: aborting a walk through its AbortSignal
     # does not stop it, so it goes on reading directories after the timeout.
     # Fixed in 13.0.7 and 14.0.2. The auth-server image's copy, under
@@ -111,12 +118,6 @@ injectWorkspacePackages: true
 # server ships a bundle (#1549); both settings stay for whoever deploys a
 # package of this workspace that way.
 deployAllFiles: true
-onlyBuiltDependencies:
-  - '@swc/core'
-  - 'esbuild'
-  - 'nx'
-  - 'protobufjs'
-  - 'ssh2'
 # Security floors for vulnerable transitive deps with no parent fix available
 # (mostly dev tooling). Direct runtime deps are bumped in the catalog instead.
 # Each entry maps to a Dependabot/`pnpm audit` finding — prune once it clears.
@@ -198,7 +199,7 @@ overrides:
   # `wildcard: false`, which swagger-ui never sets, and glob passes only its
   # own options. A floor rather than a bump: the lockfile simply held 11.0.9.
   # Selected and bounded to the 11.x line, so the minimatch 5 and 9
-  # copies stay where their dependents ask (see auditConfig.ignoreGhsas).
+  # copies stay where their dependents ask (see audit.ignore).
   'minimatch@11': '>=11.0.10 <12'
   # One floor per major, each capped at that major. This replaces a blanket
   # '>=5.0.9' that was premised on GHSA-mh99-v99m-4gvg having no 1.x/2.x fix;
@@ -948,9 +949,9 @@ catalog:
   # resolution, so the guard can never silently drift onto a second,
   # differently-behaved copy of the same algorithm.
   github-slugger: '2.0.0'
-# pnpm 11 requires an explicit build decision per dependency with a postinstall
-# script (it no longer infers them from onlyBuiltDependencies). Mirror the
-# approved set; cpu-features is an optional ssh2 native accel we don't build.
+# pnpm asks for an explicit decision on every dependency with an install script:
+# `true` runs the script, `false` leaves it out. cpu-features is an optional
+# ssh2 native accel we don't build.
 allowBuilds:
   '@swc/core': true
   cpu-features: false

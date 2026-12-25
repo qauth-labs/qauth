@@ -147,8 +147,8 @@ branch first, or run the same command afterwards.
   already on `main` fails no PR: once a day the workflow audits `main` and keeps one issue of
   every advisory open there, whatever its severity. Fix an advisory with a floor in `overrides`
   in `pnpm-workspace.yaml`: a direct update can leave a second, vulnerable copy that a transitive
-  dependent pins. Accept one under `auditConfig.ignoreGhsas` only when no release fixes it, with
-  a comment that says why and until when.
+  dependent pins. Accept one under `audit.ignore` only when no release fixes it, with a comment
+  that says why and until when.
 - A container image in a Dockerfile, a Compose file or a workflow is written with its tag and its
   digest, `node:26-trixie-slim@sha256:…` (`docker buildx imagetools inspect <image>` prints the
   digest). Dependabot opens a pull request when a tag's digest moves; `.github/dependabot.yml` lists
