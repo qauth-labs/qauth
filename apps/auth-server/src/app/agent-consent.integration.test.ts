@@ -1,5 +1,6 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -262,8 +263,8 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
       'SELECT remembered, agent_client FROM authorization_codes WHERE code = $1',
       [code]
     );
-    expect(rows[0].agent_client).toBe(true);
-    return rows[0].remembered;
+    expect(rows[0]?.agent_client).toBe(true);
+    return defined(rows[0]).remembered;
   }
 
   /** The user's active consents for `clientId`: their sorted scopes and when they were granted. */
@@ -289,7 +290,7 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
        JOIN oauth_clients o ON o.id = c.oauth_client_id WHERE o.client_id = $1`,
       [clientId]
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   it('names an agent client as an AI agent, and a client that is not one without the member', async () => {
@@ -320,7 +321,7 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
     } = await app.dbPool.query<{ created_at: string }>(
       'SELECT created_at FROM sessions ORDER BY created_at DESC LIMIT 1'
     );
-    const signedInAt = Number(session.created_at);
+    const signedInAt = Number(defined(session).created_at);
 
     // Half an hour after the sign-in the agent asks: an hour after the
     // allowance would be half an hour later than an hour after the sign-in,
@@ -361,14 +362,14 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
        WHERE o.client_id = $1`,
       [AGENT_ID]
     );
-    const familyCreatedAt = Number(family.family_created_at);
+    const familyCreatedAt = Number(defined(family).family_created_at);
     const familyEnd = Math.min(
       familyCreatedAt + 60 * MINUTE,
-      Number(family.family_session_expires_at)
+      Number(defined(family).family_session_expires_at)
     );
-    expect(Number(family.signed_in_at)).toBe(signedInAt);
+    expect(Number(defined(family).signed_in_at)).toBe(signedInAt);
     expect(familyCreatedAt).toBeGreaterThanOrEqual(signedInAt + 30 * MINUTE);
-    expect(Number(family.family_session_expires_at)).toBe(signedInAt + 60 * MINUTE);
+    expect(Number(defined(family).family_session_expires_at)).toBe(signedInAt + 60 * MINUTE);
     expect(familyEnd).toBe(signedInAt + 60 * MINUTE);
 
     // Before the end the agent refreshes; past it, invalid_grant, although

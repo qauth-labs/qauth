@@ -12,7 +12,7 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   baseEnvironment,
@@ -137,6 +137,7 @@ class Browser {
   absorb(header: string | string[] | undefined): void {
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       if (/Max-Age=0/i.test(line)) this.cookies.delete(pair.slice(0, eq));
       else this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));

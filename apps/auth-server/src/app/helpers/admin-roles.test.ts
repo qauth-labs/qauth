@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -424,7 +425,7 @@ describe('property: qauth:admin:write alone never reaches a security permission 
     for (let i = 0; i < count; i++) {
       const scopes = ['qauth:admin:write'];
       const extra = random.int(5);
-      for (let j = 0; j < extra; j++) scopes.push(random.pick(COMPANION_SCOPES));
+      for (let j = 0; j < extra; j++) scopes.push(defined(random.pick(COMPANION_SCOPES)));
       scopes.sort(() => random.next() - 0.5);
       tokens.push(random.next() < 0.5 ? scopes : scopes.join(' '));
     }
@@ -513,7 +514,7 @@ describe('property: qauth:admin:write alone never reaches a security permission 
     const permissions = Array.from({ length: 20 }, (_, i) =>
       definePermission({
         id: `widgets.action${i}`,
-        class: PERMISSION_CLASSES[i % 3],
+        class: defined(PERMISSION_CLASSES[i % 3]),
         resource: 'widgets',
         description: `Permission ${i}.`,
       })
@@ -533,7 +534,7 @@ describe('property: qauth:admin:write alone never reaches a security permission 
       const size = 1 + random.int(24);
       const permissions: AdminPermission[] = [];
       for (let i = 0; i < size; i++) {
-        const permissionClass: PermissionClass = random.pick(PERMISSION_CLASSES);
+        const permissionClass: PermissionClass = defined(random.pick(PERMISSION_CLASSES));
         const resource = `resource${random.int(5)}`;
         permissions.push(
           definePermission({

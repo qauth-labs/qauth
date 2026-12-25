@@ -205,10 +205,10 @@ describe('fetchAndValidateCimdDocument', () => {
     // §6.1, #1178), written first, then cached with the clamped max-age
     // (600 < max 3600) under the namespace of draft -03's reading.
     const sets = (fastify.redis.set as Mock).mock.calls;
-    expect(sets[0][0]).toMatch(/^cimd:last:/);
-    expect(sets[0][3]).toBe(600 + 3600);
-    expect(sets[1][0]).toMatch(/^cimd:doc:03:[0-9a-f]{64}$/);
-    expect(sets[1][3]).toBe(600);
+    expect(sets[0]?.[0]).toMatch(/^cimd:last:/);
+    expect(sets[0]?.[3]).toBe(600 + 3600);
+    expect(sets[1]?.[0]).toMatch(/^cimd:doc:03:[0-9a-f]{64}$/);
+    expect(sets[1]?.[3]).toBe(600);
   });
 
   it('rejects when the document client_id does not equal the URL (impersonation)', async () => {

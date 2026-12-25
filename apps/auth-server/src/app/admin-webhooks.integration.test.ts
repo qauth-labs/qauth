@@ -6,8 +6,9 @@ import {
   type FixtureNetwork,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -215,7 +216,7 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     payload?: unknown,
     headers: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    const path = url.split('?')[0];
+    const path = defined(url.split('?')[0]);
     return admin().inject({
       method,
       url,
@@ -654,6 +655,7 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       }
       const history = await send('GET', `${path}/deliveries`, reader.token);
       const [delivery] = history.json<{ items: { id: string }[] }>().items;
+      assert.isDefined(delivery);
 
       const changes: [string, LightMyRequestResponse][] = [
         [

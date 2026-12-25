@@ -4,6 +4,7 @@ import {
   type RealmPolicySeedReport,
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { BadRequestError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -236,8 +237,8 @@ describe('bootDefaultRealm logging', () => {
 
     await bootDefaultRealm(deps, { ...settings, jwtIssuer: 'https://auth.example.com' });
 
-    expect(realms['lockProvisioning'].mock.invocationCallOrder[0]).toBeLessThan(
-      realms['findByName'].mock.invocationCallOrder[0]
+    expect(defined(realms['lockProvisioning']).mock.invocationCallOrder[0]).toBeLessThan(
+      defined(defined(realms['findByName']).mock.invocationCallOrder[0])
     );
   });
 });
@@ -487,7 +488,7 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
 
     expect(deps.policies.seedRealms).toHaveBeenCalledWith(tx);
     expect(vi.mocked(deps.policies.seedRealms).mock.invocationCallOrder[0]).toBeGreaterThan(
-      realms['createWithPrimaryHost'].mock.invocationCallOrder[0]
+      defined(defined(realms['createWithPrimaryHost']).mock.invocationCallOrder[0])
     );
   });
 

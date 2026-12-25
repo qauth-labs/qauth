@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { createServer as createTcpServer, type Socket } from 'node:net';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -402,7 +403,7 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     }
 
     // A burst of events while the export is out: the queue keeps the newest four.
-    const realmId = (await storedEvents(app))[0].realm_id;
+    const realmId = defined((await storedEvents(app))[0]).realm_id;
     for (let n = 0; n < 20; n += 1) {
       await app.repositories.events.emitInOwnTransaction({
         type: SIGN_IN_FAILED,

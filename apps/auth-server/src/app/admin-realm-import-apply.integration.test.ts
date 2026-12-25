@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -680,6 +681,7 @@ describe('applying a realm-file import (#531, real containers)', () => {
     });
     expect(applied.statusCode, applied.body).toBe(200);
     const [created] = applied.json<ApplyBody>().createdClientSecrets;
+    assert.isDefined(created);
     expect(created).toMatchObject({ client_id: 'billing' });
     expect(created.clientSecret).toMatch(/^[0-9a-f]{64}$/);
 
@@ -841,11 +843,12 @@ describe('applying a realm-file import (#531, real containers)', () => {
       prune: true,
     });
     expect(applied.statusCode, applied.body).toBe(200);
-    const secret = applied.json<ApplyBody>().createdClientSecrets[0].clientSecret;
+    const secret = defined(applied.json<ApplyBody>().createdClientSecrets[0]).clientSecret;
 
     const rows = (await auditRows(realm.id)).slice(rowsBefore);
     expect(rows.map(({ operation_id: id }) => id)).toEqual([APPLY]);
     const [row] = rows;
+    assert.isDefined(row);
     const diff = row.masked_diff as {
       after: {
         import: {

@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // A pass-through spy: verification runs as it does in production.
 const { timingSafeEqualSpy } = vi.hoisted(() => ({
@@ -19,6 +19,8 @@ vi.mock('../../config/env', () => ({
     SESSION_COOKIE_SECURE: false,
   },
 }));
+
+import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { createFakeCookieSigner, type FakeCookieSigner } from '../../testing/cookie-keys';
 import type { CookieSecretSource } from './cookie-keys';
@@ -80,7 +82,7 @@ function captureReply() {
 
 /** The value of a `Set-Cookie` header: what a browser sends back. */
 function valueOf(header: string): string {
-  const pair = header.split(';')[0];
+  const pair = defined(header.split(';')[0]);
   return pair.slice(pair.indexOf('=') + 1);
 }
 
@@ -111,6 +113,7 @@ describe('session cookie: signing and verification (#493)', () => {
     const value = await signSessionCookie(fastify, { sid: SID, realmId: REALM_A });
 
     const [kid, payload, mac] = value.split('.');
+    assert.isDefined(payload);
     expect(kid).toBe((await currentKey(REALM_A)).kid);
     expect(JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))).toEqual({
       s: [SID],
@@ -139,6 +142,9 @@ describe('session cookie: signing and verification (#493)', () => {
   it('refuses a tampered MAC, payload or kid', async () => {
     const value = await signSessionCookie(fastify, { sid: SID, realmId: REALM_A });
     const [kid, payload, mac] = value.split('.');
+    assert.isDefined(kid);
+    assert.isDefined(payload);
+    assert.isDefined(mac);
     const flip = (text: string) => `${text.slice(0, -1)}${text.endsWith('A') ? 'B' : 'A'}`;
     const flipFirst = (text: string) => `${text.startsWith('A') ? 'B' : 'A'}${text.slice(1)}`;
     const other = sessionPayload({ s: ['someone-else'], a: 'someone-else' });
@@ -157,9 +163,10 @@ describe('session cookie: signing and verification (#493)', () => {
   it('refuses a MAC spelled with the unused bits of its last character set', async () => {
     const value = await signSessionCookie(fastify, { sid: SID, realmId: REALM_A });
     const [kid, payload, mac] = value.split('.');
+    assert.isDefined(mac);
     // Same 32 bytes, other spelling: the last character's two low bits are unused.
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-    const last = alphabet.indexOf(mac[42]);
+    const last = alphabet.indexOf(defined(mac[42]));
     const respelled = `${mac.slice(0, 42)}${alphabet[last ^ 1]}`;
     expect(Buffer.from(respelled, 'base64url').equals(Buffer.from(mac, 'base64url'))).toBe(true);
 
@@ -204,7 +211,7 @@ describe('session cookie: signing and verification (#493)', () => {
     const { reply, cookies } = captureReply();
     await setDeviceCookie(fastify, reply, REALM_A, generateDeviceId());
 
-    expect(await verifySessionCookie(fastify, REALM_A, valueOf(cookies[0]))).toBeNull();
+    expect(await verifySessionCookie(fastify, REALM_A, valueOf(defined(cookies[0])))).toBeNull();
   });
 
   it('refuses a cookie in the format before #493, <sid>.<hmac>', async () => {
@@ -218,6 +225,7 @@ describe('session cookie: signing and verification (#493)', () => {
   it('returns null for missing, empty and malformed values without throwing', async () => {
     const value = await signSessionCookie(fastify, { sid: SID, realmId: REALM_A });
     const [kid, payload, mac] = value.split('.');
+    assert.isDefined(mac);
 
     for (const malformed of [
       undefined,
@@ -240,6 +248,7 @@ describe('session cookie: signing and verification (#493)', () => {
   it('compares the MAC in constant time, also when it is wrong', async () => {
     const value = await signSessionCookie(fastify, { sid: SID, realmId: REALM_A });
     const [kid, payload, mac] = value.split('.');
+    assert.isDefined(mac);
     const wrong = `${kid}.${payload}.${mac.startsWith('A') ? 'B' : 'A'}${mac.slice(1)}`;
     timingSafeEqualSpy.mockClear();
 
@@ -364,7 +373,7 @@ describe('session cookie: several accounts on one browser (#548)', () => {
     const header = await browserSessionsCookieHeader(fastify, {
       realmId: REALM_A,
       sessions: SIDS.map((sid) => ({ sid, expiresAt: Date.now() + HOUR_MS })),
-      activeSessionId: SIDS[2],
+      activeSessionId: defined(SIDS[2]),
     });
 
     expect(await readSessionCookie(fastify, REALM_A, valueOf(header))).toEqual({
@@ -382,11 +391,11 @@ describe('session cookie: several accounts on one browser (#548)', () => {
     const header = await browserSessionsCookieHeader(fastify, {
       realmId: REALM_A,
       sessions: [
-        { sid: SIDS[0], expiresAt: now + HOUR_MS },
-        { sid: SIDS[1], expiresAt: now + 3 * HOUR_MS },
-        { sid: SIDS[2], expiresAt: now + 2 * HOUR_MS },
+        { sid: defined(SIDS[0]), expiresAt: now + HOUR_MS },
+        { sid: defined(SIDS[1]), expiresAt: now + 3 * HOUR_MS },
+        { sid: defined(SIDS[2]), expiresAt: now + 2 * HOUR_MS },
       ],
-      activeSessionId: SIDS[0],
+      activeSessionId: defined(SIDS[0]),
     });
 
     expect(header).toContain(`Max-Age=${(3 * HOUR_MS) / 1000}`);
@@ -396,9 +405,9 @@ describe('session cookie: several accounts on one browser (#548)', () => {
     const header = await browserSessionsCookieHeader(fastify, {
       realmId: REALM_A,
       sessions: SIDS.map((sid) => ({ sid, expiresAt: Date.now() + 30 * 24 * HOUR_MS })),
-      activeSessionId: SIDS[4],
+      activeSessionId: defined(SIDS[4]),
     });
-    const kid = valueOf(header).split('.')[0];
+    const kid = defined(valueOf(header).split('.')[0]);
     // The longest kid the format carries is 255 characters, and production
     // sets `Secure`, which this test's environment leaves off.
     const worst = Buffer.byteLength(header) + (255 - kid.length) + '; Secure'.length;
@@ -410,7 +419,7 @@ describe('session cookie: several accounts on one browser (#548)', () => {
     ['no session', { sessionIds: [], activeSessionId: SID }],
     ['more sessions than a cookie holds', { sessionIds: [...SIDS, SID], activeSessionId: SID }],
     ['a session twice', { sessionIds: [SID, SID], activeSessionId: SID }],
-    ['an active session it does not list', { sessionIds: [SIDS[0]], activeSessionId: SID }],
+    ['an active session it does not list', { sessionIds: SIDS.slice(0, 1), activeSessionId: SID }],
   ])('refuses to write a cookie with %s', async (_label, contents) => {
     await expect(signSessionCookieContents(fastify, REALM_A, contents)).rejects.toBeInstanceOf(
       RangeError
@@ -428,12 +437,12 @@ describe('session cookie: the Set-Cookie header (#493)', () => {
     });
 
     expect(cookies).toHaveLength(1);
-    const attributes = cookies[0].split('; ');
-    expect(attributes[0].startsWith(`${SESSION_COOKIE_NAME}=`)).toBe(true);
+    const attributes = defined(cookies[0]).split('; ');
+    expect(attributes[0]?.startsWith(`${SESSION_COOKIE_NAME}=`)).toBe(true);
     expect(SESSION_COOKIE_NAME.startsWith('__Host-')).toBe(true);
     expect(attributes).toEqual(expect.arrayContaining(['Path=/', 'HttpOnly', 'SameSite=Lax']));
     expect(cookies[0]).not.toMatch(/Domain=/i);
-    expect(await verifySessionCookie(fastify, REALM_A, valueOf(cookies[0]))).toBe(SID);
+    expect(await verifySessionCookie(fastify, REALM_A, valueOf(defined(cookies[0])))).toBe(SID);
   });
 
   it('omits Secure only when SESSION_COOKIE_SECURE is false (local-dev override)', async () => {
@@ -492,7 +501,7 @@ describe('wallet-flow cookie (#493)', () => {
     const { reply, cookies } = captureReply();
     await setWalletFlowCookie(fastify, reply, REALM_A, [binding('h1'), binding('h2')]);
 
-    const value = valueOf(cookies[0]);
+    const value = valueOf(defined(cookies[0]));
     expect(value.split('.')[0]).toBe((await currentKey(REALM_A)).kid);
     expect(cookies[0]).toContain(`${WALLET_FLOW_COOKIE_NAME}=`);
     expect(cookies[0]).not.toMatch(/Domain=/i);
@@ -507,7 +516,7 @@ describe('wallet-flow cookie (#493)', () => {
   it('reads nothing from a tampered cookie', async () => {
     const { reply, cookies } = captureReply();
     await setWalletFlowCookie(fastify, reply, REALM_A, [binding('h1')]);
-    const [kid, , mac] = valueOf(cookies[0]).split('.');
+    const [kid, , mac] = valueOf(defined(cookies[0])).split('.');
     const forged = `h1:attacker:${Date.now() + 300_000}`;
 
     expect(await readWalletFlowBindings(fastify, REALM_A, `${kid}.${forged}.${mac}`)).toEqual([]);
@@ -548,7 +557,7 @@ describe('device cookie (#689)', () => {
     const { reply, cookies } = captureReply();
     await setDeviceCookie(fastify, reply, REALM_A, deviceId);
 
-    const value = valueOf(cookies[0]);
+    const value = valueOf(defined(cookies[0]));
     expect(value.split('.')).toEqual([
       (await currentKey(REALM_A)).kid,
       deviceId,
@@ -566,7 +575,7 @@ describe('device cookie (#689)', () => {
   it('reads no device from a missing, tampered or borrowed cookie, nor from one that holds no device id', async () => {
     const { reply, cookies } = captureReply();
     await setDeviceCookie(fastify, reply, REALM_A, generateDeviceId());
-    const [kid, , mac] = valueOf(cookies[0]).split('.');
+    const [kid, , mac] = valueOf(defined(cookies[0])).split('.');
     const key = await currentKey(REALM_A);
 
     expect(await readDeviceCookie(fastify, { headers: {} } as never, REALM_A)).toBeNull();

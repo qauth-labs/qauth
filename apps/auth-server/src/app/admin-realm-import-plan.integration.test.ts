@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { REALM_POLICY_REGISTRY } from '@qauth-labs/fastify-plugin-realm-policy';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -232,10 +233,10 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
   /** Mail sent through an smtp server, as a file selects it: everything but the password. */
   const smtp = (realmId: string, token: string) =>
     policiesOf(realmId, token, (document) => {
-      document['mail']['provider'] = 'smtp';
-      document['mail']['fromAddress'] = 'no-reply@example.com';
-      document['mail']['smtp'] = {
-        ...(document['mail']['smtp'] as object),
+      defined(document['mail'])['provider'] = 'smtp';
+      defined(document['mail'])['fromAddress'] = 'no-reply@example.com';
+      defined(document['mail'])['smtp'] = {
+        ...(defined(document['mail'])['smtp'] as object),
         host: 'smtp.example.com',
         port: 587,
         user: 'mailer',
@@ -302,7 +303,8 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
     const file = {
       realm: 'beta',
       policies: await policiesOf(realm.id, token, (document) => {
-        document['password']['minScore'] = (document['password']['minScore'] as number) - 1;
+        defined(document['password'])['minScore'] =
+          (defined(document['password'])['minScore'] as number) - 1;
       }),
       clients: [
         {

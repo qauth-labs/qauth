@@ -1,4 +1,5 @@
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -352,7 +353,7 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     );
     await app().dbPool.query(
       `INSERT INTO service_accounts (realm_id, name, user_id, client_id) VALUES ($1, 'rewritten', $2, $3)`,
-      [realm.id, realmUser.rows[0].id, client.id]
+      [realm.id, defined(realmUser.rows[0]).id, client.id]
     );
     const asServiceAccount = await ask();
     expect(asServiceAccount.statusCode).toBe(401);

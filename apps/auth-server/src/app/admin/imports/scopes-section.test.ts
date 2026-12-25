@@ -1,4 +1,5 @@
 import { parseRealmFile, type RealmFileScope } from '@qauth-labs/realm-file';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { SYSTEM_SCOPES } from '@qauth-labs/shared-validation';
 import { describe, expect, it } from 'vitest';
 
@@ -123,8 +124,8 @@ describe('the scopes section (#702)', () => {
     expect(summary(plan)).toEqual([
       ['scopes', 'openid', 'text', 'update', 'security', ['scopes.security'], 'loosening'],
     ]);
-    expect(plan.changes[0].before).toEqual({ en: 'Verify your identity' });
-    expect(plan.changes[0].after).toEqual({ en: 'Prove who you are' });
+    expect(plan.changes[0]?.before).toEqual({ en: 'Verify your identity' });
+    expect(plan.changes[0]?.after).toEqual({ en: 'Prove who you are' });
   });
 
   it('reads the clients as a set, and a left-out flag or clients as their defaults', () => {
@@ -297,7 +298,7 @@ describe('applying the scope catalog (#702)', () => {
       ...plan,
       changes: [
         {
-          ...plan.changes[0],
+          ...defined(plan.changes[0]),
           key: 'openid',
           path: '',
           op: 'delete',
@@ -316,7 +317,7 @@ describe('applying the scope catalog (#702)', () => {
       ...plan,
       changes: [
         ...plan.changes,
-        { ...plan.changes[0], path: 'sensitive', before: false, after: true },
+        { ...defined(plan.changes[0]), path: 'sensitive', before: false, after: true },
       ],
     };
     await expect(catalog.apply(forged)).rejects.toBeInstanceOf(ImportApplyError);

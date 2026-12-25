@@ -1,5 +1,6 @@
 import { FLOW_COOKIE_NAME } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -139,7 +140,7 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
   async function activeCookieKid(app: FastifyInstance): Promise<string> {
     const active = (await cookieKeys(app)).filter((key) => key.status === 'active');
     expect(active).toHaveLength(1);
-    return active[0].kid;
+    return defined(active[0]).kid;
   }
 
   /** Sign in on the hosted pages by hand: the answer that started the sign-in, and the password's. */
@@ -195,7 +196,9 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
 
     const header = setCookieFor(signedIn.headers, SESSION_COOKIE);
     const maxAge = Number(/Max-Age=(\d+)/.exec(header)?.[1]);
-    const { sid } = sessionCookieParts(header.split(';')[0].slice(`${SESSION_COOKIE}=`.length));
+    const { sid } = sessionCookieParts(
+      defined(header.split(';')[0]).slice(`${SESSION_COOKIE}=`.length)
+    );
     const { rows } = await app.dbPool.query<{ expires_at: string }>(
       'SELECT expires_at FROM sessions WHERE id = $1',
       [sid]

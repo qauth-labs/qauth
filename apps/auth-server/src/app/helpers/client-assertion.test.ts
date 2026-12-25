@@ -22,6 +22,8 @@ vi.mock('../../config/env', () => ({ env: ENV }));
 
 vi.mock('./egress-get', () => ({ egressGet }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { blockedEgress, failedEgress } from '../../testing/egress';
 import { testPolicyStore } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
@@ -564,7 +566,7 @@ describe('authenticateClientAssertion — rejected', () => {
 
     await authenticateClientAssertion(asFastify(stub), REALM, creds(assertion));
 
-    const [, , , ttlSeconds] = stub.redis.set.mock.calls[0];
+    const [, , , ttlSeconds] = defined(stub.redis.set.mock.calls[0]);
     const acceptableFor =
       skew + CLIENT_ASSERTION_MAX_LIFETIME_SECONDS + CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS;
     // 1 s of slack for a second boundary between `now` here and in the verifier.

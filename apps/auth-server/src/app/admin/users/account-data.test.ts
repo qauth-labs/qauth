@@ -374,7 +374,7 @@ function serverWith(options: {
       },
       sessions: {
         listLiveForUser: record('sessions.listLiveForUser', (...args: never[]) => {
-          const page = args[2] as { limit: number; after?: { id: string } };
+          const page = args[2] as unknown as { limit: number; after?: { id: string } };
           const rows = options.sessions ?? [];
           const start =
             page.after === undefined
@@ -385,7 +385,7 @@ function serverWith(options: {
       },
       oauthClients: {
         findById: record('oauthClients.findById', (...args: never[]) =>
-          (args[1] as string) === CLIENT_ROW
+          (args[1] as unknown) === CLIENT_ROW
             ? {
                 id: CLIENT_ROW,
                 clientId: 'notes',

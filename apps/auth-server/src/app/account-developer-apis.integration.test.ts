@@ -792,7 +792,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           '<https://docs.qauth.dev/reference/api-conventions/#deprecations>; rel="deprecation"; type="text/html"'
         );
       }
-      expect(answers[3].statusCode).toBe(401);
+      expect(answers[3]?.statusCode).toBe(401);
       const fresh = await call('GET', `${DEVELOPER}/clients`, dev.token);
       expect(fresh.headers['deprecation']).toBeUndefined();
     });
@@ -1302,7 +1302,21 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       data?: T;
       error?: { code: string; status: number };
     }
-    type PortalClient = Record<string, (...args: unknown[]) => Promise<PortalResult<never>>>;
+    type PortalClient = Record<
+      | 'addClientSecret'
+      | 'createApiKey'
+      | 'createClient'
+      | 'deleteClient'
+      | 'getClient'
+      | 'listApiKeys'
+      | 'listClientSecrets'
+      | 'listClients'
+      | 'retireClientSecret'
+      | 'revokeApiKey'
+      | 'updateClient'
+      | 'userinfo',
+      (...args: unknown[]) => Promise<PortalResult<never>>
+    >;
 
     /** The portal's variables as they were, put back after the case. */
     let saved: Record<string, string | undefined> = {};

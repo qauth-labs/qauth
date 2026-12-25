@@ -13,7 +13,7 @@ import Fastify, {
   type LightMyRequestResponse,
 } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
   env: {
@@ -393,6 +393,7 @@ class Browser {
     const header = response.headers['set-cookie'];
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       if (/Max-Age=0/.test(line)) this.cookies.delete(pair.slice(0, eq));
       else this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));

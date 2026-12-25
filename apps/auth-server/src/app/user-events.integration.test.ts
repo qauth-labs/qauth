@@ -1,8 +1,9 @@
 import { type EventEnvelope, parseEvent, scanPayload } from '@qauth-labs/shared-events';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   allowConsentStep,
@@ -375,11 +376,11 @@ describe('user events go to the event store (real containers)', () => {
       );
       expect(identified.statusCode, identified.body).toBe(200);
       await vi.waitFor(() => expect(codes).toHaveLength(1), { timeout: 5_000 });
-      options.secrets?.add(codes[0]);
+      options.secrets?.add(defined(codes[0]));
       const coded = await answerInteractionStep(
         app,
         browser,
-        { type: stepUrn('email_code'), otp: codes[0] },
+        { type: stepUrn('email_code'), otp: defined(codes[0]) },
         send
       );
       expect(coded.statusCode, coded.body).toBe(200);
@@ -417,6 +418,7 @@ describe('user events go to the event store (real containers)', () => {
       const signIns = await eventsOfType(app, 'urn:qauth:event:user.signed_in:v1-rc.0');
       expect(signIns).toHaveLength(1);
       const [signIn] = signIns;
+      assert.isDefined(signIn);
       expect(signIn).toMatchObject({
         realm: realmId,
         category: 'user',
@@ -582,7 +584,7 @@ describe('user events go to the event store (real containers)', () => {
         client: { id: APP_CLIENT_ID },
         data: { consentId: consent.id },
       });
-      expect(revoked[0].actor).not.toHaveProperty('delegationChain');
+      expect(defined(revoked[0]).actor).not.toHaveProperty('delegationChain');
 
       // The event and the revocation share one transaction: the refresh token
       // the revocation updated carries, as its row version's xmin, the 32-bit
@@ -596,9 +598,9 @@ describe('user events go to the event store (real containers)', () => {
          FROM events e, refresh_tokens t
          WHERE e.type = 'urn:qauth:event:consent.revoked:v1-rc.0' AND t.revoked`
       );
-      expect(rows[0].revoked).toBeGreaterThan(0);
-      expect(rows[0].same).toBe(rows[0].revoked);
-      expect(revoked[0].data['revokedRefreshCount']).toBe(rows[0].revoked);
+      expect(rows[0]?.revoked).toBeGreaterThan(0);
+      expect(rows[0]?.same).toBe(defined(rows[0]).revoked);
+      expect(revoked[0]?.data['revokedRefreshCount']).toBe(defined(rows[0]).revoked);
     });
   }, 120_000);
 
@@ -648,7 +650,7 @@ describe('user events go to the event store (real containers)', () => {
         const { rows: after } = await app.dbPool.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM users`
         );
-        expect(after[0].n).toBe(before[0].n);
+        expect(after[0]?.n).toBe(defined(before[0]).n);
         const { rows: credentials } = await app.dbPool.query(
           `SELECT 1 FROM user_credentials WHERE external_sub = 'events-register-rollback@example.test'`
         );
@@ -677,7 +679,7 @@ describe('user events go to the event store (real containers)', () => {
 
       const registered = await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0');
       expect(registered).toHaveLength(1);
-      expect(registered[0].request?.userAgent).toBeUndefined();
+      expect(defined(registered[0]).request?.userAgent).toBeUndefined();
     });
   }, 120_000);
 

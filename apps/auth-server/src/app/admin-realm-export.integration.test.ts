@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { parseRealmFile, safeParseRealmFile } from '@qauth-labs/realm-file';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -311,10 +312,13 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
     expect(response.statusCode, response.body).toBe(200);
     expect(response.body).not.toContain(SMTP_PASSWORD);
     expect(response.body).not.toMatch(/passwordSet|apiKey/);
-    const smtp = response.json<ExportedFile>().policies['mail']['smtp'] as Record<string, unknown>;
+    const smtp = defined(response.json<ExportedFile>().policies['mail'])['smtp'] as Record<
+      string,
+      unknown
+    >;
     expect(smtp).toMatchObject({ host: 'smtp.example.com', port: 587, user: 'mailer-beta' });
     expect(Object.keys(smtp)).not.toContain('password');
-    expect(response.json<ExportedFile>().policies['mail']['provider']).toBe('smtp');
+    expect(response.json<ExportedFile>().policies['mail']?.['provider']).toBe('smtp');
     const rows = await auditRows(realm.id);
     expect(JSON.stringify(rows)).not.toContain(SMTP_PASSWORD);
   });

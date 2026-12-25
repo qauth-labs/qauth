@@ -164,7 +164,7 @@ describe('resolveWalletLoginCapability', () => {
   it('resolves when the flag, the profile and a credential type are all present', () => {
     const capability = resolveWalletLoginCapability(fakeFastify());
     expect(capability?.profile.id).toBe('oid4vp-1.0-base');
-    expect(capability?.credentials[0].typeValues).toEqual(['urn:example:pid']);
+    expect(capability?.credentials[0]?.typeValues).toEqual(['urn:example:pid']);
     // The deployment's posture holds no URL: every wallet-facing URL is built
     // on the request realm's issuer (#490), never on JWT_ISSUER.
     expect(JSON.stringify(capability)).not.toContain('auth.example.com');

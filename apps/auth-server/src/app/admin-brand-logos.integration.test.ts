@@ -1,7 +1,8 @@
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { PNG } from 'pngjs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -244,6 +245,7 @@ describe('the brand logo upload and the admin event retention (#695, real contai
 
     expect(response.statusCode, response.body).toBe(200);
     const [row] = await storedLogos(realm.id);
+    assert.isDefined(row);
     expect(row).toMatchObject({ scheme: 'light', media_type: 'image/png', width: 40, height: 24 });
     expect(row.image.equals(sent)).toBe(false);
     expect(row.image.subarray(0, 8).equals(PNG_SIGNATURE)).toBe(true);
@@ -330,7 +332,7 @@ describe('the brand logo upload and the admin event retention (#695, real contai
     expect(tooBig.json()).toMatchObject({ errors: [{ pointer: '/image' }] });
 
     const broken = Buffer.from(rgbaPng(4, 4));
-    broken[broken.length - 13] ^= 0xff;
+    broken.writeUInt8(broken.readUInt8(broken.length - 13) ^ 0xff, broken.length - 13);
     expect((await upload(realm.id, editor.token, broken)).statusCode).toBe(422);
     expect(await storedLogos(realm.id)).toEqual([]);
   });
@@ -368,6 +370,7 @@ describe('the brand logo upload and the admin event retention (#695, real contai
     const any = await upload(realm.id, editor.token, rgbaPng(8, 8), { ifMatch: '*' });
     expect(any.statusCode, any.body).toBe(200);
     const [row] = await storedLogos(realm.id);
+    assert.isDefined(row);
     expect([row.width, row.height]).toEqual([8, 8]);
   });
 
@@ -392,6 +395,7 @@ describe('the brand logo upload and the admin event retention (#695, real contai
     const uploaded = await upload(realm.id, editor.token, sent);
     expect(uploaded.statusCode, uploaded.body).toBe(200);
     const [row] = await storedLogos(realm.id);
+    assert.isDefined(row);
     await send('DELETE', logoPath(realm.id, 'light'), editor.token);
 
     const rows = (await auditRows(realm.id)).filter((entry) =>
@@ -411,9 +415,9 @@ describe('the brand logo upload and the admin event retention (#695, real contai
       size: row.image.length,
       sha256: row.sha256,
     };
-    expect(JSON.stringify(rows[0].masked_diff)).toContain(row.sha256);
-    expect(rows[0].masked_diff).toMatchObject({ after: { logo } });
-    expect(rows[1].masked_diff).toMatchObject({ before: { logo } });
+    expect(JSON.stringify(defined(rows[0]).masked_diff)).toContain(row.sha256);
+    expect(rows[0]?.masked_diff).toMatchObject({ after: { logo } });
+    expect(rows[1]?.masked_diff).toMatchObject({ before: { logo } });
     const text = JSON.stringify(await auditRows(realm.id));
     for (const bytes of [sent, row.image]) {
       expect(text).not.toContain(bytes.toString('base64').slice(0, 40));
@@ -428,7 +432,7 @@ describe('the brand logo upload and the admin event retention (#695, real contai
       'SELECT admin_event_retention_days AS days FROM realms WHERE id = $1',
       [realmId]
     );
-    return rows[0].days;
+    return defined(rows[0]).days;
   }
 
   // Acceptance criterion of #695: admin event retention under 90 is refused.

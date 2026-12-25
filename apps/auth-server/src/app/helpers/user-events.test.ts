@@ -15,6 +15,7 @@ import {
   UnsupportedGrantTypeError,
 } from '@qauth-labs/shared-errors';
 import { parseEvent } from '@qauth-labs/shared-events';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -143,7 +144,7 @@ describe('emitUserEvent', () => {
       }
     );
 
-    const [event] = events.emitInOwnTransaction.mock.calls[0];
+    const [event] = defined(events.emitInOwnTransaction.mock.calls[0]);
     expect(event.actor).toEqual({
       type: 'client',
       id: 'agent-b',
@@ -173,7 +174,7 @@ describe('emitUserEvent', () => {
       }
     );
 
-    const [event] = events.emitInOwnTransaction.mock.calls[0];
+    const [event] = defined(events.emitInOwnTransaction.mock.calls[0]);
     // Not a client and no agent's chain: the admin audit log keeps the chain.
     expect(event.actor).toEqual({ type: 'user', id: adminId });
     expect(event.subject).toEqual({ type: 'user', id: USER_ID });
@@ -189,7 +190,7 @@ describe('emitUserEvent', () => {
       { realmId: REALM_ID, clientId: 'service', actor: 'client' }
     );
 
-    const [event] = events.emitInOwnTransaction.mock.calls[0];
+    const [event] = defined(events.emitInOwnTransaction.mock.calls[0]);
     expect(event.actor).toEqual({ type: 'client', id: 'service' });
     expect(event).not.toHaveProperty('subject');
   });
@@ -204,7 +205,7 @@ describe('emitUserEvent', () => {
       { realmId: REALM_ID, actor: 'client', clientId: null }
     );
 
-    const [event] = events.emitInOwnTransaction.mock.calls[0];
+    const [event] = defined(events.emitInOwnTransaction.mock.calls[0]);
     expect(event).not.toHaveProperty('actor');
     expect(event).not.toHaveProperty('client');
   });
@@ -219,7 +220,7 @@ describe('emitUserEvent', () => {
       { realmId: REALM_ID, userId: USER_ID }
     );
 
-    const [event] = events.emitInOwnTransaction.mock.calls[0];
+    const [event] = defined(events.emitInOwnTransaction.mock.calls[0]);
     expect(event).not.toHaveProperty('subject');
   });
 
@@ -233,7 +234,7 @@ describe('emitUserEvent', () => {
       { realmId: REALM_ID, subject: { type: 'api_key', id: 'key-1' }, clientId: 'portal' }
     );
 
-    const [event] = events.emitInOwnTransaction.mock.calls[0];
+    const [event] = defined(events.emitInOwnTransaction.mock.calls[0]);
     expect(event.subject).toEqual({ type: 'api_key', id: 'key-1' });
   });
 

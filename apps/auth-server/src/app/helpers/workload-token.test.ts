@@ -376,7 +376,7 @@ describe('validateWorkloadToken (#526)', () => {
       )
     ).toBe('unresolvable_key');
     expect(none).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(none).mock.calls[1][0]).toMatchObject({ forceRefresh: true });
+    expect(vi.mocked(none).mock.calls[1]?.[0]).toMatchObject({ forceRefresh: true });
   });
 
   it('resolves keys through discovery as an admin destination of the realm', async () => {

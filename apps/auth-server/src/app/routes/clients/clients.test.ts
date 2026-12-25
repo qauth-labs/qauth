@@ -44,6 +44,8 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
   return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
 });
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { env } from '../../../config/env';
 import { testRealm } from '../../../testing/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
@@ -432,7 +434,9 @@ describe('POST /api/clients (create) — #86', () => {
     expect((body.clientSecret as string).length).toBe(64); // 32 bytes hex
 
     // developer_id is taken from the token subject, never the body.
-    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const created = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(created.developerId).toBe(DEV_A);
     expect(created.clientId).toMatch(/^[0-9a-f-]{36}$/);
     expect(created.requirePkce).toBe(true);
@@ -467,7 +471,9 @@ describe('POST /api/clients (create) — #86', () => {
     });
     await route(ctx, 'POST /').handler(request, createReply().reply);
 
-    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const created = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(created.provisionedByOperator).toBe(false);
   });
 
@@ -494,7 +500,9 @@ describe('POST /api/clients (create) — #86', () => {
     });
     await route(ctx, 'POST /').handler(request, createReply().reply);
 
-    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const created = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(created).toMatchObject({
       firstPartyProfile: null,
       firstPartyPolicy: null,
@@ -522,7 +530,9 @@ describe('POST /api/clients (create) — #86', () => {
     });
     await route(ctx, 'POST /').handler(request, createReply().reply);
 
-    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const created = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(created.idJagTargets).toEqual([]);
   });
 
@@ -545,7 +555,9 @@ describe('POST /api/clients (create) — #86', () => {
     });
     await route(ctx, 'POST /').handler(request, createReply().reply);
 
-    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const created = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(created.dpopBoundAccessTokens).toBe(false);
   });
 
@@ -570,7 +582,9 @@ describe('POST /api/clients (create) — #86', () => {
     });
     await route(ctx, 'POST /').handler(request, createReply().reply);
 
-    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const created = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(created.grantTypes).toEqual(grantTypes);
     expect(created.redirectUris).toEqual([]);
   });
@@ -614,7 +628,9 @@ describe('POST /api/clients (create) — #86', () => {
 
     expect(body.clientSecret).toBeUndefined();
     // A sentinel hash is still stored so the NOT NULL column is satisfied.
-    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const created = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(created.clientSecretHash).toContain('argon2id$');
   });
 
@@ -640,7 +656,9 @@ describe('POST /api/clients (create) — #86', () => {
     expect(body.clientSecret).toBeUndefined();
     // The stored hash is of a value no one was given: a later switch to a
     // secret method needs a secret made on the client's secrets route.
-    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const created = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(created.clientSecretHash).toContain('argon2id$');
   });
 
@@ -740,11 +758,13 @@ describe('POST /api/clients (create) — #86', () => {
       const { fastify, create, update } = await createAndUpdate(cursorCallback);
       await create();
       await update();
-      const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock
-        .calls[0][0];
+      const created = defined(
+        (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      )[0];
       expect(created.redirectUris).toEqual([cursorCallback]);
-      const updateArg = (fastify.repositories.oauthClients.update as unknown as Mock).mock
-        .calls[0][2];
+      const updateArg = defined(
+        (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+      )[2];
       expect(updateArg.redirectUris).toEqual(['https://app.example.com/cb', cursorCallback]);
     });
 
@@ -943,8 +963,9 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
       '0190a000-0000-7000-8000-000000000001',
       expect.any(Object)
     );
-    const updateArg = (fastify.repositories.oauthClients.update as unknown as Mock).mock
-      .calls[0][2];
+    const updateArg = defined(
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+    )[2];
     expect(updateArg).toEqual({ name: 'Renamed', enabled: false });
     expect(body.name).toBe('Renamed');
     expect(JSON.stringify(body)).not.toContain('clientSecretHash');
@@ -971,8 +992,9 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
       unknown
     >;
 
-    const updateArg = (fastify.repositories.oauthClients.update as unknown as Mock).mock
-      .calls[0][2];
+    const updateArg = defined(
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+    )[2];
     expect(updateArg).toEqual({ enabled: true });
     expect(body.enabled).toBe(true);
   });
@@ -1002,8 +1024,9 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
       unknown
     >;
 
-    const updateArg = (fastify.repositories.oauthClients.update as unknown as Mock).mock
-      .calls[0][2];
+    const updateArg = defined(
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+    )[2];
     expect(updateArg).toEqual({ enabled: true });
     expect(updateArg).not.toHaveProperty('suspended');
     expect(updateArg).not.toHaveProperty('suspendedAt');
@@ -1027,8 +1050,9 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     });
     await route(ctx, 'PATCH /:id').handler(request, createReply().reply);
 
-    const updateArg = (fastify.repositories.oauthClients.update as unknown as Mock).mock
-      .calls[0][2];
+    const updateArg = defined(
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+    )[2];
     expect(updateArg).toEqual({ name: 'Renamed' });
   });
 
@@ -1184,7 +1208,7 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
 
     expect(typeof body.clientSecret).toBe('string');
     expect((body.clientSecret as string).length).toBe(64);
-    const added = (store.add as unknown as Mock).mock.calls[0];
+    const added = defined((store.add as unknown as Mock).mock.calls[0]);
     expect(added[0]).toMatchObject({ realmId: 'realm-1', clientId: CLIENT_ROW_ID });
     expect(added[0].secretHash).toContain('argon2id$');
     // Only the hash is persisted, never the plaintext.
@@ -1454,7 +1478,9 @@ describe('scope allowlist enforcement (#86/#88)', () => {
 
     expect(state.statusCode).toBe(201);
     expect(fastify.repositories.realms.findById).toHaveBeenCalledWith('realm-2');
-    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const created = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(created.realmId).toBe('realm-2');
   });
 
@@ -1651,9 +1677,13 @@ describe('scope allowlist enforcement (#86/#88)', () => {
       createReply().reply
     );
 
-    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const created = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(created.scopes).toEqual(['openid', 'email']);
-    const updated = (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0][2];
+    const updated = defined(
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+    )[2];
     expect(updated.scopes).toEqual(['email', 'openid']);
   });
 });
@@ -1911,7 +1941,7 @@ describe('PATCH and the operator-provisioned marker (ANT-2026-O8U3P920)', () => 
       authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000001' }, body }),
       createReply().reply
     );
-    return (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0][2];
+    return defined((fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0])[2];
   }
 
   it('clears the marker when the owner changes the redirect URIs the operator vouched for', async () => {
@@ -1985,8 +2015,9 @@ describe('PATCH silently drops immutable fields (#88, Nit 8)', () => {
     // this unit harness), so assert the handler's own allowlist drops them.
     await route(ctx, 'PATCH /:id').handler(request, reply);
 
-    const updateArg = (fastify.repositories.oauthClients.update as unknown as Mock).mock
-      .calls[0][2];
+    const updateArg = defined(
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+    )[2];
     expect(updateArg).toEqual({ name: 'Renamed' });
     expect(updateArg.developerId).toBeUndefined();
     expect(updateArg.clientId).toBeUndefined();

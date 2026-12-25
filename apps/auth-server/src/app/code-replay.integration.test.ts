@@ -1,5 +1,6 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -331,7 +332,7 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       // revoked as `rotated` and keeps that reason. The live child is revoked
       // by the replay.
       expect(family[0]).toMatchObject({ revoked: true, revoked_reason: 'rotated' });
-      expect(family[0].authorization_code_id).not.toBeNull();
+      expect(defined(family[0]).authorization_code_id).not.toBeNull();
       expect(family[1]).toMatchObject({
         revoked: true,
         revoked_reason: 'code_replay',

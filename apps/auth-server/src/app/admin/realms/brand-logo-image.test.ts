@@ -85,7 +85,7 @@ describe('the structure of an uploaded PNG (#695)', () => {
   it('refuses a chunk whose CRC does not match', () => {
     const png = Buffer.from(rgbaPng(8, 8));
     // The last byte of the IDAT chunk's CRC, just before IEND's 12 bytes.
-    png[png.length - 13] ^= 0xff;
+    png.writeUInt8(png.readUInt8(png.length - 13) ^ 0xff, png.length - 13);
     expect(refusalOf(png)).toEqual({
       reason: 'malformed',
       message: 'The PNG has a chunk IDAT whose CRC does not match.',

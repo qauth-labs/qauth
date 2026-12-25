@@ -1,4 +1,5 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -106,7 +107,7 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
         : 'SELECT count(*) FROM oauth_clients WHERE client_id = $1',
       clientId === undefined ? [] : [clientId]
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   function register(scope: string) {
@@ -139,7 +140,7 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
           'SELECT scopes FROM oauth_clients WHERE client_id = $1',
           [body.client_id]
         );
-        expect(rows[0].scopes).toEqual(['openid', 'profile']);
+        expect(rows[0]?.scopes).toEqual(['openid', 'profile']);
       }
     );
   });
@@ -219,7 +220,7 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
         'SELECT scopes FROM oauth_clients WHERE id = $1',
         [id]
       );
-      expect(rows[0].scopes).toEqual(['openid']);
+      expect(rows[0]?.scopes).toEqual(['openid']);
     });
   });
 
@@ -296,7 +297,7 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
         `SELECT id FROM realms WHERE name = 'master'`
       );
       expect(rows).toHaveLength(1);
-      return rows[0].id;
+      return defined(rows[0]).id;
     }
 
     it('cannot hold a qauth: scope through the policy store or the repository', async () => {

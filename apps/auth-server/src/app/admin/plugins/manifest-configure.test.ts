@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { RealmAuthMethodPluginState } from '@qauth-labs/fastify-plugin-db';
 import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -239,7 +240,7 @@ describe('a configure checked against the manifest (#950)', () => {
         REALM,
         { id: INSTALLED_PLUGIN_ID, ...binding },
         'clientSecret',
-        saved[1].secrets['clientSecret']
+        defined(defined(saved[1]).secrets['clientSecret'])
       )
     ).resolves.toBe(SECRET);
   });
@@ -271,7 +272,7 @@ describe('a configure checked against the manifest (#950)', () => {
         config: { servicesId: 'com.example.signin' },
       });
       expect(again.statusCode, again.body).toBe(200);
-      expect(saved[1].assertionClient).toEqual({
+      expect(saved[1]?.assertionClient).toEqual({
         clientId: 'com.example.signin',
         algorithm: 'ES256',
       });
@@ -288,7 +289,7 @@ describe('a configure checked against the manifest (#950)', () => {
         },
       });
       expect(configured.statusCode, configured.body).toBe(200);
-      expect(saved[0].assertionClient).toBeNull();
+      expect(saved[0]?.assertionClient).toBeNull();
     });
   });
 });

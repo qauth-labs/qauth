@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -194,7 +195,7 @@ describe('the admin client operations (#632, real containers)', () => {
     payload?: unknown,
     headers: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    const path = url.split('?')[0];
+    const path = defined(url.split('?')[0]);
     return admin().inject({
       method,
       url,
@@ -635,7 +636,7 @@ describe('the admin client operations (#632, real containers)', () => {
       [realm.id]
     );
     const held = await app().repositories.refreshTokens.create({
-      userId: users[0].id,
+      userId: defined(users[0]).id,
       oauthClientId: client.id,
       tokenHash: app().jwtUtils.hashRefreshToken(`rt-${randomUUID()}`),
       familyCreatedAt: Date.now(),
@@ -651,7 +652,7 @@ describe('the admin client operations (#632, real containers)', () => {
          (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at)
        VALUES ($1, $2, $3, 'https://stored.example.com/callback', 'c', $4)
        RETURNING id::text AS id`,
-      [`code-${randomUUID()}`, client.id, users[0].id, Date.now() + 60_000]
+      [`code-${randomUUID()}`, client.id, defined(users[0]).id, Date.now() + 60_000]
     );
     async function heldState() {
       const token = await app().dbPool.query<{ revoked: boolean; revoked_reason: string | null }>(
@@ -660,9 +661,9 @@ describe('the admin client operations (#632, real containers)', () => {
       );
       const code = await app().dbPool.query<{ used: boolean }>(
         'SELECT used FROM authorization_codes WHERE id = $1',
-        [codes[0].id]
+        [defined(codes[0]).id]
       );
-      return { ...token.rows[0], codeUsed: code.rows[0].used };
+      return { ...token.rows[0], codeUsed: defined(code.rows[0]).used };
     }
 
     const unnamed = await send(
@@ -693,7 +694,7 @@ describe('the admin client operations (#632, real containers)', () => {
     // suspension by hand or one made before #893 leaves them: lifting the
     // suspension revokes it (#893).
     const leftover = await app().repositories.refreshTokens.create({
-      userId: users[0].id,
+      userId: defined(users[0]).id,
       oauthClientId: client.id,
       tokenHash: app().jwtUtils.hashRefreshToken(`rt-${randomUUID()}`),
       familyCreatedAt: Date.now(),

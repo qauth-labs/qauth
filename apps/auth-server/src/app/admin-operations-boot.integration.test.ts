@@ -233,7 +233,7 @@ describe('the admin listener boot check (#508)', () => {
     expect(report.violations).toEqual([]);
     expect(
       (document as unknown as { paths: Record<string, Record<string, Record<string, unknown>>> })
-        .paths['/admin/v1-rc.0/realms/{realmId}/policies'].patch
+        .paths['/admin/v1-rc.0/realms/{realmId}/policies']?.patch
     ).toMatchObject({
       operationId: 'fixtureRealms.policies.update',
       'x-qauth-class': 'security',

@@ -9,6 +9,7 @@ import {
   describeErrors,
 } from '@qauth-labs/shared-interaction-contract/src/testing/schema-validator';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -290,7 +291,7 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
       "SELECT image FROM realm_brand_logos WHERE realm_id = $1 AND scheme = 'light'",
       [branded.id]
     );
-    expect(picture.rawPayload.equals(rows[0].image)).toBe(true);
+    expect(picture.rawPayload.equals(defined(rows[0]).image)).toBe(true);
     expect(picture.headers).toMatchObject({
       'content-type': 'image/png',
       'cache-control': 'public, max-age=31536000, immutable',

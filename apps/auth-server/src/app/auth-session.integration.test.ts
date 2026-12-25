@@ -5,8 +5,9 @@ import {
   type StartedRedis,
   startRedisContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { REDIS_KEYS } from './constants';
 import {
@@ -142,6 +143,7 @@ describe('the auth_session store (#647, real Redis)', () => {
       expect(refused.filter((answer) => answer.reason === 'replay')).toHaveLength(1);
       for (const answer of refused) expect(['replay', 'ended']).toContain(answer.reason);
       const [first] = processed;
+      assert.isDefined(first);
       if (!first.taken) throw new Error('unreachable');
       expect(await bindAuthSession(redis(), first.state)).toBeNull();
       expect(await completeAuthSession(redis(), first.state)).toBe(false);
@@ -278,13 +280,13 @@ describe('the auth_session store (#647, real Redis)', () => {
     expect(await redis().pttl(index)).toBeGreaterThan(600_000);
 
     expect(
-      await endUserAuthSessions(redis(), REALM, USER, { except: states[2].transactionId })
+      await endUserAuthSessions(redis(), REALM, USER, { except: defined(states[2]).transactionId })
     ).toBe(2);
 
-    expect(await take(handles[0])).toMatchObject({ taken: false, reason: 'ended' });
-    expect(await take(handles[1])).toMatchObject({ taken: false, reason: 'ended' });
-    expect((await take(handles[2])).taken).toBe(true);
-    expect(await redis().zrange(index, 0, -1)).toEqual([states[2].transactionId]);
+    expect(await take(defined(handles[0]))).toMatchObject({ taken: false, reason: 'ended' });
+    expect(await take(defined(handles[1]))).toMatchObject({ taken: false, reason: 'ended' });
+    expect((await take(defined(handles[2]))).taken).toBe(true);
+    expect(await redis().zrange(index, 0, -1)).toEqual([defined(states[2]).transactionId]);
   });
 
   it('stores the handle as its hash only', async (ctx) => {

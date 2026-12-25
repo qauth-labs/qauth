@@ -4,7 +4,7 @@ import { INTERACTION_API_PREFIX } from '@qauth-labs/shared-interaction-contract'
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { type CompactJWSHeaderParameters, CompactSign, decodeProtectedHeader } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   baseEnvironment,
@@ -206,6 +206,7 @@ async function expectSameAnswerAsUnknown(
  */
 async function forgedLike(token: string): Promise<string> {
   const [, payload] = token.split('.');
+  assert.isDefined(payload);
   const header = decodeProtectedHeader(token) as CompactJWSHeaderParameters;
   const { privateKey } =
     header.alg === 'ES384'

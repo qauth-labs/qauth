@@ -6,6 +6,8 @@ vi.mock('../../../config/env', () => ({
   env: { NODE_ENV: 'test', WALLET_FEDERATION_ENABLED: false, PLUGIN_API_ENABLED: false },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { PERMISSION_REGISTRY, withinCallerRealm } from '../../helpers/admin-permissions';
 import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
@@ -194,7 +196,7 @@ describe('the server-info operation (#677)', () => {
     it('is an experimental read of the deployment that passes the API conventions', async () => {
       const document = await serverInfoDocument();
       expect(Object.keys(document.paths)).toEqual([SERVER_INFO_PATH]);
-      const get = document.paths[SERVER_INFO_PATH]['get'];
+      const get = defined(document.paths[SERVER_INFO_PATH]?.['get']);
       expect(get).toMatchObject({
         operationId: SERVER_INFO_OPERATION_IDS.get,
         'x-qauth-class': 'read',

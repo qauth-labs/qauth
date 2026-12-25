@@ -6,6 +6,7 @@ import {
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { createLocalJWKSet, type JSONWebKeySet, type JWTPayload, jwtVerify } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -374,7 +375,7 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
     expect(metadata.json()).toMatchObject({ resource: MCP_RESOURCE });
 
     // 2. The challenged scope at the server's resource: consent, and the token holds it.
-    const reading = await authorize(unauthorized['scope']);
+    const reading = await authorize(defined(unauthorized['scope']));
     expect(reading.shown).toEqual(['mcp:read']);
     const read = await mcpApp.inject({
       method: 'GET',
@@ -403,7 +404,7 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
 
     // 4. The challenged scopes: the user consents to the new one, and the
     //    token carries it. The loop ends.
-    const writing = await authorize(insufficient['scope']);
+    const writing = await authorize(defined(insufficient['scope']));
     expect(writing.shown).toEqual(['mcp:read', 'mcp:write']);
     const written = await mcpApp.inject({
       ...write,

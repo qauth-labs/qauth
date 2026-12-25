@@ -1,4 +1,5 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -309,8 +310,8 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     );
     expect(matching, kind).toHaveLength(1);
     return {
-      familyCreatedAt: Number(matching[0].family_created_at),
-      expiresAt: Number(matching[0].expires_at),
+      familyCreatedAt: Number(defined(matching[0]).family_created_at),
+      expiresAt: Number(defined(matching[0]).expires_at),
     };
   }
 

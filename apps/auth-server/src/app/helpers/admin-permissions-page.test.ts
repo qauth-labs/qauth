@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -137,7 +138,10 @@ describe('the admin permissions page (#507)', () => {
     const published = [
       ...tableRows(sectionOf(COMMITTED_PAGE, 'Permissions')),
       ...tableRows(sectionOf(COMMITTED_PAGE, 'Retired permissions')),
-    ].map(([id, permissionClass]) => ({ id: id.replace(/`/g, ''), class: permissionClass }));
+    ].map(([id, permissionClass]) => ({
+      id: defined(id).replace(/`/g, ''),
+      class: permissionClass,
+    }));
     expect(published.length).toBeGreaterThan(0);
     const changed = published.filter(
       (entry) => PERMISSION_REGISTRY.get(entry.id)?.class !== entry.class

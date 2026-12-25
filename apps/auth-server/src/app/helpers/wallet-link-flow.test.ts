@@ -50,6 +50,8 @@ vi.mock('./user-events', async (importOriginal) => {
   return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
 });
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { createFakeCookieSigner } from '../../testing/cookie-keys';
 import { testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
@@ -149,7 +151,7 @@ function makeReply() {
 function cookieValue(setCookies: string[], name: string): string {
   const cookie = setCookies.find((c) => c.startsWith(`${name}=`));
   if (!cookie) throw new Error(`${name} was not set`);
-  return cookie.split('=').slice(1).join('=').split(';')[0];
+  return defined(cookie.split('=').slice(1).join('=').split(';')[0]);
 }
 
 /**
@@ -173,8 +175,9 @@ async function startLink(opts: { userId?: string } = {}) {
     string,
     any
   >;
-  const row = (context.fastify.repositories.oid4vpRequestStates.create as unknown as Mock).mock
-    .calls[0][0] as Record<string, any>;
+  const row = defined(
+    (context.fastify.repositories.oid4vpRequestStates.create as unknown as Mock).mock.calls[0]
+  )[0] as Record<string, any>;
 
   return {
     ...context,

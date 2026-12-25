@@ -8,9 +8,20 @@ import {
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -185,7 +196,7 @@ describe('the SSF transmitter (real containers)', () => {
     );
     // The resolver caches realm rows; a test must not wait out its cache.
     app.realmHostCache.clear();
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   /** A receiver client of the realm, and an access token it got with its own credentials. */
@@ -295,7 +306,7 @@ describe('the SSF transmitter (real containers)', () => {
     const { rows } = await app.dbPool.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM event_deliveries WHERE destination_kind = 'ssf'`
     );
-    return rows[0].count;
+    return defined(rows[0]).count;
   }
 
   describe('with SSF_TRANSMITTER_ENABLED off (the default deployment)', () => {
@@ -436,7 +447,7 @@ describe('the SSF transmitter (real containers)', () => {
         'SELECT authorization_header FROM ssf_streams WHERE id = $1',
         [streamId]
       );
-      expect(stored.rows[0].authorization_header).toMatch(/^v1\./);
+      expect(stored.rows[0]?.authorization_header).toMatch(/^v1\./);
 
       // A client subject: a user must be related to the receiver (#540).
       const added = await call(app, who, 'POST', '/ssf/subjects/add', {
@@ -460,6 +471,7 @@ describe('the SSF transmitter (real containers)', () => {
         interval: 100,
       });
       const [push] = receiver.requests;
+      assert.isDefined(push);
       expect(push.method).toBe('POST');
       expect(push.url).toBe('/events');
       expect(push.headers['content-type']).toBe('application/secevent+jwt');
@@ -525,6 +537,7 @@ describe('the SSF transmitter (real containers)', () => {
       const verify = await call(app, who, 'POST', '/ssf/verify', { stream_id: streamId });
       expect(verify.statusCode, verify.body).toBe(204);
       const [eventId] = await verificationEventIds(app, streamId);
+      assert.isDefined(eventId);
 
       await vi.waitFor(
         async () => {
@@ -550,7 +563,8 @@ describe('the SSF transmitter (real containers)', () => {
       });
       const tokens = receiver.requests.map((request) => request.body.toString('utf8'));
       const jtis = tokens.map(
-        (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).jti
+        (token) =>
+          JSON.parse(Buffer.from(defined(token.split('.')[1]), 'base64url').toString('utf8')).jti
       );
       expect(jtis).toEqual([eventId, eventId, eventId]);
       // The same header and claims on every attempt. Not the same bytes: an
@@ -613,6 +627,7 @@ describe('the SSF transmitter (real containers)', () => {
         { timeout: 15_000, interval: 100 }
       );
       const [eventId] = await verificationEventIds(app, streamId);
+      assert.isDefined(eventId);
       expect((await app.repositories.eventDeliveries.listForEvent(eventId))[0]).toMatchObject({
         lastErrorClass: 'destination_blocked',
       });
@@ -662,6 +677,7 @@ describe('the SSF transmitter (real containers)', () => {
       const verify = await call(app, inB, 'POST', '/ssf/verify', { stream_id: streamB }, HOST_B);
       expect(verify.statusCode, verify.body).toBe(204);
       const [eventB] = await verificationEventIds(app, streamB);
+      assert.isDefined(eventB);
       const rows = await app.repositories.eventDeliveries.listForEvent(eventB);
       expect(rows.map((row) => [row.destinationKind, row.destinationId, row.realmId])).toEqual([
         ['ssf', streamB, realmB],
@@ -677,9 +693,10 @@ describe('the SSF transmitter (real containers)', () => {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       expect(receiver.requests).toHaveLength(1);
       const claims = JSON.parse(
-        Buffer.from(receiver.requests[0].body.toString('utf8').split('.')[1], 'base64url').toString(
-          'utf8'
-        )
+        Buffer.from(
+          defined(defined(receiver.requests[0]).body.toString('utf8').split('.')[1]),
+          'base64url'
+        ).toString('utf8')
       );
       expect(claims).toMatchObject({ iss: ISSUER, sub_id: { id: streamA } });
     });
@@ -769,12 +786,14 @@ describe('the SSF transmitter (real containers)', () => {
         events_requested: [VERIFICATION],
       });
       const storedHeader = async () =>
-        (
-          await app.dbPool.query<{ h: string | null }>(
-            'SELECT authorization_header AS h FROM ssf_streams WHERE id = $1',
-            [streamId]
-          )
-        ).rows[0].h;
+        defined(
+          (
+            await app.dbPool.query<{ h: string | null }>(
+              'SELECT authorization_header AS h FROM ssf_streams WHERE id = $1',
+              [streamId]
+            )
+          ).rows[0]
+        ).h;
       const header = await storedHeader();
       expect(header).toMatch(/^v1\./);
       // Sending back what a read returns keeps the header QAuth never returns.
@@ -841,6 +860,7 @@ describe('the SSF transmitter (real containers)', () => {
         (await call(app, who, 'POST', '/ssf/verify', { stream_id: streamId })).statusCode
       ).toBe(204);
       const [eventId] = await verificationEventIds(app, streamId);
+      assert.isDefined(eventId);
       const row = async () =>
         (
           await app.dbPool.query<{
@@ -856,7 +876,7 @@ describe('the SSF transmitter (real containers)', () => {
 
       // Looked at and held: the next look is the hold interval away, and the
       // look spent no attempt and recorded no failure.
-      await vi.waitFor(async () => expect((await row()).wait).toBe('30000'), {
+      await vi.waitFor(async () => expect((await row())?.wait).toBe('30000'), {
         timeout: 15_000,
         interval: 100,
       });

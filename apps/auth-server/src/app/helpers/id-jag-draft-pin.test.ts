@@ -13,6 +13,8 @@ vi.mock('../../config/env', () => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { ID_JAG_DRAFT } from './id-jag';
 
 /**
@@ -66,7 +68,7 @@ function pinTableCells(): Record<string, string> {
       .slice(1, -1)
       .map((cell) => cell.trim());
   const values = cells(row);
-  return Object.fromEntries(cells(header).map((name, i) => [name, values[i]]));
+  return Object.fromEntries(cells(header).map((name, i) => [name, defined(values[i])]));
 }
 
 describe('ID_JAG_DRAFT — the in-code pin ADR-011 requires', () => {

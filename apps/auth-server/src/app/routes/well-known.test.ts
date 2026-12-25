@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 /**
  * Mutable env stand-in so a test can flip a discovery feature flag
@@ -16,6 +16,7 @@ vi.mock('../../config/env', () => ({
 
 import { PolicyValidationError } from '@qauth-labs/fastify-plugin-realm-policy';
 import { EXPERIMENTAL_ITEMS } from '@qauth-labs/shared-stability';
+import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { testPolicyStore } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
@@ -483,6 +484,7 @@ describe('GET /.well-known/jwks.json', () => {
       const body = res.json() as { keys: Array<Record<string, unknown>> };
       expect(body.keys).toHaveLength(1);
       const [jwk] = body.keys;
+      assert.isDefined(jwk);
       expect(jwk['alg']).toBe('EdDSA');
       expect(jwk['use']).toBe('sig');
       expect(jwk['kid']).toBe('test-kid');
@@ -595,7 +597,8 @@ describe('experimental items in the served discovery documents', () => {
     expect(REGISTRY_MEMBERS.length).toBeGreaterThan(0);
     const served = await serve();
     for (const url of DOCUMENTS) {
-      for (const member of REGISTRY_MEMBERS) expect(Object.keys(served[url])).not.toContain(member);
+      for (const member of REGISTRY_MEMBERS)
+        expect(Object.keys(defined(served[url]))).not.toContain(member);
     }
   });
 
@@ -611,7 +614,7 @@ describe('experimental items in the served discovery documents', () => {
     const served = await serve();
     for (const url of DOCUMENTS) {
       const rest = Object.fromEntries(
-        Object.entries(served[url]).filter(([member]) => !members.includes(member))
+        Object.entries(defined(served[url])).filter(([member]) => !members.includes(member))
       );
       expect(rest).toEqual(defaults[url]);
       for (const member of members) expect(served[url]).toHaveProperty(member);

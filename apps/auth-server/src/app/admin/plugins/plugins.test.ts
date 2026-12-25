@@ -6,7 +6,8 @@ import {
   exampleTenantPresetPackage,
 } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
 import { BadRequestError } from '@qauth-labs/shared-errors';
-import { describe, expect, it } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { assert, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { fixturePluginMethod, fixturePluginPackages } from '../../../testing/auth-method-plugins';
@@ -342,7 +343,9 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
       [{ ...STORED, tokenEndpoint: TOKEN }, STORED],
     ]) {
       expect(
-        refusal(() => requireKeptSecretsAtDestination(plugin, rowWith(stored), config, {}))
+        refusal(() =>
+          requireKeptSecretsAtDestination(plugin, rowWith(defined(stored)), defined(config), {})
+        )
       ).toBe(REFUSAL);
     }
   });
@@ -464,6 +467,7 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
       'The configuration sends the plugin to a new destination (a member that holds a URL is new or names another origin), and the stored secret "clientSecret" was set for the old one: seal it again with secrets.seal and send it under secrets';
     const none = await corpWith({ secretDestinationMembers: [] });
     const [plain] = await installed();
+    assert.isDefined(plain);
     expect(plain.secretDestinationMembers).toBeUndefined();
     for (const plugin of [none, plain]) {
       const row = corpRow(CORP_CONFIG);
@@ -485,6 +489,7 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
 describe('the plugin representation (#600)', () => {
   it('shows a plugin a realm never configured as off, with no config and no secret set', async () => {
     const [plugin] = await installed();
+    assert.isDefined(plugin);
     expect(pluginResource(plugin, undefined)).toEqual({
       name: 'corp',
       type: 'corp_sso',
@@ -503,6 +508,7 @@ describe('the plugin representation (#600)', () => {
 
   it('never shows a member the plugin now marks secret, even one stored as plain before', async () => {
     const [plugin] = await installed();
+    assert.isDefined(plugin);
     const resource = pluginResource(plugin, {
       realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b',
       pluginId: 'corp',
@@ -530,6 +536,7 @@ describe('the plugin representation (#600)', () => {
 
   it('says a secret holds a value and never shows it, nor its ciphertext', async () => {
     const [plugin] = await installed();
+    assert.isDefined(plugin);
     const ciphertext = 'v1.kid-1.aXY.Y2lwaGVydGV4dA';
     const resource = pluginResource(plugin, {
       realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b',
@@ -572,6 +579,7 @@ describe('the plugin representation (#600)', () => {
     'shows a state %s as off, holding no secret, and says why',
     async (_case, pluginPackage, pluginType, mismatch) => {
       const [plugin] = await installed();
+      assert.isDefined(plugin);
       const resource = pluginResource(plugin, {
         realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b',
         pluginId: 'corp',
@@ -611,7 +619,7 @@ describe('the plugin representation (#600)', () => {
     const [plugin] = await installed();
     // What a version bump changes: never the package or the type.
     const upgraded = {
-      ...plugin,
+      ...defined(plugin),
       displayName: 'Fixture provider 2',
     };
     const resource = pluginResource(upgraded, {

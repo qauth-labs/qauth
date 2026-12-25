@@ -1,6 +1,7 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createMemoryInteractionRedis,
@@ -206,6 +207,7 @@ describe('a round', () => {
     // The replay ended the transaction: the round in flight binds no handle
     // and issues no code.
     const [first] = processed;
+    assert.isDefined(first);
     if (!first.taken) throw new Error('unreachable');
     expect(await bindAuthSession(redis, first.state)).toBeNull();
     expect(await completeAuthSession(redis, first.state)).toBe(false);
@@ -441,19 +443,19 @@ describe('the per-user index', () => {
     )) as AuthSessionState;
     const otherHandle = (await bindAuthSession(redis, otherAttached)) as string;
 
-    expect(await endUserAuthSessions(redis, REALM, USER, { except: states[2].transactionId })).toBe(
-      2
-    );
-    expect(await take(handles[0])).toMatchObject({ taken: false, reason: 'ended' });
-    expect(await take(handles[1])).toMatchObject({ taken: false, reason: 'ended' });
-    expect((await take(handles[2])).taken).toBe(true);
+    expect(
+      await endUserAuthSessions(redis, REALM, USER, { except: defined(states[2]).transactionId })
+    ).toBe(2);
+    expect(await take(defined(handles[0]))).toMatchObject({ taken: false, reason: 'ended' });
+    expect(await take(defined(handles[1]))).toMatchObject({ taken: false, reason: 'ended' });
+    expect((await take(defined(handles[2]))).taken).toBe(true);
     expect((await take(otherHandle)).taken).toBe(true);
     // Only the spared transaction is left in the user's index.
     expect([
       ...(
         memory.sortedSets.get(REDIS_KEYS.AUTH_SESSION_USER_INDEX(REALM, USER)) ?? new Map()
       ).keys(),
-    ]).toEqual([states[2].transactionId]);
+    ]).toEqual([defined(states[2]).transactionId]);
   });
 
   it('goes on ending the user’s other transactions when one fails, and reports the failure', async () => {

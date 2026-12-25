@@ -1,4 +1,5 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -320,7 +321,7 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     const oldKid = await activeKid(first, 'EdDSA');
     const { prepublished } = await prepublishRealmKeys(first, E2E_REALM_NAME);
     expect(prepublished).toEqual([expect.objectContaining({ algorithm: 'EdDSA' })]);
-    const [{ kid: nextKid }] = prepublished;
+    const { kid: nextKid } = defined(prepublished[0]);
 
     // A node that reads the keys after the publication: the next key is in
     // the realm's JWKS, and only in the realm's.
@@ -354,7 +355,7 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     const { prepublished } = await prepublishRealmKeys(first, E2E_REALM_NAME, {
       algorithm: 'RS256',
     });
-    const [{ kid: rs256Kid }] = prepublished;
+    const { kid: rs256Kid } = defined(prepublished[0]);
 
     // Published, not yet signing: in the JWKS, not in discovery.
     const second = await boot(variables());

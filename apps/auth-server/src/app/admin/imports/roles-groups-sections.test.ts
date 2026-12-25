@@ -101,7 +101,7 @@ describe('the roles section (#1324)', () => {
       ['roles', 'auditor', '', 'create', 'write', ['roles.write'], 'neutral'],
       ['roles', 'viewer', '', 'delete', 'security', ['roles.security'], 'tightening'],
     ]);
-    expect(plan.changes[2].effects).toEqual(['token-content']);
+    expect(plan.changes[2]?.effects).toEqual(['token-content']);
     expect(plan.class).toBe('security');
   });
 

@@ -19,6 +19,8 @@ vi.mock('../../config/env', () => ({ env: ENV }));
 
 vi.mock('./egress-get', () => ({ egressGet }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { blockedEgress } from '../../testing/egress';
 import { createExpiringRedis, createFakeIdJagIssuer } from '../../testing/fake-id-jag-issuer';
 import { REDIS_KEYS } from '../constants/redis-keys';
@@ -420,7 +422,7 @@ describe('createIdJagIssuerKeyResolver — refresh cooldown (#433)', () => {
     const claim = redis.set.mock.calls.findIndex(([key]) => key === COOLDOWN_KEY);
     expect(redis.set.mock.calls[claim]).toEqual([COOLDOWN_KEY, '1', 'EX', 30, 'NX']);
     expect(redis.set.mock.invocationCallOrder[claim]).toBeLessThan(
-      egressGet.mock.invocationCallOrder[0]
+      defined(egressGet.mock.invocationCallOrder[0])
     );
   });
 

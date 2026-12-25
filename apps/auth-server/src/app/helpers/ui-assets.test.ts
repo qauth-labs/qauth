@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   UI_ASSET_FILES,
@@ -28,7 +29,7 @@ function hashOf(content: Buffer): string {
 }
 
 function stylesheet(): string {
-  const name = UI_ASSET_FILES[0];
+  const name = defined(UI_ASSET_FILES[0]);
   const asset = uiAsset(name);
   if (asset === undefined) throw new Error(`no stylesheet ${name}`);
   return asset.body.toString('utf8');
@@ -37,6 +38,7 @@ function stylesheet(): string {
 describe('the /ui pages’ asset set (#472)', () => {
   it('names the stylesheet by its content and links it from every page’s head', () => {
     const [name] = UI_ASSET_FILES;
+    assert.isDefined(name);
     expect(name).toMatch(/^qauth-[0-9a-f]{8}\.css$/);
     expect(UI_STYLESHEET_URL).toBe(`/assets/ui/${name}`);
     expect(name).toBe(`qauth-${hashOf(Buffer.from(stylesheet(), 'utf8'))}.css`);
@@ -129,8 +131,8 @@ function inlineStyles(source: string): string[] {
   // Every <style> element carrying a nonce, whatever its other attributes and their order, so a
   // page cannot slip a block past the guard by writing `<style id="x" nonce="…">`. A block without
   // a nonce never applies under the pages' CSP; prose that names `<style>` is not read.
-  return [...source.matchAll(/<style\b[^>]*\bnonce=[^>]*>([\s\S]*?)<\/style>/gi)].map(
-    ([, css]) => css
+  return [...source.matchAll(/<style\b[^>]*\bnonce=[^>]*>([\s\S]*?)<\/style>/gi)].map(([, css]) =>
+    defined(css)
   );
 }
 

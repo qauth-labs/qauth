@@ -7,6 +7,7 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -670,17 +671,17 @@ describe('job runner on a real Postgres', () => {
     it('two job instances at once delete each row once and raise no error', async () => {
       const nodesAtOnce = [await retentionNode(), await retentionNode()];
       const realms: string[] = [];
-      for (let i = 0; i < 4; i += 1) realms.push(await seed(nodesAtOnce[0], 6, 4));
+      for (let i = 0; i < 4; i += 1) realms.push(await seed(defined(nodesAtOnce[0]), 6, 4));
       const later = Date.now() + 400 * DAY;
       const logs = nodesAtOnce.map(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 
       await Promise.all(nodesAtOnce.map((app, i) => run(app, later, logs[i])));
       // A realm one instance held was left to it: the next run finishes it.
-      await run(nodesAtOnce[0], later, logs[0]);
+      await run(defined(nodesAtOnce[0]), later, logs[0]);
 
       for (const realm of realms) {
         expect(await counts(realm)).toEqual({ admin: 1 });
-        expect(await nodesAtOnce[1].repositories.events.verifyChain(realm)).toMatchObject({
+        expect(await defined(nodesAtOnce[1]).repositories.events.verifyChain(realm)).toMatchObject({
           ok: true,
         });
       }

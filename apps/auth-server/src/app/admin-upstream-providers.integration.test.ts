@@ -15,6 +15,7 @@ import {
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { PNG } from 'pngjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -318,7 +319,10 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     const response = await admin().inject({
       method,
       url,
-      headers: { ...(await adminCallHeaders(token, method, url.split('?')[0])), ...headers },
+      headers: {
+        ...(await adminCallHeaders(token, method, defined(url.split('?')[0]))),
+        ...headers,
+      },
       ...(payload === undefined
         ? {}
         : { payload: method === 'PATCH' ? JSON.stringify(payload) : (payload as object) }),
@@ -953,7 +957,7 @@ describe('upstream providers through the admin API (#714, real containers)', () 
 
     const uploaded = Buffer.concat([pngOf(24), Buffer.from('bytes after the end')]);
     await change(securityAdmin, 'update', { icon: { image: uploaded.toString('base64') } });
-    const [{ icon }] = await listedProviders();
+    const { icon } = defined((await listedProviders())[0]);
     if (icon === undefined) throw new Error('the login step lists no icon');
     expect(icon.startsWith(`${ORIGIN}/`)).toBe(true);
     const served = await app().inject({ method: 'GET', url: new URL(icon).pathname });
@@ -967,7 +971,7 @@ describe('upstream providers through the admin API (#714, real containers)', () 
 
     // A built-in one replaces it, and the uploaded one is served no more.
     await change(securityAdmin, 'update', { icon: { builtin: 'building' } });
-    const [{ icon: builtin }] = await listedProviders();
+    const { icon: builtin } = defined((await listedProviders())[0]);
     expect(builtin).toBeDefined();
     expect(builtin).not.toBe(icon);
     expect((await app().inject({ method: 'GET', url: new URL(icon).pathname })).statusCode).toBe(

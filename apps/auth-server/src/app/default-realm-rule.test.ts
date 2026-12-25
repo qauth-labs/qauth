@@ -4,8 +4,9 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import * as ts from 'typescript';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The realm-by-host guard of `.oxlintrc.json` (ADR-019 Decision 1, issue
@@ -170,6 +171,7 @@ beforeAll(() => {
     for (const diagnostic of report.diagnostics) {
       // `eslint(id-denylist)`, `eslint(no-restricted-properties)`.
       const [, , rule] = /^(.+)\((.+)\)$/.exec(diagnostic.code) ?? [];
+      assert.isDefined(rule);
       reportedRules.add(rule);
       messages
         .get(`${index}|${diagnostic.filename}`)
@@ -203,8 +205,8 @@ describe('realm-by-host lint guard (#487)', () => {
       ['id-denylist'],
       ['no-restricted-properties'],
     ]);
-    expect(blocks[0].excludeFiles).toBeUndefined();
-    expect(blocks[1].excludeFiles).toEqual(BOOT);
+    expect(defined(blocks[0]).excludeFiles).toBeUndefined();
+    expect(blocks[1]?.excludeFiles).toEqual(BOOT);
   });
 
   it('reports through the guard rules only', () => {

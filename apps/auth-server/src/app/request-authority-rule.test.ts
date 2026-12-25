@@ -414,8 +414,8 @@ describe('request-authority lint guard (#490)', () => {
 
     expect(configures(config.rules)).toBe(false);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].files).toEqual(['apps/auth-server/**', 'libs/fastify/**', 'libs/server/**']);
-    expect(blocks[0].excludeFiles).toEqual([
+    expect(blocks[0]?.files).toEqual(['apps/auth-server/**', 'libs/fastify/**', 'libs/server/**']);
+    expect(blocks[0]?.excludeFiles).toEqual([
       'apps/auth-server/src/app/plugins/realm-resolver.ts',
       '**/*.test.ts',
       '**/*.test.tsx',

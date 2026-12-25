@@ -34,6 +34,8 @@ vi.mock('../../../config/env', () => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { testPolicyStore } from '../../../testing/realm-policies';
 import { testRealm } from '../../../testing/request-realm';
 import type { RealmRow } from '../../helpers/request-realm';
@@ -278,7 +280,9 @@ describe('token endpoint — environment-aware access-token lifespan (#197)', ()
       const before = Date.now();
       await ctx.handler!(authCodeRequest(), createReply());
 
-      const stored = (fastify.repositories.refreshTokens.create as Mock).mock.calls[0][0] as {
+      const stored = defined(
+        (fastify.repositories.refreshTokens.create as Mock).mock.calls[0]
+      )[0] as {
         familyCreatedAt: number;
         expiresAt: number;
       };

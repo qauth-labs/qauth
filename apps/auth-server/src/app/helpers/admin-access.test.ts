@@ -185,8 +185,8 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
     expect(findLive).toHaveBeenCalledWith(REALM.id, JTI, expect.any(Number));
     expect(listLive).toHaveBeenCalledWith(OPERATOR.id, ADMIN_ID);
     expect(appendActChainCall).toHaveBeenCalledTimes(1);
-    expect(appendActChainCall.mock.calls[0][0]).toEqual({ the: 'audit tx' });
-    expect(appendActChainCall.mock.calls[0][1]).toEqual({
+    expect(appendActChainCall.mock.calls[0]?.[0]).toEqual({ the: 'audit tx' });
+    expect(appendActChainCall.mock.calls[0]?.[1]).toEqual({
       realmId: REALM.id,
       tokenJti: JTI,
       actorId: ADMIN_ID,
@@ -205,7 +205,7 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
   ])('audits a call whose X-Request-Id is %s, with no trace id', async (_case, requestId) => {
     const response = await call('/audited', claims(), undefined, { 'x-request-id': requestId });
     expect(response.statusCode).toBe(200);
-    expect(appendActChainCall.mock.calls[0][1]).toMatchObject({ traceId: null });
+    expect(appendActChainCall.mock.calls[0]?.[1]).toMatchObject({ traceId: null });
   });
 
   it('records a refused and a failed call with their outcome', async () => {
@@ -284,7 +284,10 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
     expect(response.statusCode).toBe(401);
     expect(response.headers['www-authenticate']).toContain('error="invalid_token"');
     expect(auditedOutcomes()).toEqual(['denied']);
-    expect(appendActChainCall.mock.calls[0][1]).toMatchObject({ tokenJti: JTI, actorId: ADMIN_ID });
+    expect(appendActChainCall.mock.calls[0]?.[1]).toMatchObject({
+      tokenJti: JTI,
+      actorId: ADMIN_ID,
+    });
   });
 
   it('admits a grant on every realm of an operator-realm admin', async () => {

@@ -8,6 +8,7 @@ import {
   requireDockerOrSkip,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -175,9 +176,11 @@ describe('realm policies at boot on the auth server (#516)', () => {
     );
     await pool.query(
       `INSERT INTO realm_hosts (host, realm_id, kind) VALUES ('auth.example.com', $1, 'primary')`,
-      [realm.id]
+      [defined(realm).id]
     );
-    await pool.query(`INSERT INTO users (realm_id, first_name) VALUES ($1, 'Ada')`, [realm.id]);
+    await pool.query(`INSERT INTO users (realm_id, first_name) VALUES ($1, 'Ada')`, [
+      defined(realm).id,
+    ]);
     // A second realm whose allowlist an earlier release copied from an
     // environment value with a repeat, as `/oauth/register` wrote it.
     const {
@@ -203,12 +206,12 @@ describe('realm policies at boot on the auth server (#516)', () => {
       posture: { maxEnvironmentLaxity: 'staging' },
     };
     const firstWarnings = await boot(first, async (app) => {
-      const snapshot = await app.policyStore.get(realm.id);
+      const snapshot = await app.policyStore.get(defined(realm).id);
       expect(snapshot).toMatchObject({ version: 1, hasPolicies: true });
       expect(snapshot?.policies).toEqual(expected);
       // The repeat is dropped, as defaultsFromEnv drops one, and the boot goes on.
       expect(
-        (await app.policyStore.get(legacy.id))?.policies.registration
+        (await app.policyStore.get(defined(legacy).id))?.policies.registration
           .dynamicRegistrationAllowedScopes
       ).toEqual(['openid', 'email']);
     });
@@ -225,7 +228,7 @@ describe('realm policies at boot on the auth server (#516)', () => {
     ]);
     const filled = await defaultRealmRow();
     expect(filled).toMatchObject({
-      id: realm.id,
+      id: defined(realm).id,
       access_token_lifespan: '600',
       refresh_token_lifespan: '7200',
       dynamic_registration_allowed_scopes: ['openid', 'profile'],
@@ -251,7 +254,7 @@ describe('realm policies at boot on the auth server (#516)', () => {
       DEFAULT_DYNAMIC_REGISTRATION_SCOPES: 'openid email offline_access',
     });
     const secondWarnings = await boot(second, async (app) => {
-      expect((await app.policyStore.get(realm.id))?.policies).toEqual(expected);
+      expect((await app.policyStore.get(defined(realm).id))?.policies).toEqual(expected);
     });
     expect(await defaultRealmRow()).toEqual(filled);
     expect(secondWarnings.filter((line) => line.msg.includes(KEPT))).toEqual([]);

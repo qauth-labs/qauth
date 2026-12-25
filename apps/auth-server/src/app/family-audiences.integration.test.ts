@@ -1,4 +1,5 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -205,7 +206,7 @@ describe('one audience per API family and a guard for each (#509, real container
         : 'SELECT count(*) FROM oauth_clients WHERE client_id = $1',
       clientId === undefined ? [] : [clientId]
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   describe('the 3 by 3 matrix', () => {

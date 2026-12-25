@@ -1,7 +1,8 @@
 import { defaultsFromEnv } from '@qauth-labs/fastify-plugin-realm-policy';
 import { parseRealmFile, realmFileClientSchema } from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
-import { describe, expect, it } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { assert, describe, expect, it } from 'vitest';
 
 import type { ClientCheckContext } from '../clients/operations';
 import type { OAuthClientRecord } from '../clients/representation';
@@ -268,6 +269,8 @@ class FakeRealm {
           });
           for (const [path, value] of changesOf(patch as Record<string, unknown>)) {
             const [group, field] = path.split('.');
+            assert.isDefined(group);
+            assert.isDefined(field);
             this.policies[group] = { ...this.policies[group], [field]: value };
           }
           this.version += 1;
@@ -325,9 +328,9 @@ describe('applyPlan (#531)', () => {
       'lock',
       'delete',
     ]);
-    expect(realm.writes[0][1]).toEqual({ password: { minLength: 12 } });
+    expect(realm.writes[0]?.[1]).toEqual({ password: { minLength: 12 } });
     // Only the changed column is written.
-    expect(realm.writes[2][1]).toEqual({
+    expect(realm.writes[2]?.[1]).toEqual({
       clientId: 'app',
       columns: {
         redirectUris: ['https://app.example.com/callback', 'https://app.example.com/other'],
@@ -335,6 +338,7 @@ describe('applyPlan (#531)', () => {
     });
     // The new client is the operator's, with the secret only its hash.
     const [secret] = applied.createdClientSecrets;
+    assert.isDefined(secret);
     expect(applied.createdClientSecrets).toEqual([
       {
         id: realm.clients.get('billing')?.id,
@@ -343,7 +347,7 @@ describe('applyPlan (#531)', () => {
       },
     ]);
     expect(secret.clientSecret).toMatch(/^[0-9a-f]{64}$/);
-    expect(realm.writes[3][1]).toMatchObject({
+    expect(realm.writes[3]?.[1]).toMatchObject({
       realmId: REALM,
       clientId: 'billing',
       clientSecretHash: `hash:${secret.clientSecret}`,
@@ -360,7 +364,7 @@ describe('applyPlan (#531)', () => {
       ['urn:qauth:event:client.deleted:v1-rc.0', 'worker'],
     ]);
     // Named as clients.update names its fields.
-    expect(realm.events[0].data).toEqual({ fields: ['redirectUris'] });
+    expect(realm.events[0]?.data).toEqual({ fields: ['redirectUris'] });
 
     // A second apply of the same file has nothing to do.
     const again = realm.plan(file, true);
@@ -546,7 +550,7 @@ describe('applyPlan (#531)', () => {
   it('never sets a secret, nor writes a URL with credentials or an item it cannot name', async () => {
     const realm = new FakeRealm([rowOf(APP)]);
     const base = realm.plan({ policies: { password: { minLength: 12 } } });
-    const [change] = base.changes;
+    const change = defined(base.changes[0]);
 
     for (const [edited, message] of [
       [{ ...change, secret: true }, 'sets a secret'],
@@ -560,7 +564,7 @@ describe('applyPlan (#531)', () => {
     await expect(
       realm.apply({
         ...update,
-        changes: [{ ...update.changes[0], path: 'client_secret_hash' }],
+        changes: [{ ...defined(update.changes[0]), path: 'client_secret_hash' }],
       })
     ).rejects.toBeInstanceOf(ImportApplyError);
     expect(realm.writes.filter(([what]) => what !== 'lock')).toEqual([]);

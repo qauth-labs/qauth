@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -389,7 +390,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     await mintAuthorizationCode(fastify, { ...GRANT, codeChallenge: challenge });
 
-    expect(create.mock.calls[0][0]).toMatchObject({ codeChallenge: challenge });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ codeChallenge: challenge });
   });
 
   it.each([
@@ -422,7 +423,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     expect(transaction).not.toHaveBeenCalled();
     expect(tx.transaction).toHaveBeenCalledOnce();
-    expect(create.mock.calls[0][1]).toBe(savepoint);
+    expect(create.mock.calls[0]?.[1]).toBe(savepoint);
   });
 
   it('records the client against the session, then stores the session’s sid on the code (#549)', async () => {
@@ -432,10 +433,10 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     expect(minted).toEqual({ code: expect.any(String) });
     expect(recordClient).toHaveBeenCalledExactlyOnceWith('realm-1', 'sid-1', 'client-row-1', tx);
-    expect(create.mock.calls[0][0]).toMatchObject({ sessionId: 'sid-1' });
-    expect(create.mock.calls[0][1]).toBe(tx);
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId: 'sid-1' });
+    expect(create.mock.calls[0]?.[1]).toBe(tx);
     expect(recordClient.mock.invocationCallOrder[0]).toBeLessThan(
-      create.mock.invocationCallOrder[0]
+      defined(create.mock.invocationCallOrder[0])
     );
   });
 
@@ -502,7 +503,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       tx
     );
     // No authentication on the code: only the session's `sid` and end.
-    expect(create.mock.calls[0][0]).toMatchObject({
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
       sessionId: 'logout-only-sid',
       authTime: null,
       amr: null,
@@ -560,7 +561,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       'client-row-1',
       tx
     );
-    expect(create.mock.calls[0][0]).toMatchObject({
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
       sessionId: 'app-sign-in-sid',
       authTime: 1_700_000_000_000,
       amr: ['pwd'],
@@ -602,7 +603,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     await mintAuthorizationCode(fastify, GRANT);
 
     expect(recordClient).not.toHaveBeenCalled();
-    expect(create.mock.calls[0][0]).toMatchObject({ sessionId: null });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId: null });
   });
 
   it('records the client once however many times the code collides (#549)', async () => {

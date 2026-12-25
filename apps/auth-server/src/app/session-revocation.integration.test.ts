@@ -6,6 +6,7 @@ import {
   sessionServicePlugin,
 } from '@qauth-labs/fastify-plugin-sessions';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -299,9 +300,9 @@ describe('session lists and revocations on a real Postgres and Redis (#550)', ()
       lastSeenAt: expect.any(Number),
       state: 'live',
     });
-    expect(page.items[2].clients.map((client) => client.name).sort()).toEqual(['App', 'Portal']);
-    expect(page.items[0].clients.map((client) => client.oauthClientId)).toEqual([app]);
-    expect(page.items[1].clients).toEqual([]);
+    expect(page.items[2]?.clients.map((client) => client.name).sort()).toEqual(['App', 'Portal']);
+    expect(page.items[0]?.clients.map((client) => client.oauthClientId)).toEqual([app]);
+    expect(page.items[1]?.clients).toEqual([]);
 
     // Paging gives the same order, and a cursor of this list is refused by
     // another realm's.
@@ -704,7 +705,7 @@ describe('session lists and revocations on a real Postgres and Redis (#550)', ()
     await a.sessionService.revoke({
       realmId: realm,
       userId: user,
-      sid: sids[0],
+      sid: defined(sids[0]),
       reason: 'sign_out',
       actor: USER_ACTOR,
     });

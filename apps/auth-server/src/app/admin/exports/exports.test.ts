@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
@@ -63,7 +64,7 @@ describe('the export operation (#530)', () => {
         paths: Record<string, Record<string, Record<string, unknown>>>;
       };
       expect(Object.keys(document.paths)).toEqual(['/admin/v1-rc.0/realms/{realmId}/realm-file']);
-      const get = document.paths['/admin/v1-rc.0/realms/{realmId}/realm-file']['get'];
+      const get = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/realm-file']?.['get']);
       expect(get).toMatchObject({
         operationId: EXPORT_OPERATION_IDS.export,
         'x-qauth-class': 'read',

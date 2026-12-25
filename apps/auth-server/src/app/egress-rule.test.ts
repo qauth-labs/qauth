@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import * as ts from 'typescript';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The egress guard of `.oxlintrc.json` (ADR-019 Decision 8, issue #481):
@@ -182,6 +182,7 @@ const reportedRules = new Set<string>();
 beforeAll(() => {
   const config = workspaceConfig();
   const [guard] = (config.overrides ?? []).filter((override) => configures(override.rules));
+  assert.isDefined(guard);
   sandbox = mkdtempSync(join(tmpdir(), 'qauth-egress-guard-'));
 
   // The guard block as it is, and the local plugins with their paths made
@@ -237,7 +238,7 @@ describe('egress lint guard (#481)', () => {
 
     expect(configures(config.rules)).toBe(false);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].excludeFiles).toEqual(
+    expect(blocks[0]?.excludeFiles).toEqual(
       expect.arrayContaining(['libs/server/egress/**', '**/*.test.ts', '**/src/testing/**'])
     );
   });

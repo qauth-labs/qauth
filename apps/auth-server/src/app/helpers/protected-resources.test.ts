@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({ env: { DYNAMIC_CLIENT_BADGE_DAYS: 30 } }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { filterRequestedScopes } from './consent';
 import {
   grantRequestedScopes,
@@ -115,7 +117,7 @@ describe('grantRequestedScopes', () => {
     // Sensitive when either resource flags it, in whichever order they are named.
     const flagged: RegisteredResource = {
       ...mirror,
-      scopes: [{ ...files.scopes[0], sensitive: true }],
+      scopes: [{ ...defined(files.scopes[0]), sensitive: true }],
     };
     for (const order of [
       [FILES, MIRROR],

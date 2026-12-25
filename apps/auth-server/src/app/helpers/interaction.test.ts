@@ -14,7 +14,7 @@ import Fastify, {
   type LightMyRequestResponse,
 } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
   env: {
@@ -30,6 +30,8 @@ vi.mock('./user-events', async (importOriginal) => {
   const { checkedEmitUserEvent } = await import('../../testing/user-events');
   return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
 });
+
+import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { buildLoggerOptions } from '../../config/logger';
 import {
@@ -427,6 +429,7 @@ class Browser {
     const header = response.headers['set-cookie'];
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       const name = pair.slice(0, eq);
       const value = pair.slice(eq + 1);
@@ -2028,7 +2031,7 @@ describe('authentication (#592)', () => {
     });
     owner.cookies.set(
       SESSION_COOKIE_NAME,
-      (await sessionCookie(harness.app, before)).split('=')[1]
+      defined((await sessionCookie(harness.app, before)).split('=')[1])
     );
     const id = await owner.start();
     const flowBefore = owner.cookies.get(FLOW_COOKIE);
@@ -2313,7 +2316,7 @@ describe("the user switch ends the first user's browser session (#896)", () => {
     const { session } = await harness.sessions.signIn({ realmId: REALM.id, userId: USER_B });
     owner.cookies.set(
       SESSION_COOKIE_NAME,
-      (await sessionCookie(harness.app, session)).split('=')[1]
+      defined((await sessionCookie(harness.app, session)).split('=')[1])
     );
     const id = await owner.start();
 
@@ -2334,7 +2337,10 @@ describe("the user switch ends the first user's browser session (#896)", () => {
       realmId: REALM.id,
       userId: USER_B,
     });
-    owner.cookies.set(SESSION_COOKIE_NAME, (await sessionCookie(harness.app, later)).split('=')[1]);
+    owner.cookies.set(
+      SESSION_COOKIE_NAME,
+      defined((await sessionCookie(harness.app, later)).split('=')[1])
+    );
 
     const switched = await switchUser(owner, id);
 
@@ -2355,7 +2361,10 @@ describe("the user switch ends the first user's browser session (#896)", () => {
       realmId: REALM.id,
       userId: USER_A,
     });
-    owner.cookies.set(SESSION_COOKIE_NAME, (await sessionCookie(harness.app, later)).split('=')[1]);
+    owner.cookies.set(
+      SESSION_COOKIE_NAME,
+      defined((await sessionCookie(harness.app, later)).split('=')[1])
+    );
 
     const switched = await switchUser(owner, id);
 
@@ -2386,7 +2395,10 @@ describe("the user switch ends the first user's browser session (#896)", () => {
       realmId: REALM.id,
       userId: USER_A,
     });
-    owner.cookies.set(SESSION_COOKIE_NAME, (await sessionCookie(harness.app, later)).split('=')[1]);
+    owner.cookies.set(
+      SESSION_COOKIE_NAME,
+      defined((await sessionCookie(harness.app, later)).split('=')[1])
+    );
     harness.app.log.level = 'fatal';
     harness.sessions.service.get.mockRejectedValueOnce(new Error('session store down'));
 
@@ -2475,9 +2487,11 @@ describe('a user switch for a browser that was signed in when the interaction st
       });
       owner.cookies.set(
         SESSION_COOKIE_NAME,
-        (
-          await browserSessionsCookie(harness.app, REALM.id, [second.sid, first.sid], second.sid)
-        ).split('=')[1]
+        defined(
+          (
+            await browserSessionsCookie(harness.app, REALM.id, [second.sid, first.sid], second.sid)
+          ).split('=')[1]
+        )
       );
       return { owner, first, second };
     }
@@ -2538,7 +2552,7 @@ describe('a user switch for a browser that was signed in when the interaction st
     const { session } = await harness.sessions.signIn({ realmId: REALM.id, userId });
     owner.cookies.set(
       SESSION_COOKIE_NAME,
-      (await sessionCookie(harness.app, session)).split('=')[1]
+      defined((await sessionCookie(harness.app, session)).split('=')[1])
     );
     return { owner, session };
   }
@@ -2547,7 +2561,7 @@ describe('a user switch for a browser that was signed in when the interaction st
   async function cookieNames(owner: Browser, session: { sid: string }) {
     owner.cookies.set(
       SESSION_COOKIE_NAME,
-      (await sessionCookie(harness.app, session as never)).split('=')[1]
+      defined((await sessionCookie(harness.app, session as never)).split('=')[1])
     );
   }
 
@@ -2868,7 +2882,7 @@ describe('the switch the Interaction API makes (#619)', () => {
     const { session } = await harness.sessions.signIn({ realmId: REALM.id, userId });
     owner.cookies.set(
       SESSION_COOKIE_NAME,
-      (await sessionCookie(harness.app, session)).split('=')[1]
+      defined((await sessionCookie(harness.app, session)).split('=')[1])
     );
     return { owner, session };
   }

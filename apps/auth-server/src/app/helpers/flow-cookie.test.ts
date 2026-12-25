@@ -1,5 +1,5 @@
 import Fastify, { type FastifyReply } from 'fastify';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
   env: { SESSION_COOKIE_SECURE: true, INTERACTION_TTL: 1800 },
@@ -39,6 +39,7 @@ async function setCookieOf(write: (reply: FastifyReply) => void): Promise<string
 /** A cookie's attributes, by lower-case name, and its name and value. */
 function parseSetCookie(header: string) {
   const [pair, ...attributes] = header.split(';').map((part) => part.trim());
+  assert.isDefined(pair);
   const eq = pair.indexOf('=');
   return {
     name: pair.slice(0, eq),

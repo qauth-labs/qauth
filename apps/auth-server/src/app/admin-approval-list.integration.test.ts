@@ -1,6 +1,6 @@
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -418,6 +418,7 @@ describe('the approval list and the security operation list (#1321, real contain
     const { realmId, second, requestId } = await waitingRequest();
     const listed = await list(realmId, second, 'view=waiting');
     const [item] = listed.items;
+    assert.isDefined(item);
     expect(item.reason).toBe(MARKUP_NOTE);
     expect(item.display?.reason).toEqual({
       type: 'quote',
@@ -455,7 +456,7 @@ describe('the approval list and the security operation list (#1321, real contain
     ]);
     const consumed = await list(realmId, requester, 'status=consumed');
     // A used approval shows no display any more, as approvals.get answers it.
-    expect(consumed.items[0].display).toBeNull();
+    expect(consumed.items[0]?.display).toBeNull();
     expect((await list(realmId, requester, 'status=pending')).items.map((i) => i.id)).toEqual([
       requestId,
     ]);

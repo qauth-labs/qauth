@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { vi } from 'vitest';
 
 /**
@@ -97,7 +98,7 @@ export function createMemoryInteractionRedis<Base extends object>(
     getdel: vi.fn(async (key: string) => {
       await tick();
       const hook = hooks.findIndex((candidate) => candidate.match(key));
-      if (hook !== -1) await hooks.splice(hook, 1)[0].action();
+      if (hook !== -1) await defined(hooks.splice(hook, 1)[0]).action();
       const value = live(key);
       strings.delete(key);
       return value;
@@ -212,7 +213,7 @@ export function createMemoryInteractionRedis<Base extends object>(
             const results: [Error | null, unknown][] = [];
             for (const [command, args] of queue) {
               try {
-                results.push([null, await combined[command](...args)]);
+                results.push([null, await defined(combined[command])(...args)]);
               } catch (error) {
                 results.push([error as Error, null]);
               }

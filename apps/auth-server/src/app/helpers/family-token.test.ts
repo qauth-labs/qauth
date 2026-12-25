@@ -411,7 +411,7 @@ describe('requireFamilyToken (#509)', () => {
       );
       expect(response.statusCode).toBe(200);
       expect(actChainCheck).toHaveBeenCalledTimes(1);
-      expect(actChainCheck.mock.calls[0][1]).toMatchObject({ act });
+      expect(actChainCheck.mock.calls[0]?.[1]).toMatchObject({ act });
       // A token with no act chain is not handed to the check.
       await call(
         probePath('account', 'delegated'),
@@ -432,7 +432,7 @@ describe('requireFamilyToken (#509)', () => {
         await mint({ aud: API_FAMILY_AUDIENCES.account, act: adminAct })
       );
       expect(response.statusCode).toBe(200);
-      expect(actChainCheck.mock.calls[0][1].act).toEqual(adminAct);
+      expect(actChainCheck.mock.calls[0]?.[1].act).toEqual(adminAct);
     });
 
     it("is refused when the route's check refuses it", async () => {

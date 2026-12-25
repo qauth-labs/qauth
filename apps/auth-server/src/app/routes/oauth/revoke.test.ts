@@ -45,6 +45,8 @@ vi.mock('../../../config/env', () => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import revokeRoute from './revoke';
 
 interface TestContext {
@@ -237,7 +239,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       'client_revocation',
       TX
     );
-    expect(emitUserEventMock.mock.calls[0][3]).toMatchObject({ tx: TX });
+    expect(emitUserEventMock.mock.calls[0]?.[3]).toMatchObject({ tx: TX });
     expect(committed).toEqual([]);
   });
 
@@ -514,7 +516,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       'access-token'
     );
     expect(fastify.redis.setex).toHaveBeenCalledTimes(1);
-    const [key, ttl] = (fastify.redis.setex as unknown as Mock).mock.calls[0];
+    const [key, ttl] = defined((fastify.redis.setex as unknown as Mock).mock.calls[0]);
     expect(key).toBe('revoked-access-token:jti-123');
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(600);

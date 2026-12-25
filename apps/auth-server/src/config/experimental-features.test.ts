@@ -9,6 +9,7 @@ import {
   type ExperimentalItem,
   type ExperimentalSwitches,
 } from '@qauth-labs/shared-stability';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { ExperimentalSwitchConfig } from './experimental-features';
@@ -45,7 +46,8 @@ const SETTINGS = [
 
 const saved = new Map<string, string | undefined>();
 beforeAll(() => {
-  for (const key of [...Object.keys(BASE), ...SETTINGS]) saved.set(key, process.env[key]);
+  for (const key of [...Object.keys(BASE), ...SETTINGS])
+    saved.set(defined(key), process.env[defined(key)]);
 });
 afterAll(() => {
   for (const [key, value] of saved) {
@@ -56,7 +58,7 @@ afterAll(() => {
 
 /** Load the module under a deployment of BASE plus `settings` (`KEY=value`). */
 async function loadWith(settings: readonly string[]) {
-  for (const key of SETTINGS) delete process.env[key];
+  for (const key of SETTINGS) delete process.env[defined(key)];
   for (const [key, value] of Object.entries(BASE)) process.env[key] = value;
   for (const setting of settings) {
     const at = setting.indexOf('=');
@@ -363,7 +365,7 @@ describe('an experimental item whose switch is on', () => {
   // item made up for the test, through the functions the server uses.
   describe('for an item that adds members', () => {
     const SAMPLE: ExperimentalItem = {
-      ...BUILT_SERVER_ITEMS[0],
+      ...defined(BUILT_SERVER_ITEMS[0]),
       id: 'sample-feature',
       switchKey: 'SAMPLE_FEATURE_ENABLED',
       switchValue: 'true',
