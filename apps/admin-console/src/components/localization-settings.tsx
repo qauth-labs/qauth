@@ -143,7 +143,7 @@ export function overrideProblem(
     return t('admin.localization.extra', { placeholders: extra.join(', ') });
   }
   // Every tag left is the message's own: any other `<` or `>` is not text a page takes.
-  if (/[<>]/.test(value.replace(/<\/?[a-z][a-z0-9-]*>/g, ''))) {
+  if (!/^(?:[^<>]|<\/?[a-z][a-z0-9-]*>)*$/.test(value)) {
     return t('admin.localization.brackets');
   }
   return undefined;

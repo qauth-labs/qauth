@@ -183,7 +183,7 @@ describe('the ceremony app names the contract as it is', () => {
     for (const key of overridable) {
       const { message } = SOURCE_CATALOG[key];
       // Two of QAuth's texts name the characters < and > themselves, which a realm's cannot hold.
-      if (/[<>]/.test(message.replace(/<\/?[a-z]+>/g, ''))) continue;
+      if (!/^(?:[^<>]|<\/?[a-z]+>)*$/.test(message)) continue;
       expect(text.test(message), key).toBe(true);
     }
   });

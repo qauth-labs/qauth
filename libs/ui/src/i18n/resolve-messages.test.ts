@@ -129,6 +129,12 @@ describe('resolveMessages', () => {
     expect(shown({ 'ceremony.title': "Use '{x}'" })).toBe('Use {x}');
   });
 
+  it('reads the tags of a text of any length in one pass', () => {
+    for (const start of ['<!--', '<', '<a', '</']) {
+      expect([...messageTags(`${start.repeat(250_000)}<account>`)], start).toEqual(['account']);
+    }
+  });
+
   it('keeps the tags of the message an override replaces, and no other', () => {
     expect([...messageTags('Sent to <account></account>, a < b, <img src=x>')]).toEqual([
       'account',

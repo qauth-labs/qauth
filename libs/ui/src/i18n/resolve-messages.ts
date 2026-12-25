@@ -46,14 +46,15 @@ const MARKUP = /<(?:\/?[A-Za-z][^<>]*|!--[\s\S]*?--|![^<>]*|\?[^<>]*)>/g;
 
 /** A tag of a message, opening or closing, with nothing but its name: `<account>`, `</account>`. */
 const MESSAGE_TAG = /^<\/?([a-z][a-z0-9-]*)>$/;
+/** The same anywhere in a text. A name holds no `<`, so a text of any length is read once. */
+const MESSAGE_TAGS = /<\/?([a-z][a-z0-9-]*)>/g;
 
 const NO_TAGS: ReadonlySet<string> = new Set();
 
 /** The names of the tags `message` holds, such as `account` in `Sent to <account></account>`. */
 export function messageTags(message: string): ReadonlySet<string> {
   const names = new Set<string>();
-  for (const [tag] of message.matchAll(MARKUP)) {
-    const name = MESSAGE_TAG.exec(tag)?.[1];
+  for (const [, name] of message.matchAll(MESSAGE_TAGS)) {
     if (name !== undefined) names.add(name);
   }
   return names;

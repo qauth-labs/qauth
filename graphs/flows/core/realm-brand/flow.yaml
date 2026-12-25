@@ -119,12 +119,12 @@ states:
     description: >-
       The text is read as the message is: with the message's own values, and with no tag but the message's own. Any
       other tag is taken out first.
-    source: libs/ui/src/i18n/resolve-messages.ts:140
+    source: libs/ui/src/i18n/resolve-messages.ts:141
     always:
       - guard: formats
         target: page.realm_text
         say: 'the page formats it'
-        source: libs/ui/src/i18n/resolve-messages.ts:141
+        source: libs/ui/src/i18n/resolve-messages.ts:142
       - target: page.qauth_text
         say: "it is no message, or it needs a value the message has none of: the catalog's own is formatted instead"
         source: libs/ui/src/i18n/translator.ts:156
