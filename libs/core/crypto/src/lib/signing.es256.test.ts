@@ -14,7 +14,7 @@ import {
   type JWK,
   SignJWT,
 } from 'jose';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   exportEncryptionPublicJwk,
@@ -168,6 +168,7 @@ describe('sign / verify (ES256)', () => {
     });
 
     const [header, payload, signature] = token.split('.');
+    assert.isDefined(signature);
     // Flip one base64url character of the signature.
     const flipped = (signature[0] === 'A' ? 'B' : 'A') + signature.slice(1);
 
@@ -185,6 +186,7 @@ describe('sign / verify (ES256)', () => {
     });
 
     const [header, payload, signature] = token.split('.');
+    assert.isDefined(payload);
     const forged = Buffer.from(
       JSON.stringify({
         ...(JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<string, unknown>),

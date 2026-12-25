@@ -90,7 +90,7 @@ export async function createFixtureNetwork(): Promise<FixtureNetwork> {
 
   const dial: Dial = (_hostname, addresses) => {
     dialled.push(addresses.map(({ address }) => address));
-    return connect(ports.get(addresses[0].address) ?? CLOSED_PORT, '127.0.0.1');
+    return connect(ports.get(addresses[0]?.address ?? '') ?? CLOSED_PORT, '127.0.0.1');
   };
   // In this process, not in a fetch process: the fixture dialler cannot cross
   // to one. `process-pool.test.ts` runs exchanges in real fetch processes.

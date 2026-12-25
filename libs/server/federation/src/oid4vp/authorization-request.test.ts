@@ -206,7 +206,7 @@ describe('buildOid4vpAuthorizationRequest — profile gating (fail-closed)', () 
 
 describe('buildOid4vpAuthorizationRequest — Client Identifier Prefixes', () => {
   it('defaults to the profile-preferred prefix', () => {
-    expect(BASE.verifierIdentity.presentedPrefixes[0].prefix).toBe('redirect_uri');
+    expect(BASE.verifierIdentity.presentedPrefixes[0]?.prefix).toBe('redirect_uri');
     expect(build().client_id.startsWith('redirect_uri:')).toBe(true);
   });
 
@@ -342,7 +342,7 @@ function buildSigned(
 
 describe('buildOid4vpAuthorizationRequest — the x509_hash prefix (#377)', () => {
   it('presents x509_hash as the profile-preferred prefix', () => {
-    expect(HAIP.verifierIdentity.presentedPrefixes[0].prefix).toBe('x509_hash');
+    expect(HAIP.verifierIdentity.presentedPrefixes[0]?.prefix).toBe('x509_hash');
     expect(buildSigned().client_id.startsWith('x509_hash:')).toBe(true);
   });
 

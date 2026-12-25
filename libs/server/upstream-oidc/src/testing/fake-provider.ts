@@ -417,7 +417,7 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
     if (authorization !== undefined) {
       const match = /^Basic ([A-Za-z0-9+/=]+)$/.exec(authorization);
       if (match === null) return undefined;
-      const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+      const decoded = Buffer.from(match[1] ?? '', 'base64').toString('utf8');
       const colon = decoded.indexOf(':');
       if (colon < 0) return undefined;
       const client = clients.get(formDecode(decoded.slice(0, colon)));

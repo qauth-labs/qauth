@@ -194,7 +194,7 @@ describe('the password hard action', () => {
     });
     await expect(action.ceilingReached(TARGET)).resolves.toBeUndefined();
     await vi.waitFor(() => expect(sink.error).toHaveBeenCalledTimes(2));
-    expect(sink.error.mock.calls[1][1]).toMatch(/not told/);
+    expect(sink.error.mock.calls[1]?.[1]).toMatch(/not told/);
     expect(stores.clearDisabledAt).not.toHaveBeenCalled();
   });
 

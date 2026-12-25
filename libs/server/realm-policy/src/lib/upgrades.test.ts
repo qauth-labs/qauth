@@ -93,7 +93,7 @@ describe('upgradePathsTo', () => {
 
     (upgrade as { to: string }).to = '1-rc.0';
 
-    expect(paths.get('1-rc.0')?.[0].to).toBe('1-rc.1');
+    expect(paths.get('1-rc.0')?.[0]?.to).toBe('1-rc.1');
     expect(Object.isFrozen(paths.get('1-rc.0'))).toBe(true);
   });
 });

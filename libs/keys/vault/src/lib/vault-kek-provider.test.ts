@@ -16,7 +16,8 @@ import {
   type SignerKeyStore,
 } from '@qauth-labs/server-keys/custody';
 import { createManualClock, type ManualClock } from '@qauth-labs/shared-testing';
-import { afterAll, describe, expect, it } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { afterAll, assert, describe, expect, it } from 'vitest';
 
 import {
   appRoleEnv,
@@ -155,6 +156,7 @@ describe('wrap', () => {
     await provider.wrap(Buffer.from(dek), AAD);
 
     const [encrypt] = transitRequests(double, 'encrypt');
+    assert.isDefined(encrypt);
     expect(encrypt.method).toBe('POST');
     expect(encrypt.token).toBe(token);
     expect(encrypt.body?.['context']).toBe(encodeKeyAad(AAD).toString('base64'));
@@ -174,6 +176,8 @@ describe('wrap', () => {
       `transit/decrypt/${DOUBLE_KEY}`,
     ]);
     const [opened, otherContext] = transitRequests(double, 'decrypt');
+    assert.isDefined(opened);
+    assert.isDefined(otherContext);
     expect(opened.status).toBe(200);
     expect(otherContext.status).toBe(400);
     expect(otherContext.body?.['context']).not.toBe(opened.body?.['context']);
@@ -185,7 +189,7 @@ describe('wrap', () => {
     const { wrapped, kekRef } = await provider.wrap(randomBytes(32), AAD);
 
     expect(kekRef).toBe(`vault:transit/keys/${DOUBLE_KEY}#v1`);
-    const answer = transitRequests(double, 'decrypt')[0].body?.['ciphertext'];
+    const answer = defined(transitRequests(double, 'decrypt')[0]).body?.['ciphertext'];
     expect(answer).toBe(formatCiphertext(1, wrapped));
     expect(Buffer.from(wrapped).toString('latin1')).not.toContain('vault:');
   });
@@ -281,8 +285,8 @@ describe('wrap', () => {
       expect(Buffer.from(await provider.unwrap(wrapped, AAD, kekRef))).toEqual(dek);
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toMatchObject({ variable: 'KEK_VAULT_TRANSIT_KEY' });
-      expect(warnings[0].message).toMatch(reason);
-      expect(warnings[0].message).toMatch(/every wrap is refused/);
+      expect(warnings[0]?.message).toMatch(reason);
+      expect(warnings[0]?.message).toMatch(/every wrap is refused/);
 
       // The warning comes back with the next key check, not with every unwrap.
       await clock.advanceBy(KEY_CHECK_MAX_AGE_MS + 1);
@@ -312,7 +316,7 @@ describe('wrap', () => {
 
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatchObject({ variable: 'KEK_VAULT_TRANSIT_KEY' });
-    expect(warnings[0].message).toMatch(/imported_key=true/);
+    expect(warnings[0]?.message).toMatch(/imported_key=true/);
   });
 
   it('refuses a wrap the key opens under another context, even inside the key check window', async () => {
@@ -336,8 +340,8 @@ describe('wrap', () => {
 
     await provider.wrap(randomBytes(32), AAD);
 
-    expect(transitRequests(double, 'keys')[0].maxResponseBytes).toBe(MAX_KEY_READ_RESPONSE_BYTES);
-    expect(transitRequests(double, 'encrypt')[0].maxResponseBytes).toBeUndefined();
+    expect(transitRequests(double, 'keys')[0]?.maxResponseBytes).toBe(MAX_KEY_READ_RESPONSE_BYTES);
+    expect(defined(transitRequests(double, 'encrypt')[0]).maxResponseBytes).toBeUndefined();
   });
 
   it('refuses a Transit key that is not derived, before sending any data key', async () => {
@@ -428,7 +432,7 @@ describe('unwrap', () => {
     expect(double.requests.map((request) => request.path)).toEqual([
       `transit/decrypt/${DOUBLE_KEY}`,
     ]);
-    expect(double.requests[0].body?.['context']).toBe(encodeKeyAad(AAD).toString('base64'));
+    expect(double.requests[0]?.body?.['context']).toBe(encodeKeyAad(AAD).toString('base64'));
   });
 
   it('fails under a wrong context: Vault refuses the ciphertext', async () => {
@@ -688,7 +692,7 @@ describe('a refused token', () => {
     const provider = doubleProvider(double, { env: appRoleEnv(double, files).env, clock });
     const dek = randomBytes(32);
     const { wrapped, kekRef } = await provider.wrap(Buffer.from(dek), AAD);
-    const first = transitRequests(double, 'encrypt')[0].token as string;
+    const first = defined(transitRequests(double, 'encrypt')[0]).token as string;
 
     double.revokeToken(first);
 

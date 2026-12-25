@@ -136,7 +136,7 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
     calls.revocationBatches += 1;
     return {
       ended: selected.map(endOne),
-      last: selected.length === 0 ? null : selected[selected.length - 1].id,
+      last: selected.at(-1)?.id ?? null,
       selected: selected.length,
     };
   }
@@ -377,7 +377,7 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
       }
       return {
         deleted: doomed.length,
-        last: doomed.length === 0 ? null : doomed[doomed.length - 1].id,
+        last: doomed.at(-1)?.id ?? null,
         selected: doomed.length,
       };
     },

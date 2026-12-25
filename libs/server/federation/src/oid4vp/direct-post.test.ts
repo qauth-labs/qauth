@@ -1,5 +1,5 @@
 import { InvalidRequestError } from '@qauth-labs/shared-errors';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import type { CredentialFormat } from '../profiles/verifier-profile.types';
 import type { DcqlQuery } from './dcql';
@@ -126,6 +126,7 @@ describe('parseVpToken — OID4VP 1.0 §8.1 shape', () => {
 describe('parseVpToken — the safety boundary', () => {
   it('returns opaque, unverified Presentations and never a subject', () => {
     const [parsed] = parseVpToken(JSON.stringify({ pid: [PRESENTATION] }), QUERY, PERMITTED);
+    assert.isDefined(parsed);
 
     expect(Object.keys(parsed).sort()).toEqual(['format', 'presentation', 'queryId']);
     expect(parsed).not.toHaveProperty('subject');

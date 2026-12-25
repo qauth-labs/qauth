@@ -30,7 +30,7 @@ import {
   jwtVerify,
   SignJWT,
 } from 'jose';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 import type {
   JwtPluginOptions,
@@ -206,10 +206,9 @@ function header(token: string): Record<string, unknown> {
 }
 
 function payload(token: string): Record<string, unknown> {
-  return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf-8')) as Record<
-    string,
-    unknown
-  >;
+  return JSON.parse(
+    Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf-8')
+  ) as Record<string, unknown>;
 }
 
 afterEach(() => {
@@ -855,7 +854,8 @@ describe('verifying across a rotation (#492)', () => {
 
       const rotation = await realms.signer.rotateTokenKeys(realms.a.id);
       expect(rotation.retired.map((key) => key.kid)).toEqual([oldKid]);
-      const [{ kid: newKid }] = rotation.activated;
+      const newKid = rotation.activated[0]?.kid;
+      assert.isDefined(newKid);
 
       const response = await app.inject({
         method: 'GET',
@@ -947,13 +947,14 @@ describe('verifying across a rotation (#492)', () => {
         app.jwtUtils.verifyHybridAccessToken(realms.a, before, { requirePqc: true })
       ).resolves.toMatchObject({ sub: 'user-1' });
 
+      const [activated, activatedPqc] = rotation.activated;
       const after = await app.jwtUtils.signHybridAccessToken(realms.a, {
         sub: 'user-1',
         clientId: 'client-1',
       });
       expect(header(after.token)).toMatchObject({
-        kid: rotation.activated[0].kid,
-        pqc_kid: rotation.activated[1].kid,
+        kid: activated?.kid,
+        pqc_kid: activatedPqc?.kid,
       });
       await expect(
         app.jwtUtils.verifyHybridAccessToken(realms.a, after, { requirePqc: true })
@@ -984,7 +985,8 @@ describe('publishing a next key before it signs (#494)', () => {
 
       const { prepublished } = await realms.signer.prepublishTokenKeys(realms.a.id);
       expect(prepublished.map((key) => key.algorithm)).toEqual(['EdDSA']);
-      const [{ kid: nextKid }] = prepublished;
+      const nextKid = prepublished[0]?.kid;
+      assert.isDefined(nextKid);
 
       // Published at once, in its realm's JWKS only, and signing nothing yet.
       const cached = await jwksOf(app, realms.a);
@@ -1031,7 +1033,8 @@ describe('publishing a next key before it signs (#494)', () => {
       const { prepublished } = await realms.signer.prepublishTokenKeys(realms.a.id, {
         algorithm: 'RS256',
       });
-      const [{ kid: rs256Kid }] = prepublished;
+      const rs256Kid = prepublished[0]?.kid;
+      assert.isDefined(rs256Kid);
       expect(kidsOf(await jwksOf(app, realms.a))).toContain(rs256Kid);
       expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual(['EdDSA']);
 
@@ -1064,13 +1067,14 @@ describe('publishing a next key before it signs (#494)', () => {
 
       const rotation = await realms.signer.rotateTokenKeys(realms.a.id);
       expect(rotation.activated).toEqual(prepublished);
+      const [next, nextPqc] = prepublished;
       const after = await app.jwtUtils.signHybridAccessToken(realms.a, {
         sub: 'user-1',
         clientId: 'client-1',
       });
       expect(header(after.token)).toMatchObject({
-        kid: prepublished[0].kid,
-        pqc_kid: prepublished[1].kid,
+        kid: next?.kid,
+        pqc_kid: nextPqc?.kid,
       });
     } finally {
       await app.close();
@@ -1082,7 +1086,9 @@ describe('publishing a next key before it signs (#494)', () => {
     const { prepublished } = await realms.signer.prepublishTokenKeys(realms.a.id);
     // Only the EdDSA half is still `next`, as for a key created without
     // hybrid signing: its activation would leave the old ML-DSA-65 key active.
-    realms.signer.setKeyStatus(realms.a.id, prepublished[1].kid, 'retired');
+    const [, nextPqc] = prepublished;
+    assert.isDefined(nextPqc);
+    realms.signer.setKeyStatus(realms.a.id, nextPqc.kid, 'retired');
     const before = await realms.signer.signer.getVerificationKeys(
       'local',
       realms.a.id,
@@ -1598,7 +1604,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     try {
       const { token, digest, pqcSignature } = await issueHybrid(app, realms.a, store);
       const bytes = Buffer.from(pqcSignature, 'base64url');
-      bytes[0] ^= 0xff;
+      bytes[0] = (bytes[0] ?? 0) ^ 0xff;
       store.entries.set(digest, { pqcSignature: bytes.toString('base64url'), pqcAlg: 'ML-DSA-65' });
       await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
         JWTInvalidError
@@ -3095,6 +3101,7 @@ describe('plain ML-DSA tokens (#1241)', () => {
       const jwk = jwks.keys.find((candidate) => candidate.kid === kid);
       expect(jwk).toMatchObject({ kty: 'AKP', alg: 'ML-DSA-65', use: 'sig' });
       const [encodedHeader, encodedPayload, signature] = idToken.split('.');
+      assert.isDefined(signature);
       const publicKey = createPublicKey({
         key: { kty: 'AKP', alg: 'ML-DSA-65', pub: jwk?.['pub'] } as webcrypto.JsonWebKey,
         format: 'jwk',

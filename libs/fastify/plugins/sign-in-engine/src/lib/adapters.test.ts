@@ -10,6 +10,7 @@ import {
 } from '@qauth-labs/server-sign-in-engine/src/testing/fakes';
 import { STEP_URNS } from '@qauth-labs/server-step-grammar';
 import { getEventType } from '@qauth-labs/shared-events';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -474,7 +475,7 @@ describe('the Argon2id password verifier', () => {
     await verifier.verifyDecoy('guess-1');
     await verifier.verifyDecoy('guess-2');
     expect(argon.hashPassword).toHaveBeenCalledTimes(1);
-    const [secret] = argon.hashPassword.mock.calls[0];
+    const [secret] = defined(argon.hashPassword.mock.calls[0]);
     expect(secret).toMatch(/^[0-9a-f]{64}$/);
     expect(argon.verifyPassword.mock.calls).toEqual([
       [`hash:${secret}`, 'guess-1'],
@@ -544,7 +545,7 @@ describe('the identifier HMAC', () => {
     expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(source.getCookieSecrets).toHaveBeenCalledWith('web', REALM);
     // Both secrets the signer handed over are wiped once used.
-    const handed = await source.getCookieSecrets.mock.results[0].value;
+    const handed = await defined(source.getCookieSecrets.mock.results[0]).value;
     expect(handed.current.secret.every((byte: number) => byte === 0)).toBe(true);
     expect(handed.previous.secret.every((byte: number) => byte === 0)).toBe(true);
   });
@@ -656,7 +657,7 @@ describe('the email-code HMAC (#638)', () => {
     );
     expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(source.getCookieSecrets).toHaveBeenCalledWith('web', REALM);
-    const handed = await source.getCookieSecrets.mock.results[0].value;
+    const handed = await defined(source.getCookieSecrets.mock.results[0]).value;
     expect(handed.current.secret.every((byte: number) => byte === 0)).toBe(true);
     // Another salt, another code or another realm is another digest.
     const again = createCookieSecretEmailCodeDigest(signer());
@@ -1052,23 +1053,23 @@ describe('audit events', () => {
       expect(definition?.data.safeParse(event.data).success, JSON.stringify(record)).toBe(true);
       expect(event.userId).toBe(record.userId ?? null);
     }
-    expect(signInAuditEvent(records[0])).toEqual({
+    expect(signInAuditEvent(defined(records[0]))).toEqual({
       type: 'urn:qauth:event:user.sign_in_step_passed:v1-rc.0',
       data: { step: STEP_URNS.identifier, identifierHmac: HMAC },
       userId: null,
     });
-    expect(signInAuditEvent(records[4])).toEqual({
+    expect(signInAuditEvent(defined(records[4]))).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
       data: { method: 'password', reason: 'account_not_verified', step: STEP_URNS.password },
       userId: USER,
     });
     // A breach-list check that could not be made (#635).
-    expect(signInAuditEvent(records[17])).toEqual({
+    expect(signInAuditEvent(defined(records[17]))).toEqual({
       type: 'urn:qauth:event:user.password_breach_check_failed:v1-rc.0',
       data: { step: STEP_URNS.password, reason: 'lookup_failed' },
       userId: USER,
     });
-    expect(signInAuditEvent(records[15])).toEqual({
+    expect(signInAuditEvent(defined(records[15]))).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
       data: { method: 'password', reason: 'password_rejected', step: STEP_URNS.new_password },
       userId: USER,

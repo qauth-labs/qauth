@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   arrayDisclosure,
@@ -155,7 +155,7 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
     // The holder reveals only the first Disclosure.
     const presentation = await presentSdJwtVc(issued, {
       nonce: NONCE,
-      disclosures: [issued.disclosures[0]],
+      disclosures: issued.disclosures.slice(0, 1),
     });
 
     const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
@@ -280,6 +280,7 @@ describe('validateSdJwtVcPresentation — issuer signature', () => {
     const issued = await issueSdJwtVc();
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
     const [header, payload, signature] = issued.issuerSignedJwt.split('.');
+    assert.isDefined(signature);
     const forgedSignature = `${signature.slice(0, -2)}${signature.endsWith('AA') ? 'BB' : 'AA'}`;
     const forged = presentation.replace(
       issued.issuerSignedJwt,
@@ -614,7 +615,7 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
     const issued = await issueSdJwtVc({ selectiveClaims: { given_name: 'Alice' } });
     const presentation = await presentSdJwtVc(issued, {
       nonce: NONCE,
-      disclosures: [issued.disclosures[0], issued.disclosures[0]],
+      disclosures: [...issued.disclosures.slice(0, 1), ...issued.disclosures.slice(0, 1)],
     });
 
     await expectRejection(
@@ -1113,7 +1114,7 @@ describe('validateSdJwtVcPresentation — claims that may not be selectively dis
     // `disclosures` is in `selectiveClaims` order, so index 1 is `status`.
     const presentation = await presentSdJwtVc(issued, {
       nonce: NONCE,
-      disclosures: [issued.disclosures[1]],
+      disclosures: issued.disclosures.slice(1, 2),
     });
 
     await expectRejection(

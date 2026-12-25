@@ -3,8 +3,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative, resolve, sep } from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import * as ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The delivery role holds no private key (ADR-019 Decisions 8 and 9, issue
@@ -76,7 +77,7 @@ const PACKAGES = workspacePackages();
 function resolveWorkspaceImport(specifier: string): string | undefined {
   const match = /^(@qauth-labs\/[^/]+)(?:\/(.+))?$/.exec(specifier);
   if (!match) return undefined;
-  const found = PACKAGES.get(match[1]);
+  const found = PACKAGES.get(defined(match[1]));
   if (!found) return undefined;
   const subpath = match[2];
   const { dir, manifest } = found;
@@ -238,8 +239,8 @@ describe('the delivery role has no import path to key-loading code', () => {
   ])('fails for a deliberate import of %s', (_label, text, culprit) => {
     const found = violations([{ file: DELIBERATE, text }]);
     expect(found.length).toBeGreaterThan(0);
-    expect(found[0].reason).toContain(culprit);
-    expect(found[0].chain[0]).toBe('libs/server/event-delivery/src/lib/deliberate.ts');
+    expect(found[0]?.reason).toContain(culprit);
+    expect(found[0]?.chain[0]).toBe('libs/server/event-delivery/src/lib/deliberate.ts');
   });
 
   it('fails for a path that reaches key-loading code through another workspace library', () => {
@@ -308,8 +309,11 @@ function boundaryOptions(): unknown {
   const [block] = overrides.filter(
     (override) => override.rules && 'qauth/enforce-module-boundaries' in override.rules
   );
+  assert.isDefined(block);
   expect(block.files).toContain('**/*.ts');
-  return (block.rules as Record<string, [string, unknown]>)['qauth/enforce-module-boundaries'][1];
+  return defined(
+    (block.rules as Record<string, [string, unknown]>)['qauth/enforce-module-boundaries']
+  )[1];
 }
 
 /** `text` as a regular expression that matches it literally. */

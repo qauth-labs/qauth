@@ -10,7 +10,7 @@ import {
   UPSTREAM_STEP_URN,
 } from '@qauth-labs/server-federation';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 import {
   type AuthMethodRouteHost,
@@ -201,7 +201,8 @@ describe('AuthMethod routes', () => {
 
     expect(response.statusCode).toBe(200);
     expect(routeHost.takeTransaction).toHaveBeenCalledTimes(1);
-    const [request] = callbackHandle.mock.calls[0];
+    const [request] = callbackHandle.mock.calls[0] ?? [];
+    assert.isDefined(request);
     // The method sees parameters only: no header, no cookie.
     expect(Object.keys(request).sort()).toEqual(['form', 'method', 'query', 'transaction']);
     expect(request).toEqual({
@@ -346,7 +347,8 @@ describe('AuthMethod routes', () => {
       method: 'GET',
       url: `/upstream/oidc_corp/callback?state=${BINDING}&long=${'x'.repeat(8193)}&${many}`,
     });
-    const [request] = callbackHandle.mock.calls[0];
+    const [request] = callbackHandle.mock.calls[0] ?? [];
+    assert.isDefined(request);
     const query = (request as { query: Record<string, unknown> }).query;
     expect(query['long']).toBeUndefined();
     expect(Object.keys(query)).toHaveLength(64);
@@ -393,7 +395,7 @@ describe('AuthMethod routes', () => {
     const response = await booted.app.inject({ method: 'POST', url: '/upstream/oidc_corp/start' });
     expect(response.headers['location']).toBeUndefined();
     expect(routeHost.complete).toHaveBeenCalledTimes(1);
-    const [, outcome] = routeHost.complete.mock.calls[0];
+    const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
     expect(outcome).toBeInstanceOf(AuthMethodFaultError);
     expect((outcome as AuthMethodFaultError).methodType).toBe('oidc_corp');
     expect(routeHost.takeTransaction).not.toHaveBeenCalled();
@@ -419,7 +421,7 @@ describe('AuthMethod routes', () => {
       url: '/upstream/oidc_corp/callback',
     });
     expect(response.statusCode).toBe(200);
-    const [, outcome] = routeHost.complete.mock.calls[0];
+    const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
     expect(outcome).toBeInstanceOf(AuthMethodFaultError);
     expect((outcome as Error).cause).toBe(thrown);
   });
@@ -446,7 +448,7 @@ describe('AuthMethod routes', () => {
     // The host's completion answers, not a raw 500.
     expect(response.statusCode).toBe(200);
     expect(routeHost.takeTransaction).toHaveBeenCalledTimes(1);
-    const [, outcome] = routeHost.complete.mock.calls[0];
+    const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
     expect(outcome).toBeInstanceOf(AuthMethodFaultError);
     expect((outcome as Error).message).toBe('AuthMethod oidc_corp: the callback route threw');
     expect((outcome as Error).cause).toBe(thrown);
@@ -465,7 +467,7 @@ describe('AuthMethod routes', () => {
     });
     expect(response.statusCode).toBe(200);
     expect(callbackHandle).not.toHaveBeenCalled();
-    const [, outcome] = routeHost.complete.mock.calls[0];
+    const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
     expect(outcome).toBeInstanceOf(AuthMethodFaultError);
     expect((outcome as Error).message).toBe(
       "AuthMethod oidc_corp: the method's context could not be built"
@@ -479,7 +481,8 @@ describe('AuthMethod routes', () => {
       method: 'GET',
       url: `/upstream/oidc_corp/callback?__proto__=x&state=${BINDING}`,
     });
-    const [request] = callbackHandle.mock.calls[0];
+    const [request] = callbackHandle.mock.calls[0] ?? [];
+    assert.isDefined(request);
     expect(Object.getPrototypeOf(request.query)).toBeNull();
     // An own member named __proto__, as the query the handler sees holds it;
     // compared as entries, so the test never builds such an object itself.
@@ -501,7 +504,7 @@ describe('AuthMethod routes', () => {
     });
     expect(providers.map((provider) => provider.type)).toEqual(['password', 'oidc_corp']);
     expect(providers[1]).toBe(corp);
-    expect(createPasswordProvider().type).toBe(providers[0].type);
+    expect(createPasswordProvider().type).toBe(providers[0]?.type);
   });
 });
 

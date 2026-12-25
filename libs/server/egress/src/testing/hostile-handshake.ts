@@ -27,7 +27,10 @@ function bigInteger(value: bigint): Buffer {
   if (hex.length % 2 === 1) hex = `0${hex}`;
   const bytes = Buffer.from(hex, 'hex');
   // A leading bit of 1 would make the INTEGER negative.
-  return der(0x02, (bytes[0] & 0x80) !== 0 ? Buffer.concat([Buffer.from([0]), bytes]) : bytes);
+  return der(
+    0x02,
+    ((bytes[0] ?? 0) & 0x80) !== 0 ? Buffer.concat([Buffer.from([0]), bytes]) : bytes
+  );
 }
 
 /**

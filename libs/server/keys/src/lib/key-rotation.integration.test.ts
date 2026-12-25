@@ -20,9 +20,10 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { compactVerify, decodeProtectedHeader, importJWK, type JWK } from 'jose';
 import { Pool, type PoolClient } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import { createPgKeyStore } from '../testing/pg-key-store';
@@ -130,7 +131,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
       'INSERT INTO realms (name, issuer) VALUES ($1, $2) RETURNING id',
       [`realm-${Math.random().toString(36).slice(2)}`, ISSUER]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   /** A realm provisioned at `T0`, and the means to rotate it and read it at the clock's time. */
@@ -220,13 +221,15 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
     const created = await w.run();
     expect(created.failures).toEqual([]);
     const [next] = stepsOf(created.steps, 'token_signing', 'next_created');
+    assert.isDefined(next);
     expect(next).toMatchObject({ activatesAt: T0 + 90 * DAY });
-    const newKid = next.kind === 'next_created' ? next.keys[0].kid : '';
+    const newKid = next.kind === 'next_created' ? defined(next.keys[0]).kid : '';
     expect(await w.jwksKids()).toEqual(expect.arrayContaining([oldKid, newKid]));
     expect(await kidOf(await w.sign())).toBe(oldKid);
     // The next SET key is in the SSF transmitter's JWKS from now on.
     const [event] = stepsOf(created.steps, 'event_signing', 'next_created');
-    const eventKid = event.kind === 'next_created' ? event.keys[0].kid : '';
+    assert.isDefined(event);
+    const eventKid = event.kind === 'next_created' ? defined(event.keys[0]).kid : '';
     const ssf = await w.signer().getJwks('local', w.realmId, 'event_signing');
     expect(ssf.keys.map((key) => key.kid)).toContain(eventKid);
     expect((await tokenKeyRows(w.realmId)).map((row) => row.status)).toEqual(['active', 'next']);
@@ -280,6 +283,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
     );
     expect(step.retainedUntil).toBe(step.switchAt + 30 * DAY);
     const [retired] = await tokenKeyRows(w.realmId);
+    assert.isDefined(retired);
     expect(retired.public_unpublish_at).toBe(String(step.switchAt + 30 * DAY));
   });
 
@@ -364,7 +368,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
     expect(await kidOf(await w.sign())).toBe(oldKid);
 
     w.clock.now = T0 + 107 * DAY;
-    expect(rotatedStep((await w.run()).steps, 'token_signing').retired[0].kid).toBe(oldKid);
+    expect(rotatedStep((await w.run()).steps, 'token_signing').retired[0]?.kid).toBe(oldKid);
   });
 
   it('rotates once when two nodes run at the same time', async () => {
@@ -410,7 +414,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
 
     w.clock.now = step.switchAt;
     const after = await w.signer().getCookieSecrets('local', w.realmId);
-    expect(after.current.kid).toBe(step.activated[0].kid);
+    expect(after.current.kid).toBe(defined(step.activated[0]).kid);
     expect(after.previous?.kid).toBe(first.current.kid);
     expect(after.previous?.secret.equals(first.current.secret)).toBe(true);
 
@@ -437,7 +441,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
     /** The id of the transaction `tx` runs, as Postgres names it. */
     async function xactId(tx: PoolClient): Promise<string> {
       const { rows } = await tx.query<{ xid: string }>('SELECT pg_current_xact_id()::text AS xid');
-      return rows[0].xid;
+      return defined(rows[0]).xid;
     }
 
     /** A single-use approval of the rotation of `purpose` in `realmId`, which records the transaction it was used in. */
@@ -484,8 +488,9 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
 
       const record = await rotateNow(w, 'token_signing');
       const [next] = record.next;
+      assert.isDefined(next);
       expect(next).toMatchObject({ created: true, activatesAt: T0 + 17 * DAY });
-      const newKid = next.keys[0].kid;
+      const newKid = defined(next.keys[0]).kid;
       // In the JWKS at once, published from the moment it was stored; it signs nothing yet.
       expect(await w.jwksKids()).toEqual(expect.arrayContaining([oldKid, newKid]));
       expect(await kidOf(await w.sign())).toBe(oldKid);
@@ -531,21 +536,21 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
           WHERE realm_id = $1 AND purpose = 'token_signing' AND status = 'next'`,
         [w.realmId]
       );
-      expect(rows[0].n).toBe(1);
+      expect(rows[0]?.n).toBe(1);
     });
 
     it('rotates both halves of a hybrid purpose', async () => {
       const w = await world(true);
       w.clock.now = T0 + DAY;
       const record = await rotateNow(w, 'token_signing');
-      expect(record.next[0].keys.map((key) => key.algorithm).sort()).toEqual([
+      expect(record.next[0]?.keys.map((key) => key.algorithm).sort()).toEqual([
         'EdDSA',
         'ML-DSA-65',
       ]);
       const next = (await tokenKeyRows(w.realmId)).filter((row) => row.status === 'next');
       expect(next.map((row) => row.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
-      expect(next[0].pair_id).not.toBeNull();
-      expect(next[0].pair_id).toBe(next[1].pair_id);
+      expect(defined(next[0]).pair_id).not.toBeNull();
+      expect(next[0]?.pair_id).toBe(defined(next[1]).pair_id);
       expect(await w.jwksKids()).toEqual(expect.arrayContaining(next.map((row) => row.kid)));
 
       w.clock.now = T0 + 8 * DAY;
@@ -570,7 +575,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
           // The new key is written in this transaction, and no other
           // connection sees it before the transaction commits.
           const query = 'SELECT kid FROM realm_keys WHERE realm_id = $1 AND kid = $2';
-          const params = [w.realmId, entry.next[0].keys[0].kid];
+          const params = [w.realmId, defined(defined(entry.next[0]).keys[0]).kid];
           expect((await tx.query(query, params)).rows).toHaveLength(1);
           expect((await db().query(query, params)).rows).toEqual([]);
         },
@@ -645,6 +650,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
       const w = await world(true);
       w.clock.now = T0 + 10 * DAY;
       const [lead, companion] = (await tokenKeyRows(w.realmId)).map((row) => row.kid);
+      assert.isDefined(lead);
       const oldToken = await w.sign();
       expect(await w.verifies(oldToken)).toBe(true);
 
@@ -687,13 +693,13 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
       expect(await w.jwksKids()).not.toEqual(expect.arrayContaining([companion]));
       expect(await w.verifies(oldToken)).toBe(false);
       const newToken = await w.sign();
-      expect(await kidOf(newToken)).toBe(record.replacements[0].kid);
+      expect(await kidOf(newToken)).toBe(defined(record.replacements[0]).kid);
       expect(await w.verifies(newToken)).toBe(true);
     });
 
     it('rolls the keys and the denylist back when its hook fails, and retires once when two nodes race', async () => {
       const w = await world();
-      const [{ kid }] = await tokenKeyRows(w.realmId);
+      const { kid } = defined((await tokenKeyRows(w.realmId))[0]);
       const before = await tokenKeyRows(w.realmId);
       await expect(
         retireNow(w, kid, async (_record, tx) => {

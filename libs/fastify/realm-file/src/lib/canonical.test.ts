@@ -175,12 +175,12 @@ describe('canonicalRealmFile', () => {
       ['web', 'Roles'],
       ['notes:read', 'Tier'],
     ]);
-    expect(mappers[1].definition).toEqual({
+    expect(mappers[1]?.definition).toEqual({
       type: 'role',
       claim: ['z', 'a'],
       tokens: ['access_token', 'userinfo'],
     });
-    const tier = mappers[2].definition as { value: Record<string, unknown> };
+    const tier = mappers[2]?.definition as { value: Record<string, unknown> };
     expect(JSON.stringify(tier.value)).toBe('{"plan":[{"a":2,"z":1},"b","a"],"seats":25}');
   });
 

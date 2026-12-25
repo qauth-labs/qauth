@@ -1,4 +1,5 @@
 import { SEND_CAP_POLICY } from '@qauth-labs/server-sign-in-engine';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -91,7 +92,7 @@ describe('createRedisSendCaps (#637)', () => {
       passHash: mailPassHash('p'.repeat(43)),
     });
 
-    const [{ keys, args }] = redis.calls;
+    const { keys, args } = defined(redis.calls[0]);
     expect(keys).toHaveLength(8);
     for (const key of keys) expect(key.startsWith(`send-caps:{${REALM}}:`)).toBe(true);
     expect(keys.join(' ')).not.toContain('first-party-app');

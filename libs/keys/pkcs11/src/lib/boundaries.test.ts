@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
 import * as ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The Nx constraints of `.oxlintrc.json` for a KEK adapter (ADR-019
@@ -75,8 +75,9 @@ function boundaryOptions(): unknown {
   const [block] = overrides.filter(
     (override) => override.rules && 'qauth/enforce-module-boundaries' in override.rules
   );
+  assert.isDefined(block);
   expect(block.files).toContain('**/*.ts');
-  return (block.rules as Record<string, [string, unknown]>)['qauth/enforce-module-boundaries'][1];
+  return (block.rules as Record<string, [string, unknown]>)['qauth/enforce-module-boundaries']?.[1];
 }
 
 /** `text` as a regular expression that matches it literally. */

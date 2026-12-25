@@ -1,6 +1,6 @@
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 import type { JWK } from 'jose';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   createKeyAttestationPki,
@@ -339,6 +339,7 @@ describe('validateKeyAttestation — token shape and freshness', () => {
     });
 
     const [header, payload, signature] = signed.split('.');
+    assert.isDefined(header);
     const declared = JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as Record<
       string,
       unknown
@@ -360,6 +361,7 @@ describe('validateKeyAttestation — token shape and freshness', () => {
     });
 
     const [header, payload, signature] = signed.split('.');
+    assert.isDefined(header);
     const declared = JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as Record<
       string,
       unknown
@@ -403,7 +405,7 @@ describe('validateKeyAttestation — token shape and freshness', () => {
 
     expect(attestation.split('.')).toHaveLength(3);
     expect(
-      JSON.parse(Buffer.from(attestation.split('.')[0], 'base64url').toString('utf8'))
+      JSON.parse(Buffer.from(attestation.split('.')[0] ?? '', 'base64url').toString('utf8'))
     ).toMatchObject({ typ: KEY_ATTESTATION_TYP });
     expect((await validate(attestation)).outcome).toBe('validated');
   });
@@ -459,6 +461,7 @@ describe('validateKeyAttestation — token shape and freshness', () => {
     });
 
     const [header, payload, signature] = attestation.split('.');
+    assert.isDefined(payload);
     const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<
       string,
       unknown

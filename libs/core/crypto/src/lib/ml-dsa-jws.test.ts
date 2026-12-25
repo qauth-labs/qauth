@@ -1,7 +1,7 @@
 import { createPublicKey, verify as nodeVerify, type webcrypto } from 'node:crypto';
 
 import { decodeProtectedHeader } from 'jose';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { ML_DSA_ALGORITHMS, type MlDsaAlgorithm } from './algorithms';
 import { getSignatureBackend } from './backend-registry';
@@ -52,6 +52,7 @@ describe.each(ML_DSA_ALGORITHMS)('a plain %s JWS (#1241)', (alg) => {
     const { privateKey, pub } = keysOf(alg);
     const token = sign(privateKey);
     const [header, payload, signature] = token.split('.');
+    assert.isDefined(signature);
     const publicKey = createPublicKey({
       key: { kty: 'AKP', alg, pub } as webcrypto.JsonWebKey,
       format: 'jwk',
@@ -116,6 +117,7 @@ describe('verifyMlDsaJwsWithHeader refuses (#1241)', () => {
 
   it('a signature of another length, and one in non-canonical base64url', async () => {
     const [header, payload, signature] = sign(privateKey).split('.');
+    assert.isDefined(signature);
     await expect(
       verifyMlDsaJwsWithHeader(
         `${header}.${payload}.${signature.slice(0, -4)}`,
@@ -130,6 +132,7 @@ describe('verifyMlDsaJwsWithHeader refuses (#1241)', () => {
     // reads the same bytes in a lenient decoder, a second form of one token.
     const keys87 = keysOf('ML-DSA-87');
     const [header, payload, signature] = sign(keys87.privateKey).split('.');
+    assert.isDefined(signature);
     const last = signature.at(-1) ?? 'A';
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
     const flipped = alphabet[alphabet.indexOf(last) ^ 1];

@@ -1,4 +1,5 @@
 import { loadVectors } from '@qauth-labs/shared-test-vectors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { fakeReplayStore } from '../testing/proofs';
@@ -34,7 +35,7 @@ const vectors = loadVectors<VectorInput, { results: VectorResult[] }>('dpop/proo
 /** A nonce source that hands out the first accepted value and accepts exactly the listed ones. */
 function listedNonces(accepted: readonly string[]): DpopNonceSource {
   return {
-    current: () => accepted[0],
+    current: () => defined(accepted[0]),
     accepts: (nonce) => accepted.includes(nonce),
   };
 }

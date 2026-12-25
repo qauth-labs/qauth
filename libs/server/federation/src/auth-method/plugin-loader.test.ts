@@ -3,7 +3,7 @@ import {
   authMethodPluginManifest,
   defineUpstreamOidcPreset,
 } from '@qauth-labs/plugin-sdk';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { createSampleAuthMethod } from '../../testing/sample-auth-method.fixture';
@@ -132,6 +132,7 @@ describe('loadAuthMethodPlugins (#600)', () => {
   it('keeps a frozen snapshot of the method, not the object the package exported', async () => {
     const exported = sample('corp_sso');
     const [plugin] = await loadModules({ [THIRD_PARTY]: { authMethod: exported } });
+    assert.isDefined(plugin);
     expect(plugin.method).not.toBe(exported);
     expect(Object.isFrozen(plugin.method)).toBe(true);
     (exported as { type: string }).type = 'wallet';
@@ -298,6 +299,7 @@ describe('loadAuthMethodPlugins: a package that exports an upstream OpenID Conne
   it("builds the method with the server's builder and records how it was built", async () => {
     const build = builder();
     const [plugin] = await load({ upstreamOidcPreset: preset }, build);
+    assert.isDefined(plugin);
     expect(build).toHaveBeenCalledTimes(1);
     expect(build).toHaveBeenCalledWith(preset);
     expect(plugin).toMatchObject({

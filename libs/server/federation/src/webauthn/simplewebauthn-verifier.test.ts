@@ -169,7 +169,7 @@ describe('createSimpleWebAuthnVerifier against the WebAuthn Level 3 test vectors
       const attestationObject = Buffer.from(vector.registration.attestationObject, 'hex');
       // The packed statement's `sig` is a DER ECDSA signature: flip a byte of it.
       const sig = attestationObject.indexOf(Buffer.from('63736967', 'hex')) + 6;
-      attestationObject[sig + 10] ^= 0x01;
+      attestationObject[sig + 10] = (attestationObject[sig + 10] ?? 0) ^ 0x01;
       const response = w3cRegistrationResponse(vector) as RegistrationResponseJSON;
       expect(
         await rejectionOf(
@@ -322,7 +322,7 @@ describe('createSimpleWebAuthnVerifier against the WebAuthn Level 3 test vectors
     it('refuses a signature that does not verify', async () => {
       const check = await assertionCheck(W3C_WEBAUTHN_VECTORS.packedEd25519);
       const signature = Buffer.from(check.response.response.signature, 'base64url');
-      signature[5] ^= 0x01;
+      signature[5] = (signature[5] ?? 0) ^ 0x01;
       const response = {
         ...check.response,
         response: { ...check.response.response, signature: signature.toString('base64url') },
@@ -365,7 +365,7 @@ describe('createSimpleWebAuthnVerifier against the WebAuthn Level 3 test vectors
     it('refuses authenticator data without the UP flag', async () => {
       const check = await assertionCheck(W3C_WEBAUTHN_VECTORS.packedEs256);
       const authenticatorData = Buffer.from(check.response.response.authenticatorData, 'base64url');
-      authenticatorData[32] &= ~0x01;
+      authenticatorData[32] = (authenticatorData[32] ?? 0) & ~0x01;
       const response = {
         ...check.response,
         response: {
@@ -381,7 +381,7 @@ describe('createSimpleWebAuthnVerifier against the WebAuthn Level 3 test vectors
     it('refuses BS without BE', async () => {
       const check = await assertionCheck(W3C_WEBAUTHN_VECTORS.packedEd25519);
       const authenticatorData = Buffer.from(check.response.response.authenticatorData, 'base64url');
-      authenticatorData[32] |= 0x10;
+      authenticatorData[32] = (authenticatorData[32] ?? 0) | 0x10;
       const response = {
         ...check.response,
         response: {

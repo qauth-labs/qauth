@@ -88,8 +88,8 @@ describe('an upstream ID token whose provider requires a post-quantum signature 
     expect(outcome.kind).toBe('result');
     const calls = referenceCalls(s.host);
     expect(calls).toHaveLength(1);
-    expect(new URL(calls[0]).pathname).toBe('/pqc/signature');
-    expect(new URL(calls[0]).searchParams.get('digest')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(new URL(calls[0] ?? '').pathname).toBe('/pqc/signature');
+    expect(new URL(calls[0] ?? '').searchParams.get('digest')).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
   it.each([
@@ -129,7 +129,7 @@ describe('an upstream ID token whose provider requires a post-quantum signature 
       return result;
     };
     await signIn(s);
-    expect(new URL(referenceCalls(s.host)[0]).searchParams.get('digest')).toBe(
+    expect(new URL(referenceCalls(s.host)[0] ?? '').searchParams.get('digest')).toBe(
       jwsSigningInputDigest(idToken)
     );
   });

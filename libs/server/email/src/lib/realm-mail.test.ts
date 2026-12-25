@@ -679,7 +679,7 @@ describe('createRealmMailService (#529)', () => {
       (transport: MailTransport, recordKeyExchange?: (socket: unknown) => void): EmailProvider => ({
         async sendEmail() {
           if (transport.provider === 'smtp')
-            recordKeyExchange?.(socketWith(groups[transport.host]));
+            recordKeyExchange?.(socketWith(groups[transport.host] ?? ''));
           return { success: true, messageId: 'sent' };
         },
       })

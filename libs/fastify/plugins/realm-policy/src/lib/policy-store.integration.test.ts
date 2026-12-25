@@ -40,6 +40,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createRealmPolicyStorage } from './storage';
@@ -113,7 +114,7 @@ describe('policy store over the realms table (integration)', () => {
        VALUES ($1, 'development', $2::jsonb) RETURNING id`,
       [name, JSON.stringify(scopes)]
     );
-    return realm.id;
+    return defined(realm).id;
   }
 
   async function row(realmId: string): Promise<Record<string, unknown>> {
@@ -171,9 +172,11 @@ describe('policy store over the realms table (integration)', () => {
       policies_version: 2,
     });
     const members = stored['policies'] as Record<string, Record<string, unknown>>;
-    expect(Object.keys(members['tokens'])).not.toContain('accessTokenLifespanSeconds');
-    expect(Object.keys(members['tokens'])).not.toContain('refreshTokenLifespanSeconds');
-    expect(Object.keys(members['registration'])).not.toContain('dynamicRegistrationAllowedScopes');
+    expect(Object.keys(defined(members['tokens']))).not.toContain('accessTokenLifespanSeconds');
+    expect(Object.keys(defined(members['tokens']))).not.toContain('refreshTokenLifespanSeconds');
+    expect(Object.keys(defined(members['registration']))).not.toContain(
+      'dynamicRegistrationAllowedScopes'
+    );
     expect(members['posture']).toBeUndefined();
 
     const read = await store.get(realm.id);
@@ -546,7 +549,7 @@ describe('policy store over the realms table (integration)', () => {
           `SELECT count(*) FROM pg_stat_activity
             WHERE datname = current_database() AND wait_event_type = 'Lock'`
         );
-        if (Number(waiting.count) > 0) return;
+        if (Number(defined(waiting).count) > 0) return;
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
       throw new Error('node B never waited on the realm row');
@@ -587,7 +590,7 @@ describe('policy store over the realms table (integration)', () => {
     } = await db().pool.query<{ text: string }>(
       `SELECT row_to_json(realms)::text AS text FROM realms`
     );
-    expect(stored.text).not.toContain(SECRET);
-    expect(stored.text).toContain('smtp.example.com');
+    expect(defined(stored).text).not.toContain(SECRET);
+    expect(defined(stored).text).toContain('smtp.example.com');
   });
 });

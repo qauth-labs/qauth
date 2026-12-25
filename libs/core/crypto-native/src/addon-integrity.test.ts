@@ -116,7 +116,7 @@ describe('verifyAddonIntegrity', () => {
 
   it('REJECTS a single-byte flip in the addon', () => {
     const flipped = Buffer.from(ADDON_BYTES);
-    flipped[0] ^= 0x01;
+    flipped[0] = (flipped[0] ?? 0) ^ 0x01;
     writeAddon(flipped, `${sha256(ADDON_BYTES)}\n`);
     expect(verifyAddonIntegrity(addonPath, 'enforce').status).toBe('rejected');
   });

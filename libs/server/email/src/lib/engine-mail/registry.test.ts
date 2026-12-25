@@ -86,7 +86,7 @@ const ATTACHED_LOGO = `cid:${QAUTH_MAIL_LOGO_IMAGE.contentId}`;
  */
 function linksOf(html: string, text: string): string[] {
   const attributes = [...html.matchAll(/\b(?:href|src)\s*=\s*"([^"]*)"/gi)]
-    .map((match) => match[1])
+    .map((match) => match[1] ?? '')
     .filter((link) => link !== ATTACHED_LOGO);
   const spelled = [...text.matchAll(/[a-z][a-z0-9+.-]*:\/\/[^\s\]<>"')]+/gi)].map(
     (match) => match[0]

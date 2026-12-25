@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
@@ -45,6 +45,8 @@ const TIGHTENING: ChangePreviewData = {
     },
   ],
 };
+const [CHANGE] = TIGHTENING.changes;
+assert.isDefined(CHANGE);
 
 const LABELS: Record<string, string> = {
   'password.minLength': 'Minimum password length',
@@ -150,7 +152,7 @@ describe('DiffBeforeSave', () => {
   it('shows a field with no label by its path', async () => {
     await renderDiff({
       ...TIGHTENING,
-      changes: [{ ...TIGHTENING.changes[0], path: 'bruteForce.maxAttempts' }],
+      changes: [{ ...CHANGE, path: 'bruteForce.maxAttempts' }],
     });
     await expect.element(page.getByRole('rowheader')).toHaveTextContent('bruteForce.maxAttempts');
   });
@@ -192,7 +194,7 @@ describe('DiffBeforeSave', () => {
     // … and a loosening the server classes as an ordinary write saves at once.
     const second = await renderDiff({
       ...TIGHTENING,
-      changes: [{ ...TIGHTENING.changes[0], direction: 'loosening' }],
+      changes: [{ ...CHANGE, direction: 'loosening' }],
     });
     await userEvent.click(saveButton);
     expect(second.onSave).toHaveBeenCalledOnce();

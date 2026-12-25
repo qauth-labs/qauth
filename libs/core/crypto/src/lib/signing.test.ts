@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { CryptoVerificationError } from './errors';
 import { generateSigningKeyPair } from './key-management';
@@ -147,6 +147,7 @@ describe('sign() protected-header invariant (#248 F6)', () => {
   /** Decode a compact JWS protected header without verifying (test-only). */
   function decodeHeader(token: string): Record<string, unknown> {
     const [encodedHeader] = token.split('.');
+    assert.isDefined(encodedHeader);
     return JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf-8')) as Record<
       string,
       unknown
@@ -229,6 +230,7 @@ describe('sign() typed typ member (#283, RFC 9068 §2.1)', () => {
   /** Decode a compact JWS protected header without verifying (test-only). */
   function decodeHeader(token: string): Record<string, unknown> {
     const [encodedHeader] = token.split('.');
+    assert.isDefined(encodedHeader);
     return JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf-8')) as Record<
       string,
       unknown

@@ -55,7 +55,8 @@ function pinDynamicRefs(value: unknown, target: string): unknown {
   if (Array.isArray(value)) return value.map((item) => pinDynamicRefs(item, target));
   if (typeof value !== 'object' || value === null) return value;
   const entries = Object.entries(value);
-  if (entries.length === 1 && entries[0][0] === '$dynamicRef' && entries[0][1] === '#meta') {
+  const [only] = entries;
+  if (entries.length === 1 && only?.[0] === '$dynamicRef' && only[1] === '#meta') {
     return { $ref: target };
   }
   return Object.fromEntries(entries.map(([key, inner]) => [key, pinDynamicRefs(inner, target)]));

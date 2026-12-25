@@ -214,7 +214,7 @@ describe('the SDK client against a KMS endpoint', () => {
       'TrentService.Decrypt',
       'TrentService.Decrypt',
     ]);
-    expect(received[0].body).toMatchObject({
+    expect(received[0]?.body).toMatchObject({
       KeyId: DOUBLE_KEY_ARN,
       EncryptionContext: { 'qauth:realm-id': 'realm-a', 'qauth:kid': 'kid-1' },
       EncryptionAlgorithm: 'SYMMETRIC_DEFAULT',

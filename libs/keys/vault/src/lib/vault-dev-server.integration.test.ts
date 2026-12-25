@@ -32,6 +32,7 @@ import {
   type WrappedSignerKey,
 } from '@qauth-labs/server-keys/custody';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 
 import { type StartedVault, startVaultContainer } from '../testing/vault-container';
@@ -68,7 +69,7 @@ const AAD: KeyAad = Object.freeze({
 function guidePolicy(name: string): string {
   const match = /```hcl\n([\s\S]+?)```/.exec(readFileSync(README, 'utf8'));
   if (match === null) throw new Error('The README has no hcl policy block');
-  return match[1].replaceAll(`/${KEY}"`, `/${name}"`);
+  return defined(match[1]).replaceAll(`/${KEY}"`, `/${name}"`);
 }
 
 let dockerUp = false;
@@ -212,7 +213,11 @@ function rewrapStore(rows: StoredKey[]): KekRewrapStore<null> {
           row.wrappedDek.equals(change.fromWrappedDek)
       );
       if (index === -1) return false;
-      rows[index] = { ...rows[index], wrappedDek: change.wrappedDek, kekRef: change.kekRef };
+      rows[index] = {
+        ...defined(rows[index]),
+        wrappedDek: change.wrappedDek,
+        kekRef: change.kekRef,
+      };
       return true;
     },
   };
@@ -441,7 +446,7 @@ describe('vault against a Vault dev server', () => {
       for (let index = 0; index < 12; index += 1) {
         const signing = index % 3 !== 0;
         const identity: KeyIdentity = {
-          realmId: realms[index % 2],
+          realmId: defined(realms[index % 2]),
           purpose: signing ? 'token_signing' : 'data_at_rest',
           scopeId: null,
           kid: `kid-${index}`,
@@ -497,10 +502,10 @@ describe('vault against a Vault dev server', () => {
       for (const [index, row] of rows.entries()) {
         // Only the wrapped data key changed.
         expect(row.kekRef).toBe(v2);
-        expect(row.ciphertext).toEqual(before[index].ciphertext);
-        expect(row.iv).toEqual(before[index].iv);
-        expect(row.aadVersion).toBe(before[index].aadVersion);
-        expect(row.wrappedDek.equals(before[index].wrappedDek)).toBe(false);
+        expect(row.ciphertext).toEqual(defined(before[index]).ciphertext);
+        expect(row.iv).toEqual(defined(before[index]).iv);
+        expect(row.aadVersion).toBe(defined(before[index]).aadVersion);
+        expect(row.wrappedDek.equals(defined(before[index]).wrappedDek)).toBe(false);
       }
 
       // Once Vault decrypts version 2 alone, a restarted signer opens every
@@ -512,7 +517,10 @@ describe('vault against a Vault dev server', () => {
         expect(material.equals(materials.get(row.kid) as Buffer)).toBe(true);
         material.fill(0);
       }
-      await expectCode(openKeyMaterial(restarted, before[0], before[0]), 'KEK_UNKNOWN_REF');
+      await expectCode(
+        openKeyMaterial(restarted, defined(before[0]), defined(before[0])),
+        'KEK_UNKNOWN_REF'
+      );
       expect(await createKekRewrap({ store, kekProvider: restarted }).census()).toEqual([
         { kekRef: v2, rows: 12, current: true, opens: true },
       ]);

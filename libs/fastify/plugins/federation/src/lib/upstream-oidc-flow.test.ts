@@ -39,7 +39,7 @@ import {
 } from '@qauth-labs/server-upstream-oidc/src/testing/fake-provider';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { decodeProtectedHeader } from 'jose';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { type AuthMethodRouteHost, authMethodRoutesPlugin } from './auth-method-routes';
 import { createConfiguredProviders } from './configured-providers';
@@ -352,7 +352,10 @@ function browser(app: FastifyInstance) {
       const setCookie = response.headers['set-cookie'];
       for (const line of Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : []) {
         const [pair] = line.split(';');
+        assert.isDefined(pair);
         const [name, value] = pair.split('=');
+        assert.isDefined(value);
+        assert.isDefined(name);
         jar.set(name, value);
       }
       return response;
@@ -417,6 +420,7 @@ describe('the code flow with PKCE, against a mock provider', () => {
 
       // The provider redeemed the code with the verifier and these credentials.
       const form = publicProvider.tokenRequests[tokenRequestsBefore];
+      assert.isDefined(form);
       expect(form.get('code_verifier')).toMatch(/^[A-Za-z0-9_-]{43}$/);
       const tokenCall = publicServer.requests.filter((r) => r.url === '/token').at(-1);
       if (authentication === 'client_secret_basic') {
@@ -431,7 +435,7 @@ describe('the code flow with PKCE, against a mock provider', () => {
         const jwks = await signer.signer.getUpstreamJwks('api', realmId, type);
         expect(decodeProtectedHeader(assertion)).toMatchObject({
           alg: 'RS256',
-          kid: jwks.keys[0].kid,
+          kid: jwks.keys[0]?.kid,
           typ: 'client-authentication+jwt',
         });
         expect(publicProvider.assertions[assertionsBefore]).toMatchObject({
