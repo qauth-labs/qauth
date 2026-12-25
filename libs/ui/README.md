@@ -149,8 +149,10 @@ function Page() {
 - `t(key, values)` gives a message as text; `rich(key, { tag: (chunks) => … })` renders its
   tags as elements. Keys are typed from `en.json`.
 - `formatDate` and `formatNumber` use `Intl` in the page's locale.
-- `resolveMessages(locale, overrides)` puts a realm's per-locale overrides over the catalog, as
-  plain text: tags stripped, unknown keys ignored, 500 characters at most.
+- `resolveMessages(locale, overrides)` puts a realm's overrides for the locale over the catalog:
+  ICU MessageFormat like the messages they replace, unknown keys ignored, tags the message does
+  not have stripped, 1000 characters at most. An override that cannot be formatted, or that lacks
+  a tag of its message, shows the catalog's message.
 - `LanguagePicker` renders a form with a submit button per installed locale, which posts the
   locale and the hidden fields it is given to an operation that keeps the choice (the ceremony
   app's posts to the Interaction API's `interactions.locale.set`), and nothing while one locale is

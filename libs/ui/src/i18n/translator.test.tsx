@@ -98,6 +98,55 @@ describe('a translator', () => {
   });
 });
 
+describe('a realm’s override', () => {
+  const label = 'ui.copy-field.copy-label';
+  const own = 'Copy Client ID';
+
+  it('wins over the catalog’s message', () => {
+    const t = translatorFor('en', { [label]: 'Take {label}' });
+    expect(t.t(label, { label: 'Client ID' })).toBe('Take Client ID');
+    expect(t.t('ceremony.title')).toBe('Sign in');
+    expect(translatorFor('en').t(label, { label: 'Client ID' })).toBe(own);
+  });
+
+  it.each([
+    ['is no ICU MessageFormat', 'Copy {label'],
+    ['names an argument the page does not pass', 'Copy {thing}'],
+    ['names an argument in a branch that is not taken', '{label, select, x {{thing}} other {y}}'],
+    ['names a member every object has', 'Copy {constructor}'],
+    ['formats its argument as what it is not', '{label, date, long}'],
+  ])('shows the catalog’s message when it %s', (_case, text) => {
+    expect(translatorFor('en', { [label]: text }).t(label, { label: 'Client ID' })).toBe(own);
+  });
+
+  it('renders the tags of its message, and shows the catalog’s where one is missing', () => {
+    const shown = (text: string) =>
+      renderToStaticMarkup(
+        <p>
+          {translatorFor('en', { 'ceremony.code.sent-to': text }).rich('ceremony.code.sent-to', {
+            account: (chunks) => <b data-personal="address">{chunks}</b>,
+          })}
+        </p>
+      );
+    const account = '<b data-personal="address"></b>';
+    expect(shown('We wrote to <account></account>.')).toBe(`<p>We wrote to ${account}.</p>`);
+    expect(shown('We <i>wrote</i> to <account></account>.')).toBe(`<p>We wrote to ${account}.</p>`);
+    for (const text of ['We wrote to you.', 'To <account>', 'To {account}']) {
+      expect(shown(text), text).toBe(`<p>Sent to ${account}</p>`);
+    }
+  });
+
+  it('gives way to the locale’s own message, not the English one', () => {
+    const pseudo = translatorFor(PSEUDO_LOCALE, { [label]: '{broken' });
+    expect(pseudo.t(label, { label: 'Client ID' })).toBe('[Çöþý Client ID öñé]');
+  });
+
+  it('is never kept for a page without overrides', () => {
+    expect(translatorFor('en', {})).not.toBe(translatorFor('en'));
+    expect(translatorFor('en', null)).toBe(translatorFor('en'));
+  });
+});
+
 describe('the test locale', () => {
   const pseudo = translatorFor(PSEUDO_LOCALE);
 

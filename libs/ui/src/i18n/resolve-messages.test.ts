@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { type MessageKey, SOURCE_CATALOG } from './catalog';
 import { PSEUDO_LOCALE } from './locales';
-import { MAX_OVERRIDE_LENGTH, overrideText, resolveMessages } from './resolve-messages';
+import {
+  MAX_OVERRIDE_LENGTH,
+  messageTags,
+  overrideText,
+  resolveMessages,
+} from './resolve-messages';
 import { createTranslator } from './translator';
 
 /** The text a page shows for `key`, with `overrides` for English. */
@@ -88,7 +93,9 @@ describe('resolveMessages', () => {
   it('never leaves half a character where it cuts the raw value', () => {
     const text = overrideText(`${'a'.repeat(MAX_OVERRIDE_LENGTH * 4 - 1)}😀`);
     expect(text).toBe('a'.repeat(MAX_OVERRIDE_LENGTH));
-    expect(overrideText(`<b>${'😀'.repeat(1500)}`)).toBe('😀'.repeat(MAX_OVERRIDE_LENGTH));
+    expect(overrideText(`<b>${'😀'.repeat(MAX_OVERRIDE_LENGTH + 500)}`)).toBe(
+      '😀'.repeat(MAX_OVERRIDE_LENGTH)
+    );
   });
 
   it('keeps a < or > that starts no tag', () => {
@@ -109,15 +116,29 @@ describe('resolveMessages', () => {
     expect(overrideText('x'.repeat(MAX_OVERRIDE_LENGTH * 3))).toHaveLength(MAX_OVERRIDE_LENGTH);
   });
 
-  it('reads an override as plain text, never as ICU MessageFormat', () => {
-    // Braces, a plural and apostrophes show as written; no argument is filled in.
-    const text = "It's {count, plural, one {#} other {#}} {label} '{x}'";
-    expect(shown({ 'ceremony.title': text })).toBe(text);
+  it('reads an override as ICU MessageFormat, as the message it replaces', () => {
     const translator = createTranslator(
       'en',
-      resolveMessages('en', { 'ui.copy-field.copy-label': 'Copy it' })
+      resolveMessages('en', { 'ui.copy-field.copy-label': 'Take {label} with you' })
     );
-    expect(translator.t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe('Copy it');
+    expect(translator.t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe(
+      'Take Client ID with you'
+    );
+    // An apostrophe is text, unless it quotes a brace.
+    expect(shown({ 'ceremony.title': "It's yours" })).toBe("It's yours");
+    expect(shown({ 'ceremony.title': "Use '{x}'" })).toBe('Use {x}');
+  });
+
+  it('keeps the tags of the message an override replaces, and no other', () => {
+    expect([...messageTags('Sent to <account></account>, a < b, <img src=x>')]).toEqual([
+      'account',
+    ]);
+    const messages = resolveMessages('en', {
+      'ceremony.code.sent-to': 'We <b>wrote</b> to <account></account><account onclick=x>',
+      'ceremony.title': '<account>Sign in</account> now',
+    });
+    expect(messages['ceremony.code.sent-to']).toBe('We wrote to <account></account>');
+    expect(messages['ceremony.title']).toBe('Sign in now');
   });
 
   it('shows English for a locale with no catalog', () => {

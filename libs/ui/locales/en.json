@@ -11508,7 +11508,7 @@
     "description": "The heading of the section of the localization page that holds the overrides."
   },
   "admin.localization.section-body": {
-    "message": "An override replaces one message of the sign-in pages or the account console. It must keep the placeholders in braces of the message it replaces.",
+    "message": "An override replaces one message of the sign-in pages or the account console. It must keep the placeholders in braces of the message it replaces, and its tags.",
     "description": "Under the heading of the message overrides section."
   },
   "admin.localization.overrides": {
@@ -11557,11 +11557,15 @@
   },
   "admin.localization.missing": {
     "message": "Keep the placeholders of QAuth’s text: {placeholders}.",
-    "description": "Under an override that leaves out placeholders of the message it replaces. {placeholders} lists them, each in braces."
+    "description": "Under an override that leaves out placeholders of the message it replaces. {placeholders} lists them, each in braces or, for a part the page fills in, as a tag."
   },
   "admin.localization.extra": {
     "message": "Remove the placeholders QAuth’s text does not have: {placeholders}.",
-    "description": "Under an override that names placeholders the message it replaces does not. {placeholders} lists them, each in braces."
+    "description": "Under an override that names placeholders the message it replaces does not. {placeholders} lists them, each in braces or as a tag."
+  },
+  "admin.localization.brackets": {
+    "message": "Write the text without < and >, except in the tags of QAuth’s text.",
+    "description": "Under an override whose text holds an angle bracket that is not part of a tag of the message it replaces."
   },
   "admin.localization.too-many": {
     "message": "A language overrides at most {max} messages.",
