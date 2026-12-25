@@ -49,12 +49,14 @@ const FLAG_LINE = /^experimental:[ \t]*(?:true|True|TRUE)[ \t]*(?:#.*)?\r?$/m;
  */
 export function readDocsPage(pathInCollection: string, source: string): DocsPage {
   const route = docsPageRoute(pathInCollection);
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source);
-  if (match === null) return { route, experimental: false, body: source };
+  const [block, frontmatter] = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source) ?? [];
+  if (block === undefined || frontmatter === undefined) {
+    return { route, experimental: false, body: source };
+  }
   return {
     route,
-    experimental: FLAG_LINE.test(match[1]),
-    body: source.slice(match[0].length),
+    experimental: FLAG_LINE.test(frontmatter),
+    body: source.slice(block.length),
   };
 }
 

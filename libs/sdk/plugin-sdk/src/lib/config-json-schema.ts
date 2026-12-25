@@ -186,7 +186,7 @@ export function configJsonSchemaProblems(schema: unknown): string[] {
           );
         }
       } else if (Object.hasOwn(PLAIN_KEYWORDS, keyword)) {
-        if (!PLAIN_KEYWORDS[keyword](value)) {
+        if (!PLAIN_KEYWORDS[keyword]?.(value)) {
           problems.push(`configSchema holds a ${keyword} the server cannot read at ${at}`);
         }
       } else if (SCHEMA_KEYWORDS.has(keyword)) {
@@ -268,7 +268,7 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
     const { type } = node;
     if (type !== undefined) {
       const types = (Array.isArray(type) ? type : [type]) as string[];
-      if (!types.some((name) => TYPES[name](value))) return issue('invalid_type');
+      if (!types.some((name) => TYPES[name]?.(value))) return issue('invalid_type');
     }
 
     const issues: string[] = [];
@@ -289,7 +289,7 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
       const { pattern, format } = node;
       if (
         (typeof pattern === 'string' && patternOf(pattern)?.test(value) !== true) ||
-        (typeof format === 'string' && Object.hasOwn(FORMATS, format) && !FORMATS[format](value))
+        (typeof format === 'string' && Object.hasOwn(FORMATS, format) && !FORMATS[format]?.(value))
       ) {
         issues.push(...issue('invalid_format'));
       }
