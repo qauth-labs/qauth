@@ -11,8 +11,8 @@
 # - The brand is on every step: the light and dark logo, the colours, the links, the realm's name, heading and footer,
 #   and dark mode. A member the realm did not set is left out of the read, and the page keeps its own for it. A dark
 #   logo alone shows none. With dark mode off the page is light on a device that prefers dark, and offers no switch.
-# - The realm's texts are on every step but three: the consent, the sign-out and the approval, whose words are QAuth's in
-#   every realm. The server leaves them out of those reads and the app ignores them there.
+# - The realm's texts are on every step but four: the consent, the sign-out, the approval and the device confirmation,
+#   whose words are QAuth's in every realm. The server leaves them out of those reads and the app ignores them there.
 # - The flow follows one message of one page. The logo's own address is flows/admin/brand-logo's, the same texts on the
 #   account console are flows/account/console-texts', and what each step's page shows and does is its own flow's.
 # - It has no ui.yaml: the brand and the words are drawn on every step's page, whose screens the steps' own flows hold.
@@ -23,8 +23,8 @@ status: proposed
 title: Show the realm's brand and its own texts on a sign-in page
 summary: >-
   Every step read carries the realm's brand as an admin last saved it, and the page is drawn with it. On every step but
-  the consent, the sign-out and the approval, the read also carries the realm's own texts for messages of the page. A
-  message whose text the page can format, in the page's language, shows the realm's words; every other message shows
+  the consent, the sign-out, the approval and the device confirmation, the read also carries the realm's own texts for
+  messages of the page. A message whose text the page can format, in the page's language, shows the realm's words; every other message shows
   QAuth's.
 
 scope:
@@ -41,8 +41,8 @@ context:
     values: [open, fixed]
     initial: any
     say:
-      open: 'the step is any but the three below'
-      fixed: 'the step is the consent, the sign-out or the approval, whose words are QAuth’s in every realm'
+      open: 'the step is any but the four below'
+      fixed: 'the step is the consent, the sign-out, the approval or the device confirmation, whose words are QAuth’s in every realm'
   text:
     values: [none, fits, unfit, unformattable]
     initial: any
@@ -105,7 +105,7 @@ states:
       - guard: fixedStep
         target: page.qauth_text
         say: 'the read carries the brand and no text, and the app takes none on these steps'
-        source: apps/ceremony-app/src/text-overrides.ts:34
+        source: apps/ceremony-app/src/text-overrides.ts:36
       - guard: carried
         target: formattingText
         say: "the read carries the text, and the page is in the text's language"
@@ -164,8 +164,8 @@ states:
 assertions:
   - id: fixed-steps-keep-qauth-words
     never: "state == 'page.realm_text' and step == 'fixed'"
-    say: "The realm's words never stand on the consent, the sign-out or the approval"
-    source: apps/ceremony-app/src/text-overrides.ts:34
+    say: "The realm's words never stand on the consent, the sign-out, the approval or the device confirmation"
+    source: apps/ceremony-app/src/text-overrides.ts:36
   - id: only-a-text-that-formats-is-shown
     never: "state == 'page.realm_text' and text != 'fits'"
     say: "A text the page cannot format never shows: QAuth's own message does"

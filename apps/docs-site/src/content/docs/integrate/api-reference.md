@@ -1582,8 +1582,8 @@ The realm's own texts for messages of QAuth's account console (#1599), from its
 (`account.` and `ui.`), empty when the realm wrote none. Display data of the realm, the same for
 every account of it. The texts are ICU MessageFormat, as the
 [step read's](/reference/interaction-api/#text-overrides) are; a text the display rule refuses is
-left out. An app with messages of its own has no use for it. Takes an act-chain token. Errors: `401`,
-`403`.
+left out, and so is one for a line that says who runs a connected app or whether that was verified.
+An app with messages of its own has no use for it. Takes an act-chain token. Errors: `401`, `403`.
 
 ### `GET /account/v1-rc.1/deletion`
 

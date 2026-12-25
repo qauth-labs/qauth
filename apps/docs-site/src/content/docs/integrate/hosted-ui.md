@@ -769,11 +769,13 @@ A realm may put its own text in place of a message of these pages, in its
 Localization screen. The step read carries the texts
 ([text overrides](/reference/interaction-api/#text-overrides)), and the page
 shows QAuth's own message for one it cannot format. The account console shows
-the realm's texts for its messages the same way. Three things keep QAuth's words
+the realm's texts for its messages the same way. Four things keep QAuth's words
 whatever the realm wrote:
 
-- the consent, sign-out and approval pages, where a person decides on another
-  party's request;
+- the consent, sign-out, approval and device confirmation pages, where a person
+  decides on another party's request;
+- the lines of the account console's Connected apps page that say who runs an
+  app and whether that was verified;
 - the error and end pages that belong to no interaction, such as an expired
   request's, which also show no brand;
 - the account console's signed-out page, since the console reads the texts with

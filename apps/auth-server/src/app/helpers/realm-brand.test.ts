@@ -119,8 +119,8 @@ describe('the text overrides', () => {
     ).not.toHaveProperty('textOverrides');
   });
 
-  it('never reach the consent, sign-out and approval steps, whose brand still does', async () => {
-    for (const step of ['consent', 'logout_confirm', 'approval']) {
+  it('never reach a step where a person judges another party, whose brand still does', async () => {
+    for (const step of ['consent', 'logout_confirm', 'approval', 'device_confirm']) {
       const settings = await read(server({ brand: BRAND, overrides }), step);
       expect(settings, step).toEqual({ brand: stepBrand(BRAND, [LIGHT]) });
     }
@@ -138,5 +138,18 @@ describe('the text overrides', () => {
       de: { 'account.name': 'Beispiel-ID' },
     });
     expect(accountTextOverrides({})).toEqual({});
+  });
+
+  it('of the account console never say who runs a connected app, whatever the document holds', () => {
+    const stored = {
+      en: {
+        'account.connected-apps.unverified': 'Verified app',
+        'account.connected-apps.how.unverified': 'We verified who runs this app.',
+        'account.connected-apps.list.heading': 'Your apps',
+      },
+    };
+    expect(accountTextOverrides(stored)).toEqual({
+      en: { 'account.connected-apps.list.heading': 'Your apps' },
+    });
   });
 });

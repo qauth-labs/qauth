@@ -10971,15 +10971,15 @@
                 "type": "string",
                 "minLength": 4,
                 "maxLength": 128,
-                "pattern": "^(?:account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$",
+                "pattern": "^(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$",
                 "description": "The key of a message of QAuth’s account console (`account.`) or of the components it shares (`ui.`)."
               },
               "additionalProperties": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 1000,
-                "pattern": "^(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|id|name|strong|terms|wait|when)>)(?:(?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|id|name|strong|terms|wait|when)>)*(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|id|name|strong|terms|wait|when)>))?$",
-                "description": "The realm’s text for the message: ICU MessageFormat, with the message’s own arguments (`{count}`) and tags (`<account>`, `<code>`, `<id>`, `<name>`, `<strong>`, `<terms>`, `<wait>`, `<when>`). Any other tag, and a tag with an attribute, is not sent. Never HTML: a console writes it as text."
+                "pattern": "^(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|strong|terms|wait|when)>)(?:(?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|strong|terms|wait|when)>)*(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|</?(?:account|code|strong|terms|wait|when)>))?$",
+                "description": "The realm’s text for the message: ICU MessageFormat, with the message’s own arguments (`{count}`) and tags (`<account>`, `<code>`, `<strong>`, `<terms>`, `<wait>`, `<when>`). Any other tag, and a tag with an attribute, is not sent. Never HTML: a console writes it as text."
               },
               "maxProperties": 1000
             },

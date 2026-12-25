@@ -11,6 +11,8 @@
 # - The console holds the person's token, so a page with nobody signed in, the signed-out page above all, has none to
 #   ask with and shows QAuth's own words.
 # - The browser takes the texts with the page and never asks for them: they are in the state the page hydrates from.
+# - The lines of the connected-apps page that say who runs an app and whether that was verified are QAuth's in every
+#   realm: the policy refuses a text for one, and the operation carries none.
 # - It has no ui.yaml: the words are on every page of the console, whose screens the sections' own flows hold.
 schema: delurio-graph/0
 kind: flow

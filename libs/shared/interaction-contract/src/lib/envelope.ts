@@ -208,7 +208,7 @@ export const textOverridesSchema = map(
     'The texts of one locale, by message key.'
   ),
   TEXT_OVERRIDE_MAX_LOCALES,
-  'The realm’s own texts for messages of QAuth’s sign-in pages, by locale and message key (ADR-020 fork F, #1599). A page shows a message as the realm’s text for the page’s own locale (`lang`), compared without regard to case, and as its own when the realm has none or the page cannot format it. Absent when the realm overrides nothing, and on the `consent`, `logout_confirm` and `approval` steps, whose words are the page’s own in every realm: a page never applies an override there. A page with messages of its own may ignore the member.'
+  'The realm’s own texts for messages of QAuth’s sign-in pages, by locale and message key (ADR-020 fork F, #1599). A page shows a message as the realm’s text for the page’s own locale (`lang`), compared without regard to case, and as its own when the realm has none or the page cannot format it. Absent when the realm overrides nothing, and on the `consent`, `logout_confirm`, `approval` and `device_confirm` steps, whose words are the page’s own in every realm: a page never applies an override there. A page with messages of its own may ignore the member.'
 );
 
 /** The longest client id URL: the bound the auth server puts on any `client_id`. */

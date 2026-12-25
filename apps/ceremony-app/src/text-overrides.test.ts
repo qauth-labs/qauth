@@ -28,7 +28,7 @@ describe('the realm’s texts for a page', () => {
     }
   });
 
-  it.each(['consent', 'logout_confirm', 'approval'])(
+  it.each(['consent', 'logout_confirm', 'approval', 'device_confirm'])(
     'are none on the %s step, whatever its read carries',
     (name) => {
       expect(pageTextOverrides(read(name, { en: EN }), 'en')).toBeUndefined();

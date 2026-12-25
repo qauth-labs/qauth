@@ -11552,8 +11552,8 @@
     "description": "Under an override whose text is empty."
   },
   "admin.localization.line": {
-    "message": "Enter one line of text, at most {max} characters, with no control character.",
-    "description": "Under an override whose text is too long or holds a line break or control character. {max} is the longest it may be."
+    "message": "Enter one line of text, at most {max} characters, with no control character and no space before or after it.",
+    "description": "Under an override whose text is too long, holds a line break or control character, or begins or ends with a space. {max} is the longest it may be."
   },
   "admin.localization.missing": {
     "message": "Keep the placeholders of QAuth’s text: {placeholders}.",

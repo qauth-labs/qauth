@@ -21,8 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   member `textOverrides` and the new account API operation
   `GET /account/v1-rc.1/text-overrides` carry the realm's texts by locale and
   message key; a page shows QAuth's own message for one it cannot format. The
-  consent, sign-out and approval steps carry no text override, and their pages
-  ignore one. The error pages with no interaction and the account console's
+  consent, sign-out, approval and device confirmation steps carry no text
+  override, and their pages ignore one. The `localization.overrides` policy also
+  refuses a text for the device confirmation page or for the lines of the
+  account console's connected apps that say who runs an app and whether that was
+  verified, and a text no page would be sent: one with a space before or after
+  it, an invisible character, or a tag QAuth's messages do not have. The error
+  pages with no interaction and the account console's
   signed-out page keep QAuth's texts, and the reference pages do not apply a
   background colour or a font other than the system one yet. **Upgrading:** a
   realm that already saved a brand or an override shows it as soon as the server,

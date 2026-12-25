@@ -69,8 +69,8 @@ A realm may write its own text for a message of the page (#1599): the step read 
 `textOverrides`, by locale and message key, and `src/text-overrides.ts` takes those of the page's
 own locale, for the page and for its `<title>`. `libs/ui` formats one as the message it replaces and
 shows the catalog's own where it cannot: a text that is not valid ICU MessageFormat, names a value
-the message has none of, or lacks one of the message's tags. The consent, sign-out and approval
-pages take none, whatever the read carries, and a page with no step read has none.
+the message has none of, or lacks one of the message's tags. The consent, sign-out, approval and
+device confirmation pages take none, whatever the read carries, and a page with no step read has none.
 
 Once the app has more than one locale installed, a step's page draws the language picker below the
 realm's links: a form with a button per installed language, which posts the chosen one with the

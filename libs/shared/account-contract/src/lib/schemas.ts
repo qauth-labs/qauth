@@ -962,7 +962,8 @@ export const notificationPreferencesSchema = object(
  * A message key of the account console (`account.`) or of the components it shares with the
  * other apps (`ui.`).
  */
-export const TEXT_OVERRIDE_KEY_PATTERN = '^(?:account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$';
+export const TEXT_OVERRIDE_KEY_PATTERN =
+  '^(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$';
 
 /** The longest message key. */
 export const TEXT_OVERRIDE_KEY_MAX_LENGTH = 128;

@@ -99,7 +99,7 @@ export function stepBrand(
  * keeps the shared texts on them (`ui.`, the page's shell) QAuth's too.
  */
 const STEPS_WITHOUT_OVERRIDES: ReadonlySet<string> = new Set(
-  ['consent', 'logout_confirm', 'approval'].map(stepUrn)
+  ['consent', 'logout_confirm', 'approval', 'device_confirm'].map(stepUrn)
 );
 
 /**

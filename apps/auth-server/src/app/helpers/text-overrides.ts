@@ -32,10 +32,10 @@ const ACCOUNT_KEYS = { pattern: new RegExp(ACCOUNT_KEY_PATTERN), max: ACCOUNT_KE
 
 /**
  * The realm's overrides whose keys `keys` takes, as the contracts carry them:
- * trimmed, and without a text their display rule refuses (a tag of no message
- * of QAuth's, a stray `<`, an invisible character), which the page then shows
- * as QAuth's own message. The policy's schema is wider: it bounds an
- * override, and only the page knows the message it replaces.
+ * without a text their display rule refuses (a tag of no message of QAuth's, a
+ * stray `<`, an invisible character), which the page then shows as QAuth's own
+ * message. The policy refuses such a text when it is saved; what is sent is
+ * held to the rule here too, whatever a stored document holds.
  *
  * A locale left with no text is left out.
  */

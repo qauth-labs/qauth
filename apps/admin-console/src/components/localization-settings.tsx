@@ -26,8 +26,8 @@ import { RealmSettingRow } from './settings';
  * THE LOCALIZATION SCREEN (#695, ADR-020 fork F): the realm's own text for
  * messages of its sign-in pages and account console, by locale and message
  * key (`localization.overrides`). The screen offers the keys of QAuth's
- * catalog an override may replace (`ceremony.`, `account.`, `ui.`, but not the consent, sign-out
- * or approval screen's), shows the
+ * catalog an override may replace (`ceremony.`, `account.`, `ui.`, but not those a person judges
+ * another party by), shows the
  * catalog's message beside each override, and checks that an override keeps
  * the message's placeholders (`{realm}`, `<account>`) before it is sent: the
  * page that shows it formats it as its own. Display data, so every change is
@@ -35,11 +35,11 @@ import { RealmSettingRow } from './settings';
  */
 
 /**
- * A message key an override may replace, as the admin API checks it: never one of the consent,
- * sign-out or approval screen, whose words are QAuth's in every realm.
+ * A message key an override may replace, as the admin API checks it: never one of the consent, sign-out,
+ * approval or device confirmation screen, or of who runs a connected app: QAuth's in every realm.
  */
 export const OVERRIDE_KEY_PATTERN =
-  /^(?!ceremony\.(?:consent|logout|approval)(?:\.|$))(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
+  /^(?!ceremony\.(?:consent|logout|approval|device\.confirm)(?:\.|$))(?!account\.connected-apps\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\.|$))(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
 
 /** The longest override. */
 export const OVERRIDE_TEXT_MAX = 1000;
@@ -120,7 +120,7 @@ export function overrideProblem(
 ): string | undefined {
   if (!OVERRIDABLE.has(key)) return t('admin.localization.unknown-key', { key });
   if (typeof value !== 'string' || value.trim() === '') return t('admin.localization.empty');
-  if (value.length > OVERRIDE_TEXT_MAX || FORBIDDEN_TEXT.test(value)) {
+  if (value.length > OVERRIDE_TEXT_MAX || value !== value.trim() || FORBIDDEN_TEXT.test(value)) {
     return t('admin.localization.line', { max: OVERRIDE_TEXT_MAX });
   }
   const message = SOURCE_CATALOG[key as keyof typeof SOURCE_CATALOG].message;

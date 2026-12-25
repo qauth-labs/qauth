@@ -379,9 +379,9 @@ The logo's path holds the image's SHA-256: a changed logo has a new path, so the
 
 ## Text overrides
 
-A step read also carries the realm's own texts for messages of QAuth's sign-in pages, in `textOverrides`: by locale, then by message key (`ceremony.sign-in.identifier.heading`). A page of QAuth's shows a message as the realm's text for the page's own locale, and as its own when the realm has none. The texts are ICU MessageFormat, as QAuth's messages are, with the message's own arguments and tags (`<account>`, `<code>`, `<id>`, `<name>`, `<strong>`, `<terms>`, `<wait>`, `<when>`), and never HTML. A page that cannot format one (it is not valid, it names an argument the message does not have, or it lacks a tag of it) shows its own message. A text the display rule refuses is not sent.
+A step read also carries the realm's own texts for messages of QAuth's sign-in pages, in `textOverrides`: by locale, then by message key (`ceremony.sign-in.identifier.heading`). A page of QAuth's shows a message as the realm's text for the page's own locale, and as its own when the realm has none. The texts are ICU MessageFormat, as QAuth's messages are, with the message's own arguments and tags (`<account>`, `<code>`, `<strong>`, `<terms>`, `<wait>`, `<when>`), and never HTML. A page that cannot format one (it is not valid, it names an argument the message does not have, or it lacks a tag of it) shows its own message. A text the display rule refuses is not sent.
 
-The `consent`, `logout_confirm` and `approval` steps carry none: there a person decides on another party's request, and the words are QAuth's in every realm (ADR-019 Decision 6). A replacement app with messages of its own may ignore the member.
+The `consent`, `logout_confirm`, `approval` and `device_confirm` steps carry none: there a person decides on another party's request, and the words are QAuth's in every realm (ADR-019 Decision 6). A replacement app with messages of its own may ignore the member.
 
 ## Errors
 

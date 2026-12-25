@@ -165,12 +165,15 @@ describe('the ceremony app names the contract as it is', () => {
   });
 
   it('carries every tag of a message a realm may override, and no other (#1599)', () => {
-    // The consent, sign-out and approval screens are never overridden; the account console's
-    // messages travel by the account contract, whose list is the same one.
+    // What a person judges another party by is never overridden (the `localization` policy); the
+    // account console's messages travel by the account contract, whose list is the same one.
     const overridable = MESSAGE_KEYS.filter(
       (key) =>
         /^(?:ceremony|account|ui)\./.test(key) &&
-        !/^ceremony\.(?:consent|logout|approval)\./.test(key)
+        !/^ceremony\.(?:consent|logout|approval|device\.confirm)\./.test(key) &&
+        !/^account\.connected-apps\.(?:unverified|how|shared-hosting|declared-name|client-id|new-client)/.test(
+          key
+        )
     );
     const tags = new Set(
       overridable.flatMap((key) => [...messageTags(SOURCE_CATALOG[key].message)])

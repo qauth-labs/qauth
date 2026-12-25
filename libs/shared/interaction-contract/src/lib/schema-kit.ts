@@ -72,16 +72,7 @@ export function displayText(
  * address in `Sent to <account></account>`. A name alone, never an attribute: the page renders
  * each one, so none is markup of the answer.
  */
-export const MESSAGE_TAGS = [
-  'account',
-  'code',
-  'id',
-  'name',
-  'strong',
-  'terms',
-  'wait',
-  'when',
-] as const;
+export const MESSAGE_TAGS = ['account', 'code', 'strong', 'terms', 'wait', 'when'] as const;
 
 const MESSAGE_TAG = `</?(?:${MESSAGE_TAGS.join('|')})>`;
 
