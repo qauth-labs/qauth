@@ -49,12 +49,7 @@ fn check_seed(name: &str, seed: &Uint8Array) -> Result<()> {
 
 /// Sign `message` with `kp` into a scratch buffer of `max_len` bytes, and
 /// return the signature alone.
-fn sign_with(
-    name: &str,
-    kp: &PqdsaKeyPair,
-    message: &[u8],
-    max_len: usize,
-) -> Result<Uint8Array> {
+fn sign_with(name: &str, kp: &PqdsaKeyPair, message: &[u8], max_len: usize) -> Result<Uint8Array> {
     let mut sig = vec![0u8; max_len];
     let n = kp
         .sign(message, &mut sig)
