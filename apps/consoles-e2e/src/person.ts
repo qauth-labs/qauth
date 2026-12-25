@@ -32,6 +32,13 @@ export class Person {
   static async open(): Promise<Person> {
     const browser = await chromium.launch();
     const context = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC' });
+    // The person presses the page's button. A page that offers passkeys by
+    // autofill asks for one as it loads, and the virtual authenticator, always
+    // present, would answer that before the button is pressed, or while it is.
+    await context.addInitScript(() => {
+      if (!('PublicKeyCredential' in window)) return;
+      PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(false);
+    });
     const page = await context.newPage();
     // The authenticator belongs to this page, so the person stays on it.
     const devtools = await context.newCDPSession(page);
