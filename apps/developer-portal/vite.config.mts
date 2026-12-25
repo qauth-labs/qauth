@@ -2,10 +2,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
-import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
-import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import react from '@vitejs/plugin-react';
 import { defineConfig, type PluginOption } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -60,8 +59,6 @@ export default defineConfig(({ command }) => ({
       },
     }),
     react(),
-    // React Compiler, for the client build alone (libs/ui/README.md, "React Compiler").
-    babel({ presets: [reactCompilerPreset()] }),
     // Tells an Nx task that runs the dev or preview server when it is
     // listening, which @nx/vite/plugin infers as `readyWhen: { signal: true }`
     // for the inferred `serve` and `preview` targets. It has no build hooks

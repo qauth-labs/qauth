@@ -836,17 +836,6 @@ catalog:
   # copy.
   vite: '8.4.1'
   '@vitejs/plugin-react': '6.3.1'
-  # React Compiler (#1558), on in the consoles, the developer portal and
-  # libs/ui's gallery (libs/ui/README.md, "React Compiler", says why not in the
-  # ceremony app): @vitejs/plugin-react's `reactCompilerPreset`, run by
-  # Rolldown's Babel plugin. Build only: an image carries the code they write,
-  # not the packages. plugin-react's other route, the Rust port in
-  # `oxc-transform-react`, is marked experimental in 6.3. Babel stays on 7, the
-  # line the compiler is written on: its 1.0.0 depends on @babel/types
-  # '^7.26.0'. Nx already brings 7.29.7 in, so it is one copy.
-  '@rolldown/plugin-babel': '^0.3.2'
-  '@babel/core': '^7.29.7'
-  babel-plugin-react-compiler: '^1.0.0'
   '@nx/vite': '24.1.1'
   '@nx/web': '24.1.1'
   jiti: '^2.7.0'

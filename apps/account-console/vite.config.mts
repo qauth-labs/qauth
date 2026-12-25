@@ -1,10 +1,9 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
-import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import react from '@vitejs/plugin-react';
 import { defineConfig, type PluginOption } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,9 +29,6 @@ const outDir = path.join(__dirname, '../../dist/apps/account-console');
  *   `vite dev` it would push CommonJS dependencies through Vite's module
  *   runner, and every request would fail.
  * - `.mjs` names, because nothing marks the copied output `"type": "module"`.
- * - React Compiler memoizes the client build's components and hooks, those of
- *   `libs/ui` included; the preset skips the server build, which renders each
- *   page once (libs/ui/README.md, "React Compiler").
  */
 export default defineConfig(({ command }) => ({
   cacheDir: '../../node_modules/.vite/apps/account-console',
@@ -69,6 +65,5 @@ export default defineConfig(({ command }) => ({
       },
     }),
     react(),
-    babel({ presets: [reactCompilerPreset()] }),
   ],
 }));
