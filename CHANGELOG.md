@@ -1009,7 +1009,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `realms.brand.logos.*`: the server refuses anything but a PNG of at
   most 256 KiB and 2048 by 2048 pixels and stores it re-encoded, without
   metadata, in `realm_brand_logos` (migration 0112). The sign-in pages
-  and the realm mail do not read the brand yet.
+  do not read the brand yet ([#1599]).
 - **The sign-in policy, environment and self-registration screens of the
   admin console** ([#696], ADR-020). Sign-in methods sets the methods a
   realm allows, passkey-first, the MFA policy (off, optional, required for
@@ -10822,6 +10822,7 @@ token carries; see Changed.
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 [#1548]: https://github.com/qauth-labs/qauth/issues/1548
+[#1599]: https://github.com/qauth-labs/qauth/issues/1599
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
