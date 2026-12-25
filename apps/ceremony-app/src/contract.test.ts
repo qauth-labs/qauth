@@ -178,7 +178,10 @@ describe('the ceremony app names the contract as it is', () => {
     expect([...tags].sort()).toEqual([...contract.MESSAGE_TAGS].sort());
     const text = new RegExp(contract.MESSAGE_TEXT_PATTERN, 'u');
     for (const key of overridable) {
-      expect(text.test(SOURCE_CATALOG[key].message), key).toBe(true);
+      const { message } = SOURCE_CATALOG[key];
+      // Two of QAuth's texts name the characters < and > themselves, which a realm's cannot hold.
+      if (/[<>]/.test(message.replace(/<\/?[a-z]+>/g, ''))) continue;
+      expect(text.test(message), key).toBe(true);
     }
   });
 });

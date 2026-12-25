@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { I18nProvider, textDirection } from '@qauth-labs/ui/i18n';
+import { I18nProvider, type MessageOverrides, textDirection } from '@qauth-labs/ui/i18n';
 import { Asset, createRootRoute, Outlet, useMatches, useTags } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
@@ -47,18 +47,20 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * The locale a page's step read chose (`StepPageData.locale`): the person's
- * choice for the interaction first (#1365). Else none, and the page takes the
- * request's.
+ * choice for the interaction first (#1365); and the realm's own texts for it
+ * (`StepPageData.overrides`, #1599). Else none, and the page takes the
+ * request's locale and QAuth's texts.
  */
-function useStepLocale(): string | undefined {
+function useStepTexts(): { readonly locale?: string; readonly overrides?: MessageOverrides } {
   const matches: readonly { loaderData?: unknown }[] = useMatches();
   for (const match of matches) {
     const data = match.loaderData;
     if (isObject(data) && data['kind'] === 'step' && typeof data['locale'] === 'string') {
-      return data['locale'];
+      const { locale, overrides } = data;
+      return isObject(overrides) ? { locale, overrides } : { locale };
     }
   }
-  return undefined;
+  return {};
 }
 
 /** The brand a page's step read gave (`StepPageData.brand`), or the app's defaults. */
@@ -89,7 +91,8 @@ function usePageBrand(): PageBrand {
  */
 function RootDocument() {
   const root = Route.useLoaderData();
-  const locale = useStepLocale() ?? root.locale;
+  const step = useStepTexts();
+  const locale = step.locale ?? root.locale;
   const brand = usePageBrand();
   return (
     <html
@@ -101,7 +104,10 @@ function RootDocument() {
         <ServerOnlyHeadContent />
       </head>
       <body>
-        <I18nProvider locale={locale}>
+        <I18nProvider
+          locale={locale}
+          {...(step.overrides === undefined ? {} : { overrides: step.overrides })}
+        >
           <Outlet />
         </I18nProvider>
       </body>
