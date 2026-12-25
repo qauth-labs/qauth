@@ -59,13 +59,23 @@ describe('realmPasswordLadder (#1603, ADR-017 Decision 7)', () => {
     });
   });
 
-  it('keeps a run below the free failures long enough that staying there does not pay', () => {
+  it('keeps a short run long enough that staying short does not pay', () => {
     // 2 days covers four waits of 12 hours; four of a day need 4 days.
     const kept = (freeFailures: number, maxWaitMs: number) =>
       realmPasswordLadder({ freeFailures, maxWaitMs }).freeRetentionMs;
     expect(kept(5, DAY / 2)).toBe(2 * DAY);
     expect(kept(5, DAY)).toBe(4 * DAY);
-    expect(kept(1, DAY)).toBe(2 * DAY);
+    expect(kept(1, DAY)).toBe(4 * DAY);
+  });
+
+  it('keeps a run long from its 5th failure, not from an earlier first wait (#969)', () => {
+    for (const freeFailures of [1, 3, 5]) {
+      expect(realmPasswordLadder({ freeFailures, maxWaitMs: 15 * MINUTE })).toMatchObject({
+        longRetentionFrom: 5,
+        freeRetentionMs: 2 * DAY,
+        retentionMs: 30 * DAY,
+      });
+    }
   });
 
   it('holds for every number a realm may set', () => {
@@ -99,12 +109,23 @@ describe('checkLadderPolicy', () => {
     ...overrides,
   });
 
+  it('refuses to keep a run long from before its first wait', () => {
+    expect(() => checkLadderPolicy(policy({ longRetentionFrom: 4 }))).toThrow(
+      /longRetentionFrom below freeFailures/
+    );
+    expect(() => checkLadderPolicy(policy({ freeFailures: 4 }))).not.toThrow();
+  });
+
   it('refuses a free retention shorter than the longest wait', () => {
     expect(() =>
-      checkLadderPolicy(policy({ freeFailures: 1, freeRetentionMs: 15 * 60_000 - 1 }))
+      checkLadderPolicy(
+        policy({ freeFailures: 1, longRetentionFrom: 1, freeRetentionMs: 15 * 60_000 - 1 })
+      )
     ).toThrow(/freeRetentionMs shorter/);
     expect(() =>
-      checkLadderPolicy(policy({ freeFailures: 1, freeRetentionMs: 15 * 60_000 }))
+      checkLadderPolicy(
+        policy({ freeFailures: 1, longRetentionFrom: 1, freeRetentionMs: 15 * 60_000 })
+      )
     ).not.toThrow();
   });
 

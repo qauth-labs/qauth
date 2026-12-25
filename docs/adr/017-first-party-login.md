@@ -543,8 +543,11 @@
 >   code is the way back from a disabled TOTP.
 >
 > A realm's ladder is read by the realm's id, never by the identifier, so an address with no account
-> meets the same waits as one with an account. The short retention follows the realm's numbers where
-> Decision 7's own rule asks for it: with a longest wait above 12 hours it is up to 4 days.
+> meets the same waits as one with an account. A run is kept 30 days from its 5th failure in every
+> realm, also where the first wait comes sooner: kept long from the first wait, a spray that tries
+> each made-up address once would leave every key for 30 days, which #969 ended. The short retention
+> follows the realm's longest wait where Decision 7's own rule asks for it: above 12 hours it is up
+> to 4 days.
 >
 > Decision 7 is edited in place.
 
@@ -1375,8 +1378,8 @@ values):
   end-user IP and send-cap counters reserve the same way. A hard action fires only when a reserved
   attempt settles as a failure.
 - Retention. A counter keyed on the identifier (the password's, the email codes') is kept after
-  its last counted failure for 2 days while it has fewer than the free failures, and for 30 days
-  once it has reached a wait. Each counted failure starts its time again; a correct answer or the
+  its last counted failure for 2 days while it has fewer than 5 failures, and for 30 days from
+  then on, also in a realm whose first wait comes sooner (amended 2026-12-25, #1603). Each counted failure starts its time again; a correct answer or the
   owner's reset ends it sooner. Both lengths follow the count alone, never whether an account holds
   the identifier, so the decay tells nothing about who exists. A second-factor counter, which only
   a holder of the first factor reaches, keeps 30 days at every count. A spray that tries each
@@ -1385,7 +1388,7 @@ values):
   times keeps its keys 30 days, at 5 failed rounds a key, so the store holds about 6 days of those
   rounds at once. A campaign that also comes back to each such key before its 30 days run out keeps
   it alive, and over months it nears the 30 days of rounds that a single 30-day retention held. The
-  short retention is at least the free failures less one times the longest wait. It is also long
+  short retention is at least those 5 less one times the longest wait. It is also long
   enough that its free tries (4 per 2 days at the defaults) stay below the 99 per 30 days that a
   run may spend without meeting the disable ceiling. A guesser who stays below the ladder so gets
   no more tries than one who climbs it (amended 2026-11-02, #969).

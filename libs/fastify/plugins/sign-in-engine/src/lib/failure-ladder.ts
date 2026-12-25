@@ -41,7 +41,7 @@ import {
  *   run's consecutive counted failures (`n`), until when an attempt waits
  *   (`until`, epoch ms), the run's id (`run`) and, once one came from a known
  *   IP, how many of them did (`k`, #968), kept after the last counted
- *   failure `freeRetentionMs` while `n` is below `freeFailures` and
+ *   failure `freeRetentionMs` while `n` is below `longRetentionFrom` and
  *   `retentionMs` once it is not (#969): a spray that tries each made-up
  *   identifier a few times ages out in 2 days, and an account under attack
  *   keeps its run. The retention follows the count alone, so it is the same
@@ -145,12 +145,12 @@ export interface RedisFailureLadder extends LadderHook {
  * Reserve an attempt. KEYS: the counter, the known-IP set. ARGV: now,
  * freeFailures, firstWaitMs, maxWaitMs, retentionMs, freeRetentionMs,
  * knownIpMs, knownIpFreeFailures, the IP's HMAC (empty for none), a new run
- * id. Returns `{0, ms left}` for an attempt inside the wait, `{1, n, run}`
+ * id, longRetentionFrom. Returns `{0, ms left}` for an attempt inside the wait, `{1, n, run}`
  * for a counted one. A known IP skips the wait only while fewer than
  * knownIpFreeFailures of the run's counted failures came from known IPs
  * (`k`, written only once one has); from then on it waits as any other
  * address does (#968). A counted attempt keeps the counter
- * `freeRetentionMs` while `n` is below freeFailures and `retentionMs` from
+ * `freeRetentionMs` while `n` is below longRetentionFrom and `retentionMs` from
  * then on.
  *
  * Redis runs scripts on Lua 5.1: numbers are doubles (an epoch in ms is exact
@@ -167,6 +167,7 @@ local freeRetention = tonumber(ARGV[6])
 local knownMs = tonumber(ARGV[7])
 local knownFree = tonumber(ARGV[8])
 local ip = ARGV[9]
+local longFrom = tonumber(ARGV[11])
 local known = false
 if knownMs > 0 and ip ~= '' then
   local seen = redis.call('ZSCORE', KEYS[2], ip)
@@ -195,7 +196,7 @@ local nextUntil = now + wait
 if nextUntil < waitUntil then nextUntil = waitUntil end
 redis.call('HSET', KEYS[1], 'n', n, 'until', nextUntil, 'run', run)
 if known then redis.call('HINCRBY', KEYS[1], 'k', 1) end
-if n >= free then
+if n >= longFrom then
   redis.call('PEXPIRE', KEYS[1], retention)
 else
   redis.call('PEXPIRE', KEYS[1], freeRetention)
@@ -403,6 +404,7 @@ export function createRedisFailureLadder(
         policy.knownIpFreeFailures,
         ip,
         newRun,
+        policy.longRetentionFrom,
       ],
       'reserve'
     );

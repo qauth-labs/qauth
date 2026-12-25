@@ -213,12 +213,14 @@ saved change reaches the next attempt, with no restart.
 - **It says nothing about an account.** The numbers are the realm's, so an
   address no account has meets the same waits and answers.
 - **It rules passwords alone.** Wrong mailed codes, authenticator app codes and
-  recovery codes keep the ladder above: they are how an owner comes back.
+  recovery codes keep the ladder above, so a strict realm closes no way back to
+  an account.
 - **A long wait has a price.** Anyone who knows an address can make it wait. Its
   owner still signs in from an address they used lately, as **Known IPs** says,
   with a passkey, or after a password reset, which ends the count.
-- **Counts are kept longer where the longest wait is over 12 hours:** a count
-  that has reached no wait then stays up to 4 days, not 2, so size Redis for it.
+- **Redis keeps the counts as long as before:** 30 days from the 5th failure,
+  also where the first wait comes sooner, and 2 days below that. Only a longest
+  wait over 12 hours lengthens the 2 days, to 4 at most: size Redis for it.
 
 ### Per-address send caps
 

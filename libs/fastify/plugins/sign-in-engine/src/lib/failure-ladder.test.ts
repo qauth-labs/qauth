@@ -59,6 +59,10 @@ class FakeRedis implements LadderRedis {
 
   constructor(private readonly now: () => number) {}
 
+  clock(): number {
+    return this.now();
+  }
+
   /** Drop `key` once its expiry passed, as Redis does on access. */
   expire(key: string) {
     const at = this.expiries.get(key);
@@ -115,6 +119,7 @@ class FakeRedis implements LadderRedis {
       .slice(0, 8)
       .map(Number);
     const ip = argv[8];
+    const longFrom = Number(argv[10]);
     let knownIp = false;
     if (knownMs > 0 && ip !== '') {
       const seen = this.sets.get(known)?.get(ip);
@@ -141,7 +146,7 @@ class FakeRedis implements LadderRedis {
     // HSET leaves `k` as it was; HINCRBY adds this attempt when its IP is known.
     if (state?.has('k') || knownIp) hash.set('k', String(k + (knownIp ? 1 : 0)));
     this.hashes.set(counter, hash);
-    this.expiries.set(counter, now + (n >= free ? retention : freeRetention));
+    this.expiries.set(counter, now + (n >= longFrom ? retention : freeRetention));
     return [1, n, run];
   }
 
@@ -487,11 +492,12 @@ describe('the Redis failure ladder', () => {
     // Every time and count a distinct value, so no two arguments can trade places unseen.
     const { redis, attempt, now } = setup({
       ...PASSWORD_LADDER_POLICY,
+      longRetentionFrom: 6,
       knownIpMs: 7 * DAY,
       knownIpFreeFailures: 17,
     });
     await attempt();
-    const sent = redis.sent.slice(-12);
+    const sent = redis.sent.slice(-13);
     expect(sent).toEqual([
       COUNTER,
       KNOWN_IPS,
@@ -505,6 +511,7 @@ describe('the Redis failure ladder', () => {
       '17',
       hmacOf('ip', IP),
       expect.stringMatching(/^[A-Za-z0-9_-]{16}$/),
+      '6',
     ]);
   });
 
@@ -844,6 +851,22 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
     // Three counted failures each: two, and the attempt that met no wait.
     expect(await soft(STRICT_REALM)).toBe(true);
     expect(await soft(REALM)).toBe(false);
+  });
+
+  it('keeps a strict realm’s run short until its 5th failure, so a spray leaves no key for long (#969)', async () => {
+    const { redis, waitsAfter } = setupRealms();
+    const key = ladderCounterKey(STRICT_REALM, IDENTIFIER_HMAC, 'password');
+    const keptFor = async (times: number) => {
+      const before = redis.expiries.get(key);
+      await waitsAfter(STRICT_REALM, times);
+      const n = Number(redis.hashes.get(key)?.get('n'));
+      expect(redis.expiries.get(key)).not.toBe(before);
+      return { n, days: Math.round(((redis.expiries.get(key) ?? 0) - redis.clock()) / DAY) };
+    };
+    // Its first wait is set at 3 failures, and the run is still kept 2 days.
+    expect(await keptFor(3)).toEqual({ n: 3, days: 2 });
+    expect(await keptFor(1)).toEqual({ n: 4, days: 2 });
+    expect(await keptFor(1)).toEqual({ n: 5, days: 30 });
   });
 
   it('leaves the email codes’ counter on its own ladder', async () => {
