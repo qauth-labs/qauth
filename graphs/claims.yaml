@@ -24,6 +24,7 @@ operations:
   GET /interaction/v1-rc.0/upstream/{type}/start: { flow: [upstream-sign-in, upstream-link] }
   GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}: { flow: [upstream-sign-in] }
   GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}: { flow: [client-logo] }
+  GET /interaction/v1-rc.0/brand/logo/{digest}: { flow: [brand-logo] }
   GET /interaction/v1-rc.0/account/status: { flow: [account-end] }
   GET /interaction/v1-rc.0/{interactionId}:
     {
@@ -40,6 +41,7 @@ operations:
           select-account,
           wallet-sign-in,
           wallet-link,
+          realm-brand,
         ],
     }
   GET /interaction/v1-rc.0/{interactionId}/personal:
@@ -201,6 +203,8 @@ operations:
   GET /account/v1-rc.1/addresses: { flow: [console-address] }
   POST /account/v1-rc.1/address-change: { flow: [console-address] }
   POST /account/v1-rc.1/address-change/confirm: { flow: [console-address] }
+  # account.textOverrides.get, as every page of the account console reads it (#1599).
+  GET /account/v1-rc.1/text-overrides: { flow: [console-texts] }
   # account.profile.get and account.profile.update, as the account console calls them (#698).
   GET /account/v1-rc.1/profile: { flow: [console-profile] }
   PATCH /account/v1-rc.1/profile: { flow: [console-profile] }

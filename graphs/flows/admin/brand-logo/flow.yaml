@@ -1,6 +1,8 @@
 # The brand logo section of the admin console's brand screen (#695; ADR-020 fork C): the realm's logo for light mode
 # and for dark mode on /settings/brand, each shown, uploaded and removed through the admin API's logo operations
-# (realms.brand.logos.*), and the stored PNG served from the console's own origin, /settings/brand/logo/<scheme>.
+# (realms.brand.logos.*), and the stored PNG at its two addresses: the console's own origin,
+# /settings/brand/logo/<scheme>, which the page loads, and the realm's, /interaction/v1-rc.0/brand/logo/<sha256>, the
+# path a step read's `brand.logo` names (#1599), which the realm's sign-in pages load.
 #
 # - Written with the console's code, so every state cites it (`source:`): the page's loader
 #   (apps/admin-console/src/routes/_signed-in/settings/brand.tsx and loadBrandLogos in
@@ -8,8 +10,9 @@
 #   row of one logo (apps/admin-console/src/components/logo-field.tsx), the console's brand logo route and picture
 #   (runBrandLogoAction and answerBrandLogoImage in apps/admin-console/src/server/brand-logo.ts, on the parts
 #   apps/admin-console/src/server/logo-store.ts shares with a client's logo, flows/admin/client-logo; routed by
-#   apps/admin-console/src/server/handler.ts) and the removal's confirmation (ConfirmRemoval in
-#   apps/admin-console/src/components/user-credentials.tsx).
+#   apps/admin-console/src/server/handler.ts), the removal's confirmation (ConfirmRemoval in
+#   apps/admin-console/src/components/user-credentials.tsx) and the auth server's route
+#   (apps/auth-server/src/app/routes/interaction-brand-logo.ts).
 # - The logo is no realm policy: it is not previewed, reviewed nor stepped up (flows/admin/realm-settings draws the
 #   policies of the same screen). An upload or a removal is a write the page saves at once, with no passkey. One
 #   scheme's row stands for both: they differ only in their names and the picture's background.
@@ -17,11 +20,14 @@
 #   API checks it again (its size, its structure, 1 to 2048 pixels a side), re-encodes it and stores only what it
 #   re-encoded; an upload names the logo it replaces in If-Match ("none" for none), so a logo stored meanwhile is
 #   refused (412), never overwritten.
-# - The admin API and the console's brand logo route are `external` effects: realms.brand.logos.* and their checks
-#   are the API's.
+# - The realm's address names a logo by its SHA-256, so what it answers never changes and is kept for good: a changed
+#   logo has a new address, which the next step read names, and the replaced one is gone. What a page shows of the brand
+#   is flows/core/realm-brand's.
+# - The admin API, the console's brand logo route and the auth server's store of the logos are `external` effects:
+#   realms.brand.logos.* and their checks are the API's.
 # - Exits: the page's loader answers and the picture's answers are HTTP answers, named `brand_logo_section.<what it
-#   shows>`, `logo_picture.<what it answers>`, `forbidden.<cause>` and `sign_in_required.<cause>`; a change's outcome
-#   is what the page says, named in camelCase.
+#   shows>`, `logo_picture.<what the console answers>`, `served_logo.<what the realm answers>`, `forbidden.<cause>`,
+#   `sign_in_required.<cause>` and `server_error.<cause>`; a change's outcome is what the page says, named in camelCase.
 schema: delurio-graph/0
 kind: flow
 id: admin.brand-logo
@@ -33,12 +39,12 @@ summary: >-
   to its docs. A file field uploads a new one: the page refuses at once a file that is not a PNG or is over 256 KiB,
   and saves a PNG at once, naming the logo it replaces. Remove asks for a confirmation, then removes it. What the
   admin API answered shows under the field: the logo saved or removed, its reason for refusing an image, or that the
-  logo changed meanwhile.
+  logo changed meanwhile. The realm's own origin serves a stored logo to its sign-in pages, at an address that names it.
 
 scope:
   shows:
     "one opening of the brand screen's logo section and one change of one scheme's logo made on it, or one load
-    of a stored logo's picture"
+    of a stored logo's picture, from the console or from the realm"
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
@@ -67,12 +73,21 @@ context:
     say:
       own: "the picture is asked for from the console's own pages, or typed by the admin"
       other: 'another site asks for it, or the browser says neither'
+  address:
+    values: [current, replaced, malformed]
+    initial: any
+    say:
+      current: "the realm's address holds the SHA-256 of a logo the realm has, light or dark"
+      replaced: "it holds that of a logo that was replaced or removed, or of another realm's"
+      malformed: 'its digest is no 64 hexadecimal digits'
 
 guards:
   notPng: "file == 'notPng'"
   tooLarge: "file == 'tooLarge'"
   hasLogo: "stored == 'some'"
   ownSite: "site == 'own'"
+  addressMalformed: "address == 'malformed'"
+  addressCurrent: "address == 'current'"
 
 effects:
   chooseAgain: { havoc: [file] }
@@ -101,6 +116,7 @@ failures:
     signedOut: [session_ended, session_not_found, unauthorized]
     absent: [not_found, forbidden]
     failed: [server_error, network, timeout, undeclared_answer, not_a_png]
+  readingServedLogo: { from: brandLogoStore, server: [server_error] }
 
 # The main story: an admin opens the brand screen, which has no logo yet, and uploads a PNG.
 main:
@@ -123,6 +139,10 @@ states:
         target: checkingSite
         say: "the page's picture of a stored logo loads /settings/brand/logo/<scheme>"
         source: apps/admin-console/src/server/handler.ts:380
+      LOAD_SERVED:
+        target: checkingAddress
+        say: "a sign-in page loads the realm's address of a logo, /interaction/v1-rc.0/brand/logo/<sha256>"
+        source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:36
 
   readingLogos:
     title: Read the realm's logos through the admin API, as the admin
@@ -440,6 +460,81 @@ states:
         Cache-Control: no-store
       body: 'Sign in to see the logo.'
 
+  # The picture on the realm's origin, GET /interaction/v1-rc.0/brand/logo/<sha256>.
+
+  checkingAddress:
+    title: Check the realm's address of a logo
+    description: 'The digest is 64 hexadecimal digits. No session is read: the route is public, as the sign-in page is.'
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:44
+    always:
+      - guard: addressMalformed
+        target: served_logo.malformed
+        say: 'the digest is malformed: nothing is read'
+        source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:44
+      - target: readingServedLogo
+        say: 'it is well formed'
+
+  readingServedLogo:
+    title: Read the logo by its digest, in the realm of the host
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:71
+    invoke: { external: brandLogoStore }
+    on:
+      DONE:
+        - guard: addressCurrent
+          target: served_logo.found
+          say: 'the realm has the logo the digest names'
+          source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:76
+        - target: served_logo.not_found
+          say: 'the realm has another logo or none: another realm may have this one'
+          source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:75
+      FAIL.server:
+        target: server_error.logo_read
+        say: 'the database fails'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:525
+
+  served_logo.found:
+    type: final
+    title: Answer the stored PNG from the realm's origin, cached for good
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:76
+    response:
+      status: 200
+      headers:
+        Content-Type: image/png
+        Cache-Control: public, max-age=31536000, immutable
+        Content-Security-Policy: "default-src 'none'; frame-ancestors 'none'; sandbox"
+        X-Content-Type-Options: nosniff
+      body: 'the PNG the admin API stored, as it re-encoded it'
+
+  served_logo.not_found:
+    type: final
+    title: Answer not found for a logo the realm does not have
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:75
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json
+      body: { code: not_found }
+
+  served_logo.malformed:
+    type: final
+    title: Refuse an address that names no logo
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:44
+    response:
+      status: 400
+      headers:
+        Content-Type: application/problem+json
+      body: { code: validation_error }
+
+  server_error.logo_read:
+    type: final
+    title: Fail the read of a logo on a store error
+    source: apps/auth-server/src/app/plugins/error-handler.ts:525
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+      body: { code: internal_error }
+
 assertions:
   - id: refused-file-never-sent
     never: "state in ['uploading'] and file != 'png'"
@@ -452,3 +547,7 @@ assertions:
     never: "state == 'readingPicture' and site == 'other'"
     say: 'No logo is read for a request another site made'
     source: apps/admin-console/src/server/logo-store.ts:140
+  - id: only-a-logo-the-realm-has
+    never: "state == 'served_logo.found' and address != 'current'"
+    say: "The realm's address of a logo answers the one its digest names, and only while the realm has it"
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:75
