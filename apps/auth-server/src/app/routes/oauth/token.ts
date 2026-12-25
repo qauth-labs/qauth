@@ -3183,7 +3183,8 @@ function audToArray(aud: string | string[] | undefined): string[] {
  * Collapse a string[] back to the JWT `aud` shape (single → string).
  */
 function arrayToAud(values: string[]): string | string[] {
-  return values.length === 1 ? values[0] : values;
+  const [only] = values;
+  return only !== undefined && values.length === 1 ? only : values;
 }
 
 /**
@@ -4124,22 +4125,22 @@ async function mintIdJagForExchange(args: {
   const allowedTargets = idJagTargetAllowlist(client);
 
   const requestedAudience = body.audience ?? [];
-  if (requestedAudience.length !== 1) {
+  const [targetAuthorizationServer] = requestedAudience;
+  if (targetAuthorizationServer === undefined || requestedAudience.length !== 1) {
     await emitFailure('invalid_request', 'id_jag_requires_one_audience');
     throw new InvalidRequestError(
       'audience is required and must name exactly one authorization server when requesting an ID-JAG'
     );
   }
-  const targetAuthorizationServer = requestedAudience[0];
 
   const requestedResource = body.resource ?? [];
-  if (requestedResource.length !== 1) {
+  const [targetResource] = requestedResource;
+  if (targetResource === undefined || requestedResource.length !== 1) {
     await emitFailure('invalid_request', 'id_jag_requires_one_resource');
     throw new InvalidRequestError(
       'resource is required and must name exactly one MCP server when requesting an ID-JAG'
     );
   }
-  const targetResource = requestedResource[0];
 
   // ADR-011 gate 5, mirrored on the mint side: never mint an assertion for THIS
   // server, even if an operator listed its issuer among the client's targets.

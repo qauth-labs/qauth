@@ -826,7 +826,8 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       const plaintexts = await storedSecrets(fastify, plugin, realmId, stored, new Set(named));
       const ciphertexts: Record<string, string> = {};
       for (const path of plugin.secretPaths) {
-        if (plaintexts.has(path)) ciphertexts[path] = stored[path];
+        const ciphertext = plaintexts.has(path) ? stored[path] : undefined;
+        if (ciphertext !== undefined) ciphertexts[path] = ciphertext;
       }
       const opened = new Map<string, string>();
       for (const [path, change] of Object.entries(changes)) {

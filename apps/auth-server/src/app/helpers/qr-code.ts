@@ -74,6 +74,18 @@ export interface QrCode {
   readonly modules: readonly (readonly boolean[])[];
 }
 
+/** The member at `index`, which the encoder never reads past the end. */
+function at<T>(items: readonly T[], index: number): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`QR code: nothing at index ${index}`);
+  return item;
+}
+
+/** The module at column `x` of row `y`. */
+function moduleAt(rows: readonly (readonly boolean[])[], x: number, y: number): boolean {
+  return at(at(rows, y), x);
+}
+
 /** Raw data modules available in a version, before error correction (§7.4). */
 function numRawDataModules(version: number): number {
   let result = (16 * version + 128) * version + 64;
@@ -94,7 +106,7 @@ function numTotalCodewords(version: number): number {
 function numDataCodewords(version: number): number {
   return (
     numTotalCodewords(version) -
-    ECC_CODEWORDS_PER_BLOCK[version] * NUM_ERROR_CORRECTION_BLOCKS[version]
+    at(ECC_CODEWORDS_PER_BLOCK, version) * at(NUM_ERROR_CORRECTION_BLOCKS, version)
   );
 }
 
@@ -141,8 +153,8 @@ function generatorPolynomial(degree: number): number[] {
   let root = 1;
   for (let i = 0; i < degree; i++) {
     for (let j = 0; j < degree; j++) {
-      result[j] = fieldMultiply(result[j], root);
-      if (j + 1 < degree) result[j] ^= result[j + 1];
+      const next = j + 1 < degree ? at(result, j + 1) : 0;
+      result[j] = fieldMultiply(at(result, j), root) ^ next;
     }
     root = fieldMultiply(root, 0x02);
   }
@@ -155,8 +167,8 @@ function remainder(data: readonly number[], divisor: readonly number[]): number[
   for (const byte of data) {
     const factor = byte ^ (result.shift() as number);
     result.push(0);
-    for (let i = 0; i < divisor.length; i++) {
-      result[i] ^= fieldMultiply(divisor[i], factor);
+    for (const [i, coefficient] of divisor.entries()) {
+      result[i] = at(result, i) ^ fieldMultiply(coefficient, factor);
     }
   }
   return result;
@@ -196,19 +208,19 @@ function buildDataCodewords(bytes: Uint8Array, version: number): number[] {
   const codewords: number[] = [];
   for (let i = 0; i < bits.length; i += 8) {
     let byte = 0;
-    for (let j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j];
+    for (let j = 0; j < 8; j++) byte = (byte << 1) | at(bits, i + j);
     codewords.push(byte);
   }
   for (let i = 0; codewords.length * 8 < capacityBits; i++) {
-    codewords.push(PAD_CODEWORDS[i % PAD_CODEWORDS.length]);
+    codewords.push(at(PAD_CODEWORDS, i % PAD_CODEWORDS.length));
   }
   return codewords;
 }
 
 /** Split into blocks, add error correction, and interleave (§8.6). */
 function addEccAndInterleave(data: readonly number[], version: number): number[] {
-  const numBlocks = NUM_ERROR_CORRECTION_BLOCKS[version];
-  const blockEccLen = ECC_CODEWORDS_PER_BLOCK[version];
+  const numBlocks = at(NUM_ERROR_CORRECTION_BLOCKS, version);
+  const blockEccLen = at(ECC_CODEWORDS_PER_BLOCK, version);
   const rawCodewords = numTotalCodewords(version);
   const numShortBlocks = numBlocks - (rawCodewords % numBlocks);
   const shortBlockLen = Math.floor(rawCodewords / numBlocks);
@@ -228,10 +240,10 @@ function addEccAndInterleave(data: readonly number[], version: number): number[]
   }
 
   const result: number[] = [];
-  for (let i = 0; i < blocks[0].length; i++) {
-    for (let j = 0; j < blocks.length; j++) {
+  for (let i = 0; i < at(blocks, 0).length; i++) {
+    for (const [j, block] of blocks.entries()) {
       if (i !== shortBlockLen - blockEccLen || j >= numShortBlocks) {
-        result.push(blocks[j][i]);
+        result.push(at(block, i));
       }
     }
   }
@@ -278,8 +290,8 @@ interface Canvas {
 }
 
 function setFunctionModule(canvas: Canvas, x: number, y: number, isDark: boolean): void {
-  canvas.modules[y][x] = isDark;
-  canvas.isFunction[y][x] = true;
+  at(canvas.modules, y)[x] = isDark;
+  at(canvas.isFunction, y)[x] = true;
 }
 
 function getBit(value: number, index: number): boolean {
@@ -367,7 +379,7 @@ function drawFunctionPatterns(canvas: Canvas): void {
         (i === 0 && j === 0) ||
         (i === 0 && j === positions.length - 1) ||
         (i === positions.length - 1 && j === 0);
-      if (!isCorner) drawAlignmentPattern(canvas, positions[i], positions[j]);
+      if (!isCorner) drawAlignmentPattern(canvas, at(positions, i), at(positions, j));
     }
   }
 
@@ -388,8 +400,8 @@ function drawCodewords(canvas: Canvas, data: readonly number[]): void {
         const x = right - j;
         const upward = ((right + 1) & 2) === 0;
         const y = upward ? size - 1 - vert : vert;
-        if (!canvas.isFunction[y][x] && i < data.length * 8) {
-          canvas.modules[y][x] = getBit(data[i >>> 3], 7 - (i & 7));
+        if (!moduleAt(canvas.isFunction, x, y) && i < data.length * 8) {
+          at(canvas.modules, y)[x] = getBit(at(data, i >>> 3), 7 - (i & 7));
           i++;
         }
       }
@@ -423,8 +435,8 @@ function maskCondition(mask: number, x: number, y: number): boolean {
 function applyMask(canvas: Canvas, mask: number): void {
   for (let y = 0; y < canvas.size; y++) {
     for (let x = 0; x < canvas.size; x++) {
-      if (!canvas.isFunction[y][x] && maskCondition(mask, x, y)) {
-        canvas.modules[y][x] = !canvas.modules[y][x];
+      if (!moduleAt(canvas.isFunction, x, y) && maskCondition(mask, x, y)) {
+        at(canvas.modules, y)[x] = !moduleAt(canvas.modules, x, y);
       }
     }
   }
@@ -443,28 +455,28 @@ function penaltyScore(canvas: Canvas): number {
 
   // Rule 1 — adjacent modules of the same colour in a row/column.
   for (let y = 0; y < size; y++) {
-    let runColor = modules[y][0];
+    let runColor = moduleAt(modules, 0, y);
     let runLength = 1;
     for (let x = 1; x < size; x++) {
-      if (modules[y][x] === runColor) {
+      if (moduleAt(modules, x, y) === runColor) {
         runLength++;
       } else {
         if (runLength >= 5) result += PENALTY_N1 + (runLength - 5);
-        runColor = modules[y][x];
+        runColor = moduleAt(modules, x, y);
         runLength = 1;
       }
     }
     if (runLength >= 5) result += PENALTY_N1 + (runLength - 5);
   }
   for (let x = 0; x < size; x++) {
-    let runColor = modules[0][x];
+    let runColor = moduleAt(modules, x, 0);
     let runLength = 1;
     for (let y = 1; y < size; y++) {
-      if (modules[y][x] === runColor) {
+      if (moduleAt(modules, x, y) === runColor) {
         runLength++;
       } else {
         if (runLength >= 5) result += PENALTY_N1 + (runLength - 5);
-        runColor = modules[y][x];
+        runColor = moduleAt(modules, x, y);
         runLength = 1;
       }
     }
@@ -474,22 +486,26 @@ function penaltyScore(canvas: Canvas): number {
   // Rule 2 — 2×2 blocks of one colour.
   for (let y = 0; y < size - 1; y++) {
     for (let x = 0; x < size - 1; x++) {
-      const c = modules[y][x];
-      if (c === modules[y][x + 1] && c === modules[y + 1][x] && c === modules[y + 1][x + 1]) {
+      const c = moduleAt(modules, x, y);
+      if (
+        c === moduleAt(modules, x + 1, y) &&
+        c === moduleAt(modules, x, y + 1) &&
+        c === moduleAt(modules, x + 1, y + 1)
+      ) {
         result += PENALTY_N2;
       }
     }
   }
 
   // Rule 3 — 1:1:3:1:1 finder-like patterns, in rows and columns.
-  for (let y = 0; y < size; y++) {
+  for (const row of modules) {
     for (let x = 0; x <= size - 7; x++) {
-      if (isFinderLike(modules[y], x)) result += PENALTY_N3;
+      if (isFinderLike(row, x)) result += PENALTY_N3;
     }
   }
   for (let x = 0; x < size; x++) {
     const column: boolean[] = [];
-    for (let y = 0; y < size; y++) column.push(modules[y][x]);
+    for (let y = 0; y < size; y++) column.push(moduleAt(modules, x, y));
     for (let y = 0; y <= size - 7; y++) {
       if (isFinderLike(column, y)) result += PENALTY_N3;
     }
@@ -599,7 +615,7 @@ export function renderQrCodeSvg(qr: QrCode, label: string): string {
   const parts: string[] = [];
   for (let y = 0; y < qr.size; y++) {
     for (let x = 0; x < qr.size; x++) {
-      if (qr.modules[y][x]) {
+      if (moduleAt(qr.modules, x, y)) {
         parts.push(`M${x + QR_QUIET_ZONE},${y + QR_QUIET_ZONE}h1v1h-1z`);
       }
     }

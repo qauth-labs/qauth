@@ -310,7 +310,7 @@ function withheldClients(
     const segments = promotionPathSegments(path);
     if (segments === undefined || segments[0] !== 'clients' || segments.length < 2) continue;
     const [, key, member, value, ...rest] = segments;
-    if (rest.length > 0) continue;
+    if (key === undefined || rest.length > 0) continue;
     const realm = held.get(key) as Record<string, unknown> | undefined;
     if (member === undefined) {
       if (realm === undefined) entries.delete(key);

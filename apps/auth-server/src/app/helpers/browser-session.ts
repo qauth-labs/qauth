@@ -370,9 +370,10 @@ export async function endBrowserSessions(
   const failed = tidied.filter(
     (result): result is PromiseRejectedResult => result.status === 'rejected'
   );
-  if (failed.length > 0) {
+  const [firstFailure] = failed;
+  if (firstFailure !== undefined) {
     fastify.log.warn(
-      { err: failed[0].reason, realmId, failed: failed.length },
+      { err: firstFailure.reason, realmId, failed: failed.length },
       'The sessions are ended, but some of their side records could not be dropped; they expire with the sessions'
     );
   }
@@ -673,12 +674,11 @@ export async function addBrowserAccount(
   }
   while (kept.length > SESSION_COOKIE_MAX_SESSIONS) {
     // The new session is never the one pushed out: it is the one in use.
-    let leastRecent = 1;
-    for (let index = 2; index < kept.length; index += 1) {
-      if (kept[index].lastSeenAt <= kept[leastRecent].lastSeenAt) leastRecent = index;
-    }
-    displaced.push({ session: kept[leastRecent], reason: 'browser_limit' });
-    kept.splice(leastRecent, 1);
+    const leastRecent = kept
+      .slice(1)
+      .reduce((least, other) => (other.lastSeenAt <= least.lastSeenAt ? other : least));
+    displaced.push({ session: leastRecent, reason: 'browser_limit' });
+    kept.splice(kept.indexOf(leastRecent), 1);
   }
   return {
     realmId,

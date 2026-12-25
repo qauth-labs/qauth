@@ -323,15 +323,16 @@ export function resourceServerChangeLines(
       }
     }
     for (const [locale, text] of Object.entries(entry.text)) {
-      if (!Object.hasOwn(was.text, locale)) {
+      const before = Object.hasOwn(was.text, locale) ? was.text[locale] : undefined;
+      if (before === undefined) {
         lines.add(`${pointer}/text`, {
           label: `consent text added (${locale})`,
           value: textLine(entry.scope, text),
         });
-      } else if (was.text[locale] !== text) {
+      } else if (before !== text) {
         lines.add(`${pointer}/text`, {
           label: `consent text (${locale})`,
-          before: textLine(entry.scope, was.text[locale]),
+          before: textLine(entry.scope, before),
           value: textLine(entry.scope, text),
         });
       }

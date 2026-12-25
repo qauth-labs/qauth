@@ -230,7 +230,7 @@ export function policyPatchBodySchema(): z.ZodType {
       }
       node = next;
     }
-    node.set(entry.segments[entry.segments.length - 1], entry);
+    node.set(memberName(entry.segments), entry);
   }
   const groupOf = (tree: FieldTree): z.ZodType => {
     const shape: Record<string, z.ZodType> = {};
@@ -331,6 +331,13 @@ function valueAt(root: unknown, segments: readonly string[]): unknown {
   return node;
 }
 
+/** The name of the member the path `segments` ends at. */
+function memberName(segments: readonly string[]): string {
+  const name = segments.at(-1);
+  if (name === undefined) throw new RangeError('A policy path names a member');
+  return name;
+}
+
 /** Set `value` at `segments` of `root`, making the groups on the way. */
 function setAt(root: Record<string, unknown>, segments: readonly string[], value: unknown): void {
   let node = root;
@@ -344,7 +351,7 @@ function setAt(root: Record<string, unknown>, segments: readonly string[], value
       node = created;
     }
   }
-  node[segments[segments.length - 1]] = value;
+  node[memberName(segments)] = value;
 }
 
 /**
@@ -360,6 +367,7 @@ async function openedPatch(request: FastifyRequest): Promise<Record<string, unkn
     if (value === undefined || value === null) continue;
     // The member the value was sealed for: its JSON Pointer in the body.
     const member = REALM_POLICY_SECRET_MEMBERS[index];
+    if (member === undefined) throw new Error(`No secret member is declared for ${entry.path}`);
     const { sealed } = value as { sealed: string };
     setAt(patch, entry.segments, await openRequestSealedValue(request, member, sealed, entry.path));
   }

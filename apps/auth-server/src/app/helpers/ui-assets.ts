@@ -127,8 +127,8 @@ function buildUiAssets(): { stylesheet: string; files: ReadonlyMap<string, UiAss
   for (const specifier of FONT_STYLESHEETS) {
     const stylesheet = fontStylesheet(specifier);
     for (const [, declarations] of readFileSync(stylesheet, 'utf8').matchAll(FONT_FACE_RULE)) {
-      const source = WOFF2_SOURCE.exec(declarations);
-      if (source === null || !SRC_DECLARATION.test(declarations)) {
+      const source = declarations === undefined ? null : WOFF2_SOURCE.exec(declarations);
+      if (declarations === undefined || source === null || !SRC_DECLARATION.test(declarations)) {
         throw new Error(`${specifier}: an @font-face rule with no woff2 source`);
       }
       const [, file, format] = source;

@@ -232,9 +232,10 @@ const AUTH_METHOD_RANK: Readonly<Record<string, number>> = Object.freeze({
   private_key_jwt: 2,
 });
 
-const authMethodDirection = rankedDirection((value) =>
-  typeof value === 'string' && Object.hasOwn(AUTH_METHOD_RANK, value) ? AUTH_METHOD_RANK[value] : -1
-);
+const authMethodDirection = rankedDirection((value) => {
+  const known = typeof value === 'string' && Object.hasOwn(AUTH_METHOD_RANK, value);
+  return (known ? AUTH_METHOD_RANK[value] : undefined) ?? -1;
+});
 
 /** The agent mode, by strictness: no mode (deny) the strictest, `exec` the laxest. */
 const agentModeDirection = rankedDirection((value) => {

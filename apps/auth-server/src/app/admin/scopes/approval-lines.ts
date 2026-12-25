@@ -148,12 +148,13 @@ export function scopeChangeLines(
     }
   }
   for (const [locale, text] of Object.entries(next.text)) {
-    if (!Object.hasOwn(state.text, locale)) {
+    const before = Object.hasOwn(state.text, locale) ? state.text[locale] : undefined;
+    if (before === undefined) {
       lines.add('/text', { label: `consent text added (${locale})`, value: textLine(scope, text) });
-    } else if (state.text[locale] !== text) {
+    } else if (before !== text) {
       lines.add('/text', {
         label: `consent text (${locale})`,
-        before: textLine(scope, state.text[locale]),
+        before: textLine(scope, before),
         value: textLine(scope, text),
       });
     }

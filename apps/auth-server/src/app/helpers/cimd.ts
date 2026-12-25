@@ -381,9 +381,9 @@ export function resolveCacheTtlSeconds(headers: Record<string, string>): number 
   if (cacheControl) {
     const cc = cacheControl.toLowerCase();
     if (cc.includes('no-store') || cc.includes('no-cache')) return 0;
-    const maxAge = cc.match(/max-age\s*=\s*(\d+)/);
-    if (maxAge) {
-      const seconds = Number.parseInt(maxAge[1], 10);
+    const maxAge = /max-age\s*=\s*(\d+)/.exec(cc)?.[1];
+    if (maxAge !== undefined) {
+      const seconds = Number.parseInt(maxAge, 10);
       if (Number.isFinite(seconds)) {
         return Math.min(Math.max(seconds, 0), env.CIMD_CACHE_MAX_TTL);
       }

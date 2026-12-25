@@ -73,8 +73,9 @@ export async function storedSecrets(
   const cipher = authMethodPluginSecretCipher(fastify);
   const plaintexts = new Map<string, string>();
   for (const path of plugin.secretPaths) {
-    if (!Object.hasOwn(ciphertexts, path) || skip.has(path)) continue;
-    plaintexts.set(path, await cipher.open(realmId, plugin, path, ciphertexts[path]));
+    const ciphertext = Object.hasOwn(ciphertexts, path) ? ciphertexts[path] : undefined;
+    if (ciphertext === undefined || skip.has(path)) continue;
+    plaintexts.set(path, await cipher.open(realmId, plugin, path, ciphertext));
   }
   return plaintexts;
 }

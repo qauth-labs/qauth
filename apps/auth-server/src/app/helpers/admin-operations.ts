@@ -349,7 +349,9 @@ function snapshotOperation(operation: AdminOperationDefinition): AdminOperationD
     PropertyDescriptor
   >;
   const keys = Reflect.ownKeys(descriptors);
-  const id: unknown = 'value' in (descriptors['id'] ?? {}) ? descriptors['id'].value : undefined;
+  const idDescriptor = descriptors['id'];
+  const id: unknown =
+    idDescriptor !== undefined && 'value' in idDescriptor ? idDescriptor.value : undefined;
   const where = `operation ${JSON.stringify(id)}`;
   const unknown = keys.filter((key) => typeof key !== 'string' || !DEFINITION_KEYS.has(key));
   if (unknown.length > 0) {
@@ -360,7 +362,7 @@ function snapshotOperation(operation: AdminOperationDefinition): AdminOperationD
   const snapshot: Record<string, unknown> = {};
   for (const key of keys as string[]) {
     const descriptor = descriptors[key];
-    if (!('value' in descriptor)) {
+    if (descriptor === undefined || !('value' in descriptor)) {
       throw new OperationDefinitionError(`${where}: ${key} is a value, not an accessor`);
     }
     snapshot[key] =
@@ -1114,11 +1116,14 @@ export interface OperationSchemaExtensions {
  * boot a route whose schema holds any other value for them.
  */
 export function operationSchemaExtensions(operation: AdminOperation): OperationSchemaExtensions {
+  const [permission] = operation.permissions;
   const extensions: OperationSchemaExtensions = {
     operationId: operation.id,
     'x-qauth-class': operation.class,
     'x-qauth-permission':
-      operation.permissions.length === 1 ? operation.permissions[0] : [...operation.permissions],
+      permission !== undefined && operation.permissions.length === 1
+        ? permission
+        : [...operation.permissions],
   };
   if (operation.effects.length > 0) {
     extensions['x-qauth-effects'] = [...operation.effects];
