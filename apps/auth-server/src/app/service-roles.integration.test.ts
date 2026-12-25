@@ -154,6 +154,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   // The upstream sign-in flow (#639): the start of a routed provider, and the
   // callbacks of the realm's OpenID Connect providers.
   'GET /interaction/v1-rc.0/upstream/:type/start',
+  // The logos of the realm's brand (#1599).
+  'GET /interaction/v1-rc.0/brand/logo/:digest',
   // The logo an admin gave a client (#1511).
   'GET /interaction/v1-rc.0/client/:clientId/logo/:digest',
   // The icon of an upstream provider's button (#714).
@@ -196,6 +198,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'POST /account/v1-rc.1/deletion',
   // The account API's notification preferences (#693).
   'GET /account/v1-rc.1/notification-preferences',
+  // The account API's text overrides (#1599).
+  'GET /account/v1-rc.1/text-overrides',
   // The account and developer APIs' own OpenAPI documents (#525).
   'GET /account/v1-rc.1/openapi.json',
   'GET /developer/v1-rc.1/openapi.json',

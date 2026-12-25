@@ -130,6 +130,7 @@ import { ladderEndUserIp } from '../helpers/password-attempts';
 import { createPeerAddressList, type PeerAddressList } from '../helpers/peer-address-list';
 import { shownProfileStep } from '../helpers/profile-step';
 import { encodeQrCode, renderQrCodeSvg } from '../helpers/qr-code';
+import { readRealmPageSettings } from '../helpers/realm-brand';
 import { comesFromRealmOrigin, type OriginRule } from '../helpers/realm-origin';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
 import { buildRealmUrl } from '../helpers/realm-url';
@@ -302,9 +303,6 @@ export const FORM_FIELD_LIMIT = 72;
  */
 export const FORM_FIELD_NAME_LIMIT = 72;
 
-/** The realm's brand while the admin console sets none (#593): the contract's defaults. */
-const DEFAULT_BRAND = Object.freeze({ font: 'system', darkMode: 'enabled' });
-
 const FORM_MEDIA_TYPE = 'application/x-www-form-urlencoded';
 const JSON_MEDIA_TYPE = 'application/json';
 
@@ -384,8 +382,9 @@ async function requireRealmOrigin(request: FastifyRequest, rule: OriginRule): Pr
 
 /**
  * The step read of a view: the contract's `Interaction`, with the client's
- * display data for a step that names its client (the consent step, #629), and
- * the realm's profile fields for the `profile` step (#1506).
+ * display data for a step that names its client (the consent step, #629),
+ * the realm's profile fields for the `profile` step (#1506), and the realm's
+ * brand and texts (#1599).
  *
  * @throws InteractionExpiredError for a consent step whose record holds no
  *   client, which no server of #629 writes: the contract requires `client`
@@ -395,10 +394,13 @@ async function stepRead(request: FastifyRequest, view: InteractionView) {
   if (view.step.name === CONSENT_STEP && view.client === undefined) {
     throw new InteractionExpiredError();
   }
+  const realmId = requestRealm(request).id;
+  const [step, { brand, textOverrides }] = await Promise.all([
+    shownProfileStep(request.server, realmId, view.step),
+    readRealmPageSettings(request.server, realmId, view.step.name),
+  ]);
   return {
-    ...interactionStepView(
-      await shownProfileStep(request.server, requestRealm(request).id, view.step)
-    ),
+    ...interactionStepView(step),
     csrf: view.csrf,
     ...(view.client === undefined ? {} : { client: view.client }),
     // The sign-in links an upstream account (#670): the screens say which.
@@ -415,7 +417,8 @@ async function stepRead(request: FastifyRequest, view: InteractionView) {
     ...(view.traceId === undefined ? {} : { trace_id: view.traceId }),
     // The language the person chose on a page of this interaction (#1365).
     ...(view.chosenLocale === undefined ? {} : { chosenLocale: view.chosenLocale }),
-    brand: DEFAULT_BRAND,
+    brand,
+    ...(textOverrides === undefined ? {} : { textOverrides }),
     expiresAt: new Date(view.deadline).toISOString(),
   };
 }
