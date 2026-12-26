@@ -23,6 +23,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -704,7 +705,8 @@ describe('linking an upstream account to an existing one (#670, real containers)
     claims: { readonly authTime: number; readonly amr: readonly string[] }
   ): Promise<string> {
     const sid = await signedInSession(app(), realmId, userId, claims);
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,

@@ -7,6 +7,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   answerInteractionStep,
   answerPasswordSignIn,
@@ -222,7 +223,8 @@ describe('the account API’s addresses and their change (#690, real containers)
     userId: string,
     claims: { authTime?: number; amr?: readonly string[]; sid?: string; act?: { sub: string } } = {}
   ): Promise<string> {
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,

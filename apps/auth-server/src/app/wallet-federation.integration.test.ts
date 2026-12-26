@@ -18,6 +18,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   advanceWallet,
   answerInteractionStep,
@@ -1129,7 +1130,8 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       ): Promise<string> {
         const authTime = (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
         const sid = await signedInSession(app, ids.realmId, userId, { authTime });
-        return app.jwtUtils.signAccessToken(
+        return signTestAccessToken(
+          app,
           { id: ids.realmId },
           {
             sub: userId,

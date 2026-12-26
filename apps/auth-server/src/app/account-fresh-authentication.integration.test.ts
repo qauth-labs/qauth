@@ -3,6 +3,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -161,7 +162,8 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     }
   ): Promise<string> {
     const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,

@@ -11,6 +11,7 @@ import Fastify, {
 import { decodeProtectedHeader } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -309,7 +310,7 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
   it('refuses a token signed with its classical key alone with pqc unset, as the realm JWKS publishes an AKP key', async () => {
     const jwks = await app().inject({ method: 'GET', url: '/.well-known/jwks.json' });
     expect(jwks.json<{ keys: { kty: string }[] }>().keys.map((key) => key.kty)).toContain('AKP');
-    const classical = await app().jwtUtils.signAccessToken(await realm(app()), {
+    const classical = await signTestAccessToken(app(), await realm(app()), {
       sub: MACHINE_ID,
       clientId: MACHINE_ID,
       aud: RESOURCE,

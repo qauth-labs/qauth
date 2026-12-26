@@ -14,6 +14,7 @@ import { exportJWK, importPKCS8, importSPKI, SignJWT } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   ADMIN_LISTENER_ENVIRONMENT,
   adminCallHeaders,
@@ -798,7 +799,7 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const operator = await defaultRealm();
       const { userId } = await adminWith(realmId, 'viewer');
-      const unbound = await app().jwtUtils.signAccessToken(operator, {
+      const unbound = await signTestAccessToken(app(), operator, {
         sub: userId,
         clientId: 'admin-console',
         aud: ADMIN,

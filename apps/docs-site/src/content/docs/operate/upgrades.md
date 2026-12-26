@@ -4216,6 +4216,14 @@ Without it, the token and userinfo endpoints fail with `permission denied for
 table realm_auth_method_plugins` for an account that has an address from such a
 provider.
 
+### The access tokens of a deleted client
+
+A token whose client the realm no longer holds is refused from now on, at the
+introspection, userinfo and token endpoints and by QAuth's own APIs. Before,
+the access tokens of a deleted client went on until they expired. A resource
+server that checks tokens by signature alone accepts one until it expires, as
+after a sign-out.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

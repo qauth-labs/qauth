@@ -9,6 +9,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -1069,7 +1070,8 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       const ACCOUNT = '/account/v1-rc.1';
 
       const accountToken = async (app: FastifyInstance, userId: string) =>
-        app.jwtUtils.signAccessToken(
+        signTestAccessToken(
+          app,
           { id: await realmId(app) },
           {
             sub: userId,
@@ -1197,7 +1199,8 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
             userId,
             clientRowId,
           ]);
-          const developer = await app.jwtUtils.signAccessToken(
+          const developer = await signTestAccessToken(
+            app,
             { id: await realmId(app) },
             {
               sub: userId,

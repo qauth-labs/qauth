@@ -15,6 +15,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -226,7 +227,8 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     browser: Browser | null,
     claims: { scope?: string; act?: { sub: string } } = {}
   ): Promise<string> {
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,

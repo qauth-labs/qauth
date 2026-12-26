@@ -5,6 +5,7 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   ADMIN_LISTENER_ENVIRONMENT,
   adminCallHeaders,
@@ -359,7 +360,8 @@ describe('the admin client operations (#632, real containers)', () => {
     ]);
 
     // The developer API lists the developer's own client, and only it.
-    const developerToken = await app().jwtUtils.signAccessToken(
+    const developerToken = await signTestAccessToken(
+      app(),
       { id: realm.id },
       {
         sub: developerId,

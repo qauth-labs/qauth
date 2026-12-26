@@ -1540,6 +1540,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A deleted client's access tokens end with it.** Introspection answers them
+  inactive, and the userinfo and token endpoints and QAuth's own APIs refuse
+  them, as they refuse a suspended client's.
 - **The public endpoints bound and count a request before they read it.** A body
   is at most 128 KiB unless its route says otherwise, and 64 KiB at the token,
   introspection, revocation, device authorization and userinfo endpoints; it was

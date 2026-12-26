@@ -15,6 +15,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -976,7 +977,8 @@ describe('the password reset and the session epoch (#642, real containers)', () 
   /** The owner changes the password through the real account API. */
   async function changePassword(userId: string): Promise<LightMyRequestResponse> {
     const sid = await signedInSession(server(), realmId, userId);
-    const bearer = await server().jwtUtils.signAccessToken(
+    const bearer = await signTestAccessToken(
+      server(),
       { id: realmId },
       {
         sub: userId,

@@ -278,6 +278,10 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
           notValidBefore: SESSION.createdAt + 500,
         }),
     ],
+    [
+      "the realm no longer holds the admin's client",
+      () => findClient.mockResolvedValueOnce(undefined as never),
+    ],
   ])('refuses it with 401 when %s, and audits the refused call', async (_case, arrange) => {
     arrange();
     const response = await call('/audited', claims());

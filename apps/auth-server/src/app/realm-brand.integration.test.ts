@@ -13,6 +13,7 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   ADMIN_LISTENER_ENVIRONMENT,
   adminCallHeaders,
@@ -341,7 +342,8 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
           ...(bearer === undefined ? {} : { authorization: `Bearer ${bearer}` }),
         },
       });
-    const token = await app().jwtUtils.signAccessToken(
+    const token = await signTestAccessToken(
+      app(),
       { id: branded.id },
       {
         sub: userId,

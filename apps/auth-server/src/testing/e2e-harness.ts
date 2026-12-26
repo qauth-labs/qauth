@@ -61,6 +61,7 @@ import {
 } from '../app/helpers/request-bounds';
 import type { SandboxRealmTransaction } from '../app/helpers/sandbox-realm';
 import type { InternalRouteModule } from '../app/internal/route-manifest';
+import { signTestAccessToken } from './access-tokens';
 import { parseOid4vpResponseAck } from './mock-wallet';
 
 /**
@@ -1496,7 +1497,8 @@ export async function developerPortalToken(
   userId: string,
   options: { readonly host?: string } = {}
 ): Promise<string> {
-  return app.jwtUtils.signAccessToken(
+  return signTestAccessToken(
+    app,
     { id: await harnessRealmId(app, options.host) },
     {
       sub: userId,

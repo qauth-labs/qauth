@@ -22,6 +22,7 @@ import {
 } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   createDatabaseUsers,
   databaseUrlAs,
@@ -432,7 +433,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
       realmId: string,
       userId: string
     ): Promise<string> {
-      return app.jwtUtils.signAccessToken(
+      return signTestAccessToken(
+        app,
         { id: realmId },
         {
           sub: userId,

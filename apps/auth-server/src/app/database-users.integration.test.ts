@@ -8,6 +8,7 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   ADMIN_LISTENER_ENVIRONMENT,
   adminCallHeaders,
@@ -505,7 +506,8 @@ describe('each service role on a database user of its own (#498)', () => {
     await fixture.app.repositories.oauthConsents.upsertGrant(realm.id, userId, clientRowId, [
       'openid',
     ]);
-    const account = await fixture.app.jwtUtils.signAccessToken(
+    const account = await signTestAccessToken(
+      fixture.app,
       { id: realm.id },
       {
         sub: userId,
@@ -542,7 +544,8 @@ describe('each service role on a database user of its own (#498)', () => {
         providers: [{ provider: UPSTREAM_TYPE, providerName: 'Example Work' }],
       },
     });
-    const freshlySignedIn = await fixture.app.jwtUtils.signAccessToken(
+    const freshlySignedIn = await signTestAccessToken(
+      fixture.app,
       { id: realm.id },
       {
         sub: userId,
@@ -684,7 +687,7 @@ describe('each service role on a database user of its own (#498)', () => {
       amr: ['pwd'],
       sid: signedIn.id,
     };
-    const deleting = await fixture.app.jwtUtils.signAccessToken({ id: realm.id }, claims);
+    const deleting = await signTestAccessToken(fixture.app, { id: realm.id }, claims);
     const deleted = await call('POST', `${ACCOUNT}/deletion`, deleting, {
       confirmation: 'delete-account',
     });
@@ -1007,7 +1010,8 @@ describe('each service role on a database user of its own (#498)', () => {
     // The failure ladder, which the password change counts on, needs a key
     // derived from the realm's cookie key.
     const userId = await registerPasswordAccount(role('web+signer'), 'no-signer@example.test');
-    const freshlySignedIn = await fixture.app.jwtUtils.signAccessToken(
+    const freshlySignedIn = await signTestAccessToken(
+      fixture.app,
       { id: realm.id },
       {
         sub: userId,

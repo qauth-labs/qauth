@@ -6,6 +6,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -226,7 +227,8 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     }: { authTime?: number; amr?: readonly string[]; sid?: string | null; act?: { sub: string } }
   ): Promise<string> {
     const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,

@@ -9,6 +9,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -282,7 +283,8 @@ describe('the account API’s sign-in methods and password change (#1107, real c
     } = {}
   ): Promise<string> {
     const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,

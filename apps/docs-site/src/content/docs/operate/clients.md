@@ -360,9 +360,10 @@ the client it was filed for. `clients.enable` lifts the suspension, and
 switches on a client no developer owns; a developer's own switch stays
 theirs. It needs an approval, as `clients.delete` does, which removes the
 client with its authorization codes, refresh tokens, consents and API keys.
-Its access tokens expire on their own, and the time of its last suspension
-goes with it, so delete a suspended client only once the access tokens it
-was issued before the suspension have expired.
+Its access tokens end with it, suspended before or not: QAuth refuses a token
+whose client the realm no longer holds, and introspection answers it inactive.
+A resource server that checks tokens by signature alone accepts one until it
+expires.
 
 A service account's client ([Service accounts](/operate/service-accounts/)) is
 neither changed nor deleted on its own: `clients.update`, `clients.preview` and

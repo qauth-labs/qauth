@@ -18,6 +18,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -364,7 +365,8 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     } = {}
   ): Promise<string> {
     const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,

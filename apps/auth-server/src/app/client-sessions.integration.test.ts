@@ -8,6 +8,7 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   ADMIN_LISTENER_ENVIRONMENT,
   adminCallHeaders,
@@ -271,7 +272,8 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
   /** A developer's token for the developer API, with both of its scopes. */
   async function developerToken(developerId: string): Promise<string> {
     const realm = await defaultRealm();
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realm.id },
       {
         sub: developerId,
