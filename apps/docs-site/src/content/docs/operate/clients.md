@@ -181,8 +181,8 @@ them all back to the realm.
   another client goes on to this one only when it proved a method this client
   allows, and MFA where this client requires it; else the person signs in
   again. The same holds for a device code's approval, and for a registration or
-  a password reset, which proves no second factor: a client that requires MFA
-  gets no code on one, and the person signs in after it. Refresh tokens the
+  a password reset, which proves no second factor: where the client or the
+  realm requires MFA, neither gives a code, and the person signs in after it. Refresh tokens the
   client holds already keep working: revoke them
   ([below](#sessions-and-refresh-families)) to have everyone sign in under the
   new policy.

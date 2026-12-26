@@ -1010,6 +1010,33 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     ).length;
   }
 
+  it('goes on to a sign-in with the second factor after a reset where the realm requires MFA', async () => {
+    await account();
+    const realm = await server().repositories.realms.findById(realmId);
+    if (!realm) throw new Error('default realm missing');
+    const { policies } = server().policyStore.ofRealm(realm);
+    await query(
+      'UPDATE realms SET policies = $2, policies_version = policies_version + 1 WHERE id = $1',
+      [realmId, JSON.stringify({ ...policies, signIn: { ...policies.signIn, mfa: 'required' } })]
+    );
+    mails.clear();
+    const reset = await atPasswordStep(OWNER_EMAIL);
+    await answer(reset.jar, reset.id, PASSWORD_RESET);
+    const [codeMail] = await mailed(OWNER_EMAIL, 1);
+    await answer(reset.jar, reset.id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    const done = await answer(reset.jar, reset.id, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
+
+    // The new password stands, and no code leaves for the client.
+    const id = interactionIdOf(done);
+    expect((await read(id)).step).toBe(IDENTIFIER);
+    expect(await query('SELECT 1 FROM authorization_codes')).toHaveLength(0);
+    await answer(reset.jar, id, IDENTIFIER, { login_hint: OWNER_EMAIL });
+    await answer(reset.jar, id, PASSWORD, { password: NEW_PASSWORD_VALUE });
+    expect((await read(id)).step).toBe(stepUrn('totp_setup'));
+  });
+
   it('ends the refresh family of a code being redeemed while the reset runs', async () => {
     const held = await oldCode();
     // The redemption's transaction stays open, its refresh token written and

@@ -1540,6 +1540,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A realm's MFA policy holds after a registration and a password reset.** Where
+  the realm's `signIn.mfa` asks a second factor of the account, neither ends in an
+  authorization code: the person signs in with the new password and proves or sets
+  up the factor, as a client that requires MFA of its own already asked. At the
+  authorization challenge endpoint the answer is `redirect_to_web`.
 - **A resource server a developer registers changes nothing for its URL until an
   admin approves it** ([#605], ADR-020 §3). A token request that names it is
   answered as if no one had registered it; it was refused. One an admin disabled,
