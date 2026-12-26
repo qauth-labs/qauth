@@ -1491,6 +1491,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **An encrypted wallet response is read within bounds.** The protected header
+  may take 4096 characters, and its `epk` must be a P-256 public key. A response
+  that is not so is refused like any other that does not decrypt. A wallet that
+  follows HAIP 1.0 sees no change.
 - **A remembered consent keeps at most 100 resources**, and about 64 KiB of
   them. An approval is always remembered; past the bound others of the same
   person and client are forgotten, and the person is asked again when the client

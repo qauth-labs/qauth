@@ -117,6 +117,7 @@ export {
   type DecryptJweOptions,
   encryptJwe,
   type EncryptJweOptions,
+  MAX_JWE_PROTECTED_HEADER_LENGTH,
   RESERVED_JWE_PROTECTED_HEADER_MEMBERS,
 } from './lib/jwe';
 export {
