@@ -1491,6 +1491,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **An SSF stream update checks the type and the size of every member.** `iss`,
+  `aud`, `events_supported`, `events_delivered`, `min_verification_interval` and
+  `inactivity_timeout` must have the types SSF 1.0 gives them; another type is
+  now a `validation_error` instead of a `bad_request`. A receiver that sends
+  back what it read sees no change.
 - **A passkey registration carries no attestation certificate.** QAuth asks for
   `attestation: "none"`, for which a browser removes one, and now refuses a
   statement other than `none` or `packed` without a certificate. Passkeys already

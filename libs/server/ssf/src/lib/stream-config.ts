@@ -2,10 +2,13 @@ import { SSF_VERIFICATION_STATE_MAX } from '@qauth-labs/shared-events';
 import { z } from 'zod';
 
 import {
+  SSF_AUDIENCES_MAX,
   SSF_AUTHORIZATION_HEADER_MAX,
   SSF_DESCRIPTION_MAX,
   SSF_ENDPOINT_URL_MAX,
+  SSF_EVENTS_LISTED_MAX,
   SSF_EVENTS_REQUESTED_MAX,
+  SSF_ISSUER_MAX,
   SSF_MIN_VERIFICATION_INTERVAL,
   SSF_POLL_METHOD,
   SSF_PUSH_METHOD,
@@ -32,6 +35,9 @@ export class SsfRequestError extends Error {
   override readonly name = 'SsfRequestError';
   readonly statusCode = 400;
 }
+
+/** A URI in a list of events: an event type's. */
+const eventUriSchema = z.string().max(255);
 
 const streamIdSchema = z.string().min(1).max(255).describe('The `stream_id`.');
 
@@ -62,7 +68,8 @@ export const deliveryRequestSchema = z
 
 /**
  * The body of create (POST), update (PATCH) and replace (PUT). The members a
- * transmitter supplies are typed loosely: they are compared, never stored.
+ * transmitter supplies have the types of SSF 1.0 §8.1.1, with a bound on each:
+ * they are compared, never stored.
  */
 export const streamConfigRequestSchema = z
   .object({
@@ -78,12 +85,14 @@ export const streamConfigRequestSchema = z
       .max(16 * SSF_DESCRIPTION_MAX)
       .optional()
       .describe('The receiver’s description, cut to 1024 characters.'),
-    iss: z.unknown().optional(),
-    aud: z.unknown().optional(),
-    events_supported: z.unknown().optional(),
-    events_delivered: z.unknown().optional(),
-    min_verification_interval: z.unknown().optional(),
-    inactivity_timeout: z.unknown().optional(),
+    iss: z.string().max(SSF_ISSUER_MAX).optional(),
+    aud: z
+      .union([z.string().max(255), z.array(z.string().max(255)).max(SSF_AUDIENCES_MAX)])
+      .optional(),
+    events_supported: z.array(eventUriSchema).max(SSF_EVENTS_LISTED_MAX).optional(),
+    events_delivered: z.array(eventUriSchema).max(SSF_EVENTS_LISTED_MAX).optional(),
+    min_verification_interval: z.number().int().optional(),
+    inactivity_timeout: z.number().int().optional(),
   })
   .describe('A stream configuration, as a receiver sends it (SSF 1.0 §8.1.1).');
 
@@ -194,7 +203,7 @@ export function assertTransmitterMembers(
     // `events_supported` and `events_delivered` are sets: order is not a change.
     const same =
       Array.isArray(sent) && Array.isArray(held)
-        ? canonical([...sent].map(String).sort()) === canonical([...held].sort())
+        ? canonical([...sent].sort()) === canonical([...held].sort())
         : canonical(sent) === canonical(held);
     if (!same) {
       throw new SsfRequestError(`${name} is supplied by the transmitter and does not match`);

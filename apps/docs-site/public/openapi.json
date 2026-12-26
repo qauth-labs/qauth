@@ -17515,12 +17515,52 @@
                     "type": "string",
                     "maxLength": 16384
                   },
-                  "iss": {},
-                  "aud": {},
-                  "events_supported": {},
-                  "events_delivered": {},
-                  "min_verification_interval": {},
-                  "inactivity_timeout": {}
+                  "iss": {
+                    "type": "string",
+                    "maxLength": 2048
+                  },
+                  "aud": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 255
+                      },
+                      {
+                        "maxItems": 64,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 255
+                        }
+                      }
+                    ]
+                  },
+                  "events_supported": {
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "events_delivered": {
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "min_verification_interval": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "inactivity_timeout": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
                 },
                 "description": "A stream configuration, as a receiver sends it (SSF 1.0 §8.1.1)."
               }
@@ -17998,12 +18038,52 @@
                     "type": "string",
                     "maxLength": 16384
                   },
-                  "iss": {},
-                  "aud": {},
-                  "events_supported": {},
-                  "events_delivered": {},
-                  "min_verification_interval": {},
-                  "inactivity_timeout": {}
+                  "iss": {
+                    "type": "string",
+                    "maxLength": 2048
+                  },
+                  "aud": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 255
+                      },
+                      {
+                        "maxItems": 64,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 255
+                        }
+                      }
+                    ]
+                  },
+                  "events_supported": {
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "events_delivered": {
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "min_verification_interval": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "inactivity_timeout": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
                 },
                 "description": "A stream configuration, as a receiver sends it (SSF 1.0 §8.1.1)."
               }
@@ -18225,12 +18305,52 @@
                     "type": "string",
                     "maxLength": 16384
                   },
-                  "iss": {},
-                  "aud": {},
-                  "events_supported": {},
-                  "events_delivered": {},
-                  "min_verification_interval": {},
-                  "inactivity_timeout": {}
+                  "iss": {
+                    "type": "string",
+                    "maxLength": 2048
+                  },
+                  "aud": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 255
+                      },
+                      {
+                        "maxItems": 64,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 255
+                        }
+                      }
+                    ]
+                  },
+                  "events_supported": {
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "events_delivered": {
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "min_verification_interval": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "inactivity_timeout": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
                 },
                 "description": "A stream configuration, as a receiver sends it (SSF 1.0 §8.1.1)."
               }
