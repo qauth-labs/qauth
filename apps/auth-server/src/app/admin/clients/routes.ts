@@ -797,6 +797,8 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         clientId
       );
       refuseDocumentClient(state);
+      // Only the operations of service accounts manage theirs (#522).
+      await refuseServiceAccountClient(request, realmId, row.id);
       const applied = applyClientPatch(state, request.body);
       assertClientSettings(applied, await clientCheckContext(request, caller.targetRealm));
       requireWithin(
@@ -857,6 +859,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       const tx = adminTransaction(request);
       const state = await readClientState(request.server, realmId, request.params.clientId, tx);
       refuseDocumentClient(state);
+      await refuseServiceAccountClient(request, realmId, state.id);
       const applied = applyClientPatch(state, request.body);
       assertClientSettings(applied, await clientCheckContext(request, caller.targetRealm));
       // Refused as the save is: an approver could not be shown it whole.

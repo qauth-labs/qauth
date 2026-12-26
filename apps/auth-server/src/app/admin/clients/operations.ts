@@ -580,6 +580,7 @@ async function loadClientUpdateState(
   const state = await clientOfRequest(request, input, CLIENT_OPERATION_IDS.update);
   refuseDocumentClient(state);
   const caller = pipelineCaller(request, CLIENT_OPERATION_IDS.update);
+  await refuseServiceAccountClient(request, caller.targetRealm.id, state.id);
   const applied = applyClientPatch(state, input.body);
   assertClientSettings(applied, await clientCheckContext(request, caller.targetRealm));
   assertShownInFull(input, state, applied);
@@ -610,9 +611,9 @@ export function assertShownInFull(
 }
 
 /**
- * Refuse to delete the client a service account binds (#522), with 409: the
- * service account goes first. Read in the handler's transaction when there is
- * one.
+ * Refuse to change or delete the client a service account binds (#522), with
+ * 409: only the operations of service accounts manage it. Read in the
+ * handler's transaction when there is one.
  *
  * @throws ClientOfServiceAccountError when a service account binds the client
  */

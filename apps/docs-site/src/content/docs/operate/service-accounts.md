@@ -65,7 +65,9 @@ public half. Any asymmetric algorithm the server's discovery document lists
 under `token_endpoint_auth_signing_alg_values_supported` works; an EC P-256
 key with `ES256` is a good default. To rotate the key, publish the new key
 beside the old one at the `--jwks-uri`, switch the automation to it, then
-remove the old one.
+remove the old one. Keys given inline are fixed, since `clients.update` does
+not change a service account's client: create a new service account with the new
+keys, switch the automation to it, then delete the old one.
 
 `list` shows the operator realm's service accounts; `disable --name <name>`
 and `enable --name <name>` switch one.
