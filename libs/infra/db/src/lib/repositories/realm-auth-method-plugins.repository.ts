@@ -197,6 +197,15 @@ export interface RealmAuthMethodPluginsRepository {
     type: string,
     tx?: DbClient
   ): Promise<RealmAuthMethodPluginAssertionClient[]>;
+  /**
+   * The verified switch (#714) of the realm's plugin state of the AuthMethod
+   * `type`, on or off in the realm, or `undefined` when the realm holds no
+   * state of the type. When states of two plugin ids name the type, it is on
+   * only while it is on in each. It reads the realm id, the type and the
+   * switch alone, the only columns of the table the `api` role's database user
+   * may read.
+   */
+  findVerifiedSwitch(realmId: string, type: string, tx?: DbClient): Promise<boolean | undefined>;
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -382,6 +391,21 @@ export function createRealmAuthMethodPluginsRepository(
               },
             ]
       );
+    },
+
+    async findVerifiedSwitch(realmId, type, tx) {
+      if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId)) return undefined;
+      if (typeof type !== 'string' || !PLUGIN_TYPE_PATTERN.test(type)) return undefined;
+      const rows = await (tx ?? defaultDb)
+        .select({ marksVerified: realmAuthMethodPlugins.marksVerified })
+        .from(realmAuthMethodPlugins)
+        .where(
+          and(
+            eq(realmAuthMethodPlugins.realmId, realmId),
+            eq(realmAuthMethodPlugins.pluginType, type)
+          )
+        );
+      return rows.length === 0 ? undefined : rows.every((row) => row.marksVerified);
     },
   };
 }

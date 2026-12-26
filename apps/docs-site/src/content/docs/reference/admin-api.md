@@ -537,7 +537,16 @@ pixels. The server decodes an uploaded PNG and stores only the one it wrote itse
 `GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}`, whose `digest` is the SHA-256 of the image.
 `marksVerified`, on by default, is the verified switch: an account created through the provider
 counts as verified, and an email address the provider says is verified is stored as verified. With
-it off, neither is.
+it off, neither is. It also decides, at every read, whether QAuth asserts such an address: from the
+moment it is turned off, the `email` and `email_verified` claims and the account's profile take
+another verified source of the account, or leave the address out, and turning it on again brings the
+address back. Tokens already issued keep their claims until they expire. Whether an account made
+through the provider counts as verified stays as it was when the account was made. An address the
+person proved by a code QAuth sent there stays asserted, whatever the switch says. Turning the
+provider off or unlinking an account from it changes no address, and neither does deleting it with
+the switch on. Deleting it with the switch off, or changing what its links stand on then, is final
+for the addresses that rest on the provider alone: they stay out of the claims, also under a later
+provider of the same alias.
 
 **What a link stands on.** An account is linked to a provider by the subject the provider gives the
 person. So a change of who gives that subject ends the links: another `issuer`, another key set or

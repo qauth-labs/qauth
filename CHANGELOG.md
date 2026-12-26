@@ -1230,6 +1230,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `max_age="0"`. **Upgrading:** a refreshed token names no session, so make such
   a call with the token of the sign-in's code exchange.
   `request.account_operation_refused` gains the reason `session_ended`.
+- **An upstream provider's verified switch decides at every read** (ADR-020
+  §3). `marksVerified` decided only how an email address the provider verified
+  was stored. It now also decides whether QAuth asserts it: while the switch is
+  off, the `email` and `email_verified` claims and the account's profile take the
+  account's next verified source, or leave the address out. An address the person
+  proved by an emailed code stays asserted, and deleting a provider whose switch
+  is off ends what rested on the provider alone. **Upgrading:** where
+  the roles have database users of their own, apply the grants before the new
+  version starts; the migration runner does it when it knows the users. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-providers-verified-switch-decides-at-every-read).
 - **Who changes the clients the realm's admins and service accounts use**
   (ADR-019 Decision 7). **Breaking.** `clients.update`, and a realm-file import
   that changes a client, need `admins.security` beside `clients.security` for a

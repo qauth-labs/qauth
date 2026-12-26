@@ -68,6 +68,26 @@ export interface TrustRankedAttribute {
 export const UPSTREAM_PRESET_PROVENANCE: Readonly<{ builtFrom: 'upstream-oidc-preset' }> =
   Object.freeze({ builtFrom: 'upstream-oidc-preset' });
 
+/**
+ * What the host adds to the `user_attributes.provenance` of an upstream
+ * provider's address once the person answered a code QAuth sent there (#639):
+ * the value then rests on that code, and no more on the provider. A later
+ * write of the value replaces the row's provenance, and the mark with it.
+ */
+export const ADDRESS_PROVED_PROVENANCE: Readonly<{ addressProved: true }> = Object.freeze({
+  addressProved: true,
+});
+
+/** Whether `provenance` carries {@link ADDRESS_PROVED_PROVENANCE}. */
+export function isAddressProvedProvenance(provenance: unknown): boolean {
+  return (
+    typeof provenance === 'object' &&
+    provenance !== null &&
+    !Array.isArray(provenance) &&
+    (provenance as Record<string, unknown>)['addressProved'] === true
+  );
+}
+
 /** Whether `provenance` is {@link UPSTREAM_PRESET_PROVENANCE}. */
 export function isUpstreamPresetProvenance(provenance: unknown): boolean {
   return (

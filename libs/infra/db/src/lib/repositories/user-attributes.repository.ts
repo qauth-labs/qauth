@@ -171,6 +171,36 @@ export function createUserAttributesRepository(defaultDb: DbClient): UserAttribu
     },
 
     /**
+     * Mark one row verified by a proof of its own, such as a code answered at
+     * the address: `proof` joins the row's `provenance` in the same statement.
+     * `undefined` when no such attribute exists.
+     */
+    async setProved(
+      userId: string,
+      source: string,
+      attrKey: string,
+      proof: Readonly<Record<string, unknown>>,
+      tx?: DbClient
+    ): Promise<UserAttributeRow | undefined> {
+      const [row] = await (tx ?? defaultDb)
+        .update(userAttributes)
+        .set({
+          verified: true,
+          provenance: sql`coalesce(${userAttributes.provenance}, '{}'::jsonb) || ${JSON.stringify(proof)}::jsonb`,
+          updatedAt: Date.now(),
+        })
+        .where(
+          and(
+            eq(userAttributes.userId, userId),
+            eq(userAttributes.source, source),
+            eq(userAttributes.attrKey, attrKey)
+          )
+        )
+        .returning();
+      return row;
+    },
+
+    /**
      * Write one profile value of a person's account of the realm (#697)
      * through `user_attributes_set_profile_value` (migration 0123): the value
      * under `source`, unverified, and the field's rows of the other profile

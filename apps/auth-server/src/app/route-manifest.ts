@@ -733,10 +733,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'oauthClients',
       'oauthConsents',
       'protectedResources',
+      // Whether the verified switch of the provider an email address came
+      // from is still on (`trusted-attributes.ts`); the providers' below too.
+      'realmAuthMethodPlugins',
       'realmScopes',
       // Whether a realm-wide sign-out ended the sign-in a device was approved
       // in (#1510).
       'realmSessionRevocations',
+      'realmUpstreamProviders',
       'realms',
       'refreshTokens',
       // The roles and groups an account holds, for the role and group
@@ -769,6 +773,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // the roles and groups of the role and group mappers, and the token
       // mappers of the token's client and scopes.
       'protectedResources',
+      // The verified switch of the provider an email address came from.
+      'realmAuthMethodPlugins',
+      'realmUpstreamProviders',
       'realms',
       'roles',
       'tokenMappers',

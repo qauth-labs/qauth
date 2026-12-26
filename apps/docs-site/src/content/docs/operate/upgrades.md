@@ -4100,6 +4100,10 @@ person whose realm asks for a second factor proves a passkey or an authenticator
 app's code after the credential, or sets one up. Nothing changes in a realm whose
 policy is `off`.
 
+With wallet federation on, take the servers of the previous release out of
+service soon after the first new one starts: the new wallet pages and steps
+apply only to a sign-in or a link that a new server finishes.
+
 Where a request needs a new sign-in (`prompt=login`, `max_age`, `qauth_action`, a
 scope the step-up guards, or the sign-in that links an account), an upstream
 provider must show that the person signed in there just then: QAuth sends
@@ -4146,6 +4150,39 @@ with `permission denied`.
 A receiver that adds a user while nodes of both releases run may be answered by
 the previous one, which does not lift the mark. Have it add the user again once
 every node runs the new version.
+
+### A provider's verified switch decides at every read
+
+`marksVerified` of an upstream provider now also decides whether QAuth asserts
+an email address the provider verified before
+([Admin API](/reference/admin-api/#identity-providers)). Where the switch is
+off, the addresses stored while it was on leave the tokens, the userinfo
+response and the profile, until it is on again. Deleting the provider while the
+switch is off makes that final.
+
+An address the person proved by a code QAuth sent there stays, whatever the
+switch says. Migration `0135` marks the addresses proved before the upgrade. One
+proved on a node of the previous release after the migration ran is not marked:
+upgrade the remaining nodes soon after it.
+
+A provider deleted before the upgrade has no switch left to read, so its
+addresses stay asserted. If you once deleted a provider you no longer trusted,
+look in `user_attributes` for verified `email` rows whose `source` names no
+provider of the realm and whose `provenance` does not hold `addressProved`.
+
+The `api` role reads the switch of a provider an AuthMethod plugin brings. A
+deployment whose migration runner grants the roles' users (`DB_USER_*`), or
+whose roles connect as one database user, needs nothing. One that applies the
+grants by hand runs `db:grants`, or this, before the new version starts:
+
+```sql
+GRANT SELECT ("realm_id", "plugin_type", "marks_verified")
+  ON TABLE "realm_auth_method_plugins" TO <api_role>;
+```
+
+Without it, the token and userinfo endpoints fail with `permission denied for
+table realm_auth_method_plugins` for an account that has an address from such a
+provider.
 
 ## Upgrading within 1.x
 

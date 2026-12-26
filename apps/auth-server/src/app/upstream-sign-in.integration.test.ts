@@ -13,6 +13,7 @@ import {
   type UpstreamOidcConfigInput,
 } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
 import { REALM_POLICY_SCHEMA_VERSION } from '@qauth-labs/fastify-plugin-realm-policy';
+import { createRepositoryAddressVerifier } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -1149,6 +1150,64 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         });
 
         await expectNoNewAccount(app, { sub: PERSON.sub, claims: { name: 'Ada Lovelace' } });
+      });
+
+      it('turned off later, asserts the email of no account; off or deleted, the provider changes nothing', async () => {
+        const app = server.app();
+        const { resolveEmailClaims } = await import('./helpers/email-claims');
+        const jar = new CookieJar();
+        await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const { userId } = await credentialOf(app, server.realmId());
+        const account = { id: userId, realmId: server.realmId() };
+        const asserted = { email: EMAIL, email_verified: true };
+        const providers = app.repositories.realmUpstreamProviders;
+        expect(await resolveEmailClaims(app, account)).toEqual(asserted);
+
+        await providers.update(server.realmId(), TYPE, { enabled: false });
+        expect(await resolveEmailClaims(app, account)).toEqual(asserted);
+
+        await providers.update(server.realmId(), TYPE, { marksVerified: false });
+        expect(await resolveEmailClaims(app, account)).toEqual({});
+
+        await providers.update(server.realmId(), TYPE, { marksVerified: true });
+        expect(await resolveEmailClaims(app, account)).toEqual(asserted);
+
+        await app.dbPool.query('DELETE FROM realm_upstream_providers WHERE realm_id = $1', [
+          server.realmId(),
+        ]);
+        expect(await resolveEmailClaims(app, account)).toEqual(asserted);
+      });
+
+      it('asserts the email the person proved by a code, though the switch is off', async () => {
+        const app = server.app();
+        const { resolveEmailClaims } = await import('./helpers/email-claims');
+        await app.repositories.realmUpstreamProviders.update(server.realmId(), TYPE, {
+          marksVerified: false,
+        });
+        const jar = new CookieJar();
+        await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const { userId } = await credentialOf(app, server.realmId());
+        const account = { id: userId, realmId: server.realmId() };
+        expect(await resolveEmailClaims(app, account)).toEqual({});
+
+        // What the engine runs once the code is answered.
+        const addresses = createRepositoryAddressVerifier(
+          app.repositories,
+          (work) => app.db.transaction(work),
+          app.log
+        );
+        expect(
+          await addresses.markVerified({
+            realmId: server.realmId(),
+            userId,
+            identifier: EMAIL,
+            upstream: TYPE,
+          })
+        ).toEqual({ kind: 'verified' });
+        expect(await resolveEmailClaims(app, account)).toEqual({
+          email: EMAIL,
+          email_verified: true,
+        });
       });
     });
 

@@ -306,6 +306,8 @@ function createFastifyStub() {
         // The passkey rule's read (#623): an account holds no passkey.
         findAllByUserIdAndType: vi.fn().mockResolvedValue([]),
       },
+      // The verified switch of a provider (#714): the realm has none here.
+      realmUpstreamProviders: { findSummary: vi.fn().mockResolvedValue(undefined) },
       userAttributes: {
         // #229 claim resolution: default fixture is ONE verified self_reported
         // email attribute matching the auth-code user fixture, so pre-#229

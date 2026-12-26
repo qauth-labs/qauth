@@ -356,7 +356,7 @@ export const providerCreateBodySchema = z
       .meta({ description: 'Whether anyone can sign in through it.' }),
     marksVerified: z.boolean().default(true).meta({
       description:
-        'The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is.',
+        'The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is, and an address stored as verified before is asserted no more while it stays off.',
     }),
     oidc: oidcInputSchema,
     clientSecret: SEALED_VALUE_SCHEMA.optional(),

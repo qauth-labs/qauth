@@ -222,7 +222,8 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   protected_resources: { web: S, api: SIUD, admin: SIUD },
   // Each realm's AuthMethod plugins (#600): enabled and configured by admin,
   // which also deletes a plugin's state when it deletes the provider the
-  // plugin is in the realm (#714).
+  // plugin is in the realm (#714). `api` reads the verified switch alone
+  // (COLUMN_GRANTS below).
   realm_auth_method_plugins: { web: S, admin: SIUD },
   // Each realm's brand logos (#695): the admin API stores, lists, reads and
   // deletes them. The roles whose mail carries the logo read it (#693); the
@@ -438,6 +439,9 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
     ],
   },
   realm_auth_method_plugins: {
+    // Whether a plugin's verified switch is on: the claims of an account
+    // assert an attribute the plugin's provider verified only while it is.
+    api: ['realm_id', 'plugin_type', 'marks_verified'],
     signer: [
       'realm_id',
       'plugin_type',

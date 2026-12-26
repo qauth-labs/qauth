@@ -729,6 +729,10 @@ describe('the repository address verifier (#638)', () => {
           calls.push(`attribute:${userId}:${source}:${attrKey}:${verified}:${tx}`);
           return state.attribute;
         },
+        setProved: async (userId, source, attrKey, proof, tx) => {
+          calls.push(`proved:${userId}:${source}:${attrKey}:${JSON.stringify(proof)}:${tx}`);
+          return state.attribute;
+        },
       },
     };
     const transaction = async <T>(work: (tx: string) => Promise<T>) => work('tx-1');
@@ -776,7 +780,7 @@ describe('the repository address verifier (#638)', () => {
       `user:${REALM}:${USER}:tx-1`,
       `attributes:${USER}:oidc_corp:tx-1`,
       'updateCredentialData:up-1:{"kind":"upstream","verified":true}:tx-1',
-      `attribute:${USER}:oidc_corp:email:true:tx-1`,
+      `proved:${USER}:oidc_corp:email:{"addressProved":true}:tx-1`,
     ]);
   });
 

@@ -795,6 +795,17 @@ export interface UserAttributesRepository {
     tx?: DbClient
   ): Promise<UserAttributeRow | undefined>;
   /**
+   * Mark one row verified by a proof of its own: `proof` is added to the
+   * row's `provenance`, whose other keys stay.
+   */
+  setProved(
+    userId: string,
+    source: string,
+    attrKey: string,
+    proof: Readonly<Record<string, unknown>>,
+    tx?: DbClient
+  ): Promise<UserAttributeRow | undefined>;
+  /**
    * Write one profile value of a person's account of the realm (#697),
    * through `user_attributes_set_profile_value` (migration 0123): `value`
    * under `source`, the editor's, unverified, and the field's rows of the
