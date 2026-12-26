@@ -25,8 +25,9 @@
 #   QAUTH_EXAMPLES_MAIL_PORT) and runs the stack under a Compose project name
 #   of its own, so the fixed container names of docker-compose.yml are dropped.
 #
-# Set KEK and SESSION_COOKIE_SECRET in the environment or in .env first:
-# a production boot refuses to start without a KEK (operate/keys).
+# Set DB_PASSWORD, REDIS_PASSWORD, KEK and SESSION_COOKIE_SECRET in the
+# environment or in .env first: Compose stops without the two passwords, and a
+# production boot refuses to start without a KEK (operate/keys).
 
 services:
   postgres:

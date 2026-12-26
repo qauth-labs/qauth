@@ -77,15 +77,20 @@ cd qauth
 # Create your .env from the example
 cp .env.docker.example .env
 
+# The database's and Redis's passwords, one each
+openssl rand -hex 24
+openssl rand -hex 24
+
 # The key-encryption key, which wraps the stored keys
 openssl rand -base64 32
 ```
 
-Edit `.env` and set the database password, the KEK (the output above; keep a
+Edit `.env` and set the two passwords, the KEK (the last output above; keep a
 copy with your backups) and the issuer:
 
 ```dotenv
-DB_PASSWORD=change_me
+DB_PASSWORD=...output of openssl rand -hex 24...
+REDIS_PASSWORD=...another one...
 
 KEK=...output of openssl rand -base64 32...
 

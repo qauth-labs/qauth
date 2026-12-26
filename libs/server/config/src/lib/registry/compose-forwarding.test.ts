@@ -22,7 +22,8 @@ const COMPOSE_FILE = readFileSync(
 const NOT_FORWARDED: Readonly<Record<string, string>> = {
   // The auth server's.
   DATABASE_URL: "the file writes it: its own postgres service, with DB_PASSWORD from '.env'",
-  REDIS_URL: 'the file writes it: its own redis service',
+  REDIS_URL:
+    'left out: the file gives the host, the port and the password of its own redis service',
   REDIS_HOST: 'the file writes it: its own redis service',
   REDIS_PORT: 'the file writes it: its own redis service',
   HOST: 'the file writes it: the other containers must reach the process',

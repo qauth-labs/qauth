@@ -1222,6 +1222,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING: `docker-compose.yml` asks for `DB_PASSWORD` and `REDIS_PASSWORD`,
+  and publishes PostgreSQL and Redis on `127.0.0.1` alone.** `docker compose`
+  stops while one of the two is unset. `REDIS_PASSWORD` is now Redis's password
+  too, and `REDIS_DB` takes effect. **Upgrading:** set both in `.env` first.
+  PostgreSQL keeps the password its volume was made with, so change it there as
+  well: see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#compose-asks-for-the-stores-passwords).
 - **BREAKING: an account API operation that needs a fresh sign-in needs its
   session too.** The session the token names in `sid` must be live and newer
   than the account's last password reset, for every operation whose

@@ -32,8 +32,8 @@ cp .env.docker.example .env
 openssl rand -base64 32   # the key-encryption key (KEK)
 ```
 
-In `.env`, set `DB_PASSWORD` to a password of your choice, `KEK` to the output above, and
-`JWT_ISSUER=http://localhost:3000`. Then:
+In `.env`, set `DB_PASSWORD` and `REDIS_PASSWORD` to two passwords of letters and digits
+(`openssl rand -hex 24` makes one), `KEK` to the output above, and `JWT_ISSUER=http://localhost:3000`. Then:
 
 ```sh
 docker compose up -d

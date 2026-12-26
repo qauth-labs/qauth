@@ -70,13 +70,15 @@ and for RS256 keys.
 # Copy the example environment file
 cp .env.docker.example .env
 
-# Edit .env: set DB_PASSWORD, JWT_ISSUER and KEK
+# Edit .env: set DB_PASSWORD, REDIS_PASSWORD, JWT_ISSUER and KEK
 ```
 
 Example `.env` content:
 
 ```bash
-DB_PASSWORD=your_secure_password
+# One password each for PostgreSQL and Redis: openssl rand -hex 24
+DB_PASSWORD=...
+REDIS_PASSWORD=...
 
 JWT_ISSUER=http://localhost:3000
 
@@ -85,6 +87,10 @@ JWT_ISSUER=http://localhost:3000
 KEK=...
 ```
 
+> **Set both passwords.** `docker compose` stops while `DB_PASSWORD` or
+> `REDIS_PASSWORD` is unset or empty. `DB_PASSWORD` is part of a URL, so keep it
+> to letters and digits.
+>
 > **Set a KEK.** At its first boot the server imports the JWT keys and
 > `SESSION_COOKIE_SECRET`, when set, into the realm's encrypted key store,
 > wrapped with `KEK`, and refuses to start without one. See
@@ -201,7 +207,8 @@ docker compose ps developer-portal
 ### PostgreSQL
 
 - **Image**: `postgres:18-alpine`
-- **Port**: 5432 (mapped to host)
+- **Port**: 5432, published on the host's loopback address (`127.0.0.1`) alone
+- **Password**: `DB_PASSWORD`
 - **Database**: `qauth`
 - **User**: `qauth`
 - **Features**: `uuidv7()` native support (PostgreSQL 18+)
@@ -212,10 +219,24 @@ Connect via psql:
 docker exec -it qauth-postgres psql -U qauth -d qauth
 ```
 
+PostgreSQL keeps the password its volume was made with, so a new `DB_PASSWORD`
+in `.env` alone locks the services out. Change both. `\password` asks for the
+new one and keeps it out of the logs:
+
+```bash
+docker compose exec postgres psql -U qauth -d qauth -c '\password qauth'
+# Set the same password as DB_PASSWORD in .env, then:
+docker compose up -d
+```
+
+Keep both ports on the loopback address. A program on another machine that needs
+the database reaches it through a tunnel, such as SSH's.
+
 ### Redis
 
 - **Image**: `redis:7-alpine` (Redis 7)
-- **Port**: 6379 (mapped to host)
+- **Port**: 6379, published on the host's loopback address (`127.0.0.1`) alone
+- **Password**: `REDIS_PASSWORD`; `redis-cli` in the container signs in with it by itself
 
 Connect via redis-cli:
 
@@ -605,6 +626,7 @@ See `.env.docker.example` for all available variables. Key variables:
 | Variable                       | Required | Description                                                                                                                                                      |
 | ------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DB_PASSWORD`                  | Yes      | PostgreSQL password                                                                                                                                              |
+| `REDIS_PASSWORD`               | Yes      | Redis password                                                                                                                                                   |
 | `JWT_PRIVATE_KEY`              | No       | EdDSA private key (PEM format), imported into the realm key store; unset, the first boot generates the signing keys                                              |
 | `JWT_PUBLIC_KEY`               | No       | EdDSA public key (PEM format); derived from the private key when unset                                                                                           |
 | `KEK`                          | Yes      | Key-encryption key, the base64 of 32 random bytes; wraps every key in the realm key store (or `KEK_PATH`, a file holding it, mounted into the container)         |
@@ -1351,7 +1373,7 @@ lsof -i :3000
 
 # Modify port mappings in docker-compose.yml
 ports:
-  - '5433:5432'  # Map to different host port
+  - '127.0.0.1:5433:5432'  # Map to different host port
 ```
 
 Port 3000 is the `realm-origin` service's, and part of the issuer: with another

@@ -4151,6 +4151,38 @@ A receiver that adds a user while nodes of both releases run may be answered by
 the previous one, which does not lift the mark. Have it add the user again once
 every node runs the new version.
 
+### Compose asks for the stores' passwords
+
+Only a deployment that runs the repository's `docker-compose.yml` is concerned.
+Do this before you start the new version:
+
+1. **Set `DB_PASSWORD`.** The file no longer has a value of its own for it, and
+   `docker compose` stops while it is unset. PostgreSQL keeps the password its
+   volume was made with. If your `.env` set none, or still has the value of the
+   example file, give the database a new one
+   right before you stop the old version, then set the same one in `.env`:
+
+   ```bash
+   docker exec -it qauth-postgres psql -U qauth -d qauth -c '\password qauth'
+   ```
+
+   Keep it to letters and digits, such as the output of `openssl rand -hex 24`:
+   it is part of a URL.
+
+2. **Set `REDIS_PASSWORD`**, to another such value. Redis now starts with it, and
+   `docker compose` stops while it is unset. Redis's data stays.
+3. **Check who uses ports 5432 and 6379.** They are published on `127.0.0.1`
+   alone. A program on another machine that used one needs a tunnel, such as
+   SSH's, and one on this machine that uses Redis needs the password.
+4. **Look at `REDIS_DB`.** A value other than `0` takes effect now: the server then starts with an empty Redis database.
+
+An override file of yours that sets `REDIS_URL` for the auth server still wins
+over these settings: put the password into it, or remove it. One that adds a
+`ports:` entry to `postgres` or `redis` adds to the file's: write it with
+`127.0.0.1:` in front.
+
+There is no migration.
+
 ### A provider's verified switch decides at every read
 
 `marksVerified` of an upstream provider now also decides whether QAuth asserts

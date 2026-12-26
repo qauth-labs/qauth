@@ -28,6 +28,7 @@ repository's root.
 
    ```sh
    pnpm install
+   export DB_PASSWORD="$(openssl rand -hex 24)" REDIS_PASSWORD="$(openssl rand -hex 24)"
    export KEK="$(openssl rand -base64 32)" SESSION_COOKIE_SECRET="$(openssl rand -base64 48)"
    export COMPOSE_FILE=docker-compose.yml:examples/compose.examples.yml
    docker compose up -d --build realm-origin admin-relay
