@@ -101,7 +101,13 @@ beforeAll(async () => {
         realmId === REALM.id && id === USER_ID ? { id, enabled: true, realmId } : undefined
       ),
     },
-    oauthClients: { findByClientId: vi.fn(async () => undefined) },
+    oauthClients: {
+      findByClientId: vi.fn(async (_realmId: string, clientId: string) =>
+        ['family-client', 'system'].includes(clientId)
+          ? { clientId, enabled: true, createdAt: 0 }
+          : undefined
+      ),
+    },
   } as never);
   app.decorateRequest('realm', null);
   app.addHook('onRequest', async (request) => {
