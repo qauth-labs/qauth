@@ -48,6 +48,7 @@ export type UpdateUser = Partial<
     | 'notValidBefore'
     | 'operatorVerifiedAt'
     | 'operatorVerifiedBy'
+    | 'claimedAt'
     | 'isServiceAccount'
   >
 > & {

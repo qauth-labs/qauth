@@ -4168,8 +4168,28 @@ GRANT EXECUTE ON FUNCTION "admin_recovery_codes_delete"(uuid, uuid) TO <admin_ro
 ```
 
 Without them `admins.credentials.update` fails with `permission denied`, and
-changes nothing. An approval of it filed before the upgrade no longer matches
-the account's state: file it again.
+changes nothing. A node of the previous release still ends only the account's
+sessions, so change an admin's credentials once every node runs the new version.
+An approval filed before that no longer matches the account's state: file it
+again.
+
+### An account keeps its claim when an admin changes its address
+
+Migration 0138 adds the column `claimed_at` to `users` and replaces two
+functions. When an admin changes a proved sign-in address, the account is no
+longer an [unclaimed one](/operate/accounts/#unclaimed-accounts) until the new
+address is proved: a proof of the new mailbox, in a registration or a password
+reset, neither ends the account nor resets its password. The person signs in
+with the password they have, or opens a reset link an admin copied. No grant
+changes, and the previous release keeps running on the new schema.
+
+Sign-ins wait while the migration reads the event log once. It also marks each
+account whose address an admin changed before it
+and that nobody proved since, from the `user.identifier_changed` events. Where
+your event retention has removed some of them, look for accounts you changed
+earlier with the query in
+[Unclaimed accounts](/operate/accounts/#unclaimed-accounts), and
+[verify](/operate/accounts/#verify-an-account) the ones to keep.
 
 ### Compose asks for the stores' passwords
 

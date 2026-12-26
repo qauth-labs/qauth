@@ -1540,6 +1540,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **An account keeps its claim when an admin changes its proved address.** Until
+  the new address is proved, no registration or password reset at it ends or
+  resets the account. The person signs in with their password, or opens a reset
+  link an admin copied. Migration 0138 marks the accounts changed earlier
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#an-account-keeps-its-claim-when-an-admin-changes-its-address)).
 - **Changing an admin's credentials ends everything that signed in with them.**
   When `admins.credentials.update` removes a credential, it now also revokes the
   account's refresh tokens, spends its unredeemed codes and stops its sign-ins in

@@ -421,6 +421,10 @@ account with a password, the password signs in with the new address, which
 counts as unconfirmed until its mailbox proves it: where the realm requires a
 verified account, the next sign-in on the hosted pages asks for a code sent to
 it first, and [verifying the account](#verify-an-account) attests it instead.
+An account whose old address was proved stays the person's: until the new one
+is proved, no password reset reaches it, and no proof of the new mailbox
+[ends it](#unclaimed-accounts). If the person has lost the password too, copy
+a reset link for them.
 Any link, and every sign-in or reset in progress, stops working. For an
 account with no password, a new set-up link goes to the new address. The old
 address is told. An address another account's password signs in with is
@@ -718,6 +722,9 @@ Some accounts are never ended this way, whatever their address's proof:
 - an account an admin made, or one a wallet, a passkey or an upstream provider
   created, even when a password was added later;
 - an account an operator verified, which claims it;
+- an account whose proved address an admin
+  [changed](#manage-accounts-through-the-admin-api), while the new address is
+  unproved;
 - a disabled account, a service account, an account with a live admin grant,
   and one that owns a client a service account is bound to.
 
@@ -738,6 +745,7 @@ SELECT u.id, c.external_sub AS address, u.created_at,
  WHERE u.realm_id = '<realm id>'
    AND u.enabled
    AND u.operator_verified_at IS NULL
+   AND u.claimed_at IS NULL
    AND c.provider_type = 'password'
    AND c.is_primary
    AND c.credential_data -> 'email_verified' IS DISTINCT FROM 'true'::jsonb;

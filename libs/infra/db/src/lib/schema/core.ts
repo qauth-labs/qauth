@@ -469,6 +469,14 @@ export const users = pgTable(
      */
     operatorVerifiedBy: varchar('operator_verified_by', { length: 320 }),
     /**
+     * When an admin changed the account's proved sign-in address, in epoch ms
+     * (migration 0138; ADR-017 Decision 8). The mailbox of the old address had
+     * claimed the account, and it stays claimed while the new address is
+     * unproved: no proof of the new mailbox ends it. NULL for any other
+     * account. Written once, by `users_change_password_identifier` alone.
+     */
+    claimedAt: bigint('claimed_at', { mode: 'number' }),
+    /**
      * Whether the account is a service account's (#522): a user with no
      * credential that automation reaches the admin API as. Set when the
      * service accounts repository creates the account, and never changed:

@@ -1525,7 +1525,8 @@ decided 2026-10-09). The Interaction API's hosted sign-in offers one, `register`
   inside the flow.
 - Unclaimed accounts. An account is unclaimed when it holds a password credential and is not yet
   verified (its address is unproved). An account that a wallet presentation created is never
-  unclaimed.
+  unclaimed. Nor is one whose proved address an admin changed: its owner claimed it with the old
+  mailbox, so a proof of the new one neither ends it nor resets it (amended 2026-12-27).
   - Ending an unclaimed account. The first successful mailbox proof (registration or reset) on an
     unclaimed account ends that account and gives the mailbox owner a new one, with a new `sub`.
     This is a new identity, not a match on the address: the new account is never linked to the old

@@ -82,7 +82,8 @@ export interface SignInCandidate {
    * Whether the account is unclaimed (ADR-017 Decision 8, #641): the
    * password credential that names this address created the account (its
    * primary identity), no one proved the address, and no operator verified
-   * the account. An account a wallet presentation, a passkey or an upstream
+   * the account; nor had anyone proved the address an admin replaced with
+   * this one. An account a wallet presentation, a passkey or an upstream
    * sign-in created is never unclaimed, nor one an admin made. The first
    * mailbox proof of a registration or a reset ends such an account
    * ({@link UnclaimedAccounts}). Absent: `false`.

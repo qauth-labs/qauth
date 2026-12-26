@@ -17,6 +17,7 @@ import {
 } from '@qauth-labs/server-sign-in-engine';
 import { isOperatorVerified } from '@qauth-labs/shared-validation';
 
+import { claimedBefore } from './account-claim';
 import { TOTP_PROVIDER_TYPE } from './totp';
 
 /** A `user_credentials` row, as far as the directory reads it. */
@@ -83,6 +84,8 @@ export interface AccountDirectoryRepositories {
           readonly enabled: boolean;
           /** When an operator verified the account (#1052); `null` when none did. */
           readonly operatorVerifiedAt?: number | null;
+          /** When an admin changed its proved address (migration 0138); `null` otherwise. */
+          readonly claimedAt?: number | null;
         }
       | undefined
     >;
@@ -210,10 +213,15 @@ export function createRepositoryAccountDirectory(
         // The address alone: what a reset reads (#1052).
         addressProved,
         // ADR-017 Decision 8 (#641): this password created the account, and
-        // neither its address nor the account is verified. A credential whose
-        // data cannot be read is never judged so.
+        // neither its address nor the account is verified, nor was an address
+        // an admin changed since. A credential whose data cannot be read is
+        // never judged so.
         unclaimed:
-          credential.isPrimary === true && data.success && !addressProved && !operatorVerified,
+          credential.isPrimary === true &&
+          data.success &&
+          !addressProved &&
+          !operatorVerified &&
+          !claimedBefore(user),
         password: Object.freeze({
           disabled,
           hash: data.success ? data.data.password_hash : null,

@@ -953,6 +953,34 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(await eventsOf('user.unclaimed_ended', userId)).toBe(1);
   });
 
+  it('keeps an account whose proved address an admin changed, whoever proves the new one (ADR-017 Decision 8)', async () => {
+    const userId = await registerPasswordAccount(server(), OWNER_EMAIL);
+    const moved = 'moved-owner@example.com';
+    const [account] = await query<{ realm_id: string }>(
+      'SELECT realm_id FROM users WHERE id = $1',
+      [userId]
+    );
+    await query('SELECT users_change_password_identifier($1, $2, $3)', [
+      account?.realm_id,
+      userId,
+      moved,
+    ]);
+    const before = await passwordOf(moved);
+    mails.clear();
+
+    const { jar, id } = await atPasswordStep(moved);
+    await answer(jar, id, PASSWORD_RESET);
+    // No code is mailed for it; a guess is refused as any wrong code is.
+    await answer(jar, id, EMAIL_CODE, { otp: '12345678' });
+    expect(await read(id)).toMatchObject({ step: EMAIL_CODE, error: 'invalid_credentials' });
+    expect(mails.get(moved) ?? []).toEqual([]);
+
+    expect(await query('SELECT 1 FROM users WHERE id = $1', [userId])).toHaveLength(1);
+    expect(await passwordOf(moved)).toEqual(before);
+    expect(await eventsOf('user.unclaimed_ended', userId)).toBe(0);
+    expect(await eventsOf('user.password_reset', userId)).toBe(0);
+  });
+
   async function resetPassword(): Promise<void> {
     mails.clear();
     const reset = await atPasswordStep(OWNER_EMAIL);

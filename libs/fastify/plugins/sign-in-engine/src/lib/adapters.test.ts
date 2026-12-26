@@ -49,7 +49,14 @@ const IDENTIFIER = 'alice@example.com';
 function stubStores(
   overrides: Partial<{
     credential: Record<string, unknown> | undefined;
-    user: { id: string; enabled: boolean; operatorVerifiedAt?: number | null } | undefined;
+    user:
+      | {
+          id: string;
+          enabled: boolean;
+          operatorVerifiedAt?: number | null;
+          claimedAt?: number | null;
+        }
+      | undefined;
     passkeys: { realmId: string; disabledAt?: number | null; newUntil?: number | null }[];
     upstreams: Record<string, unknown>[];
     grants: unknown[];
@@ -67,7 +74,12 @@ function stubStores(
       | undefined,
     primary: true,
     user: { id: USER, enabled: true } as
-      | { id: string; enabled: boolean; operatorVerifiedAt?: number | null }
+      | {
+          id: string;
+          enabled: boolean;
+          operatorVerifiedAt?: number | null;
+          claimedAt?: number | null;
+        }
       | undefined,
     passkeys: [] as { realmId: string; disabledAt?: number | null; newUntil?: number | null }[],
     upstreams: [] as Record<string, unknown>[],
@@ -309,6 +321,14 @@ describe('the repository account directory', () => {
         user: { id: USER, enabled: true, operatorVerifiedAt: 1_800_000_000_000 },
       })
     ).toMatchObject({ unclaimed: false });
+    // An address proved before an admin changed it: a reset does not reach it,
+    // and no mailbox ends it.
+    expect(
+      await read({
+        credential: unproved,
+        user: { id: USER, enabled: true, claimedAt: 1_800_000_000_000 },
+      })
+    ).toMatchObject({ verified: false, addressProved: false, unclaimed: false });
     expect(await read({ credential: unproved, primary: false })).toMatchObject({
       verified: false,
       unclaimed: false,
