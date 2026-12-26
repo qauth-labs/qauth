@@ -53,14 +53,14 @@ export type InvalidWebAuthnOriginReason =
 export class InvalidWebAuthnOriginError extends Error {
   readonly statusCode = 400;
   readonly code = 'INVALID_WEBAUTHN_ORIGIN';
+  readonly reason: InvalidWebAuthnOriginReason;
+  readonly input: string;
 
-  constructor(
-    public readonly reason: InvalidWebAuthnOriginReason,
-    message: string,
-    public readonly input: string
-  ) {
+  constructor(reason: InvalidWebAuthnOriginReason, message: string, input: string) {
     super(message);
     this.name = 'InvalidWebAuthnOriginError';
+    this.reason = reason;
+    this.input = input;
     Object.setPrototypeOf(this, InvalidWebAuthnOriginError.prototype);
     if (Error.captureStackTrace) {
       Error.captureStackTrace(this, InvalidWebAuthnOriginError);

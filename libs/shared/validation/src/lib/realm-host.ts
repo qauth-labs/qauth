@@ -76,19 +76,19 @@ export type InvalidRealmHostReason =
 export class InvalidRealmHostError extends Error {
   readonly statusCode = 400;
   readonly code = 'INVALID_REALM_HOST';
+  readonly reason: InvalidRealmHostReason;
+  readonly input: string;
 
   /**
    * @param reason - why the value was refused.
    * @param message - fixed text that names no part of the value.
    * @param input - the refused value, as given.
    */
-  constructor(
-    public readonly reason: InvalidRealmHostReason,
-    message: string,
-    public readonly input: string
-  ) {
+  constructor(reason: InvalidRealmHostReason, message: string, input: string) {
     super(message);
     this.name = 'InvalidRealmHostError';
+    this.reason = reason;
+    this.input = input;
     Object.setPrototypeOf(this, InvalidRealmHostError.prototype);
     if (Error.captureStackTrace) {
       Error.captureStackTrace(this, InvalidRealmHostError);

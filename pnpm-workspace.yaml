@@ -19,17 +19,17 @@ verifyDepsBeforeRun: warn
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # The owner's own package and its six prebuilt platform packages,
-  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.28.0).
-  # The owner vouches for 0.28.0, so the graphs written next are held to the
-  # newest checker. Published 2026-12-21T04:36:08Z: remove after
-  # 2026-12-28T04:37Z.
-  - '@delurio/cli@0.28.0'
-  - '@delurio/cli-darwin-arm64@0.28.0'
-  - '@delurio/cli-linux-arm64-gnu@0.28.0'
-  - '@delurio/cli-linux-arm64-musl@0.28.0'
-  - '@delurio/cli-linux-x64-gnu@0.28.0'
-  - '@delurio/cli-linux-x64-musl@0.28.0'
-  - '@delurio/cli-win32-x64-msvc@0.28.0'
+  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.29.0).
+  # 0.29.0 is the first release with `delurio extract`, which writes the domain
+  # graph from the code and runs in CI (#563). Published 2026-12-25T12:56:34Z:
+  # remove after 2027-01-01T12:57Z.
+  - '@delurio/cli@0.29.0'
+  - '@delurio/cli-darwin-arm64@0.29.0'
+  - '@delurio/cli-linux-arm64-gnu@0.29.0'
+  - '@delurio/cli-linux-arm64-musl@0.29.0'
+  - '@delurio/cli-linux-x64-gnu@0.29.0'
+  - '@delurio/cli-linux-x64-musl@0.29.0'
+  - '@delurio/cli-win32-x64-msvc@0.29.0'
 # Refuse a version published with weaker evidence of its origin than an earlier
 # release of the same package had, such as one with no provenance after releases
 # from a trusted publisher: a release made with a stolen npm token looks like
@@ -578,10 +578,13 @@ catalog:
   # binding what a replay over HTTP needs (#565) and fails a walk its events do
   # not bind (`binding-walks`); 0.27.0 reads a `delurio.yaml` where there is one
   # (there is none here: this pin is the pin); 0.28.0 adds `delurio lsp` and
-  # judges no graph differently.
+  # judges no graph differently. 0.29.0 adds `delurio extract`, which `nx run
+  # graphs:domain-drift` runs (#563), and holds the screens to five more rules
+  # (`accessible-name-missing`, `dialog-labelled`, `focus-return`,
+  # `destructive-needs-confirm`, `node-never-shown`).
   # Provenance-signed; no advisory names it, its six platform packages or elkjs
-  # 0.12.1, its one other dependency (checked 2026-12-22).
-  '@delurio/cli': '0.28.0'
+  # 0.12.1, its one other dependency (checked 2026-12-26).
+  '@delurio/cli': '0.29.0'
   drizzle-kit: '^0.31.11'
   esbuild: '^0.28.2'
   # Loaded by Oxlint as a JS plugin (.oxlintrc.json), so import and export order

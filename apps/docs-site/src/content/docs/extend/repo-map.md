@@ -41,8 +41,11 @@ upstreams, and in front of the ceremony-app image (`reference-proxy:proxy-header
 project (`.oxlintrc.json:318`).
 
 Another is `graphs/` (`graphs`), with no tags: it holds the flow graphs of ADR-021 and no code, so
-nothing can import it. Its one target, `graphs:check`, runs delurio's pinned checker over the
-directory (`graphs/README.md`).
+nothing can import it. Its targets run delurio's pinned command line over the directory:
+`graphs:check` checks the graphs, `graphs:kit-check` checks the kit their screens are drawn with, and
+`graphs:domain-drift`, which CI runs, fails when the generated part of the domain graph is not what the
+Drizzle tables and the Zod schemas give (`graphs/README.md`). For that last one the project depends
+implicitly on `infra-db` and `auth-server`.
 
 `apps/migration-runner` is tagged `scope:migration-runner`, and may depend only on the database
 library (`type:db`) and, in its container suite, the testing library. Its build bundles

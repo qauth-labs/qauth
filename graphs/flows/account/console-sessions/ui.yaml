@@ -50,6 +50,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -72,6 +74,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -93,6 +97,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -115,6 +121,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -136,6 +144,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -158,6 +168,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -179,6 +191,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -200,6 +214,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -221,6 +237,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -242,6 +260,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -263,6 +283,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -284,6 +306,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -309,6 +333,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -371,6 +397,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -392,6 +420,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -417,6 +447,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -444,7 +476,15 @@ nodes:
     role: alertdialog
     name: { labelledBy: dialogTitle }
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
     source: apps/account-console/src/components/sessions.tsx:325
   dialogTitle:
     type: text
@@ -452,14 +492,30 @@ nodes:
     role: heading
     text: { key: Sessions.dialog.title }
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
     source: apps/account-console/src/components/sessions.tsx:327
   dialogBody:
     type: text
     component: Text
     text: { key: Sessions.dialog.body }
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
     source: apps/account-console/src/components/sessions.tsx:343
   keepBox:
     type: field
@@ -470,14 +526,31 @@ nodes:
     checked: false
     emits: KEEP
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
+    disabledIn: [endingEverywhere, endingOthers, signedOutEverywhere]
     source: apps/account-console/src/components/sessions.tsx:344
   keepDescription:
     type: text
     component: Text
     text: { key: Sessions.dialog.keepDescription }
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
     source: apps/account-console/src/components/sessions.tsx:349
   cancelButton:
     type: action
@@ -488,7 +561,16 @@ nodes:
     text: { key: Sessions.dialog.cancel }
     emits: CANCEL
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
+    disabledIn: [endingEverywhere, endingOthers, signedOutEverywhere]
     source: apps/account-console/src/components/sessions.tsx:332
   confirmButton:
     type: action
@@ -500,7 +582,16 @@ nodes:
     text: { oneOf: [Sessions.dialog.confirm, Sessions.dialog.confirmOthers] }
     emits: CONFIRM
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
+    disabledIn: [endingEverywhere, endingOthers, signedOutEverywhere]
     source: apps/account-console/src/components/sessions.tsx:335
   signingOutStatus:
     type: status
@@ -537,6 +628,7 @@ nodes:
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
+  # By Cancel and Escape. After a confirm, the browser goes through the console's sign-in and the page opens anew.
   - { returnsFocus: [dialog, everywhereOpen] }
 
 rules:
