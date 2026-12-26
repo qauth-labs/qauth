@@ -37,9 +37,10 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * 1. A developer sees only their own resource servers: another developer's
  *    is 404 on every route, as one that does not exist is.
  * 2. While the realm asks for approval, a new resource server is pending, and
- *    a token request naming it is refused with `invalid_target`.
- * 3. Once an admin approves it through the admin API, the same request is
- *    answered, and its developer is told by mail.
+ *    a token request naming it is answered as if no one had registered it.
+ * 3. Once an admin approves it through the admin API, its developer is told
+ *    by mail. One that is changed after waits again, and a request naming it
+ *    is refused with `invalid_target` until an admin approves it.
  * 4. An indicator with a fragment, one the realm already registered and one
  *    that is not `https` in a production realm are refused, and so are an
  *    indicator a client of the realm already names as its audience and a
@@ -348,7 +349,7 @@ describe("a developer's resource server (#605, real containers)", () => {
     expect(after.json()).toEqual(own.json());
   });
 
-  it('keeps a pending resource server out of every token until an admin approves it, and tells its developer', async () => {
+  it('changes nothing for the tokens of its URL until an admin approves it, and tells its developer', async () => {
     const owner = await developer();
     const created = await register(owner.token, { resource: NOTES });
     expect(created.statusCode, created.body).toBe(201);
@@ -357,9 +358,8 @@ describe("a developer's resource server (#605, real containers)", () => {
     // An operator's client for it, made once it is registered.
     await machineClient(NOTES);
 
-    const refused = await tokenRequest(NOTES);
-    expect(refused.statusCode, refused.body).toBe(400);
-    expect(refused.json()).toMatchObject({ error: 'invalid_target' });
+    const before = await tokenRequest(NOTES);
+    expect(before.statusCode, before.body).toBe(200);
 
     const approved = await reviewAsAdmin(server.id, 'approved');
     expect(approved.statusCode, approved.body).toBe(200);
@@ -377,7 +377,7 @@ describe("a developer's resource server (#605, real containers)", () => {
     });
   });
 
-  it('keeps a rejected resource server out of every token, and tells its developer (#705)', async () => {
+  it('changes nothing for the tokens of its URL once rejected, tells its developer (#705), and stops them once disabled', async () => {
     const owner = await developer();
     const created = await register(owner.token, { resource: NOTES });
     expect(created.statusCode, created.body).toBe(201);
@@ -389,9 +389,8 @@ describe("a developer's resource server (#605, real containers)", () => {
     expect(rejected.statusCode, rejected.body).toBe(200);
     expect(rejected.json()).toMatchObject({ status: 'rejected', owner: owner.userId });
 
-    const refused = await tokenRequest(NOTES);
-    expect(refused.statusCode, refused.body).toBe(400);
-    expect(refused.json()).toMatchObject({ error: 'invalid_target' });
+    const answered = await tokenRequest(NOTES);
+    expect(answered.statusCode, answered.body).toBe(200);
     const read = await call('GET', `${RESOURCE_SERVERS}/${server.id}`, owner.token);
     expect(read.json<ResourceServerBody>().status).toBe('rejected');
 
@@ -400,6 +399,14 @@ describe("a developer's resource server (#605, real containers)", () => {
       to: owner.email,
       mail: { template: 'resource_server_reviewed', outcome: 'rejected' },
     });
+
+    // An admin who wants no token issued for the URL disables it.
+    await app().dbPool.query("UPDATE protected_resources SET status = 'disabled' WHERE id = $1", [
+      server.id,
+    ]);
+    const refused = await tokenRequest(NOTES);
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json()).toMatchObject({ error: 'invalid_target' });
   });
 
   it('refuses an indicator with a fragment, one the realm already registered, and one that is not https in a production realm', async () => {
@@ -474,6 +481,50 @@ describe("a developer's resource server (#605, real containers)", () => {
       headers: { 'content-type': MERGE_PATCH, 'if-match': String(read.headers['etag']) },
     });
     expect(added.statusCode, added.body).toBe(422);
+  });
+
+  it('keeps the tokens of a URL in use when someone registers it, and withholds one approved before and pending again', async () => {
+    const owner = await developer();
+    const realm = await defaultRealm();
+    // The client asks for the URL in each request: nothing stored names it.
+    await machineClient(NOTES);
+    await app().dbPool.query('UPDATE oauth_clients SET audience = NULL WHERE client_id = $1', [
+      MACHINE.clientId,
+    ]);
+    const created = await register(owner.token, { resource: NOTES });
+    expect(created.statusCode, created.body).toBe(201);
+    const rows = await app().repositories.protectedResources.listByRealm(realm.id);
+    expect(rows[0]).toMatchObject({ status: 'pending', vouched: false });
+
+    const { id } = created.json<ResourceServerBody>();
+    expect((await reviewAsAdmin(id, 'approved')).statusCode).toBe(200);
+    await app().dbPool.query('UPDATE oauth_clients SET audience = $1::jsonb WHERE client_id = $2', [
+      JSON.stringify([NOTES]),
+      MACHINE.clientId,
+    ]);
+    // A developer's change of an approved one waits for an admin again.
+    const read = await call('GET', `${RESOURCE_SERVERS}/${id}`, owner.token);
+    const changed = await call('PATCH', `${RESOURCE_SERVERS}/${id}`, owner.token, {
+      payload: JSON.stringify({
+        scopes: [NOTES_READ, { scope: 'notes:write', text: { en: 'Write' } }],
+      }),
+      headers: { 'content-type': MERGE_PATCH, 'if-match': String(read.headers['etag']) },
+    });
+    expect(changed.json()).toMatchObject({ status: 'pending' });
+    const refused = await tokenRequest(NOTES);
+    expect(refused.json()).toMatchObject({ error: 'invalid_target' });
+  });
+
+  it("refuses the realm's issuer and what the auth server answers under it", async () => {
+    const owner = await developer();
+    const { issuer } = await defaultRealm();
+    for (const resource of [issuer, `${issuer}/oauth/userinfo`]) {
+      const answer = await register(owner.token, { resource });
+      expect(answer.statusCode, `${resource}: ${answer.body}`).toBe(422);
+      expect(answer.json()).toMatchObject({
+        errors: [expect.objectContaining({ pointer: '/resource' })],
+      });
+    }
   });
 
   it("starts a resource server approved when the realm's approval policy is off", async () => {

@@ -731,7 +731,7 @@ export async function finishDeviceInteraction(
     );
     return signInAgain(client);
   }
-  const registered = await registeredResourcesOf(fastify, realm.id);
+  const registered = await registeredResourcesOf(fastify, realm.id, record);
   // The realm's scope catalog (#702): the consent texts, and the ceiling it
   // puts on the client's own list.
   const catalog = await scopeCatalogOf(fastify, realm.id);
@@ -746,7 +746,6 @@ export async function finishDeviceInteraction(
         realmId: realm.id,
         client,
         scopes: record.scopes,
-        registered,
         defaultAudience: userGrantDefaultAudience(client),
         resources: record.resources,
       }),

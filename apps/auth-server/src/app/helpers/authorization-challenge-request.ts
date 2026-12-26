@@ -303,7 +303,7 @@ export async function checkChallengeRequest(
   const resources = frozen.resource === undefined ? [] : [frozen.resource];
   const registered =
     resources.length > 0 || requested.length > 0
-      ? await registeredResourcesOf(fastify, realm.id)
+      ? await registeredResourcesOf(fastify, realm.id, { resources, scopes: requested })
       : [];
   if (resources.length > 0 && needsRegisteredResources(resources)) {
     // #605: a registered resource the realm has not approved is the audience

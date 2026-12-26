@@ -32,6 +32,7 @@ import {
   cimdSentinelSecretHash,
   isAgentClient,
   isCimdClient,
+  isReservedCimdClientId,
   resolveClient,
 } from './client-resolution';
 
@@ -69,7 +70,13 @@ function fastifyStub() {
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       repositories: {
         refreshTokens: { revokeAllForClient: vi.fn(async () => 2) },
-        protectedResources: { listByRealm: vi.fn(async () => [] as { resource: string }[]) },
+        protectedResources: {
+          findByResource: vi.fn(
+            async (): Promise<
+              { resource: string; status?: string; vouched?: boolean } | undefined
+            > => undefined
+          ),
+        },
         oauthClients: {
           findByClientId: vi.fn(),
           upsertCimdClient: vi.fn(async (row: any) => {
@@ -548,9 +555,9 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
   it('refuses the identifier of a protected resource registered in the realm, before any fetch (-03 §10.1)', async () => {
     const { fastify } = fastifyStub();
     fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
-    fastify.repositories.protectedResources.listByRealm.mockResolvedValue([
-      { resource: 'https://mcp.example.com/mcp' },
-    ]);
+    fastify.repositories.protectedResources.findByResource.mockResolvedValue({
+      resource: 'https://mcp.example.com/mcp',
+    });
 
     const resolution = await resolveClient(fastify, REALM, 'https://mcp.example.com/mcp');
 
@@ -559,11 +566,28 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
       reason: 'cimd_client_id_confusable',
       failure: 'refused',
     });
-    expect(fastify.repositories.protectedResources.listByRealm).toHaveBeenCalledWith(
+    expect(fastify.repositories.protectedResources.findByResource).toHaveBeenCalledWith(
       REALM.id,
-      undefined
+      'https://mcp.example.com/mcp'
     );
     expect(egressGet).not.toHaveBeenCalled();
+  });
+
+  it('reserves no identifier for a registration no admin has ever approved, unless one disabled it', async () => {
+    const { fastify } = fastifyStub();
+    const resource = 'https://mcp.example.com/mcp';
+    const reserved = async (row: { status: string; vouched: boolean }) => {
+      fastify.repositories.protectedResources.findByResource.mockResolvedValue({
+        resource,
+        ...row,
+      });
+      return isReservedCimdClientId(fastify, REALM, resource);
+    };
+    expect(await reserved({ status: 'pending', vouched: false })).toBe(false);
+    expect(await reserved({ status: 'rejected', vouched: false })).toBe(false);
+    expect(await reserved({ status: 'disabled', vouched: false })).toBe(true);
+    expect(await reserved({ status: 'pending', vouched: true })).toBe(true);
+    expect(await reserved({ status: 'approved', vouched: false })).toBe(true);
   });
 
   it('refuses a trusted ID-JAG issuer as a client_id while ID-JAG is on (-03 §10.1)', async () => {

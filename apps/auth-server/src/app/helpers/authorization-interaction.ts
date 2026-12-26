@@ -512,7 +512,7 @@ export async function authorizationInteractionStart(
   // A registered protected resource's own words for its scopes (#1087), and
   // the realm's scope catalog's for every other scope it holds (#702), in the
   // request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
-  const registered = await registeredResourcesOf(fastify, target.realm.id);
+  const registered = await registeredResourcesOf(fastify, target.realm.id, outcome);
   const catalog = await scopeCatalogOf(fastify, target.realm.id);
   const locales = uiLocalesOf(query.ui_locales);
   const step = consentStep(outcome.scopes, outcome.resources, {
@@ -522,7 +522,6 @@ export async function authorizationInteractionStart(
       realmId: target.realm.id,
       client,
       scopes: outcome.scopes,
-      registered,
       defaultAudience: userGrantDefaultAudience(client),
       resources: outcome.resources,
     }),
@@ -975,7 +974,7 @@ export async function finishConsent(
   // operator who closed the resource to the client, gets no code for it. So
   // does one whose realm's scope catalog closed a scope to the client (#702).
   const scopes = shownScopes(step);
-  const registered = await registeredResourcesOf(fastify, realm.id);
+  const registered = await registeredResourcesOf(fastify, realm.id, { resources, scopes });
   const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
   if (!sameSet(grantRequestedScopes(scopes.join(' '), ceiling, resources, registered), scopes)) {
     return refuse(

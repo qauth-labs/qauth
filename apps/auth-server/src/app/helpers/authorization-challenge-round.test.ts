@@ -179,7 +179,7 @@ function stub() {
     log: { warn: vi.fn(), error: vi.fn() },
     policyStore: testPolicyStore(),
     repositories: {
-      protectedResources: { listByRealm: vi.fn(async () => []) },
+      protectedResources: { listForRequest: vi.fn(async () => []) },
       realmScopes: { listByRealm: vi.fn(async () => []) },
     },
     db: { transaction: vi.fn(async (run: (tx: unknown) => unknown) => run('tx')) },

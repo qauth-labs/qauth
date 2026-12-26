@@ -1540,6 +1540,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A resource server a developer registers changes nothing for its URL until an
+  admin approves it** ([#605], ADR-020 §3). A token request that names it is
+  answered as if no one had registered it; it was refused. One an admin disabled,
+  or approved before, is still refused with `invalid_target`. The realm's issuer
+  and its endpoints cannot be registered, nor a URL a client names as an ID-JAG
+  target, and a realm holds at most 1,000 pending ones. Each request reads only
+  the registered resources it names or whose scopes it asks for. **Upgrading:**
+  disable a pending or rejected one whose URL should get no token. See the
+  upgrade guide.
 - **A deleted client's access tokens end with it.** Introspection answers them
   inactive, and the userinfo and token endpoints and QAuth's own APIs refuse
   them, as they refuse a suspended client's.

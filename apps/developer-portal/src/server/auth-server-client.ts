@@ -299,8 +299,8 @@ export interface ClientListData {
 
 /**
  * Where a developer's resource server stands (#605): while the realm asks
- * for an administrator's approval it starts `pending`, and no token names it
- * until it is `approved`; an administrator may also reject or disable it.
+ * for an administrator's approval it starts `pending`, and its scopes are not
+ * granted for it until it is `approved`; an administrator may also reject or disable it.
  */
 export type ResourceServerStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
 

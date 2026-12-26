@@ -1111,8 +1111,8 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
 
   /**
    * Whether a client of the realm that `developerId` does not own names
-   * `value` as one of its audiences or as its `client_id` (a CIMD client's is
-   * an `https` URL) (#605). A token of such a client is issued for `value`
+   * `value` as one of its audiences, as one of its ID-JAG targets or as its
+   * `client_id` (a CIMD client's is an `https` URL) (#605). A token of such a client is issued for `value`
    * today, so a developer may not register it as their resource server.
    */
   namesAudienceOfOthers(

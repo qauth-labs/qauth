@@ -623,7 +623,7 @@ states:
     response:
       body:
         outcome: >-
-          rejected: the page loads again with ?done=rejected, says no token names the resource server, and shows it
+          rejected: the page loads again with ?done=rejected, says its scopes are granted to no one, and shows it
           rejected, with Approve; a developer who registered it is told by mail
 
   disabled:

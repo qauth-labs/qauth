@@ -51,6 +51,7 @@ import {
   resolveUserGrantAudience,
   toAgentScopeContext,
   unlistedReservedAudiences,
+  userGrantDefaultAudience,
   validateScopes,
 } from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
@@ -1165,15 +1166,15 @@ async function assertReservedAudiencesListed(
  *   any other client is refused, RFC 8707 §2 `invalid_target`, with the
  *   reason `client_credentials` gives a resource outside the client's
  *   audience, before the key is looked for.
- * - A registered resource the realm has not approved (#605: one a developer
- *   registered that waits for an admin, or one an admin rejected or
- *   disabled) is the audience of no token: a grant whose audience names one
+ * - A registered resource the realm keeps tokens from (#605: one an admin
+ *   disabled, or one out of force that an operator registered or an admin
+ *   approved before) is the audience of no token: a grant whose audience names one
  *   is refused, RFC 8707 §2 `invalid_target`, whichever grant and client it
  *   is ({@link withheldResources}). Checked first, so a token is never
  *   issued for it, nor a grant spent on it.
  *
- * @param registered - The realm's registered resources, when the grant read
- *   them already. Read here otherwise, unless every audience is a QAuth API
+ * @param registered - The registered resources `aud` names, when the grant
+ *   read them already. Read here otherwise, unless every audience is a QAuth API
  *   audience, which always takes the realm's own algorithm.
  * @param listed - The client's operator-set list of resources: its
  *   `audience`, unless the grant has one of its own (the JWT bearer grant's
@@ -1188,7 +1189,12 @@ async function accessTokenSigningFor(
 ): Promise<AccessTokenSigningOptions | undefined> {
   const resources =
     registered ??
-    (needsRegisteredResources(aud) ? await registeredResourcesOf(ctx.fastify, ctx.realmId) : []);
+    (needsRegisteredResources(aud)
+      ? await registeredResourcesOf(ctx.fastify, ctx.realmId, {
+          resources: [aud].flat(),
+          scopes: [],
+        })
+      : []);
   if (withheldResources(aud, resources).length > 0) {
     await emitRequestFailed(ctx, 'invalid_target', RESOURCE_NOT_APPROVED_REASON, userId);
     throw new InvalidTargetError(RESOURCE_NOT_APPROVED_DESCRIPTION);
@@ -1212,6 +1218,16 @@ async function accessTokenSigningFor(
     );
   }
   return { algorithm: choice.algorithm };
+}
+
+/**
+ * Every audience a user grant's token may name (`resolveUserGrantAudience`):
+ * the resources of the grant, or the client's own audience and its id.
+ */
+function userGrantAudiences(client: OAuthClientLike, resources: readonly string[]): string[] {
+  return resources.length > 0
+    ? [...resources]
+    : [...userGrantDefaultAudience(client), client.clientId];
 }
 
 /**
@@ -1566,7 +1582,10 @@ async function handleAuthorizationCode(
   // client since the consent drops its own. A scope the realm's scope catalog
   // has closed to the client since (#702) is dropped too. Every other scope
   // is the code's.
-  const registered = await registeredResourcesOf(fastify, ctx.realmId);
+  const registered = await registeredResourcesOf(fastify, ctx.realmId, {
+    resources: userGrantAudiences(client, effectiveResource),
+    scopes: authCode.scopes,
+  });
   const catalog = await scopeCatalogOf(fastify, ctx.realmId);
   const codeScopes = scopesTheCatalogOpens(
     withoutUngrantedResourceScopes(authCode.scopes, client, effectiveResource, registered),
@@ -1745,7 +1764,6 @@ async function handleAuthorizationCode(
     userId: user.id,
     client,
     scopes: issuedScopes,
-    registered,
   });
   const tokenAud = withMappedAudiences(aud, client.clientId, mapped, {
     signing: accessTokenSigning,
@@ -2161,7 +2179,10 @@ async function issueDeviceCodeTokens(
 
   // A registered protected resource's scope only at that resource (#1087),
   // and none the realm's scope catalog has closed to the client since (#702).
-  const registered = await registeredResourcesOf(fastify, ctx.realmId);
+  const registered = await registeredResourcesOf(fastify, ctx.realmId, {
+    resources: userGrantAudiences(client, effectiveResource),
+    scopes: record.scopes,
+  });
   const catalog = await scopeCatalogOf(fastify, ctx.realmId);
   const grantScopes = scopesTheCatalogOpens(
     withoutUngrantedResourceScopes(record.scopes, client, effectiveResource, registered),
@@ -2250,7 +2271,6 @@ async function issueDeviceCodeTokens(
     userId: user.id,
     client,
     scopes: issuedScopes,
-    registered,
   });
   const tokenAud = withMappedAudiences(aud, client.clientId, mapped, {
     signing: accessTokenSigning,
@@ -3031,7 +3051,10 @@ async function handleRefreshToken(
   // The realm's scope catalog (#702) narrows the client's list as it does at
   // `/oauth/authorize`: a scope it has closed to the client since is refused,
   // as one taken off the client's list is.
-  const registered = await registeredResourcesOf(fastify, ctx.realmId);
+  const registered = await registeredResourcesOf(fastify, ctx.realmId, {
+    resources: userGrantAudiences(client, effectiveResource),
+    scopes: grantedScopes,
+  });
   const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, ctx.realmId));
   grantedScopes = withoutUngrantedResourceScopes(
     grantedScopes,
@@ -3134,7 +3157,6 @@ async function handleRefreshToken(
     userId: user.id,
     client,
     scopes: issuedScopes,
-    registered,
   });
   const tokenAud = withMappedAudiences(aud, client.clientId, mapped, {
     signing: accessTokenSigning,

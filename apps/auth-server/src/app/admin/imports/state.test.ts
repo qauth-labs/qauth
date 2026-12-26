@@ -291,7 +291,18 @@ describe('what an import reads of the realm (#704, #714, #1511)', () => {
       protectedResources: {
         listByRealm: async () =>
           [
-            { resource: 'https://ops.example.com/api', ownerUserId: null, status: 'pending' },
+            {
+              resource: 'https://ops.example.com/api',
+              ownerUserId: null,
+              vouched: true,
+              status: 'pending',
+            },
+            {
+              resource: 'https://orphan.example.com/api',
+              ownerUserId: null,
+              vouched: false,
+              status: 'pending',
+            },
             { resource: 'https://dev.example.com/api', ownerUserId: 'u1', status: 'approved' },
           ].map((entry) => ({
             ...entry,

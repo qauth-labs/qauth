@@ -30,12 +30,14 @@ import { isShowableConsentText } from './consent-text';
  * Every other scope keeps the client's own `scopes` list as its ceiling. With
  * no registered resource, the rule is the client list alone, as before.
  *
- * Only a registration in force counts (#605): an `approved` one. A resource a
- * developer registered that waits for an admin (`pending`), one an admin
- * `rejected` and one an admin `disabled` bind no scope, and no token is
- * issued for them: a request that names one is refused, `invalid_target`
- * ({@link withheldResources}). A resource no one registered is not refused:
- * it is no registration at all.
+ * Only a registration in force counts (#605): an `approved` one. Any other
+ * (`pending`, `rejected`, `disabled`) binds no scope. No token is issued for
+ * one an admin `disabled`, nor for one out of force that an operator
+ * registered or an admin approved before: a request that names it is refused,
+ * `invalid_target` ({@link withheldResources}). A resource no one registered
+ * is not refused, and neither is one a developer registered that no admin has
+ * ever approved: a registration nobody vouched for changes nothing for the
+ * URL it names.
  *
  * The code grant applies the rule again to a code's scopes at the resources
  * the token is issued for, and the refresh grant to the family's at the
@@ -73,6 +75,11 @@ export interface RegisteredResource {
    * Absent, it is in force, as every registration was before.
    */
   readonly status?: string;
+  /**
+   * Whether an operator registered it or an admin has approved it. Absent, it
+   * counts as vouched for.
+   */
+  readonly vouched?: boolean;
 }
 
 /** The client the rule asks about: its `client_id` and its own scope list. */
@@ -88,19 +95,39 @@ export interface ScopeRuleClient {
   readonly catalogOpens?: (scope: string) => boolean;
 }
 
-/** A realm's registered resources, read once per request. */
+/**
+ * The registered resources a request is decided by, read once per request:
+ * the ones it names and the ones that define a scope it asks for
+ * ({@link registeredResourcesOf}). The rules below answer for those resources
+ * and scopes alone.
+ */
 export type RegisteredResources = readonly RegisteredResource[];
 
+/** What a request names: the resources, audiences included, and the scopes. */
+export interface RegisteredResourceLookup {
+  readonly resources: readonly string[];
+  readonly scopes: readonly string[];
+}
+
+/** The scopes of a space-delimited `scope` parameter. */
+export function scopesOfParameter(raw: string | undefined): string[] {
+  return (raw ?? '').split(/\s+/).filter((scope) => scope.length > 0);
+}
+
 /**
- * The realm's registered protected resources, read in `tx` when given.
- * Every path that grants a user's scopes reads them first.
+ * The realm's registered protected resources that decide a request for
+ * `lookup`, read in `tx` when given: never the realm's whole list, which
+ * anyone with a developer account adds to. Every path that grants a user's
+ * scopes reads them first.
  */
 export async function registeredResourcesOf(
   fastify: Pick<FastifyInstance, 'repositories'>,
   realmId: string,
-  tx?: Parameters<FastifyInstance['repositories']['protectedResources']['listByRealm']>[1]
+  lookup: RegisteredResourceLookup,
+  tx?: Parameters<FastifyInstance['repositories']['protectedResources']['listForRequest']>[2]
 ): Promise<RegisteredResources> {
-  return fastify.repositories.protectedResources.listByRealm(realmId, tx);
+  if (lookup.resources.length === 0 && lookup.scopes.length === 0) return [];
+  return fastify.repositories.protectedResources.listForRequest(realmId, lookup, tx);
 }
 
 /**
@@ -113,12 +140,24 @@ export function isInForce(resource: RegisteredResource): boolean {
 }
 
 /**
- * The audiences of `aud` that name a registered resource not in force
- * (#605): one a developer registered that waits for an admin, one an admin
- * rejected, one an admin disabled. Every path that issues a token, or starts
- * a request for one, refuses such a request (`invalid_target`): a resource
- * the realm has not approved is the audience of no token. A resource no one
- * registered is not among them. Compared exactly, as a resource is matched.
+ * Whether the realm keeps tokens from a registered resource: one an admin
+ * disabled, and one out of force that an operator registered or an admin
+ * approved before. Not one a developer registered that no admin has ever
+ * approved: anyone with an account registers a URL, their own or not.
+ */
+export function isWithheld(resource: RegisteredResource): boolean {
+  if (isInForce(resource)) return false;
+  return resource.status === 'disabled' || resource.vouched !== false;
+}
+
+/**
+ * The audiences of `aud` that name a registered resource the realm keeps
+ * tokens from (#605): an admin disabled it, or it is out of force and an
+ * operator registered it or an admin approved it before. Every path that
+ * issues a token, or starts a request for one, refuses such a request
+ * (`invalid_target`). A resource no one registered is not among them, nor one
+ * a developer registered that was never approved. Compared exactly, as a
+ * resource is matched.
  */
 export function withheldResources(
   aud: string | readonly string[],
@@ -127,7 +166,7 @@ export function withheldResources(
   return [aud]
     .flat()
     .filter((audience) =>
-      registered.some((resource) => resource.resource === audience && !isInForce(resource))
+      registered.some((resource) => resource.resource === audience && isWithheld(resource))
     );
 }
 
@@ -217,7 +256,7 @@ export function grantRequestedScopes(
   resources: readonly string[],
   registered: RegisteredResources
 ): string[] {
-  const requested = (requestedRaw ?? '').split(/\s+/).filter((s) => s.length > 0);
+  const requested = scopesOfParameter(requestedRaw);
   const out: string[] = [];
   const seen = new Set<string>();
   for (const scope of requested) {

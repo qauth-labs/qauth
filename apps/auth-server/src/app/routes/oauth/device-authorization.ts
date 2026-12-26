@@ -36,6 +36,7 @@ import {
   registeredResourcesOf,
   RESOURCE_NOT_APPROVED_DESCRIPTION,
   RESOURCE_NOT_APPROVED_REASON,
+  scopesOfParameter,
   withheldResources,
 } from '../../helpers/protected-resources';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
@@ -245,7 +246,10 @@ export default async function (fastify: FastifyInstance) {
           new InvalidTargetError('a QAuth API audience is issued only to a client that lists it')
         );
       }
-      const registered = await registeredResourcesOf(fastify, realm.id);
+      const registered = await registeredResourcesOf(fastify, realm.id, {
+        resources,
+        scopes: scopesOfParameter(body.scope),
+      });
       if (resources.length > 0 && needsRegisteredResources(resources)) {
         // #605: a registered resource the realm has not approved is the
         // audience of no token.

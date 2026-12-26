@@ -33,9 +33,11 @@ import {
   assertApprovable,
   assertDeveloperResourceIndicator,
   assertIndicatorUnused,
+  assertPendingRoom,
   assertScopesUnused,
   disabledByAdmin,
   indicatorTaken,
+  MAX_PENDING_RESOURCE_SERVERS_PER_REALM,
   MAX_RESOURCE_SERVERS_PER_DEVELOPER,
   resourceServerApprovalRequired,
   statusAfterDeveloperChange,
@@ -104,7 +106,7 @@ export const developerResourceServerSchema = z
     }),
     status: protectedResourceStatusSchema.meta({
       description:
-        'pending: waiting for an administrator; approved: in force; rejected: an administrator did not approve it; disabled: an administrator turned it off. Only an approved resource server is in force: a token request that names any other is refused (invalid_target).',
+        'pending: waiting for an administrator; approved: in force; rejected: an administrator did not approve it; disabled: an administrator turned it off. Only an approved resource server is in force. A token request that names a disabled one, or one an administrator approved before, is refused (invalid_target); one never approved is treated as a URL no one registered.',
     }),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
@@ -262,7 +264,7 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
       preValidation: writeResourceServers.guard,
       schema: {
         operationId: 'developer.resourceServers.create',
-        description: `Register a resource server owned by the token's developer: its resource indicator, its name and the scopes it defines, each with its consent texts. Its scopes are open to every client of the realm. While the realm asks for an administrator's approval (resourceServers.approvalRequired, on by default) it starts pending, and no token names it until an administrator approves it; the developer is told by mail. Otherwise it is approved at once. An indicator that is not an https URL (or, in a development realm, an http URL of a loopback host), or that has a fragment or a trailing slash, is 422; one the realm already registered, or that a client the developer does not own names as an audience or as its client_id, is 409. A scope the realm already holds (in its scope catalog, defined by a resource server the developer does not own, or listed by a client the developer does not own) is 422. A developer registers at most ${MAX_RESOURCE_SERVERS_PER_DEVELOPER} resource servers (403).`,
+        description: `Register a resource server owned by the token's developer: its resource indicator, its name and the scopes it defines, each with its consent texts. Its scopes are open to every client of the realm. While the realm asks for an administrator's approval (resourceServers.approvalRequired, on by default) it starts pending, and binds none of its scopes until an administrator approves it: until then a token for its URL is issued as for a URL no one registered; the developer is told by mail. Otherwise it is approved at once. An indicator that is not an https URL (or, in a development realm, an http URL of a loopback host), that has a fragment or a trailing slash, or that is the realm's issuer or an endpoint under it, is 422; one the realm already registered, or that a client the developer does not own names as an audience, an ID-JAG target or its client_id, is 409. A scope the realm already holds (in its scope catalog, defined by a resource server the developer does not own, or listed by a client the developer does not own) is 422. A developer registers at most ${MAX_RESOURCE_SERVERS_PER_DEVELOPER} resource servers, and a realm holds at most ${MAX_PENDING_RESOURCE_SERVERS_PER_REALM} pending ones (403).`,
         tags: TAGS,
         security: familyTokenSecurity(),
         'x-qauth-stability': 'stable',
@@ -292,6 +294,10 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
             `Resource server limit reached: a developer registers at most ${MAX_RESOURCE_SERVERS_PER_DEVELOPER} resource servers`
           );
         }
+        const status = statusOfNewRegistration(resourceServerApprovalRequired(fastify, current));
+        if (status === 'pending') {
+          await assertPendingRoom(fastify.repositories, realm.id, tx);
+        }
         await assertIndicatorUnused(fastify.repositories, realm.id, developerId, resource, tx);
         await assertScopesUnused(
           fastify.repositories,
@@ -310,7 +316,7 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
             clientIds: [],
             accessTokenSigningAlg: null,
             name,
-            status: statusOfNewRegistration(resourceServerApprovalRequired(fastify, current)),
+            status,
             ownerUserId: developerId,
           },
           tx

@@ -953,6 +953,13 @@
       "when": 1798310072987,
       "tag": "0135_upstream_address_proof",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798321500230,
+      "tag": "0136_protected_resources_vouched",
+      "breakpoints": true
     }
   ]
 }

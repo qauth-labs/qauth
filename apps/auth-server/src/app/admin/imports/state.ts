@@ -572,7 +572,9 @@ async function registeredResources(
   const unmanagedResources = new Map<string, string>();
   const approvedResources = new Set<string>();
   for (const row of rows) {
-    if (row.ownerUserId === null) resources.push(realmFileResourceOf(row));
+    // One whose developer is gone stays theirs until an admin approves it: a
+    // file that carried it would vouch for it in the realm that imports it.
+    if (row.ownerUserId === null && row.vouched) resources.push(realmFileResourceOf(row));
     else unmanagedResources.set(row.resource, 'a resource server a developer registered');
     if (row.status === 'approved') approvedResources.add(row.resource);
   }

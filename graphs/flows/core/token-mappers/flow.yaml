@@ -127,33 +127,33 @@ initial: idle
 states:
   idle:
     title: Wait for a grant that names an account
-    source: apps/auth-server/src/app/helpers/token-claims.ts:95
+    source: apps/auth-server/src/app/helpers/token-claims.ts:93
     on:
       CLAIMS:
         - guard: asItself
           target: readingClientRoles
           say: 'the client credentials grant decided its own claims'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2509
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2529
         - target: listingMappers
           say: 'a grant decided its own claims, or userinfo verified its token'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:1704
+          source: apps/auth-server/src/app/routes/oauth/token.ts:1723
 
   readingClientRoles:
     title: Read the roles the client holds as itself
     description: >-
       The roles its service account was given (#1511), read now, so a role taken away is in no later token. A client
       that holds none reads no mapper, and its token stays as the grant decided it.
-    source: apps/auth-server/src/app/helpers/token-claims.ts:152
+    source: apps/auth-server/src/app/helpers/token-claims.ts:149
     invoke: { external: accountData }
     on:
       DONE:
         - guard: 'not hasValue'
           target: nothing_added
           say: 'the client holds no role as itself'
-          source: apps/auth-server/src/app/helpers/token-claims.ts:153
+          source: apps/auth-server/src/app/helpers/token-claims.ts:150
         - target: listingMappers
           say: 'it holds one'
-          source: apps/auth-server/src/app/helpers/token-claims.ts:154
+          source: apps/auth-server/src/app/helpers/token-claims.ts:151
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
@@ -164,24 +164,24 @@ states:
     description: >-
       The client's mappers first, then those of each granted scope the realm's catalog holds, each by creation. A
       scope the token was not granted brings none of its mappers.
-    source: apps/auth-server/src/app/helpers/token-claims.ts:100
+    source: apps/auth-server/src/app/helpers/token-claims.ts:98
     invoke: { external: tokenMappers }
     on:
       DONE:
         - guard: "mapper in ['none', 'otherScope']"
           target: nothing_added
           say: 'no mapper applies to this token'
-          source: apps/auth-server/src/app/helpers/token-claims.ts:104
+          source: apps/auth-server/src/app/helpers/token-claims.ts:102
         - guard: "asItself and mapperType != 'role'"
           target: nothing_added
           say: >-
             the client acts as itself, and only the role mappers are applied: an attribute or a group is an account's,
             and a constant or an audience describes the tokens of the people who sign in to the client
-          source: apps/auth-server/src/app/helpers/token-claims.ts:159
+          source: apps/auth-server/src/app/helpers/token-claims.ts:156
         - guard: asItself
           target: checkingMapper
           say: 'a role mapper applies, and the roles are read already'
-          source: apps/auth-server/src/app/helpers/token-claims.ts:159
+          source: apps/auth-server/src/app/helpers/token-claims.ts:156
         - target: readingAccount
           say: 'a mapper applies'
           source: libs/infra/db/src/lib/repositories/token-mappers.repository.ts:337
@@ -196,13 +196,13 @@ states:
       The realm's resources registered and approved, always; the profile schema and the account's attribute rows
       only for an attribute mapper; the account's roles and groups, held directly or through a group, only for a role
       or group mapper. Read now, so a changed role, group or attribute reaches the next token.
-    source: apps/auth-server/src/app/helpers/token-claims.ts:216
+    source: apps/auth-server/src/app/helpers/token-claims.ts:211
     invoke: { external: accountData }
     on:
       DONE:
         target: checkingMapper
         say: "the account's data is read"
-        source: apps/auth-server/src/app/helpers/token-claims.ts:228
+        source: apps/auth-server/src/app/helpers/token-claims.ts:221
       FAIL.server:
         target: server_error.store
         say: 'the database or the realm policy store fails'
@@ -256,34 +256,34 @@ states:
       a named resource its consent, and userinfo has no audience to add to. Only a resource open to the client,
       signed with the realm's own algorithm and defining none of the token's scopes, and never to a token for a QAuth
       API. The consent step shows the resources it adds.
-    source: apps/auth-server/src/app/helpers/mapped-audiences.ts:107
+    source: apps/auth-server/src/app/helpers/mapped-audiences.ts:123
     always:
       - guard: "grant in ['exchange', 'jwtBearer', 'userinfo']"
         target: nothing_added
         say: 'this grant adds no audience'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3651
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3673
       - guard: "resourceFit == 'resourceNamed'"
         target: nothing_added
         say: 'the token is for the resources its request named, which the consent named too'
-        source: apps/auth-server/src/app/helpers/token-claims.ts:301
+        source: apps/auth-server/src/app/helpers/token-claims.ts:294
       - guard: "resourceFit != 'fits'"
         target: nothing_added
         say: 'the resource would not accept the token or would read a scope not granted to it, or the token is for a QAuth API'
-        source: apps/auth-server/src/app/helpers/mapped-audiences.ts:120
+        source: apps/auth-server/src/app/helpers/mapped-audiences.ts:136
       - target: audience_added
         effect: [addAudience]
         say: "the resource joins aud after the token's own audience"
-        source: apps/auth-server/src/app/helpers/token-claims.ts:305
+        source: apps/auth-server/src/app/helpers/token-claims.ts:298
 
   nothing_added:
     type: final
     title: Issue the token without the mapper's claim
-    source: apps/auth-server/src/app/helpers/token-claims.ts:262
+    source: apps/auth-server/src/app/helpers/token-claims.ts:255
 
   claims_added:
     type: final
     title: Issue the token with the mapped claim
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1739
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1758
 
   server_error.store:
     type: final
@@ -296,7 +296,7 @@ states:
   audience_added:
     type: final
     title: Issue the access token with the resource in its audience
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1711
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1730
 
 assertions:
   - id: a-failing-mapper-adds-nothing
@@ -316,7 +316,7 @@ assertions:
     say:
       'A resource joins the audience only of a code, device code or refresh access token whose request named no
       resource, and only when it would accept the token and read no scope it was not granted'
-    source: apps/auth-server/src/app/helpers/token-claims.ts:301
+    source: apps/auth-server/src/app/helpers/token-claims.ts:294
   - id: only-an-audience-mapper-widens-aud
     never: "audienceAdded and mapperType != 'audience'"
     say: 'Only an audience mapper adds to aud; a claim mapper never writes aud, which is reserved'
@@ -324,4 +324,4 @@ assertions:
   - id: a-client-as-itself-gets-role-claims-alone
     never: "(claimAdded or audienceAdded) and grant == 'clientCredentials' and mapperType != 'role'"
     say: 'A client credentials token gets no claim and no audience of any mapper but a role mapper'
-    source: apps/auth-server/src/app/helpers/token-claims.ts:159
+    source: apps/auth-server/src/app/helpers/token-claims.ts:156

@@ -78,6 +78,10 @@ export { PROTECTED_RESOURCE_STATUSES, type ProtectedResourceStatus };
  * - `status` (#605): a {@link ProtectedResourceStatus}. Only `approved` is in
  *   force. A release before this one names no such column: its inserts take
  *   the default, `approved`, which is what such a write means.
+ * - `vouched`: an operator registered the resource, or an admin has approved
+ *   it. Out of force, only such a resource is the audience of no token: one a
+ *   developer registered and no admin ever approved changes nothing for the
+ *   URL it names.
  * - `version` rises by one with every write: the admin API's entity tag.
  *
  * Written by the admin API (`resourceServers.*`, security operations), the
@@ -119,6 +123,8 @@ export const protectedResources = pgTable(
       .$type<ProtectedResourceStatus>()
       .notNull()
       .default('approved'),
+    /** Whether an operator registered it or an admin has approved it: never undone. */
+    vouched: boolean('vouched').notNull().default(true),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
@@ -129,6 +135,12 @@ export const protectedResources = pgTable(
     unique('protected_resources_realm_resource').on(t.realmId, t.resource),
     // A developer's own list (#605), newest first.
     index('idx_protected_resources_owner').on(t.realmId, t.ownerUserId, t.createdAt, t.id),
+    // The names of the scopes a resource defines, which every request that asks
+    // for a scope looks up (`PROTECTED_RESOURCE_SCOPE_NAMES`).
+    index('idx_protected_resources_scope_names').using(
+      'gin',
+      sql`jsonb_path_query_array(${t.scopes}, '$[*].scope'::jsonpath)`
+    ),
     check(
       'protected_resources_resource_form',
       sql`${t.resource} <> '' AND strpos(${t.resource}, '#') = 0`

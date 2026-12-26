@@ -569,7 +569,7 @@ states:
         say: 'an agent-mode scope'
       - guard: "request == 'resourceNotApproved'"
         target: invalid_target.resource_not_approved
-        say: 'a registered resource the realm has not approved (pending, rejected or disabled), checked before the other resource refusals'
+        say: 'a registered resource the realm keeps tokens from (disabled, or approved before and out of force), checked before the other resource refusals'
       - guard: "request == 'resource'"
         target: invalid_target.resource
         say: 'a resource the client may not have'

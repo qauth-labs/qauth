@@ -3172,8 +3172,7 @@ no row, so every resource registered before stays in force, and the realm file, 
 admin API go on registering resources that are in force at once.
 
 The new realm policy `resourceServers.approvalRequired` is on in every realm: a resource server a
-developer registers is `pending`, binds no scope and is the audience of no token until an admin
-approves it. An admin turns it off per realm (a loosening, `security` change).
+developer registers is `pending` and binds no scope until an admin approves it. An admin turns it off per realm (a loosening, `security` change).
 
 The `api` role now writes `protected_resources`, as the developer API registers, changes and
 deletes a developer's resource servers. A deployment whose migration runner grants the roles'
@@ -3188,7 +3187,7 @@ GRANT INSERT, UPDATE, DELETE ON TABLE "protected_resources" TO <api_role>;
 Without it a registration fails with `500` and logs `permission denied`.
 
 During a rolling upgrade, a node of the previous release reads every resource as in force: it
-issues a token for a resource server that is pending, rejected or disabled. Finish the rollout
+grants the scopes of a resource server that is pending, rejected or disabled. Finish the rollout
 before developers register resource servers, or keep the portal's new pages from them until it is
 done.
 
@@ -4215,6 +4214,21 @@ GRANT SELECT ("realm_id", "plugin_type", "marks_verified")
 Without it, the token and userinfo endpoints fail with `permission denied for
 table realm_auth_method_plugins` for an account that has an address from such a
 provider.
+
+### Who vouched for a resource server: migration 0136
+
+`protected_resources` gains `vouched`: whether an operator registered the
+resource or an admin has approved it. A developer's registration that no admin
+has ever approved now changes nothing for its URL: a request that names it is
+answered as if no one had registered it, where it was refused before. To have
+no token issued for such a URL, disable the resource server
+([Admin API](/reference/admin-api/#resource-servers)). Migration 0136 marks
+the registrations of developers that are `pending` or `rejected` as not
+approved, one that was approved before and changed since among them: review
+those after the upgrade. It also builds an index on the scopes of the table's
+rows, which locks its writes for a moment.
+
+The `api` role needs no new grant.
 
 ### The access tokens of a deleted client
 

@@ -19,7 +19,7 @@ import {
 import { CimdClientRefusedError } from './cimd-errors';
 import { cimdPolicyOf } from './cimd-policy';
 import { isCimdClient } from './client-kind';
-import { registeredResourcesOf } from './protected-resources';
+import { isInForce, isWithheld } from './protected-resources';
 import type { RealmRow } from './request-realm';
 import type { AgentMode } from './scope-modes';
 
@@ -469,15 +469,20 @@ export async function isReservedCimdClientId(
  * Whether a CIMD `client_id` is the identifier of a protected resource
  * registered in the realm (CIMD -03 §10.1, #1178): a resource server the realm
  * trusts. Tokens issued to the client would name it in `aud`, and a resource
- * that took them as its own would be confused. Simple string comparison.
+ * that took them as its own would be confused. Simple string comparison. Not
+ * one a developer registered that no admin has ever approved: it changes
+ * nothing for its URL (#605).
  */
 async function namesRegisteredResource(
   fastify: FastifyInstance,
   realm: RealmRow,
   clientId: string
 ): Promise<boolean> {
-  const resources = await registeredResourcesOf(fastify, realm.id);
-  return resources.some((registered) => registered.resource === clientId);
+  const registered = await fastify.repositories.protectedResources.findByResource(
+    realm.id,
+    clientId
+  );
+  return registered !== undefined && (isInForce(registered) || isWithheld(registered));
 }
 
 /**

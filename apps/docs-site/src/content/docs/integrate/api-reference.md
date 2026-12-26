@@ -1168,12 +1168,13 @@ as one that does not exist (ADR-012). Reads need `qauth:developer:read`, writes
 `qauth:developer:write`.
 
 While the realm asks for an administrator's approval (the `resourceServers.approvalRequired` realm
-policy, on by default), a new resource server is `pending`, and no token names it until an
-administrator approves it with the admin API: a request whose `resource` names it is refused with
-`invalid_target`, at the authorization endpoint and at the token endpoint alike. With the policy off,
-it is `approved` at once. An administrator may also reject it (`rejected`) or turn it off
-(`disabled`); the developer is told by mail when it is approved or rejected. A resource no one
-registered is not refused.
+policy, on by default), a new resource server is `pending`, and its scopes are not granted for it
+until an administrator approves it with the admin API: a request whose `resource` names it is
+answered as one that names a resource no one registered. With the policy off, it is `approved` at
+once. An administrator may also reject it (`rejected`) or turn it off (`disabled`); the developer is
+told by mail when it is approved or rejected. A request that names a disabled one, or one that was
+approved before and waits again, is refused with `invalid_target`, at the authorization endpoint and
+at the token endpoint alike.
 
 The representation:
 
@@ -1199,17 +1200,17 @@ The caller's resource servers, newest first, one page at a time (`limit`, `curso
 Register a resource server. **Body**: `resource`, `name` and `scopes`. `resource` is an `https` URL
 with no fragment and no trailing slash (write `https://mcp.example.com`, as
 `@qauth-labs/resource-guard` serves it), unique in the realm; a development realm also takes an
-`http` URL of a loopback host (`localhost`, `127.0.0.1`, `::1`). It may not be an audience the
-realm's tokens name already: one of the `audience` values or the `client_id` of a client the
-caller does not own. No scope may be one of QAuth's own (`openid`, `profile`, `email`,
+`http` URL of a loopback host (`localhost`, `127.0.0.1`, `::1`). It may not be the realm's issuer or
+an endpoint under it, nor an audience the realm's tokens name already: one of the `audience` values,
+the ID-JAG targets or the `client_id` of a client the caller does not own. No scope may be one of QAuth's own (`openid`, `profile`, `email`,
 `offline_access`, `agent:*`, `qauth:*`), nor one the realm already holds for someone else: in its
 scope catalog, defined by a resource server the caller does not own, or listed by a client the
 caller does not own. A resource server's scopes are granted only for it once it is approved, so
 such a scope would be taken from the clients that hold it. **`201 Created`**, with the
 representation, its `ETag` and `Location`. Errors: `400`, `401`, `403` (a developer registers at
-most 20 resource servers), `409` (the realm already registered the indicator, or names it as a
-client's audience or `client_id`), `422` (an indicator that is not `https`, has a fragment or a
-trailing slash, a scope already in use, each named by the pointer of its scope, or a resource server
+most 20 resource servers, and a realm holds at most 1,000 pending ones), `409` (the realm already registered the indicator, or names it as a
+client's audience, ID-JAG target or `client_id`), `422` (an indicator that is not `https`, has a
+fragment or a trailing slash, or is the realm's own, a scope already in use, each named by the pointer of its scope, or a resource server
 an approver could not be shown in full).
 
 ### `GET /developer/v1-rc.1/resource-servers/{resourceServerId}`

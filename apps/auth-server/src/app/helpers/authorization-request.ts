@@ -55,6 +55,7 @@ import {
   registeredResourcesOf,
   RESOURCE_NOT_APPROVED_DESCRIPTION,
   RESOURCE_NOT_APPROVED_REASON,
+  scopesOfParameter,
   scopesOnlyAResourceGrants,
   withheldResources,
 } from './protected-resources';
@@ -336,7 +337,7 @@ export async function checkAuthorizationRequest(
   // are read only when they can decide.
   const resources = query.resource ?? [];
   if (resources.length > 0 && needsRegisteredResources(resources)) {
-    const registered = await registeredResourcesOf(fastify, realm.id);
+    const registered = await registeredResourcesOf(fastify, realm.id, { resources, scopes: [] });
     // #605: a registered resource the realm has not approved is the audience
     // of no token, so no one signs in or consents for one.
     const refusal =
@@ -526,7 +527,10 @@ export async function decideAuthorization(
   //
   // The realm's scope catalog (#702) narrows the client's own list: a scope
   // of the catalog not open to the client is dropped, whatever its list holds.
-  const registered = await registeredResourcesOf(fastify, realm.id);
+  const registered = await registeredResourcesOf(fastify, realm.id, {
+    resources,
+    scopes: scopesOfParameter(query.scope),
+  });
   const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
   const scopes = grantRequestedScopes(query.scope, ceiling, resources, registered);
 

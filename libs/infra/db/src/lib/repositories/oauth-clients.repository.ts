@@ -597,7 +597,8 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
             sql`${oauthClients.developerId} IS DISTINCT FROM ${developerId}`,
             or(
               eq(oauthClients.clientId, value),
-              sql`${oauthClients.audience} @> ${JSON.stringify([value])}::jsonb`
+              sql`${oauthClients.audience} @> ${JSON.stringify([value])}::jsonb`,
+              sql`${oauthClients.idJagTargets} @> ${JSON.stringify([value])}::jsonb`
             )
           )
         )

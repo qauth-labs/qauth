@@ -395,8 +395,11 @@ issued only to a client whose `audience` lists it. See
 A resource server also has a `name`, an `owner` and a `status` (#605). `owner` is the developer
 who registered it through the developer API, or `null` for one an operator registered (the admin
 API, the realm file, the seed). `status` is `approved`, `pending`, `rejected` or `disabled`, and
-only `approved` is in force: a resource server in any other status binds no scope and is the
-audience of no token, so a request that names it is refused with `invalid_target`. One a
+only `approved` is in force: a resource server in any other status binds no scope. A request that
+names a `disabled` one, or one out of force that an operator registered or an admin approved
+before, is refused with `invalid_target`. One a developer registered that no admin has ever
+approved changes nothing for its URL: a request that names it is answered as if no one had
+registered it. An admin who wants no token issued for that URL disables it. One a
 developer registers is `pending` while the realm's `resourceServers.approvalRequired` policy is
 on, as it is by default, and `approved` otherwise; one an admin registers is `approved`.
 `resourceServers.update` sets `status` and `name`, and a change of `status` goes through the
@@ -408,10 +411,12 @@ rejected, its owner is told by mail (`resource_server_reviewed`); the mail names
 with it.
 
 A developer cannot register a URL the realm registers, or one a client the developer does not own
-names as its `audience` or `client_id`. A URL that clients name only in a request's `resource`, such
-as an MCP server the realm does not register, is stored nowhere, so a developer can register it,
-and while that registration is not approved no token names the URL. Register the realm's own
-resource servers (this API, the realm file or the seed), so no developer can. To remove a
+names as its `audience`, an ID-JAG target or `client_id`, nor the realm's issuer or an endpoint
+under it. A URL that clients name only in a request's `resource`, such as an MCP server the realm
+does not register, is stored nowhere, so a developer can register it: read whose URL it is before
+approving one. Register the realm's own resource servers (this API, the realm file or the seed), so
+no developer can. A realm holds at most 1,000 pending ones; a developer who registers one more is
+refused until some are reviewed. To remove a
 registration that was not the developer's to make, and keep them from making it again, disable
 their account, which the developer API refuses at once, then delete the registration with
 `resourceServers.delete`; deleting the account instead leaves its resource servers to the operator

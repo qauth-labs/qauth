@@ -13056,7 +13056,7 @@
     "description": "The heading of the queue of resource servers that wait for an admin."
   },
   "admin.resource-servers.queue.body": {
-    "message": "{count, plural, one {# resource server waits} other {# resource servers wait}} for an admin. No token names one until it is approved.",
+    "message": "{count, plural, one {# resource server waits} other {# resource servers wait}} for an admin. The scopes of one are granted to no one until it is approved.",
     "description": "Above the queue of resource servers that wait for an admin. {count} is how many the queue shows."
   },
   "admin.resource-servers.queue.empty": {
@@ -13160,7 +13160,7 @@
     "description": "Shown on a resource server's page once an admin approved it."
   },
   "admin.resource-servers.done.rejected": {
-    "message": "The resource server was rejected: no token names it.",
+    "message": "The resource server was rejected: its scopes are granted to no one.",
     "description": "Shown on a resource server's page once an admin rejected it."
   },
   "admin.resource-servers.done.disabled": {
@@ -13268,7 +13268,7 @@
     "description": "The heading of the section that approves, rejects or disables a resource server."
   },
   "admin.resource-servers.decision.pending": {
-    "message": "A developer registered this resource server, and it waits for an admin. No token names it, and its scopes are granted to no one, until it is approved.",
+    "message": "A developer registered this resource server, and it waits for an admin. Its scopes are granted to no one until it is approved. To have no token issued for its URL at all, disable it.",
     "description": "The decision section of a resource server that waits for an admin."
   },
   "admin.resource-servers.decision.approved": {
@@ -13276,7 +13276,7 @@
     "description": "The decision section of an approved resource server."
   },
   "admin.resource-servers.decision.rejected": {
-    "message": "An admin rejected this resource server: no token names it. Approving it puts it in force.",
+    "message": "An admin rejected this resource server: its scopes are granted to no one. Approving it puts it in force.",
     "description": "The decision section of a rejected resource server."
   },
   "admin.resource-servers.decision.disabled": {
@@ -13308,11 +13308,11 @@
     "description": "The heading of the review of a resource server's rejection."
   },
   "admin.resource-servers.reject.effect": {
-    "message": "Once rejected, no token names this resource server.",
+    "message": "Once rejected, the scopes of this resource server are granted to no one. To have no token issued for its URL at all, disable it instead.",
     "description": "Above the diff of the rejection of a resource server an operator registered: what saving it does."
   },
   "admin.resource-servers.reject.effect-owner": {
-    "message": "Once rejected, no token names this resource server. Its developer is told by mail.",
+    "message": "Once rejected, the scopes of this resource server are granted to no one. To have no token issued for its URL at all, disable it instead. Its developer is told by mail.",
     "description": "Above the diff of the rejection of a resource server a developer registered: what saving it does."
   },
   "admin.resource-servers.disable.open": {

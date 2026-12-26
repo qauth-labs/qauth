@@ -170,7 +170,7 @@ const fastify = {
   policyStore: testPolicyStore(),
   repositories: {
     // No registered protected resource (#1087): the client's list alone.
-    protectedResources: { listByRealm: async () => [] },
+    protectedResources: { listForRequest: async () => [] },
     realmScopes: { listByRealm: async () => [] },
     // No audience mapper (#703): the consent shows the client's own audience.
     tokenMappers: { listForToken: async () => [] },

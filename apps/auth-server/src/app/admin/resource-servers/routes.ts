@@ -210,6 +210,8 @@ function columnsOf(settings: ResourceServerSettings) {
     accessTokenSigningAlg: settings.accessTokenSigningAlg,
     name: settings.name,
     status: settings.status,
+    // An admin's word stands behind what an admin's write leaves in force.
+    ...(settings.status === 'approved' ? { vouched: true as const } : {}),
   };
 }
 

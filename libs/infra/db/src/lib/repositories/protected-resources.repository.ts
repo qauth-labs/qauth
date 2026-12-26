@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import type { KeysetPage } from '../../types/repository';
@@ -12,8 +12,8 @@ import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 /**
  * The protected resources of a realm (#1087): `protected_resources`. The
  * admin API and the seed manifest write them; every path that grants a
- * user's scopes reads the realm's list, the authorization endpoint, the
- * consent step and the token endpoint's code and refresh grants.
+ * user's scopes reads the ones its request names or takes a scope of, the
+ * authorization endpoint, the consent step and the token endpoint's grants.
  *
  * The repository stores what it is given: the writers check the resource
  * indicator, the scopes and their texts before they call it. The table's
@@ -48,6 +48,8 @@ export interface ProtectedResource {
   readonly ownerUserId: string | null;
   /** Where it stands (#605): only `approved` is in force. */
   readonly status: ProtectedResourceStatus;
+  /** Whether an operator registered it or an admin has approved it. */
+  readonly vouched: boolean;
   /** Raised by one with every write. */
   readonly version: number;
   readonly createdAt: number;
@@ -94,6 +96,12 @@ export interface ProtectedResourceSettings {
    * operator's is, and a change keeps the stored status.
    */
   readonly status?: ProtectedResourceStatus;
+  /**
+   * Whether an operator or an admin stands behind the resource. Left out, a
+   * registration without an owner is vouched for and a developer's is not, and
+   * a change keeps what is stored. A change never takes it back.
+   */
+  readonly vouched?: true;
 }
 
 /** What a registration sets: the settings, and the developer it belongs to (#605). */
@@ -108,10 +116,40 @@ export interface ProtectedResourceFilter {
   readonly status?: ProtectedResourceStatus;
 }
 
+/** Which protected resources a request for a token reads. */
+export interface ProtectedResourceLookup {
+  /** The resource indicators the request names. */
+  readonly resources: readonly string[];
+  /** The scopes it asks for. */
+  readonly scopes: readonly string[];
+}
+
 /** The protected resource repository (#1087). Every method takes the realm first. */
 export interface ProtectedResourcesRepository {
   /** Every protected resource of the realm, by resource indicator. `[]` for an id that is not a UUID. */
   listByRealm(realmId: string, tx?: DbClient): Promise<ProtectedResource[]>;
+  /**
+   * The protected resources of the realm that decide one request: those it
+   * names, whatever their status, and those in force (`approved`) that define a
+   * scope it asks for. By resource indicator, never the whole list.
+   */
+  listForRequest(
+    realmId: string,
+    lookup: ProtectedResourceLookup,
+    tx?: DbClient
+  ): Promise<ProtectedResource[]>;
+  /**
+   * The scopes of `scopes` that a protected resource of the realm
+   * `ownerUserId` does not own defines, whatever its status, each once.
+   */
+  scopesDefinedByOthers(
+    realmId: string,
+    ownerUserId: string,
+    scopes: readonly string[],
+    tx?: DbClient
+  ): Promise<string[]>;
+  /** How many protected resources of the realm are `pending`, those with no owner left included. */
+  countPending(realmId: string, tx?: DbClient): Promise<number>;
   /**
    * One page of the realm's protected resources, newest first by `created_at`
    * and then `id`; with `filter.status`, only those of that status, such as
@@ -204,6 +242,13 @@ const isUuid = (value: unknown): value is string =>
 const isVersion = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
 
+/** The names of the scopes a row defines, as `idx_protected_resources_scope_names` holds them. */
+const SCOPE_NAMES = sql`jsonb_path_query_array(${protectedResources.scopes}, '$[*].scope'::jsonpath)`;
+
+/** `values`, each once, without those Postgres holds in no text (a NUL), which match nothing. */
+const textsOf = (values: readonly string[]): string[] =>
+  [...new Set(values)].filter((value) => typeof value === 'string' && !value.includes('\0'));
+
 /** The stored columns of `settings`: plain copies, so the caller's objects are never stored by reference. */
 function columnsOf(settings: ProtectedResourceSettings) {
   return {
@@ -221,6 +266,7 @@ function columnsOf(settings: ProtectedResourceSettings) {
     // Left out, kept (an update) or the column's default (a registration).
     ...(settings.name === undefined ? {} : { name: settings.name }),
     ...(settings.status === undefined ? {} : { status: settings.status }),
+    ...(settings.vouched === true ? { vouched: true } : {}),
   };
 }
 
@@ -243,6 +289,55 @@ export function createProtectedResourcesRepository(
         .from(protectedResources)
         .where(eq(protectedResources.realmId, realmId))
         .orderBy(asc(protectedResources.resource));
+    },
+
+    async listForRequest(realmId, lookup, tx) {
+      if (!isUuid(realmId)) return [];
+      const resources = textsOf(lookup.resources);
+      const scopes = textsOf(lookup.scopes);
+      const wanted = [
+        ...(resources.length === 0 ? [] : [inArray(protectedResources.resource, resources)]),
+        ...(scopes.length === 0
+          ? []
+          : [
+              and(
+                eq(protectedResources.status, 'approved'),
+                sql`${SCOPE_NAMES} ?| ${sql.param(scopes)}::text[]`
+              ),
+            ]),
+      ];
+      if (wanted.length === 0) return [];
+      return (tx ?? defaultDb)
+        .select()
+        .from(protectedResources)
+        .where(and(eq(protectedResources.realmId, realmId), or(...wanted)))
+        .orderBy(asc(protectedResources.resource));
+    },
+
+    async scopesDefinedByOthers(realmId, ownerUserId, scopes, tx) {
+      const wanted = textsOf(scopes);
+      if (!isUuid(realmId) || !isUuid(ownerUserId) || wanted.length === 0) return [];
+      const { rows } = await (tx ?? defaultDb).execute<{ scope: string }>(sql`
+        SELECT DISTINCT defined.scope
+        FROM ${protectedResources}
+        CROSS JOIN LATERAL jsonb_array_elements_text(${SCOPE_NAMES}) AS defined(scope)
+        WHERE ${protectedResources.realmId} = ${realmId}
+          AND ${protectedResources.ownerUserId} IS DISTINCT FROM ${ownerUserId}
+          AND ${SCOPE_NAMES} ?| ${sql.param(wanted)}::text[]
+          AND defined.scope = ANY(${sql.param(wanted)}::text[])
+      `);
+      return rows.map((row) => row.scope);
+    },
+
+    async countPending(realmId, tx) {
+      if (!isUuid(realmId)) return 0;
+      const [row] = await (tx ?? defaultDb)
+        .select({ count: sql<number>`count(*)::int` })
+        .from(protectedResources)
+        .where(
+          and(eq(protectedResources.realmId, realmId), eq(protectedResources.status, 'pending'))
+        );
+      return row?.count ?? 0;
     },
 
     async pageByRealm(realmId, page, tx, filter) {
@@ -359,7 +454,13 @@ export function createProtectedResourcesRepository(
       const ownerUserId = isUuid(settings.ownerUserId) ? settings.ownerUserId : null;
       const [row] = await (tx ?? defaultDb)
         .insert(protectedResources)
-        .values({ realmId, resource, ...columnsOf(settings), ownerUserId })
+        .values({
+          realmId,
+          resource,
+          vouched: ownerUserId === null,
+          ...columnsOf(settings),
+          ownerUserId,
+        })
         .onConflictDoNothing({ target: [protectedResources.realmId, protectedResources.resource] })
         .returning();
       return row;
