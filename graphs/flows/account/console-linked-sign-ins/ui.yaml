@@ -65,6 +65,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -93,6 +94,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -120,6 +122,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -147,6 +150,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -216,6 +220,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -243,6 +248,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -271,6 +277,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -302,6 +309,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -330,6 +338,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -359,6 +368,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -387,6 +397,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -415,6 +426,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -443,6 +455,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -472,6 +485,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -500,6 +514,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -528,6 +543,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -556,6 +572,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -588,6 +605,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -617,6 +635,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -645,6 +664,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -677,6 +697,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -705,6 +726,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -734,6 +756,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -762,6 +785,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -790,6 +814,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -822,6 +847,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -850,6 +876,7 @@ nodes:
       - linkRemoved
       - alreadyRemoved
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -904,6 +931,7 @@ nodes:
     name: { labelledBy: removeTitle }
     in:
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -917,6 +945,7 @@ nodes:
     text: { key: LinkedSignIns.removeDialog.title, params: { name: name } }
     in:
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -929,6 +958,7 @@ nodes:
     text: { key: LinkedSignIns.removeDialog.which, params: { account: account } }
     in:
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -941,6 +971,7 @@ nodes:
     text: { oneOf: [LinkedSignIns.removeDialog.body, LinkedSignIns.wallet.removeDialog.body] }
     in:
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
@@ -957,11 +988,13 @@ nodes:
     emits: CANCEL
     in:
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
       - removalRefused
       - removalUndecided
+    disabledIn: [removingLink]
     source: apps/account-console/src/components/linked-sign-ins.tsx:419
   confirmRemove:
     type: action
@@ -974,11 +1007,13 @@ nodes:
     emits: CONFIRM
     in:
       - confirmingRemoval
+      - removingLink
       - removalSignsInAgain
       - lastCredentialRefused
       - removalSignedOut
       - removalRefused
       - removalUndecided
+    disabledIn: [removingLink]
     source: apps/account-console/src/components/linked-sign-ins.tsx:422
   lastCredentialAlert:
     type: alert
@@ -1007,6 +1042,7 @@ nodes:
 
 edges:
   - { labelledBy: [removeDialog, removeTitle] }
+  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [removeDialog, removeButton] }
 
 rules:

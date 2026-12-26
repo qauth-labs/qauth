@@ -53,6 +53,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -72,6 +73,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -90,6 +92,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -230,6 +233,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -249,6 +253,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -268,6 +273,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -287,6 +293,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -306,6 +313,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -327,6 +335,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -346,6 +355,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -364,6 +374,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -383,6 +394,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -406,6 +418,7 @@ nodes:
       - codesSaved
       - codesLeft
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -420,6 +433,7 @@ nodes:
     name: { labelledBy: regenerateTitle }
     in:
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -432,6 +446,7 @@ nodes:
     text: { key: RecoveryCodes.regenerateTitle }
     in:
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -443,6 +458,7 @@ nodes:
     text: { key: RecoveryCodes.regenerateBody }
     in:
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -458,10 +474,12 @@ nodes:
     emits: CANCEL
     in:
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
+    disabledIn: [regenerating]
     source: apps/account-console/src/components/recovery-codes.tsx:95
   confirmRegenerate:
     type: action
@@ -474,10 +492,12 @@ nodes:
     emits: CONFIRM
     in:
       - confirmingRegeneration
+      - regenerating
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
+    disabledIn: [regenerating]
     source: apps/account-console/src/components/recovery-codes.tsx:98
   conflictAlert:
     type: alert
@@ -522,6 +542,7 @@ nodes:
 
 edges:
   - { labelledBy: [regenerateDialog, regenerateTitle] }
+  # By Cancel and Escape. After a confirm, the new codes' heading takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [regenerateDialog, regenerateButton] }
 
 rules:

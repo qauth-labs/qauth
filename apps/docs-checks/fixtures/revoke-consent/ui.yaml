@@ -22,6 +22,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     text: { key: Revoke.open }
     in: [idle]
     emits: REVOKE

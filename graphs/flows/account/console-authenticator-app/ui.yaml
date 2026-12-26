@@ -88,6 +88,7 @@ nodes:
       - appAdded
       - recoveryCodesForgotten
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -124,6 +125,7 @@ nodes:
       - appAdded
       - recoveryCodesForgotten
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -159,6 +161,7 @@ nodes:
       - appAdded
       - recoveryCodesForgotten
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -303,6 +306,7 @@ nodes:
       - appAdded
       - recoveryCodesForgotten
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -348,6 +352,7 @@ nodes:
       - appAdded
       - recoveryCodesForgotten
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -368,6 +373,7 @@ nodes:
       - appAdded
       - recoveryCodesForgotten
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -392,6 +398,7 @@ nodes:
       - appAdded
       - recoveryCodesForgotten
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -701,6 +708,7 @@ nodes:
     name: { labelledBy: removeTitle }
     in:
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -713,6 +721,7 @@ nodes:
     text: { key: AuthenticatorApp.removeTitle }
     in:
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -724,6 +733,7 @@ nodes:
     text: { key: AuthenticatorApp.removeBody }
     in:
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -739,10 +749,12 @@ nodes:
     emits: CANCEL
     in:
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
       - removalUndecided
+    disabledIn: [removingApp]
     source: apps/account-console/src/components/authenticator-app.tsx:375
   confirmRemove:
     type: action
@@ -755,10 +767,12 @@ nodes:
     emits: CONFIRM
     in:
       - confirmingRemoval
+      - removingApp
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
       - removalUndecided
+    disabledIn: [removingApp]
     source: apps/account-console/src/components/authenticator-app.tsx:378
   secondFactorAlert:
     type: alert
@@ -771,6 +785,7 @@ nodes:
 
 edges:
   - { labelledBy: [removeDialog, removeTitle] }
+  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [removeDialog, removeButton] }
 
 rules:

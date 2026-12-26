@@ -54,6 +54,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -71,6 +72,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -87,6 +89,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -104,6 +107,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -120,6 +124,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -138,6 +143,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -155,6 +161,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -174,6 +181,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -190,6 +198,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -206,6 +215,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -223,6 +233,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -239,6 +250,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -255,6 +267,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -285,6 +298,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -301,6 +315,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -317,6 +332,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -337,6 +353,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -356,6 +373,7 @@ nodes:
       [
         connected_apps_section.shown,
         confirming,
+        removing,
         removed,
         alreadyRemoved,
         dialogClosed,
@@ -387,20 +405,20 @@ nodes:
     component: Page
     role: alertdialog
     name: { labelledBy: dialogTitle }
-    in: [confirming, removalSignedOut, removalRefused, removalUndecided]
+    in: [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
     source: apps/account-console/src/components/connected-apps.tsx:339
   dialogTitle:
     type: text
     component: Heading
     role: heading
     text: { key: ConnectedApps.dialog.title }
-    in: [confirming, removalSignedOut, removalRefused, removalUndecided]
+    in: [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
     source: apps/account-console/src/components/connected-apps.tsx:341
   dialogBody:
     type: text
     component: Text
     text: { key: ConnectedApps.dialog.body }
-    in: [confirming, removalSignedOut, removalRefused, removalUndecided]
+    in: [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
     source: apps/account-console/src/components/connected-apps.tsx:361
   cancelButton:
     type: action
@@ -410,7 +428,8 @@ nodes:
     name: { key: ConnectedApps.dialog.cancel }
     text: { key: ConnectedApps.dialog.cancel }
     emits: CANCEL
-    in: [confirming, removalSignedOut, removalRefused, removalUndecided]
+    in: [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
+    disabledIn: [removing]
     source: apps/account-console/src/components/connected-apps.tsx:346
   confirmButton:
     type: action
@@ -421,7 +440,8 @@ nodes:
     name: { key: ConnectedApps.dialog.confirm }
     text: { key: ConnectedApps.dialog.confirm }
     emits: CONFIRM
-    in: [confirming, removalSignedOut, removalRefused, removalUndecided]
+    in: [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
+    disabledIn: [removing]
     source: apps/account-console/src/components/connected-apps.tsx:349
   dialogSignedOutAlert:
     type: alert
@@ -450,6 +470,7 @@ nodes:
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
+  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [dialog, removeOpen] }
 
 rules:
