@@ -29,6 +29,7 @@ import {
   type BootedAuthServer,
   CookieJar,
   decodeHtmlEntities,
+  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -1531,6 +1532,82 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         expect(answered.statusCode, withServerLog(answered.body)).toBe(200);
         expect(answered.json()).toMatchObject({ result: 'step' });
         expect(await codes(app)).toBe(0);
+      });
+    });
+
+    describe('a request that ends in an error once the person signed in, for a client no operator provisioned', () => {
+      /** A resource the client may not ask for: refused once there is a user. */
+      const REFUSED = { resource: 'urn:qauth:aud:admin' };
+      const ERROR_PAGE = new RegExp(
+        `^${ORIGIN}/interaction/v1-rc\\.0/authorization-error/[A-Za-z0-9_-]{43}$`
+      );
+
+      async function selfRegistered(app: FastifyInstance): Promise<void> {
+        await app.dbPool.query(
+          `UPDATE oauth_clients
+              SET provisioned_by_operator = false, first_party_profile = NULL, first_party_reason = NULL
+            WHERE client_id = $1`,
+          [CLIENT_ID]
+        );
+      }
+
+      /** The page at `location`: the error, and a link that carries it to the client. */
+      async function expectErrorPage(app: FastifyInstance, jar: CookieJar, location: string) {
+        expect(location).toMatch(ERROR_PAGE);
+        const page = await get(app, jar, location);
+        expect(page.statusCode, page.body).toBe(400);
+        expect(page.headers['location']).toBeUndefined();
+        expect(page.headers['cache-control']).toBe('no-store');
+        expect(page.headers['referrer-policy']).toBe('no-referrer');
+        expect(page.body).toContain('<code>invalid_target</code>');
+        expect(page.body).toContain(`href="${REDIRECT_URI}?error=invalid_target`);
+      }
+
+      it('shows the error on the issuer after a password sign-in', async () => {
+        const app = server.app();
+        await registerPasswordAccount(app, 'grace@example.com');
+        await selfRegistered(app);
+        const jar = new CookieJar();
+        const id = ceremonyIdOf((await get(app, jar, authorizeUrl(REFUSED))).headers['location']);
+        await answerStep(app, jar, id, { type: IDENTIFIER, login_hint: 'grace@example.com' });
+
+        const done = await answerStep(app, jar, id, {
+          type: stepUrn('password'),
+          password: E2E_PASSWORD,
+        });
+
+        await expectErrorPage(app, jar, formAnswerTarget(done));
+      });
+
+      it('shows the error on the issuer after a provider signed the person in with no question', async () => {
+        const app = server.app();
+        const first = new CookieJar();
+        await createAtChoice(app, first, await signInAtProvider(app, first));
+        await selfRegistered(app);
+        const jar = new CookieJar();
+        const routed = await get(app, jar, authorizeUrl({ ...REFUSED, qauth_upstream: TYPE }));
+        const started = await waitingPage(app, jar, routed, TYPE);
+
+        const callback = await callbackAt(
+          app,
+          jar,
+          TYPE,
+          provider.authorize(started.providerRequest, PERSON)
+        );
+
+        await expectErrorPage(app, jar, String(callback.headers['location']));
+      });
+
+      it('answers an address that names no error as a sign-in that is over', async () => {
+        const app = server.app();
+        const page = await get(
+          app,
+          new CookieJar(),
+          `${ORIGIN}/interaction/v1-rc.0/authorization-error/${'a'.repeat(43)}`
+        );
+        expect(page.statusCode).toBe(400);
+        expect(page.headers['cache-control']).toBe('no-store');
+        expect(page.body).toContain(ERROR_TITLE);
       });
     });
 

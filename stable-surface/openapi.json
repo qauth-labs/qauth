@@ -1992,6 +1992,61 @@
         }
       }
     },
+    "/interaction/v1-rc.0/authorization-error/{errorId}": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "The page an interaction ends on when its authorization request ends in an error and no operator provisioned the client: it shows the error (HTTP 400) and a link that carries the full error response to the redirect URI, as /oauth/authorize does. The server sends the browser here itself; the address works for ten minutes. An unknown or expired one gets the page of a sign-in that is over or, in a realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy), 303 to that page with code=interaction_expired.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "errorId",
+            "required": true,
+            "description": "The random id the server gave the error."
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/interaction/v1-rc.0/brand/logo/{digest}": {
       "get": {
         "tags": [

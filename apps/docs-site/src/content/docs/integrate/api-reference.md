@@ -766,6 +766,7 @@ own:
 | `/interaction/v1-rc.0/client/{clientId}/logo/{digest}` | GET    | The logo an admin gave a client, a PNG, at the path the admin API names. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the client no longer has. No sign-in or consent screen shows it                                            |
 | `/interaction/v1-rc.0/brand/logo/{digest}`             | GET    | A logo of the realm's brand, light or dark, a PNG, as a step read's `brand.logo` names it. `digest` is the image's SHA-256, so the answer is cached for good and a changed logo has a new path; `404` for one the realm does not have. Reads no cookie               |
 | `/interaction/v1-rc.0/upstream/{type}/icon/{digest}`   | GET    | The icon of an upstream provider's button, a PNG, as the `upstream` step names it. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the provider no longer has. Reads no cookie                                                      |
+| `/interaction/v1-rc.0/authorization-error/{errorId}`   | GET    | The page an interaction ends on when its authorization request ends in an error and no operator provisioned the client: the error, and a link that carries it to the redirect URI. The server sends the browser here; the address works for ten minutes              |
 | `/interaction/v1-rc.0/account/status`                  | GET    | The page a sign-in, or a wallet link, that no app started ends on. `?result=` is `signed_in`, `closed`, `cancelled` or `refused`; any other value reads as `closed`. A realm that names its ceremony app's error page gets `303` to it, with `code=account_finished` |
 
 A person manages their account in the account console, on the
@@ -1758,7 +1759,7 @@ Public clients (`tokenEndpointAuthMethod: "none"`) get **no** `clientSecret`.
 A repeated scope is stored once. A client created here is not
 operator-provisioned: an authorization error that `/oauth/authorize` would send
 before the user sees any QAuth page (for example `login_required` for
-`prompt=none`) is shown on an issuer page with a link to the redirect URI, not
+`prompt=none`), or that a request ends in after the user signed in, is shown on an issuer page with a link to the redirect URI, not
 redirected automatically (see [Errors](/integrate/oauth-flow/#errors)). A developer may own at most
 `MAX_CLIENTS_PER_DEVELOPER` clients (default 100), counting the ones registered
 with attribution through `POST /oauth/register`.

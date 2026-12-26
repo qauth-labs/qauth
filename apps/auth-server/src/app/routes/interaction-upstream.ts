@@ -13,11 +13,11 @@ import { newSignInRoundOf } from '../helpers/new-sign-in';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
 import { requestRealm } from '../helpers/request-realm';
 import { roundEnvironment } from '../helpers/round-limits';
+import { sendUpstreamErrorPage } from '../helpers/upstream-pages';
 import { allowedUpstreamProvider, upstreamProviderCatalog } from '../helpers/upstream-providers';
 import {
   auditUpstreamRefusal,
   ceremonyPageUrlOf,
-  sendUpstreamErrorPage,
   sendUpstreamWaitingPage,
   upstreamRoundContext,
   UpstreamSignInRefusal,

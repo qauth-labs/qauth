@@ -266,6 +266,15 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/interaction-api'),
   },
   {
+    // The page of an authorization error at the end of an interaction: it
+    // reads the error from Redis alone.
+    module: 'interaction-authorization-error',
+    roles: ['web'],
+    plugins: [],
+    repositories: [],
+    load: () => import('./routes/interaction-authorization-error'),
+  },
+  {
     // The logos of the realm's brand (#1599): an image, and no sign-in.
     module: 'interaction-brand-logo',
     roles: ['web'],

@@ -1230,6 +1230,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `max_age="0"`. **Upgrading:** a refreshed token names no session, so make such
   a call with the token of the sign-in's code exchange.
   `request.account_operation_refused` gains the reason `session_ended`.
+- **An authorization error after the sign-in is shown on the issuer, for a client
+  no operator provisioned** (RFC 9700 §4.11.2). `/oauth/authorize` already shows
+  such a client's errors on its own page, with a link to the redirect URI. An
+  error the request ends in once the person signed in now gets the same page, at
+  `/interaction/v1-rc.0/authorization-error/{errorId}`. A cancel and the answer
+  to a consent still go straight to the redirect URI, and so does every error of
+  a client an operator provisioned.
 - **An upstream provider's verified switch decides at every read** (ADR-020
   §3). `marksVerified` decided only how an email address the provider verified
   was stored. It now also decides whether QAuth asserts it: while the switch is

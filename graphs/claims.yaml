@@ -26,6 +26,7 @@ operations:
   GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}: { flow: [client-logo] }
   GET /interaction/v1-rc.0/brand/logo/{digest}: { flow: [brand-logo] }
   GET /interaction/v1-rc.0/account/status: { flow: [account-end] }
+  GET /interaction/v1-rc.0/authorization-error/{errorId}: { flow: [authorization, consent] }
   GET /interaction/v1-rc.0/{interactionId}:
     {
       flow:

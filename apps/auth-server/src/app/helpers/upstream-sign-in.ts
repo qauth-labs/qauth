@@ -84,7 +84,7 @@ import {
 } from './upstream-links';
 import { storeMappedAttributes } from './upstream-mapped-attributes';
 import { mappedUpstreamAttributes } from './upstream-mappers';
-import { sendUpstreamPage, upstreamErrorPage, upstreamWaitingPage } from './upstream-pages';
+import { sendUpstreamErrorPage, sendUpstreamPage, upstreamWaitingPage } from './upstream-pages';
 import { holdUpstreamProviderTrust } from './upstream-provider-trust';
 import {
   allowedUpstreamProvider,
@@ -449,23 +449,6 @@ export function upstreamRoundDecision(
 /** The user an account the flow found or created names, if any. */
 function accountIdOf(account: ResolvedAccount | null): string | undefined {
   return account?.userId;
-}
-
-/** The one error page, with the request's trace id. */
-export function sendUpstreamErrorPage(
-  request: FastifyRequest,
-  reply: FastifyReply,
-  wayBack?: string
-): FastifyReply {
-  return sendUpstreamPage(
-    reply,
-    upstreamErrorPage({
-      cspNonce: reply.cspNonce.style,
-      traceId: request.id,
-      ...(wayBack === undefined ? {} : { wayBack }),
-    }),
-    400
-  );
 }
 
 /** The waiting page of a started provider. */

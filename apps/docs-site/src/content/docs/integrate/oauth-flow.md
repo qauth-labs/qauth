@@ -1810,7 +1810,10 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > unauthenticated `prompt=none`, or `invalid_request` for a missing
 > `code_challenge`) is rendered on an issuer page, with HTTP 400
 > and a link that carries the full error response to the redirect URI, instead
-> of a 302. An owner who changes the redirect URIs of an operator-provisioned
+> of a 302. The same holds for an error the request ends in after the user signed
+> in, which is shown at `/interaction/v1-rc.0/authorization-error/{errorId}`. What
+> the user answers goes to the redirect URI: a cancel, and a consent refused or
+> allowed. An owner who changes the redirect URIs of an operator-provisioned
 > client through `PATCH /api/clients/{id}` removes that trust.
 
 | Code                      | Meaning                                                                                                                                                                                                                                           |

@@ -13,7 +13,7 @@ import { accountPoliciesOf } from './account-policies';
 import { accountCredentialRefusal } from './account-validity';
 import { asksForSetUp, asksForWalletLink } from './authorization-actions';
 import { mintAuthorizationCode } from './authorization-code';
-import type { AuthorizationErrorParams } from './authorization-error';
+import { authorizationErrorLocation, type AuthorizationErrorParams } from './authorization-error';
 import {
   type AuthorizationOutcome,
   type AuthorizationTarget,
@@ -648,9 +648,11 @@ async function transactionSubject(
  *
  * - the client's `redirect_uri` with the code, `state` and `iss` (RFC 9207),
  *   minted by `mintAuthorizationCode` under the consent and the session;
- * - the client's `redirect_uri` with an error, `state` and `iss`. The person
- *   has interacted with QAuth, so it is a redirect, as a cancel's
- *   `access_denied` is;
+ * - the client's `redirect_uri` with an error, `state` and `iss`, for a client
+ *   an operator provisioned; for any other client, the issuer's own page that
+ *   shows the error, as at the endpoint ({@link authorizationErrorLocation}).
+ *   What the person answered themselves, a cancel or a consent, goes to the
+ *   `redirect_uri`;
  * - the ceremony page of the request's next interaction, when the person must
  *   act again: a consent after the sign-in, a sign-in again when the session
  *   ended meanwhile, or the wallet link the request asks for
@@ -674,7 +676,15 @@ export async function finishAuthorization(
   };
   const query = finished.request;
   const checked = await checkAuthorizationRequest(fastify, request, query);
-  if (checked.kind === 'refused') return buildRedirectUrl(query.redirect_uri, checked.params);
+  if (checked.kind === 'refused') {
+    return authorizationErrorLocation(
+      fastify,
+      request,
+      checked.client,
+      query.redirect_uri,
+      checked.params
+    );
+  }
   const { target } = checked;
   const session = await transactionSubject(fastify, target.realm.id, finished.transaction);
   if (asksForWalletLink(query) && session !== null && !isRegisteredSubject(session)) {
@@ -719,8 +729,9 @@ async function continueAtWalletLink(
 
 /**
  * Where the browser goes for what the request of a finished interaction came
- * to: the client's `redirect_uri` with the code or an error, or the ceremony
- * page of the request's next interaction, started on the same reply
+ * to: the client's `redirect_uri` with the code or an error, the issuer's page
+ * of an error ({@link authorizationErrorLocation}), or the ceremony page of the
+ * request's next interaction, started on the same reply
  * ({@link continueInteraction}).
  */
 async function continueAuthorization(
@@ -737,7 +748,13 @@ async function continueAuthorization(
     case 'code':
       return outcome.location;
     case 'error':
-      return buildRedirectUrl(query.redirect_uri, outcome.params);
+      return authorizationErrorLocation(
+        fastify,
+        request,
+        target.client,
+        query.redirect_uri,
+        outcome.params
+      );
     case 'sign_in':
     case 'consent': {
       const start = await authorizationInteractionStart(fastify, outcome, query, target, session);
@@ -745,7 +762,13 @@ async function continueAuthorization(
         // `authorizationInteractionStart` answers an error only for a consent,
         // which is always for a session.
         if (session !== null) await recordUnshowableConsent(request, target, session, start.error);
-        return buildRedirectUrl(query.redirect_uri, start.error);
+        return authorizationErrorLocation(
+          fastify,
+          request,
+          target.client,
+          query.redirect_uri,
+          start.error
+        );
       }
       const next = await continueInteraction(request, reply, finished.continuation, {
         request: query,

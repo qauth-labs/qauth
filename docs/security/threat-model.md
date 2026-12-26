@@ -125,7 +125,9 @@ A break of any of these is a finding:
   `/oauth/authorize` never redirects to one a stored client still holds.
 - An authorization error is redirected automatically only to a redirect URI
   of a client an operator provisioned. Any other client's error is shown on
-  an issuer page first (RFC 9700 §4.11.2).
+  an issuer page first (RFC 9700 §4.11.2), before a sign-in and after one. Only
+  the person's own answer, a cancel or a consent, goes to the redirect URI
+  directly.
 - A token is bound to its audience (RFC 8707). A token issued for one audience
   is never accepted for another. See [ADR-006](../adr/006-oauth-grants-and-audience.md).
   QAuth's own `/oauth/userinfo` accepts an access token only when its `aud`

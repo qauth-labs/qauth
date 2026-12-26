@@ -1076,6 +1076,58 @@ describe('finishAuthorization', () => {
     expect(decideAuthorization).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      'the checks now refuse',
+      () =>
+        checkAuthorizationRequest.mockResolvedValue({
+          kind: 'refused',
+          client: { ...TARGET.client, provisionedByOperator: false },
+          params: { error: 'invalid_request', state: REQUEST.state, iss: ISS },
+        }),
+      'invalid_request',
+    ],
+    [
+      'that is decided as an error',
+      () => {
+        checkAuthorizationRequest.mockResolvedValue({
+          kind: 'checked',
+          target: { ...TARGET, client: { ...TARGET.client, provisionedByOperator: false } },
+        });
+        decideAuthorization.mockResolvedValue({
+          kind: 'error',
+          params: { error: 'invalid_scope', state: REQUEST.state, iss: ISS },
+        });
+      },
+      'invalid_scope',
+    ],
+  ])(
+    'shows the error on the issuer for a request %s, when no operator provisioned the client',
+    async (_name, arrange, error) => {
+      arrange();
+      const set = vi.fn().mockResolvedValue('OK');
+
+      const location = await finishAuthorization(
+        { ...fastify, redis: { set } } as never,
+        { realm: REALM } as FastifyRequest,
+        reply,
+        finished({ amr: [] })
+      );
+
+      expect(location).toMatch(
+        new RegExp(`^${ISS}/interaction/v1-rc\\.0/authorization-error/[A-Za-z0-9_-]{43}$`)
+      );
+      const id = location.slice(location.lastIndexOf('/') + 1);
+      const [key, kept, unit, ttl] = set.mock.calls[0] ?? [];
+      expect(key).toBe(`authorization-error:${REALM.id}:${id}`);
+      expect([unit, ttl]).toEqual(['EX', 600]);
+      const to = new URL(JSON.parse(kept as string).location);
+      expect(`${to.origin}${to.pathname}`).toBe(REQUEST.redirect_uri);
+      expect(to.searchParams.get('error')).toBe(error);
+      expect(to.searchParams.get('state')).toBe(REQUEST.state);
+    }
+  );
+
   it('throws what the checks throw: no redirect to a URI the client no longer holds', async () => {
     const refused = new Error('redirect_uri is no longer registered');
     checkAuthorizationRequest.mockRejectedValue(refused);
