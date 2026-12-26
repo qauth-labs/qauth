@@ -122,8 +122,12 @@ mode it verifies the bearer locally first, so a token QAuth never signed is
 refused without an introspection call, and it caches the answers by the rule
 above:
 
-- Each answer is kept under the SHA-256 of the whole token, for at most
-  `introspectionCacheTtlMs` (60,000 milliseconds by default, and at most
+- Each answer is kept under the SHA-256 of the token's signing input (its
+  header and payload), once the guard has verified the signature itself. Where
+  it has not, because the JWKS cannot be fetched or `introspectionLocalCheck`
+  is `false`, the key is the SHA-256 of the whole token. The guard's own
+  verification refuses a JWT whose parts are not written in canonical base64url.
+- An answer is kept for at most `introspectionCacheTtlMs` (60,000 milliseconds by default, and at most
   that; `0` keeps nothing), and never past the token's `exp`. An active
   answer without a numeric `exp` is not kept.
 - An `active: false` answer is kept the same way; a failed call, a `429` or

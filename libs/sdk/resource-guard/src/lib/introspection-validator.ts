@@ -23,6 +23,7 @@ import {
   type IntrospectionAnswer,
   IntrospectionAnswerCache,
   introspectionCacheKey,
+  verifiedTokenCacheKey,
 } from './introspection-cache.js';
 import type { TokenClaims } from './jwt-validator.js';
 import { parseScopes } from './scope.js';
@@ -137,17 +138,20 @@ export class TokenIntrospection {
    * Introspect a token and, if active and audience-bound, return normalised
    * claims, its `cnf`, `token_type` and `act` unread in `raw`.
    *
+   * @param verified - Whether the caller has verified the token's signature
+   *   itself: its answer is then kept for the token however its signature is
+   *   written. Never set it for a token nobody checked.
    * @throws {InvalidTokenError} when the AS says the token is inactive, or
    *   bound to a different audience.
    * @throws {IntrospectionError} when the call fails: see
    *   {@link IntrospectionValidator.validate}.
    */
-  async claims(token: string): Promise<TokenClaims> {
+  async claims(token: string, verified = false): Promise<TokenClaims> {
     const cache = this.cache;
     if (cache === undefined) {
       return this.verdict(await this.introspect(token));
     }
-    const key = await introspectionCacheKey(token);
+    const key = await this.cacheKey(token, verified);
     const answer = cache.get(key) ?? (await cache.answerOnce(key, () => this.introspect(token)));
     // A copy: the kept answer is read again by every later request.
     return this.verdict(structuredClone(answer));
@@ -155,13 +159,18 @@ export class TokenIntrospection {
 
   /**
    * Forget the answer kept for `token`, so the next {@link validate} asks the
-   * AS again. Does nothing when no answer is kept.
+   * AS again. Does nothing when no answer is kept. `verified` as the
+   * {@link claims} call that kept it had it.
    */
-  async forget(token: string): Promise<void> {
+  async forget(token: string, verified = false): Promise<void> {
     if (this.cache === undefined) {
       return;
     }
-    this.cache.forget(await introspectionCacheKey(token));
+    this.cache.forget(await this.cacheKey(token, verified));
+  }
+
+  private cacheKey(token: string, verified: boolean): Promise<string> {
+    return verified ? verifiedTokenCacheKey(token) : introspectionCacheKey(token);
   }
 
   /**

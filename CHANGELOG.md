@@ -1751,6 +1751,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`@qauth-labs/resource-guard` takes one spelling of a token.** A JWT whose
+  parts are not canonical base64url, as RFC 7515 writes them, is refused with
+  `401`. In `introspection` mode the answer for a token the guard verified
+  itself is kept under its header and payload, so it is asked about once
+  however its signature is written.
+
 - **Event deliveries share their slots by owner too.** The back-channel logout
   notices of clients that set their own `backchannel_logout_uri` take turns by
   the person whose session ended: one person's notices hold no more slots at a
