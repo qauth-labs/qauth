@@ -266,7 +266,7 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     class: 'security',
     resource: 'realms',
     description:
-      "Create a realm on its permanent issuer host, create a live realm's paired sandbox realm, and delete a realm with everything in it (#694).",
+      "Create a realm on its permanent issuer host, create a live realm's paired sandbox realm, delete a realm with everything in it, and, for an admin who holds security-admin on every realm, split the operator realm from the default realm (#694).",
     operatorRealmOnly: true,
   }),
   definePermission({

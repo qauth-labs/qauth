@@ -141,7 +141,9 @@ console's `/realms` pages run these operations but the split, which `qauth realm
   ([The operator realm](/operate/topology/#the-operator-realm)). While the operator realm is the
   deployment's only realm, `realms.create` answers `409`. `realms.operator.split`, under the
   operator realm's path, takes the new operator realm's `name` and `issuer` and, optionally,
-  `enrolmentExpiresInMinutes` (1 to 1440, default 60). In one transaction:
+  `enrolmentExpiresInMinutes` (1 to 1440, default 60). The caller holds `security-admin` on every
+  realm, or every permission of it, as the first admin it enrols does; else it is `403`. In one
+  transaction:
   - a realm with that name and issuer is created, on its permanent issuer host, with its own keys,
     the deployment's policy seeds and the two-admin set of the realm it splits from;
   - the operator flag moves to it, so its admins administer every realm from then on. The realm

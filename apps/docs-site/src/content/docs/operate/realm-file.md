@@ -254,6 +254,8 @@ qauth realm split --realm $REALM --name operator \
   --reason "Give the operator realm a host of its own, ticket OPS-694"
 ```
 
+- The service account holds `security-admin` on every realm (`security-admin@*`);
+  any other is refused (`403`).
 - `--realm <id>` names the operator realm as it stands.
 - `--name <name>` and `--new-issuer <url>` name the new operator realm and
   its issuer, on a host no realm serves yet. The flag is `--new-issuer`

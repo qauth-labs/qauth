@@ -1229,6 +1229,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PostgreSQL keeps the password its volume was made with, so change it there as
   well: see the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#compose-asks-for-the-stores-passwords).
+- **The operator-realm split needs `security-admin` on every realm.**
+  `realms.operator.split` is refused (`403`) for a caller who does not hold every
+  permission of the role it gives the new operator realm's first admin, as
+  `admins.create` is. **Upgrading:** nothing for a split that follows the guide.
 - **BREAKING: an account API operation that needs a fresh sign-in needs its
   session too.** The session the token names in `sid` must be live and newer
   than the account's last password reset, for every operation whose

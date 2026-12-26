@@ -410,6 +410,38 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     return rows.map((row) => row.data).filter((data) => data['operation'] === operation);
   }
 
+  it('refuses the split to an admin without security-admin on every realm', async () => {
+    const simple = await defaultRealm();
+    const owner = await simpleModeAdmin();
+    const role = await app().repositories.adminRoles.create({
+      realmId: simple.id,
+      name: `realm-manager-${randomUUID().slice(0, 8)}`,
+      permissionIds: ['realms.read', 'realms.security'],
+    });
+    const grants = [
+      { role: { kind: 'custom', roleId: role.id }, targetRealmId: simple.id },
+      { role: { kind: 'custom', roleId: role.id }, targetRealmId: null },
+      { role: { kind: 'built-in', name: 'security-admin' }, targetRealmId: simple.id },
+    ] as const;
+    for (const grant of grants) {
+      const limited = await simpleModeAdmin();
+      await app().dbPool.query('DELETE FROM admin_grants WHERE id = $1', [limited.grantId]);
+      await app().repositories.adminGrants.create({
+        userId: limited.userId,
+        ...grant,
+        createdBy: null,
+      });
+      const body = splitBody();
+      const response = await split(simple.id, limited, body);
+      expect(response.statusCode, response.body).toBe(403);
+      expect(response.body).not.toContain('#token=');
+      // Nothing was made or taken away.
+      expect(await app().repositories.realms.findByName(body.name)).toBeUndefined();
+    }
+    expect(await app().repositories.realms.findOperator()).toMatchObject({ id: simple.id });
+    expect(await app().repositories.adminGrants.listLive(simple.id, owner.userId)).toHaveLength(1);
+  });
+
   it('splits the operator realm from the default realm once, before any realm is added', async () => {
     const simple = await defaultRealm();
     const admin = await simpleModeAdmin();

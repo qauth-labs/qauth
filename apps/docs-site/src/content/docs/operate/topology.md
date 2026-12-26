@@ -345,7 +345,8 @@ admins sign in there, to the admin console too.
 
 The split is one security operation of the admin API,
 `realms.operator.split`, which the operator CLI runs as `qauth realm split`.
-It creates the operator realm on its own permanent host, with its own keys,
+The admin or service account that runs it holds `security-admin` on every
+realm. It creates the operator realm on its own permanent host, with its own keys,
 moves the operator flag to it, revokes the grants on every realm the default
 realm's admins held and enrols the operator realm's first admin. It comes
 before any other realm: until it has run, `realms.create` answers `409`. It
