@@ -1023,10 +1023,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
    */
   const settleCode = async (
     reservation: LadderReservation,
-    outcome: 'success' | 'failure'
+    outcome: 'success' | 'failure',
+    options?: Parameters<LadderReservation['settle']>[1]
   ): Promise<LadderSettlement> => {
     try {
-      return await reservation.settle(outcome);
+      return await reservation.settle(outcome, options);
     } catch (error) {
       report('ladder', error);
       return NOTHING_DUE;
@@ -2449,9 +2450,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      *   counted.
      * - Otherwise the answer is reserved on the limiters, then on the
      *   email-code ladder (the identifier HMAC's `email_code` counter, across
-     *   transactions), with no end-user IP: an address not proved has no
-     *   owner whose IPs are known. Inside a delay or a wait it is refused,
-     *   not compared.
+     *   transactions). A `recovery` code hands it the end-user IP, so an IP
+     *   known to the account skips the wait within the ladder's bound; any
+     *   other purpose hands it none, as an address not proved has no owner
+     *   whose IPs are known. Inside a delay or a wait it is refused, not
+     *   compared.
      * - The code is compared HMAC to HMAC, in constant time. A wrong one is
      *   counted, and the 5th of the transaction burns the code and ends it.
      *   A right one that `refuses` refuses is answered exactly as a wrong one.
@@ -2590,7 +2593,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const codeRoundReservation = limited.reservation;
       const identifierDigest = await identifierHmac();
       const reservation = await fromStore('ladder', () =>
-        ladder.reserve({ realmId, identifierHmac: identifierDigest, factor: 'email_code' })
+        ladder.reserve({
+          realmId,
+          identifierHmac: identifierDigest,
+          factor: 'email_code',
+          ...(purpose !== RECOVERY || context.endUserIp === undefined
+            ? {}
+            : { endUserIp: context.endUserIp }),
+        })
       );
       if (reservation.kind === 'wait') {
         await settleRound(codeRoundReservation, 'withdrawn');
@@ -2631,8 +2641,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           // was refused above.
           throw new Error(`sign-in engine: an email code answered ${answered.kind}`);
       }
-      // The right code clears the ladder's counter, whatever comes next.
-      await settleCode(reservation, 'success');
+      // The right code clears the ladder's counter, whatever comes next. It
+      // is no sign-in, so it makes no end-user IP known.
+      await settleCode(reservation, 'success', { rememberIp: false });
       await settleRound(codeRoundReservation, 'success', spec.userId);
       return { params: read.params };
     };

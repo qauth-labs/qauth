@@ -1172,7 +1172,9 @@ no `amr` or `auth_time`, and it cannot satisfy `max_age` or `prompt=login`.
   transactions, for existing and unknown addresses alike. From 5 consecutive wrong codes the soft
   ladder of Decision 7 applies, with a bot challenge from F1b. It has no hard stop. It never
   suppresses mail, and a correct code answered outside a wait is accepted. So this counter cannot
-  close the reset that Decision 7's disable relies on, and it cannot block a sign-up.
+  close a sign-up or the reset that Decision 7's disable relies on for good, but its waits, up to 15
+  minutes each, can delay both. A reset's code from a known IP skips them, within the bound of
+  Decision 7; a sign-up's has no account whose IPs are known.
 - Send limits count every request that would send if the account existed, unknown addresses
   included. Only the tiers that a third party cannot spend for the owner are quiet.
   - Per address and end-user IP (3 per 15 minutes and 10 per 24 hours): at the cap the response is
@@ -1416,7 +1418,9 @@ values):
   correct password (ADR-020 "Emails"). TOTP is disabled only while the hosted pages are on and the
   account keeps an unused recovery code, or while it keeps another usable second factor. So the
   disable is not a permanent lockout in the sense of ADR-020: it ends at the owner's next reset or
-  recovery code, which no third party can block.
+  recovery code. No third party can stop either for good. Wrong codes can hold the reset's code
+  behind the email-code ladder's wait, up to 15 minutes at a time, for an owner on an unknown IP; an
+  owner on a known IP skips that wait.
 - Fail closed: on every transport of the engine, and on every legacy password surface once the
   engine's counter exists, an error from any counter, session or bot-challenge store refuses the
   round before any credential is checked: 503 `temporarily_unavailable` at this endpoint, and each
