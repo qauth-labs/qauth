@@ -152,6 +152,7 @@ describe('rate-limit key functions in the app', () => {
   const INTROSPECTION_KEY_FUNCTIONS = new Set([
     'introspectionClientRateLimitKey',
     'introspectionRefusalRateLimitKey',
+    'introspectionSelfRegisteredRateLimitKey',
     'introspectionOverBudgetRateLimitKey',
   ]);
   const FIRST_PARTY_PEER_KEY_FUNCTIONS = new Set(['firstPartyBackendPeerAwareKey']);

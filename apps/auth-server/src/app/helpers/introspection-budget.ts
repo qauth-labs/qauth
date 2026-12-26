@@ -1,4 +1,5 @@
-import type { OAuthClientLike } from './client-auth';
+import { isSelfRegisteredClient } from './admin-audience';
+import { acceptsClientSecret, type OAuthClientLike } from './client-auth';
 import { realmRateLimitKey, type RealmRateLimitSource } from './realm-rate-limit';
 
 /**
@@ -19,7 +20,11 @@ import { realmRateLimitKey, type RealmRateLimitSource } from './realm-rate-limit
  *   (`INTROSPECT_RATE_LIMIT`): an address past that count has every request
  *   refused before its body is read, a resource server's own included, until
  *   the window ends. A resource server whose requests are right is never
- *   counted there.
+ *   counted there;
+ * - **per realm and client address**, the secret checks of clients that
+ *   registered themselves, all of them together (`INTROSPECT_RATE_LIMIT`,
+ *   {@link countsByAddress}). One an operator gave a budget, and one that
+ *   authenticates with an assertion, has only its own budget.
  *
  * Each count is read before a secret is hashed and made after the check, so
  * requests already being checked when a count is reached still complete:
@@ -83,6 +88,28 @@ export function introspectionClientRateLimitKey(request: object): string {
  */
 export function introspectionRefusalRateLimitKey(request: RealmRateLimitSource): string {
   return `introspect:refusals:${realmRateLimitKey(request)}`;
+}
+
+/**
+ * Whether `client`'s secret checks also count against its address: it
+ * registered itself (RFC 7591), which anyone may do as often as registration
+ * allows, it authenticates with a secret, and no operator gave it an
+ * introspection budget.
+ */
+export function countsByAddress(client: OAuthClientLike): boolean {
+  return (
+    isSelfRegisteredClient(client) &&
+    acceptsClientSecret(client.tokenEndpointAuthMethod) &&
+    typeof client.introspectionRateLimit !== 'number'
+  );
+}
+
+/**
+ * The bucket key of the secret checks of one address's self-registered
+ * clients ({@link countsByAddress}): the realm and the client address.
+ */
+export function introspectionSelfRegisteredRateLimitKey(request: RealmRateLimitSource): string {
+  return `introspect:self-registered:${realmRateLimitKey(request)}`;
 }
 
 /**

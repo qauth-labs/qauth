@@ -23,11 +23,13 @@ import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { tokenClientRefusal } from '../../helpers/client-validity';
 import { getPqcSignature } from '../../helpers/hybrid-token';
 import {
+  countsByAddress,
   introspectionBudgetOf,
   introspectionCallerOf,
   introspectionClientRateLimitKey,
   introspectionOverBudgetRateLimitKey,
   introspectionRefusalRateLimitKey,
+  introspectionSelfRegisteredRateLimitKey,
   rememberIntrospectionCaller,
 } from '../../helpers/introspection-budget';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
@@ -195,6 +197,16 @@ export default async function (fastify: FastifyInstance) {
       })
     : undefined;
 
+  // Per realm and client address, the secret checks of clients that registered
+  // themselves and that no operator gave a budget (`countsByAddress`).
+  const selfRegisteredByAddress = counting
+    ? fastify.createRateLimit({
+        max: env.INTROSPECT_RATE_LIMIT,
+        timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
+        keyGenerator: introspectionSelfRegisteredRateLimitKey,
+      })
+    : undefined;
+
   // Per realm and client address, the requests refused for a budget once their
   // body was read. As large as a client's budget, so a client a little past
   // its own never costs another client behind the same address.
@@ -324,6 +336,9 @@ export default async function (fastify: FastifyInstance) {
           if (callsByClient === undefined) return;
           const count = await callsByClient(request, { increment: false });
           if (!count.isAllowed && count.remaining === 0) tooManyRequests(reply, count);
+          if (selfRegisteredByAddress === undefined || !countsByAddress(found)) return;
+          const shared = await selfRegisteredByAddress(request);
+          if (!shared.isAllowed && shared.isExceeded) tooManyRequests(reply, shared);
         },
       });
     } catch (err) {

@@ -222,6 +222,32 @@ describe('the introspection endpoint bounds what it reads', () => {
   }, 30_000);
 });
 
+describe('the introspection endpoint counts self-registered clients per address', () => {
+  const registered = { dynamicRegisteredAt: 1_797_206_400_000 };
+
+  it('counts the secret checks of all of them together, and refuses before the next', async () => {
+    for (const id of ['one', 'two', 'three', 'four']) client(id, registered);
+    client('operators-rs');
+    for (const id of ['one', 'two', 'three']) {
+      expect((await introspectAs(id)).statusCode).toBe(200);
+    }
+    verifyPassword.mockClear();
+    const fourth = await introspectAs('four');
+    expect(fourth.statusCode, fourth.body).toBe(429);
+    expect(Number(fourth.headers['retry-after'])).toBeGreaterThan(0);
+    expect(verifyPassword).not.toHaveBeenCalled();
+    // A resource server the operator set up keeps its own budget.
+    expect((await introspectAs('operators-rs')).statusCode).toBe(200);
+  });
+
+  it('leaves one an operator gave a budget to that budget', async () => {
+    client('vouched', { ...registered, introspectionRateLimit: 100 });
+    for (let n = 0; n < LIMIT * 2; n += 1) {
+      expect((await introspectAs('vouched')).statusCode).toBe(200);
+    }
+  });
+});
+
 describe('the authorization challenge endpoint counts what it refuses before the body', () => {
   it.each([
     ['an Origin header', { ...FORM, origin: 'https://spa.example.com' }],
