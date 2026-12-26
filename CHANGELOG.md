@@ -1525,6 +1525,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   4). Where the realm asks for a second factor, the person proves a passkey or an
   authenticator app's code after the credential, or sets one up. **Upgrading:** a
   realm whose `signIn.mfa` is `off` sees no change. See the upgrade guide.
+- **A request that needs a new sign-in asks an upstream provider for one**, with
+  `prompt=login` and `max_age=0`, and takes the provider's answer alone only when
+  its `auth_time` shows it. A plugin's `start()` gets `freshSignIn`, and its
+  identity may carry `authenticatedAt`. **Upgrading:** check that your providers
+  send `auth_time`. See the upgrade guide.
 - **An SSF stream hears nothing new about a user once the hourly sweep has seen
   the relation end**, also while it is paused or its deliveries are failing.
   Events already queued are still sent, the one that tells of the end among

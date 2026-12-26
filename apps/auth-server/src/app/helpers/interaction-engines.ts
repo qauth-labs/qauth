@@ -17,6 +17,7 @@ import {
   RESET_REFRESH_REVOCATION_REASON,
   type RoundContext,
   type RoundResult,
+  SIGN_IN_NOT_FRESH,
   type SignInEngine,
   type SignInHooks,
   storedStepOf,
@@ -779,6 +780,7 @@ export function decisionOf(
             ? {}
             : { newCredentialIds: [...result.signIn.newCredentials] }),
           ...(result.signIn.upstream === undefined ? {} : { upstream: result.signIn.upstream }),
+          ...(result.signIn.silent === true ? { silentSignIn: true as const } : {}),
           // What a wallet's credential established (#237), which `acr` says.
           ...(result.signIn.wallet === undefined
             ? {}
@@ -800,7 +802,11 @@ export function decisionOf(
           // The realm or the client stopped allowing registration (#640), or
           // the client a reset (#642), since the interaction started: it ends
           // as an expired one does, and nothing was created or changed.
-          if (result.code === REGISTRATION_NOT_ALLOWED || result.code === RESET_NOT_ALLOWED) {
+          if (
+            result.code === REGISTRATION_NOT_ALLOWED ||
+            result.code === RESET_NOT_ALLOWED ||
+            result.code === SIGN_IN_NOT_FRESH
+          ) {
             throw new InteractionExpiredError();
           }
           throw new Error(`the sign-in engine refused a round: ${result.code}`);

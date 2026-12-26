@@ -986,6 +986,8 @@ export const SIGN_IN_AUDIT_REASONS = [
    * and the transaction ends, so a fresh sign-in starts again.
    */
   'authentication_stale',
+  /** An upstream provider's answer showed no new sign-in where one is needed. */
+  'sign_in_not_fresh',
 ] as const;
 export type SignInAuditReason = (typeof SIGN_IN_AUDIT_REASONS)[number];
 

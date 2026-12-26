@@ -121,6 +121,7 @@ import type {
   UpstreamProof,
   WalletProof,
 } from './round';
+import { SIGN_IN_NOT_FRESH } from './round';
 import { isCredentialAnswer, roundEnvironmentOf } from './round-limits';
 import type {
   AnyStepHandler,
@@ -1986,6 +1987,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         upstream: {
           provider: proof.provider.provider,
           ...(address === null || address === undefined ? {} : { address }),
+          ...(proof.fresh === true ? { fresh: true as const } : {}),
         },
         ...(proof.created === true ? { newAccount: true as const } : {}),
       };
@@ -2166,6 +2168,32 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      */
     const provedPassword = (): boolean =>
       state.transaction.verified.some((step) => factorOf(step.step) === 'password');
+    /**
+     * Whether the sign-in rests on an upstream provider's proof alone, which
+     * did not show that the person signed in there just now: no factor of the
+     * account, nor a recovery code in place of one, was proved beside it.
+     */
+    const silentUpstream = (): boolean =>
+      provedUpstream(state.transaction.verified) !== undefined &&
+      state.transaction.upstream?.fresh !== true &&
+      !tookRecoveryCode() &&
+      transactionAmr(state.transaction.verified) === undefined;
+    /**
+     * The refusal of a sign-in that must be a new one and was not shown to be
+     * ({@link RoundContext.newSignIn}), or `null`: asked once no factor of the
+     * account is left to prove, and before anything is bound.
+     */
+    const refuseSilent = async (): Promise<RoundResult | null> => {
+      if (context.newSignIn !== true && context.enrol === undefined) return null;
+      if (!silentUpstream()) return null;
+      await audit('refused', 'upstream', SIGN_IN_NOT_FRESH);
+      return Object.freeze({
+        kind: 'refused',
+        reason: 'request_refused',
+        code: SIGN_IN_NOT_FRESH,
+        transaction: freezeTransaction(state.transaction),
+      });
+    };
     /**
      * Whether this transaction bound a passkey (#651): after the factors the
      * downgrade rule asked for, so that rule asks no more of it, and its first
@@ -5194,6 +5222,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         }
       }
       if (needed === null) break;
+      if (setUp !== null) {
+        const refusal = await refuseSilent();
+        if (refusal !== null) return refusal;
+      }
       if (setUp === 'totp') {
         if (deps.totp === undefined) return redirect('step_not_available');
         const result = await enrolTotp(deps.totp, current, subject);
@@ -5240,6 +5272,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (!reread.enabled) return ended('identifier', 'account_disabled');
       account = reread;
     }
+
+    // A sign-in that must be a new one: what the account holds was asked for
+    // above, so an upstream proof that shows no new sign-in stands alone here.
+    const notFresh = await refuseSilent();
+    if (notFresh !== null) return notFresh;
 
     // Rule 8: under the realm's gate, an address not proved yet is verified
     // inline with an emailed code (ADR-017 Decision 8, amended 2026-11-08). Here
@@ -5383,6 +5420,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // no `amr` value names: the transport records it on the session, and its
     // tokens name it in `qauth_upstream`.
     const upstream = provedUpstream(state.transaction.verified);
+    const silent = silentUpstream();
     return Object.freeze({
       kind: 'complete',
       transaction: null,
@@ -5395,6 +5433,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         ...(newCredentials.length === 0 ? {} : { newCredentials: Object.freeze(newCredentials) }),
         ...(upstream === undefined ? {} : { upstream }),
         ...(wallet === undefined ? {} : { wallet: Object.freeze({ ...wallet }) }),
+        ...(silent ? { silent: true as const } : {}),
       }),
     });
   }

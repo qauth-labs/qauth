@@ -116,7 +116,16 @@ export interface UpstreamProof {
    * emailed code when the account is not verified. Absent when it gave none.
    */
   readonly address?: string;
+  /**
+   * The provider showed that it signed the person in just now, not that they
+   * have a session there. Absent, the proof says who the person is, and never
+   * that this is a new sign-in ({@link RoundContext.newSignIn}).
+   */
+  readonly fresh?: true;
 }
+
+/** The `refused` code of a sign-in that must be a new one and was not shown to be. */
+export const SIGN_IN_NOT_FRESH = 'sign_in_not_fresh';
 
 /**
  * What a wallet's credential proved (#620), for `SignInEngine.completeWallet`:
@@ -223,6 +232,15 @@ export interface RoundContext {
    */
   readonly freshSignIn?: boolean;
   /**
+   * Only a sign-in that happens now completes this transaction. An upstream
+   * provider's proof that does not show it ({@link UpstreamProof.fresh}) is
+   * then not enough alone: a factor of the account proved beside it is, and
+   * without one the round is refused ({@link SIGN_IN_NOT_FRESH}). An
+   * enrolment the person asked for ({@link enrol}) needs it whatever this
+   * says.
+   */
+  readonly newSignIn?: boolean;
+  /**
    * An enrolment the person asked for (#844), such as the passkey
    * set-up an app starts for them (`qauth_action`, #686), passed on every round of the
    * transaction. Rule 8 binds the factor it names after every factor the
@@ -296,6 +314,13 @@ export interface SignedIn {
    * sign-in's event. Absent for every other sign-in.
    */
   readonly wallet?: WalletSignIn;
+  /**
+   * The sign-in rests on an upstream provider's proof alone, which did not
+   * show that the person signed in there just now ({@link UpstreamProof.fresh}).
+   * `authTime` is then when the proof was taken, and the transport records
+   * this on the browser session, which never counts as a recent sign-in.
+   */
+  readonly silent?: true;
   readonly registered?: undefined;
   readonly recovered?: undefined;
 }

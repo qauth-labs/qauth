@@ -84,6 +84,8 @@ const SESSION_ROW: unknown[] = [
   // `upstream` (#1176): a password sign-in names no provider.
   null,
   null,
+  // `silent_sign_in`: it says nothing of a sign-in with no provider.
+  null,
   '192.0.2.1',
   'test-agent',
   String(NOW + 86_400_000),
@@ -97,7 +99,7 @@ const SESSION_ROW: unknown[] = [
 
 /** The same row, live: not revoked. */
 const LIVE_ROW: unknown[] = SESSION_ROW.map((value, index) =>
-  index === 12 || index === 13 ? null : value
+  index === 13 || index === 14 ? null : value
 );
 
 const NEW_SESSION: NewSession = {

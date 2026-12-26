@@ -14,7 +14,7 @@ import { MINT_TRANSACTION } from '../constants';
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { DEVICE_CODE_GRANT_TYPE } from '../schemas/oauth';
 import { CONSENT_STEP, consentPersonal, consentStep } from './authorization-interaction';
-import { subjectGrant } from './authorization-subject';
+import { sessionSignInTimeMs, subjectGrant } from './authorization-subject';
 import { liveBrowserSession } from './browser-session';
 import { ceremonyErrorPageOf, ceremonyErrorPageUrl } from './ceremony-error-page';
 import { clientAddressKey } from './client-address';
@@ -194,6 +194,8 @@ export type DeviceSignIn = (
     readonly userCode?: string;
     /** The device's client, when the sign-in must meet its own sign-in policy (#1511). */
     readonly clientId?: string;
+    /** The sign-in must be a new one (`helpers/new-sign-in.ts`). */
+    readonly newSignIn?: true;
     readonly secrets?: readonly string[];
   }
 ) => Promise<string>;
@@ -668,10 +670,14 @@ export async function finishDeviceInteraction(
   };
   // The sign-in runs under the client's own sign-in policy when it has one
   // (#1511): one made under the realm's alone could fail the check below again.
-  const signInAgain = (client: { readonly clientId: string; readonly signInPolicy: unknown }) =>
+  const signInAgain = (
+    client: { readonly clientId: string; readonly signInPolicy: unknown },
+    newSignIn = false
+  ) =>
     signIn(request, reply, {
       userCode: held.userCode,
       ...(client.signInPolicy === null ? {} : { clientId: client.clientId }),
+      ...(newSignIn ? { newSignIn: true as const } : {}),
       secrets: result.continuation.secrets,
     });
 
@@ -807,7 +813,7 @@ export async function finishDeviceInteraction(
     priorConsentScopes: [],
     prompt: null,
     maxAgeSeconds: null,
-    authTimeMs: session.authTime,
+    authTimeMs: sessionSignInTimeMs(session),
     nowMs: Date.now(),
     freshAuthWindowMs: await stepUpWindowMs(fastify, {
       realmId: realm.id,
@@ -826,7 +832,7 @@ export async function finishDeviceInteraction(
       },
       audit
     );
-    return signInAgain(client);
+    return signInAgain(client, true);
   }
 
   const grant = subjectGrant(session);

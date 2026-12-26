@@ -16,6 +16,7 @@ import { env } from '../../config/env';
 import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../constants';
 import { accountCeremonies, engineClientIdOf } from '../helpers/account-interaction';
 import { accountPoliciesOf } from '../helpers/account-policies';
+import { sessionSignInTimeMs } from '../helpers/authorization-subject';
 import { createBackgroundTasks } from '../helpers/background-tasks';
 import { resolveBrowserSession } from '../helpers/browser-session';
 import { isFreshSignIn } from '../helpers/fresh-sign-in';
@@ -294,7 +295,7 @@ export default async function (fastify: FastifyInstance) {
       reply.header('Cache-Control', 'no-store');
       reply.header('Referrer-Policy', 'no-referrer');
       const session = await resolveBrowserSession(fastify, request, reply);
-      if (session === null || !isFreshSignIn(session.authTime, Date.now())) {
+      if (session === null || !isFreshSignIn(sessionSignInTimeMs(session), Date.now())) {
         return reply.redirect(
           await ceremonies.start(request, reply, { returnTo: WALLET_LINK_START_PATH }),
           303

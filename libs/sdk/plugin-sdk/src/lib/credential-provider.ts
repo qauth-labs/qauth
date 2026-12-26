@@ -41,6 +41,13 @@ export interface VerifiedIdentity {
   assuranceLevel: AssuranceLevel;
   /** Unprocessed claims exactly as returned by the provider, before extraction. */
   rawClaims: Record<string, unknown>;
+  /**
+   * When the provider last authenticated the person, in epoch milliseconds,
+   * as the provider vouches for it (an ID token's `auth_time`): not when it
+   * answered. Absent when it does not say, and the sign-in then never counts
+   * as a new one where a new one is needed.
+   */
+  authenticatedAt?: number;
 }
 
 /**

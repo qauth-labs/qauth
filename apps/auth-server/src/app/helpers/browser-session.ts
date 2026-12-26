@@ -67,6 +67,13 @@ export interface BrowserSignIn {
    */
   upstream?: string;
   /**
+   * That provider's answer alone signed the person in, and did not show that
+   * they signed in there just then: the session never counts as a recent
+   * sign-in. Absent with an `upstream`, the provider showed it, or a factor
+   * of the account was proved beside it.
+   */
+  silentSignIn?: boolean;
+  /**
    * The sign-in took a recovery code in place of a lost factor (#663; ADR-017
    * Decision 8). The session row records it, and the account API's
    * fresh-authentication guard reads it through the access token's `sid` to
@@ -118,6 +125,7 @@ export async function createBrowserSession(
       : {}),
     // Only a sign-in through an upstream provider names one (#1176).
     upstream: signIn.upstream ?? null,
+    ...(signIn.upstream === undefined ? {} : { silentSignIn: signIn.silentSignIn === true }),
     assuranceLevel: signIn.assuranceLevel ?? null,
     ipAddress: origin?.ip ?? null,
     userAgent: origin?.userAgent ?? null,

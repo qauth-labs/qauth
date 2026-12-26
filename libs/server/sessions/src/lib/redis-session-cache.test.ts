@@ -41,6 +41,7 @@ const ENTRY: CachedSession = {
     authTime: 1_000,
     amr: ['pwd'],
     upstream: null,
+    silentSignIn: false,
     assuranceLevel: null,
     expiresAt: 90_000,
     createdAt: 1_000,
@@ -120,19 +121,24 @@ describe('the Redis session cache', () => {
 
   it.each([
     ['not JSON', '{'],
-    ['another layout version', JSON.stringify({ ...ENTRY, v: 3 })],
+    ['another layout version', JSON.stringify({ ...ENTRY, v: 4 })],
     // The previous release's layout, which holds no upstream provider (#1176).
     [
       'an entry of the previous layout',
       JSON.stringify({ ...ENTRY, v: 1, record: { ...ENTRY.record, upstream: undefined } }),
     ],
+    // A layout that does not say whether the sign-in was silent.
+    [
+      'an entry with no silent member',
+      JSON.stringify({ ...ENTRY, v: 3, record: { ...ENTRY.record, silentSignIn: undefined } }),
+    ],
     [
       'an entry with no upstream member',
-      JSON.stringify({ ...ENTRY, v: 2, record: { ...ENTRY.record, upstream: undefined } }),
+      JSON.stringify({ ...ENTRY, v: 3, record: { ...ENTRY.record, upstream: undefined } }),
     ],
     [
       'a malformed upstream provider',
-      JSON.stringify({ ...ENTRY, v: 2, record: { ...ENTRY.record, upstream: 'OIDC corp' } }),
+      JSON.stringify({ ...ENTRY, v: 3, record: { ...ENTRY.record, upstream: 'OIDC corp' } }),
     ],
     ['no version', JSON.stringify(ENTRY)],
     ['a wrong-shaped record', JSON.stringify({ ...ENTRY, v: 2, record: { id: SID } })],

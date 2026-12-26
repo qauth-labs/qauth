@@ -213,6 +213,7 @@ export type {
   UpstreamStartOutcome,
   WalletProof,
 } from './lib/round';
+export { SIGN_IN_NOT_FRESH } from './lib/round';
 export {
   checkRoundLimitPolicy,
   type ClientLimits,

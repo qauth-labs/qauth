@@ -194,6 +194,34 @@ describe('start()', () => {
     }
   });
 
+  it('asks for a new sign-in, and when it was, only where one is needed', async () => {
+    const claims = '{"id_token":{"auth_time":{"essential":true}}}';
+    const sent = async (s: Setup, freshSignIn?: boolean) => {
+      const request =
+        freshSignIn === undefined ? { uiLocales: [] } : { uiLocales: [], freshSignIn };
+      const start = await startUpstreamStep(s.method, request, s.host.context);
+      const { searchParams } = new URL(start.redirectTo);
+      return ['prompt', 'max_age', 'claims'].map((name) => searchParams.get(name));
+    };
+    const s = await setup();
+    expect(await sent(s, true)).toEqual(['login', '0', claims]);
+    expect(await sent(s, false)).toEqual([null, null, null]);
+    expect(await sent(s)).toEqual([null, null, null]);
+  });
+
+  it.each([
+    ['no auth_time', {}, undefined],
+    ['the auth_time', { auth_time: 1_790_000_000 }, 1_790_000_000_000],
+    ['an auth_time that is text', { auth_time: '1790000000' }, undefined],
+    ['an auth_time that is not a time', { auth_time: -1 }, undefined],
+  ])('says when the person signed in as the ID token does: %s', async (_name, claims, at) => {
+    const s = await setup();
+    const { outcome } = await signIn(s, { ...PERSON, claims: { ...PERSON.claims, ...claims } });
+    if (outcome.kind !== 'result') throw new Error(`a ${outcome.kind}`);
+    const identity = await s.method.verify(outcome.result);
+    expect(identity.authenticatedAt).toBe(at);
+  });
+
   it('asks for form_post when the config says so', async () => {
     const s = await setup('client_secret_basic', { responseMode: 'form_post' });
     const start = await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);

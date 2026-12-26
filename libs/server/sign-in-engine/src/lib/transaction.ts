@@ -114,7 +114,12 @@ export interface SignInTransaction {
    * which rule 8 verifies with an emailed code when the account is not
    * verified (a provider whose verified switch is off).
    */
-  readonly upstream?: { readonly provider: string; readonly address?: string };
+  readonly upstream?: {
+    readonly provider: string;
+    readonly address?: string;
+    /** The proof showed a sign-in that happened just then, not a session at the provider. */
+    readonly fresh?: true;
+  };
   /**
    * What a wallet's credential proved, when one signed the person in (#620):
    * no step of the grammar proves it, so `verified` names none, and it adds no
@@ -349,6 +354,7 @@ export const signInTransactionSchema = z.strictObject({
     .strictObject({
       provider: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
       address: z.string().min(3).max(254).optional(),
+      fresh: z.literal(true).optional(),
     })
     .optional(),
   wallet: z
@@ -497,7 +503,9 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
   // A required action is read only once a factor fixed the subject.
   if (updatePasswordRequired === true && subject === undefined) return null;
   // The provider's address is kept only once its callback fixed the subject.
-  if (upstream?.address !== undefined && subject === undefined) return null;
+  if ((upstream?.address !== undefined || upstream?.fresh === true) && subject === undefined) {
+    return null;
+  }
   // A wallet's credential signs in, and proves the account by itself: no
   // provider, no registration and no reset stands beside it.
   if (
@@ -579,6 +587,7 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
           upstream: {
             provider: upstream.provider,
             ...(upstream.address === undefined ? {} : { address: upstream.address }),
+            ...(upstream.fresh === true ? { fresh: true as const } : {}),
           },
         }),
     ...(wallet === undefined

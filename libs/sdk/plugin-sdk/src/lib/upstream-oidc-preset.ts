@@ -580,6 +580,12 @@ export interface UpstreamOidcPresetOptions<TConfig> {
    * members and the config ({@link UpstreamIdentityClaims}).
    */
   readonly identityClaims?: UpstreamIdentityClaims<TConfig>;
+  /**
+   * `false` for a provider that takes no `prompt=login`: where a sign-in must
+   * be a new one, the client then sends `max_age=0` and asks for `auth_time`
+   * alone. The ID token's `auth_time` decides either way.
+   */
+  readonly loginPrompt?: false;
   /** The attributes the claims map to; {@link UPSTREAM_STANDARD_ATTRIBUTES} unless set. */
   readonly attributes?: readonly UpstreamClaimAttribute[];
   /**
@@ -737,6 +743,9 @@ export function upstreamOidcPresetProblems(value: unknown): string[] {
   }
   if (preset['identityClaims'] !== undefined && typeof preset['identityClaims'] !== 'function') {
     problems.push('identityClaims must be a function when the preset has it');
+  }
+  if (preset['loginPrompt'] !== undefined && preset['loginPrompt'] !== false) {
+    problems.push('loginPrompt must be false when the preset has it');
   }
   problems.push(...responseMemberProblems(preset['responseMembers']));
   problems.push(...attributeRuleProblems(preset['attributes']));

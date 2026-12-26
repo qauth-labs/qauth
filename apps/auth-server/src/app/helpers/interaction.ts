@@ -369,6 +369,11 @@ export interface InteractionSignIn {
    * tokens of every code minted under it name it in `qauth_upstream`.
    */
   readonly upstream?: string;
+  /**
+   * That provider's answer alone signed the person in, and showed no sign-in
+   * of that moment: the session records it and never counts as a recent one.
+   */
+  readonly silentSignIn?: true;
 }
 
 /** What the engine made of an answer. */
@@ -2212,6 +2217,7 @@ async function settleAnswer(
     ...(signIn.recoveryCodeUsed === true ? { recoveryCodeUsed: true } : {}),
     ...(signIn.newCredentialIds === undefined ? {} : { newCredentialIds: signIn.newCredentialIds }),
     ...(signIn.upstream === undefined ? {} : { upstream: signIn.upstream }),
+    ...(signIn.silentSignIn === true ? { silentSignIn: true } : {}),
   });
   settled.session = { realmId: session.realmId, sid: session.sid };
   // The password changed, or a credential went, while this answer was

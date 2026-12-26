@@ -1,0 +1,1 @@
+ALTER TABLE "sessions" ADD COLUMN "silent_sign_in" boolean;

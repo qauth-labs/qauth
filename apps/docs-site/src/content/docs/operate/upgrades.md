@@ -4093,12 +4093,30 @@ most 100 resources, and about 64 KiB of them.
 There is nothing to do. On a large deployment, run the migrations at a quiet
 time.
 
-### Sign-ins with a wallet may ask for one more step
+### Sign-ins with a wallet or an upstream provider may ask for one more step
 
 A sign-in with a wallet now follows the realm's MFA policy (`signIn.mfa`). A
 person whose realm asks for a second factor proves a passkey or an authenticator
 app's code after the credential, or sets one up. Nothing changes in a realm whose
 policy is `off`.
+
+Where a request needs a new sign-in (`prompt=login`, `max_age`, `qauth_action`, a
+scope the step-up guards, or the sign-in that links an account), an upstream
+provider must show that the person signed in there just then: QAuth sends
+`prompt=login` and `max_age=0`, asks for `auth_time` with the `claims` parameter,
+and reads it in the ID token. **Before the upgrade,** check that each provider your apps use with such
+requests answers with a new sign-in and an `auth_time`; some need it turned on in
+the app's registration. With one that does
+not, the person is asked for a passkey or an authenticator app of the account
+beside it, and an account that has neither cannot finish such a request through
+that provider. Every other sign-in through it works as before.
+
+Migration 0134 adds the nullable column `silent_sign_in` to `sessions`. It is
+quick, and the previous release keeps running on the new schema. A session that
+an upstream provider alone signed in before the upgrade does not count as a
+recent sign-in: a request that needs one asks for it again. While old and new
+servers run side by side, a sign-in one started and the other continues may have
+to start over.
 
 ### The `delivery` and `api` roles need new grants for SSF subjects
 

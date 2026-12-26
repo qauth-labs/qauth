@@ -1802,6 +1802,13 @@ refresh_tokens.authorization_code_id uuid NULL → authorization_codes(id) ON DE
   So a token from a transaction that proved only a mailbox never passes a resource server's
   `max_age` check. OpenID Connect Core 1.0 §2 "ID Token" requires `auth_time` when `max_age` is
   requested, and these paths are never offered under `max_age`.
+- Where a request needs a new sign-in (`prompt=login`, `max_age`, a set-up, a scope the step-up
+  guards, or the sign-in that links an account), QAuth asks an upstream provider for one with
+  `prompt=login` and `max_age=0` (OpenID Connect Core 1.0 §3.1.2.1 "Authentication Request") and
+  takes its answer alone only when the ID token's `auth_time` is not before the start. An answer
+  that does not show it needs a factor of the account beside it. The browser session records a
+  sign-in that rests on such an answer alone, and never counts as a recent one (amended
+  2026-12-27).
 - Every challenge code names a logout-only session that the mint writes in the code's transaction,
   since no browser holds one there (amended 2026-12-18, #665; #1144 for a registration or a reset).
   A sign-in's is of kind `app_sign_in` and records the sign-in's `amr`, `auth_time` and upstream

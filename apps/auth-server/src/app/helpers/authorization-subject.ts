@@ -64,7 +64,19 @@ export function isRegisteredSubject(subject: AuthorizationSubject): subject is R
  * that asks for a fresh sign-in asks for one.
  */
 export function subjectAuthTimeMs(subject: AuthorizationSubject): number {
-  return isRegisteredSubject(subject) ? Number.NEGATIVE_INFINITY : subject.authTime;
+  return isRegisteredSubject(subject) ? Number.NEGATIVE_INFINITY : sessionSignInTimeMs(subject);
+}
+
+/**
+ * When `session` counts as signed in for a rule that asks for a recent
+ * sign-in, in epoch milliseconds: its `authTime`, or never for one that rests
+ * on an upstream provider's answer alone that showed no sign-in of that
+ * moment (`BrowserSession.silentSignIn`).
+ */
+export function sessionSignInTimeMs(
+  session: Pick<BrowserSession, 'authTime' | 'silentSignIn'>
+): number {
+  return session.silentSignIn === true ? Number.NEGATIVE_INFINITY : session.authTime;
 }
 
 /**

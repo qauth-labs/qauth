@@ -126,6 +126,15 @@ context:
       verification: >-
         the account is not verified yet: the provider's verified switch was off when it was created, so QAuth
         verifies the address the provider gave with an emailed code under the realm's gate, where a code can arrive
+  presence:
+    values: [notAsked, shown, notShown]
+    initial: any
+    say:
+      notAsked: 'the request needs no new sign-in: a session at the provider is enough'
+      shown: >-
+        it needs one (prompt=login, max_age, a set-up, a scope the step-up guards), and the ID token's auth_time shows
+        that the person signed in at the provider after the start
+      notShown: 'it needs one, and the provider answered from an older session or does not say when'
   engineAnswer:
     values: [accepts, refuses, throttled, ended, movedOn]
     initial: any
@@ -164,6 +173,7 @@ guards:
   knownCredential: "credential == 'known'"
   issuerDiffers: "issuer == 'differs'"
   issuerMissing: "issuer == 'missing'"
+  noNewSignIn: "presence == 'notShown' and furtherStep != 'passkey'"
   credentialDisabled: "credentialState == 'disabled'"
   engineRefuses: "engineAnswer == 'refuses'"
   engineThrottles: "engineAnswer == 'throttled'"
@@ -198,6 +208,7 @@ main:
     issuer: same
     credentialState: active
     furtherStep: none
+    presence: notAsked
     engineAnswer: accepts
     purpose: authorization
     errorPage: none
@@ -418,6 +429,12 @@ states:
         target: step_continues.transaction_ended
         say: 'the engine ended its transaction: the sign-in starts again at its first round, with a new one'
         source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1234
+      - guard: noNewSignIn
+        target: step_continues.provider_error
+        say: >-
+          a new sign-in is needed and the provider showed none, and the account has no factor of its own to prove
+          beside it: the ceremony page offers the other ways in
+        source: apps/auth-server/src/app/helpers/interaction-outcomes.ts
       - guard: engineRefuses
         target: step_continues.unknown_identity
         say: >-
@@ -760,6 +777,10 @@ assertions:
       Where the MFA policy requires a second factor, the provider's proof alone signs in no account that lacks one: it
       sets up a passkey first, and proves it (#1466)
     source: libs/server/sign-in-engine/src/lib/factors.ts:122
+  - id: a-session-at-the-provider-is-no-new-sign-in
+    never: 'signedIn and noNewSignIn'
+    say: 'Where a new sign-in is needed, an answer from a session at the provider signs nobody in by itself'
+    source: libs/server/sign-in-engine/src/lib/engine.ts
   - id: a-cancel-is-not-a-failure
     never: "state == 'step_continues.provider_declined' and not personDeclined"
     say: 'Only a cancel at the provider shows the ceremony page with provider_declined'

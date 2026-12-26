@@ -869,6 +869,132 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
       });
     });
 
+    describe('a request that needs a new sign-in (ADR-007 §2)', () => {
+      /** The provider answers from a session two days old, and says so. */
+      const fromSession = (): FakeSignIn => ({
+        ...PERSON,
+        claims: { ...PERSON.claims, auth_time: Math.floor(Date.now() / 1000) - 2 * 86_400 },
+      });
+      it.each([
+        ['prompt=login', { prompt: 'login' }],
+        ['max_age', { max_age: '3600' }],
+      ])('asks the provider for one with %s, and takes no older one', async (_name, extra) => {
+        const app = server.app();
+        const jar = new CookieJar();
+        await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const before = await codes(app);
+
+        // The session just made rests on an answer that showed no sign-in:
+        // it does not meet the request, however recent it is.
+        const routed = await get(app, jar, authorizeUrl({ ...extra, qauth_upstream: TYPE }));
+        const { providerRequest } = await waitingPage(app, jar, routed, TYPE);
+        expect(providerRequest.searchParams.get('prompt')).toBe('login');
+        expect(providerRequest.searchParams.get('max_age')).toBe('0');
+        const stale = await callbackAt(
+          app,
+          jar,
+          TYPE,
+          provider.authorize(providerRequest, fromSession())
+        );
+        const refused = await stepOf(app, ceremonyIdOf(stale.headers['location']));
+        expect(refused.step).toBe(UPSTREAM);
+        expect(refused.error).toBe('provider_error');
+        expect(await codes(app)).toBe(before);
+
+        // One that shows a new sign-in finishes the same request, and its
+        // session serves the next one within the window.
+        const again = await get(app, jar, authorizeUrl({ ...extra, qauth_upstream: TYPE }));
+        const second = await waitingPage(app, jar, again, TYPE);
+        codeAtCallback(
+          jar,
+          await callbackAt(app, jar, TYPE, provider.authorize(second.providerRequest, PERSON))
+        );
+        const next = await get(app, jar, authorizeUrl(extra));
+        codeAt(next.headers['location']);
+      });
+
+      it('takes a provider that does not say when as one that shows none', async () => {
+        const app = server.app();
+        const jar = new CookieJar();
+        await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const before = await codes(app);
+        const routed = await get(app, jar, authorizeUrl({ prompt: 'login', qauth_upstream: TYPE }));
+        const { providerRequest } = await waitingPage(app, jar, routed, TYPE);
+        const silent = await callbackAt(
+          app,
+          jar,
+          TYPE,
+          provider.authorize(providerRequest, {
+            ...PERSON,
+            claims: { ...PERSON.claims, auth_time: undefined },
+          })
+        );
+        const refused = await stepOf(app, ceremonyIdOf(silent.headers['location']));
+        expect(refused.error).toBe('provider_error');
+        expect(await codes(app)).toBe(before);
+      });
+
+      it('asks for one when a device’s consent needs it, and then lets the person allow it', async () => {
+        const app = server.app();
+        await app.repositories.oauthClients.create({
+          realmId: server.realmId(),
+          clientId: 'agent-cli',
+          clientSecretHash: 'unused-public-client',
+          tokenEndpointAuthMethod: 'none',
+          name: 'Agent CLI',
+          redirectUris: [],
+          responseTypes: [],
+          scopes: ['write:files'],
+          grantTypes: ['urn:ietf:params:oauth:grant-type:device_code'],
+          environment: 'production',
+          enabled: true,
+        });
+        const jar = new CookieJar();
+        await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const authorization = await app.inject({
+          method: 'POST',
+          url: '/oauth/device_authorization',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          payload: new URLSearchParams({ client_id: 'agent-cli', scope: 'write:files' }).toString(),
+        });
+        expect(authorization.statusCode, withServerLog(authorization.body)).toBe(200);
+        const { verification_uri_complete: entry } = authorization.json() as {
+          verification_uri_complete: string;
+        };
+        /** Confirm the device from its confirmation page and allow it at the consent. */
+        const allow = async (confirmId: string): Promise<LightMyRequestResponse> => {
+          const confirmed = await answerStep(app, jar, confirmId, {
+            type: stepUrn('device_confirm'),
+            decision: 'confirm',
+          });
+          return answerStep(app, jar, ceremonyIdOf(confirmed.headers['location']), {
+            type: stepUrn('consent'),
+            decision: 'allow',
+          });
+        };
+
+        const { pathname, search } = new URL(entry);
+        const opened = await get(app, jar, `${pathname}${search}`);
+        // The session shows no sign-in at the provider: a new one is asked for.
+        const sentBack = await allow(ceremonyIdOf(opened.headers['location']));
+        expect(sentBack.statusCode, withServerLog(sentBack.body)).toBe(303);
+        const signInId = ceremonyIdOf(sentBack.headers['location']);
+        const picked = await answerStep(app, jar, signInId, { type: UPSTREAM, provider: TYPE });
+        const providerRequest = new URL(leavePageTarget(picked));
+        expect(providerRequest.searchParams.get('prompt')).toBe('login');
+        expect(providerRequest.searchParams.get('max_age')).toBe('0');
+        const back = await callbackAt(app, jar, TYPE, provider.authorize(providerRequest, PERSON));
+        expect(back.statusCode, withServerLog(back.body)).toBe(303);
+
+        // The code entry starts over, and ends this time.
+        const done = await allow(ceremonyIdOf(back.headers['location']));
+        expect(done.statusCode, withServerLog(done.body)).toBe(303);
+        const end = new URL(String(done.headers['location']), ORIGIN);
+        expect(end.pathname).toBe('/device/status');
+        expect(end.searchParams.get('result')).toBe('approved');
+      });
+    });
+
     describe('the issuer tie', () => {
       it('refuses a credential stored under another issuer as an unknown identity, and signs nobody in', async () => {
         const app = server.app();

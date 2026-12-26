@@ -126,6 +126,7 @@ import {
 } from '../helpers/interaction-record';
 import { switchSignalOf } from '../helpers/interaction-switch';
 import { leavingUrlOf, sendLeavePage } from '../helpers/leave-page';
+import { newSignInRoundOf } from '../helpers/new-sign-in';
 import { ladderEndUserIp } from '../helpers/password-attempts';
 import { createPeerAddressList, type PeerAddressList } from '../helpers/peer-address-list';
 import { shownProfileStep } from '../helpers/profile-step';
@@ -957,6 +958,11 @@ async function decideAnswer(
   const engineClientId = engineClientIdOf(state);
   // The round limits' environment (#636; ADR-008 §5): development relaxes them.
   const environment = await roundEnvironment(request.server, requestRealm(request), engineClientId);
+  // Whether it must be a new sign-in, which a provider's session is not.
+  const newSignIn =
+    state.purpose === 'mailed_pass'
+      ? {}
+      : await newSignInRoundOf(request.server, requestRealm(request), state);
   const context = (
     receivedAt: number,
     { linking }: { readonly linking: boolean } = { linking: signingInToLink }
@@ -969,6 +975,8 @@ async function decideAnswer(
     // (#844).
     ...requestRoundFlagsOf(state, linking),
     ...(state.purpose === 'account' ? accountRoundOf() : {}),
+    ...newSignIn,
+    ...(linking ? { newSignIn: true } : {}),
     receivedAt,
     ...ladderEndUserIp(request),
     environment,
@@ -989,6 +997,7 @@ async function decideAnswer(
             {
               interactionId: interactionIdOf(request),
               revision: state.revision + 1,
+              newSignIn: newSignIn.newSignIn === true || linking,
             },
             answered.upstream
           ),
@@ -1125,6 +1134,7 @@ export default async function (fastify: FastifyInstance) {
       device: {
         ...(entry.userCode === undefined ? {} : { userCode: entry.userCode }),
         ...(entry.clientId === undefined ? {} : { clientId: entry.clientId }),
+        ...(entry.newSignIn === undefined ? {} : { newSignIn: entry.newSignIn }),
       },
       ...(entry.secrets === undefined ? {} : { secrets: entry.secrets }),
     });

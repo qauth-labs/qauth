@@ -11,6 +11,7 @@ import {
   UNUSABLE_ID_TOKEN_HINT,
 } from './account-decision';
 import type { AuthorizationTarget } from './authorization-request';
+import { sessionSignInTimeMs } from './authorization-subject';
 import { type BrowserAccounts, listBrowserAccounts, selectBrowserAccount } from './browser-session';
 import { tokenRealm } from './realm-url';
 import { readSessionSideRecord } from './session-side-record';
@@ -149,7 +150,7 @@ async function candidatesOf(
       const base = {
         sid: session.sid,
         userId: session.userId,
-        authTime: session.authTime,
+        authTime: sessionSignInTimeMs(session),
         session,
       };
       if (!withIdentifiers) return base;
