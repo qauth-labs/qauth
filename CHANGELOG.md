@@ -1485,6 +1485,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Disclosure in any other spelling, padded or with a character outside the
   alphabet, is refused before its claims are read. SD-JWT encodes them so
   already, and a wallet that follows it sees no change.
+- **The operator commands receive their arguments as typed.** The Nx targets
+  `db:*`, `events:verify-chain`, `keys:*`, `service-accounts` and
+  `migration-runner:migrate` start their script directly, with the arguments of
+  the command line unchanged. The commands and their options stay the same.
 - **testcontainers and postcss-selector-parser raised, and the glob and
   minimatch acceptances gone**. testcontainers 12.2.3 replaces archiver with
   tar-fs, which takes glob 10 and the older minimatch copies out of the tree.

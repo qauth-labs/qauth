@@ -87,74 +87,68 @@
       "description": "Seed database with initial data (dev client)"
     },
     "db:seed-oauth-clients": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx --tsconfig ../../../apps/auth-server/tsconfig.app.json ../../../apps/auth-server/src/seed-oauth-clients.ts",
-        "cwd": "libs/infra/db",
-        "forwardAllArgs": true
+        "script": "../../../apps/auth-server/src/seed-oauth-clients.ts",
+        "tsconfig": "../../../apps/auth-server/tsconfig.app.json",
+        "cwd": "libs/infra/db"
       },
       "description": "Apply a seed manifest, a realm file (#533), to the realm it names, directly on the database: its policies and clients through the realm-file import, its CIMD grants, protected resources and system client converged on the file, in one transaction, recorded in the realm's admin audit log. Pass `-- --manifest=<path> [--rotate | --sync] [--dry-run]`: without a flag existing clients are skipped, `--rotate` converges them and re-issues their secrets, `--sync` converges them and keeps their secrets, `--dry-run` prints the plan and changes nothing. A relative path is read from libs/infra/db. The command is the auth server's src/seed-oauth-clients.ts."
     },
     "db:import-users": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx --tsconfig ../../../apps/auth-server/tsconfig.app.json ../../../apps/auth-server/src/import-users.ts",
-        "cwd": "libs/infra/db",
-        "forwardAllArgs": true
+        "script": "../../../apps/auth-server/src/import-users.ts",
+        "tsconfig": "../../../apps/auth-server/tsconfig.app.json",
+        "cwd": "libs/infra/db"
       },
       "description": "Import accounts from another identity provider into a realm (#648), directly on the database: Argon2id and PBKDF2 hashes, TOTP secrets, upstream identities, required actions, roles, groups and profile values (#1343), in batches of one transaction each, every account recorded as a user.imported event. Pass `-- --realm=<name> --file=<path> --report=<path> [--dry-run]`: the file holds one JSON record per line, which may say which id the account keeps as its sub, and the report maps each source subject to its sub and lists every record that was not imported and whatever an account lacks of its record. A record with a TOTP secret needs the server's KEK variables. A record whose account exists is skipped, so a run can be repeated. Pass `-- --realm=<name> --retire-imported-hashes [--dry-run]` instead to replace the PBKDF2 hashes no sign-in has replaced yet with ones no password matches (#1342). A relative path is read from libs/infra/db. The command is the auth server's src/import-users.ts, which exits 0 when every record is imported, 1 when some were not or an account lacks something of its record, 2 on a usage error and 3 when it stopped, but Nx reports every failure as 1: run `pnpm --dir apps/auth-server exec tsx src/import-users.ts` for the codes."
     },
     "db:grants": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx src/scripts/grant-database-users.ts",
-        "cwd": "libs/infra/db",
-        "forwardAllArgs": true
+        "script": "src/scripts/grant-database-users.ts",
+        "cwd": "libs/infra/db"
       },
       "description": "Give each service role's database user exactly the grants of its roles (#498): set DATABASE_URL to the owner of the tables and DB_USER_WEB, DB_USER_API, DB_USER_ADMIN, DB_USER_SIGNER and DB_USER_DELIVERY to the users the operator created, then pass `-- [--check | --print]`. Does nothing when no DB_USER_* is set. The script exits 0 when applied or current, 1 when refused or (with --check) different, 2 on a usage error and 3 when it could not run, but Nx reports every failure as 1: run `pnpm --dir libs/infra/db exec tsx src/scripts/grant-database-users.ts` for the codes."
     },
     "events:verify-chain": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx src/scripts/verify-event-chain.ts",
-        "cwd": "libs/infra/db",
-        "forwardAllArgs": true
+        "script": "src/scripts/verify-event-chain.ts",
+        "cwd": "libs/infra/db"
       },
       "description": "Verify a realm's admin event chain and report the first broken event (#459): pass `-- (--realm=<name> | --realm-id=<uuid>) [--from-seq=<seq> --from-hash=<hex>] [--json]`. The script exits 0 when the chain verifies, 1 on a break, 2 on a usage error and 3 when the check could not run (#827), but Nx reports every failure as 1: a monitor runs `pnpm --dir libs/infra/db exec tsx src/scripts/verify-event-chain.ts` instead."
     },
     "db:suspend-oauth-client": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx src/scripts/suspend-oauth-client.ts",
-        "cwd": "libs/infra/db",
-        "forwardAllArgs": true
+        "script": "src/scripts/suspend-oauth-client.ts",
+        "cwd": "libs/infra/db"
       },
       "description": "Operator-only client suspension (ANT-2026-DR5XI3LV): pass `-- --realm=<name> --client-id=<client_id> [--lift]`"
     },
     "db:list-unshowable-redirect-uris": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx src/scripts/list-unshowable-redirect-uris.ts",
-        "cwd": "libs/infra/db",
-        "forwardAllArgs": true
+        "script": "src/scripts/list-unshowable-redirect-uris.ts",
+        "cwd": "libs/infra/db"
       },
       "description": "List the clients, per realm, with a redirect URI the consent screen cannot show (#914): pass `-- [--realm=<name>]`. The script exits 0 when there are none, 1 when it lists any, 2 on a usage error and 3 when it could not run, but Nx reports every failure as 1: an upgrade script runs `pnpm --dir libs/infra/db exec tsx src/scripts/list-unshowable-redirect-uris.ts` instead."
     },
     "db:set-client-verified-domain": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx src/scripts/set-client-verified-domain.ts",
-        "cwd": "libs/infra/db",
-        "forwardAllArgs": true
+        "script": "src/scripts/set-client-verified-domain.ts",
+        "cwd": "libs/infra/db"
       },
       "description": "Set or clear an operator-provisioned client's verified domain without rotating its secret (#914): pass `-- --realm=<name> --client-id=<client_id> (--domain=<domain> | --clear)`"
     },
     "db:disable-user": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx src/scripts/disable-user.ts",
-        "cwd": "libs/infra/db",
-        "forwardAllArgs": true
+        "script": "src/scripts/disable-user.ts",
+        "cwd": "libs/infra/db"
       },
       "description": "Disable a user account and end every session and token it holds, or enable it again (#748): pass `-- --realm=<name> --user-id=<user id> [--enable]`"
     }

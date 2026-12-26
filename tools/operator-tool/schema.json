@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "version": 2,
+  "title": "Operator tool",
+  "description": "Runs a script with Node, with no shell in between. Every argument of the Nx command line reaches the script as it was typed.",
+  "type": "object",
+  "properties": {
+    "script": {
+      "type": "string",
+      "description": "The script, relative to `cwd`. A TypeScript file runs through the tsx of the `cwd` package."
+    },
+    "cwd": {
+      "type": "string",
+      "description": "The directory the script runs in, relative to the workspace root."
+    },
+    "tsconfig": {
+      "type": "string",
+      "description": "The tsconfig file tsx reads, relative to `cwd`."
+    },
+    "__unparsed__": {
+      "hidden": true,
+      "type": "array",
+      "items": { "type": "string" },
+      "$default": { "$source": "unparsed" },
+      "x-priority": "internal"
+    }
+  },
+  "required": ["script", "cwd"],
+  "additionalProperties": true
+}

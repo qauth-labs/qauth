@@ -113,8 +113,12 @@ was taken over back in this order:
 
    ```bash
    DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
-     pnpm nx run infra-db:db:suspend-oauth-client -- --realm=<realm name> --client-id=<client_id>
+     pnpm nx run infra-db:db:suspend-oauth-client -- '--realm=<realm name>' '--client-id=<client_id>'
    ```
+
+   Keep the single quotes: a `client_id` may be a URL its owner chose, and your
+   shell reads what is not quoted. Write a single quote inside the value as
+   `'\''`, or suspend the client in the admin console.
 
    Once the owner has signed in again, they replace the secret, every other
    one retired at once, the one added since the takeover included
@@ -241,7 +245,7 @@ that holds the database credentials:
 
 ```bash
 DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
-  pnpm nx run infra-db:db:disable-user -- --realm=<realm name> --user-id=<user id>
+  pnpm nx run infra-db:db:disable-user -- '--realm=<realm name>' '--user-id=<user id>'
 ```
 
 Add `--enable` to enable the account again. The tool changes the account and
