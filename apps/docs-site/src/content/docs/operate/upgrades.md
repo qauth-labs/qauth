@@ -4238,6 +4238,13 @@ the access tokens of a deleted client went on until they expired. A resource
 server that checks tokens by signature alone accepts one until it expires, as
 after a sign-out.
 
+### The size of a realm file import
+
+An import through the admin API takes a file of at most 5,000 entries and makes
+at most 5,000 changes, and an answer names the first 100 problems of a file.
+Split a larger import into several files, each without `prune`. The seed on the
+host has no such limit on entries.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

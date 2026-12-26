@@ -29,6 +29,43 @@ export function hasUrlCredentials(value: string): boolean {
   return url.username !== '' || url.password !== '';
 }
 
+/** How deep a realm file nests at most: far more than the format does. */
+export const MAX_REALM_FILE_DEPTH = 32;
+
+/** The longest name of a member a realm file may hold: far longer than any it defines. */
+export const MAX_REALM_FILE_MEMBER_LENGTH = 1024;
+
+/**
+ * Why `raw` is refused before anything else reads it, or `undefined`: it nests
+ * deeper than {@link MAX_REALM_FILE_DEPTH}, or a member's name is longer than
+ * {@link MAX_REALM_FILE_MEMBER_LENGTH}. Every issue repeats its whole path, so
+ * these two bound what one issue costs. A loop, not a recursion.
+ */
+export function realmFileShapeProblem(raw: unknown): string | undefined {
+  let level: unknown[] = [raw];
+  for (let depth = 0; level.length > 0; depth++) {
+    if (depth > MAX_REALM_FILE_DEPTH) {
+      return `the file nests deeper than ${MAX_REALM_FILE_DEPTH} levels`;
+    }
+    const below: unknown[] = [];
+    for (const value of level) {
+      if (typeof value !== 'object' || value === null) continue;
+      if (Array.isArray(value)) {
+        for (const item of value) below.push(item);
+        continue;
+      }
+      for (const [key, member] of Object.entries(value)) {
+        if (key.length > MAX_REALM_FILE_MEMBER_LENGTH) {
+          return `the file has a member whose name is longer than ${MAX_REALM_FILE_MEMBER_LENGTH} characters`;
+        }
+        below.push(member);
+      }
+    }
+    level = below;
+  }
+  return undefined;
+}
+
 interface Visit {
   readonly value: unknown;
   readonly parent: Visit | undefined;
@@ -47,12 +84,15 @@ function pathOf(visit: Visit): (string | number)[] {
  * The path of every string of `raw`, at any depth, that is a URL with a user
  * name or password, in document order. A loop, not a recursion, so a deeply
  * nested input cannot overflow the stack; a path is built only for a string
- * found.
+ * found. At most `limit` are found, all of them by default.
  */
-export function urlCredentialPaths(raw: unknown): (string | number)[][] {
+export function urlCredentialPaths(
+  raw: unknown,
+  limit: number = Number.POSITIVE_INFINITY
+): (string | number)[][] {
   const found: (string | number)[][] = [];
   const stack: Visit[] = [{ value: raw, parent: undefined, key: undefined }];
-  while (stack.length > 0) {
+  while (stack.length > 0 && found.length < limit) {
     const visit = stack.pop() as Visit;
     const { value } = visit;
     if (typeof value === 'string') {

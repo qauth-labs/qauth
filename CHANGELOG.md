@@ -1556,6 +1556,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   admin API, the admin console and `auth-server:keys:retire`. A new key of the
   same parameter set signs in its place, and `key.emergency_retired` names the
   key's purpose.
+- **A realm file import is bounded.** One import through the admin API takes at
+  most 5,000 entries and makes at most 5,000 changes, and a refused file is
+  answered with its first 100 problems. A file that nests deeper than 32 levels
+  is refused. **Upgrading:** split a larger import into several files.
 - **The public endpoints bound and count a request before they read it.** A body
   is at most 128 KiB unless its route says otherwise, and 64 KiB at the token,
   introspection, revocation, device authorization and userinfo endpoints; it was
