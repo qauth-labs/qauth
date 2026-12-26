@@ -13,6 +13,7 @@ import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
+import { tokenSessionStands } from './account-operation-guard';
 import { accountPoliciesOf } from './account-policies';
 import { endBrowserSessions } from './browser-session';
 import type { EngineMailer } from './engine-mail';
@@ -336,7 +337,17 @@ export type AddressChangeConfirmation =
   /** The realm blocked sign-in address changes since the start: nothing was compared. */
   | { readonly kind: 'blocked' }
   /** Another account's password took the address since the start: nothing changed. */
-  | { readonly kind: 'conflict' };
+  | { readonly kind: 'conflict' }
+  /** The sign-in behind the call ended while it ran: nothing changed. */
+  | { readonly kind: 'signed_out' };
+
+/** The session behind the call ended, or a reset overtook it, before the address changed. */
+class SignInEndedMeanwhile extends Error {
+  constructor() {
+    super('the sign-in behind an address change ended before it was written');
+    this.name = 'SignInEndedMeanwhile';
+  }
+}
 
 /** The unique index on a password's address, which another account's address meets. */
 class AddressTakenSinceStart extends Error {
@@ -463,6 +474,12 @@ async function changeSignInAddress(
       // on (an admin changed it since), or the account is no longer an
       // enabled person's: nothing was written.
       if (changed === undefined) return undefined;
+      // The sign-in behind the call, again: a reset locks the same password,
+      // so one that committed since the route's check is seen here.
+      const account = { realmId: realm.id, userId };
+      if (!(await tokenSessionStands(fastify, account, owner.sid, Date.now(), tx))) {
+        throw new SignInEndedMeanwhile();
+      }
       await fastify.repositories.authorizationCodes.invalidateForUser(userId, tx);
       await fastify.repositories.refreshTokens.revokeAllForUser(userId, 'identifier_changed', tx);
       await emitUserEvent(
@@ -475,6 +492,7 @@ async function changeSignInAddress(
     });
   } catch (error) {
     if (error instanceof AddressTakenSinceStart) return { kind: 'conflict' };
+    if (error instanceof SignInEndedMeanwhile) return { kind: 'signed_out' };
     throw error;
   }
   if (credentialId === undefined) return { kind: 'not_found' };

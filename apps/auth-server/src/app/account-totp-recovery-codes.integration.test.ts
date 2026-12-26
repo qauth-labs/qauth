@@ -15,6 +15,7 @@ import {
   generateJwtPem,
   registerPasswordAccount,
   resetE2eState,
+  signedInSession,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { REDIS_KEYS } from './constants/redis-keys';
@@ -214,11 +215,17 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     return (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
   }
 
-  /** An account API token, as the code exchange mints it for the account console. */
-  function token(
+  /** An account API token, as the code exchange mints it for the account console: it
+   * names a live session of its sign-in, or none with `sid: null`, as a refreshed one.
+   */
+  async function token(
     userId: string,
-    claims: { authTime?: number; amr?: readonly string[]; sid?: string; act?: { sub: string } }
+    {
+      sid,
+      ...claims
+    }: { authTime?: number; amr?: readonly string[]; sid?: string | null; act?: { sub: string } }
   ): Promise<string> {
+    const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
     return app().jwtUtils.signAccessToken(
       { id: realmId },
       {
@@ -227,6 +234,7 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
         aud: ACCOUNT_AUDIENCE,
         scope: 'qauth:account:read qauth:account:write',
         ...claims,
+        ...(named === null ? {} : { sid: named }),
       }
     );
   }
@@ -578,7 +586,11 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
 
   it('challenges a new binding whose token names no sign-in session, such as a refreshed one', async () => {
     const userId = await account();
-    const refreshed = await token(userId, { authTime: signedInAgo(5), amr: ['pwd'] });
+    const refreshed = await token(userId, {
+      authTime: signedInAgo(5),
+      amr: ['pwd'],
+      sid: null,
+    });
     const refused = await call('POST', '/totp/enrollment', refreshed);
     expect(refused.statusCode, refused.body).toBe(401);
     expect(refused.headers['www-authenticate']).toBe(

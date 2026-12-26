@@ -1403,6 +1403,27 @@ async function harnessRealmId(app: FastifyInstance, host: string | undefined): P
 }
 
 /**
+ * A live browser session of `userId`, as a sign-in at `authTime` (epoch ms)
+ * leaves it: what the account API's operations that need a fresh sign-in
+ * look up by the token's `sid`. No browser holds it.
+ */
+export async function signedInSession(
+  app: FastifyInstance,
+  realmId: string,
+  userId: string,
+  { authTime = Date.now(), amr = ['pwd'] }: { authTime?: number; amr?: readonly string[] } = {}
+): Promise<string> {
+  const session = await app.repositories.sessions.create({
+    realmId,
+    userId,
+    authTime,
+    amr: [...amr],
+    expiresAt: Date.now() + 3_600_000,
+  });
+  return session.id;
+}
+
+/**
  * Create a password account as a hosted registration leaves it
  * (`createRepositoryAccountRegistrations`): the user with its password
  * credential, the address proved, and the verified self-reported `email`

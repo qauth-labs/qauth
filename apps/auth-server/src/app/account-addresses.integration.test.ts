@@ -2,23 +2,28 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import * as contract from '@qauth-labs/shared-account-contract';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  answerInteractionStep,
   answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
+  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
   type InteractionAnswerResult,
   interactionIdOf,
+  pkcePair,
   registerPasswordAccount,
   resetE2eState,
+  signedInSession,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 
@@ -229,12 +234,13 @@ describe('the account API’s addresses and their change (#690, real containers)
     );
   }
 
-  /** A fresh token with `amr` (the password by default), naming `sid` when given. */
-  function freshToken(userId: string, sid?: string, amr: readonly string[] = ['pwd']) {
+  /** A fresh token with `amr` (the password by default), naming `sid`, or a session of its own. */
+  async function freshToken(userId: string, sid?: string, amr: readonly string[] = ['pwd']) {
+    const authTime = signedInAgo(5);
     return token(userId, {
-      authTime: signedInAgo(5),
+      authTime,
       amr,
-      ...(sid === undefined ? {} : { sid }),
+      sid: sid ?? (await signedInSession(app(), realmId, userId, { authTime, amr })),
     });
   }
 
@@ -747,4 +753,93 @@ describe('the account API’s addresses and their change (#690, real containers)
       { data: {}, client_id: 'account-console', actor_type: 'user' },
     ]);
   });
+
+  it.each(['password change and sign out everywhere', 'password reset'])(
+    'refuses an address change from a sign-in the owner ended: %s',
+    async (recovery) => {
+      const { userId, email } = await passwordAccount();
+      const attackerSid = await session(userId, ['pwd']);
+      // What the attacker's own sign-in with the stolen password gave them.
+      const attacker = await token(userId, {
+        authTime: Math.floor(Date.now() / 1000) * 1000 - 5_000,
+        amr: ['pwd'],
+        sid: attackerSid,
+      });
+      const NEW_PASSWORD = 'Copper-Heron-Lattice-Orchard-81';
+
+      if (recovery === 'password reset') {
+        // The owner's reset on the hosted pages, by the code mailed to them.
+        await app().repositories.oauthClients.create({
+          realmId,
+          clientId: 'reset-app',
+          clientSecretHash: 'unused',
+          tokenEndpointAuthMethod: 'none',
+          name: 'Reset app',
+          redirectUris: ['https://client.example.com/callback'],
+          scopes: ['openid'],
+          grantTypes: ['authorization_code'],
+          enabled: true,
+        });
+        const jar = new CookieJar();
+        const opened = await app().inject({
+          method: 'GET',
+          url: `/oauth/authorize?${new URLSearchParams({
+            response_type: 'code',
+            client_id: 'reset-app',
+            redirect_uri: 'https://client.example.com/callback',
+            scope: 'openid',
+            code_challenge: pkcePair().challenge,
+            code_challenge_method: 'S256',
+            state: 's',
+          }).toString()}`,
+        });
+        jar.absorb(opened.headers['set-cookie']);
+        const browser = { jar, interactionId: interactionIdOf(opened, 'authorize') };
+        const step = (name: Parameters<typeof stepUrn>[0], fields: Record<string, string> = {}) =>
+          answerInteractionStep(app(), browser, { type: stepUrn(name), ...fields });
+        await step('identifier', { login_hint: email });
+        await step('password_reset');
+        let code = '';
+        await vi.waitFor(() => {
+          const mail = (mails.get(email) ?? []).find((sent) => sent.template === 'code');
+          if (mail?.template !== 'code') throw new Error('no reset code yet');
+          code = mail.code;
+        });
+        await step('email_code', { otp: code });
+        await step('new_password', { new_password: NEW_PASSWORD });
+        expect(await eventsOf('urn:qauth:event:user.password_reset:v1-rc.0', userId)).toHaveLength(
+          1
+        );
+      } else {
+        const owner = await freshToken(userId);
+        const changed = await post(owner, `${contract.ACCOUNT_API_PREFIX}/password/change`, {
+          currentPassword: E2E_PASSWORD,
+          newPassword: NEW_PASSWORD,
+        });
+        expect(changed.statusCode, changed.body).toBeLessThan(300);
+        const ended = await post(owner, `${contract.ACCOUNT_API_PREFIX}/sessions/end-all`, {});
+        expect(ended.statusCode, ended.body).toBeLessThan(300);
+      }
+      // The attacker's session is over, and their password no longer signs in.
+      expect(await app().sessionService.get({ realmId, sid: attackerSid })).toBeNull();
+      expect(await signsIn(email)).toBe(false);
+
+      const mailbox = newAddress('attacker');
+      const started = await start(attacker, 'sign_in', mailbox);
+      const confirmed =
+        started.statusCode === 202
+          ? await confirm(attacker, await codeMailedTo(mailbox))
+          : undefined;
+      const [credential] = await query<{ external_sub: string }>(
+        "SELECT external_sub FROM user_credentials WHERE user_id = $1 AND provider_type = 'password'",
+        [userId]
+      );
+      expect({
+        start: started.statusCode,
+        confirm: confirmed?.statusCode,
+        signInAddress: credential?.external_sub === mailbox ? "the attacker's" : "the owner's",
+      }).toEqual({ start: 401, confirm: undefined, signInAddress: "the owner's" });
+    },
+    60_000
+  );
 });

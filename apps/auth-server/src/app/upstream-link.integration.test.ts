@@ -37,6 +37,7 @@ import {
   pkcePair,
   registerPasswordAccount,
   resetE2eState,
+  signedInSession,
   startE2eInfrastructure,
   withoutProfileFields,
 } from '../testing/e2e-harness';
@@ -698,10 +699,11 @@ describe('linking an upstream account to an existing one (#670, real containers)
   }
 
   /** An account API token, as the code exchange mints it for the account console. */
-  function accountToken(
+  async function accountToken(
     userId: string,
     claims: { readonly authTime: number; readonly amr: readonly string[] }
   ): Promise<string> {
+    const sid = await signedInSession(app(), realmId, userId, claims);
     return app().jwtUtils.signAccessToken(
       { id: realmId },
       {
@@ -710,6 +712,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
         aud: accountContract.ACCOUNT_API_AUDIENCE,
         scope: 'qauth:account:read qauth:account:write',
         ...claims,
+        ...{ sid },
       }
     );
   }

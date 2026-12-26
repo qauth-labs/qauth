@@ -41,6 +41,7 @@ import {
   registerPasswordAccount,
   REQUIRED_TEST_ENVIRONMENT,
   resetE2eState,
+  signedInSession,
   signInWithPassword,
   startE2eInfrastructure,
   type StartedWalletLogin,
@@ -1019,6 +1020,8 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         userId: string,
         secondsAgo = 5
       ): Promise<string> {
+        const authTime = (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
+        const sid = await signedInSession(app, ids.realmId, userId, { authTime });
         return app.jwtUtils.signAccessToken(
           { id: ids.realmId },
           {
@@ -1026,8 +1029,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             clientId: CLIENT_ID,
             aud: ACCOUNT_API_AUDIENCE,
             scope: 'qauth:account:read qauth:account:write',
-            authTime: (Math.floor(Date.now() / 1000) - secondsAgo) * 1000,
+            authTime,
             amr: ['pwd'],
+            ...{ sid },
           }
         );
       }

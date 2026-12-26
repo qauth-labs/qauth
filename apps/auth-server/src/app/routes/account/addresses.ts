@@ -14,6 +14,7 @@ import {
 import {
   AddressChangeConflictError,
   DisabledByRealmError,
+  InsufficientUserAuthenticationError,
   InvalidCodeError,
 } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
@@ -209,6 +210,8 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
           throw new DisabledByRealmError('a sign-in address change');
         case 'conflict':
           throw new AddressChangeConflictError('address taken since the start');
+        case 'signed_out':
+          throw new InsufficientUserAuthenticationError(0);
       }
     },
   });

@@ -454,7 +454,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       // The operation guard (#663): the account's bound factors, and the
-      // browser session behind a token for a recovery-code sign-in.
+      // browser session behind a token.
       'sessions',
       // The profile's values (#698), and the contact address (#690).
       'userAttributes',
@@ -464,6 +464,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // passkey removed while new deletes the set (#1108).
       'userRecoveryCodes',
       'userRequiredActions',
+      // The operation guard: whether a reset came after the token's session.
+      'userSessionEpochs',
       'users',
     ],
     load: () => import('./routes/account'),
