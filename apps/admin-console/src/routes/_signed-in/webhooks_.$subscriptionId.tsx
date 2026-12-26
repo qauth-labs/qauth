@@ -309,7 +309,7 @@ function WebhookSettings({
         heading: t('admin.webhooks.update.review'),
         // The sender reads the webhook at each attempt, so what waits follows the change too.
         note:
-          patch.url === undefined
+          patch['url'] === undefined
             ? t('admin.webhooks.update.effect')
             : t('admin.webhooks.update.effect-url'),
         change: describedChange(

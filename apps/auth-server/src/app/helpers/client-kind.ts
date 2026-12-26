@@ -9,7 +9,7 @@
 
 /** True iff the resolved client originated from a CIMD metadata document. */
 export function isCimdClient(client: { metadata: Record<string, unknown> | null }): boolean {
-  return client.metadata?.registrationType === 'cimd';
+  return client.metadata?.['registrationType'] === 'cimd';
 }
 
 /**
