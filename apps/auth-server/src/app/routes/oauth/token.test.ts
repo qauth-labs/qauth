@@ -2064,7 +2064,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       // A client that refreshes: only one registered for the `refresh_token`
       // grant is given a refresh token (#1078).
       grantTypes: ['authorization_code', 'refresh_token'],
-      scopes: ['read:foo', 'write:foo'],
+      scopes: ['openid', 'profile', 'email', 'read:foo', 'write:foo'],
       audience: ['https://api.example.com'],
     };
 
@@ -2183,6 +2183,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
   ) {
     const stub = setupAuthCodeStub();
     const { fastify, client, authCode } = stub;
+    client.scopes = [...new Set([...client.scopes, ...scopes])];
     client.audience = ['https://api.example.com', ADMIN_API_AUDIENCE];
     // Only a private_key_jwt client may hold the admin audience (#522).
     Object.assign(client, keyedClient({}));
@@ -3214,6 +3215,25 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         );
       }
     );
+  });
+
+  it('refuses a scope taken off the client since the consent, and spends the code', async () => {
+    const { fastify, ctx, client, authCode } = setupAuthCodeStub();
+    (
+      fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+    ).mockResolvedValue({ ...authCode, scopes: ['openid', 'write:foo'] });
+    client.scopes = ['openid', 'read:foo'];
+    await tokenRoute(fastify);
+    if (!ctx.handler) throw new Error('Handler missing');
+
+    await expect(ctx.handler(baseRequest(), createReply())).rejects.toThrow(InvalidScopeError);
+
+    expect(fastify.repositories.authorizationCodes.markUsed).toHaveBeenCalledWith(authCode.id);
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    expect(
+      emittedData(TOKEN_REQUEST_FAILED).map((data) => (data as Record<string, unknown>)['reason'])
+    ).toEqual(['scope_not_allowed_for_client']);
   });
 
   it('issues an id_token when the granted scope includes openid (OIDC Core §3.1.3.3)', async () => {
@@ -10575,7 +10595,7 @@ describe('POST /oauth/token — response serialization (union schema, ADR-011)',
         clientSecretHash: 'hash',
         enabled: true,
         grantTypes: ['authorization_code', 'refresh_token'],
-        scopes: [] as string[],
+        scopes: ['openid', 'email'],
         audience: null,
         tokenEndpointAuthMethod: 'client_secret_post',
       };

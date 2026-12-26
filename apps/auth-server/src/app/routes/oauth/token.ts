@@ -1542,11 +1542,25 @@ async function handleAuthorizationCode(
   // has closed to the client since (#702) is dropped too. Every other scope
   // is the code's.
   const registered = await registeredResourcesOf(fastify, ctx.realmId);
+  const catalog = await scopeCatalogOf(fastify, ctx.realmId);
   const codeScopes = scopesTheCatalogOpens(
     withoutUngrantedResourceScopes(authCode.scopes, client, effectiveResource, registered),
     client.clientId,
-    await scopeCatalogOf(fastify, ctx.realmId)
+    catalog
   );
+  // And the client's CURRENT `scopes` list, the refresh grant's rule: a scope
+  // taken off the client since the consent is refused, and the code burned.
+  try {
+    validateScopes(
+      codeScopes.join(' '),
+      scopeCeilingAt(withCatalogCeiling(client, catalog), effectiveResource, registered),
+      toAgentScopeContext(client)
+    );
+  } catch (err) {
+    await spendGrant(() => fastify.repositories.authorizationCodes.markUsed(authCode.id));
+    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client', user.id);
+    throw err;
+  }
 
   // A refresh token is standing access, and the active consent row is the
   // user's only handle on it: the account API lists those rows, and consent
@@ -2123,11 +2137,24 @@ async function issueDeviceCodeTokens(
   // A registered protected resource's scope only at that resource (#1087),
   // and none the realm's scope catalog has closed to the client since (#702).
   const registered = await registeredResourcesOf(fastify, ctx.realmId);
+  const catalog = await scopeCatalogOf(fastify, ctx.realmId);
   const grantScopes = scopesTheCatalogOpens(
     withoutUngrantedResourceScopes(record.scopes, client, effectiveResource, registered),
     client.clientId,
-    await scopeCatalogOf(fastify, ctx.realmId)
+    catalog
   );
+  // And the client's current `scopes` list, as for a code.
+  try {
+    validateScopes(
+      grantScopes.join(' '),
+      scopeCeilingAt(withCatalogCeiling(client, catalog), effectiveResource, registered),
+      toAgentScopeContext(client)
+    );
+  } catch (err) {
+    await burn();
+    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client', user.id);
+    throw err;
+  }
 
   // A refresh token only under a stored consent that covers the grant, for a
   // client that holds the refresh grant, and for an agent only when the
