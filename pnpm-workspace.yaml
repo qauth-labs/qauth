@@ -690,7 +690,7 @@ catalog:
   # GHSA-3qgw-9275-xf8w: with a nonzero `handlerTimeout`, a streamed reply that
   # outlasts it crashed the process on ERR_HTTP_HEADERS_SENT. QAuth sets no
   # handlerTimeout (the default 0 is not affected).
-  fastify: '^5.12.8'
+  fastify: '^5.12.10'
   fastify-plugin: '^6.0.1'
   fastify-type-provider-zod: '^7.0.0'
   # Major bump 5 -> 6 (#799). 6.x opens each connection with `HELLO 3` (RESP3,
