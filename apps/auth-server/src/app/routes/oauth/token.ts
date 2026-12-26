@@ -24,7 +24,7 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES, familyScopeOf } from '../../api-conventions/families';
-import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
 import {
   ACCESS_TOKEN_KEY_MISSING_REASON,
   accessTokenAlgorithmOf,
@@ -301,6 +301,7 @@ export default async function (fastify: FastifyInstance) {
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/token',
     {
+      bodyLimit: OAUTH_FORM_BODY_LIMIT_BYTES,
       schema: {
         description:
           'OAuth 2.1 token endpoint. Supports authorization_code (with PKCE) and client_credentials grants. Client auth via client_secret_post or client_secret_basic.',

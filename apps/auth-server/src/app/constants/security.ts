@@ -116,6 +116,28 @@ export const OAUTH_CLIENT_ID_MAX_LENGTH = 2048;
 export const AUTHORIZE_BODY_LIMIT_BYTES = 128 * 1024;
 
 /**
+ * The body bound of every public route that names none of its own, set on the
+ * server (`main.ts`) in place of Fastify's 1 MiB. A client registration with
+ * all of its URI lists full (`dynamicClientRegistrationRequestSchema`) is the
+ * largest body such a route takes; a route that needs more says so.
+ */
+export const DEFAULT_BODY_LIMIT_BYTES = 128 * 1024;
+
+/**
+ * The body bound of `POST /oid4vp/response`: an encrypted presentation of
+ * `MAX_ENCRYPTED_RESPONSE_LENGTH`, or a clear one with its percent-encoding.
+ */
+export const OID4VP_RESPONSE_BODY_LIMIT_BYTES = 1024 * 1024;
+
+/**
+ * The body bound of the OAuth endpoints a client or a resource server posts a
+ * short form to: token, introspection, revocation, device authorization and
+ * userinfo. Above what their schemas take, three assertions of
+ * `ASSERTION_MAX_LENGTH` and the RFC 8707 `resource` array included.
+ */
+export const OAUTH_FORM_BODY_LIMIT_BYTES = 64 * 1024;
+
+/**
  * The body bound of `POST /oauth/end-session` (#675): six optional form
  * fields, each bounded by `endSessionParamsSchema` (an 8 KiB `id_token_hint`,
  * three 2 KiB values and two short hints), with room for percent-encoding.

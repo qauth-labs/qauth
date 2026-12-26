@@ -51,7 +51,7 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 
 import type { AdminApiOptions } from '../app/admin/listener';
 import type { AppOptions } from '../app/app';
-import { REDIS_KEYS, WALLET_LOGIN_FLOW_TTL_MS } from '../app/constants';
+import { DEFAULT_BODY_LIMIT_BYTES, REDIS_KEYS, WALLET_LOGIN_FLOW_TTL_MS } from '../app/constants';
 import type { EventLogQueueLimits } from '../app/helpers/event-log-queue';
 import { encodeQrCode, renderQrCodeSvg } from '../app/helpers/qr-code';
 import {
@@ -645,6 +645,8 @@ export async function bootAuthServer(
         ? { level: options.logLevel ?? 'warn', stream: options.logStream }
         : process.env['E2E_DEBUG_LOG'] === '1',
     routerOptions: { ignoreTrailingSlash: true },
+    // As in `main.ts`: the largest body a route takes unless it names its own bound.
+    bodyLimit: DEFAULT_BODY_LIMIT_BYTES,
     // As in `main.ts`: `request.host` reads `X-Forwarded-Host` only from a
     // TRUST_PROXY hop, and `request.ip` reads `X-Forwarded-For` likewise.
     trustProxy: env.TRUST_PROXY,

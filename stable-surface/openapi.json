@@ -14868,7 +14868,8 @@
                   },
                   "client_secret": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 1024
                   },
                   "client_assertion_type": {
                     "type": "string",
@@ -15280,7 +15281,8 @@
                 "properties": {
                   "token": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 32768
                   },
                   "token_type_hint": {
                     "type": "string",
@@ -15294,7 +15296,8 @@
                   },
                   "client_secret": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 1024
                   },
                   "client_assertion_type": {
                     "type": "string",
@@ -15784,7 +15787,8 @@
                 "properties": {
                   "token": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 32768
                   },
                   "token_type_hint": {
                     "type": "string",
@@ -15801,7 +15805,8 @@
                   },
                   "client_secret": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 1024
                   },
                   "client_assertion_type": {
                     "type": "string",
@@ -15913,7 +15918,8 @@
                       },
                       "code": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 512
                       },
                       "redirect_uri": {
                         "type": "string"
@@ -15950,7 +15956,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",
@@ -16008,7 +16015,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",
@@ -16070,7 +16078,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",
@@ -16170,7 +16179,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",
@@ -16233,7 +16243,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",
@@ -16291,7 +16302,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",

@@ -10,7 +10,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
-import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
 import {
   accessTokenAlgorithmOf,
   AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
@@ -126,6 +126,7 @@ export default async function (fastify: FastifyInstance) {
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/device_authorization',
     {
+      bodyLimit: OAUTH_FORM_BODY_LIMIT_BYTES,
       schema: {
         description:
           'RFC 8628 device authorization endpoint. A client allowed the device grant gets a device code to poll the token endpoint with, and a user code the user enters at the verification URI on another device. Client authentication as at the token endpoint; public clients send their client_id alone.',

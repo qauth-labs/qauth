@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { OAuthClientLike } from './client-auth';
 import {
   introspectionBudgetOf,
   introspectionCallerOf,
   introspectionClientRateLimitKey,
+  introspectionOverBudgetRateLimitKey,
   introspectionRefusalRateLimitKey,
   rememberIntrospectionCaller,
 } from './introspection-budget';
+
+vi.mock('../../config/env', () => ({ env: {} }));
 
 function client(overrides: Partial<OAuthClientLike> = {}): OAuthClientLike {
   return {
@@ -36,10 +39,13 @@ describe('the introspection budgets (#750)', () => {
     expect(introspectionCallerOf(request).client.clientId).toBe('notes-rs');
   });
 
-  it('keys the refused authentications by realm and client address, under a prefix of their own', () => {
+  it('keys the counts of an address by realm and client address, under a prefix of their own', () => {
     const request = { ip: '203.0.113.7', realm: { id: 'realm-1' } };
     expect(introspectionRefusalRateLimitKey(request as never)).toBe(
       'introspect:refusals:realm-1:203.0.113.7'
+    );
+    expect(introspectionOverBudgetRateLimitKey(request as never)).toBe(
+      'introspect:over-budget:realm-1:203.0.113.7'
     );
   });
 

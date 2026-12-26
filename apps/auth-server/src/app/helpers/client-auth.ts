@@ -7,6 +7,9 @@ import {
 import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
+import { OAUTH_CLIENT_ID_MAX_LENGTH } from '../constants/security';
+import { hasOnlyClientIdCharacters } from '../schemas/common';
+import { CLIENT_SECRET_MAX_LENGTH } from '../schemas/oauth';
 import { isSelfRegisteredClient, mayHoldAdminAudience } from './admin-audience';
 import { isAgentClient } from './client-resolution';
 import { systemClientId } from './oauth-client';
@@ -215,6 +218,11 @@ function parseBasicAuthHeader(
     const clientId = decodeURIComponent(decoded.slice(0, sep).replace(/\+/g, ' '));
     const clientSecret = decodeURIComponent(decoded.slice(sep + 1).replace(/\+/g, ' '));
     if (!clientId || !clientSecret) return null;
+    // The rules the body's `client_id` and `client_secret` have.
+    if (clientId.length > OAUTH_CLIENT_ID_MAX_LENGTH || !hasOnlyClientIdCharacters(clientId)) {
+      return null;
+    }
+    if (clientSecret.length > CLIENT_SECRET_MAX_LENGTH) return null;
     return { clientId, clientSecret };
   } catch {
     return null;

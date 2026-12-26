@@ -15,10 +15,11 @@ import { realmRateLimitKey, type RealmRateLimitSource } from './realm-rate-limit
  *   calls from. A client past it is refused before its secret is hashed or
  *   its assertion's signature verified (#626);
  * - **per realm and client address**, only the requests whose client
- *   authentication fails (`INTROSPECT_RATE_LIMIT`): an address past that
- *   count has every request refused before its credentials are checked, a
- *   resource server's own included, until the window ends. A resource server
- *   whose credentials are right is never counted there.
+ *   authentication fails, or that are refused before it for their body
+ *   (`INTROSPECT_RATE_LIMIT`): an address past that count has every request
+ *   refused before its body is read, a resource server's own included, until
+ *   the window ends. A resource server whose requests are right is never
+ *   counted there.
  *
  * Each count is read before a secret is hashed and made after the check, so
  * requests already being checked when a count is reached still complete:
@@ -82,6 +83,15 @@ export function introspectionClientRateLimitKey(request: object): string {
  */
 export function introspectionRefusalRateLimitKey(request: RealmRateLimitSource): string {
   return `introspect:refusals:${realmRateLimitKey(request)}`;
+}
+
+/**
+ * The bucket key of the requests from one address refused (429) for a budget
+ * once their body was read: past `INTROSPECT_CLIENT_RATE_LIMIT` of them, the
+ * address's requests are refused before it.
+ */
+export function introspectionOverBudgetRateLimitKey(request: RealmRateLimitSource): string {
+  return `introspect:over-budget:${realmRateLimitKey(request)}`;
 }
 
 /**

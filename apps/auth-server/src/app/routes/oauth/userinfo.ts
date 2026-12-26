@@ -5,7 +5,7 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
-import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
 import { tokenClientRefusal } from '../../helpers/client-validity';
 import { resolveUserinfoEndpoint } from '../../helpers/discovery';
@@ -394,6 +394,7 @@ export default async function (fastify: FastifyInstance) {
   app.post(
     '/userinfo',
     {
+      bodyLimit: OAUTH_FORM_BODY_LIMIT_BYTES,
       preHandler: (request: FastifyRequest, reply: FastifyReply) =>
         resolveUserinfoTokenPreHandler(fastify, request, reply),
       schema: {

@@ -78,6 +78,7 @@ import {
   type EventTelemetry,
   eventTelemetrySettings,
 } from './helpers/event-telemetry';
+import { parseFormBody } from './helpers/form-body';
 import { lookupPqcSignature } from './helpers/hybrid-token';
 import { createAppKeyDenylist, type KeyDenylistTiming } from './helpers/key-denylist';
 import { keyVariableSettings, kidlessTokenKeyIds } from './helpers/key-variables';
@@ -1589,7 +1590,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // Fastify ships with a JSON parser by default — without formbody,
   // every OAuth-spec-compliant client gets 415 Unsupported Media Type.
   // Register before routes so /oauth/* receives decoded form bodies.
-  await fastify.register(formbody);
+  await fastify.register(formbody, { parser: parseFormBody });
 
   // The routes of this process's roles (ADR-019 Decision 8, #495), from the
   // route manifest that replaced the folder autoload: each module is its own

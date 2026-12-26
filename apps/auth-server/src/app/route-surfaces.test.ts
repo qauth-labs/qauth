@@ -238,6 +238,45 @@ describe('route surface classes of the assembled app (#486)', () => {
   });
 });
 
+describe('request bodies of the assembled app', () => {
+  /** The routes that count a request themselves, in an `onRequest` hook of their own. */
+  const COUNTS_ITSELF = new Set([
+    'POST /oauth/introspect',
+    'POST /interaction/v1-rc.0/:interactionId/answer',
+    'POST /interaction/v1-rc.0/:interactionId/cancel',
+    'POST /interaction/v1-rc.0/:interactionId/locale',
+  ]);
+  const bodyRoutes = () =>
+    routes.flatMap((route) =>
+      [route.method]
+        .flat()
+        .filter((method) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method))
+        .map((method) => ({ route, label: `${method} ${route.url}` }))
+    );
+
+  it('counts every request that may carry one before the body is read', () => {
+    const labels = bodyRoutes().map(({ label }) => label);
+    for (const label of COUNTS_ITSELF) expect(labels).toContain(label);
+    for (const { route, label } of bodyRoutes()) {
+      // A route's own hook runs before the rate limiter's: what it refuses is
+      // counted only when it counts itself.
+      const own = route.onRequest !== undefined && [route.onRequest].flat().length > 0;
+      expect(own, label).toBe(COUNTS_ITSELF.has(label));
+      if (own) continue;
+      const limit = route.config?.rateLimit as false | { hook?: string } | undefined;
+      expect(limit, label).not.toBe(false);
+      expect((limit || {}).hook ?? 'onRequest', label).toBe('onRequest');
+    }
+  });
+
+  it('bounds the forms of the OAuth endpoints', () => {
+    for (const url of ['token', 'introspect', 'revoke', 'device_authorization', 'userinfo']) {
+      const found = bodyRoutes().find(({ label }) => label === `POST /oauth/${url}`);
+      expect(found?.route.bodyLimit, url).toBe(64 * 1024);
+    }
+  });
+});
+
 describe('error formats of the assembled app (#513)', () => {
   /** `METHOD /url` for each method a route serves; HEAD routes are Fastify's own. */
   function operations(route: RouteOptions): string[] {
