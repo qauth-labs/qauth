@@ -170,6 +170,13 @@ jobs:
         if: matrix.target == 'lint' && !cancelled()
         run: pnpm run dependency-checks
 
+      # The generated part of the domain graph (graphs/domain) is what the
+      # Drizzle tables and the Zod schemas give (#563); a difference prints its
+      # diff. In the typecheck leg, since it loads the code the leg checks.
+      - name: The generated domain graph matches the code
+        if: matrix.target == 'typecheck' && !cancelled()
+        run: pnpm exec nx affected -t domain-drift --output-style=static
+
       # Only when the docs site ran in this leg: an unaffected docs site
       # leaves no cache to save.
       - name: Save the docs site's Astro cache

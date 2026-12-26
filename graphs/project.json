@@ -3,8 +3,9 @@
   "$schema": "../node_modules/nx/schemas/project-schema.json",
   "projectType": "library",
   "tags": [],
+  "implicitDependencies": ["infra-db", "auth-server"],
   "metadata": {
-    "description": "QAuth's flow, UI, domain and navigation graphs in delurio-graph/0 (ADR-021, graphs/README.md). It holds no code: nothing can import it, so it needs no scope tag and no lint boundary, nothing in apps/ or libs/ depends on delurio, and no shipped image carries it. Its targets only run delurio's pinned checker and its kit check (@delurio/cli, a root devDependency) over this directory."
+    "description": "QAuth's flow, UI, domain and navigation graphs in delurio-graph/0 (ADR-021, graphs/README.md). It holds no code: nothing can import it, so it needs no scope tag and no lint boundary, nothing in apps/ or libs/ depends on delurio, and no shipped image carries it. Its targets only run delurio's pinned checker, its kit check and its extractor (@delurio/cli, a root devDependency) over this directory. The generated part of domain/ is written from the Drizzle tables of infra-db and the Zod schemas of auth-server and shared-validation, on which both depend, so it depends on them implicitly: a change to one of them affects `domain-drift` (#563)."
   },
   "targets": {
     "check": {
@@ -29,6 +30,17 @@
       },
       "metadata": {
         "description": "Run delurio's `check --strict` over every graph directory under graphs/ (each directory that holds a flow.yaml or a nav.yaml), and check every flow.yaml, ui.yaml, nav.yaml and catalog file against its kind's JSON Schema. Under --strict it fails each of the five structural rules of graphs/README.md: a state no situation reaches (`state-unreachable`), a transition no situation takes (`transition-never-taken`), a state that is not final with no way out (`state-no-way-out`), a step with no failure path (`effect-needs-failure`) and two exits that answer alike (`duplicate-exit-response`). Of the UI rules (#561; graphs/README.md lists them all, with those delurio does not check yet) it fails an event that a state showing its node enabled does not handle (`event-unhandled`), a focus given to a node that is not shown (`focus-not-shown`), a focus return that does not start at a dialog (`returns-focus-not-dialog`), and a component, an intent or a tone the kit kits/libs-ui has no answer for (`kit-uncovered`). Every finding under --strict fails: there is no baseline. It reads no server, no database and no network, but it resolves every `source:` anchor against the repository (`source-unresolved`), so the trees the anchors name (apps/auth-server/, apps/ceremony-app/src/, apps/developer-portal/src/, apps/admin-console/src/, apps/account-console/src/ and libs/) are inputs beside graphs/** and the pinned delurio version: a change that moves an anchored line runs it again instead of replaying a cached pass. They are named by tree, not as all of apps/, which would make every docs page an input (apps/docs-checks/src/docs-inputs.test.ts); apps/docs-checks/src/graph-anchor-inputs.test.ts fails when an anchor names a file outside them. Findings are GNU error lines, `<file>:<line>:<column>: error: <message> [<rule id>]`, with `note:` lines for a path. Exit 0 clean, 1 a graph cannot be loaded or needs a newer delurio, 2 a finding under --strict. CI does not run it yet; #568 will."
+      }
+    },
+    "domain-drift": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "delurio extract graphs --check",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "Compare the generated part of the domain graph with the code (#563, ADR-021 §2). delurio loads the modules domain/domain.extract.yaml names, the Drizzle tables and the Zod schemas, in a Node child with no environment, no network and no writes, and builds domain/entities.generated.yaml and domain/schemas.generated.yaml again without writing them. Where a committed file differs, it prints the unified diff and exits 2; it exits 1 when a module cannot be loaded, such as one whose TypeScript Node cannot run by leaving the types out, and names the file. `pnpm exec delurio extract` writes the files again. Never cached: it takes seconds, and it runs the code of every package those modules import, which a list of inputs could miss. CI runs it in the typecheck leg of the `affected` job."
       }
     },
     "kit-check": {
