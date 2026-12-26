@@ -2681,9 +2681,9 @@ to 0101. Read the
   `--strict`, a control or a dialog with no name, a dialog that closes with
   nothing said of where the focus goes, a destructive action that runs before
   it was confirmed, and a node no situation shows. The buttons that open the
-  question of such an action are marked `intent: destructive` in 28 graphs, and
-  the account console's graphs draw the dialog that stays open while its change
-  runs. The draft of the claims registry is `graphs/claims.draft.yaml` until
+  question or the review of such an action are marked `intent: destructive` in 36
+  graphs, and the account console's graphs draw the dialog that stays open while
+  its change runs. The draft of the claims registry is `graphs/claims.draft.yaml` until
   [#569] writes it in the form delurio now checks.
 - **`graphs:check` runs delurio 0.28.0** (ADR-021). `@delurio/cli` moves from
   0.24.0 to 0.28.0, and no graph changes for it. The binding schema takes more

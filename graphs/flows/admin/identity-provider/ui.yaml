@@ -797,7 +797,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: Provider.turnOff }
     text: { key: Provider.turnOff }
     emits: SWITCH

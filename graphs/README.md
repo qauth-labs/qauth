@@ -292,25 +292,32 @@ ADR-021 Decision 2 ("Rules") and ADR-020 §5 ask these of every screen:
 | Every control has an accessible name                                                                        | `graphs:check` (`accessible-name-missing`); `graphs:kit-check` (`kit-name`)              |
 | Every control says its role, or which `native` control it is                                                | `graphs:kit-check` (`kit-role`); `graphs:check` warns (`role-missing`)                   |
 | A dialog is labelled by its title: `{ labelledBy: [dialog, title] }`                                        | `graphs:check` (`dialog-labelled`)                                                       |
-| A dialog says where the focus goes when it closes: `{ returnsFocus: [dialog, opener] }`, or `focus.<state>` | `graphs:check` (`focus-return`)                                                          |
+| A dialog says where the focus goes when it closes: `{ returnsFocus: [dialog, opener] }`, or `focus.<state>` | `graphs:check` (`focus-return`), but for an exit                                         |
 | The focus goes to a node that is shown, and returns from a dialog                                           | `graphs:check` (`focus-not-shown`, `returns-focus-not-dialog`)                           |
 | A destructive action reaches its effect through a `confirm`                                                 | `graphs:check` (`destructive-needs-confirm`), for an action marked `intent: destructive` |
 | An event is handled in every state that shows its node enabled                                              | `graphs:check` (`event-unhandled`)                                                       |
 | Every node is shown in some situation the flow reaches, or says why not (`neverShown`)                      | `graphs:check` (`node-never-shown`)                                                      |
 | A step has a failure path                                                                                   | `graphs:check` (`effect-needs-failure`)                                                  |
 
-Two things of a destructive action stay the reviewer's:
+delurio does not see all of it, and the reviewer of a graph holds the rest:
 
-- delurio cannot know that an action destroys something, so an action without the mark is not held. A
-  test of `docs-checks` fails on one drawn as dangerous (`tone: danger`) without it; for any other,
+- **An action without the mark.** delurio cannot know that an action destroys something, so only one
+  marked `intent: destructive` is held to its confirmation. A test of `docs-checks` fails on an action
+  drawn as dangerous (`tone: danger`) that is neither marked nor the answer in a dialog; for any other,
   the reviewer asks for the mark.
-- delurio follows the press from a state that shows the action and handles its event. Six screens of
-  the account console have none: `console-account-deletion`, `console-connected-apps`,
-  `console-linked-sign-ins`, `console-passkeys`, `console-security-log` and `console-sessions` end in
-  the loaded page, an exit, and take what is pressed on it from `idle`. Their actions are marked, but
-  `destructive-needs-confirm` does not reach them. A flow that skips the question altogether still
-  fails there, as the question is then `state-unreachable`; one that also keeps a way around it does
-  not.
+- **What is pressed on an exit.** delurio follows a press from a state that shows the action and handles
+  its event. Six screens of the account console have none: `console-account-deletion`,
+  `console-connected-apps`, `console-linked-sign-ins`, `console-passkeys`, `console-security-log` and
+  `console-sessions` end in the loaded page, an exit, and take what is pressed on it from `idle`. The
+  actions there that open a question are marked, but `destructive-needs-confirm` does not reach them.
+  A flow that skips the question altogether still fails, as the question is then `state-unreachable`;
+  one that also keeps a way around it does not.
+- **A dialog that closes into an exit.** `focus-return` asks nothing there. The dialogs of those six
+  screens and of `console-authenticator-app` close only into exits, and so do the admin console's
+  dialogs that show a secret once, so one with no `returnsFocus` is not reported.
+
+One action ends something with no question: End session on the account console's sessions page ends the
+chosen session at the first press, as the app does. It is not marked, and no rule reports it.
 
 A dialog whose closing loads another page, such as the one that shows a new client's secret, has no
 `returnsFocus`: no node of this flow is left to take the focus.
@@ -322,7 +329,8 @@ says so, and a replay (#566) must not hold it after the confirm.
 
 A dialog that stays open while its change runs, as every dialog of the account console does, is drawn in
 the state that runs the step too, over the same page, with each control the app turns off in
-`disabledIn`. Left out of that state, it would read as closed there, with nothing to hold the focus.
+`disabledIn`. Left out of that state, it would read as closed there, with nothing to hold the focus. The
+same holds of a state in which the page is leaving, for a new sign-in or a sign-out.
 
 `apps/docs-checks/fixtures/revoke-consent` is ADR-021's worked example, and
 `apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies, which must fail

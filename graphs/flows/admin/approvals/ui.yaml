@@ -350,7 +350,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: Approvals.cancelLabel, params: { operation: row.title } }
     text: { key: Approvals.cancelOpen }
     emits: WITHDRAW

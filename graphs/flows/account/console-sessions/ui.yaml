@@ -536,7 +536,7 @@ nodes:
         everywhereRefused,
         everywhereUndecided,
       ]
-    disabledIn: [endingOthers, endingEverywhere]
+    disabledIn: [endingOthers, endingEverywhere, signedOutEverywhere]
     source: apps/account-console/src/components/sessions.tsx:344
   keepDescription:
     type: text
@@ -571,7 +571,7 @@ nodes:
         everywhereRefused,
         everywhereUndecided,
       ]
-    disabledIn: [endingOthers, endingEverywhere]
+    disabledIn: [endingOthers, endingEverywhere, signedOutEverywhere]
     source: apps/account-console/src/components/sessions.tsx:332
   confirmButton:
     type: action
@@ -592,7 +592,7 @@ nodes:
         everywhereRefused,
         everywhereUndecided,
       ]
-    disabledIn: [endingOthers, endingEverywhere]
+    disabledIn: [endingOthers, endingEverywhere, signedOutEverywhere]
     source: apps/account-console/src/components/sessions.tsx:335
   signingOutStatus:
     type: status

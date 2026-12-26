@@ -283,7 +283,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: UserProfile.removeLabel, params: { field: row.label } }
     text: { key: UserProfile.remove }
     emits: REMOVE

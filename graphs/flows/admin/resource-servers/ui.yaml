@@ -554,7 +554,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: ResourceServers.reject }
     text: { key: ResourceServers.reject }
     emits: REJECT
@@ -579,7 +579,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: ResourceServers.disable }
     text: { key: ResourceServers.disable }
     emits: DISABLE

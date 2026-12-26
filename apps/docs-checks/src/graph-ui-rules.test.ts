@@ -162,26 +162,32 @@ describe("delurio's UI rules on the worked example of ADR-021", () => {
 
 describe('the graphs under graphs/', () => {
   // delurio holds only a marked action to its confirmation (`destructive-needs-confirm`): it cannot
-  // know that an action destroys something. An action drawn as dangerous says that it does.
-  it('mark every action drawn as dangerous as the question or its answer', () => {
+  // know that an action destroys something. An action drawn as dangerous says that it does, so it
+  // carries the mark, or is the answer in the dialog that asks.
+  it('mark every action drawn as dangerous, but for the answer in a dialog', () => {
     const dangerous = readdirSync(join(REPO_ROOT, 'graphs/flows'), {
       recursive: true,
       withFileTypes: true,
     })
       .filter((entry) => entry.isFile() && entry.name === 'ui.yaml')
-      .flatMap(({ parentPath }) =>
-        Object.entries(load(parentPath).ui?.nodes ?? {})
+      .flatMap(({ parentPath }) => {
+        const nodes = Object.entries(load(parentPath).ui?.nodes ?? {});
+        const asking = new Set(
+          nodes
+            .filter(([, { role }]) => role === 'dialog' || role === 'alertdialog')
+            .flatMap(([, dialog]) => dialog.in ?? [])
+        );
+        return nodes
           .filter(
             ([, { type, tone }]) => type === 'action' && JSON.stringify(tone)?.includes('danger')
           )
-          .map(([id, { intent }]) => ({
+          .map(([id, node]) => ({
             node: `${relative(REPO_ROOT, parentPath)}: ${id}`,
-            intent,
-          }))
-      );
+            marked: node.intent === 'destructive',
+            answers: node.intent === 'confirm' && (node.in ?? []).every((at) => asking.has(at)),
+          }));
+      });
     expect(dangerous.length).toBeGreaterThan(30);
-    expect(
-      dangerous.filter(({ intent }) => intent !== 'destructive' && intent !== 'confirm')
-    ).toEqual([]);
+    expect(dangerous.filter(({ marked, answers }) => !marked && !answers)).toEqual([]);
   });
 });

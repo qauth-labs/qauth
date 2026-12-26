@@ -411,6 +411,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: Groups.stopCarryingLabel, params: { role: role } }
     text: { key: Groups.stopCarrying }
     emits: STOP_CARRYING
@@ -499,6 +500,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: Groups.takeOutLabel, params: { person: person } }
     text: { key: Groups.takeOut }
     emits: TAKE_OUT

@@ -498,7 +498,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: AdminRoles.toggleLabel, params: { state: row.state, role: row.name } }
     text: { key: AdminRoles.toggleOpen, params: { state: row.state } }
     emits: TOGGLE
@@ -520,7 +520,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: AdminRoles.deleteLabel, params: { role: row.name } }
     text: { key: AdminRoles.deleteOpen }
     emits: DELETE

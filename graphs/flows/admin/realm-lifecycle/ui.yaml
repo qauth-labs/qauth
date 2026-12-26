@@ -301,6 +301,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: Realm.removeNamed, params: { host: host } }
     text: { key: Realm.remove }
     emits: REMOVE_HOST
@@ -524,6 +525,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: Realm.disable }
     text: { key: Realm.disable }
     emits: SWITCH

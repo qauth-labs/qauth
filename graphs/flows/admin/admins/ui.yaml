@@ -170,6 +170,8 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
+    tone: danger
     name: { key: Admins.deleteOpen }
     text: { key: Admins.deleteOpen }
     emits: DELETE
@@ -440,7 +442,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name:
       {
         key: Admins.removeLabel,
