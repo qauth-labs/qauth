@@ -41,8 +41,8 @@ upstreams, and in front of the ceremony-app image (`reference-proxy:proxy-header
 project (`.oxlintrc.json:318`).
 
 Another is `graphs/` (`graphs`), with no tags: it holds the flow graphs of ADR-021 and no code, so
-nothing can import it. Its one target, `graphs:check`, runs delurio's pinned checker over the
-directory (`graphs/README.md`).
+nothing can import it. Its target `graphs:check` runs delurio's pinned checker over the directory,
+and `graphs:kit-check` holds the kit that draws the UI graphs to them (`graphs/README.md`).
 
 `apps/migration-runner` is tagged `scope:migration-runner`, and may depend only on the database
 library (`type:db`) and, in its container suite, the testing library. Its build bundles

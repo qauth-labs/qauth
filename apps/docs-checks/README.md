@@ -16,8 +16,8 @@ The checks that compare the docs with the code of the libraries (#1044):
   guard mode it names is defined in the file `pqc-runbook-page.test.ts` lists for it, and the log
   lines that test lists are quoted as the code writes them (#1202);
 - the tokens of delurio's kit for `libs/ui` (`graphs/kits/libs-ui`) are those of `libs/ui`, every
-  UI graph names that kit, and the pinned delurio rejects each copy of `fixtures/revoke-consent`
-  that breaks a UI rule it enforces (#561);
+  UI graph names that kit, and the pinned delurio rejects each copy of `fixtures/revoke-consent`,
+  which each break one UI rule (#561);
 - no project but the docs site and this one names a docs file in its Nx inputs, beyond the eight
   pages a project generates or checks itself, which `docs-inputs.test.ts` lists with the reason
   for each.

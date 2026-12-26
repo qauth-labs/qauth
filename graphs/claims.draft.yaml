@@ -1,11 +1,9 @@
-# Which API operations and UI routes each graph covers, or why one is exempt (ADR-021 §4). An operation is written
-# METHOD /path, and a flow is named by its directory under flows/.
+# Which API operations and UI routes each graph covers (ADR-021 §4). An operation is written METHOD /path, and a flow is
+# named by its directory under flows/.
 #
-# Only the operations a graph claims so far are listed. #569 seeds every other operation and route with its class,
-# names the sources the check scans, and adds the check, once delurio defines the claims form
-# (delurio-labs/delurio#7). Until then nothing reads this file.
-schema: delurio-graph/0
-kind: claims
+# A draft: only the operations a graph claims so far are listed, and nothing reads this file. delurio 0.29.0 defines
+# the form of a claims.yaml and fails on an operation or a route its sources list and the file does not, so #569, which
+# gives every one of them its class, writes claims.yaml in that form from this list and deletes the draft.
 
 operations:
   GET /oauth/authorize: { flow: [authorization] }
