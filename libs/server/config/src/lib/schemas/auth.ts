@@ -225,8 +225,10 @@ export const authEnvSchema = z.object({
 
   /**
    * Per client address and realm, the most introspection requests per window
-   * whose client authentication fails (#750): an address past it has every
-   * introspection request refused (429) before its credentials are checked.
+   * that are malformed or whose client authentication fails (#750): an
+   * address past it has every introspection request refused (429) before its
+   * body is read. As many again are the secret checks of the clients that
+   * registered themselves, all of them together.
    * A request that authenticates counts against its client's budget
    * ({@link INTROSPECT_CLIENT_RATE_LIMIT}) instead. Also the limit of every
    * revocation request per client address and realm.

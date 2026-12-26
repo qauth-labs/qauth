@@ -1499,6 +1499,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The public endpoints bound and count a request before they read it.** A body
+  is at most 128 KiB unless its route says otherwise, and 64 KiB at the token,
+  introspection, revocation, device authorization and userinfo endpoints; it was
+  1 MiB. `INTROSPECT_RATE_LIMIT` now counts every introspection request an
+  address has refused, a malformed one included, and past it the address is
+  answered `429` before its body is read. A client that keeps calling past its
+  budget is refused there too, once its address has as many `429` answers as
+  `INTROSPECT_CLIENT_RATE_LIMIT`. The Interaction API counts every post of an
+  address before it reads it, and at most 10 new passwords a minute per address are checked.
+  The authorization challenge endpoint counts the requests it refuses for their
+  headers. A `client_secret` is at most 1024 characters, a `code` 512 and an
+  introspected or revoked `token` 32768. A form has at most 1000 fields.
+- **Clients that registered themselves share one introspection count per
+  address.** Those that authenticate with a secret make at most
+  `INTROSPECT_RATE_LIMIT` introspection calls per window from one address, all
+  of them together. **Upgrading:** give a resource server that registered itself
+  a budget of its own (`introspectionRateLimit` in the admin API), or have it
+  authenticate with `private_key_jwt`; either takes it out of that count.
+- **A new password's strength is read from its first 50 characters**, not 100,
+  and a set of recovery codes shown again in one sign-in counts on the sign-in's
+  round limits.
+- **fastify raised to 5.12.10.**
 - **An SSF stream hears nothing new about a user once the hourly sweep has seen
   the relation end**, also while it is paused or its deliveries are failing.
   Events already queued are still sent, the one that tells of the end among

@@ -178,6 +178,13 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
     step or its first throttled round, and one that caches them may hand one user's `auth_session`
     to another.
 
+## Request bodies
+
+Let the proxy read a request's whole body before it passes the request on, and bound how long and
+how large a body may be. nginx does this by default (`proxy_request_buffering on`,
+`client_max_body_size 1m`), and the reference configuration leaves both as they are. Traefik passes
+a body on as it arrives unless its `buffering` middleware is set on the auth server's routers.
+
 ## The reference configuration
 
 | File                        | Edit it? | What it holds                                                                                                              |

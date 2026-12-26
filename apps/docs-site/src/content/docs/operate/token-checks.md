@@ -85,14 +85,23 @@ resource server's calls never spend another's. The budget is
 [admin API](/operate/clients/#the-introspection-budget)
 ([Configuration](/operate/configuration/)). A call past it is refused with
 `429` and a `Retry-After` header, for that client only, before its secret is
-checked. Only a call that authenticates as the client spends its budget.
+checked. Only a call that authenticates as the client spends its budget. An
+address with `INTROSPECT_CLIENT_RATE_LIMIT` such refusals in a window has its
+further calls refused before their body is read. An address may also have at
+most 500 calls whose body is still arriving, per server process.
 
-Per realm and client address, QAuth counts only the calls whose client
-authentication fails: `INTROSPECT_RATE_LIMIT` (30 by default) per window.
-Past that count, every introspection call from the address is refused with
-`429` before its credentials are checked, until the window ends. A resource
-server whose credentials are right is never counted there, but it shares the
+Per realm and client address, QAuth counts only the calls it refuses as
+malformed and those whose client authentication fails: `INTROSPECT_RATE_LIMIT`
+(30 by default) per window. Past that count, every introspection call from the
+address is refused with `429` before its body is read, until the window ends. A
+resource server whose calls are right is never counted there, but it shares the
 refusal with the callers that fail behind the same address.
+
+A client that registered itself through dynamic client registration and
+authenticates with a secret also counts per address: all such clients of one
+address share `INTROSPECT_RATE_LIMIT` calls per window. To give a resource
+server that registered itself a full budget, set its `introspectionRateLimit`,
+or have it authenticate with `private_key_jwt`.
 
 Size a resource server's budget for the calls its guards make in a window,
 with headroom. With the cache below, each guard process asks about a token
