@@ -1426,7 +1426,7 @@ values):
 - Input bounds, in the route schema before any handler work: a 16 KiB body (64 KiB only for a
   `webauthn_create` answer); `password` and `new_password` at 1–256 UTF-16 code units
   (`PASSWORD_MAX_LENGTH`) on the raw input, before normalisation, strength estimation or hashing,
-  with zxcvbn seeing at most 100 characters (`ZXCVBN_MAX_INPUT_LENGTH`); `login_hint` 1–254 bytes;
+  with zxcvbn seeing at most 50 characters (`ZXCVBN_MAX_INPUT_LENGTH`); `login_hint` 1–254 bytes;
   `otp` exactly `length` digits; `auth_session` exactly 43 characters; `captcha_token` 4096 bytes;
   `webauthn_response` 16 KiB; `client_assertion` 8192 characters (`ASSERTION_MAX_LENGTH`); the other
   parameters as at `/oauth/authorize`.

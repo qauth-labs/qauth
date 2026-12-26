@@ -2232,7 +2232,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * records `recovery_codes` among the verified steps, with no `amr` value;
      * when another sign-in or a regeneration replaced it meanwhile, a new set
      * is shown instead. A round that brings none issues a new set, which
-     * replaces the one shown. No issuance replaces a set the person confirmed
+     * replaces the one shown. Each set after the first counts on the limiters.
+     * No issuance replaces a set the person confirmed
      * meanwhile: nothing is owed then. A transport that cannot show a set (a
      * FiPA client) gets a redirect. Returns the round's result, or `null`
      * once nothing is owed.
@@ -2286,6 +2287,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // Another sign-in or a regeneration replaced the set shown: the codes
         // the person saved no longer work. A new set is shown in its place,
         // unless the account holds a confirmed one by now.
+      }
+      // A set shown again costs what the first did, and no credential was
+      // checked for it: it is a round the limiters count, as a failed one.
+      if (waiting) {
+        const limited = await reserveCredentialRound('recovery_codes');
+        if ('refused' in limited) return limited.refused;
       }
       const issued = await fromStore('recoveryCodes', async () => {
         const result: unknown = await codes.issue({ realmId, userId: subject });
