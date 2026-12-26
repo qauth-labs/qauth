@@ -28,6 +28,11 @@ import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'v
 import type { DbClient, RefreshToken, RefreshTokensRepository } from '../../types';
 import { oauthClients, oauthConsents, refreshTokens } from '../schema';
 import {
+  CONSENT_MAX_RESOURCES,
+  CONSENT_RESOURCE_SCOPES_MAX_BYTES,
+  CONSENT_RESOURCE_SCOPES_TARGET_BYTES,
+} from '../schema/consents';
+import {
   createApiKeysRepository,
   createAuditLogsRepository,
   createAuthorizationCodesRepository,
@@ -1492,6 +1497,131 @@ describe('repository integration (real Postgres)', () => {
         [a]: ['read:foo', 'write:foo'],
         [b]: ['write:foo'],
       });
+    });
+
+    it('keeps a bounded number of resources, always the ones granted now', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const consents = createOAuthConsentsRepository(db().database.db);
+      const batch = (n: number) =>
+        Array.from({ length: 10 }, (_, i) => `https://r${n}-${i}.example/`);
+
+      for (let n = 0; n < 11; n += 1) {
+        const grant = await consents.upsertGrant(realm.id, user.id, client.id, [`s${n}`], batch(n));
+        expect(grant.resourceScopes).toMatchObject(
+          Object.fromEntries(batch(n).map((uri) => [uri, [`s${n}`]]))
+        );
+      }
+
+      const stored = await consents.findActive(realm.id, user.id, client.id);
+      assert.isDefined(stored);
+      expect(Object.keys(stored.resourceScopes)).toHaveLength(CONSENT_MAX_RESOURCES);
+      // What is left was approved, each with its own scopes; nothing was added.
+      for (const [uri, scopes] of Object.entries(stored.resourceScopes)) {
+        expect(scopes).toEqual([`s${/r(\d+)-/.exec(uri)?.[1]}`]);
+      }
+      expect(stored.scopes).toHaveLength(11);
+    });
+
+    it('keeps a bounded record of long resources', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const consents = createOAuthConsentsRepository(db().database.db);
+      const batch = (n: number) =>
+        Array.from({ length: 10 }, (_, i) => `https://r${n}-${i}.example/${'p'.repeat(1_500)}`);
+
+      let last = await consents.upsertGrant(realm.id, user.id, client.id, ['openid'], batch(0));
+      for (let n = 1; n < 8; n += 1) {
+        last = await consents.upsertGrant(realm.id, user.id, client.id, ['openid'], batch(n));
+      }
+      expect(Object.keys(last.resourceScopes)).toEqual(expect.arrayContaining(batch(7)));
+      expect(JSON.stringify(last.resourceScopes).length).toBeLessThanOrEqual(
+        CONSENT_RESOURCE_SCOPES_TARGET_BYTES
+      );
+      expect(Object.keys(last.resourceScopes).length).toBeGreaterThan(30);
+    });
+
+    it('brings an oversized record back inside its bounds, with the scopes of the resource granted', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const { db: database, pool } = db().database;
+      const consents = createOAuthConsentsRepository(database);
+      const kept = 'https://kept.example/';
+      const grant = await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo'], [kept]);
+      await pool.query(
+        `UPDATE oauth_consents SET resource_scopes = resource_scopes || (
+           SELECT jsonb_object_agg('https://s' || i || '.example/' || repeat('p', 1000), '["openid"]'::jsonb)
+           FROM generate_series(1, 500) i) WHERE id = $1`,
+        [grant.id]
+      );
+
+      const merged = await consents.upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['write:foo'],
+        [kept, 'https://new.example/']
+      );
+      expect(merged.resourceScopes).toEqual({
+        [kept]: ['read:foo', 'write:foo'],
+        'https://new.example/': ['write:foo'],
+      });
+    });
+
+    it('reads one consent of its user, and a page, without the resources', async () => {
+      const [realm, otherRealm] = [await seedRealm(), await seedRealm('other')];
+      const [user, other] = [await seedUser(realm.id), await seedUser(realm.id)];
+      const client = await seedClient(realm.id);
+      const consents = createOAuthConsentsRepository(db().database.db);
+      const grant = await consents.upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['openid'],
+        ['https://a.example/']
+      );
+
+      const found = await consents.findActiveSummaryForUser(realm.id, user.id, grant.id);
+      assert.isDefined(found);
+      expect(found).toMatchObject({
+        id: grant.id,
+        oauthClientId: client.id,
+        clientClientId: client.clientId,
+        scopes: ['openid'],
+      });
+      expect(found).not.toHaveProperty('resourceScopes');
+      expect(await consents.pageActiveSummariesForUser(realm.id, user.id, { limit: 5 })).toEqual([
+        found,
+      ]);
+      expect(await consents.findActiveSummaryForUser(realm.id, other.id, grant.id)).toBeUndefined();
+      expect(
+        await consents.findActiveSummaryForUser(otherRealm.id, user.id, grant.id)
+      ).toBeUndefined();
+      await consents.revoke(realm.id, grant.id);
+      expect(await consents.findActiveSummaryForUser(realm.id, user.id, grant.id)).toBeUndefined();
+    });
+
+    it('refuses a record past the size the table allows', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const { db: database, pool } = db().database;
+      const grant = await createOAuthConsentsRepository(database).upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['openid']
+      );
+      await expect(
+        pool.query(
+          `UPDATE oauth_consents SET resource_scopes = jsonb_build_object('u', jsonb_build_array(repeat('p', $2::int)))
+           WHERE id = $1`,
+          [grant.id, CONSENT_RESOURCE_SCOPES_MAX_BYTES]
+        )
+      ).rejects.toMatchObject({ constraint: 'oauth_consents_resource_scopes_size' });
     });
 
     it('a grant without a resource records none (column default)', async () => {

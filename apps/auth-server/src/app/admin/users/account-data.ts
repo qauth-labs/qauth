@@ -11,7 +11,7 @@ import { clientDisplay, type ClientDisplaySource } from '../../helpers/client-di
 import {
   type ConsentTransaction,
   type ConsentWithClient,
-  pageConsentsForUser,
+  pageConsents,
 } from '../../helpers/consent-management';
 import { upstreamProviderNames } from '../../helpers/upstream-providers';
 import { accountProfileOf, profileFieldsOf } from '../../helpers/user-profile';
@@ -394,11 +394,14 @@ export async function pageAccountConsentsForAdmin(
   tx: DataTransaction
 ): Promise<Page<AdminUserConsent>> {
   await requireAccount(server, account.realmId, account.userId, tx);
-  return pageConsentsForUser(server as FastifyInstance, account.realmId, account.userId, {
-    ...page,
-    item: adminConsentOf,
-    tx,
-  });
+  return pageConsents({ ...page, item: adminConsentOf }, (keyset) =>
+    server.repositories.oauthConsents.pageActiveForUserWithClient(
+      account.realmId,
+      account.userId,
+      keyset,
+      tx
+    )
+  );
 }
 
 /**

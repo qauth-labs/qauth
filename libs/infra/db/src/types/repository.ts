@@ -1560,6 +1560,12 @@ export interface ConsentClientColumns {
 }
 
 /**
+ * A consent with its client, without the resources it remembers: for a caller
+ * that does not show them, since they are the large part of the row.
+ */
+export type ConsentSummary = Omit<OAuthConsent, 'resourceScopes'> & ConsentClientColumns;
+
+/**
  * OAuth consents repository interface.
  *
  * Consents are scoped to (userId, oauthClientId). A single active
@@ -1633,6 +1639,23 @@ export interface OAuthConsentsRepository {
     page: KeysetPage,
     tx?: DbClient
   ): Promise<Array<OAuthConsent & ConsentClientColumns>>;
+  /** The same page as {@link pageActiveForUserWithClient}, without the resources. */
+  pageActiveSummariesForUser(
+    realmId: string,
+    userId: string,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<ConsentSummary[]>;
+  /**
+   * One active consent of the user in the realm, by its id, or `undefined`:
+   * another user's and another realm's are not found.
+   */
+  findActiveSummaryForUser(
+    realmId: string,
+    userId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<ConsentSummary | undefined>;
   /**
    * Grant/update consent for (user, client).
    *
@@ -1641,6 +1664,11 @@ export interface OAuthConsentsRepository {
    * inserted. `scopes` are merged the same way into the `resourceScopes`
    * entry of each of `resources`, the RFC 8707 resources they were approved
    * for.
+   *
+   * The record is bounded (`CONSENT_MAX_RESOURCES`,
+   * `CONSENT_RESOURCE_SCOPES_TARGET_BYTES`): `resources` are always stored,
+   * and past the bound other resources are forgotten, so the user is asked
+   * about them again. `scopes` never shrinks.
    */
   upsertGrant(
     realmId: string,

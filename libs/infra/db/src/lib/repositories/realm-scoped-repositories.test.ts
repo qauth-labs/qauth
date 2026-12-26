@@ -201,6 +201,10 @@ export function requiredRealmArgument(db: DbClient): void {
   void consents.listActiveForUserWithClient(ID);
   // @ts-expect-error a user's consents are those of a realm (#524)
   void consents.pageActiveForUserWithClient(ID, { limit: 1 });
+  // @ts-expect-error a user's consents are those of a realm
+  void consents.pageActiveSummariesForUser(ID, { limit: 1 });
+  // @ts-expect-error a consent id is looked up in a realm
+  void consents.findActiveSummaryForUser(ID, OTHER_ID);
   // @ts-expect-error a user's consents are those of a realm (#692)
   void consents.countActiveForUser(ID);
   // @ts-expect-error a consent id is looked up in a realm (#489)
@@ -549,6 +553,18 @@ const CALLS: readonly RealmScopedCall[] = [
         limit: 2,
         after: { at: 1, id: OTHER_ID },
       }),
+  ],
+  [
+    'oauthConsents.pageActiveSummariesForUser',
+    (db) =>
+      createOAuthConsentsRepository(db).pageActiveSummariesForUser(REALM_ID, ID, {
+        limit: 2,
+        after: { at: 1, id: OTHER_ID },
+      }),
+  ],
+  [
+    'oauthConsents.findActiveSummaryForUser',
+    (db) => createOAuthConsentsRepository(db).findActiveSummaryForUser(REALM_ID, ID, OTHER_ID),
   ],
   ['oauthConsents.revoke', (db) => createOAuthConsentsRepository(db).revoke(REALM_ID, ID)],
   [

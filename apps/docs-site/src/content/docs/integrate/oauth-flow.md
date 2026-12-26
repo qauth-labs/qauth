@@ -503,7 +503,9 @@ Notes:
   row they can review and revoke in the account console. A client registered for
   `authorization_code` alone gets no refresh token, however its consent was
   given: the `refresh_token` grant would refuse it with `unauthorized_client`.
-  A consent remembered for one resource server does not cover another. If they
+  A consent remembered for one resource server does not cover another. One
+  consent remembers at most 100 resources, and about 64 KiB of them; past that
+  it forgets others, and the user is asked again when you next name one. If they
   untick **Remember this decision** on the consent screen, the approval is
   one-time: the member is absent, and you send them through `/oauth/authorize`
   again once the access token expires. For an AI agent client (`is_agent`)

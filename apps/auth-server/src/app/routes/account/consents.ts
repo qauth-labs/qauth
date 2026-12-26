@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { accountOperation } from '../../helpers/account-operation-guard';
-import { pageConsentsForUser, revokeConsentForUser } from '../../helpers/consent-management';
+import { pageConsents, revokeConsentForUser } from '../../helpers/consent-management';
 import { toFamilyConsent } from '../../helpers/family-consents';
 import { requestRealm } from '../../helpers/request-realm';
 import { consentParamsSchema, familyConsentSchema } from '../../schemas/family-consents';
@@ -57,16 +57,19 @@ export function registerAccountConsentRoutes(fastify: FastifyInstance): void {
     },
     config: { surface: 'api' },
     handler: async (request, reply) => {
-      const page = await pageConsentsForUser(
-        fastify,
-        requestRealm(request).id,
-        tokenUserIdOf(request),
+      const page = await pageConsents(
         {
           list: 'account.consents',
           limit: request.query.limit,
           cursor: request.query.cursor,
           item: toFamilyConsent,
-        }
+        },
+        (keyset) =>
+          fastify.repositories.oauthConsents.pageActiveSummariesForUser(
+            requestRealm(request).id,
+            tokenUserIdOf(request),
+            keyset
+          )
       );
       // Per-user data: keep it out of any shared or proxy cache.
       reply.header('Cache-Control', 'no-store');

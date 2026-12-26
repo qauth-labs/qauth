@@ -1,7 +1,7 @@
 import { rfc3339 } from '../api-conventions/time';
 import type { FamilyConsent } from '../schemas/family-consents';
 import { clientDisplay } from './client-display';
-import type { ConsentWithClient } from './consent-management';
+import type { ConsentSummary } from './consent-management';
 
 /**
  * The representation of one consent in the account API
@@ -14,7 +14,7 @@ import type { ConsentWithClient } from './consent-management';
  * (#917) is this one's `client_id`. No code goes anywhere from a list, so no
  * redirect URI is passed.
  */
-export function toFamilyConsent(row: ConsentWithClient): FamilyConsent {
+export function toFamilyConsent(row: ConsentSummary): FamilyConsent {
   const { kind, verifiedDomain, declaredName, newClient } = clientDisplay({
     clientId: row.clientClientId,
     name: row.clientName,

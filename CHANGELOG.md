@@ -1491,6 +1491,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A remembered consent keeps at most 100 resources**, and about 64 KiB of
+  them. An approval is always remembered; past the bound others of the same
+  person and client are forgotten, and the person is asked again when the client
+  next names one. **Upgrading:** the migration locks `oauth_consents` until
+  it is done, so sign-ins that read a consent wait, and it empties the remembered resources of a
+  consent that holds more than 1 MiB of them.
 - **The delivery role finds a back-channel logout client by the event that
   names it.** It no longer lists every client with a `backchannel_logout_uri` in
   each cycle, so its work follows the sessions that end. What a client receives

@@ -911,6 +911,13 @@
       "when": 1798297063710,
       "tag": "0129_oauth_clients_backchannel_logout_realm_index",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1798297884724,
+      "tag": "0130_oauth_consents_resource_scopes_size",
+      "breakpoints": true
     }
   ]
 }

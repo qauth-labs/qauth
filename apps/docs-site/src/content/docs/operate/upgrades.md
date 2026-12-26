@@ -4051,6 +4051,19 @@ the list still works, and is no longer needed for that.
 
 There is no migration.
 
+### Migrations 0129 and 0130 hold writes to clients and consents
+
+Migration 0129 builds an index on `oauth_clients`: registering or changing a
+client waits until the migration run commits. Migration 0130 locks
+`oauth_consents` until the run commits, and adds a limit of 1 MiB on the resources
+one consent remembers: sign-ins that read a consent, approvals and revocations
+wait. A consent already past that limit keeps its scopes and forgets its
+resources, so the person is asked again. From this version a consent remembers at
+most 100 resources, and about 64 KiB of them.
+
+There is nothing to do. On a large deployment, run the migrations at a quiet
+time.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]
