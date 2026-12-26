@@ -211,6 +211,7 @@ export type {
   UpstreamProof,
   UpstreamStarter,
   UpstreamStartOutcome,
+  WalletProof,
 } from './lib/round';
 export {
   checkRoundLimitPolicy,
@@ -311,4 +312,5 @@ export {
   type SignInTransactionBinding,
   signInTransactionSchema,
   type TotpEnrolment,
+  type WalletSignIn,
 } from './lib/transaction';

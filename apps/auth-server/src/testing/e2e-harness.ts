@@ -1317,13 +1317,15 @@ export interface WalletProgress {
   /**
    * `pending`: the wallet has not answered, or has not brought the browser
    * back. `complete`: the browser is signed in, and the sign-in went on.
-   * `gone`: the interaction is over. Any other word is the `wallet_result`
-   * step's own outcome, which stays until it is answered.
+   * `gone`: the interaction is over. `further_step`: the sign-in owes a step
+   * of the sign-in engine's, named in `step`. Any other word is the
+   * `wallet_result` step's own outcome, which stays until it is answered.
    */
   readonly status:
     | 'pending'
     | 'complete'
     | 'gone'
+    | 'further_step'
     | 'linked'
     | 'rebound'
     | 'conflict'
@@ -1332,6 +1334,8 @@ export interface WalletProgress {
     | 'unavailable';
   /** Where a completed sign-in led: the client, or the page of its next interaction (the consent). */
   readonly location?: string;
+  /** The step a `further_step` sign-in stands at. */
+  readonly step?: string;
 }
 
 /**
@@ -1384,7 +1388,7 @@ async function resultOf(
   params: InteractionStepView['params']
 ): Promise<WalletProgress> {
   if (step === WALLET_PRESENTATION_STEP) return { status: 'pending' };
-  if (step !== WALLET_RESULT_STEP) throw new Error(`the interaction left the wallet for ${step}`);
+  if (step !== WALLET_RESULT_STEP) return { status: 'further_step', step };
   const outcome = String(params[WALLET_RESULT_STEP]?.['outcome']);
   if (outcome !== 'signed_in') return { status: outcome as WalletProgress['status'] };
   const answered = await answerInteractionStep(app, browser, { type: WALLET_RESULT_STEP });

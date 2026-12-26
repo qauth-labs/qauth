@@ -159,6 +159,15 @@ proxy strips QAuth's cookies from every `/ui/` request, and both need them.
    - **Cross-device:** the answer validates the presentation, mints the session
      and finishes the interaction, so the browser goes on to the client. A
      failure leads to `wallet_result`, which shows one fixed sentence.
+   - **One more step.** The credential counts as the first factor. Where the
+     realm's or the client's MFA policy asks for a second one (`signIn.mfa`), or
+     the account owes something else, the interaction goes on with that step: a
+     passkey, an authenticator app's code, or the set-up of one. The session
+     starts once it is proved. On a wallet on this device, the page the wallet
+     opens then says "One more step" instead, and the tab where the person
+     started shows it. A realm whose policy is `off` signs the person in with
+     the credential alone. A client whose own policy asks a second factor of
+     everyone offers no wallet.
    - **Same-device:** the wallet follows the `redirect_uri`, in a **new** tab,
      to `GET /interaction/v1-rc.0/wallet/return`. The route spends the code
      first (one guarded `UPDATE` — unknown, expired, replayed and cross-device

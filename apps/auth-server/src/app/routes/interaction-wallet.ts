@@ -14,15 +14,17 @@ import { z } from 'zod';
 
 import { env } from '../../config/env';
 import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../constants';
-import { accountCeremonies } from '../helpers/account-interaction';
+import { accountCeremonies, engineClientIdOf } from '../helpers/account-interaction';
+import { accountPoliciesOf } from '../helpers/account-policies';
 import { createBackgroundTasks } from '../helpers/background-tasks';
 import { resolveBrowserSession } from '../helpers/browser-session';
-import { createEngineMailer } from '../helpers/engine-mail';
 import { isFreshSignIn } from '../helpers/fresh-sign-in';
 import { startAccountInteraction } from '../helpers/interaction';
+import { createInteractionEngines, requestRoundFlagsOf } from '../helpers/interaction-engines';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
 import { buildRealmUrl } from '../helpers/realm-url';
 import { requestRealm } from '../helpers/request-realm';
+import { roundEnvironment } from '../helpers/round-limits';
 import {
   csrfTokensEqual,
   readCookie,
@@ -30,6 +32,7 @@ import {
   WALLET_FLOW_COOKIE_NAME,
 } from '../helpers/session-cookie';
 import { recordSignIn } from '../helpers/sign-in-record';
+import { upstreamRoundContext } from '../helpers/upstream-sign-in';
 import { settleWalletReturn } from '../helpers/wallet-interaction';
 import {
   discardWalletPresentation,
@@ -68,7 +71,8 @@ export default async function (fastify: FastifyInstance) {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
   // The engines' mail registers a hook, so its tasks are made here.
   const tasks = createBackgroundTasks(fastify);
-  const mailer = createEngineMailer(fastify, tasks);
+  const engines = createInteractionEngines(fastify, { tasks });
+  const { mailer } = engines;
 
   /**
    * The same-device RETURN LEG (#405, ADR-013 D5): where a wallet on this
@@ -198,7 +202,20 @@ export default async function (fastify: FastifyInstance) {
 
       // (4) Complete it where it belongs.
       const { flow } = candidate;
-      const settled = await settleWalletReturn(fastify, request, reply, candidate, mailer);
+      const engine = engines.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount);
+      const settled = await engines.forRequest(request, () =>
+        settleWalletReturn(fastify, request, reply, candidate, mailer, async (state, proof) =>
+          engine.completeWallet(
+            proof,
+            upstreamRoundContext(request, state, {
+              receivedAt: Date.now(),
+              environment: await roundEnvironment(fastify, realm, engineClientIdOf(state)),
+              sendCode: engines.sendCode(request),
+              ...requestRoundFlagsOf(state, state.upstreamLink?.state === 'signing_in'),
+            })
+          )
+        )
+      );
       const ceremonyPage = () =>
         buildRealmUrl(realm, ceremonyPagePath(flow.interactionId as string));
       switch (settled.kind) {
@@ -217,6 +234,17 @@ export default async function (fastify: FastifyInstance) {
               scriptNonce: reply.cspNonce.script,
               continueTo: ceremonyPage(),
               returnPath: WALLET_RETURN_PATH,
+            })
+          );
+        case 'continues':
+          return sendHtml(
+            reply,
+            walletSignedInPage({
+              cspNonce: reply.cspNonce.style,
+              scriptNonce: reply.cspNonce.script,
+              continueTo: ceremonyPage(),
+              returnPath: WALLET_RETURN_PATH,
+              furtherStep: true,
             })
           );
         case 'linked':

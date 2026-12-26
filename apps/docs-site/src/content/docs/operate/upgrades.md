@@ -4093,6 +4093,13 @@ most 100 resources, and about 64 KiB of them.
 There is nothing to do. On a large deployment, run the migrations at a quiet
 time.
 
+### Sign-ins with a wallet may ask for one more step
+
+A sign-in with a wallet now follows the realm's MFA policy (`signIn.mfa`). A
+person whose realm asks for a second factor proves a passkey or an authenticator
+app's code after the credential, or sets one up. Nothing changes in a realm whose
+policy is `off`.
+
 ### The `delivery` and `api` roles need new grants for SSF subjects
 
 Migration 0131 adds the column `ended_at` to `ssf_stream_subjects` and the

@@ -1521,6 +1521,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a set of recovery codes shown again in one sign-in counts on the sign-in's
   round limits.
 - **fastify raised to 5.12.10.**
+- **A sign-in with a wallet follows the realm's MFA policy** (ADR-017 Decision
+  4). Where the realm asks for a second factor, the person proves a passkey or an
+  authenticator app's code after the credential, or sets one up. **Upgrading:** a
+  realm whose `signIn.mfa` is `off` sees no change. See the upgrade guide.
 - **An SSF stream hears nothing new about a user once the hourly sweep has seen
   the relation end**, also while it is paused or its deliveries are failing.
   Events already queued are still sent, the one that tells of the end among

@@ -110,6 +110,11 @@ export const WALLET_SIGNED_IN_TITLE = "You're signed in";
 export const WALLET_SIGNED_IN =
   "Go back to the tab or window where you started — it's continuing there on its own.";
 
+/** The same page, where the sign-in owes a further step: nobody is signed in yet. */
+export const WALLET_CONTINUES_TITLE = 'One more step';
+export const WALLET_CONTINUES =
+  'Your wallet confirmed it was you. Go back to the tab or window where you started to finish signing in.';
+
 /**
  * The inline script both return-leg pages carry: scrub the Response Code from
  * the address bar (#405).
@@ -191,14 +196,18 @@ export function walletReturnRefusalPage(opts: {
  * @param opts.continueTo - the interaction's ceremony page, built from the
  * flow record and the realm, never from the request.
  * @param opts.returnPath - the route's own path, for the address-bar scrub.
+ * @param opts.furtherStep - the sign-in owes a further step, such as the
+ * realm's second factor: the page says so, and claims no sign-in.
  */
 export function walletSignedInPage(opts: {
   cspNonce: string;
   scriptNonce: string;
   continueTo: string;
   returnPath: string;
+  furtherStep?: boolean;
 }): string {
-  const { cspNonce, scriptNonce, continueTo, returnPath } = opts;
+  const { cspNonce, scriptNonce, continueTo, returnPath, furtherStep = false } = opts;
+  const title = furtherStep ? WALLET_CONTINUES_TITLE : WALLET_SIGNED_IN_TITLE;
 
   return render(
     html`<!doctype html>
@@ -207,13 +216,13 @@ export function walletSignedInPage(opts: {
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width,initial-scale=1" />
           <meta name="robots" content="noindex" />
-          <title>${WALLET_SIGNED_IN_TITLE} — QAuth</title>
+          <title>${title} — QAuth</title>
           ${walletPageStyles(cspNonce)}
         </head>
         <body>
           <div class="card">
-            <h1>${WALLET_SIGNED_IN_TITLE}</h1>
-            <p role="status">${WALLET_SIGNED_IN}</p>
+            <h1>${title}</h1>
+            <p role="status">${furtherStep ? WALLET_CONTINUES : WALLET_SIGNED_IN}</p>
             <a class="alt-action" href="${continueTo}">Continue here instead</a>
           </div>
           ${scrubResponseCodeScript(scriptNonce, returnPath)}

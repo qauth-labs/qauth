@@ -154,6 +154,7 @@ export {
   type UpstreamProviderEntry,
   type UpstreamStarter,
   type UpstreamStartOutcome,
+  type WalletProof,
 } from '@qauth-labs/server-sign-in-engine';
 // The step grammar's part the Interaction API's routes read (#616).
 export {

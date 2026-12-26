@@ -1015,6 +1015,7 @@ async function decideAnswer(
       given: read.answer as Record<string, unknown>,
       restart: async () =>
         decisionOf(reply, await engine.advance(null, null, context(Date.now())), answer.receivedAt),
+      complete: (proof) => engine.completeWallet(proof, context(answer.receivedAt)),
       answered,
       mailer,
     });
@@ -1065,12 +1066,21 @@ async function decideAnswer(
     result.signIn.registered !== true &&
     result.signIn.recovered !== true
   ) {
-    // A sign-in an upstream provider proved, that a later step (a code)
-    // completed here: the provider is how the person signed in. A
-    // registration (#640) and a password reset (#642) sign nobody in.
-    answered.signedIn({
-      method: signedInMethodOf(state.signInTransaction?.verified ?? [], result.signIn.amr ?? []),
-    });
+    // A sign-in an upstream provider or a wallet (#620) proved, that a later
+    // step (a code) completed here: the provider, or the wallet, is how the
+    // person signed in. A registration (#640) and a password reset (#642)
+    // sign nobody in.
+    const { wallet } = result.signIn;
+    answered.signedIn(
+      wallet !== undefined
+        ? { method: 'wallet', verifierProfile: wallet.verifierProfile }
+        : {
+            method: signedInMethodOf(
+              state.signInTransaction?.verified ?? [],
+              result.signIn.amr ?? []
+            ),
+          }
+    );
   }
   if (state.purpose === 'mailed_pass' && result.kind === 'complete') {
     // The start a mailed pass carries finished (#637): the reset or the

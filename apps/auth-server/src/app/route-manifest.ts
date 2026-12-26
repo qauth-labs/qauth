@@ -349,6 +349,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'refreshTokens',
       'sessions',
       'tokenMappers',
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.

@@ -81,8 +81,12 @@ vi.mock('../helpers/wallet-presentation', () => ({
   linkWalletPresentation: vi.fn(),
 }));
 
-/** The engine the routes build: one stand-in, which only the way back to the first step runs. */
-const engine = vi.hoisted(() => ({ advance: vi.fn() }));
+/**
+ * The engine the routes build, one stand-in: the way back to the first step
+ * runs it, and a wallet's proof, which completes the sign-in unless a test
+ * says otherwise.
+ */
+const engine = vi.hoisted(() => ({ advance: vi.fn(), completeWallet: vi.fn() }));
 
 vi.mock('@qauth-labs/fastify-plugin-sign-in-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@qauth-labs/fastify-plugin-sign-in-engine')>()),
@@ -113,6 +117,7 @@ vi.mock('../helpers/authorization-interaction', async (importOriginal) => ({
   finishAuthorization,
 }));
 
+import type { WalletProof } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { defined } from '@qauth-labs/shared-testing/defined';
 
 import {
@@ -553,6 +558,14 @@ beforeEach(async () => {
   updateLastLogin = vi.fn(async () => undefined);
   findCredential = vi.fn(async () => undefined);
   engine.advance.mockReset().mockResolvedValue(FIRST_ROUND);
+  engine.completeWallet.mockReset().mockImplementation(async (proof: WalletProof) => {
+    const { userId, ...wallet } = proof;
+    return {
+      kind: 'complete',
+      transaction: null,
+      signIn: { subject: userId, amr: [], authTime: Date.now(), wallet },
+    };
+  });
   finishAuthorization.mockReset().mockResolvedValue(CODE_LOCATION);
   vi.mocked(resolveWalletPresentation).mockReset().mockResolvedValue({ status: 'rejected' });
   vi.mocked(linkWalletPresentation).mockReset().mockResolvedValue({ status: 'rejected' });
@@ -882,17 +895,21 @@ describe('wallet sign-in: a wallet on another device', () => {
     });
   });
 
-  // A disablement that commits while the account is read is not seen by the
-  // read: the session counts from before it (#748).
+  // A disablement that commits while the engine reads the account is not seen
+  // by the read: the session counts from before it (#748).
   it('counts the session from the time taken before the account is read (#748)', async () => {
     const { browser, id, flow } = await startSignIn('other');
     wallet(flow);
     vi.mocked(resolveWalletPresentation).mockResolvedValue(AUTHENTICATED);
     vi.useFakeTimers({ toFake: ['Date'] });
     const beforeRead = Date.now();
-    findById.mockImplementation(async (realmId: string, userId: string) => {
+    engine.completeWallet.mockImplementation(async ({ userId, ...proved }: WalletProof) => {
       vi.setSystemTime(Date.now() + 5_000);
-      return { id: userId, realmId, enabled: true };
+      return {
+        kind: 'complete',
+        transaction: null,
+        signIn: { subject: userId, amr: [], authTime: Date.now(), wallet: proved },
+      };
     });
     await browser.answer(id, { type: PRESENTATION });
     expect(sessions.service.create.mock.calls[0]?.[0].issuedAt).toBe(beforeRead);

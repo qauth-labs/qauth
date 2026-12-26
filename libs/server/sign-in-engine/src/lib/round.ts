@@ -9,7 +9,7 @@ import type { EmailCodePurpose } from './email-code';
 import type { AuditSink, SignInAuditReason, UpstreamProviderEntry } from './ports';
 import type { RoundEnvironment } from './round-limits';
 import type { ProvedAccount } from './steps/handler';
-import type { SignInTransaction } from './transaction';
+import type { SignInTransaction, WalletSignIn } from './transaction';
 
 /** The answer a round carries, as the transport received it. */
 export interface RoundAnswer {
@@ -116,6 +116,16 @@ export interface UpstreamProof {
    * emailed code when the account is not verified. Absent when it gave none.
    */
   readonly address?: string;
+}
+
+/**
+ * What a wallet's credential proved (#620), for `SignInEngine.completeWallet`:
+ * the transport validated the presentation and found the account the
+ * credential is linked to.
+ */
+export interface WalletProof extends WalletSignIn {
+  /** The user id of the account the credential is linked to. */
+  readonly userId: string;
 }
 
 /** What a round is for: the transport's view of the request, already checked by its own rules 1 and 2. */
@@ -279,6 +289,13 @@ export interface SignedIn {
    * finished another way.
    */
   readonly upstream?: string;
+  /**
+   * What the wallet's credential that signed the person in proved (#620). It
+   * adds no `amr` value, so this is the one place the transport learns it: the
+   * assurance level goes to the browser session, the verifier profile to the
+   * sign-in's event. Absent for every other sign-in.
+   */
+  readonly wallet?: WalletSignIn;
   readonly registered?: undefined;
   readonly recovered?: undefined;
 }

@@ -116,6 +116,12 @@ export interface SignInTransaction {
    */
   readonly upstream?: { readonly provider: string; readonly address?: string };
   /**
+   * What a wallet's credential proved, when one signed the person in (#620):
+   * no step of the grammar proves it, so `verified` names none, and it adds no
+   * `amr` value. The completed sign-in carries it.
+   */
+  readonly wallet?: WalletSignIn;
+  /**
    * The flow, when it is not a sign-in: `register` for a registration
    * (#640), set at round 0 from the request's `prompt=create`; `reset` for
    * the owner's password reset (#642), set at round 0 by a transport that
@@ -212,6 +218,17 @@ export interface SignInTransaction {
    * holds a subject with no `authTime` from then on.
    */
   readonly newAccount?: true;
+}
+
+/** The assurance levels a wallet's credential can establish above `low`. */
+export const WALLET_ASSURANCE_LEVELS = Object.freeze(['substantial', 'high'] as const);
+
+/** What a wallet's credential proved beside the account: see {@link SignInTransaction.wallet}. */
+export interface WalletSignIn {
+  /** The verifier profile the credential was checked under. */
+  readonly verifierProfile: string;
+  /** The assurance the credential and its issuer established; absent when none above `low`. */
+  readonly assuranceLevel?: (typeof WALLET_ASSURANCE_LEVELS)[number];
 }
 
 /** What a transaction holds of the unclaimed account its proof ends: see {@link SignInTransaction.unclaimedProved}. */
@@ -334,6 +351,12 @@ export const signInTransactionSchema = z.strictObject({
       address: z.string().min(3).max(254).optional(),
     })
     .optional(),
+  wallet: z
+    .strictObject({
+      verifierProfile: z.string().min(1).max(128),
+      assuranceLevel: z.enum(WALLET_ASSURANCE_LEVELS).optional(),
+    })
+    .optional(),
   flow: z.enum(['register', 'reset']).optional(),
   captcha: z
     .unknown()
@@ -409,6 +432,7 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
     breachedPassword,
     updatePasswordRequired,
     upstream,
+    wallet,
     flow,
     captcha,
     captchaPassed,
@@ -474,6 +498,17 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
   if (updatePasswordRequired === true && subject === undefined) return null;
   // The provider's address is kept only once its callback fixed the subject.
   if (upstream?.address !== undefined && subject === undefined) return null;
+  // A wallet's credential signs in, and proves the account by itself: no
+  // provider, no registration and no reset stands beside it.
+  if (
+    wallet !== undefined &&
+    (subject === undefined ||
+      authTime === undefined ||
+      flow !== undefined ||
+      upstream !== undefined)
+  ) {
+    return null;
+  }
   // A registration never goes out to an upstream provider (#640).
   if (flow === 'register' && upstream !== undefined) return null;
   // A recovery-code set is issued only to the account a factor proved (#649),
@@ -546,6 +581,16 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
             ...(upstream.address === undefined ? {} : { address: upstream.address }),
           },
         }),
+    ...(wallet === undefined
+      ? {}
+      : {
+          wallet: {
+            verifierProfile: wallet.verifierProfile,
+            ...(wallet.assuranceLevel === undefined
+              ? {}
+              : { assuranceLevel: wallet.assuranceLevel }),
+          },
+        }),
     ...(flow === undefined ? {} : { flow }),
     ...(captcha === undefined ? {} : { captcha }),
     ...(captchaPassed === undefined ? {} : { captchaPassed }),
@@ -578,6 +623,7 @@ export function freezeTransaction(transaction: SignInTransaction): SignInTransac
   const {
     emailCode,
     upstream,
+    wallet,
     captcha,
     captchaPassed,
     recoveryCodesShown,
@@ -594,6 +640,7 @@ export function freezeTransaction(transaction: SignInTransaction): SignInTransac
     verified: Object.freeze(transaction.verified.map((step) => Object.freeze({ ...step }))),
     ...(emailCode === undefined ? {} : { emailCode: Object.freeze({ ...emailCode }) }),
     ...(upstream === undefined ? {} : { upstream: Object.freeze({ ...upstream }) }),
+    ...(wallet === undefined ? {} : { wallet: Object.freeze({ ...wallet }) }),
     ...(captcha === undefined ? {} : { captcha: Object.freeze({ ...captcha }) }),
     ...(captchaPassed === undefined ? {} : { captchaPassed }),
     ...(recoveryCodesShown === undefined ? {} : { recoveryCodesShown }),

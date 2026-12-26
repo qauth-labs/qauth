@@ -779,6 +779,10 @@ export function decisionOf(
             ? {}
             : { newCredentialIds: [...result.signIn.newCredentials] }),
           ...(result.signIn.upstream === undefined ? {} : { upstream: result.signIn.upstream }),
+          // What a wallet's credential established (#237), which `acr` says.
+          ...(result.signIn.wallet === undefined
+            ? {}
+            : { assuranceLevel: result.signIn.wallet.assuranceLevel ?? null }),
         },
       };
     case 'refused':

@@ -1077,7 +1077,9 @@ Any other rule that needs a step the client did not list answers `redirect_to_we
   disabled authenticator (Decision 7) still counts as bound, so disabling a factor never lowers what
   a login must prove; so does one of a method the realm does not allow (#1504). Wallet credentials are outside the ranking
   ([ADR-009 §6](./009-wallet-account-resolution.md) "Wallet presentation is onboarding and
-  assurance-raising, not session authentication"). An upstream sign-in ranks with the password,
+  assurance-raising, not session authentication"): a wallet sign-in never lowers what the account
+  must prove. The credential counts as a first factor, and the realm's MFA policy then asks for a
+  second one, a passkey or an authenticator app's code (amended 2026-12-27, maintainer). An upstream sign-in ranks with the password,
   below a passkey (decided 2026-10-23, maintainer). After an upstream sign-in on a passkey-bound
   account the next step is `webauthn_get`, as after a correct password. Linking proved both
   identities once (#670), but it bounds nothing that happens later. Whoever takes over the upstream
