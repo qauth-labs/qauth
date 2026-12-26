@@ -111,3 +111,24 @@ export async function signInNotBefore(
   if (changed === null) return reset;
   return Math.max(reset, changed);
 }
+
+/**
+ * Whether a password change, a reset or a credential's removal overtook a
+ * sign-in whose last round came in at `receivedAt`: that round was judged by
+ * what the account held before. Asked once the sign-in's session is stored,
+ * so no order of the two leaves it live: a change that writes its cutoff
+ * after this read finds the session among those it ends. The reset counts
+ * without its margin: a sign-in with the new password right after it stands.
+ */
+export async function signInOvertaken(
+  fastify: FastifyInstance,
+  realmId: string,
+  userId: string,
+  receivedAt: number
+): Promise<boolean> {
+  const [reset, changed] = await Promise.all([
+    fastify.sessionEpochs.lastReset({ realmId, userId }),
+    passwordChangeNotBefore(fastify, realmId, userId),
+  ]);
+  return [reset, changed].some((at) => at !== null && at >= receivedAt);
+}

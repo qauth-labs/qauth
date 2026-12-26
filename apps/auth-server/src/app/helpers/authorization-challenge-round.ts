@@ -53,6 +53,7 @@ import {
   frozenRequestOf,
 } from './authorization-challenge-request';
 import { mintAuthorizationCode } from './authorization-code';
+import { endBrowserSession } from './browser-session';
 import { isAgentClient } from './client-kind';
 import { unmetClientSignInPolicy } from './client-sign-in-session';
 import { resolveIssuerIdentifier } from './discovery';
@@ -65,6 +66,7 @@ import {
 } from './interaction-engines';
 import { interactionStepSchema } from './interaction-record';
 import { ladderEndUserIp } from './password-attempts';
+import { signInOvertaken } from './password-reset';
 import { realmIssuer } from './realm-url';
 import type { RealmRow } from './request-realm';
 import { emitUserEvent } from './user-events';
@@ -550,7 +552,7 @@ export function createChallengeRounds(
             // A replay or a reset ended it while the round ran: no code.
             if (!completed) return refuseSession('ended');
           }
-          const code = await mintChallengeCode(fastify, request, {
+          const minted = await mintChallengeCode(fastify, request, {
             realm,
             client,
             endUserIp,
@@ -558,9 +560,28 @@ export function createChallengeRounds(
             signIn: result.signIn,
             dpopJkt,
           });
+          // The password changed, or a credential went, while this round was
+          // checked: the session just written ends, and its code with it. A
+          // registration or a reset proved no older password.
+          if (
+            signedInOf(result.signIn) !== null &&
+            (await signInOvertaken(fastify, realm.id, result.signIn.subject, receivedAt))
+          ) {
+            if (minted.sid !== null) {
+              await endBrowserSession(
+                fastify,
+                realm.id,
+                minted.sid,
+                'reset',
+                { type: 'system' },
+                result.signIn.subject
+              );
+            }
+            return refuseSession('ended');
+          }
           return {
             status: 200,
-            body: { authorization_code: code, iss: issuer },
+            body: { authorization_code: minted.code, iss: issuer },
             step: stepLabel,
             outcome: 'code',
           };
@@ -740,7 +761,7 @@ async function mintChallengeCode(
   fastify: FastifyInstance,
   request: FastifyRequest,
   mint: ChallengeMint
-): Promise<string> {
+): Promise<{ readonly code: string; readonly sid: string | null }> {
   const { realm, client, endUserIp, grant, signIn, dpopJkt } = mint;
   const finished = finishedBy(signIn);
   const signedIn = signedInOf(signIn);
@@ -820,6 +841,6 @@ async function mintChallengeCode(
       {},
       { ...userEvent, tx }
     );
-    return minted.code;
+    return minted;
   }, MINT_TRANSACTION);
 }

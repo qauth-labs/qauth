@@ -94,6 +94,7 @@ import {
   offeredSwitchSignals,
   withSwitchAlternatives,
 } from './interaction-switch';
+import { signInOvertaken } from './password-reset';
 import { profileStepPersonal, signInStands } from './profile-step';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
@@ -2213,6 +2214,14 @@ async function settleAnswer(
     ...(signIn.upstream === undefined ? {} : { upstream: signIn.upstream }),
   });
   settled.session = { realmId: session.realmId, sid: session.sid };
+  // The password changed, or a credential went, while this answer was
+  // checked: the refusal ends the session just created.
+  if (
+    signIn.issuedAt !== undefined &&
+    (await signInOvertaken(request.server, taken.realmId, signIn.userId, signIn.issuedAt))
+  ) {
+    refuse(request, 'session_ended');
+  }
   // Signed now, with the realm's cookie key from the signer (#493): a signer
   // that cannot answer fails the answer here, before the record is bound to a
   // new secret, and the session just created ends with the turn given back.

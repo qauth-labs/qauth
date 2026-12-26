@@ -174,6 +174,9 @@ function stub() {
   memory = createMemoryInteractionRedis();
   return {
     redis: memory,
+    sessionEpochs: { lastReset: vi.fn(async () => null) },
+    sessionService: { revoke: vi.fn(async () => ({ outcome: 'ended' })) },
+    log: { warn: vi.fn(), error: vi.fn() },
     policyStore: testPolicyStore(),
     repositories: {
       protectedResources: { listByRealm: vi.fn(async () => []) },
@@ -348,6 +351,34 @@ describe('round 0', () => {
       listing: [PASSWORD, PASSWORD_RESET, EMAIL_CODE],
       request: { response_type: 'code', login_hint: 'alice@example.com' },
     });
+  });
+
+  it('ends the session and answers invalid_session when the password changed during the round', async () => {
+    const fastify = stub();
+    mintMock.mockResolvedValueOnce({ code: 'code-1', sid: 'app-sign-in-sid' });
+    const { engines } = fakeEngines(() => {
+      memory.strings.set(REDIS_KEYS.PASSWORD_CHANGED(REALM.id, USER), {
+        value: String(Date.now() + 1),
+      });
+      return {
+        kind: 'complete',
+        transaction: null,
+        signIn: { subject: USER, amr: ['pwd'], authTime: Date.now() },
+      } as RoundResult;
+    });
+
+    const answer = await round(fastify, engines, {
+      ...ROUND_0,
+      qauth_interaction_type: PASSWORD,
+      login_hint: 'alice@example.com',
+      password: 'the old one',
+    });
+
+    expect(answer).toMatchObject({ status: 400, body: { error: 'invalid_session' } });
+    expect(answer.body).not.toHaveProperty('authorization_code');
+    expect(fastify.sessionService.revoke).toHaveBeenCalledWith(
+      expect.objectContaining({ realmId: REALM.id, sid: 'app-sign-in-sid', userId: USER })
+    );
   });
 
   it('answers a wrong eager password with the same step and invalid_credentials, counting it', async () => {

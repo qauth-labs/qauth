@@ -214,7 +214,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     const minted = await mintAuthorizationCode(fastify, PKCE_LESS_GRANT);
 
-    expect(minted).toEqual({ code: expect.any(String) });
+    expect(minted).toMatchObject({ code: expect.any(String) });
     expect(findClient).toHaveBeenCalledExactlyOnceWith('realm-1', 'client-row-1', tx);
     // No challenge, and so no method: the row never reads as PKCE-bound.
     expect(create.mock.calls[0]?.[0]).toMatchObject({
@@ -431,7 +431,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     const minted = await mintAuthorizationCode(fastify, SESSION_GRANT);
 
-    expect(minted).toEqual({ code: expect.any(String) });
+    expect(minted).toMatchObject({ code: expect.any(String) });
     expect(recordClient).toHaveBeenCalledExactlyOnceWith('realm-1', 'sid-1', 'client-row-1', tx);
     expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId: 'sid-1' });
     expect(create.mock.calls[0]?.[1]).toBe(tx);
@@ -482,7 +482,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       },
     });
 
-    expect(minted).toEqual({ code: expect.any(String) });
+    expect(minted).toMatchObject({ code: expect.any(String) });
     expect(sessionCreate).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         realmId: 'realm-1',
@@ -502,6 +502,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       'client-row-1',
       tx
     );
+    expect(minted).toMatchObject({ sid: 'logout-only-sid' });
     // No authentication on the code: only the session's `sid` and end.
     expect(create.mock.calls[0]?.[0]).toMatchObject({
       sessionId: 'logout-only-sid',
@@ -536,7 +537,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       },
     });
 
-    expect(minted).toEqual({ code: expect.any(String) });
+    expect(minted).toMatchObject({ code: expect.any(String) });
     expect(sessionCreate).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         realmId: 'realm-1',
@@ -631,7 +632,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     expect(create).toHaveBeenCalledTimes(2);
     const [first, second] = create.mock.calls.map(([row]) => row.code);
     expect(first).not.toBe(second);
-    expect(minted).toEqual({ code: second });
+    expect(minted).toMatchObject({ code: second });
   });
 
   it('gives up after three collisions', async () => {
