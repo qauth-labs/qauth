@@ -585,6 +585,7 @@ describe('startDeliveryRole', () => {
           realmId: REALM,
           typeRules: { [SIGNED_IN]: { clientId: 'c'.repeat(256) } },
         },
+        { id: 'bad-each', realmId: REALM, eachClient: 'webhook' as never },
       ]),
     ]);
     store.append(envelope());
@@ -595,7 +596,16 @@ describe('startDeliveryRole', () => {
       ([, message]) =>
         message === 'a delivery route listed a malformed destination; it receives nothing'
     );
-    expect(malformed).toHaveLength(7);
+    expect(malformed).toHaveLength(8);
+  });
+
+  it('hands the store a destination that stands for every client of its realm', async () => {
+    const listed = { id: REALM, realmId: REALM, eachClient: 'backchannel_logout' } as const;
+    const { clock, store } = await setup((clock) => [route(clock, [listed])]);
+    const fanOut = vi.spyOn(store, 'fanOut');
+    await clock.advanceBy(POLL);
+    await vi.waitFor(() => expect(fanOut).toHaveBeenCalled());
+    expect(fanOut.mock.calls[0]?.[0].destinations).toEqual([expect.objectContaining(listed)]);
   });
 
   it('fails an event the store cannot read, without calling the route', async () => {

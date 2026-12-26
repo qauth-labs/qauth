@@ -504,7 +504,7 @@ class Runner implements DeliveryRole {
   /** A route's destination with its kind, or `undefined` (logged once) when it is malformed. */
   private checkDestination(kind: string, value: unknown): DeliveryDestination | undefined {
     const candidate = (value ?? {}) as Partial<DeliveryDestination>;
-    const { id, realmId, types, categories, subjects, typeRules } = candidate;
+    const { id, realmId, types, categories, subjects, typeRules, eachClient } = candidate;
     const listOf = (list: unknown): boolean =>
       Array.isArray(list) && list.every((item) => typeof item === 'string');
     const subjectsOf = (list: unknown): boolean =>
@@ -538,7 +538,8 @@ class Runner implements DeliveryRole {
       (types !== undefined && !listOf(types)) ||
       (categories !== undefined && !listOf(categories)) ||
       (subjects !== undefined && !subjectsOf(subjects)) ||
-      (typeRules !== undefined && !rulesOf(typeRules))
+      (typeRules !== undefined && !rulesOf(typeRules)) ||
+      (eachClient !== undefined && eachClient !== 'backchannel_logout')
     ) {
       const key = destinationKey(kind, String(id));
       if (!this.reported.has(key)) {
@@ -572,6 +573,7 @@ class Runner implements DeliveryRole {
               ])
             ),
           }),
+      ...(eachClient === undefined ? {} : { eachClient }),
     };
   }
 

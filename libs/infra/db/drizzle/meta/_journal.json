@@ -904,6 +904,13 @@
       "when": 1798115690939,
       "tag": "0128_admin_approvals_retention_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1798297063710,
+      "tag": "0129_oauth_clients_backchannel_logout_realm_index",
+      "breakpoints": true
     }
   ]
 }

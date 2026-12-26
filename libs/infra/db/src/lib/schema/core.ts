@@ -1045,6 +1045,11 @@ export const oauthClients = pgTable(
       .on(t.enabled)
       .where(sql`${t.enabled} = true`),
     index('idx_oauth_clients_realm_client_id_enabled').on(t.realmId, t.clientId, t.enabled),
+    // The realms with a client that receives back-channel logout, which the
+    // delivery role asks for every cycle.
+    index('idx_oauth_clients_backchannel_logout_realm')
+      .on(t.realmId)
+      .where(sql`${t.backchannelLogoutUri} is not null and ${t.enabled} and not ${t.suspended}`),
     check(
       'oauth_clients_audience_is_array',
       sql`${t.audience} IS NULL OR jsonb_typeof(${t.audience}) = 'array'`

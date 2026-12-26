@@ -5,17 +5,13 @@
  * `@qauth-labs/server-backchannel-logout` reads them through it.
  */
 
-/** A client the route lists for the fan-out. */
-export interface BackchannelLogoutClientDestination {
+/** A client as one delivery attempt reads it. */
+export interface BackchannelLogoutClientForDelivery {
   /** `oauth_clients.id`. */
   readonly id: string;
   readonly realmId: string;
   /** The public `client_id` the events of the client's sessions name. */
   readonly clientId: string;
-}
-
-/** A client as one delivery attempt reads it. */
-export interface BackchannelLogoutClientForDelivery extends BackchannelLogoutClientDestination {
   /** Its `backchannel_logout_uri` now; `null` once removed. */
   readonly uri: string | null;
   /** Who set the URI: the client at registration, or an admin. */
@@ -39,8 +35,8 @@ export interface BackchannelLogoutClientForDelivery extends BackchannelLogoutCli
  * columns they name (`EVENT_DELIVERY_COLUMNS`).
  */
 export interface BackchannelLogoutClientsRepository {
-  /** The enabled, unsuspended clients with a `backchannel_logout_uri`, of every realm, by id. */
-  listDestinations(): Promise<BackchannelLogoutClientDestination[]>;
+  /** The ids of the realms with an enabled, unsuspended client that has a `backchannel_logout_uri`. */
+  listRealms(): Promise<string[]>;
   /** One client, whatever its state, or `undefined` when it does not exist. */
   findForDelivery(id: string): Promise<BackchannelLogoutClientForDelivery | undefined>;
 }

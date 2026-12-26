@@ -1491,6 +1491,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The delivery role finds a back-channel logout client by the event that
+  names it.** It no longer lists every client with a `backchannel_logout_uri` in
+  each cycle, so its work follows the sessions that end. What a client receives
+  is unchanged. **Upgrading:** the migration builds an index on `oauth_clients`;
+  registering or changing a client waits until it is done.
 - **A wallet's Disclosures must be canonical base64url.** A presentation with a
   Disclosure in any other spelling, padded or with a character outside the
   alphabet, is refused before its claims are read. SD-JWT encodes them so

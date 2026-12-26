@@ -1,5 +1,5 @@
 import type { EventCategory } from '@qauth-labs/shared-events';
-import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 
 import type {
   ClaimedEventDelivery,
@@ -18,6 +18,7 @@ import {
   type EventPosition,
   type EventPositionParts,
 } from '../events/position';
+import { oauthClients } from '../schema/core';
 import {
   EVENT_DELIVERY_RESPONSE_EXCERPT_MAX_LENGTH,
   eventDeliveries,
@@ -25,6 +26,7 @@ import {
   eventDeliveryPositions,
 } from '../schema/event-deliveries';
 import { events } from '../schema/events';
+import { receivesBackchannelLogout } from './backchannel-logout-clients.repository';
 import {
   ENVELOPE_COLUMNS,
   envelopeOf,
@@ -253,6 +255,10 @@ function matches(filter: FanOutFilter, event: FanOutEventRow): boolean {
  * - the read horizon, when the realm has no position: nothing below it is
  *   fanned out any more, and the events at or past it are not final.
  *
+ * A destination listed with `eachClient` stands for clients it does not name,
+ * so every pending delivery of its kind in the realm counts; the delivery
+ * role ends one to a client that is disabled now at its next attempt.
+ *
  * With `served`, a disabled destination does not block. For a route kind in
  * `served.kinds`, only the listed destinations count: a pending delivery to
  * any other destination of that kind is ignored, and so is the kind's
@@ -278,6 +284,11 @@ export async function offeredPosition(
   const listed = (served?.destinations ?? []).filter(
     (destination) =>
       destination.realmId.toLowerCase() === realmId && servedKinds.includes(destination.kind)
+  );
+  const wholeKinds = sql.param(
+    listed.flatMap((destination) =>
+      destination.eachClient === undefined ? [] : [destination.kind]
+    )
   );
   const listedKinds = sql.param(listed.map((destination) => destination.kind));
   const listedIds = sql.param(listed.map((destination) => destination.id));
@@ -306,6 +317,7 @@ export async function offeredPosition(
       from ${eventDeliveries}
       where ${eventDeliveries.realmId} = ${realmId} and ${eventDeliveries.status} = 'pending'
         and (not (${eventDeliveries.destinationKind} = any(${sql.param(servedKinds)}::text[]))
+          or ${eventDeliveries.destinationKind} = any(${wholeKinds}::text[])
           or exists (
             select 1 from unnest(${listedKinds}::text[], ${listedIds}::text[]) as "listed"("kind", "id")
             where "listed"."kind" = ${eventDeliveries.destinationKind}
@@ -439,17 +451,45 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
         const xids: string[] = [];
         const seqs: string[] = [];
         const times: string[] = [];
+        const add = (destinationId: string, event: FanOutEventRow & { id: string }): void => {
+          kinds.push(kind);
+          ids.push(destinationId);
+          eventIds.push(event.id);
+          xids.push(event.xid);
+          seqs.push(event.seq);
+          times.push(event.time);
+        };
         const filters = destinations.map(fanOutFilter);
+        const listed = filters.filter(({ destination }) => destination.eachClient === undefined);
+        const eachClient = filters.filter(
+          ({ destination }) => destination.eachClient !== undefined
+        );
+        const named: Array<{ clientId: string; event: FanOutEventRow & { id: string } }> = [];
         for (const event of read) {
-          for (const filter of filters) {
-            if (!matches(filter, event)) continue;
-            const { destination } = filter;
-            kinds.push(destination.kind);
-            ids.push(destination.id);
-            eventIds.push(event.id);
-            xids.push(event.xid);
-            seqs.push(event.seq);
-            times.push(event.time);
+          for (const filter of listed) {
+            if (matches(filter, event)) add(filter.destination.id, event);
+          }
+          if (event.client_id !== null && eachClient.some((filter) => matches(filter, event))) {
+            named.push({ clientId: event.client_id, event });
+          }
+        }
+        if (named.length > 0) {
+          // Only the clients this page names, by the unique (realm_id,
+          // client_id) index: at most one page of them.
+          const receivers = await tx
+            .select({ id: oauthClients.id, clientId: oauthClients.clientId })
+            .from(oauthClients)
+            .where(
+              and(
+                eq(oauthClients.realmId, realmId),
+                inArray(oauthClients.clientId, [...new Set(named.map(({ clientId }) => clientId))]),
+                receivesBackchannelLogout
+              )
+            );
+          const rowIds = new Map(receivers.map((client) => [client.clientId, client.id]));
+          for (const { clientId, event } of named) {
+            const id = rowIds.get(clientId);
+            if (id !== undefined) add(id, event);
           }
         }
         let deliveries = 0;

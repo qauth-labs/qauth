@@ -79,7 +79,7 @@ function setup(
 ) {
   const found = 'found' in options ? options.found : client();
   const clients: BackchannelLogoutClientSource = {
-    listDestinations: vi.fn(async () => [{ id: CLIENT_ROW, realmId: REALM, clientId: 'rp' }]),
+    listRealms: vi.fn(async () => [REALM]),
     findForDelivery: vi.fn(async () => found),
   };
   const request = vi.fn(async (call: EgressRequest) => {
@@ -107,7 +107,7 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
     expect(getEventType(CLIENT_SESSION_ENDED_EVENT)?.name).toBe('user.client_session_ended');
   });
 
-  it('lists each client with a URI, taking only the events that name it', async () => {
+  it('lists each realm with a client that has a URI, and leaves the client to the event that names it', async () => {
     const { route } = setup();
 
     expect(route.kind).toBe('backchannel_logout');
@@ -115,10 +115,10 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
     expect(route.backfillMs).toBe(24 * 60 * 60 * 1000);
     expect(await route.destinations()).toEqual([
       {
-        id: CLIENT_ROW,
+        id: REALM,
         realmId: REALM,
         types: [CLIENT_SESSION_ENDED_EVENT],
-        typeRules: { [CLIENT_SESSION_ENDED_EVENT]: { clientId: 'rp' } },
+        eachClient: 'backchannel_logout',
       },
     ]);
   });
@@ -213,7 +213,7 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
   it('keeps the jti of a delivery across its retries, and signs a fresh iat and exp each time (§2.4 jti)', async () => {
     let now = NOW;
     const clients: BackchannelLogoutClientSource = {
-      listDestinations: vi.fn(async () => []),
+      listRealms: vi.fn(async () => []),
       findForDelivery: vi.fn(async () => client()),
     };
     const signEventToken = vi.fn(async () => ({ token: 't' }));
