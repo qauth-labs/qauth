@@ -4,7 +4,8 @@ import type {
   SMTPSentMessageInfo,
   Transport,
 } from 'nodemailer';
-import SMTPConnection from 'nodemailer/lib/smtp-connection';
+
+import type { SmtpProcess } from './smtp-process';
 
 /** What {@link SmtpConnectionTransport} sends with: nodemailer's SMTP options and a password login. */
 export interface SmtpConnectionTransportOptions extends SMTPConnectionOptions {
@@ -14,17 +15,11 @@ export interface SmtpConnectionTransportOptions extends SMTPConnectionOptions {
 
 /**
  * A nodemailer transport that sends each mail over one connection of
- * nodemailer's own SMTP client, `SMTPConnection` (#1210).
- *
- * nodemailer's SMTP transport opens the connection, upgrades it with
- * STARTTLS and closes it inside `sendMail`, and hands no socket out. This
- * transport runs the same steps through `SMTPConnection`, the client that
- * transport is built on, which exposes the connection's socket
- * (`_socket`, public since nodemailer 7.0.4). Once the session is set up,
- * that socket is the TLS socket on implicit TLS and after STARTTLS alike, and
- * `onSession` gets it: QAuth reads the key exchange the relay negotiated from
- * it. Connecting, TLS, STARTTLS, the login and the message are nodemailer's,
- * with the options it would get from `createTransport`.
+ * nodemailer's own SMTP client, `SMTPConnection` (#1210), in an SMTP process
+ * (`smtp-session.ts`). The mailer composes the message here; the connection,
+ * TLS, STARTTLS, the login and the message's delivery happen there, with the
+ * options nodemailer would get from `createTransport`. Once the session is set
+ * up, `onSession` gets the key exchange group the relay negotiated.
  *
  * Only what QAuth sends with is carried over: a password login from the
  * options, and the envelope and message the mailer composed. No per-mail
@@ -36,70 +31,42 @@ export class SmtpConnectionTransport implements Transport<SMTPSentMessageInfo> {
 
   constructor(
     readonly options: SmtpConnectionTransportOptions,
-    private readonly onSession?: (socket: unknown) => void
+    private readonly process: SmtpProcess,
+    private readonly onSession?: (group: string | undefined) => void
   ) {}
 
   send(
     mail: MailMessage<SMTPSentMessageInfo>,
     callback: (error: Error | null, info?: SMTPSentMessageInfo) => void
   ): void {
-    const connection = new SMTPConnection(this.options);
-    let returned = false;
-    const finish = (error: Error | null, info?: SMTPSentMessageInfo) => {
-      if (returned) return;
-      returned = true;
-      connection.close();
-      callback(error, info);
-    };
-    connection.once('error', (error: Error) => finish(error));
+    this.deliver(mail).then(
+      (info) => callback(null, info),
+      (error: unknown) => callback(error instanceof Error ? error : new Error('SMTP send failed'))
+    );
+  }
 
-    const deliver = () => {
-      const envelope = mail.message.getEnvelope();
-      const messageId = mail.message.messageId();
-      connection.send(envelope, mail.message.createReadStream(), (error, info) => {
-        if (returned) return;
-        if (error) {
-          finish(error);
-          return;
+  private async deliver(mail: MailMessage<SMTPSentMessageInfo>): Promise<SMTPSentMessageInfo> {
+    const { from, to } = mail.message.getEnvelope();
+    const messageId = mail.message.messageId();
+    const chunks: Buffer[] = [];
+    for await (const chunk of mail.message.createReadStream()) chunks.push(Buffer.from(chunk));
+    const { auth, ...options } = this.options;
+    await this.process.send(
+      {
+        options,
+        ...(auth === undefined ? {} : { auth }),
+        envelope: { from, to },
+        message: Buffer.concat(chunks).toString('base64'),
+      },
+      (group) => {
+        // What `onSession` does is never the mail's failure.
+        try {
+          this.onSession?.(group);
+        } catch {
+          // A recorder that throws leaves the mail to go out.
         }
-        finish(null, {
-          ...info,
-          envelope: { from: envelope.from, to: envelope.to },
-          messageId,
-        } as SMTPSentMessageInfo);
-      });
-    };
-
-    connection.connect((error) => {
-      if (returned) return;
-      if (error) {
-        finish(error);
-        return;
       }
-      // The session is set up: TLS is up, STARTTLS included, and the server
-      // answered EHLO over it. What `onSession` does is never the mail's
-      // failure.
-      try {
-        this.onSession?.(connection._socket);
-      } catch {
-        // A recorder that throws leaves the mail to go out.
-      }
-      const { auth } = this.options;
-      if (auth === undefined || !connection.allowsAuth) {
-        deliver();
-        return;
-      }
-      connection.login(
-        { user: auth.user, credentials: { user: auth.user, pass: auth.pass } },
-        (loginError) => {
-          if (returned) return;
-          if (loginError) {
-            finish(loginError);
-            return;
-          }
-          deliver();
-        }
-      );
-    });
+    );
+    return { envelope: { from, to }, messageId } as SMTPSentMessageInfo;
   }
 }

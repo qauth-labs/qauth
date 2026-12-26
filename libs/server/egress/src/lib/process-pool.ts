@@ -218,9 +218,8 @@ export interface OpensslSetup {
  * (`NODE_OPTIONS`) in `env`. The empty environment of a fetch process would
  * otherwise drop it: `OPENSSL_CONF` becomes `--openssl-config`, the flags in
  * {@link OPENSSL_FLAGS} are passed on, and `SSL_CERT_FILE` and `SSL_CERT_DIR`
- * go over the channel. Nothing else of the environment is read.
- *
- * @internal exported for its tests
+ * go over the channel. Nothing else of the environment is read. The mail
+ * library's SMTP processes are set up the same way.
  */
 export function opensslSetup(
   execArgv: readonly string[],

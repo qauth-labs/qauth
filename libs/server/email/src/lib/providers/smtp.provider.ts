@@ -4,11 +4,13 @@ import nodemailer from 'nodemailer';
 
 import type { EmailOptions, EmailProvider, EmailResult, SmtpProviderConfig } from '../../types';
 import {
+  normalizeSmtpHost,
   resolveSmtpDestination,
   type SmtpConnectionPolicy,
   STRICT_SMTP_CONNECTION_POLICY,
 } from '../smtp-destination';
 import { SmtpConnectionTransport } from './smtp-connection-transport';
+import { type SmtpProcess, smtpProcesses } from './smtp-process';
 
 /**
  * SMTP email provider implementation.
@@ -22,9 +24,12 @@ import { SmtpConnectionTransport } from './smtp-connection-transport';
  * without TLS (`secure: false`) must be upgraded with STARTTLS unless the
  * operator allows plaintext (`SMTP_ALLOW_PLAINTEXT`).
  *
- * Each connection's socket goes to `config.recordKeyExchange` once its
- * session is set up, after STARTTLS too (#1210), so the key exchange the
- * relay negotiated is logged.
+ * The lookup and the connection run in a process of their own, killed when the
+ * mail passes its deadline, and only so many at once (`smtp-process.ts`): no
+ * relay can hold the server's process.
+ *
+ * Each connection's key exchange group goes to `config.recordKeyExchange` once
+ * its session is set up, after STARTTLS too (#1210), so it is logged.
  */
 export class SmtpEmailProvider implements EmailProvider {
   private readonly defaultFrom?: string;
@@ -36,8 +41,11 @@ export class SmtpEmailProvider implements EmailProvider {
   }
 
   /** The transport of one mail, to the address its host resolves to now. */
-  private async transporter(): Promise<Transporter> {
-    const { address, servername } = await resolveSmtpDestination(this.config.host, this.connection);
+  private async transporter(process: SmtpProcess): Promise<Transporter> {
+    const { address, servername } = await resolveSmtpDestination(this.config.host, {
+      lookup: (hostname) => process.lookup(hostname),
+      ...this.connection,
+    });
     const transport = new SmtpConnectionTransport(
       {
         host: address,
@@ -57,6 +65,7 @@ export class SmtpEmailProvider implements EmailProvider {
           ...(servername === undefined ? {} : { servername }),
         },
       },
+      process,
       this.config.recordKeyExchange
     );
     return nodemailer.createTransport(transport);
@@ -86,8 +95,7 @@ export class SmtpEmailProvider implements EmailProvider {
         };
       }
 
-      const transporter = await this.transporter();
-      const info = await transporter.sendMail({
+      const mail = {
         from,
         to: options.to,
         subject: options.subject,
@@ -105,7 +113,11 @@ export class SmtpEmailProvider implements EmailProvider {
               })),
             }
           : {}),
-      });
+      };
+      const processes = this.config.processes ?? smtpProcesses;
+      const info = await processes.run(normalizeSmtpHost(this.config.host), async (process) =>
+        (await this.transporter(process)).sendMail(mail)
+      );
 
       return {
         success: true,

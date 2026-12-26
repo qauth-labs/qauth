@@ -141,6 +141,10 @@ await provider.sendEmail({
 });
 ```
 
+Each mail's name lookup and SMTP session run in a process of their own, which is
+killed if the mail is not sent within 60 seconds. `processes` takes a set of
+limits of your own (`createSmtpProcesses`).
+
 **Features**:
 
 - Support for STARTTLS and direct SSL/TLS

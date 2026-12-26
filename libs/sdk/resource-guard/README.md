@@ -272,8 +272,10 @@ so the no-passthrough guarantee never depends solely on AS-side configuration.
 
 #### The introspection cache and the AS's budget
 
-The guard keeps each introspection answer for its token, keyed by the token's
-SHA-256 hash, so the cache holds no bearer token:
+The guard keeps each introspection answer for its token, keyed by a SHA-256
+hash, so the cache holds no bearer token. The hash is of the token's header and
+payload once the guard has verified its signature itself, and of the whole token
+where it has not (an unreachable JWKS, `introspectionLocalCheck: false`):
 
 - An **active** answer is kept for 60 seconds, and never past the `exp` the
   AS reported. An active answer without a numeric `exp` is not kept.
@@ -899,7 +901,7 @@ try {
   unpublishes stops verifying within 5 minutes, and a verified key-retirement
   event denies it at once. A denied `kid` is refused whatever a JWKS lists.
 - **Introspection answers are kept briefly.** An answer is kept for at most 60
-  seconds and never past the token's `exp`, keyed by the token's SHA-256 hash
+  seconds and never past the token's `exp`, keyed by a SHA-256 hash of the token
   (see [the introspection cache](#the-introspection-cache-and-the-ass-budget)):
   a revocation reaches an introspecting guard within that time.
 - **Fail closed.** Transport errors, non-2xx introspection responses, malformed

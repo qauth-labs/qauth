@@ -1751,6 +1751,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **SMTP mail is sent from a process of its own.** The name lookup and the SMTP
+  session of each mail run in a short-lived Node process with an empty
+  environment, `smtp-session.js` in the image. A mail that is not sent within 60
+  seconds, its wait included, fails and its process is killed. At most 12 run at
+  once and 4 to one relay's domain; further mails wait, up to 100 to one domain
+  and 400 in all. **Upgrading:** each process takes about 60 MB while it sends.
+
 - **`@qauth-labs/resource-guard` takes one spelling of a token.** A JWT whose
   parts are not canonical base64url, as RFC 7515 writes them, is refused with
   `401`. In `introspection` mode the answer for a token the guard verified

@@ -1,6 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { type AddressInfo, createServer as createPlainServer, type Server, Socket } from 'node:net';
+import {
+  type AddressInfo,
+  createServer as createPlainServer,
+  type Server,
+  type Socket,
+} from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -12,7 +17,7 @@ import {
   TLSSocket,
 } from 'node:tls';
 
-import { createTlsKeyExchangeRecorder } from '@qauth-labs/core-crypto';
+import { createTlsGroupRecorder } from '@qauth-labs/core-crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { SmtpEmailProvider } from './smtp.provider';
@@ -238,7 +243,7 @@ async function startRelay(
 function providerFor(
   relay: Relay,
   secure: boolean,
-  record: (socket: unknown) => void,
+  record: (group: string | undefined) => void,
   allowPlaintext = false
 ): SmtpEmailProvider {
   return new SmtpEmailProvider({
@@ -261,7 +266,7 @@ function recorder() {
     info: vi.fn<(message: string) => void>(),
     warn: vi.fn<(message: string) => void>(),
   };
-  return { log, record: createTlsKeyExchangeRecorder('SMTP relay', log) };
+  return { log, record: createTlsGroupRecorder('SMTP relay', log) };
 }
 
 const MAIL = { to: 'user@example.com', subject: 'Hi', text: 'Body' };
@@ -324,24 +329,22 @@ describe('SmtpEmailProvider: the key exchange of each connection (#1210)', () =>
 
   it('records nothing over a plaintext relay the operator allows', async () => {
     const relay = await startRelay('plain');
-    const record = vi.fn<(socket: unknown) => void>();
+    const record = vi.fn<(group: string | undefined) => void>();
     const { log, record: recordGroup } = recorder();
 
     const result = await providerFor(
       relay,
       false,
-      (socket) => {
-        record(socket);
-        recordGroup(socket);
+      (group) => {
+        record(group);
+        recordGroup(group);
       },
       true
     ).sendEmail(MAIL);
 
     expect(result).toEqual({ success: true, messageId: expect.any(String) });
-    // The socket is handed over, but a plain one has no key exchange to tell.
-    expect(record).toHaveBeenCalledTimes(1);
-    expect(record.mock.calls[0]?.[0]).toBeInstanceOf(Socket);
-    expect(record.mock.calls[0]?.[0]).not.toBeInstanceOf(TLSSocket);
+    // The session is reported, but a plain connection has no key exchange to tell.
+    expect(record.mock.calls).toEqual([[undefined]]);
     expect(log.info).not.toHaveBeenCalled();
     expect(log.warn).not.toHaveBeenCalled();
     expect(relay.sessions[0]?.messages).toHaveLength(1);

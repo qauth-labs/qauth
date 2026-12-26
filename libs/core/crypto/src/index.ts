@@ -181,6 +181,7 @@ export {
   type SlhDsaPublicJwk,
 } from './lib/slh-dsa-jwk';
 export {
+  createTlsGroupRecorder,
   createTlsKeyExchangeRecorder,
   describeTlsKeyExchange,
   HYBRID_TLS_GROUP,
