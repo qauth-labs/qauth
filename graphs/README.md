@@ -309,6 +309,10 @@ no edge for one way alone. Where a confirm leads on to a review, the app gives t
 and the opener is disabled, so the edge is true of Cancel and Escape only. A comment above the edge
 says so, and a replay (#566) must not hold it after the confirm.
 
+A dialog that stays open while its change runs, as every dialog of the account console does, is drawn in
+the state that runs the step too, over the same page, with each control the app turns off in
+`disabledIn`. Left out of that state, it would read as closed there, with nothing to hold the focus.
+
 `apps/docs-checks/fixtures/revoke-consent` is ADR-021's worked example, and
 `apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies. It also holds
 that delurio still passes the copies of the rules it does not enforce, so the pull request that moves
