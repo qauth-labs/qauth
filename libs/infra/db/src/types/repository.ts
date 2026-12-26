@@ -2769,6 +2769,15 @@ export interface SessionsRepository {
     tx: DbTransaction
   ): Promise<boolean>;
   /**
+   * Lock one session of the realm `FOR SHARE` until `tx` ends, as
+   * {@link recordClient} does, and record nothing: a concurrent
+   * {@link revoke} waits for `tx`, then spends the codes written in it.
+   *
+   * @returns whether the realm holds the session live (not revoked, before
+   * `expires_at`)
+   */
+  lockLive(realmId: string, sessionId: string, tx: DbTransaction): Promise<boolean>;
+  /**
    * The clients one live session of the realm served, oldest first. Empty for
    * a session of another realm, and for one revoked or past `expires_at`. The
    * idle limit is the session service's call and is not judged here.

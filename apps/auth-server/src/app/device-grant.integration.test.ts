@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import {
   CEREMONY_PAGE_PREFIX,
@@ -20,6 +20,7 @@ import {
   generateJwtPem,
   registerPasswordAccount,
   resetE2eState,
+  signedInSession,
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -234,6 +235,7 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
   /** The approval the code-entry page (#660) records for `userId`. */
   function approvalOf(userId: string): DeviceAuthorizationApproval {
     return {
+      grantId: randomUUID(),
       userId,
       authTime: Date.now(),
       amr: ['pwd'],
@@ -245,11 +247,33 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     };
   }
 
+  /** Store the decision, and an approval's own row, as the page's transaction does. */
   async function decide(
     app: FastifyInstance,
     deviceCode: string,
     decision: { kind: 'approved'; approval: DeviceAuthorizationApproval } | { kind: 'denied' }
   ): Promise<void> {
+    if (decision.kind === 'approved') {
+      const { grantId, userId, remembered, agentClient } = decision.approval;
+      const { rows } = await app.dbPool.query<{ id: string }>(
+        'SELECT id FROM oauth_clients WHERE client_id = $1',
+        [DEVICE_CLIENT_ID]
+      );
+      await app.repositories.authorizationCodes.create({
+        id: grantId,
+        code: randomUUID(),
+        issuedVia: 'device_authorization',
+        oauthClientId: rows[0]?.id ?? '',
+        userId,
+        redirectUri: null,
+        codeChallenge: null,
+        codeChallengeMethod: null,
+        scopes: SCOPES,
+        remembered,
+        agentClient,
+        expiresAt: Date.now() + 600_000,
+      });
+    }
     expect(
       await decideDeviceAuthorization(app.redis, await realmId(app), sha256(deviceCode), decision)
     ).toBe('decided');
@@ -1037,5 +1061,196 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       // Nothing was decided: the device still waits.
       expectError(await poll(app, started.device_code), 'authorization_pending');
     }, 120_000);
+
+    // Whatever ends the person's codes and refresh families ends an approval
+    // the device has not collected.
+    describe('an approved device code not yet collected', () => {
+      const NEW_PASSWORD = 'Copper-Heron-Lattice-Orchard-81';
+      const ACCOUNT = '/account/v1-rc.1';
+
+      const accountToken = async (app: FastifyInstance, userId: string) =>
+        app.jwtUtils.signAccessToken(
+          { id: await realmId(app) },
+          {
+            sub: userId,
+            clientId: 'account-console',
+            aud: 'urn:qauth:aud:account:v1-rc.1',
+            scope: 'qauth:account:read qauth:account:write',
+            amr: ['pwd'],
+            authTime: Math.floor(Date.now() / 1000) * 1000,
+            ...{ sid: await signedInSession(app, await realmId(app), userId) },
+          }
+        );
+      const call = (
+        app: FastifyInstance,
+        method: 'POST' | 'DELETE',
+        url: string,
+        bearer: string,
+        payload?: Record<string, unknown>
+      ) =>
+        app.inject({
+          method,
+          url,
+          headers: { authorization: `Bearer ${bearer}` },
+          ...(payload === undefined ? {} : { payload }),
+        });
+      type Ids = { userId: string; clientRowId: string };
+
+      /** The code mailed last by the engine to `to`, for `run`. */
+      async function withMail(
+        app: FastifyInstance,
+        run: (code: () => Promise<string>) => Promise<void>
+      ): Promise<void> {
+        const original = app.emailService.sendEngineMail.bind(app.emailService);
+        let code: string | undefined;
+        app.emailService.sendEngineMail = async (realm, to, mail, context) => {
+          if (mail.template === 'code') code = mail.code;
+          return original(realm, to, mail, context);
+        };
+        try {
+          await run(async () => {
+            for (let i = 0; i < 250 && code === undefined; i++) {
+              await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+            if (code === undefined) throw new Error('no code was mailed');
+            return code;
+          });
+        } finally {
+          app.emailService.sendEngineMail = original;
+        }
+      }
+
+      const endings: Record<string, (app: FastifyInstance, ids: Ids) => Promise<void>> = {
+        'sign out everywhere': async (app, { userId }) => {
+          const ended = await call(
+            app,
+            'POST',
+            `${ACCOUNT}/sessions/end-all`,
+            await accountToken(app, userId),
+            {}
+          );
+          expect(ended.statusCode, ended.body).toBeLessThan(300);
+        },
+        'password change': async (app, { userId }) => {
+          const changed = await call(
+            app,
+            'POST',
+            `${ACCOUNT}/password/change`,
+            await accountToken(app, userId),
+            { currentPassword: E2E_PASSWORD, newPassword: NEW_PASSWORD }
+          );
+          expect(changed.statusCode, changed.body).toBeLessThan(300);
+        },
+        'sign-in address change': async (app, { userId }) =>
+          withMail(app, async (code) => {
+            const bearer = await accountToken(app, userId);
+            const started = await call(app, 'POST', `${ACCOUNT}/address-change`, bearer, {
+              use: 'sign_in',
+              address: 'device-owner-moved@example.test',
+            });
+            expect(started.statusCode, started.body).toBe(202);
+            const confirmed = await call(app, 'POST', `${ACCOUNT}/address-change/confirm`, bearer, {
+              code: await code(),
+            });
+            expect(confirmed.statusCode, confirmed.body).toBe(200);
+          }),
+        'password reset': async (app, { userId }) =>
+          withMail(app, async (code) => {
+            const jar = new CookieJar();
+            const authorize = new URLSearchParams({
+              response_type: 'code',
+              client_id: OTHER_CLIENT_ID,
+              redirect_uri: 'https://client.example.com/callback',
+              scope: 'openid',
+              code_challenge: createHash('sha256').update('v'.repeat(43)).digest('base64url'),
+              code_challenge_method: 'S256',
+              state: 's',
+            });
+            const opened = await open(jar, `/oauth/authorize?${authorize.toString()}`);
+            const id = String(opened.headers['location']).split('/').at(-1) as string;
+            await answer(jar, id, { login_hint: EMAIL });
+            await answer(jar, id, { type: stepUrn('password_reset') });
+            await answer(jar, id, { otp: await code() });
+            expect((await read(id)).step).toBe(stepUrn('new_password'));
+            await answer(jar, id, { new_password: NEW_PASSWORD });
+            const { rows } = await app.dbPool.query(
+              `SELECT 1 FROM events WHERE type = 'urn:qauth:event:user.password_reset:v1-rc.0' AND subject_id = $1`,
+              [userId]
+            );
+            expect(rows).toHaveLength(1);
+          }),
+        'withdrawn consent': async (app, { userId }) => {
+          const { rows } = await app.dbPool.query<{ id: string }>(
+            'SELECT id FROM oauth_consents WHERE user_id = $1 AND revoked_at IS NULL',
+            [userId]
+          );
+          const revoked = await call(
+            app,
+            'DELETE',
+            `${ACCOUNT}/consents/${rows[0]?.id}`,
+            await accountToken(app, userId)
+          );
+          expect(revoked.statusCode, revoked.body).toBeLessThan(300);
+        },
+        'revoke all access of the client': async (app, { userId, clientRowId }) => {
+          await app.dbPool.query('UPDATE oauth_clients SET developer_id = $1 WHERE id = $2', [
+            userId,
+            clientRowId,
+          ]);
+          const developer = await app.jwtUtils.signAccessToken(
+            { id: await realmId(app) },
+            {
+              sub: userId,
+              clientId: 'developer-portal',
+              aud: 'urn:qauth:aud:developer:v1-rc.1',
+              scope: 'qauth:developer:read qauth:developer:write',
+            }
+          );
+          const revoked = await call(
+            app,
+            'POST',
+            `/developer/v1-rc.1/clients/${clientRowId}/sessions/revoke-all`,
+            developer,
+            { confirm: DEVICE_CLIENT_ID }
+          );
+          expect(revoked.statusCode, revoked.body).toBe(200);
+        },
+      };
+
+      it.each(Object.keys(endings))(
+        'gives the device no token after: %s',
+        async (name) => {
+          const app = server();
+          const ids = await world(app);
+          const jar = await signInWithPassword(app, EMAIL);
+          const started = await start(app);
+          const consentId = await consentFor(jar, started);
+          expect(endOf(await answer(jar, consentId, { decision: 'allow', remember: 'true' }))).toBe(
+            'approved'
+          );
+
+          await endings[name]?.(app, ids);
+
+          const collected = await poll(app, started.device_code);
+          const body = collected.json() as Record<string, unknown>;
+          const works =
+            typeof body['refresh_token'] === 'string'
+              ? (await refresh(app, body['refresh_token'])).statusCode
+              : 'none';
+          expect({
+            token: collected.statusCode,
+            error: body['error'],
+            accessToken: typeof body['access_token'],
+            refreshTokenThenRefresh: works,
+          }).toEqual({
+            token: 400,
+            error: 'invalid_grant',
+            accessToken: 'undefined',
+            refreshTokenThenRefresh: 'none',
+          });
+        },
+        60_000
+      );
+    });
   });
 });

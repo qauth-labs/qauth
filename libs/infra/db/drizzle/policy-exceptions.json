@@ -30,6 +30,12 @@
       "statement": "drop-constraint",
       "reason": "Widens sessions_kind_valid with app_sign_in: the CHECK is dropped and added again, in the same transaction, with a superset of its values. Every kind the old release writes still passes.",
       "issue": "#665"
+    },
+    {
+      "migration": "0132_device_approval_rows.sql",
+      "statement": "drop-constraint",
+      "reason": "Widens authorization_codes_redirect_uri_issued_via and authorization_codes_browser_code_pkce with device_authorization: each CHECK is dropped and added again, in the same transaction, and accepts every row it accepted before. Every row the old release writes still passes.",
+      "issue": "#659"
     }
   ]
 }

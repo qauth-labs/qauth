@@ -2037,6 +2037,14 @@ async function handleDeviceCode(
   return issueDeviceCodeTokens(ctx, found, decision.decidedAt, decision.approval);
 }
 
+/** The person's access ended after they approved the device: the approval's row is spent. */
+class DeviceApprovalEndedError extends Error {
+  constructor() {
+    super('the approval of a device authorization has ended');
+    this.name = 'DeviceApprovalEndedError';
+  }
+}
+
 /**
  * Issue the tokens of an approved device authorization (#659): the checks
  * and the issuance of {@link handleAuthorizationCode}, for the approval in
@@ -2090,8 +2098,7 @@ async function issueDeviceCodeTokens(
     throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
   }
   // A device approved in a sign-in that a realm-wide sign-out ended since
-  // (#1510): the approval is stored with neither the session nor a code, so
-  // the sign-out finds it only here.
+  // (#1510), asked here too for a session the sign-out has not reached yet.
   const signedOut = (tx?: EventTransaction) =>
     signedOutSinceApproval(
       fastify,
@@ -2252,6 +2259,16 @@ async function issueDeviceCodeTokens(
   // Issuing that fails leaves the code spent, not redeemed: nothing was
   // issued, so the code presented again is no replay.
   const issuing = fastify.db.transaction(async (tx) => {
+    // The approval's own row is spent first, as a code is: what ended the
+    // person's access since they approved has spent it already, and what ends
+    // it from here on waits for this transaction, then revokes the family.
+    if (
+      !(await spendGrant(() =>
+        fastify.repositories.authorizationCodes.markUsed(approval.grantId, tx)
+      ))
+    ) {
+      throw new DeviceApprovalEndedError();
+    }
     if (refresh) {
       await fastify.repositories.refreshTokens.create(
         {
@@ -2303,6 +2320,10 @@ async function issueDeviceCodeTokens(
     await markDeviceRedemptionSpent(fastify.redis, found).catch((markError: unknown) => {
       request.log.error({ err: markError }, 'device redemption not marked spent');
     });
+    if (err instanceof DeviceApprovalEndedError) {
+      await emitRequestFailed(ctx, 'invalid_grant', 'device_approval_ended', user.id);
+      throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+    }
     throw err;
   }
   // A replay that came while these tokens were being issued may have looked

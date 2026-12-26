@@ -11779,6 +11779,7 @@ describe('POST /oauth/token — the CI workload token exchange (#526)', () => {
 
 describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () => {
   const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+  const DEVICE_GRANT_ID = '0199a000-0000-7000-8000-0000000000d1';
 
   function deviceClient(overrides: Record<string, unknown> = {}) {
     return {
@@ -11856,6 +11857,7 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
       decide({
         kind: 'approved',
         approval: {
+          grantId: DEVICE_GRANT_ID,
           userId: user.id,
           authTime: Date.now(),
           amr: ['pwd'],
@@ -11943,6 +11945,30 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
       DENYLIST_OWNER
     );
     expect(reasons()).toEqual(['device_code_replay']);
+  });
+
+  it('spends the approval’s row in the transaction that issues, and refuses one spent already', async () => {
+    const { fastify, poll, approve } = await deviceStub();
+    const markUsed = fastify.repositories.authorizationCodes.markUsed as unknown as Mock;
+    markUsed.mockRejectedValue(new NotFoundError('AuthorizationCode', DEVICE_GRANT_ID));
+    await approve();
+
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    expect(markUsed).toHaveBeenCalledWith(DEVICE_GRANT_ID, expect.anything());
+    expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    expect(reasons()).toEqual(['device_approval_ended']);
+    // The device code is spent with it.
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+  });
+
+  it('refuses a scope taken off the client since the approval, and spends its code', async () => {
+    const { fastify, client, poll, approve } = await deviceStub();
+    await approve();
+    client.scopes = ['agent:readonly'];
+
+    await expect(poll()).rejects.toThrow(InvalidScopeError);
+    expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    expect(reasons()).toEqual(['scope_not_allowed_for_client']);
   });
 
   it('refuses the approval of a sign-in a realm-wide sign-out ended, and spends its code (#1510)', async () => {

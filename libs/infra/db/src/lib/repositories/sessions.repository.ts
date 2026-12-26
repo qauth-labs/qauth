@@ -659,6 +659,24 @@ export function createSessionsRepository(
       return true;
     },
 
+    async lockLive(realmId: string, sessionId: string, tx: DbTransaction): Promise<boolean> {
+      // As `recordClient`: a revocation waits for `tx`, and one that
+      // committed first leaves no row that still matches.
+      const [live] = await tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.realmId, realmId),
+            eq(sessions.id, sessionId),
+            isNull(sessions.revokedAt),
+            gt(sessions.expiresAt, Date.now())
+          )
+        )
+        .for('share');
+      return live !== undefined;
+    },
+
     listClientsForSession(
       realmId: string,
       sessionId: string,

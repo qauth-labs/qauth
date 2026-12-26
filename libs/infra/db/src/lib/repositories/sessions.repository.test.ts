@@ -122,6 +122,7 @@ const CREDENTIAL_ID = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f00c1';
 const CALLS: Record<keyof SessionsRepository, (repo: SessionsRepository) => Promise<unknown>> = {
   create: (repo) => repo.create(NEW_SESSION),
   findById: (repo) => repo.findById(REALM_ID, SESSION_ID),
+  lockLive: (repo) => repo.lockLive(REALM_ID, SESSION_ID, {} as never),
   updateLastSeen: (repo) => repo.updateLastSeen(REALM_ID, SESSION_ID, { minIntervalMs: 60_000 }),
   revoke: (repo) => repo.revoke(REALM_ID, SESSION_ID, 'sign_out'),
   listActiveForUser: (repo) => repo.listActiveForUser(REALM_ID, USER_ID),

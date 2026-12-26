@@ -925,6 +925,13 @@
       "when": 1798301186657,
       "tag": "0131_ssf_stream_subjects_ended_at",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1798301187657,
+      "tag": "0132_device_approval_rows",
+      "breakpoints": true
     }
   ]
 }

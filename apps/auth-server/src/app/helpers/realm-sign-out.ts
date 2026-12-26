@@ -74,9 +74,9 @@ export function familiesReasonOf(reason: RealmSignOut['reason']): string {
 
 /**
  * Whether a sign-out of the realm ended the sign-in a device was approved in
- * (#659): the approval waits in the cache for the device to collect it, with
- * neither the session nor a code, so no part of a sign-out finds it, and the
- * token endpoint asks before it issues.
+ * (#659). The sign-out spends the approval's row as it spends a code, and the
+ * token endpoint asks this too before it issues, for a session the sign-out
+ * has not reached yet.
  *
  * @param approval - when the person signed in, and when they approved, in epoch ms
  */

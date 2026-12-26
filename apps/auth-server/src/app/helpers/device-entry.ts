@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
 import { TooManyRequestsError } from '@qauth-labs/shared-errors';
@@ -568,6 +568,14 @@ export async function decideDeviceAnswer(
   throw new InteractionExpiredError();
 }
 
+/** The session a person approved a device in ended while the approval was written. */
+class ApprovingSessionEndedError extends Error {
+  constructor() {
+    super('the session that approved a device has ended');
+    this.name = 'ApprovingSessionEndedError';
+  }
+}
+
 /** The scopes a consent step showed, which the interaction holds. */
 function shownScopes(step: InteractionStep): string[] {
   return (step.params['scopes'] as readonly { readonly scope: string }[]).map(
@@ -828,58 +836,96 @@ export async function finishDeviceInteraction(
   // before the approval is published: a poll that redeems it finds the
   // consent its refresh token stands on, and writes that fail publish
   // nothing, so the code can be entered again.
-  const approved = await decide(
-    () =>
-      fastify.db.transaction(async (tx) => {
-        if (remember) {
-          await fastify.repositories.oauthConsents.upsertGrant(
-            realm.id,
-            userId,
-            client.id,
-            scopes,
-            resources,
+  //
+  // The approval is a row of `authorization_codes` too, under the session it
+  // was given in, locked as a code's mint locks it: whatever ends the
+  // person's codes (a sign-out, a new password, a withdrawn consent) ends an
+  // approval the device has not collected, and one after the end is refused.
+  const grantId = randomUUID();
+  const approve = () =>
+    decide(
+      () =>
+        fastify.db.transaction(async (tx) => {
+          if (!(await fastify.repositories.sessions.lockLive(realm.id, session.sid, tx))) {
+            throw new ApprovingSessionEndedError();
+          }
+          await fastify.repositories.authorizationCodes.create(
+            {
+              id: grantId,
+              // Nobody is given this value: the row is found by its id alone.
+              code: randomBytes(32).toString('base64url'),
+              issuedVia: 'device_authorization',
+              oauthClientId: client.id,
+              userId,
+              sessionId: session.sid,
+              redirectUri: null,
+              codeChallenge: null,
+              codeChallengeMethod: null,
+              scopes,
+              resource: resources,
+              remembered: remember,
+              agentClient,
+              expiresAt: record.expiresAt,
+            },
             tx
           );
-        }
-        if (dangerous.length > 0) {
-          const scopeMode = agentClient ? highestAgentModeInScopes(scopes) : null;
+          if (remember) {
+            await fastify.repositories.oauthConsents.upsertGrant(
+              realm.id,
+              userId,
+              client.id,
+              scopes,
+              resources,
+              tx
+            );
+          }
+          if (dangerous.length > 0) {
+            const scopeMode = agentClient ? highestAgentModeInScopes(scopes) : null;
+            await emitUserEvent(
+              request,
+              'urn:qauth:event:step_up.elevated:v1-rc.0',
+              {
+                scopes,
+                dangerousScopes: dangerous,
+                ...(scopeMode === null ? {} : { scopeMode }),
+                authenticatedAt: new Date(session.authTime).toISOString(),
+              },
+              { ...audit, tx }
+            );
+          }
           await emitUserEvent(
             request,
-            'urn:qauth:event:step_up.elevated:v1-rc.0',
+            'urn:qauth:event:consent.granted:v1-rc.0',
             {
               scopes,
-              dangerousScopes: dangerous,
-              ...(scopeMode === null ? {} : { scopeMode }),
-              authenticatedAt: new Date(session.authTime).toISOString(),
+              remembered: remember,
+              ...(dangerous.length > 0 ? { dangerousScopes: dangerous } : {}),
             },
             { ...audit, tx }
           );
-        }
-        await emitUserEvent(
-          request,
-          'urn:qauth:event:consent.granted:v1-rc.0',
-          {
-            scopes,
-            remembered: remember,
-            ...(dangerous.length > 0 ? { dangerousScopes: dangerous } : {}),
-          },
-          { ...audit, tx }
-        );
-      }, MINT_TRANSACTION),
-    {
-      kind: 'approved',
-      approval: {
-        userId,
-        authTime: grant.authTime,
-        amr: grant.amr === null ? null : [...grant.amr],
-        upstream: grant.upstream,
-        assuranceLevel: grant.assuranceLevel,
-        sessionExpiresAt: grant.sessionExpiresAt,
-        remembered: remember,
-        agentClient,
-      },
-    }
-  );
+        }, MINT_TRANSACTION),
+      {
+        kind: 'approved',
+        approval: {
+          grantId,
+          userId,
+          authTime: grant.authTime,
+          amr: grant.amr === null ? null : [...grant.amr],
+          upstream: grant.upstream,
+          assuranceLevel: grant.assuranceLevel,
+          sessionExpiresAt: grant.sessionExpiresAt,
+          remembered: remember,
+          agentClient,
+        },
+      }
+    );
+  let approved: boolean;
+  try {
+    approved = await approve();
+  } catch (error) {
+    if (error instanceof ApprovingSessionEndedError) return signInAgain(client);
+    throw error;
+  }
   if (!approved) return ended();
   return deviceEndUrl(fastify, request, 'approved');
 }
