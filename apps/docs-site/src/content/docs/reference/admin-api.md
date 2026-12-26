@@ -877,8 +877,9 @@ custom role need a second admin wherever the realm makes any operation mandatory
   which the person enrols a passkey; the link is in that answer alone, with
   `Cache-Control: no-store`, and no audit row, event or log keeps it.
   `admins.credentials.update` removes passkeys and authenticator apps and can issue a new link in
-  place of any the account had (not for a disabled account); a removal ends every session of the
-  account, as `admins.delete` does. A person's account that holds an admin grant changes its
+  place of any the account had (not for a disabled account). Either deletes the account's recovery
+  codes and ends a link nobody used yet; the next sign-in shows new codes. A removal also ends every
+  session, refresh token, unredeemed code and sign-in in progress of the account. A person's account that holds an admin grant changes its
   passkeys and authenticator apps through it; a password, which holds the sign-in address, is
   refused. Neither changes a sign-in or contact address yet.
 - **`approvesFrom`** says from when the admin may give another admin's request its second

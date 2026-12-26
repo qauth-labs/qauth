@@ -4150,6 +4150,27 @@ A receiver that adds a user while nodes of both releases run may be answered by
 the previous one, which does not lift the mark. Have it add the user again once
 every node runs the new version.
 
+### The `admin` role needs two new grants for admin credentials
+
+Migration 0137 adds the functions `admin_enrolments_withdraw` and
+`admin_recovery_codes_delete`. The admin API's `admins.credentials.update` ends
+an admin's unused enrolment link and recovery codes through them. It changes no
+table, and the previous release keeps running on the new schema.
+
+A deployment whose roles connect as one database user needs nothing, nor does
+one whose migration runner grants the roles' users (`DB_USER_*`). One that
+applies the grants by hand does so after the migration and before the new
+version starts, by running `db:grants` or with the statements it adds:
+
+```sql
+GRANT EXECUTE ON FUNCTION "admin_enrolments_withdraw"(uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_recovery_codes_delete"(uuid, uuid) TO <admin_role>;
+```
+
+Without them `admins.credentials.update` fails with `permission denied`, and
+changes nothing. An approval of it filed before the upgrade no longer matches
+the account's state: file it again.
+
 ### Compose asks for the stores' passwords
 
 Only a deployment that runs the repository's `docker-compose.yml` is concerned.

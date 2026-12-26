@@ -960,6 +960,13 @@
       "when": 1798321500230,
       "tag": "0136_protected_resources_vouched",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1798327800000,
+      "tag": "0137_admin_credentials_endings",
+      "breakpoints": true
     }
   ]
 }

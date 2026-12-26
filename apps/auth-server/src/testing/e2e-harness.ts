@@ -292,7 +292,16 @@ export async function prepublishRealmKeys(
  * server is not looking at.
  */
 export async function resetE2eState(app: FastifyInstance): Promise<void> {
-  await app.dbPool.query(truncateDomainTablesStatement());
+  // A task of the test before that still writes after its answer may meet the
+  // TRUNCATE in a deadlock, which Postgres ends by refusing one of the two.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await app.dbPool.query(truncateDomainTablesStatement());
+      break;
+    } catch (error) {
+      if ((error as { code?: string }).code !== '40P01' || attempt === 5) throw error;
+    }
+  }
   // FLUSHDB, not FLUSHALL: the Redis server is shared with the files that run
   // at the same time, each in logical databases of its own.
   await app.redis.flushdb();

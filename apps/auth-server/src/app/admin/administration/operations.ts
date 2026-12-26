@@ -617,9 +617,10 @@ export interface AdminCredentialsState {
   readonly accountId: string;
   readonly createdAt: number;
   readonly credentials: Awaited<ReturnType<typeof readMaskedCredentials>>;
+  /** Whether it holds recovery codes, which the change deletes. */
+  readonly recoveryCodes: boolean;
 }
 
-/** The body of `admins.credentials.update`. */
 /**
  * The credentials `admins.credentials.update` removes: an admin's passkeys
  * and authenticator apps, the ones migration 0096's `admin_credentials_remove`
@@ -627,6 +628,7 @@ export interface AdminCredentialsState {
  */
 const REMOVABLE_CREDENTIAL_TYPES: readonly string[] = [WEBAUTHN_PROVIDER_TYPE, TOTP_PROVIDER_TYPE];
 
+/** The body of `admins.credentials.update`. */
 export interface AdminCredentialsBody {
   /** The ids of credentials to remove. */
   readonly remove?: readonly string[];
@@ -691,7 +693,13 @@ export async function readAdminCredentialsState(
       'The request removes a credential other than a passkey or an authenticator app.'
     );
   }
-  return { accountId: user.id, createdAt: user.createdAt, credentials };
+  const codes = await server.repositories.userRecoveryCodes.currentSet(realm.id, user.id, tx);
+  return {
+    accountId: user.id,
+    createdAt: user.createdAt,
+    credentials,
+    recoveryCodes: codes !== undefined,
+  };
 }
 
 /** An admin account `admins.delete` deletes: its credentials and every grant it held. */
@@ -1220,6 +1228,10 @@ function renderCredentialsUpdate(input: RenderInput): RenderedOperation {
     });
   }
   if (state.credentials.length === 0) fields.push({ label: 'credentials', value: 'none' });
+  fields.push({
+    label: 'recovery codes',
+    value: state.recoveryCodes ? 'deleted; the next sign-in shows new ones' : 'none',
+  });
   if (body.enrolment !== undefined) {
     fields.push({
       label: 'new enrolment link',
@@ -1229,7 +1241,7 @@ function renderCredentialsUpdate(input: RenderInput): RenderedOperation {
   fields.push({
     label: 'effect',
     value:
-      'Each removed credential no longer signs the account in; a new link lets its person enrol a new passkey. The account cannot approve another admin’s request for 7 days from now.',
+      'Each removed credential no longer signs the account in, and with one removed every session and refresh token of the account ends. A link issued before and not used stops working; a new link lets its person enrol a new passkey. The account cannot approve another admin’s request for 7 days from now.',
   });
   return { title: "Change an admin account's credentials", fields };
 }

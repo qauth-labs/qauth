@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { type EngineMail, mailPassUrl } from '@qauth-labs/fastify-plugin-email';
-import { tombstoneEndedSessions } from '@qauth-labs/fastify-plugin-sessions';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -12,17 +11,15 @@ import { ifMatchHeadersSchema } from '../../api-conventions/conditional-requests
 import { rfc3339 } from '../../api-conventions/time';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
-import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
+import { createBackgroundTasks } from '../../helpers/background-tasks';
 import {
   type CredentialRemovalStore,
   type RemovableCredential,
   type RemovalTarget,
   removeAccountCredential,
 } from '../../helpers/credential-removal';
-import { recordPasswordChange } from '../../helpers/password-change-cutoff';
 import { realmMailLink } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
-import { deleteSessionSideRecord } from '../../helpers/session-side-record';
 import { upstreamProviderNames } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -31,11 +28,11 @@ import {
   type AdminChange,
   adminEventActor,
   adminTransaction,
-  afterAdminCommit,
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
 import { type ChangeContext, INVITATION_LIFETIME_MS, lockedAccount } from './account-changes';
+import { cutSignInsAfterCommit, endEverySession } from './account-endings';
 import { realmCanMail } from './account-routes';
 import {
   accountEntityTag,
@@ -51,7 +48,6 @@ import {
   linkKindOf,
   refuseCredentialChange,
 } from './credential-operations';
-import { DELETION_SESSION_REASON } from './deletion';
 import { mailAfterCommit } from './notice-mail';
 import { maskIdentifier } from './operations';
 
@@ -217,53 +213,6 @@ function violatedConstraint(error: unknown): string | undefined {
 }
 
 /**
- * Stop every sign-in in progress of the account at its next round once the
- * change committed (#844's cutoff). With `ends`, for a change that ends every
- * session, end after the cutoff what a sign-in or a session opened while the
- * change ran, then tell the session cache of every session ended. None of
- * these can undo the change; a failure is logged.
- */
-function cutSignInsAfterCommit(
-  request: FastifyRequest,
-  tasks: BackgroundTasks,
-  account: { readonly realmId: string; readonly userId: string },
-  ends?: {
-    readonly actor: ReturnType<typeof adminEventActor>;
-    /** The sessions the change itself ended. */
-    readonly ended: readonly string[];
-  }
-): void {
-  const server = request.server;
-  const { realmId, userId } = account;
-  afterAdminCommit(request, () => {
-    tasks.run(async () => {
-      let cutoff: unknown;
-      try {
-        await recordPasswordChange(server, realmId, userId, Date.now());
-      } catch (error) {
-        // Thrown again below: the sessions end whatever the cutoff did.
-        if (ends === undefined) throw error;
-        cutoff = error;
-      }
-      if (ends === undefined) return;
-      const late = await server.db.transaction(async (tx) => {
-        const sids = await endSessions(request, { realmId, userId, tx }, ends.actor);
-        await endCodesAndFamilies(request, { userId, tx });
-        return sids;
-      });
-      const sids = [...ends.ended, ...late];
-      const failed = await tombstoneEndedSessions(
-        server.redis,
-        sids.map((sid) => ({ realmId, sid }))
-      );
-      await Promise.all(sids.map((sid) => deleteSessionSideRecord(server, realmId, sid)));
-      if (cutoff !== undefined) throw cutoff;
-      if (failed > 0) throw new Error(`${String(failed)} tombstones were not written`);
-    }, 'the sign-ins in progress of a changed account were not ended');
-  });
-}
-
-/**
  * The notice of a credential an admin removed. An upstream identity is named
  * as the account's linked accounts name it, by the provider's row or by the
  * plugin's manifest (#950): this process may load no plugin.
@@ -342,61 +291,6 @@ function adminCredentialStore(
     removeRecoveryCodes: () =>
       server.repositories.userRecoveryCodes.deleteSetAsAdmin(realmId, userId, tx),
   };
-}
-
-/** Why a removal revokes the account's refresh tokens. */
-const REMOVAL_REVOKE_REASON = 'credentials_removed';
-
-/**
- * End what the account holds signed in, in the change's transaction: its
- * unredeemed codes are spent, its refresh tokens revoked and every session
- * ended, each with a `user.session_revoked`, as a disablement does: a
- * credential an admin removes is one nobody trusts any longer, and a token a
- * sign-in with it obtained should not outlive it. Each session's clients are
- * queued a back-channel logout by its revocation.
- */
-async function endEverySession(
-  request: FastifyRequest,
-  context: ChangeContext,
-  actor: ReturnType<typeof adminEventActor>
-): Promise<string[]> {
-  // Codes first, so none redeemed meanwhile opens a family after the revoke.
-  await endCodesAndFamilies(request, context);
-  return endSessions(request, context, actor);
-}
-
-/** Spend the account's unredeemed codes, then revoke its refresh tokens. */
-async function endCodesAndFamilies(
-  request: FastifyRequest,
-  { userId, tx }: Pick<ChangeContext, 'userId' | 'tx'>
-): Promise<void> {
-  const server = request.server;
-  await server.repositories.authorizationCodes.invalidateForUser(userId, tx);
-  await server.repositories.refreshTokens.revokeAllForUser(userId, REMOVAL_REVOKE_REASON, tx);
-}
-
-/** End the account's live sessions, one event each. */
-async function endSessions(
-  request: FastifyRequest,
-  { realmId, userId, tx }: Pick<ChangeContext, 'realmId' | 'userId' | 'tx'>,
-  actor: ReturnType<typeof adminEventActor>
-): Promise<string[]> {
-  const ended = await request.server.repositories.sessions.revokeForUser(
-    realmId,
-    userId,
-    DELETION_SESSION_REASON,
-    {},
-    tx
-  );
-  for (const { session } of ended) {
-    await emitUserEvent(
-      request,
-      'urn:qauth:event:user.session_revoked:v1-rc.0',
-      { sid: session.id, reason: 'credentials_removed' },
-      { tx, realmId, userId, actor }
-    );
-  }
-  return ended.map(({ session }) => session.id);
 }
 
 /** Register the routes of the operations on a user's credentials behind the admin pipeline. */

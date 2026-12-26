@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -21,6 +23,7 @@ import {
   provisionRealmKeys,
   registerPasswordAccount,
   resetE2eState,
+  signedInSession,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { ageAdminAccount } from '../testing/two-admin';
@@ -692,6 +695,156 @@ describe('the administration of admins in the admin API (#1320, real containers)
       .poll(() => sent, { timeout: 5_000 })
       .toEqual([{ to: email, mail: { template: 'passkey_removed', by: 'admin' } }]);
   }, 120_000);
+
+  /**
+   * An enrolled admin of the operator realm: a passkey, its recovery codes, an
+   * enrolment link nobody opened, a live session the cache holds, a refresh
+   * token and an unredeemed code.
+   */
+  async function enrolledAdmin(realmId: string) {
+    const { repositories } = app();
+    const { userId } = await adminOf(realmId, 'viewer');
+    const passkey = await repositories.userCredentials.create({
+      realmId,
+      userId,
+      providerType: 'webauthn',
+      externalSub: `key-${userId}`,
+      credentialData: {
+        public_key: 'cHVibGljLWtleQ',
+        algorithm: -8,
+        sign_count: 0,
+        transports: [],
+        backup_eligible: false,
+        backed_up: false,
+        aaguid: '00000000-0000-0000-0000-000000000000',
+        rp_id: 'auth.example.com',
+        user_handle: 'dXNlci1oYW5kbGU',
+        nickname: null,
+        created_at: Date.now(),
+        last_used_at: null,
+        sign_counter_regressed_at: null,
+      },
+    });
+    await repositories.userRecoveryCodes.replaceSet({
+      realmId,
+      userId,
+      codeHashes: Array.from({ length: 10 }, (_, i) => `hash-${i}-${userId}`),
+      createdAt: Date.now(),
+    });
+    const now = Date.now();
+    const link = await repositories.adminEnrolments.reissue({
+      realmId,
+      userId,
+      createdAt: now,
+      expiresAt: now + 3_600_000,
+    });
+    const sid = await signedInSession(app(), realmId, userId);
+    const client = await repositories.oauthClients.create({
+      realmId,
+      clientId: `console-${userId}`,
+      clientSecretHash: 'unused-public-client',
+      tokenEndpointAuthMethod: 'none',
+      name: 'Admin client',
+      redirectUris: ['https://client.example.com/callback'],
+      scopes: ['openid'],
+      grantTypes: ['authorization_code', 'refresh_token'],
+      enabled: true,
+      requirePkce: true,
+    });
+    await repositories.refreshTokens.create({
+      tokenHash: createHash('sha256').update(userId).digest('hex'),
+      userId,
+      oauthClientId: client.id,
+      familyCreatedAt: now,
+      familySessionExpiresAt: null,
+      consentBasis: 'user' as const,
+      authTime: now - 1_000,
+      amr: ['pop', 'mfa'],
+      upstream: null,
+      scopes: ['openid'],
+      expiresAt: now + 600_000,
+    });
+    return { userId, passkeyId: passkey.id, link: link.token, sid };
+  }
+
+  async function changeCredentials(
+    realmId: string,
+    requester: Admin,
+    userId: string,
+    body: object
+  ) {
+    const params = { accountId: userId };
+    const operation = 'admins.credentials.update';
+    const approvalId = await approvedAlone(realmId, requester, operation, body, params);
+    const changed = await send(
+      'POST',
+      `${realmPath(realmId)}/admins/${userId}/credentials`,
+      requester.token,
+      body,
+      { 'if-match': '*', 'qauth-approval': approvalId }
+    );
+    expect(changed.statusCode, changed.body).toBe(200);
+  }
+
+  async function rows<Row extends Record<string, unknown>>(sql: string, userId: string) {
+    return (await app().dbPool.query<Row>(sql, [userId])).rows;
+  }
+
+  it("ends an admin's refresh tokens, sign-ins in progress, cached session and unused link with a passkey", async () => {
+    const realm = await operatorRealm();
+    const requester = await adminOf(realm.id);
+    const { userId, passkeyId, link, sid } = await enrolledAdmin(realm.id);
+    const sessions = await import('./helpers/browser-session');
+    expect(await sessions.liveBrowserSession(app(), realm.id, sid, userId)).not.toBeNull();
+    const before = Date.now();
+
+    await changeCredentials(realm.id, requester, userId, { remove: [passkeyId] });
+
+    expect(
+      await rows('SELECT revoked, revoked_reason FROM refresh_tokens WHERE user_id = $1', userId)
+    ).toEqual([{ revoked: true, revoked_reason: 'credentials_removed' }]);
+    expect(
+      await app().repositories.adminEnrolments.findRedeemable(realm.id, link, Date.now())
+    ).toBeUndefined();
+    const { signInOvertaken } = await import('./helpers/password-reset');
+    await expect
+      .poll(() => signInOvertaken(app(), realm.id, userId, before), { timeout: 5_000 })
+      .toBe(true);
+    // The session cache holds a session up to a minute unless it is told.
+    await expect
+      .poll(() => sessions.liveBrowserSession(app(), realm.id, sid, userId), { timeout: 5_000 })
+      .toBeNull();
+  }, 120_000);
+
+  it.each(['a removed passkey', 'a new enrolment link'] as const)(
+    "deletes an admin's recovery codes with %s, and shows its approver so",
+    async (change) => {
+      const realm = await operatorRealm();
+      const requester = await adminOf(realm.id);
+      const { userId, passkeyId } = await enrolledAdmin(realm.id);
+      const body = change === 'a removed passkey' ? { remove: [passkeyId] } : { enrolment: {} };
+
+      await changeCredentials(realm.id, requester, userId, body);
+
+      expect(await rows('SELECT 1 FROM user_recovery_codes WHERE user_id = $1', userId)).toEqual(
+        []
+      );
+      expect(
+        await rows(
+          "SELECT actor_id FROM events WHERE subject_id = $1 AND type = 'urn:qauth:event:user.recovery_codes_removed:v1-rc.0'",
+          userId
+        )
+      ).toEqual([{ actor_id: requester.userId }]);
+      const [approval] = (
+        await app().dbPool.query<{ display: unknown }>(
+          'SELECT display FROM admin_approvals WHERE requester_id = $1',
+          [requester.userId]
+        )
+      ).rows;
+      expect(JSON.stringify(approval?.display)).toContain('recovery codes');
+    },
+    120_000
+  );
 
   function grantOf(role: string) {
     return { role: { builtIn: role } };

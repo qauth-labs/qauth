@@ -678,6 +678,10 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"admin_enrolments_issue"(uuid, uuid, bytea, bigint, bigint)': ['admin'],
   '"admin_enrolments_reissue"(uuid, uuid, bytea, bigint, bigint)': ['admin'],
   '"admin_credentials_remove"(uuid, uuid, uuid)': ['admin'],
+  // What a change of an admin's credentials ends beside them (migration
+  // 0137): the enrolment nobody used, and the recovery codes.
+  '"admin_enrolments_withdraw"(uuid, uuid)': ['admin'],
+  '"admin_recovery_codes_delete"(uuid, uuid)': ['admin'],
   '"admin_grants_insert"(uuid, uuid, text, uuid, uuid, uuid)': ['admin'],
   '"admin_grants_revoke"(uuid, uuid)': ['admin'],
   '"admin_roles_create"(uuid, text, jsonb)': ['admin'],

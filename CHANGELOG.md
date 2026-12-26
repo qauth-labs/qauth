@@ -1540,6 +1540,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Changing an admin's credentials ends everything that signed in with them.**
+  When `admins.credentials.update` removes a credential, it now also revokes the
+  account's refresh tokens, spends its unredeemed codes and stops its sign-ins in
+  progress, as a removal on a user's account does. A removal and a new enrolment
+  link both delete the account's recovery codes and end an enrolment link nobody
+  used. The approval shows it. The admin role needs two new grants
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-admin-role-needs-two-new-grants-for-admin-credentials)).
 - **A realm's MFA policy holds after a registration and a password reset.** Where
   the realm's `signIn.mfa` asks a second factor of the account, neither ends in an
   authorization code: the person signs in with the new password and proves or sets

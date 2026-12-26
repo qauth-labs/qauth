@@ -72,6 +72,7 @@ interface Fakes {
   roleGrants?: { live: number; revoked: number };
   realms?: string[];
   credentials?: Array<{ id: string; providerType: string }>;
+  recoveryCodes?: { issuedAt: number; unused: number };
 }
 
 /** A server whose repositories answer from `fakes`. */
@@ -105,6 +106,7 @@ function serverWith(fakes: Fakes = {}): Parameters<typeof readAdminCreationState
             proofData: { user_verified: true },
           })),
       },
+      userRecoveryCodes: { currentSet: async () => fakes.recoveryCodes },
     },
   } as never;
 }
@@ -456,7 +458,19 @@ describe('what admins.credentials.update meets (#1320)', () => {
     ).toEqual({ unprocessable: ['/remove/1'] });
     expect(
       await readAdminCredentialsState(server, TENANT, ACCOUNT, { remove: [CREDENTIAL] })
-    ).toMatchObject({ accountId: ACCOUNT, credentials: [{ id: CREDENTIAL }] });
+    ).toMatchObject({
+      accountId: ACCOUNT,
+      credentials: [{ id: CREDENTIAL }],
+      recoveryCodes: false,
+    });
+    const coded = serverWith({
+      grants: [liveGrant()],
+      credentials,
+      recoveryCodes: { issuedAt: CREATED, unused: 0 },
+    });
+    expect(
+      await readAdminCredentialsState(coded, TENANT, ACCOUNT, { remove: [CREDENTIAL] })
+    ).toMatchObject({ recoveryCodes: true });
   });
 
   it('issues no enrolment link in a realm that cannot enrol', async () => {

@@ -139,8 +139,8 @@ was taken over back in this order:
    theirs alone.
 
    For an account that holds an admin grant, `users.links.copy` answers `409`.
-   Once it is enabled, `admins.credentials.update` removes its passkeys and
-   authenticator apps and issues a new enrolment link
+   Once it is enabled, `admins.credentials.update` removes its passkeys,
+   authenticator apps and recovery codes and issues a new enrolment link
    ([Admins](/reference/admin-api/#admins-admin-roles-and-service-accounts)).
    If it has a password too, its owner replaces that with "Forgot password?".
 

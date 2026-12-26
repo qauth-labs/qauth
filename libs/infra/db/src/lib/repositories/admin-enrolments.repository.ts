@@ -171,6 +171,19 @@ export interface AdminEnrolmentsRepository {
   reissue(input: ReissuedAdminEnrolmentInput, tx?: DbClient): Promise<ReissuedAdminEnrolment>;
 
   /**
+   * Delete the enrolment of an admin account that nobody has used, through
+   * `admin_enrolments_withdraw` (migration 0137): its link opens nothing. A
+   * used one stays. One being redeemed is waited for. Only a person's account
+   * of the realm that holds an admin grant not revoked.
+   *
+   * @returns whether there was one
+   */
+  withdraw(
+    account: { readonly realmId: string; readonly userId: string },
+    tx?: DbClient
+  ): Promise<boolean>;
+
+  /**
    * The operator-realm split's database side (#694, ADR-019 Decision 1), in
    * one call: the operator flag moves from `formerRealmId` to `newRealmId`;
    * the live grants the former realm's accounts hold on every realm or on
@@ -320,6 +333,14 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
       const [row] = rows;
       if (row === undefined) throw new Error('The admin enrolment was not written');
       return { enrolmentId: row.enrolment_id, expiresAt: input.expiresAt, token };
+    },
+
+    async withdraw({ realmId, userId }, tx) {
+      if (!UUID.test(realmId) || !UUID.test(userId)) return false;
+      const { rows } = await (tx ?? defaultDb).execute<{ withdrawn: number }>(
+        sql`select "admin_enrolments_withdraw"(${realmId}::uuid, ${userId}::uuid) as "withdrawn"`
+      );
+      return Number(rows[0]?.withdrawn ?? 0) > 0;
     },
 
     async splitOperatorRealm(split, tx) {
