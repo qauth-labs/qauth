@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { type EngineMail, mailPassUrl } from '@qauth-labs/fastify-plugin-email';
+import { tombstoneEndedSessions } from '@qauth-labs/fastify-plugin-sessions';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -14,7 +15,6 @@ import { type AdminOperation, operationSchemaExtensions } from '../../helpers/ad
 import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
 import {
   type CredentialRemovalStore,
-  endWhatTheRemovalOpened,
   type RemovableCredential,
   type RemovalTarget,
   removeAccountCredential,
@@ -22,6 +22,7 @@ import {
 import { recordPasswordChange } from '../../helpers/password-change-cutoff';
 import { realmMailLink } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
+import { deleteSessionSideRecord } from '../../helpers/session-side-record';
 import { upstreamProviderNames } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -217,24 +218,48 @@ function violatedConstraint(error: unknown): string | undefined {
 
 /**
  * Stop every sign-in in progress of the account at its next round once the
- * change committed (#844's cutoff), and end what a removed new credential
- * opened (#1064). Neither can undo the change; a failure is logged.
+ * change committed (#844's cutoff). With `ends`, for a change that ends every
+ * session, end after the cutoff what a sign-in or a session opened while the
+ * change ran, then tell the session cache of every session ended. None of
+ * these can undo the change; a failure is logged.
  */
 function cutSignInsAfterCommit(
   request: FastifyRequest,
   tasks: BackgroundTasks,
   account: { readonly realmId: string; readonly userId: string },
-  opened: Parameters<typeof endWhatTheRemovalOpened>[2] = []
+  ends?: {
+    readonly actor: ReturnType<typeof adminEventActor>;
+    /** The sessions the change itself ended. */
+    readonly ended: readonly string[];
+  }
 ): void {
   const server = request.server;
+  const { realmId, userId } = account;
   afterAdminCommit(request, () => {
-    tasks.run(
-      () =>
-        opened.length > 0
-          ? endWhatTheRemovalOpened(server, account, opened)
-          : recordPasswordChange(server, account.realmId, account.userId, Date.now()),
-      'the sign-ins in progress of a changed account were not ended'
-    );
+    tasks.run(async () => {
+      let cutoff: unknown;
+      try {
+        await recordPasswordChange(server, realmId, userId, Date.now());
+      } catch (error) {
+        // Thrown again below: the sessions end whatever the cutoff did.
+        if (ends === undefined) throw error;
+        cutoff = error;
+      }
+      if (ends === undefined) return;
+      const late = await server.db.transaction(async (tx) => {
+        const sids = await endSessions(request, { realmId, userId, tx }, ends.actor);
+        await endCodesAndFamilies(request, { userId, tx });
+        return sids;
+      });
+      const sids = [...ends.ended, ...late];
+      const failed = await tombstoneEndedSessions(
+        server.redis,
+        sids.map((sid) => ({ realmId, sid }))
+      );
+      await Promise.all(sids.map((sid) => deleteSessionSideRecord(server, realmId, sid)));
+      if (cutoff !== undefined) throw cutoff;
+      if (failed > 0) throw new Error(`${String(failed)} tombstones were not written`);
+    }, 'the sign-ins in progress of a changed account were not ended');
   });
 }
 
@@ -334,15 +359,28 @@ async function endEverySession(
   request: FastifyRequest,
   context: ChangeContext,
   actor: ReturnType<typeof adminEventActor>
-): Promise<void> {
-  const { realmId, userId, tx } = context;
+): Promise<string[]> {
   // Codes first, so none redeemed meanwhile opens a family after the revoke.
-  await request.server.repositories.authorizationCodes.invalidateForUser(userId, tx);
-  await request.server.repositories.refreshTokens.revokeAllForUser(
-    userId,
-    REMOVAL_REVOKE_REASON,
-    tx
-  );
+  await endCodesAndFamilies(request, context);
+  return endSessions(request, context, actor);
+}
+
+/** Spend the account's unredeemed codes, then revoke its refresh tokens. */
+async function endCodesAndFamilies(
+  request: FastifyRequest,
+  { userId, tx }: Pick<ChangeContext, 'userId' | 'tx'>
+): Promise<void> {
+  const server = request.server;
+  await server.repositories.authorizationCodes.invalidateForUser(userId, tx);
+  await server.repositories.refreshTokens.revokeAllForUser(userId, REMOVAL_REVOKE_REASON, tx);
+}
+
+/** End the account's live sessions, one event each. */
+async function endSessions(
+  request: FastifyRequest,
+  { realmId, userId, tx }: Pick<ChangeContext, 'realmId' | 'userId' | 'tx'>,
+  actor: ReturnType<typeof adminEventActor>
+): Promise<string[]> {
   const ended = await request.server.repositories.sessions.revokeForUser(
     realmId,
     userId,
@@ -358,6 +396,7 @@ async function endEverySession(
       { tx, realmId, userId, actor }
     );
   }
+  return ended.map(({ session }) => session.id);
 }
 
 /** Register the routes of the operations on a user's credentials behind the admin pipeline. */
@@ -667,9 +706,9 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         // The version held, so the account holds it: its function refused it.
         throw new NotFoundError('Credential', 'named');
       }
-      await endEverySession(request, context, actor);
+      const ended = await endEverySession(request, context, actor);
       // A sign-in under way that proved the credential finishes nothing.
-      cutSignInsAfterCommit(request, tasks, account, outcome.opened);
+      cutSignInsAfterCommit(request, tasks, account, { actor, ended });
       const { credential } = outcome;
       const server = request.server;
       mailAfterCommit(
@@ -785,8 +824,8 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         {},
         { tx, realmId: realm.id, userId, actor }
       );
-      await endEverySession(request, context, actor);
-      cutSignInsAfterCommit(request, tasks, { realmId: realm.id, userId });
+      const ended = await endEverySession(request, context, actor);
+      cutSignInsAfterCommit(request, tasks, { realmId: realm.id, userId }, { actor, ended });
       mailAfterCommit(
         request,
         tasks,
