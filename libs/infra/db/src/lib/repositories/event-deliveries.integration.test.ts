@@ -964,6 +964,71 @@ describe('event deliveries integration (real Postgres)', () => {
         eachClient: 'backchannel_logout',
       });
 
+    it('names the owner of a due notice whose client set its own URI, and none for an admin’s', async () => {
+      const realm = await realmRow();
+      await clients(realm, 'own');
+      await clients(realm, 'admin');
+      await pool().query(
+        `UPDATE oauth_clients SET backchannel_logout_uri_source = 'admin'
+         WHERE realm_id = $1 AND client_id = 'admin1'`,
+        [realm]
+      );
+      const kinds = ['backchannel_logout'];
+      const destinations = [{ ...eachClient(realm), kind: 'backchannel_logout' }];
+      await queue.fanOut({ kinds, destinations, now: NOW });
+      const notice = ended(realm, 'own1');
+      await store.emitInOwnTransaction(notice);
+      await store.emitInOwnTransaction(ended(realm, 'admin1'));
+      await queue.fanOut({ kinds, destinations, now: NOW });
+
+      const due = await queue.dueDestinations(kinds, NOW);
+      expect(new Set(due)).toEqual(
+        new Set([
+          {
+            kind: 'backchannel_logout',
+            id: await rowId(realm, 'own1'),
+            owner: notice.subject?.id,
+          },
+          { kind: 'backchannel_logout', id: await rowId(realm, 'admin1') },
+        ])
+      );
+    });
+
+    it('lists a client once for each user with a notice due there, and claims by user', async () => {
+      const realm = await realmRow();
+      await clients(realm, 'own');
+      const id = await rowId(realm, 'own1');
+      const kinds = ['backchannel_logout'];
+      const kind = 'backchannel_logout';
+      const destinations = [{ ...eachClient(realm), kind }];
+      await queue.fanOut({ kinds, destinations, now: NOW });
+      const [first, second] = [ended(realm, 'own1'), ended(realm, 'own1')];
+      const about = (notice: typeof first): string => notice.subject?.id as string;
+      await store.emitInOwnTransaction(first);
+      await store.emitInOwnTransaction(first);
+      await store.emitInOwnTransaction(second);
+      await queue.fanOut({ kinds, destinations, now: NOW });
+
+      expect(new Set(await queue.dueDestinations(kinds, NOW))).toEqual(
+        new Set([
+          { kind, id, owner: about(first) },
+          { kind, id, owner: about(second) },
+        ])
+      );
+      const claims = await queue.claim({
+        picks: [
+          { kind, id, limit: 1, owner: about(second) },
+          { kind, id, limit: 1, owner: about(first) },
+        ],
+        now: NOW,
+        leaseMs: 60_000,
+        maxAttempts: 3,
+      });
+      expect(claims.map((claim) => [claim.owner, claim.event?.subject?.id]).sort()).toEqual(
+        [about(first), about(second)].sort().map((user) => [user, user])
+      );
+    });
+
     it('lists a realm once, however many of its clients have a URI', async () => {
       const source = createBackchannelLogoutClientsRepository(db());
       const [many, one, none, off] = [

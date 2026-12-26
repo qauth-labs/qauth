@@ -64,7 +64,13 @@ function matches(destination: DeliveryDestination, event: EventEnvelope): boolea
   );
 }
 
-export function createMemoryStore(): MemoryStore {
+/**
+ * `ownerOf` names the owner of a row whose destination nobody of the deployment
+ * set; without it no destination has one.
+ */
+export function createMemoryStore(
+  ownerOf: (row: MemoryRow) => string | undefined = () => undefined
+): MemoryStore {
   const streams = new Map<string, EventEnvelope[]>();
   const positions = new Map<string, number>();
   const rows: MemoryRow[] = [];
@@ -141,12 +147,17 @@ export function createMemoryStore(): MemoryStore {
     },
 
     async dueDestinations(kinds, now) {
-      const due = new Map<string, { kind: string; id: string }>();
+      const due = new Map<string, { kind: string; id: string; owner?: string }>();
       for (const row of rows) {
         if (row.status !== 'pending' || row.nextAttemptAt > now || !kinds.includes(row.kind)) {
           continue;
         }
-        due.set(`${row.kind}/${row.destinationId}`, { kind: row.kind, id: row.destinationId });
+        const owner = ownerOf(row);
+        due.set(`${row.kind}/${row.destinationId}/${owner ?? ''}`, {
+          kind: row.kind,
+          id: row.destinationId,
+          ...(owner === undefined ? {} : { owner }),
+        });
       }
       return [...due.values()].sort((a, b) => a.id.localeCompare(b.id));
     },
@@ -160,6 +171,7 @@ export function createMemoryStore(): MemoryStore {
             (row) =>
               row.kind === pick.kind &&
               row.destinationId === pick.id &&
+              (pick.owner === undefined || ownerOf(row) === pick.owner) &&
               row.status === 'pending' &&
               row.nextAttemptAt <= now
           )
@@ -184,6 +196,7 @@ export function createMemoryStore(): MemoryStore {
             attempt: row.attempt,
             lockedUntil: row.lockedUntil,
             event: row.event,
+            ...(pick.owner === undefined ? {} : { owner: pick.owner }),
           });
         }
       }

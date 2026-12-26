@@ -1751,6 +1751,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Event deliveries share their slots by owner too.** The back-channel logout
+  notices of clients that set their own `backchannel_logout_uri` take turns by
+  the person whose session ended: one person's notices hold no more slots at a
+  time than one destination may, and all of them together at most half of a
+  node's. Destinations an admin set, webhooks and SSF streams keep the rest.
+
 - **Docker Compose turns on the admin API, passkeys and both consoles**
   ([#1601], ADR-019 Decision 7). `docker-compose.yml` passed the auth server a
   fixed list of settings, and many were missing from it, so `ADMIN_API_ENABLED`,

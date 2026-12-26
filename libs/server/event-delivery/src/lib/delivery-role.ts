@@ -46,7 +46,11 @@ import { ROUTE_BACKFILL_MAX_MS } from './types';
  * 2. claims due deliveries, as many as it has free slots (`concurrency`),
  *    taking them destination by destination in turn and at most
  *    `maxInFlightPerDestination` of one destination at a time, so a slow
- *    destination holds a few slots and never all of them;
+ *    destination holds a few slots and never all of them. Destinations that
+ *    clients set themselves take turns by owner, the person whose event is
+ *    due: one owner's destinations together hold no more slots than one
+ *    destination may, and all owners' together at most half of the node's
+ *    ({@link ownedConcurrency}), so the rest stays free for the others;
  * 3. hands each claimed event to its route, with a time limit
  *    (`attemptTimeoutMs`), and records the outcome: delivered, retried
  *    later on the backoff schedule, or failed for good after `maxAttempts`.
@@ -135,6 +139,15 @@ export interface SignerHeldDeliveries {
   readonly count: number;
   /** Seconds since this node first held the oldest of them; 0 when it holds none. */
   readonly oldestSeconds: number;
+}
+
+/**
+ * The attempts a node runs at once for all destinations with an owner
+ * together: half of its slots, at least one. The rest is kept for the
+ * destinations an admin set.
+ */
+export function ownedConcurrency(concurrency: number): number {
+  return Math.max(1, Math.floor(concurrency / 2));
 }
 
 /** The settings a role runs with when it is given none. */
@@ -317,6 +330,14 @@ interface InFlight {
    */
   stage: 'attempting' | 'recording';
   done: Promise<void>;
+}
+
+/** The slots a claim round gives one destination. */
+interface Pick {
+  readonly kind: string;
+  readonly id: string;
+  readonly owner: string | undefined;
+  limit: number;
 }
 
 /** What {@link Runner.attempt} found: an outcome, or that the role gave up on it. */
@@ -601,6 +622,16 @@ class Runner implements DeliveryRole {
     return this.filling;
   }
 
+  /** The attempts in flight whose destination has an owner: `owner`'s, or everyone's. */
+  private inFlightOwned(owner?: string): number {
+    let count = 0;
+    for (const entry of this.inFlight.values()) {
+      const own = entry.claim.owner;
+      if (own !== undefined && (owner === undefined || own === owner)) count += 1;
+    }
+    return count;
+  }
+
   private inFlightAt(kind: string, id: string): number {
     return this.perDestination.get(destinationKey(kind, id)) ?? 0;
   }
@@ -619,35 +650,15 @@ class Runner implements DeliveryRole {
       );
       if (open.length === 0) return;
 
-      // Hand the free slots out one per destination in turn, starting at a
-      // different destination each round, so no destination waits behind
-      // another's backlog.
-      const start = this.rotation % open.length;
-      this.rotation = (this.rotation + 1) % Number.MAX_SAFE_INTEGER;
-      const order = [...open.slice(start), ...open.slice(0, start)];
-      const picks = new Map<string, { kind: string; id: string; limit: number }>();
-      let remaining = free;
-      for (let progressed = true; remaining > 0 && progressed;) {
-        progressed = false;
-        for (const destination of order) {
-          if (remaining === 0) break;
-          const key = destinationKey(destination.kind, destination.id);
-          const pick = picks.get(key) ?? { kind: destination.kind, id: destination.id, limit: 0 };
-          if (
-            this.inFlightAt(destination.kind, destination.id) + pick.limit >=
-            maxInFlightPerDestination
-          ) {
-            continue;
-          }
-          pick.limit += 1;
-          picks.set(key, pick);
-          remaining -= 1;
-          progressed = true;
-        }
-      }
-      const asked = [...picks.values()];
+      const picks = this.share(open, free);
+      if (picks.length === 0) return;
       const claims = await this.store.claim({
-        picks: asked,
+        picks: picks.map(({ kind, id, owner, limit }) => ({
+          kind,
+          id,
+          limit,
+          ...(owner === undefined ? {} : { owner }),
+        })),
         now: this.clock.now(),
         leaseMs,
         maxAttempts,
@@ -659,8 +670,76 @@ class Runner implements DeliveryRole {
       }
       for (const claim of claims) this.begin(claim);
       // Fewer than asked: what was due is taken, by this node or another.
-      if (claims.length < asked.reduce((sum, pick) => sum + pick.limit, 0)) return;
+      if (claims.length < picks.reduce((sum, pick) => sum + pick.limit, 0)) return;
     }
+  }
+
+  /**
+   * Hand `free` slots out among the due destinations, one per lane in turn,
+   * starting at a different lane each round, so no lane waits behind
+   * another's backlog. A destination an admin set is a lane of its own. A
+   * destination a client set is in the lane of each owner with an event due
+   * there, and a lane's destinations take turns inside it.
+   */
+  private share(
+    open: ReadonlyArray<{ readonly kind: string; readonly id: string; readonly owner?: string }>,
+    free: number
+  ): Pick[] {
+    const { concurrency, maxInFlightPerDestination } = this.settings;
+    const round = this.rotation;
+    this.rotation = (this.rotation + 1) % Number.MAX_SAFE_INTEGER;
+    const rotated = <T>(list: readonly T[]): T[] => {
+      const start = round % list.length;
+      return [...list.slice(start), ...list.slice(0, start)];
+    };
+
+    const byLane = new Map<string, Pick[]>();
+    for (const { kind, id, owner } of open) {
+      const key = owner === undefined ? destinationKey(kind, id) : `owner\u0000${owner}`;
+      const lane = byLane.get(key) ?? [];
+      lane.push({ kind, id, owner, limit: 0 });
+      byLane.set(key, lane);
+    }
+    let lanes = rotated([...byLane.values()]).map((picks) => {
+      const owner = picks[0]?.owner;
+      return {
+        owner,
+        picks: rotated(picks),
+        next: 0,
+        // What the owner may still take: as much as one destination may.
+        left:
+          owner === undefined
+            ? maxInFlightPerDestination
+            : maxInFlightPerDestination - this.inFlightOwned(owner),
+      };
+    });
+    let ownedLeft = ownedConcurrency(concurrency) - this.inFlightOwned();
+    let remaining = free;
+    const taken = new Set<Pick>();
+    /** The slots of each destination, whoever of its owners they are for. */
+    const holding = new Map<string, number>();
+    while (remaining > 0 && lanes.length > 0) {
+      lanes = lanes.filter((lane) => {
+        if (remaining === 0) return false;
+        if (lane.left <= 0 || (lane.owner !== undefined && ownedLeft <= 0)) return false;
+        for (let tried = 0; tried < lane.picks.length; tried += 1) {
+          const pick = lane.picks[lane.next % lane.picks.length] as Pick;
+          lane.next += 1;
+          const key = destinationKey(pick.kind, pick.id);
+          const held = holding.get(key) ?? this.inFlightAt(pick.kind, pick.id);
+          if (held >= maxInFlightPerDestination) continue;
+          holding.set(key, held + 1);
+          pick.limit += 1;
+          taken.add(pick);
+          lane.left -= 1;
+          remaining -= 1;
+          if (lane.owner !== undefined) ownedLeft -= 1;
+          return true;
+        }
+        return false;
+      });
+    }
+    return [...taken];
   }
 
   private begin(claim: ClaimedDelivery): void {

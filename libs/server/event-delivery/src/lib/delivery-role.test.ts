@@ -3,7 +3,7 @@ import { createManualClock, type ManualClock } from '@qauth-labs/shared-testing'
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
-import { createMemoryStore, type MemoryStore } from '../testing/memory-store';
+import { createMemoryStore, type MemoryRow, type MemoryStore } from '../testing/memory-store';
 import {
   DEFAULT_DELIVERY_SETTINGS,
   DELIVERY_HOLD_INTERVAL_MS,
@@ -119,10 +119,11 @@ async function setup(
   routes: (clock: ManualClock) => DeliveryRoute[],
   options: Partial<DeliveryRoleOptions> = {},
   waitForFanOut = true,
-  wrap: (store: MemoryStore) => DeliveryStore = (store) => store
+  wrap: (store: MemoryStore) => DeliveryStore = (store) => store,
+  ownerOf?: (row: MemoryRow) => string | undefined
 ): Promise<Setup & { routes: DeliveryRoute[] }> {
   const clock = createManualClock(START);
-  const store = createMemoryStore();
+  const store = createMemoryStore(ownerOf);
   const log = logger();
   const attempts: Array<{ kind: string; result: string }> = [];
   const list = routes(clock);
@@ -459,6 +460,101 @@ describe('startDeliveryRole', () => {
     expect(clock.now()).toBe(START + POLL);
     const stalled = both.calls.filter((call) => call.delivery.destinationId === 'a-stalled');
     expect(stalled).toHaveLength(2);
+  });
+
+  it('keeps one owner’s many hanging destinations to one destination’s share', async () => {
+    const slow = Array.from({ length: 40 }, (_, i) => `slow-${String(i).padStart(2, '0')}`);
+    const owners: Record<string, string | undefined> = { theirs: 'bob', 'admin-set': undefined };
+    let sent!: ReturnType<typeof route>;
+    const { clock, store } = await setup(
+      (clock) => {
+        sent = route(
+          clock,
+          [...slow, 'theirs', 'admin-set'].map((id) => ({ id, realmId: REALM })),
+          (delivery) =>
+            delivery.destinationId.startsWith('slow')
+              ? new Promise<DeliveryOutcome>(() => undefined)
+              : { ok: true, statusCode: 200 }
+        );
+        return [sent];
+      },
+      { settings: { concurrency: 10, maxInFlightPerDestination: 2, attemptTimeoutMs: 50_000 } },
+      true,
+      undefined,
+      ({ destinationId }) => (destinationId in owners ? owners[destinationId] : 'mallory')
+    );
+    store.append(envelope());
+    await clock.advanceBy(POLL);
+
+    await vi.waitFor(() =>
+      expect(
+        store.rows.filter((row) => row.status === 'delivered').map((row) => row.destinationId)
+      ).toEqual(['theirs', 'admin-set'])
+    );
+    expect(clock.now()).toBe(START + POLL);
+    expect(
+      sent.calls.filter((call) => call.delivery.destinationId.startsWith('slow'))
+    ).toHaveLength(2);
+  });
+
+  it('delivers to a destination two owners share while one of them holds their slots', async () => {
+    const slow = Array.from({ length: 40 }, (_, i) => `slow-${String(i).padStart(2, '0')}`);
+    const [first, second] = [envelope(), envelope()];
+    let sent!: ReturnType<typeof route>;
+    const { clock, store } = await setup(
+      (clock) => {
+        sent = route(
+          clock,
+          [...slow, 'shared'].map((id) => ({ id, realmId: REALM })),
+          (delivery) =>
+            delivery.destinationId.startsWith('slow')
+              ? new Promise<DeliveryOutcome>(() => undefined)
+              : { ok: true, statusCode: 200 }
+        );
+        return [sent];
+      },
+      { settings: { concurrency: 10, maxInFlightPerDestination: 2, attemptTimeoutMs: 50_000 } },
+      true,
+      undefined,
+      // The first event is the one owner's everywhere; the second is the
+      // other's, and only the shared destination answers.
+      ({ eventId, destinationId }) =>
+        eventId === second.id && destinationId === 'shared' ? 'bob' : 'mallory'
+    );
+    store.append(first);
+    store.append(second);
+    await clock.advanceBy(POLL);
+    await vi.waitFor(() =>
+      expect(
+        store.rows.find((row) => row.destinationId === 'shared' && row.eventId === second.id)
+          ?.status
+      ).toBe('delivered')
+    );
+    expect(
+      sent.calls.filter((call) => call.delivery.destinationId.startsWith('slow')).length
+    ).toBeLessThanOrEqual(2);
+  });
+
+  it('keeps the destinations of many owners to half of the slots together', async () => {
+    let sent!: ReturnType<typeof route>;
+    const { clock, store } = await setup(
+      (clock) => {
+        sent = route(
+          clock,
+          Array.from({ length: 40 }, (_, i) => ({ id: `slow-${i}`, realmId: REALM })),
+          () => new Promise<DeliveryOutcome>(() => undefined)
+        );
+        return [sent];
+      },
+      { settings: { concurrency: 10, maxInFlightPerDestination: 2, attemptTimeoutMs: 50_000 } },
+      true,
+      undefined,
+      ({ destinationId }) => destinationId
+    );
+    store.append(envelope());
+    await clock.advanceBy(POLL);
+    await clock.advanceBy(POLL);
+    expect(sent.calls).toHaveLength(5);
   });
 
   it('fans out nothing while a route cannot list its destinations', async () => {

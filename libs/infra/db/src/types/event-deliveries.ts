@@ -134,11 +134,22 @@ export interface EventFanOutResult {
 export interface DueEventDestination {
   readonly kind: string;
   readonly id: string;
+  /**
+   * For a client whose `backchannel_logout_uri` it set itself: the subject of
+   * a due event, the user whose session ended, or the client when the event
+   * has none. The client is listed once for each. Left out for every other
+   * destination.
+   */
+  readonly owner?: string;
 }
 
 /** How many due rows of one destination a claim takes at most. */
-export interface EventDeliveryPick extends DueEventDestination {
+export interface EventDeliveryPick {
+  readonly kind: string;
+  readonly id: string;
   readonly limit: number;
+  /** Take only the rows of this {@link DueEventDestination.owner}. */
+  readonly owner?: string;
 }
 
 /** What {@link EventDeliveriesRepository.claim} takes. */
@@ -180,6 +191,8 @@ export interface ClaimedEventDelivery extends EventDeliveryClaimRef {
   readonly lockedUntil: number;
   /** The event, or `null` when it is stored in a layout this release cannot read. */
   readonly event: EventEnvelope | null;
+  /** The owner its pick named. */
+  readonly owner?: string;
 }
 
 /**
