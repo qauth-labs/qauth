@@ -214,7 +214,7 @@ class Browser {
 /** Where an answer sent the browser, as a URL. */
 function locationOf(answer: Answer): URL {
   expect(answer.status, answer.body).toBe(303);
-  return new URL(String(answer.headers.location));
+  return new URL(String(answer.headers['location']));
 }
 
 /**
@@ -434,7 +434,7 @@ describe('the breach list and the forced password update (#635, real containers)
     // A new password before the mailbox is proved is not read: the code step
     // is offered again, and nothing is written.
     const eager = await browser.answer(id, NEW_PASSWORD, { new_password: GOOD_NEW_PASSWORD });
-    expect(eager.headers.location ?? '').not.toContain(AUTHORIZE_REQUEST.redirect_uri);
+    expect(eager.headers['location'] ?? '').not.toContain(AUTHORIZE_REQUEST.redirect_uri);
     expect((await browser.read(id)).step).toBe(EMAIL_CODE);
 
     const proved = await browser.answer(id, EMAIL_CODE, { otp: code });
@@ -561,7 +561,7 @@ describe('the breach list and the forced password update (#635, real containers)
       }).toString()}`
     );
     expect(authorized.status, authorized.body).toBe(302);
-    const { pathname } = new URL(String(authorized.headers.location), ORIGIN);
+    const { pathname } = new URL(String(authorized.headers['location']), ORIGIN);
     expect(pathname.startsWith(CEREMONY_PAGE_PREFIX), pathname).toBe(true);
     const id = pathname.slice(CEREMONY_PAGE_PREFIX.length);
     expectNotCompleted(await browser.answer(id, IDENTIFIER, { login_hint: email }), id);

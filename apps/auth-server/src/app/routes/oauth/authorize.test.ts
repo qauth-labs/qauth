@@ -2158,8 +2158,8 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       client_id: clientId,
       scope: opts.scope,
     };
-    if (opts.prompt) query.prompt = opts.prompt;
-    if (opts.maxAge) query.max_age = Number(opts.maxAge);
+    if (opts.prompt) query['prompt'] = opts.prompt;
+    if (opts.maxAge) query['max_age'] = Number(opts.maxAge);
     const urlParams = new URLSearchParams({
       response_type: 'code',
       client_id: clientId,
@@ -3388,8 +3388,8 @@ describe('GET /oauth/authorize — error responses for clients no operator provi
     }
     const query = {
       ...BASE_QUERY,
-      client_id: client.clientId,
-      redirect_uri: (client.redirectUris as string[])[0],
+      client_id: client['clientId'],
+      redirect_uri: (client['redirectUris'] as string[])[0],
       scope: opts.scope ?? 'email',
       ...(opts.prompt ? { prompt: opts.prompt } : {}),
     };
@@ -3819,7 +3819,7 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
         userId: 'user-1',
         ...(options.identifier === undefined ? {} : { side: { identifier: options.identifier } }),
       });
-      headers.cookie = signedIn.cookie;
+      headers['cookie'] = signedIn.cookie;
       authTime = (await sessions.service.get({ realmId: REALM.id, sid: 'sid-628' }))?.authTime;
     }
     const { reply, state } = createReply();
@@ -4078,7 +4078,7 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
         realmId: REALM.id,
         userId: 'user-1',
       });
-      headers.cookie = signedIn.cookie;
+      headers['cookie'] = signedIn.cookie;
     }
     const { reply, state } = createReply();
     await ctx.handler!(

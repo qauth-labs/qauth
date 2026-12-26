@@ -505,7 +505,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
     await shorten();
     await failEach();
     for (const [i, identifier] of identifiers.entries()) {
-      expect(await counter(identifier)).toMatchObject({ n: '5', run: runs[i]?.run });
+      expect(await counter(identifier)).toMatchObject({ n: '5', run: runs[i]?.['run'] });
     }
     for (const hmac of hmacs) expectTtls(await keysOf(hmac), PASSWORD_LADDER_POLICY.retentionMs);
 
@@ -514,7 +514,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
     await shorten();
     await failEach();
     for (const [i, identifier] of identifiers.entries()) {
-      expect(await counter(identifier)).toMatchObject({ n: '6', run: runs[i]?.run });
+      expect(await counter(identifier)).toMatchObject({ n: '6', run: runs[i]?.['run'] });
     }
     for (const hmac of hmacs) expectTtls(await keysOf(hmac), PASSWORD_LADDER_POLICY.retentionMs);
   });

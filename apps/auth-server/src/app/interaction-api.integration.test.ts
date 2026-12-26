@@ -316,7 +316,7 @@ describe('the Interaction API (#616, real containers)', () => {
       login_hint: EMAIL,
     });
     expect(identifier.status).toBe(303);
-    expect(identifier.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(identifier.headers['location']).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
     expect(identifier.headers['cache-control']).toBe('no-store');
 
     const password = await browser.post(id, {
@@ -528,7 +528,7 @@ describe('the Interaction API (#616, real containers)', () => {
       const afterPassword = await screenOf(id);
       const answer = (response: Answer) => ({
         status: response.status,
-        location: String(response.headers.location).replace(id, '<id>'),
+        location: String(response.headers['location']).replace(id, '<id>'),
       });
       return {
         identifier: answer(answered),
@@ -581,7 +581,7 @@ describe('the Interaction API (#616, real containers)', () => {
       return {
         answer: {
           status: throttled.status,
-          location: String(throttled.headers.location).replace(id, '<id>'),
+          location: String(throttled.headers['location']).replace(id, '<id>'),
           retryAfter: throttled.headers['retry-after'],
         },
         screen,

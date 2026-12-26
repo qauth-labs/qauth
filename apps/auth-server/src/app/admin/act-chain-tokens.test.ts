@@ -214,7 +214,7 @@ describe('mintActChainToken (#523)', () => {
         scopes: [API_FAMILY_SCOPES.account.read, write],
       }
     );
-    expect(decodeJwt(approved.accessToken).scope).toBe(`qauth:account:read ${write}`);
+    expect(decodeJwt(approved.accessToken)['scope']).toBe(`qauth:account:read ${write}`);
 
     for (const scopes of [['openid'], [], ['qauth:account:read', 'qauth:account:read']]) {
       await expect(

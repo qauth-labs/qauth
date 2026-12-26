@@ -224,7 +224,7 @@ describe('the server TOTPs (#653)', () => {
     recoveryStatus.mockResolvedValueOnce({ issued: true, unused: 3, confirmed: true });
     await reachCeiling();
 
-    expect(credentials.setDisabledAt).toHaveBeenCalledWith(
+    expect(credentials['setDisabledAt']).toHaveBeenCalledWith(
       REALM_ID,
       'totp',
       USER_ID,
@@ -250,34 +250,34 @@ describe('the server TOTPs (#653)', () => {
     recoveryStatus.mockResolvedValue({ issued: true, unused: 0, confirmed: true });
     await reachCeiling();
     // A passkey counts only while passkey sign-in is on.
-    defined(credentials.findAllByUserIdAndType).mockResolvedValue([
+    defined(credentials['findAllByUserIdAndType']).mockResolvedValue([
       { realmId: REALM_ID, disabledAt: null },
     ]);
     await reachCeiling(false);
 
-    expect(credentials.setDisabledAt).not.toHaveBeenCalled();
+    expect(credentials['setDisabledAt']).not.toHaveBeenCalled();
     expect(mailer.sendUncounted).not.toHaveBeenCalled();
   });
 
   it('counts a usable passkey of the realm as another second factor while passkey sign-in is on', async () => {
-    defined(credentials.findAllByUserIdAndType).mockResolvedValueOnce([
+    defined(credentials['findAllByUserIdAndType']).mockResolvedValueOnce([
       { realmId: 'realm-2', disabledAt: null },
       { realmId: REALM_ID, disabledAt: 1_700_000_000_000 },
     ]);
     await reachCeiling(true);
-    expect(credentials.setDisabledAt).not.toHaveBeenCalled();
+    expect(credentials['setDisabledAt']).not.toHaveBeenCalled();
 
-    defined(credentials.findAllByUserIdAndType).mockResolvedValueOnce([
+    defined(credentials['findAllByUserIdAndType']).mockResolvedValueOnce([
       { realmId: REALM_ID, disabledAt: null },
     ]);
     await reachCeiling(true);
-    expect(credentials.findAllByUserIdAndType).toHaveBeenLastCalledWith(USER_ID, 'webauthn');
-    expect(credentials.setDisabledAt).toHaveBeenCalledTimes(1);
+    expect(credentials['findAllByUserIdAndType']).toHaveBeenLastCalledWith(USER_ID, 'webauthn');
+    expect(credentials['setDisabledAt']).toHaveBeenCalledTimes(1);
   });
 
   it('mails no second disabled notice for a TOTP marked already', async () => {
     recoveryStatus.mockResolvedValue({ issued: true, unused: 3, confirmed: true });
-    defined(credentials.setDisabledAt).mockResolvedValueOnce(undefined);
+    defined(credentials['setDisabledAt']).mockResolvedValueOnce(undefined);
     await reachCeiling();
     expect(mailer.sendUncounted).not.toHaveBeenCalled();
     expect(emit).not.toHaveBeenCalled();

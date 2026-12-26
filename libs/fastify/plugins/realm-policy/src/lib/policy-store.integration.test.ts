@@ -282,7 +282,7 @@ describe('policy store over the realms table (integration)', () => {
       schemaVersion: nextVersion,
       policies: { password: { minimumScore: 4 } },
     });
-    expect((await row(realm.id)).policy_schema_version).toBe(REALM_POLICY_SCHEMA_VERSION);
+    expect((await row(realm.id))['policy_schema_version']).toBe(REALM_POLICY_SCHEMA_VERSION);
 
     expect((await next.seedRealms()).upgraded).toEqual([
       { realmId: realm.id, realmName: 'earlier', from: REALM_POLICY_SCHEMA_VERSION, paths: [] },
@@ -336,14 +336,14 @@ describe('policy store over the realms table (integration)', () => {
 
     const after = await row(realm.id);
     expect(after).toMatchObject({
-      enabled: before.enabled,
-      access_token_lifespan: before.access_token_lifespan,
-      refresh_token_lifespan: before.refresh_token_lifespan,
-      dynamic_registration_allowed_scopes: before.dynamic_registration_allowed_scopes,
-      max_environment_laxity: before.max_environment_laxity,
-      policies: before.policies,
-      policy_schema_version: before.policy_schema_version,
-      policies_version: before.policies_version,
+      enabled: before['enabled'],
+      access_token_lifespan: before['access_token_lifespan'],
+      refresh_token_lifespan: before['refresh_token_lifespan'],
+      dynamic_registration_allowed_scopes: before['dynamic_registration_allowed_scopes'],
+      max_environment_laxity: before['max_environment_laxity'],
+      policies: before['policies'],
+      policy_schema_version: before['policy_schema_version'],
+      policies_version: before['policies_version'],
     });
     expect((await storeOn(db()).get(realm.id))?.version).toBe(1);
   });

@@ -424,7 +424,7 @@ describe('metrics + request-id', () => {
 
     const requestLines = lines.filter((line) => 'reqId' in line);
     expect(requestLines.length).toBeGreaterThan(0);
-    expect(new Set(requestLines.map((line) => line.reqId))).toEqual(new Set(['generated-id']));
+    expect(new Set(requestLines.map((line) => line['reqId']))).toEqual(new Set(['generated-id']));
 
     await app.close();
   });
@@ -440,7 +440,7 @@ describe('metrics + request-id', () => {
 
     const requestLines = lines.filter((line) => 'correlationId' in line);
     expect(requestLines.length).toBeGreaterThan(0);
-    expect(requestLines.every((line) => line.correlationId === 'generated-id')).toBe(true);
+    expect(requestLines.every((line) => line['correlationId'] === 'generated-id')).toBe(true);
     expect(lines.some((line) => 'reqId' in line)).toBe(false);
 
     await app.close();

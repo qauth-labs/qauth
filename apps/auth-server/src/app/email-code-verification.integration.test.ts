@@ -318,7 +318,7 @@ describe('the inline verification of an account (#638, real containers)', () => 
     expect(identified.status, identified.body).toBe(303);
     const password = await browser.answer(id, PASSWORD, { password: E2E_PASSWORD });
     expect(password.status, password.body).toBe(303);
-    expect(password.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(password.headers['location']).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
     return { id, code: await mailedCode(EMAIL, mailed) };
   }
 

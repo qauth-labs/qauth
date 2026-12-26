@@ -203,7 +203,7 @@ function expectCompleted(answer: Answer): void {
 /** Assert that an answer did not complete the sign-in: the browser goes on at the ceremony page. */
 function expectNotCompleted(answer: Answer, id: string): void {
   expect(answer.status, answer.body).toBe(303);
-  expect(new URL(String(answer.headers.location)).href).toBe(
+  expect(new URL(String(answer.headers['location'])).href).toBe(
     `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
   );
 }
