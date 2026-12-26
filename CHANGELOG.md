@@ -1491,6 +1491,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **An SSF stream hears nothing new about a user once the hourly sweep has seen
+  the relation end**, also while it is paused or its deliveries are failing.
+  Events already queued are still sent, the one that tells of the end among
+  them. **Upgrading:** where the roles have database users of their own, apply
+  the grants before the new version starts; the migration runner does it when it
+  knows the users. See the upgrade guide.
 - **An SSF stream update checks the type and the size of every member.** `iss`,
   `aud`, `events_supported`, `events_delivered`, `min_verification_interval` and
   `inactivity_timeout` must have the types SSF 1.0 gives them; another type is

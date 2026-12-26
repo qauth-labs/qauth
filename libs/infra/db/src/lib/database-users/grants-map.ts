@@ -297,7 +297,7 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // deletion's cascade removes the rows.
   sessions: { web: SIUD, api: SIU, admin: SU },
   // The SSF streams (#410): managed on `api`, read by the delivery route.
-  ssf_stream_subjects: { api: SID },
+  ssf_stream_subjects: { api: SIUD },
   ssf_streams: { api: SIUD, delivery: S },
   // A realm's token mappers (#703): the claim step of the token and userinfo
   // endpoints, on `api`, reads the ones that apply to a token, and the
@@ -459,7 +459,9 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
     ],
     signer: ['realm_id', 'type', 'enabled', 'config'],
   },
-  ssf_stream_subjects: { delivery: ['stream_id', 'event_subject_type', 'event_subject_id'] },
+  ssf_stream_subjects: {
+    delivery: ['stream_id', 'event_subject_type', 'event_subject_id', 'ended_at'],
+  },
   // What the admin API's user list and read of an account show and filter of
   // its credentials (#1322): each one's type, whether it is the primary
   // identity or disabled, when it was made, and the identifier it answers to
@@ -543,6 +545,9 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // Whether an event about a user can still reach an SSF stream (migration
   // 0055): the subject sweep, an `api` job.
   '"ssf_subject_events_pending"(uuid, text)': ['api'],
+  // Whether the fan-out has yet to pass an event about a user (migration
+  // 0131): the same job.
+  '"ssf_subject_fan_out_pending"(uuid, text)': ['api'],
   // The node list (migration 0077, #499): every node, whatever its roles,
   // registers itself at boot, marks itself seen every 30 seconds, removes
   // itself when it closes and lists the live nodes to compare its

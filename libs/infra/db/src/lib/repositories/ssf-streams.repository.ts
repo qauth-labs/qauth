@@ -291,7 +291,7 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           'ssfStreams: counting the subjects'
         );
         const [present] = await tx
-          .select({ key: ssfStreamSubjects.subjectKey })
+          .select({ endedAt: ssfStreamSubjects.endedAt })
           .from(ssfStreamSubjects)
           .where(
             and(
@@ -299,8 +299,8 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
               eq(ssfStreamSubjects.subjectKey, subject.subjectKey)
             )
           );
-        if (present) return 'present';
-        if (count >= maxSubjects) return 'full';
+        if (present && present.endedAt === null) return 'present';
+        if (!present && count >= maxSubjects) return 'full';
         await tx
           .insert(ssfStreamSubjects)
           .values({
@@ -311,7 +311,12 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
             eventSubjectId: subject.eventSubject?.id ?? null,
             verified: subject.verified,
           })
-          .onConflictDoNothing();
+          // A subject the sweep ended starts again: its receiver is related to
+          // the user once more, and adds the user as the guide says.
+          .onConflictDoUpdate({
+            target: [ssfStreamSubjects.streamId, ssfStreamSubjects.subjectKey],
+            set: { subject: { ...subject.subject }, verified: subject.verified, endedAt: null },
+          });
         return 'added';
       });
     },
@@ -365,12 +370,13 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
         },
         now
       );
-      const sweep = sql`
+      const ofUserStream = sql`${ssfStreamSubjects.streamId} = ${ssfStreams.id}
+          and ${ssfStreamSubjects.eventSubjectType} = 'user'`;
+      const remove = sql`
         delete from ${ssfStreamSubjects}
         using ${ssfStreams}
-        where ${ssfStreamSubjects.streamId} = ${ssfStreams.id}
-          and ${ssfStreamSubjects.eventSubjectType} = 'user'
-          and not ${related}
+        where ${ofUserStream}
+          and (${ssfStreamSubjects.endedAt} is not null or not ${related})
           -- And no event about the user can still reach the stream: none is
           -- past the realm's SSF fan-out position (the event of the
           -- withdrawal that ended the relation included), and none of the
@@ -380,8 +386,23 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           -- (#498).
           and not ssf_subject_events_pending(${ssfStreams.id}, ${ssfStreamSubjects.eventSubjectId})
       `;
-      const result = await withLongStatement(db, undefined, (tx) => tx.execute(sweep));
-      return result.rowCount ?? 0;
+      // The rest wait for a delivery, for as long as the receiver keeps its
+      // stream paused or its endpoint failing. They end now, so nothing new is
+      // queued about the user, once the fan-out has passed every event about
+      // the user: the event that ended the relation is then in the queue.
+      const end = sql`
+        update ${ssfStreamSubjects} set "ended_at" = ${now}
+        from ${ssfStreams}
+        where ${ofUserStream}
+          and ${ssfStreamSubjects.endedAt} is null
+          and not ${related}
+          and not ssf_subject_fan_out_pending(${ssfStreams.id}, ${ssfStreamSubjects.eventSubjectId})
+      `;
+      return withLongStatement(db, undefined, async (tx) => {
+        const removed = await tx.execute(remove);
+        await tx.execute(end);
+        return removed.rowCount ?? 0;
+      });
     },
 
     async listDestinations() {
@@ -407,6 +428,7 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           and ${oauthClients.scopes} ? ${SSF_RECEIVER_SCOPE}
         left join ${ssfStreamSubjects} on ${ssfStreamSubjects.streamId} = ${ssfStreams.id}
           and ${ssfStreamSubjects.eventSubjectType} is not null
+          and ${ssfStreamSubjects.endedAt} is null
         where ${ssfStreams.status} in ('enabled', 'paused')
         order by ${ssfStreams.id}
       `);

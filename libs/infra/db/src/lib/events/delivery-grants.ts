@@ -25,7 +25,8 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  *   `authorization_header` included. The role asks the signer to decrypt
  *   that value; it holds no key.
  * - `ssf_stream_subjects`: `SELECT` on the event subject each subject stands
- *   for (`EVENT_DELIVERY_COLUMNS`), which the fan-out filters on. Not the
+ *   for and whether it ended (`EVENT_DELIVERY_COLUMNS`), which the fan-out
+ *   filters on. Not the
  *   subject as the receiver sent it, which may be an email address or a
  *   phone number.
  * - `realms` and `oauth_clients`: `SELECT` on the columns that say whether a
@@ -75,7 +76,12 @@ export const EVENT_DELIVERY_COLUMNS: Readonly<Record<string, readonly string[]>>
     'backchannel_logout_session_required',
     'id_token_signed_response_alg',
   ]),
-  ssf_stream_subjects: Object.freeze(['stream_id', 'event_subject_type', 'event_subject_id']),
+  ssf_stream_subjects: Object.freeze([
+    'stream_id',
+    'event_subject_type',
+    'event_subject_id',
+    'ended_at',
+  ]),
   webhook_subscriptions: Object.freeze([
     'id',
     'realm_id',

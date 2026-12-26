@@ -4064,6 +4064,35 @@ most 100 resources, and about 64 KiB of them.
 There is nothing to do. On a large deployment, run the migrations at a quiet
 time.
 
+### The `delivery` and `api` roles need new grants for SSF subjects
+
+Migration 0131 adds the column `ended_at` to `ssf_stream_subjects` and the
+function `ssf_subject_fan_out_pending`. The hourly sweep of the
+[SSF transmitter](/operate/ssf-transmitter/) marks with it a user a receiver is
+no longer related to, and the delivery role queues nothing new about that user.
+Both changes are quick, and the previous release keeps running on the new
+schema.
+
+A deployment whose roles connect as one database user needs nothing, nor does
+one whose migration runner grants the roles' users (`DB_USER_*`). One that
+applies the grants by hand does so after the migration and before the new
+version starts, by running `db:grants` or with the statements it adds:
+
+```sql
+GRANT SELECT ("ended_at") ON TABLE "ssf_stream_subjects" TO <delivery_role>;
+GRANT UPDATE ON TABLE "ssf_stream_subjects" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_subject_fan_out_pending"(uuid, text) TO <api_role>;
+```
+
+Nothing checks the grants at boot. Without the first, a delivery node with the
+SSF transmitter on queues no event of any kind, webhooks and back-channel logout
+included. Without the other two, adding a subject to a stream and the sweep fail
+with `permission denied`.
+
+A receiver that adds a user while nodes of both releases run may be answered by
+the previous one, which does not lift the mark. Have it add the user again once
+every node runs the new version.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

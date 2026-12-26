@@ -109,9 +109,10 @@ decision, so no consent was stored), is not related to it. And a consent's per-r
 A user subject lasts as long as its relation. The relation is checked when the subject is added,
 and again by the `ssf-subject-sweep` job every hour: once the relation has ended (the user
 withdrew the consent, the refresh tokens were revoked or ran out, or the user was disabled or
-deleted) and every event about the user has reached the stream (delivered, or given up after its
-attempts), the job deletes the subject. So the SET that tells of the end, a withdrawn consent's
-`token-claims-change` say, still reaches the receiver, and none after it does. The receiver adds
+deleted), the job ends the subject: no new event about the user is queued for the stream, whether
+it is enabled or paused. Events queued before that are still sent, so the SET that tells of the
+end, a withdrawn consent's `token-claims-change` say, reaches the receiver; events of the time
+between the end and the job's next run, an hour at most, can follow it. The receiver adds
 the user again once they are related again. A disablement ends the relation too: after
 `account-disabled` reaches the stream the sweep deletes the subject, so `account-enabled` reaches
 only a stream the sweep has not cleared yet, and the receiver adds the user again once they are

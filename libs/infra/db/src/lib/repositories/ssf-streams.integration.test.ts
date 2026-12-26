@@ -865,8 +865,31 @@ describe('SSF streams integration (real Postgres)', () => {
     // The other stream's receiver is not related to its user either; its
     // delivery is still pending there.
     expect(await kept(other.stream.id)).toEqual([pendingElsewhere]);
+    // What only a pending delivery keeps has ended: the fan-out no longer lists
+    // it, while the queued delivery still finds it. An event the fan-out has not
+    // read keeps its subject listed, so that event is still queued.
+    const listed = async (streamId: string) =>
+      (await streams.listDestinations())
+        .find((destination) => destination.id === streamId)
+        ?.subjects.map((subject) => subject.id)
+        .sort();
+    expect(await listed(stream.id)).toEqual(['notes-app', related, unread].sort());
+    expect(await listed(other.stream.id)).toEqual([]);
+    expect(await streams.hasSubject(stream.id, { type: 'user', id: pending })).toBe(true);
+    // Added again, it is listed again, also when the stream is full; the
+    // receiver is still not related to the user, so the next sweep ends it.
+    const again = {
+      subjectKey: pending,
+      subject: { format: 'opaque', id: pending },
+      eventSubject: { type: 'user', id: pending },
+      verified: true,
+    };
+    expect(await actors.streams.addSubject(stream.id, again, 1)).toBe('added');
+    expect(await actors.streams.addSubject(stream.id, again, 1)).toBe('present');
+    expect(await listed(stream.id)).toContain(pending);
     // Repeating it deletes nothing new.
     expect(await actors.streams.sweepUserSubjects(NOW)).toBe(0);
+    expect(await listed(stream.id)).not.toContain(pending);
 
     // Once the pending delivery finishes and the fan-out reads the last
     // event, those subjects end too.
@@ -1092,30 +1115,30 @@ describe('SSF streams integration (real Postgres)', () => {
       await Promise.all([...rolePools.values()].map((rolePool) => rolePool.end()));
     });
 
-    it('sweeps as api, which reads the event store only through the function of 0055', async () => {
+    it('sweeps as api, which reads the event store only through the functions of 0055 and 0131', async () => {
       await sweepScenario(actors);
     });
 
-    it('keeps the event store from api, and the function from every other role', async () => {
+    it('keeps the event store from api, and the functions from every other role', async () => {
       const api = rolePool(USERS.api);
       for (const table of ['events', 'event_delivery_positions']) {
         await expect(api.query(`SELECT 1 FROM ${table} LIMIT 1`), table).rejects.toMatchObject({
           code: '42501',
         });
       }
-      const { rows } = await api.query<{ pending: boolean }>(
-        `SELECT ssf_subject_events_pending($1, $2) AS pending`,
-        [randomUUID(), randomUUID()]
-      );
-      expect(rows).toEqual([{ pending: false }]);
-      for (const user of [USERS.web, USERS.admin, USERS.signer, USERS.delivery]) {
-        await expect(
-          rolePool(user).query(`SELECT ssf_subject_events_pending($1, $2)`, [
-            randomUUID(),
-            randomUUID(),
-          ]),
-          user
-        ).rejects.toMatchObject({ code: '42501' });
+      for (const name of ['ssf_subject_events_pending', 'ssf_subject_fan_out_pending']) {
+        const ids = [randomUUID(), randomUUID()];
+        const { rows } = await api.query<{ pending: boolean }>(
+          `SELECT ${name}($1, $2) AS pending`,
+          ids
+        );
+        expect(rows, name).toEqual([{ pending: false }]);
+        for (const user of [USERS.web, USERS.admin, USERS.signer, USERS.delivery]) {
+          await expect(
+            rolePool(user).query(`SELECT ${name}($1, $2)`, ids),
+            `${name} as ${user}`
+          ).rejects.toMatchObject({ code: '42501' });
+        }
       }
     });
   });
