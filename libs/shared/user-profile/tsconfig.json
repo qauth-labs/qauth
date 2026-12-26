@@ -9,7 +9,6 @@
     "noImplicitOverride": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
-    "noPropertyAccessFromIndexSignature": true,
     "erasableSyntaxOnly": true
   },
   "files": [],
