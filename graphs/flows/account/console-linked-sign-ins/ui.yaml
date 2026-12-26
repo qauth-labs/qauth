@@ -584,7 +584,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: LinkedSignIns.remove }
     text: { key: LinkedSignIns.remove }
     emits: OPEN_REMOVE

@@ -32,7 +32,8 @@ graphs/
                          and the apps run, and how a replay signs in
   fixtures/              the seed data a replay starts from
   kits/libs-ui/          the delurio kit that draws the state pages with the look of libs/ui
-  claims.yaml            which API operations and UI routes each graph covers, or why one is exempt
+  claims.draft.yaml      which API operations and UI routes each graph covers; #569 makes it
+                         claims.yaml, in the form delurio checks
 ```
 
 `graphs/` is also a small Nx project, `graphs` (`project.json`), whose targets only run delurio's
@@ -82,8 +83,8 @@ nested state, or a graph written for a newer format), and `2` for a finding unde
 as a key the schema does not know, a state that is not an exit and not named in camelCase, a state
 no situation reaches, a transition no situation takes, a state that is not an exit and has no way
 out, a step with no failure path, two exits that answer alike, an invoked action or a failure code
-the domain does not have, an anchor that does not resolve, a broken assertion or a main story
-that cannot be walked).
+the domain does not have, an anchor that does not resolve, a broken assertion, a main story
+that cannot be walked, or a broken rule of the screens, "UI rules" below).
 
 To read a flow as a page, with its diagram, every way it ends and its guarantees:
 
@@ -284,22 +285,32 @@ kit: ../../../kits/libs-ui
 
 ### UI rules
 
-ADR-021 Decision 2 ("Rules") and ADR-020 §5 ask these of every screen. delurio's checker holds some
-of them; the others are open with delurio
-([delurio-labs/delurio#3](https://github.com/delurio-labs/delurio/issues/3)), and until they land the
-reviewer of a graph holds them:
+ADR-021 Decision 2 ("Rules") and ADR-020 §5 ask these of every screen:
 
-| Rule                                                                        | Held by                                                                |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Every control has an accessible name                                        | `graphs:kit-check` (`kit-name`)                                        |
-| Every control says its role, or which `native` control it is                | `graphs:kit-check` (`kit-role`); `graphs:check` warns (`role-missing`) |
-| An event is handled in every state that shows its node enabled              | `graphs:check` (`event-unhandled`)                                     |
-| The focus goes to a node that is shown, and returns from a dialog           | `graphs:check` (`focus-not-shown`, `returns-focus-not-dialog`)         |
-| A step has a failure path                                                   | `graphs:check` (`effect-needs-failure`)                                |
-| A dialog is labelled by its title: `{ labelledBy: [dialog, title] }`        | review                                                                 |
-| A dialog says where the focus returns: `{ returnsFocus: [dialog, opener] }` | review                                                                 |
-| A destructive action reaches its effect through a `confirm`                 | review                                                                 |
-| Every node is shown in some situation the flow reaches                      | review                                                                 |
+| Rule                                                                                                        | Held by                                                                                  |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Every control has an accessible name                                                                        | `graphs:check` (`accessible-name-missing`); `graphs:kit-check` (`kit-name`)              |
+| Every control says its role, or which `native` control it is                                                | `graphs:kit-check` (`kit-role`); `graphs:check` warns (`role-missing`)                   |
+| A dialog is labelled by its title: `{ labelledBy: [dialog, title] }`                                        | `graphs:check` (`dialog-labelled`)                                                       |
+| A dialog says where the focus goes when it closes: `{ returnsFocus: [dialog, opener] }`, or `focus.<state>` | `graphs:check` (`focus-return`)                                                          |
+| The focus goes to a node that is shown, and returns from a dialog                                           | `graphs:check` (`focus-not-shown`, `returns-focus-not-dialog`)                           |
+| A destructive action reaches its effect through a `confirm`                                                 | `graphs:check` (`destructive-needs-confirm`), for an action marked `intent: destructive` |
+| An event is handled in every state that shows its node enabled                                              | `graphs:check` (`event-unhandled`)                                                       |
+| Every node is shown in some situation the flow reaches, or says why not (`neverShown`)                      | `graphs:check` (`node-never-shown`)                                                      |
+| A step has a failure path                                                                                   | `graphs:check` (`effect-needs-failure`)                                                  |
+
+Two things of a destructive action stay the reviewer's:
+
+- delurio cannot know that an action destroys something, so an action without the mark is not held. A
+  test of `docs-checks` fails on one drawn as dangerous (`tone: danger`) without it; for any other,
+  the reviewer asks for the mark.
+- delurio follows the press from a state that shows the action and handles its event. Six screens of
+  the account console have none: `console-account-deletion`, `console-connected-apps`,
+  `console-linked-sign-ins`, `console-passkeys`, `console-security-log` and `console-sessions` end in
+  the loaded page, an exit, and take what is pressed on it from `idle`. Their actions are marked, but
+  `destructive-needs-confirm` does not reach them. A flow that skips the question altogether still
+  fails there, as the question is then `state-unreachable`; one that also keeps a way around it does
+  not.
 
 A dialog whose closing loads another page, such as the one that shows a new client's secret, has no
 `returnsFocus`: no node of this flow is left to take the focus.
@@ -314,28 +325,27 @@ the state that runs the step too, over the same page, with each control the app 
 `disabledIn`. Left out of that state, it would read as closed there, with nothing to hold the focus.
 
 `apps/docs-checks/fixtures/revoke-consent` is ADR-021's worked example, and
-`apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies. It also holds
-that delurio still passes the copies of the rules it does not enforce, so the pull request that moves
-delurio to a release that does learns it there, and moves the rule in the table above.
+`apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies, which must fail
+with that rule's name.
 
 ### Intents
 
-ADR-021 gives an action one of four intents. delurio has three words for them, `confirm`, `dismiss`
-and `secondary`, and says how a node looks with `tone`. QAuth's map to them so:
+ADR-021 gives an action one of four intents. delurio's words for them are `confirm`, `destructive` and
+`dismiss`, with `secondary` for the rest, and `tone` says how a node looks. QAuth's map to them so:
 
-| QAuth's intent | In `ui.yaml`                        | What it is                                                    | Drawn as `Button`'s |
-| -------------- | ----------------------------------- | ------------------------------------------------------------- | ------------------- |
-| primary        | `intent: confirm`                   | the action a page is for: Continue, Save changes              | `default`           |
-| confirm        | `intent: confirm`                   | the answer that lets the action of a dialog or a review run   | `default`           |
-| destructive    | `intent: confirm`, `tone: danger`   | the same, where the action removes, ends or refuses something | `destructive`       |
-| dismiss        | `intent: dismiss`                   | leaves without acting: Cancel, Back to editing                | `outline`           |
-| none of them   | `intent: secondary`, or no `intent` | every other action                                            | `secondary`         |
+| QAuth's intent | In `ui.yaml`                        | What it is                                                                                                     | Drawn as `Button`'s                               |
+| -------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| primary        | `intent: confirm`                   | the action a page is for: Continue, Save changes                                                               | `default`                                         |
+| confirm        | `intent: confirm`                   | the answer that lets the action of a dialog or a review run                                                    | `default`, or `destructive` with `tone: danger`   |
+| destructive    | `intent: destructive`               | opens the question, or the review, of an action that removes, ends or refuses something: Delete, Remove access | `secondary`, or `destructive` with `tone: danger` |
+| dismiss        | `intent: dismiss`                   | leaves without acting: Cancel, Back to editing                                                                 | `outline`                                         |
+| none of them   | `intent: secondary`, or no `intent` | every other action                                                                                             | `secondary`                                       |
 
-A button that only opens the confirmation is never `confirm`, however destructive what follows is: it
-is `secondary` or has no `intent`, with `tone: danger` where the app draws it so. What tells a reader
-that the person was asked is a `confirm` inside a dialog or a review, between the press and the
-effect. A page's primary action carries the same word and proves nothing of the kind, so it never
-leads straight to a destructive effect.
+The control that opens the question is `destructive`, never `confirm`, and the answer that lets the
+action run is `confirm`, with `tone: danger` where it is drawn so. That is what
+`destructive-needs-confirm` reads: from a `destructive` action, no way reaches the action's step
+before a `confirm` is pressed. A page's primary action carries the same word as an answer, so it
+never leads straight to a destructive effect.
 
 ### The kit
 

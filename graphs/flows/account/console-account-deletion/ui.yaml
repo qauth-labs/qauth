@@ -440,7 +440,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: AccountDeletion.form.submit }
     text: { key: AccountDeletion.form.submit }

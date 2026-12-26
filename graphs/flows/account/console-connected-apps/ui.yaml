@@ -345,7 +345,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: ConnectedApps.remove }
     text: { key: ConnectedApps.remove }
     emits: OPEN_REMOVE

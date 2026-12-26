@@ -667,7 +667,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: Groups.deleteOpen }
     text: { key: Groups.deleteOpen }

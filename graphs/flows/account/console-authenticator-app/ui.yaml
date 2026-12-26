@@ -386,7 +386,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: AuthenticatorApp.removeButton }
     text: { key: AuthenticatorApp.removeButton }
     emits: OPEN_REMOVE

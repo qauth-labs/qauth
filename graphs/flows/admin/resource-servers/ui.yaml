@@ -964,7 +964,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: ResourceServers.deleteOpen }
     text: { key: ResourceServers.deleteOpen }

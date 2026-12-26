@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
+import { load } from '@delurio/cli/graph';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { REPO_ROOT } from './workspace';
@@ -156,5 +157,31 @@ describe("delurio's UI rules on the worked example of ADR-021", () => {
 
   it.each(Object.entries(INVALID))('rejects a copy by the rule %s', (rule) => {
     expect(rulesOf(rule)).toEqual([`error ${rule}`]);
+  });
+});
+
+describe('the graphs under graphs/', () => {
+  // delurio holds only a marked action to its confirmation (`destructive-needs-confirm`): it cannot
+  // know that an action destroys something. An action drawn as dangerous says that it does.
+  it('mark every action drawn as dangerous as the question or its answer', () => {
+    const dangerous = readdirSync(join(REPO_ROOT, 'graphs/flows'), {
+      recursive: true,
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isFile() && entry.name === 'ui.yaml')
+      .flatMap(({ parentPath }) =>
+        Object.entries(load(parentPath).ui?.nodes ?? {})
+          .filter(
+            ([, { type, tone }]) => type === 'action' && JSON.stringify(tone)?.includes('danger')
+          )
+          .map(([id, { intent }]) => ({
+            node: `${relative(REPO_ROOT, parentPath)}: ${id}`,
+            intent,
+          }))
+      );
+    expect(dangerous.length).toBeGreaterThan(30);
+    expect(
+      dangerous.filter(({ intent }) => intent !== 'destructive' && intent !== 'confirm')
+    ).toEqual([]);
   });
 });

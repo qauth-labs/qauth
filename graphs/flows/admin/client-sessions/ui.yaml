@@ -204,6 +204,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: ClientSessions.endLabel, params: { person: row.person } }
     text: { key: ClientSessions.end }
     emits: END
@@ -280,6 +281,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: ClientSessions.revokeLabel, params: { person: row.person } }
     text: { key: ClientSessions.revoke }
     emits: REVOKE
@@ -308,6 +310,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     tone: danger
     name: { key: ClientSessions.allOpen }
     text: { key: ClientSessions.allOpen }

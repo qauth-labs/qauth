@@ -2676,6 +2676,15 @@ to 0101. Read the
 
 ### Changed
 
+- **`graphs:check` enforces every UI rule of ADR-021** ([#561], ADR-020 §5).
+  `@delurio/cli` moves from 0.28.0 to 0.29.0, which also fails, under
+  `--strict`, a control or a dialog with no name, a dialog that closes with
+  nothing said of where the focus goes, a destructive action that runs before
+  it was confirmed, and a node no situation shows. The buttons that open the
+  question of such an action are marked `intent: destructive` in 28 graphs, and
+  the account console's graphs draw the dialog that stays open while its change
+  runs. The draft of the claims registry is `graphs/claims.draft.yaml` until
+  [#569] writes it in the form delurio now checks.
 - **`graphs:check` runs delurio 0.28.0** (ADR-021). `@delurio/cli` moves from
   0.24.0 to 0.28.0, and no graph changes for it. The binding schema takes more
   of what [#565]'s draft bindings ask for since 0.26.0, so 189 of their 412
@@ -9936,9 +9945,11 @@ It adds migrations 0068 and 0069.
 [#556]: https://github.com/qauth-labs/qauth/issues/556
 [#557]: https://github.com/qauth-labs/qauth/issues/557
 [#560]: https://github.com/qauth-labs/qauth/issues/560
+[#561]: https://github.com/qauth-labs/qauth/issues/561
 [#565]: https://github.com/qauth-labs/qauth/issues/565
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#568]: https://github.com/qauth-labs/qauth/issues/568
+[#569]: https://github.com/qauth-labs/qauth/issues/569
 [#571]: https://github.com/qauth-labs/qauth/issues/571
 [#572]: https://github.com/qauth-labs/qauth/issues/572
 [#573]: https://github.com/qauth-labs/qauth/issues/573

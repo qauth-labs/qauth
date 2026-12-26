@@ -238,6 +238,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: Mappers.deleteOpenLabel, params: { mapper: mapper } }
     text: { key: Mappers.deleteOpen }
     emits: DELETE

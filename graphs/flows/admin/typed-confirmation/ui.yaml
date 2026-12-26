@@ -30,7 +30,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: TypedConfirmation.open }
     text: { key: TypedConfirmation.open }
     emits: OPEN

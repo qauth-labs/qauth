@@ -429,7 +429,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: SecurityLog.report.open }
     text: { key: SecurityLog.report.open }
     emits: OPEN_REPORT
