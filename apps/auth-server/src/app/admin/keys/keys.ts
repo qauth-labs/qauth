@@ -24,7 +24,6 @@ import {
   type KeyTransaction,
   type RealmKeyMetadata,
   type RealmKeyState,
-  RETIRABLE_PURPOSE,
   retiredWith,
   rotatedWith,
   rotates,
@@ -412,7 +411,7 @@ export async function readRealmKeys(
       enabled: settings.hybridSigning,
       algorithmMode: settings.algorithmMode,
       tokenAlgorithms: keys
-        .filter((key) => key.purpose === RETIRABLE_PURPOSE && key.status === 'active')
+        .filter((key) => key.purpose === 'token_signing' && key.status === 'active')
         .map((key) => key.algorithm)
         .sort(),
     },

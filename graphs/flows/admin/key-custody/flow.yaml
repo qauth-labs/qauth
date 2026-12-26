@@ -74,7 +74,7 @@ context:
       activeToken: 'an active token-signing key of the realm'
       otherToken: 'a token-signing key that waits or was retired by a rotation, and may have signed'
       compromised: 'a token-signing key retired in an emergency already'
-      activeScheduled: 'an active key of another purpose the schedule rotates, such as the event or the cookie key'
+      activeScheduled: 'an active key of a purpose that signs no token and that the schedule rotates, such as the event or the cookie key'
       unscheduled: 'a key of a purpose no schedule rotates, such as the key of a webhook subscription'
       notHeld: "the realm holds no key with that kid: unknown, or another realm's"
   nextKey:
@@ -158,7 +158,7 @@ states:
     description: >-
       The key the path names, or none. The ETag of keys.get covers the state of every key of its purpose, since either
       operation acts on more than the key it names.
-    source: apps/auth-server/src/app/admin/keys/key-state.ts:81
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:80
     on:
       ROTATE:
         target: checkingIfMatch
@@ -207,20 +207,20 @@ states:
       The realm's keys are read by their metadata alone. A rotation takes an active key of a purpose the schedule
       rotates; a retirement takes a token-signing key that was not retired in an emergency yet. Both refusals come
       before an approval could be filed or used.
-    source: apps/auth-server/src/app/admin/keys/key-state.ts:58
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:57
     always:
       - guard: keyNotHeld
         target: not_found.key
         say: "the realm holds no key with that kid; another realm's key is not found either"
-        source: apps/auth-server/src/app/admin/keys/key-state.ts:66
+        source: apps/auth-server/src/app/admin/keys/key-state.ts:65
       - guard: rotationRefused
         target: conflict.not_rotatable
         say: 'the key is not active, or its purpose rotates with its owner or by hand'
-        source: apps/auth-server/src/app/admin/keys/key-state.ts:98
+        source: apps/auth-server/src/app/admin/keys/key-state.ts:97
       - guard: retirementRefused
         target: conflict.not_retirable
         say: 'the key signs no tokens, or it was retired in an emergency already'
-        source: apps/auth-server/src/app/admin/keys/key-state.ts:132
+        source: apps/auth-server/src/app/admin/keys/key-state.ts:131
       - guard: staleIfMatch
         target: precondition_failed.key_moved
         say: 'If-Match names another version than the key as it stands'
@@ -417,7 +417,7 @@ states:
   not_found.key:
     type: final
     title: Refuse a key the realm does not hold
-    source: apps/auth-server/src/app/admin/keys/key-state.ts:66
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:65
     response:
       status: 404
       body:
@@ -428,7 +428,7 @@ states:
   conflict.not_rotatable:
     type: final
     title: Refuse to rotate a key no rotation takes
-    source: apps/auth-server/src/app/admin/keys/key-state.ts:98
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:97
     response:
       status: 409
       body:
@@ -439,7 +439,7 @@ states:
   conflict.not_retirable:
     type: final
     title: Refuse to retire a key that signs no tokens, or went already
-    source: apps/auth-server/src/app/admin/keys/key-state.ts:132
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:131
     response:
       status: 409
       body:
@@ -499,7 +499,7 @@ assertions:
   - id: write-scope-changes-no-key
     never: '(nextPublished or retired) and scopeLacksSecurity'
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never rotates nor retires a key'
-    source: apps/auth-server/src/app/admin/keys/operations.ts:218
+    source: apps/auth-server/src/app/admin/keys/operations.ts:219
   - id: no-key-change-without-approval
     never: '(nextPublished or retired) and noApproval'
     say: 'A key is rotated or retired only by a request an approval was given for'
@@ -515,7 +515,7 @@ assertions:
   - id: a-rotation-ends-nothing
     never: "operation == 'rotate' and (retired or signOutStarted)"
     say: 'A rotation retires no key and signs nobody out'
-    source: apps/auth-server/src/app/admin/keys/operations.ts:144
+    source: apps/auth-server/src/app/admin/keys/operations.ts:145
   - id: a-second-rotation-makes-no-second-key
     never: 'nextPublished and nextWaits'
     say: 'A rotation makes no key while a next one waits'
@@ -527,4 +527,4 @@ assertions:
   - id: only-a-token-key-is-retired
     never: "retired and key not in ['activeToken', 'otherToken']"
     say: 'An emergency retirement takes out a token-signing key alone, and once'
-    source: apps/auth-server/src/app/admin/keys/key-state.ts:133
+    source: apps/auth-server/src/app/admin/keys/key-state.ts:132

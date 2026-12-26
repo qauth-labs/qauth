@@ -1,6 +1,10 @@
 import type { SignatureAlgorithm } from '@qauth-labs/core-crypto';
 import { createRealmKeysRepository, type DbClient } from '@qauth-labs/infra-db';
-import { keySignedSince } from '@qauth-labs/server-keys';
+import {
+  isRetirableKeyPurpose,
+  keySignedSince,
+  type RetirableKeyPurpose,
+} from '@qauth-labs/server-keys';
 import {
   createKeyRotation,
   type KekEnv,
@@ -41,7 +45,7 @@ export interface KeyRetirementDependencies {
 }
 
 /**
- * Retire a `token_signing` key now, under the approval, and create its
+ * Retire a key that signs tokens now, under the approval, and create its
  * replacement. See `KeyRotation.retireNow` of `@qauth-labs/server-keys`.
  *
  * @throws the errors of `loadKekProvider` and of `KeyRotation.retireNow`
@@ -65,6 +69,7 @@ export async function retireKey(
 
 /** A key compromised already, as the break-glass command reads it to run again. */
 export interface CompromisedKey {
+  readonly purpose: RetirableKeyPurpose;
   readonly algorithm: string;
   /**
    * Epoch ms. The earliest moment it may have signed (`keySignedSince`), or
@@ -76,7 +81,7 @@ export interface CompromisedKey {
 }
 
 /**
- * The realm's `token_signing` key with `kid` when it is `compromised`, else
+ * The realm's key with `kid` that signs tokens (`RETIRABLE_KEY_PURPOSES`) when it is `compromised`, else
  * `undefined`: what the break-glass command reads to end the sessions of a
  * key retired already again. No key material is returned.
  */
@@ -86,11 +91,12 @@ export async function compromisedKeyOf(
   kid: string
 ): Promise<CompromisedKey | undefined> {
   const key = await createRealmKeysRepository(db).findByKid(realmId, kid, db);
-  if (key === undefined || key.status !== 'compromised' || key.purpose !== 'token_signing') {
+  if (key === undefined || key.status !== 'compromised' || !isRetirableKeyPurpose(key.purpose)) {
     return undefined;
   }
   const signedSince = keySignedSince(key);
   return {
+    purpose: key.purpose,
     algorithm: key.algorithm,
     signedSince: key.compromisedAt !== null && signedSince > key.compromisedAt ? null : signedSince,
   };

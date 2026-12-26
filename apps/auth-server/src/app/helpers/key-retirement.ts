@@ -128,7 +128,7 @@ export function emergencyRetiredEvent(
     type: KEY_EMERGENCY_RETIRED_EVENT,
     realm: record.realmId,
     actor: eventActorOf(record.actor),
-    data: { keyId: kid, purpose: record.purpose as 'token_signing' },
+    data: { keyId: kid, purpose: record.purpose },
   };
 }
 
@@ -196,6 +196,7 @@ export function keyRetirementAuditEntry(record: KeyRetirementRecord): AdminAudit
 export interface KeyRetirementRepeat {
   readonly realmId: string;
   readonly kid: string;
+  readonly purpose: KeyRetirementRecord['purpose'];
   readonly algorithm: string;
   readonly actor: Extract<SecurityOperationActor, { kind: 'break_glass' }>;
   /** The host approval the run was made under, and the digest of its operation. */
@@ -243,7 +244,7 @@ export async function recordKeyRetirementRepeat(
   await deps.transaction(async (tx) => {
     await before?.(tx);
     await recordHostSecurityOperation(deps, tx, {
-      events: [emergencyRetiredEvent({ ...repeat, purpose: 'token_signing' }, repeat.kid)],
+      events: [emergencyRetiredEvent(repeat, repeat.kid)],
       audit: keyRetirementRepeatAuditEntry(repeat),
     });
   });

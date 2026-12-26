@@ -310,6 +310,13 @@ describe('the state a key change is filed against (#1510)', () => {
     );
   });
 
+  it('takes a key of plain ML-DSA tokens for a retirement', async () => {
+    const plain = key({ purpose: 'ml_dsa_token_signing', algorithm: 'ML-DSA-65' });
+    await expect(loadRetirementState(call([plain]), input(plain.kid))).resolves.toMatchObject({
+      key: { kid: plain.kid },
+    });
+  });
+
   it.each([
     ['a compromised key', key({ status: 'compromised' })],
     ['a key of another purpose', cookie],

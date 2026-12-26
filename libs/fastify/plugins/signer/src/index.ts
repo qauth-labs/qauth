@@ -69,6 +69,7 @@ export type { KeyRotationFailure, KeyRotationReport } from '@qauth-labs/server-k
 export {
   getKeyPurpose,
   isKeyPurpose,
+  isRetirableKeyPurpose,
   KEY_PURPOSES,
   keyPlacesOf,
   type KeyPurposeDefinition,
@@ -79,6 +80,8 @@ export {
   plannedKeyRotation,
   realmJwksOf,
   resolveKeyRotationSettings,
+  RETIRABLE_KEY_PURPOSES,
+  type RetirableKeyPurpose,
   shareKeyPlace,
 } from '@qauth-labs/server-keys';
 // The manual rotation (#544): the approval it runs under, the canonical

@@ -28,6 +28,8 @@ import {
   type KeyPurpose,
   type KeyPurposeDefinition,
   leadsHybridSet,
+  RETIRABLE_KEY_PURPOSES,
+  type RetirableKeyPurpose,
 } from './key-purposes';
 import {
   AUTOMATIC_ROTATION_PURPOSES,
@@ -267,7 +269,7 @@ export interface KeyRetirementRecord {
   /** SHA-256 of the operation's canonical record: the digest the approval was consumed for. */
   readonly operationDigest: Buffer;
   readonly realmId: string;
-  readonly purpose: KeyPurpose;
+  readonly purpose: RetirableKeyPurpose;
   /** The `kid` the operation named. */
   readonly kid: string;
   /** Epoch ms. The moment the keys were marked `compromised`, and left the JWKS. */
@@ -366,9 +368,6 @@ export interface KeyRotation<Tx> {
    */
   retireNow(input: RetireNowInput<Tx>): Promise<KeyRetirementRecord>;
 }
-
-/** The purpose an emergency retirement retires: the keys every verify site checks the denylist for. */
-const RETIRABLE_PURPOSE: KeyPurpose = 'token_signing';
 
 const DEFAULT_PAGE_SIZE = 100;
 
@@ -759,6 +758,29 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     }, input.tx);
   }
 
+  /**
+   * The key `kid` of a realm that an emergency retirement may take, with the
+   * realm's other keys of its purpose.
+   *
+   * @throws KeyChangeRefusedError for a `kid` the realm holds no key of, and a
+   *   key of a purpose no emergency retirement takes
+   */
+  async function retirableKey(realmId: string, kid: string, tx: Tx) {
+    for (const purpose of RETIRABLE_KEY_PURPOSES) {
+      const keys = await store.listByRealm(realmId, { purpose, scopeId: null }, tx);
+      const named = keys.find((key) => key.kid === kid);
+      if (named !== undefined) return { purpose, keys, named };
+    }
+    // Asked only to tell the two refusals apart: nothing is changed either way.
+    const other = await store.findByKid(realmId, kid, tx);
+    throw other === undefined
+      ? new KeyChangeRefusedError('UNKNOWN_KEY', 'The realm holds no key with that kid')
+      : new KeyChangeRefusedError(
+          'NOT_A_RETIRABLE_PURPOSE',
+          `Only a key that signs tokens (${RETIRABLE_KEY_PURPOSES.join(', ')}) is retired in an emergency`
+        );
+  }
+
   async function retireNow(input: RetireNowInput<Tx>): Promise<KeyRetirementRecord> {
     const approval = checkedApproval<Tx>(
       input?.approval,
@@ -778,24 +800,13 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       nonce: approval.nonce,
     });
     const digest = operationDigest(operation);
-    const purpose = RETIRABLE_PURPOSE;
-    const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
     const factory = factoryFor(now);
 
     return store.transaction(async (tx) => {
       await store.lockRealm(realmId, tx);
-      const keys = await store.listByRealm(realmId, { purpose, scopeId: null }, tx);
-      const named = keys.find((key) => key.kid === kid);
-      if (named === undefined) {
-        // Asked only to tell the two refusals apart: nothing is changed either way.
-        const other = await store.findByKid(realmId, kid, tx);
-        throw other === undefined
-          ? new KeyChangeRefusedError('UNKNOWN_KEY', 'The realm holds no key with that kid')
-          : new KeyChangeRefusedError(
-              'NOT_A_RETIRABLE_PURPOSE',
-              `Only a '${purpose}' key is retired in an emergency`
-            );
-      }
+      // The key's own purpose decides which keys go and what takes their place.
+      const { purpose, keys, named } = await retirableKey(realmId, kid, tx);
+      const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
       if (named.status === 'compromised') {
         throw new KeyChangeRefusedError(
           'ALREADY_COMPROMISED',

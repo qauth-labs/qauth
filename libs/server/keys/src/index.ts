@@ -92,6 +92,7 @@ export {
   isHybridCompanion,
   isKeyPurpose,
   isLeadAlgorithm,
+  isRetirableKeyPurpose,
   isSetCompanion,
   KEY_ALGORITHM_KINDS,
   KEY_ALGORITHMS,
@@ -104,6 +105,8 @@ export {
   leadAlgorithmsOf,
   leadsHybridSet,
   namesHashBasedSet,
+  RETIRABLE_KEY_PURPOSES,
+  type RetirableKeyPurpose,
   shareKeyPlace,
   STANDARD_REALM_KEY_PURPOSES,
 } from './lib/key-purposes';

@@ -1552,6 +1552,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A deleted client's access tokens end with it.** Introspection answers them
   inactive, and the userinfo and token endpoints and QAuth's own APIs refuse
   them, as they refuse a suspended client's.
+- **The emergency retirement takes `ml_dsa_token_signing` keys** too, in the
+  admin API, the admin console and `auth-server:keys:retire`. A new key of the
+  same parameter set signs in its place, and `key.emergency_retired` names the
+  key's purpose.
 - **The public endpoints bound and count a request before they read it.** A body
   is at most 128 KiB unless its route says otherwise, and 64 KiB at the token,
   introspection, revocation, device authorization and userinfo endpoints; it was

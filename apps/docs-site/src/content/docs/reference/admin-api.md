@@ -190,7 +190,7 @@ No operation answers a private key, and the `admin` role holds none to answer.
   `retirement`, how many sessions and refresh-token families end. The refresh tokens go in the
   call's transaction and the sessions after it: the answer's `sessionRevocation` is a
   [realm-wide sign-out](#realm-sessions) to follow. `409` for a key of another purpose than
-  `token_signing`, and for one retired so already.
+  `token_signing` and `ml_dsa_token_signing`, and for one retired so already.
 - **Both need the signer on the same process.** A new key is sealed under the KEK, so a process
   that runs `admin` without `signer` answers `503`, changes nothing, and leaves the approval unused.
 - **The KEK's own rotation has no operation.** It is a

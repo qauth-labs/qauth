@@ -261,6 +261,7 @@ describe('the records of a retirement', () => {
     const repeat: KeyRetirementRepeat = {
       realmId: REALM,
       kid: 'ed-1',
+      purpose: 'ml_dsa_token_signing',
       algorithm: 'EdDSA',
       actor: { kind: 'break_glass', operatingSystemUser: 'qauth-ops' },
       approvalId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6edd',
@@ -309,7 +310,7 @@ describe('the records of a retirement', () => {
       type: KEY_EMERGENCY_RETIRED_EVENT,
       realm: REALM,
       actor: { type: 'operator_cli', id: 'qauth-ops' },
-      data: { keyId: 'ed-1', purpose: 'token_signing' },
+      data: { keyId: 'ed-1', purpose: 'ml_dsa_token_signing' },
     });
     expect(deps.adminAuditLog.appendAdminAudit).toHaveBeenCalledWith(TX, entry);
   });
