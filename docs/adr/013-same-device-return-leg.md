@@ -1,7 +1,7 @@
 # ADR-013: Same-Device Return Leg — the OID4VP Response Code on Both Verifier Profiles
 
 **Status:** Accepted
-**Date:** 2026-09-11 (amended 2026-11-07, 2026-12-22, 2026-12-24)
+**Date:** 2026-09-11 (amended 2026-11-07, 2026-12-22, 2026-12-24, 2026-12-26)
 **Authors:** QAuth Team
 
 > **Amended 2026-11-07:** linking a wallet to an account is same-device only;
@@ -60,6 +60,29 @@
 > value is its token. With the API goes the done-marker (decision 8), which only
 > its poll still read. A link flow with no interaction, which that API started
 > before the upgrade, lands on the refusal page like any foreign one.
+
+> **Amended 2026-12-26:** the person confirms the presented credential before it
+> is linked. For a link, the return leg (decisions 4 and 5) spends the Response
+> Code and binds the browser as decided below, and then links nothing. It
+> validates the presentation and answers with a page of the auth server that
+> shows the credential's issuer, type and disclosed claims and the account it
+> would be added to. The page posts the person's answer to
+> `POST /interaction/v1-rc.0/wallet/link/confirm`, with a random token kept in
+> the flow record. That request must come from the realm origin, and it passes
+> every check of the return leg again: the binder, the interaction, the live
+> session of the user who started. Only then is the presentation claimed,
+> validated once more and linked. A "no" ends the link as `rejected`; any other
+> request gets the one refusal page.
+>
+> - A navigation never links. Where the text below, or the amendment of
+>   2026-11-07, says that a link completes on the return leg, read: it completes
+>   with the answer to the page the return leg shows.
+> - The interaction stays at `wallet_presentation` while the page waits, and the
+>   tab that started keeps waiting. The deadline of decision 7 holds: that
+>   tab ends the link three minutes after the wallet's response, and an answer
+>   after it finds no link. The flow itself still ends six minutes after its
+>   start.
+> - Wallet sign-in is unchanged: its return leg completes it.
 
 ## Context
 

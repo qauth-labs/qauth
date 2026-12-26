@@ -21,6 +21,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import {
   advanceWallet,
   answerInteractionStep,
+  answerLinkConfirmation,
   answerPasswordSignIn,
   backdateWalletPresentationSignal,
   baseEnvironment,
@@ -33,6 +34,7 @@ import {
   decodeJwtClaims,
   E2E_PASSWORD,
   type E2eInfrastructure,
+  followAndLink,
   followRedirect,
   generateJwtPem,
   interactionIdOf,
@@ -50,6 +52,7 @@ import {
   type StartedWalletLogin,
   startWalletLink,
   startWalletLogin,
+  WALLET_LINK_CONFIRM_TITLE,
   withoutNonces,
 } from '../testing/e2e-harness';
 import {
@@ -893,7 +896,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
           // (2) Link the wallet from the hosted linking page — on this device, the only way a link is made (ADR-013 as amended
           // 2026-11-07): the wallet is handed a redirect_uri and brings the
-          // signed-in browser back, which completes the link.
+          // signed-in browser back, where the person confirms the link.
           const link = await startWalletLink(app, jar);
           const walletResponse = await wallet.buildResponse(link.invocationUri);
           const posted = await postWalletResponse(app, walletResponse.formBody);
@@ -901,7 +904,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
           if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
 
-          const linked = await followRedirect(app, jar, redirectUri);
+          const linked = await followAndLink(app, jar, redirectUri);
           expect(linked.statusCode).toBe(200);
           expect(linked.body).toContain('Wallet credential linked');
 
@@ -967,12 +970,24 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           ).toEqual(['password']);
 
           // The wallet brings the SAME browser back: session cookie + binder.
+          // The page shows what the wallet sent and asks; nothing is linked yet.
           const landed = await followRedirect(app, jar, ack.redirectUri);
           expect(landed.statusCode).toBe(200);
-          expect(landed.body).toContain('Wallet credential linked');
-          expect(landed.body).toContain('history.replaceState');
-          expect(landed.headers['cache-control']).toBe('no-store');
-          expect(landed.headers['referrer-policy']).toBe('no-referrer');
+          expect(landed.body).toContain(WALLET_LINK_CONFIRM_TITLE);
+          for (const shown of [email, TRUSTED_ISSUER, ...Object.values(CREDENTIAL_CLAIMS)]) {
+            expect(landed.body).toContain(String(shown));
+          }
+          expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password']);
+          expect(await advanceWallet(app, link)).toEqual({ status: 'pending' });
+
+          const confirmed = await answerLinkConfirmation(app, jar, landed, 'link');
+          expect(confirmed.statusCode).toBe(200);
+          expect(confirmed.body).toContain('Wallet credential linked');
+          for (const page of [landed, confirmed]) {
+            expect(page.body).toContain('history.replaceState');
+            expect(page.headers['cache-control']).toBe('no-store');
+            expect(page.headers['referrer-policy']).toBe('no-referrer');
+          }
 
           // The original tab finds the interaction at its result. Going on from
           // it leads to the page that says the person is done, and the
@@ -1000,6 +1015,95 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         }
       );
     }, 180_000);
+
+    describe('the page a link’s return leg shows (ADR-013 as amended 2026-12-26)', () => {
+      const MALLORY = { given_name: 'Mallory', family_name: 'Vane', email: 'mallory@example.com' };
+
+      /** Run `check` on a link another person's wallet answered, once the browser came back. */
+      async function onForeignCredential(
+        email: string,
+        check: (link: {
+          app: FastifyInstance;
+          jar: CookieJar;
+          landed: Awaited<ReturnType<typeof followRedirect>>;
+          started: Awaited<ReturnType<typeof startWalletLink>>;
+          linkedTypes: () => Promise<string[]>;
+          foreignSignIn: () => Promise<string>;
+        }) => Promise<void>
+      ): Promise<void> {
+        const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+        const { wallet: foreign } = await walletHolding(issuer, { claims: MALLORY });
+        await withDeployment(
+          walletEnabledEnv({
+            OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
+            OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
+          }),
+          async ({ app, ids }) => {
+            await registerPasswordAccount(app, email);
+            const jar = await signInWithPassword(app, email);
+            const started = await startWalletLink(app, jar);
+            const posted = await postWalletResponse(
+              app,
+              (await foreign.buildResponse(started.invocationUri)).formBody
+            );
+            const { redirectUri } = parseOid4vpResponseAck(posted.body);
+            if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
+            await check({
+              app,
+              jar,
+              landed: await followRedirect(app, jar, redirectUri),
+              started,
+              linkedTypes: () => providerTypesOn(app, ids.realmId, email),
+              foreignSignIn: async () => (await signInWithWallet(app, foreign, email)).status,
+            });
+          }
+        );
+      }
+
+      it('links nothing on the return itself, and shows whose credential it is', async () => {
+        await onForeignCredential('shown@example.com', async (link) => {
+          expect(await link.linkedTypes()).toEqual(['password']);
+          expect(await link.foreignSignIn()).toBe('rejected');
+          expect(link.landed.statusCode).toBe(200);
+          expect(link.landed.body).toContain('shown@example.com');
+          expect(link.landed.body).toContain('mallory@example.com');
+        });
+      }, 180_000);
+
+      it('drops the credential when the person declines, and says so on the interaction', async () => {
+        await onForeignCredential('declined@example.com', async (link) => {
+          const answered = await answerLinkConfirmation(link.app, link.jar, link.landed, 'cancel');
+          expect(answered.statusCode).toBe(303);
+          expect(String(answered.headers['location'])).toContain(CEREMONY_PAGE_PREFIX);
+          expect(await advanceWallet(link.app, link.started)).toEqual({ status: 'rejected' });
+          // The page's token is spent with the flow.
+          const again = await answerLinkConfirmation(link.app, link.jar, link.landed, 'link');
+          expect(again.body).toContain(RETURN_REFUSAL_TITLE);
+          expect(await link.linkedTypes()).toEqual(['password']);
+        });
+      }, 180_000);
+
+      it('takes the answer only from the realm origin and the browser that started', async () => {
+        await onForeignCredential('elsewhere@example.com', async (link) => {
+          for (const [jar, headers] of [
+            [link.jar, { 'sec-fetch-site': 'cross-site' }],
+            [link.jar, {}],
+            [new CookieJar(), { 'sec-fetch-site': 'same-origin' }],
+          ] as const) {
+            const refused = await answerLinkConfirmation(
+              link.app,
+              jar,
+              link.landed,
+              'link',
+              headers
+            );
+            expect(refused.statusCode).toBe(200);
+            expect(refused.body).toContain(RETURN_REFUSAL_TITLE);
+          }
+          expect(await link.linkedTypes()).toEqual(['password']);
+        });
+      }, 180_000);
+    });
 
     describe('for the account console (qauth_action=link_wallet, #1507)', () => {
       const SIGN_IN_AGAIN = 'Bearer error="insufficient_user_authentication", max_age="300"';
@@ -1146,7 +1250,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           );
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
           if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
-          expect((await followRedirect(app, jar, redirectUri)).body).toContain(
+          expect((await followAndLink(app, jar, redirectUri)).body).toContain(
             'Wallet credential linked'
           );
 
@@ -1355,7 +1459,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           );
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
           if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
-          expect((await followRedirect(app, jar, redirectUri)).body).toContain(
+          expect((await followAndLink(app, jar, redirectUri)).body).toContain(
             'Wallet credential linked'
           );
           expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password', 'wallet']);

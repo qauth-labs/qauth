@@ -323,8 +323,9 @@ shows the request a console sends.
 (#1507), so that they can sign in with it. The person signs in again, with the
 account's strongest factor, whatever session the browser already has. Then the
 hosted pages run the [wallet link](/integrate/wallet-login/#account-linking-238)
-on the realm's own origin, for a wallet on the same device alone, and the
-request goes on to the consent or the code as after any sign-in.
+on the realm's own origin, for a wallet on the same device alone: the person
+confirms the credential the wallet sent before it is linked. The request then goes
+on to the consent or the code as after any sign-in.
 
 The code comes back whether or not a wallet was linked: one that was refused, or
 that another account already has, is said on the hosted page, which then goes

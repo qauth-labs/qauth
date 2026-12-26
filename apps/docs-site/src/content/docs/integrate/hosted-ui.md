@@ -741,6 +741,7 @@ browser is between two origins, or where no interaction is left to read.
 | `GET /auth/pass`, when refused                              | A mailed link that is used, expired or damaged                                                                                  |
 | `GET /interaction/v1-rc.0/account/status`                   | The end of a sign-in, or of a wallet link, that no app started. Its `result` is `signed_in`, `closed`, `cancelled` or `refused` |
 | `GET /interaction/v1-rc.0/wallet/return`                    | The wallet's return to the browser ([Wallet login](/integrate/wallet-login/))                                                   |
+| `POST /interaction/v1-rc.0/wallet/link/confirm`             | The end of a wallet link, once the person confirmed the credential the return showed                                            |
 | `GET /oauth/end-session/status`, and the sign-out pages     | A sign-out with no app to go back to, or a refused one                                                                          |
 | `GET /device/status`                                        | The end of a device's code entry                                                                                                |
 | `GET /approvals/status`, `GET /auth/admin-enrolment/status` | The end of an approval, or of an admin enrolment                                                                                |

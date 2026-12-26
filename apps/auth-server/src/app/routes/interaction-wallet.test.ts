@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import formbody from '@fastify/formbody';
 import {
   generateOid4vpResponseCode,
   hashOid4vpResponseCode,
@@ -79,6 +80,7 @@ vi.mock('../helpers/sign-in-device', async (importOriginal) => ({
 vi.mock('../helpers/wallet-presentation', () => ({
   resolveWalletPresentation: vi.fn(),
   linkWalletPresentation: vi.fn(),
+  previewWalletLink: vi.fn(),
 }));
 
 /**
@@ -148,11 +150,15 @@ import { emitUserEvent } from '../helpers/user-events';
 import type { WalletLoginFlow } from '../helpers/wallet-login-flow';
 import {
   linkWalletPresentation,
+  type PresentedWalletLink,
+  previewWalletLink,
   resolveWalletPresentation,
   type WalletLinked,
   type WalletLinkTransaction,
 } from '../helpers/wallet-presentation';
 import {
+  WALLET_LINK_CONFIRM_PATH,
+  walletLinkConfirmPage,
   walletLinkedPage,
   walletReturnRefusalPage,
   walletSignedInPage,
@@ -224,6 +230,13 @@ const LINKED: WalletLinked = {
   rebound: false,
 };
 
+const PRESENTED: PresentedWalletLink = {
+  issuer: 'https://issuer.example',
+  credentialType: 'urn:example:pid',
+  claims: [['given_name', 'Alice']],
+  accountIdentifier: IDENTIFIER_VALUE,
+};
+
 const NONCES = { cspNonce: 'test-style-nonce', scriptNonce: 'test-script-nonce' };
 const REFUSAL_PAGE = walletReturnRefusalPage({ ...NONCES, returnPath: WALLET_RETURN_PATH });
 
@@ -250,6 +263,7 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
   const instance = Fastify({ logger: false });
   instance.setValidatorCompiler(validatorCompiler);
   instance.setSerializerCompiler(serializerCompiler);
+  await instance.register(formbody);
   await instance.register(errorHandler);
   instance.setNotFoundHandler(answerRouteNotFound);
   supplyRequestRealm(instance, realm);
@@ -387,6 +401,35 @@ class Browser {
         method: 'GET',
         url: `${WALLET_RETURN_PATH}${query}`,
         headers: { ...this.headers, 'sec-fetch-site': 'none' },
+      })
+    );
+  }
+
+  /** Answer the page a link's return leg showed, as its form posts. */
+  async confirm(
+    page: LightMyRequestResponse,
+    decision = 'link',
+    headers: Record<string, string> = { 'sec-fetch-site': 'same-origin' }
+  ): Promise<LightMyRequestResponse> {
+    const token = /name="token" value="([^"]+)"/.exec(page.body)?.[1];
+    assert.isDefined(token, page.body);
+    return this.postConfirmation(new URLSearchParams({ token, decision }).toString(), headers);
+  }
+
+  async postConfirmation(
+    payload: string,
+    headers: Record<string, string> = { 'sec-fetch-site': 'same-origin' }
+  ): Promise<LightMyRequestResponse> {
+    return this.absorb(
+      await app.inject({
+        method: 'POST',
+        url: WALLET_LINK_CONFIRM_PATH,
+        headers: {
+          ...this.headers,
+          'content-type': 'application/x-www-form-urlencoded',
+          ...headers,
+        },
+        payload,
       })
     );
   }
@@ -569,6 +612,7 @@ beforeEach(async () => {
   finishAuthorization.mockReset().mockResolvedValue(CODE_LOCATION);
   vi.mocked(resolveWalletPresentation).mockReset().mockResolvedValue({ status: 'rejected' });
   vi.mocked(linkWalletPresentation).mockReset().mockResolvedValue({ status: 'rejected' });
+  vi.mocked(previewWalletLink).mockReset().mockResolvedValue(PRESENTED);
   app = await buildApp();
 });
 
@@ -1513,13 +1557,33 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
     await browser.answer(id, { type: PRESENTATION });
     expect(linkWalletPresentation).not.toHaveBeenCalled();
 
-    const landed = await browser.follow(responseCode(flow));
+    // The return is a navigation: it shows what was presented, and links nothing.
+    const scrub = { scriptNonce: NONCES.scriptNonce, returnPath: WALLET_RETURN_PATH };
+    const asked = await browser.follow(responseCode(flow));
+    expect(asked.statusCode).toBe(200);
+    const token = (store.get(`wallet-login:${handle}`) as WalletLoginFlow).linkConfirmToken;
+    assert.isDefined(token);
+    expect(asked.body).toBe(
+      walletLinkConfirmPage({ cspNonce: NONCES.cspNonce, presented: PRESENTED, token, scrub })
+    );
+    expect(asked.headers['cache-control']).toBe('no-store');
+    expect(asked.headers['referrer-policy']).toBe('no-referrer');
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+    // The page that waits still waits, and its answer changes nothing.
+    expect((await browser.status(id)).json()).toEqual({ status: 'pending' });
+    expect((await browser.answer(id, { type: PRESENTATION })).statusCode).toBe(200);
+    expect((await browser.read(id)).step).toBe(PRESENTATION);
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+
+    const landed = await browser.confirm(asked);
     expect(landed.statusCode).toBe(200);
+    expect(landed.headers['cache-control']).toBe('no-store');
+    expect(landed.headers['referrer-policy']).toBe('no-referrer');
     expect(landed.body).toBe(
       walletLinkedPage({
         cspNonce: NONCES.cspNonce,
         rebound: false,
-        scrub: { scriptNonce: NONCES.scriptNonce, returnPath: WALLET_RETURN_PATH },
+        scrub,
       })
     );
     expect(linkWalletPresentation).toHaveBeenCalledExactlyOnceWith(
@@ -1549,7 +1613,8 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
     const { browser, id, flow } = await startLink();
     wallet(flow);
     linkAs({ ...LINKED, rebound: true });
-    expect((await browser.follow(responseCode(flow))).body).toContain('was updated');
+    const asked = await browser.follow(responseCode(flow));
+    expect((await browser.confirm(asked)).body).toContain('was updated');
     expect(outcomeOf(await browser.read(id))).toBe('rebound');
   });
 
@@ -1559,7 +1624,7 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
       const { browser, id, flow } = await startLink();
       wallet(flow);
       vi.mocked(linkWalletPresentation).mockResolvedValue({ status });
-      const landed = await browser.follow(responseCode(flow));
+      const landed = await browser.confirm(await browser.follow(responseCode(flow)));
       expect(landed.statusCode).toBe(303);
       expect(landed.headers['location']).toBe(`${ORIGIN}${ceremonyPagePath(id)}`);
       expect(outcomeOf(await browser.read(id))).toBe(status);
@@ -1642,7 +1707,7 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
     linkAs(LINKED);
     vi.mocked(resolveWalletPresentation).mockResolvedValue(AUTHENTICATED);
 
-    await browser.follow(responseCode(link.flow));
+    await browser.confirm(await browser.follow(responseCode(link.flow)));
     expect(linkWalletPresentation).toHaveBeenCalledOnce();
     expect(resolveWalletPresentation).not.toHaveBeenCalled();
     expect((await browser.read(signIn.id)).step).toBe(PRESENTATION);
@@ -1652,6 +1717,94 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
     expect(resolveWalletPresentation).toHaveBeenCalledOnce();
     expect(outcomeOf(await browser.read(link.id))).toBe('linked');
     expect(outcomeOf(await browser.read(signIn.id))).toBe('signed_in');
+  });
+});
+
+describe('wallet link: the answer to the page its return leg shows (ADR-013 as amended 2026-12-26)', () => {
+  /** A link whose browser came back, standing at the page that asks. */
+  async function asked() {
+    const link = await startLink();
+    wallet(link.flow);
+    linkAs(LINKED);
+    return { ...link, page: await link.browser.follow(responseCode(link.flow)) };
+  }
+
+  it('drops the credential on a cancel, and the interaction says the link was not completed', async () => {
+    const { browser, id, handle, flow, page } = await asked();
+    const landed = await browser.confirm(page, 'cancel');
+    expect(landed.statusCode).toBe(303);
+    expect(landed.headers['location']).toBe(`${ORIGIN}${ceremonyPagePath(id)}`);
+    expect(outcomeOf(await browser.read(id))).toBe('rejected');
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+    expect(store.has(`wallet-login:${handle}`)).toBe(false);
+    expect(store.has(`wallet-presentation:${flow.stateHash}`)).toBe(false);
+    expect((await browser.confirm(page)).body).toBe(REFUSAL_PAGE);
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['another site', { 'sec-fetch-site': 'cross-site' }],
+    ['a sibling origin', { 'sec-fetch-site': 'same-site' }],
+    ['a bookmark', { 'sec-fetch-site': 'none' }],
+    ['another origin, by Origin alone', { origin: 'https://evil.example' }],
+    ['nowhere it says', {}],
+  ])('refuses a post from %s, and the page still works after it', async (_label, headers) => {
+    const { browser, page } = await asked();
+    const refused = await browser.confirm(page, 'link', headers);
+    expect(refused.statusCode).toBe(200);
+    expect(refused.body).toBe(REFUSAL_PAGE);
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+    expect((await browser.confirm(page)).body).toContain('Wallet credential linked');
+  });
+
+  it.each([
+    ['no body', ''],
+    ['no token', 'decision=link'],
+    ['an unknown token', `token=${'A'.repeat(43)}&decision=link`],
+    ['two tokens', `token=a&token=b&decision=link`],
+  ])('refuses a form with %s', async (_label, payload) => {
+    const { browser } = await asked();
+    const refused = await browser.postConfirmation(payload);
+    expect(refused.statusCode).toBe(200);
+    expect(refused.body).toBe(REFUSAL_PAGE);
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+  });
+
+  it('refuses a decision the page does not offer', async () => {
+    const { browser, page } = await asked();
+    expect((await browser.confirm(page, 'yes')).body).toBe(REFUSAL_PAGE);
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+  });
+
+  it('refuses a browser that does not hold the flow', async () => {
+    const { page } = await asked();
+    const other = new Browser();
+    await other.signIn();
+    expect((await other.confirm(page)).body).toBe(REFUSAL_PAGE);
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no session', async (browser: Browser) => void browser.cookies.delete(SESSION_COOKIE_NAME)],
+    [
+      'another user’s session',
+      async (browser: Browser) => void (await browser.signIn(OTHER_USER_ID)),
+    ],
+  ])('refuses an answer with %s, and discards the presentation', async (_label, change) => {
+    const { browser, flow, page } = await asked();
+    await change(browser);
+    expect((await browser.confirm(page)).body).toBe(REFUSAL_PAGE);
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+    expect(store.has(`wallet-presentation:${flow.stateHash}`)).toBe(false);
+  });
+
+  it('shows no page for a presentation that does not validate', async () => {
+    vi.mocked(previewWalletLink).mockResolvedValue(undefined);
+    const { browser, id, page } = await asked();
+    expect(page.statusCode).toBe(303);
+    expect(page.headers['location']).toBe(`${ORIGIN}${ceremonyPagePath(id)}`);
+    expect(outcomeOf(await browser.read(id))).toBe('rejected');
+    expect(eventTypes()).toEqual([WALLET_LINK_FAILED_EVENT]);
   });
 });
 

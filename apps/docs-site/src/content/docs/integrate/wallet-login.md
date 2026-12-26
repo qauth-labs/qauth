@@ -83,17 +83,19 @@ The steps, all under `urn:qauth:ia:<name>:v1-rc.0`:
 
 And the routes, all on the auth server:
 
-| Path                                          | What it does                                                                                                                                 |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /interaction/v1-rc.0/wallet/link`        | Starts a link for the browser's session and shows its page; a browser with no sign-in of the last five minutes signs in first and comes back |
-| `GET /interaction/v1-rc.0/wallet/return`      | The same-device **return leg** — the `redirect_uri` the wallet brings the browser back to, carrying the Response Code (#405)                 |
-| `GET /interaction/v1-rc.0/<id>/wallet-status` | The one place a page asks how the wallet stands: `pending`, `ready` or `moved`. It completes nothing                                         |
-| `GET /interaction/v1-rc.0/<id>/qr-code`       | The QR code of the request, for a wallet on another device; none for a request longer than 1,059 bytes                                       |
-| `POST /oid4vp/response`                       | The `response_uri` the **wallet** posts to (issue #233) — not a browser surface; answers `{ redirect_uri }` for a same-device flow           |
-| `GET /oid4vp/request/:handle`                 | The `request_uri` a **wallet** fetches a signed request object from (#377)                                                                   |
+| Path                                            | What it does                                                                                                                                 |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /interaction/v1-rc.0/wallet/link`          | Starts a link for the browser's session and shows its page; a browser with no sign-in of the last five minutes signs in first and comes back |
+| `GET /interaction/v1-rc.0/wallet/return`        | The same-device **return leg** — the `redirect_uri` the wallet brings the browser back to, carrying the Response Code (#405)                 |
+| `POST /interaction/v1-rc.0/wallet/link/confirm` | The answer to the page the return leg shows for a link: `link` adds the credential it showed, `cancel` drops it                              |
+| `GET /interaction/v1-rc.0/<id>/wallet-status`   | The one place a page asks how the wallet stands: `pending`, `ready` or `moved`. It completes nothing                                         |
+| `GET /interaction/v1-rc.0/<id>/qr-code`         | The QR code of the request, for a wallet on another device; none for a request longer than 1,059 bytes                                       |
+| `POST /oid4vp/response`                         | The `response_uri` the **wallet** posts to (issue #233) — not a browser surface; answers `{ redirect_uri }` for a same-device flow           |
+| `GET /oid4vp/request/:handle`                   | The `request_uri` a **wallet** fetches a signed request object from (#377)                                                                   |
 
-The return leg and the link's start stand outside `/ui/` because the reverse
-proxy strips QAuth's cookies from every `/ui/` request, and both need them.
+The return leg, its confirmation and the link's start stand outside `/ui/`
+because the reverse proxy strips QAuth's cookies from every `/ui/` request, and
+they need them.
 
 ## The flow
 
@@ -589,10 +591,16 @@ A wallet is linked only from a browser on the **same device** as the wallet
   (`device=this`). The page that waits shows the **Open my wallet** deep link
   and no QR code.
 - The wallet answers `POST /oid4vp/response` and is handed a `redirect_uri`
-  carrying a single-use Response Code. The link completes when the wallet
-  brings the **same browser**, signed in as the same account, back to
-  `GET /interaction/v1-rc.0/wallet/return`. A page that waits never completes a
-  link: it learns how the link ended.
+  carrying a single-use Response Code, which brings the **same browser**, signed
+  in as the same account, back to `GET /interaction/v1-rc.0/wallet/return`.
+- That page shows the credential the wallet sent (its issuer, its type and the
+  claims it disclosed) and the account it would be added to, and asks. The link
+  completes when the person answers **Link this credential**; **Don't link it**
+  drops the credential, and the link can be tried again. The page is the auth
+  server's own and works without JavaScript.
+- A page that waits never completes a link: it learns how the link ended. It
+  gives up three minutes after the wallet's response, and an answer after that
+  links nothing.
 - An answer to the `wallet_link` step that asks for the cross-device mode
   (`device=other`) is refused with `400` `invalid_answer`.
 - A link flow started cross-device before the upgrade links nothing.
@@ -663,11 +671,17 @@ collision, not wallet duplicate detection.
 - **Modes do not cross.** A flow is `login` or `link`, and each completion path
   refuses the other's handle. Completing a link flow on the login path would sign
   a browser in as the linking user with no credential of that account checked.
-- **Same device only.** A link completes only on the return leg, with the
-  Response Code the wallet brought back to the signed-in browser. A link flow
+- **Same device only.** A link needs the Response Code the wallet brought back
+  to the signed-in browser. A link flow
   not recorded as same-device is refused by the state machine and again by the
   writer, before the presentation is read (see [Same device only](#same-device-only)).
-- **CSRF.** The confirmation is an answer to the `wallet_link` step, so it needs
+- **The person confirms the credential itself.** The return leg is a navigation
+  and links nothing. The page it shows posts a token of one flow, from the
+  realm's own origin (`Sec-Fetch-Site`, or `Origin` where a browser does not send
+  it), and the binder, the interaction and the session are checked again before
+  the credential is linked. Anything else gets the return leg's one refusal
+  page.
+- **CSRF.** The confirmation that starts a link is an answer to the `wallet_link` step, so it needs
   that step's CSRF value, the browser's flow cookie and the realm's own origin,
   like every other answer
   ([Browser security](/operate/browser-security/#csrf-protection)). A missing or

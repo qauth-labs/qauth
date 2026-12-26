@@ -209,6 +209,12 @@ export interface WalletLoginFlow {
    */
   linkUserId?: string;
   /**
+   * The token of the confirmation page a link's return leg showed: absent
+   * until that page was shown ({@link askWalletLinkConfirmation}). Only the
+   * post that carries it back links the presented credential.
+   */
+  linkConfirmToken?: string;
+  /**
    * The wallet invocation URI, OPAQUE to this layer. Under the base profile it
    * carries the request parameters inline; under HAIP it is a `request_uri`
    * reference to a signed JAR (#298). The UI renders whichever it is given.
@@ -343,6 +349,29 @@ export async function readWalletLoginFlow(
     fastify.log.warn({ err: error }, 'wallet-login flow store unavailable; treating as expired');
     return null;
   }
+}
+
+/**
+ * Keep a new confirmation token on the link flow `handle`, for the time the
+ * record has left, and return it. A page shown again holds a new token, and
+ * the one before it confirms nothing any more.
+ *
+ * @throws whatever the session store throws: no page is shown that could not
+ * be confirmed.
+ */
+export async function askWalletLinkConfirmation(
+  fastify: FastifyInstance,
+  handle: string,
+  flow: WalletLoginFlow
+): Promise<string> {
+  const linkConfirmToken = generateWalletFlowSecret();
+  const leftMs = flow.createdAt + WALLET_LOGIN_FLOW_TTL_MS - Date.now();
+  await fastify.sessionUtils.setSession<WalletLoginFlow>(
+    `${WALLET_FLOW_KEY_PREFIX}${handle}`,
+    { ...flow, linkConfirmToken },
+    Math.max(1, Math.floor(leftMs / 1000))
+  );
+  return linkConfirmToken;
 }
 
 /**

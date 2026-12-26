@@ -177,6 +177,11 @@ below needs an account the wallet was linked to first:
       minutes; no session is minted.
 - [ ] The session cookie is set and the user is signed in (happy paths only).
 
+- [ ] **Link:** the page the wallet brings the browser back to shows the
+      credential's issuer, type and disclosed claims and the account, and nothing
+      is linked until **Link this credential** is pressed. Record any claim the
+      page cuts or shows badly.
+
 ### What was written
 
 - [ ] The link wrote exactly ONE new `user_credentials` row:

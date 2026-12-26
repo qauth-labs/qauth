@@ -169,6 +169,18 @@ export type WalletPresentationResolution =
     }
   | { readonly status: 'rejected' };
 
+/** What a link would add to the account, for the person to confirm. */
+export interface PresentedWalletLink {
+  /** The validated, trusted issuer's identifier. */
+  readonly issuer: string;
+  /** The credential's type (`vct`). */
+  readonly credentialType: string;
+  /** What it says of its holder, in its own order. Unchecked text: a page escapes and bounds it. */
+  readonly claims: readonly (readonly [name: string, value: unknown])[];
+  /** The identifier of the account it would be added to. */
+  readonly accountIdentifier: string;
+}
+
 /** The transaction a link's credential row is written in. */
 export type WalletLinkTransaction = Parameters<
   Parameters<FastifyInstance['db']['transaction']>[0]
@@ -481,6 +493,53 @@ export async function resolveWalletPresentation(
     );
     return { status: 'rejected' };
   }
+}
+
+/** Claims about the credential itself, not about its holder. */
+const CREDENTIAL_METADATA_CLAIMS: ReadonlySet<string> = new Set([
+  'iat',
+  'exp',
+  'nbf',
+  'jti',
+  'vct',
+  'vct#integrity',
+  'status',
+]);
+
+/**
+ * What the parked presentation would add to the session's account (LINK), with
+ * every gate of {@link linkWalletPresentation} that needs no write: the
+ * confirmation page shows it before anything is linked. It writes nothing and
+ * leaves the presentation parked, and the link validates it again.
+ *
+ * @returns `undefined` for a presentation the link would refuse too.
+ */
+export async function previewWalletLink(
+  fastify: FastifyInstance,
+  input: Omit<WalletLinkInput, 'onLinked'>
+): Promise<PresentedWalletLink | undefined> {
+  if (input.sameDevice !== true) return undefined;
+  const credential = await verifyPresentedCredential(fastify, input);
+  if (credential === null) return undefined;
+  const anchor = await fastify.repositories.userCredentials.findByUserIdAndType(
+    input.authenticatedUserId,
+    PASSWORD_PROVIDER_TYPE
+  );
+  if (anchor === undefined) {
+    fastify.log.warn(
+      { userId: input.authenticatedUserId },
+      'cannot link a wallet credential: the account carries no identifier-bearing credential'
+    );
+    return undefined;
+  }
+  return {
+    issuer: credential.issuer.identifier,
+    credentialType: credential.credentialType,
+    claims: Object.entries(credential.claims).filter(
+      ([name]) => !CREDENTIAL_METADATA_CLAIMS.has(name)
+    ),
+    accountIdentifier: anchor.externalSub,
+  };
 }
 
 /**

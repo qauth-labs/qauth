@@ -62,7 +62,11 @@ import {
 import { InvalidConfigurationError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 
 import { createWalletAccountLookup } from './wallet-account-lookup';
-import { linkWalletPresentation, resolveWalletPresentation } from './wallet-presentation';
+import {
+  linkWalletPresentation,
+  previewWalletLink,
+  resolveWalletPresentation,
+} from './wallet-presentation';
 import { resolveWalletVerificationSetup } from './wallet-verification';
 
 const CREDENTIAL = {
@@ -771,6 +775,49 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
       } as unknown as Parameters<typeof linkWalletPresentation>[1])
     ).resolves.toEqual({ status: 'rejected' });
     expect(verifyWalletPresentations).not.toHaveBeenCalled();
+  });
+
+  describe('previewWalletLink (ADR-013 as amended 2026-12-26)', () => {
+    const input = { ...LINK, authenticatedUserId: 'user-1' };
+
+    it('says what would be added to which account, without the claims about the credential, and writes nothing', async () => {
+      (verifyWalletPresentations as unknown as Mock).mockResolvedValue([
+        {
+          ...(CREDENTIAL as object),
+          claims: { given_name: 'Alice', exp: 1, iat: 1, vct: 'v', status: { status_list: {} } },
+        },
+      ]);
+      const store = createCredentialStore([PASSWORD_ROW]);
+      const { fastify } = makeFastify(store);
+
+      await expect(previewWalletLink(fastify, input)).resolves.toEqual({
+        issuer: 'https://issuer.example.com',
+        credentialType: 'https://credentials.example.com/pid',
+        claims: [['given_name', 'Alice']],
+        accountIdentifier: 'alice@example.com',
+      });
+      expect(store.rows).toHaveLength(1);
+      expect(prepareWalletLink).not.toHaveBeenCalled();
+
+      // The presentation is still parked: the link validates it again.
+      await expect(linkWalletPresentation(fastify, input)).resolves.toMatchObject({
+        status: 'linked',
+      });
+    });
+
+    it('shows nothing the link would refuse', async () => {
+      const { fastify } = makeFastify(createCredentialStore([PASSWORD_ROW]));
+      await expect(
+        previewWalletLink(fastify, { ...input, sameDevice: false })
+      ).resolves.toBeUndefined();
+      expect(verifyWalletPresentations).not.toHaveBeenCalled();
+
+      const { fastify: noIdentifier } = makeFastify(createCredentialStore());
+      await expect(previewWalletLink(noIdentifier, input)).resolves.toBeUndefined();
+
+      (verifyWalletPresentations as unknown as Mock).mockRejectedValue(new Error('refused'));
+      await expect(previewWalletLink(fastify, input)).resolves.toBeUndefined();
+    });
   });
 
   it('takes external_sub from the ACCOUNT’s existing credential row', async () => {

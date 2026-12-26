@@ -28,7 +28,11 @@ import { requestRealm } from './request-realm';
 import { signInClientOf } from './sign-in-policy';
 import type { SignInMethod } from './sign-in-record';
 import { startWalletFlow, type WalletFlowStart } from './wallet-flow-start';
-import { advanceWalletLinkFlow, type WalletLinkFlowOutcome } from './wallet-link-flow';
+import {
+  advanceWalletLinkFlow,
+  type WalletLinkConfirmation,
+  type WalletLinkFlowOutcome,
+} from './wallet-link-flow';
 import {
   decideSignalGate,
   discardWalletPresentation,
@@ -39,6 +43,7 @@ import {
   type WalletLoginFlow,
 } from './wallet-login-flow';
 import { resolveWalletLoginCapabilityIn } from './wallet-login-request';
+import type { PresentedWalletLink } from './wallet-presentation';
 import { advanceWalletSignInFlow, type WalletSignInOutcome } from './wallet-sign-in-flow';
 import {
   shownWalletFlow,
@@ -79,7 +84,9 @@ import {
  *   the interaction at `wallet_result`, which the tab that started it answers
  *   to go on: that tab is the one that holds the client's `state` and PKCE
  *   verifier. Where the engine asks for more, nobody is signed in yet, and the
- *   tab that started it shows the engine's step.
+ *   tab that started it shows the engine's step. For a link it first asks:
+ *   the person confirms the presented credential on the page the return leg
+ *   shows, and that post links it.
  *
  * Nothing here takes a URL from the browser: the interaction holds the request
  * the sign-in is for, so no address says where to go back to.
@@ -321,7 +328,8 @@ async function checkPresentation(
     ...(state.walletFlow === undefined ? {} : { walletFlow: state.walletFlow }),
   };
   const moved = await advancePresentation(fastify, request, reply, answer, 'poll');
-  if (moved.kind === 'pending') return again;
+  // A poll never gets as far as the question: only the return leg asks it.
+  if (moved.kind === 'pending' || moved.kind === 'confirm') return again;
   if (moved.kind === 'ended') return atStep(walletResultStep(purposeOf(state), moved.outcome));
   // A wallet on another device proved the account: the answer that found it
   // completes the sign-in, and the interaction with it, once the engine owes
@@ -338,6 +346,11 @@ async function checkPresentation(
 type Advanced =
   | { readonly kind: 'pending' }
   | { readonly kind: 'ended'; readonly outcome: Exclude<WalletResult, 'signed_in'> }
+  | {
+      readonly kind: 'confirm';
+      readonly token: string;
+      readonly presented: PresentedWalletLink;
+    }
   | ({ readonly kind: 'authenticated' } & Omit<
       Extract<WalletSignInOutcome, { status: 'authenticated' }>,
       'status'
@@ -352,7 +365,8 @@ async function advancePresentation(
   request: FastifyRequest,
   reply: FastifyReply,
   held: Pick<WalletAnswer, 'interactionId' | 'state' | 'mailer'>,
-  via: WalletFlowSurface
+  via: WalletFlowSurface,
+  confirmation?: WalletLinkConfirmation
 ): Promise<Advanced> {
   const { state, interactionId } = held;
   // A presentation step with no presentation is a record no server writes.
@@ -372,6 +386,7 @@ async function advancePresentation(
       await advanceWalletLinkFlow(fastify, request, handle, userId, {
         via,
         mailer: held.mailer,
+        ...(confirmation === undefined ? {} : { confirmation }),
       })
     );
   }
@@ -391,6 +406,9 @@ async function advancePresentation(
 /** The link machine's word as the step says it. */
 function linkOutcome(outcome: WalletLinkFlowOutcome): Advanced {
   if (outcome.status === 'pending') return { kind: 'pending' };
+  if (outcome.status === 'confirm') {
+    return { kind: 'confirm', token: outcome.token, presented: outcome.presented };
+  }
   if (outcome.status === 'linked') {
     return { kind: 'ended', outcome: outcome.rebound ? 'rebound' : 'linked' };
   }
@@ -478,12 +496,32 @@ export type WalletReturn =
    * is signed in, and the tab that started the interaction shows it.
    */
   | { readonly kind: 'continues' }
+  /**
+   * The person has to confirm the link: nothing is linked, and the interaction
+   * stands where it stood.
+   */
+  | {
+      readonly kind: 'confirm';
+      readonly token: string;
+      readonly presented: PresentedWalletLink;
+    }
   /** The credential is on the account. */
   | { readonly kind: 'linked'; readonly rebound: boolean }
   /** The presentation ended without either: the interaction's page says how. */
   | { readonly kind: 'ended' }
   /** Nothing this browser may finish: the one refusal page. */
   | { readonly kind: 'refused' };
+
+/**
+ * What takes a return leg out of the interaction's turn when it has a question
+ * for the person: a decision that throws gives the turn back and writes
+ * nothing, so the waiting tab's page stays valid.
+ */
+class LinkConfirmationAsked extends Error {
+  constructor(readonly asked: Extract<WalletReturn, { readonly kind: 'confirm' }>) {
+    super('the link waits for the person to confirm it');
+  }
+}
 
 /** How often a return leg asks for a turn another answer holds, and the wait between. */
 const RETURN_ATTEMPTS = 5;
@@ -504,6 +542,11 @@ const RETURN_RETRY_MS = 200;
  * again, or holds another person's session, is a foreign landing in HAIP 1.0
  * §5.1's sense: the parked presentation is dropped, and the refusal says
  * nothing of why.
+ *
+ * A link takes two calls: the return leg's, which has no `confirmation` and is
+ * answered `confirm`, and the confirmation page's post, whose `confirmation`
+ * links the credential or drops it. The second passes every check of the
+ * first again.
  */
 export async function settleWalletReturn(
   fastify: FastifyInstance,
@@ -514,7 +557,8 @@ export async function settleWalletReturn(
   complete: (
     state: WalletState,
     ...round: Parameters<WalletCompletion>
-  ) => ReturnType<WalletCompletion>
+  ) => ReturnType<WalletCompletion>,
+  confirmation?: WalletLinkConfirmation
 ): Promise<WalletReturn> {
   const { handle, flow } = returning;
   const { interactionId } = flow;
@@ -536,8 +580,10 @@ export async function settleWalletReturn(
       request,
       reply,
       { interactionId, state, mailer },
-      'return'
+      'return',
+      confirmation
     );
+    if (moved.kind === 'confirm') throw new LinkConfirmationAsked(moved);
     // The code is spent and the wallet's response never reached the store:
     // nothing to say yet, and the waiting tab ends at its deadline.
     if (moved.kind === 'pending') throw new InteractionExpiredError();
@@ -590,6 +636,7 @@ export async function settleWalletReturn(
       await new Promise((resolve) => setTimeout(resolve, RETURN_RETRY_MS));
     }
   } catch (error) {
+    if (error instanceof LinkConfirmationAsked) return error.asked;
     if (!(error instanceof InteractionExpiredError)) throw error;
     return refuseReturn(fastify, request, flow, 'not this browser’s interaction any more');
   }

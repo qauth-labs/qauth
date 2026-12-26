@@ -64,6 +64,7 @@ operations:
   GET /interaction/v1-rc.0/{interactionId}/wallet-status: { flow: [wallet-sign-in, wallet-link] }
   GET /interaction/v1-rc.0/wallet/link: { flow: [wallet-link] }
   GET /interaction/v1-rc.0/wallet/return: { flow: [wallet-sign-in, wallet-link] }
+  POST /interaction/v1-rc.0/wallet/link/confirm: { flow: [wallet-link] }
   GET /interaction/v1-rc.0/{interactionId}/recovery-codes: { flow: [recovery-code] }
   POST /interaction/v1-rc.0/{interactionId}/answer:
     {

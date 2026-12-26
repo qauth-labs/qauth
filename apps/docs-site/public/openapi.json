@@ -2523,7 +2523,7 @@
         "tags": [
           "UI"
         ],
-        "description": "Same-device return leg of a wallet presentation (OID4VP 1.0 §8.2 / §14.2, HAIP 1.0 §5.1). The wallet redirects the browser here with the single-use Response Code (43 base64url characters) it received from the direct_post Response Endpoint; the code is spent first, then matched against the flows this browser holds, and the sign-in or the link completes only in the browser and the interaction that started it. Every refusal renders one identical page. Issues #405, #620.",
+        "description": "Same-device return leg of a wallet presentation (OID4VP 1.0 §8.2 / §14.2, HAIP 1.0 §5.1). The wallet redirects the browser here with the single-use Response Code (43 base64url characters) it received from the direct_post Response Endpoint; the code is spent first, then matched against the flows this browser holds, and the sign-in completes only in the browser and the interaction that started it. For a link, the page shows the presented credential and asks the person to confirm it; nothing is linked until its form is posted. Every refusal renders one identical page. Issues #405, #620.",
         "parameters": [
           {
             "schema": {
@@ -2538,6 +2538,96 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/v1-rc.0/wallet/link/confirm": {
+      "post": {
+        "tags": [
+          "UI"
+        ],
+        "description": "The answer to the page that shows the credential a wallet link would add: decision=link adds it to the signed-in account, decision=cancel drops it. Posted as a form from the realm origin, with the token the page carried, by the browser that started the link. A completed link renders a page that says so; one that was cancelled or refused gets 303 to the interaction’s ceremony page. Every other request gets the refusal page of the return leg.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "token": {
+                        "type": "string"
+                      },
+                      "decision": {
+                        "description": "`link` or `cancel`.",
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "421": {
             "description": "Misdirected Request",

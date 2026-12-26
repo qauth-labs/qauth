@@ -1670,7 +1670,8 @@ const WALLET_LINKED_TITLE = 'Wallet credential linked';
  * account is registered with a password, signed in, and the wallet is linked
  * from that session (#238) — on the same device, the only way a link is made
  * since ADR-013's 2026-11-07 amendment: the wallet follows the `redirect_uri`
- * back into the signed-in browser, and the link completes on that return leg.
+ * back into the signed-in browser, and the person confirms the link on the page
+ * that return leg shows ({@link followAndLink}).
  *
  * `answer` IS the wallet: it receives the invocation URI and returns the form
  * body to post to `/oid4vp/response`. Each suite passes its own, so the link
@@ -1705,8 +1706,8 @@ export async function linkWalletToNewAccount(
     throw new Error('the Response Endpoint handed a same-device link no redirect_uri');
   }
 
-  // The wallet brings the SAME browser back, which completes the link.
-  const completed = await followRedirect(app, jar, redirectUri);
+  // The wallet brings the SAME browser back, where the person confirms the link.
+  const completed = await followAndLink(app, jar, redirectUri);
   // The heading is what says "linked": this leg's refusal page answers 200 too.
   if (completed.statusCode !== 200 || !completed.body.includes(WALLET_LINKED_TITLE)) {
     throw new Error(`the wallet link did not complete (${completed.statusCode})`);
@@ -1747,6 +1748,50 @@ export async function followRedirect(
   });
   jar.absorb(response.headers['set-cookie']);
   return { statusCode: response.statusCode, body: response.body, headers: response.headers };
+}
+
+/** The heading of the page a link's return leg shows (`WALLET_LINK_CONFIRM_TITLE`). */
+export const WALLET_LINK_CONFIRM_TITLE = 'Link this wallet credential?';
+
+/**
+ * Answer the page a link's return leg showed, as the browser holding `jar`
+ * posts its form (ADR-013 as amended 2026-12-26).
+ *
+ * @throws Error when `page` is not that page.
+ */
+export async function answerLinkConfirmation(
+  app: FastifyInstance,
+  jar: CookieJar,
+  page: FollowedRedirect,
+  decision: 'link' | 'cancel',
+  headers: Record<string, string> = { 'sec-fetch-site': 'same-origin' }
+): Promise<FollowedRedirect> {
+  const action = /<form method="post" action="([^"]+)"/.exec(page.body)?.[1];
+  const token = /name="token" value="([^"]+)"/.exec(page.body)?.[1];
+  if (action === undefined || token === undefined) {
+    throw new Error(`the return leg asked nothing about the link (${page.statusCode})`);
+  }
+  const response = await app.inject({
+    method: 'POST',
+    url: action,
+    headers: {
+      ...headers,
+      'content-type': 'application/x-www-form-urlencoded',
+      ...(jar.header() === undefined ? {} : { cookie: jar.header() as string }),
+    },
+    payload: new URLSearchParams({ token, decision }).toString(),
+  });
+  jar.absorb(response.headers['set-cookie']);
+  return { statusCode: response.statusCode, body: response.body, headers: response.headers };
+}
+
+/** {@link followRedirect} for a link, and the person's yes on the page it shows. */
+export async function followAndLink(
+  app: FastifyInstance,
+  jar: CookieJar,
+  redirectUri: string
+): Promise<FollowedRedirect> {
+  return answerLinkConfirmation(app, jar, await followRedirect(app, jar, redirectUri), 'link');
 }
 
 /**

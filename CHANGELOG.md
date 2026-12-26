@@ -1230,6 +1230,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `max_age="0"`. **Upgrading:** a refreshed token names no session, so make such
   a call with the token of the sign-in's code exchange.
   `request.account_operation_refused` gains the reason `session_ended`.
+- **A wallet link asks the person to confirm the credential** (experimental;
+  ADR-013, amended 2026-12-26). When the wallet brings the browser back, the auth
+  server shows the credential's issuer, type and disclosed claims and the account
+  it would be added to. "Link this credential" links it and "Don't link it" drops
+  it, at the new `POST /interaction/v1-rc.0/wallet/link/confirm`. A script that
+  finishes a link by following the wallet's `redirect_uri` now also has to post
+  that page's form. Wallet sign-in is unchanged.
 - **An authorization error after the sign-in is shown on the issuer, for a client
   no operator provisioned** (RFC 9700 §4.11.2). `/oauth/authorize` already shows
   such a client's errors on its own page, with a link to the redirect URI. An

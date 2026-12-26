@@ -243,6 +243,7 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /interaction/v1-rc.0/:interactionId/wallet-status',
   'GET /interaction/v1-rc.0/wallet/link',
   'GET /interaction/v1-rc.0/wallet/return',
+  'POST /interaction/v1-rc.0/wallet/link/confirm',
 ];
 
 /**
