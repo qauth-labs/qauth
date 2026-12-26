@@ -1491,6 +1491,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A passkey registration carries no attestation certificate.** QAuth asks for
+  `attestation: "none"`, for which a browser removes one, and now refuses a
+  statement other than `none` or `packed` without a certificate. Passkeys already
+  registered keep working.
 - **An encrypted wallet response is read within bounds.** The protected header
   may take 4096 characters, and its `epk` must be a P-256 public key. A response
   that is not so is refused like any other that does not decrypt. A wallet that

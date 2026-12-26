@@ -37,8 +37,8 @@ import type {
  *    key (`signature-invalid`).
  *
  * It never trusts an attestation chain: QAuth asks for `attestation: "none"`,
- * so an attestation statement is checked for consistency and the credential
- * is treated as self-attested (WebAuthn Level 3 §7.1 step 24).
+ * so a statement other than `none`, or `packed` without a certificate, is
+ * refused (`attestation-invalid`), and the credential is treated as self-attested (WebAuthn Level 3 §7.1 step 24).
  */
 export interface WebAuthnVerifier {
   verifyRegistration(check: RegistrationCheck): Promise<VerifiedRegistration>;

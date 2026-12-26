@@ -327,7 +327,7 @@ describe('createWebAuthnProvider', () => {
           externalSub: hexToBase64Url(vector.credentialId),
           rpId: W3C_VECTOR_RP_ID,
           purpose,
-          attestationFormat: 'packed',
+          attestationFormat: 'none',
           credentialData: {
             algorithm,
             sign_count: 0,
