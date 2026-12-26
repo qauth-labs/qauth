@@ -1751,6 +1751,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The public documents and the post-quantum signatures have rate limits of
+  their own.** The discovery documents, the JWKS and the shared-signals key set
+  answer 300 requests a minute each, and `GET /pqc/signature` 600, for each realm
+  and client address. They no longer count under `RATE_LIMIT_MAX`.
+
 - **SMTP mail is sent from a process of its own.** The name lookup and the SMTP
   session of each mail run in a short-lived Node process with an empty
   environment, `smtp-session.js` in the image. A mail that is not sent within 60

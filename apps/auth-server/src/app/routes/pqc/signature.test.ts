@@ -31,6 +31,7 @@ import {
   PQC_SIGNATURE_ENDPOINT_PATH,
   PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
 } from '../../helpers/pqc-signature-store';
+import { PQC_SIGNATURE_RATE_LIMIT } from '../../helpers/realm-rate-limit';
 import errorHandler from '../../plugins/error-handler';
 import signatureRoute from './signature';
 
@@ -73,7 +74,7 @@ afterEach(async () => {
  * pairs, so a token of one can be asked for on the other's issuer.
  */
 async function buildApp(
-  options: { served?: 'first' | 'second'; rateLimitMax?: number; hashBased?: boolean } = {}
+  options: { served?: 'first' | 'second'; rateLimited?: boolean; hashBased?: boolean } = {}
 ) {
   const signer = createTestSigner({ hybridSigning: true });
   const realm: TokenRealm = {
@@ -107,9 +108,9 @@ async function buildApp(
   });
   // The error handler first, as the app registers it (#365).
   await app.register(errorHandler);
-  // The global limit, as the app registers it before the routes, when asked.
-  if (options.rateLimitMax !== undefined) {
-    await app.register(rateLimit, { global: true, max: options.rateLimitMax, timeWindow: 60_000 });
+  // The rate limiter, as the app registers it before the routes, when asked.
+  if (options.rateLimited === true) {
+    await app.register(rateLimit, { global: true, max: 1, timeWindow: 60_000 });
   }
   await app.register(signatureRoute, { prefix: '/pqc' });
   await app.ready();
@@ -283,10 +284,12 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
   });
 
   it("marks the rate limiter's 429 no-store too, which the handler never sees", async () => {
-    const { app, realm } = await buildApp({ rateLimitMax: 1 });
+    const { app, realm } = await buildApp({ rateLimited: true });
     const digest = jwsSigningInputDigest(await issueAccessToken(app, realm, PAYLOAD));
 
-    expect((await fetchSignature(app, `?digest=${digest}`)).statusCode).toBe(200);
+    for (let n = 0; n < PQC_SIGNATURE_RATE_LIMIT.max; n += 1) {
+      expect((await fetchSignature(app, `?digest=${digest}`)).statusCode).toBe(200);
+    }
     const limited = await fetchSignature(app, `?digest=${digest}`);
 
     expect(limited.statusCode, limited.body).toBe(429);

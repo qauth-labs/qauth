@@ -31,6 +31,33 @@ export function realmRateLimitKey(request: RealmRateLimitSource): string {
   return request.realm ? `${request.realm.id}:${address}` : address;
 }
 
+/** The window of {@link PUBLIC_DOCUMENT_RATE_LIMIT} and {@link PQC_SIGNATURE_RATE_LIMIT}: a minute. */
+const PUBLIC_READ_WINDOW_MS = 60_000;
+
+/**
+ * The rate limit of each public document a resource server or a client
+ * refreshes: the discovery documents and the key sets. 300 requests a minute
+ * for each realm and client address, counted for each route apart, so one
+ * document's reads spend neither another's count nor the general one.
+ */
+export const PUBLIC_DOCUMENT_RATE_LIMIT = {
+  max: 300,
+  timeWindow: PUBLIC_READ_WINDOW_MS,
+  keyGenerator: realmRateLimitKey,
+};
+
+/**
+ * The rate limit of the post-quantum signatures' endpoint (ADR-022 §2): 600
+ * requests a minute for each realm and client address, in a count of its own.
+ * A resource server asks once for each new token, for all its callers, from
+ * one address.
+ */
+export const PQC_SIGNATURE_RATE_LIMIT = {
+  max: 600,
+  timeWindow: PUBLIC_READ_WINDOW_MS,
+  keyGenerator: realmRateLimitKey,
+};
+
 /**
  * Resolve the per-window request cap for a rate-limited route from its realm's
  * environment ceiling (ADR-008 §5, issue #209), for `max` of

@@ -32,6 +32,7 @@ import { z } from 'zod';
 
 import { JWKS_CACHE_CONTROL } from '../../constants';
 import { REDIS_KEYS } from '../../constants/redis-keys';
+import { PUBLIC_DOCUMENT_RATE_LIMIT } from '../../helpers/realm-rate-limit';
 import { realmIssuer } from '../../helpers/realm-url';
 import { answerRouteNotFound } from '../../helpers/request-bounds';
 import { requestRealm } from '../../helpers/request-realm';
@@ -196,7 +197,7 @@ export default async function (fastify: FastifyInstance) {
   routes.get(
     '/jwks.json',
     {
-      config: { surface: 'meta' },
+      config: { surface: 'meta', rateLimit: PUBLIC_DOCUMENT_RATE_LIMIT },
       schema: {
         description:
           'The JSON Web Key Set (RFC 7517) that verifies the realm’s Security Event Tokens: its published `event_signing` keys, a next key from before it signs, the active key and the retired keys until their retention ends. The `jwks_uri` of the transmitter metadata. Unauthenticated, cacheable for five minutes. The realm JWKS at `/.well-known/jwks.json` holds no SET key.',
