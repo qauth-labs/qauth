@@ -712,6 +712,8 @@ never runs that handshake on the thread that serves requests:
   other systems, a descriptor the server inherited without close-on-exec reaches it). Each takes about
   70 MB, so a full pool needs about 600 MB beside the server; Linux ends a fetch process first
   when memory runs out.
+- SMTP mail is sent the same way, each mail in a process of its own that is killed after 60 seconds:
+  at most 12 at a time, about 60 MB each, and 4 for the hosts under one registrable domain.
 
 Neither makes a hostile host free: a caller who names enough domains still keeps fetches busy until
 their deadlines. The mitigation is the `allowlist` trust policy, in every realm that accepts CIMD
