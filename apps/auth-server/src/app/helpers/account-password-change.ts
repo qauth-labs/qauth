@@ -13,6 +13,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
 import { endBrowserSessions } from './browser-session';
+import { sweepAfterSessionsEnded } from './ended-sessions-sweep';
 import type { EngineMailer } from './engine-mail';
 import { recordPasswordChange } from './password-reset';
 import { requestRealm } from './request-realm';
@@ -208,6 +209,14 @@ export async function changePassword(
     fastify.log.error(
       { err: error, realmId: realm.id },
       'a password changed, but the other sessions could not be ended'
+    );
+  }
+  try {
+    await sweepAfterSessionsEnded(fastify, userId, 'password_changed');
+  } catch (error) {
+    fastify.log.error(
+      { err: error, realmId: realm.id },
+      'a password changed, but what the other sessions opened meanwhile could not be ended'
     );
   }
   input.mailer.sendUncounted(realm, credential.externalSub, { template: 'password_changed' });

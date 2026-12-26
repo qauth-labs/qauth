@@ -16,6 +16,7 @@ import { REDIS_KEYS } from '../constants/redis-keys';
 import { tokenSessionStands } from './account-operation-guard';
 import { accountPoliciesOf } from './account-policies';
 import { endBrowserSessions } from './browser-session';
+import { sweepAfterSessionsEnded } from './ended-sessions-sweep';
 import type { EngineMailer } from './engine-mail';
 import { recordPasswordChange } from './password-reset';
 import type { RealmRow } from './request-realm';
@@ -517,6 +518,14 @@ async function changeSignInAddress(
     fastify.log.error(
       { err: error, realmId: realm.id },
       'a sign-in address changed, but the other sessions could not be ended'
+    );
+  }
+  try {
+    await sweepAfterSessionsEnded(fastify, userId, 'identifier_changed');
+  } catch (error) {
+    fastify.log.error(
+      { err: error, realmId: realm.id },
+      'a sign-in address changed, but what the other sessions opened meanwhile could not be ended'
     );
   }
   deps.mailer.sendUncounted(realm, from, { template: 'address_changed', use: 'sign_in' });

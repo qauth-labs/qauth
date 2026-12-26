@@ -14,6 +14,7 @@ import {
   type RepositoryAccountResets,
   type RepositoryRecoveryCodes,
   RESET_NOT_ALLOWED,
+  RESET_REFRESH_REVOCATION_REASON,
   type RoundContext,
   type RoundResult,
   type SignInEngine,
@@ -34,6 +35,7 @@ import { actionRoundOf, asksForSetUp } from './authorization-actions';
 import { type BackgroundTasks } from './background-tasks';
 import { createServerBotChallenge, registrationChallengeRequired } from './bot-challenge';
 import { endBrowserSessions } from './browser-session';
+import { sweepAfterSessionsEnded } from './ended-sessions-sweep';
 import { type CodeMail, createEngineMailer, type EngineMailer } from './engine-mail';
 import { createServerFactorPorts } from './factor-ports';
 import { firstPartyFlowAllowed } from './first-party-gate';
@@ -498,6 +500,10 @@ export function createInteractionEngines(
         );
         await after('browser_sessions', () =>
           endBrowserSessions(fastify, realmId, userId, { reason: 'reset' })
+        );
+        // Before this reset's own code is minted, which it would end.
+        await after('opened_meanwhile', () =>
+          sweepAfterSessionsEnded(fastify, userId, RESET_REFRESH_REVOCATION_REASON)
         );
         // Every live auth_session of the account but the one this round
         // runs on, if any (ADR-017 Decision 8, #647).

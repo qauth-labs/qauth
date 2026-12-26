@@ -190,6 +190,9 @@ export const RESET_REFRESH_REVOCATION_REASON = 'password_reset';
  * - invalidates every authorization code of the user not yet exchanged: a
  *   code a sign-in with the old password minted would otherwise start a new
  *   refresh family after the reset;
+ * - then revokes every refresh family of the user: a redemption in flight
+ *   holds its code's row until its family is committed, so the revocation,
+ *   coming after the codes, sees that family;
  * - advances the user's session epoch;
  * - records the reset's event.
  *
@@ -269,8 +272,8 @@ export function createRepositoryAccountResets<Tx>(
         }
         if (input.within !== undefined) await input.within(credential.id, tx);
         await stores.userRequiredActions.remove(realmId, userId, 'update_password', tx);
-        await stores.refreshTokens.revokeAllForUser(userId, RESET_REFRESH_REVOCATION_REASON, tx);
         await stores.authorizationCodes.invalidateForUser(userId, tx);
+        await stores.refreshTokens.revokeAllForUser(userId, RESET_REFRESH_REVOCATION_REASON, tx);
         const { epoch, advancedAt } = await stores.userSessionEpochs.advance(
           { realmId, userId, at: now() },
           tx
