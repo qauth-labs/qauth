@@ -18,6 +18,7 @@ import {
   readAdminRoleState,
   readGrantCreationState,
   readGrantDeletionState,
+  refuseAdminClientBeyondGranter,
   refuseCredentialsBeyondGranter,
   refuseGrantBeyondGranter,
   refuseRoleBeyondGranter,
@@ -570,6 +571,60 @@ describe('no admin gives more than it holds (#1320)', () => {
     });
     await expect(
       refuseCredentialsBeyondGranter(peer, localGranter, TENANT, ACCOUNT)
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses a change of the admins' client by a caller an admin of the realm holds more than", async () => {
+    type Held = HeldGrant & { userId: string; isServiceAccount?: boolean };
+    const realmOf = (...held: Held[]) => {
+      const live = (grants: Held[]) =>
+        grants.map(({ userId, isServiceAccount = false, ...grant }) => ({
+          grant: { id: GRANT, userId, roleId: null, createdAt: CREATED, revokedAt: null, ...grant },
+          role: null,
+          account: { isServiceAccount },
+        }));
+      return {
+        repositories: {
+          adminGrants: {
+            listLive: async (_realmId: string, userId: string) =>
+              live(held.filter((grant) => grant.userId === userId)),
+            listHeldInRealm: async () => live(held),
+          },
+          realms: {
+            findById: async (id: string) => [OPERATOR, TENANT].find((realm) => realm.id === id),
+          },
+        },
+      } as never;
+    };
+    const own = { userId: GRANTER, builtInRole: 'editor', targetRealmId: TENANT.id };
+    const stronger = { userId: ACCOUNT, builtInRole: 'security-admin', targetRealmId: TENANT.id };
+    await expect(
+      refuseAdminClientBeyondGranter(realmOf(own, stronger), localGranter, TENANT)
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    // Weaker admins, and a service account, which signs in through its own client only.
+    await expect(
+      refuseAdminClientBeyondGranter(
+        realmOf(
+          own,
+          { ...stronger, builtInRole: 'viewer' },
+          { ...stronger, isServiceAccount: true }
+        ),
+        localGranter,
+        TENANT
+      )
+    ).resolves.toBeUndefined();
+    // A grant on every realm is held to what the caller holds on every realm.
+    const everywhere = { ...stronger, targetRealmId: null };
+    const onOne = { ...stronger, userId: GRANTER, targetRealmId: OPERATOR.id };
+    await expect(
+      refuseAdminClientBeyondGranter(realmOf(onOne, everywhere), operatorGranter, OPERATOR)
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      refuseAdminClientBeyondGranter(
+        realmOf({ ...onOne, targetRealmId: null }, everywhere),
+        operatorGranter,
+        OPERATOR
+      )
     ).resolves.toBeUndefined();
   });
 

@@ -1222,6 +1222,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Who changes the clients the realm's admins and service accounts use**
+  (ADR-019 Decision 7). **Breaking.** `clients.update`, and a realm-file import
+  that changes a client, need `admins.security` beside `clients.security` for a
+  client that holds a `qauth:admin:*` scope, or gets one, and are refused (`403`)
+  when another admin of the realm holds a permission the caller does not.
+  `clients.update` and `clients.preview` answer `409` for a service account's
+  client. **Upgrading:** a custom role whose holders change such a client needs
+  `admins.security` too. To change the keys of a service account whose keys are
+  inline, create a new one with the new keys, or give it a `jwksUri` when you
+  create it.
 - **The realm's brute-force settings rule the sign-in failure ladder** ([#1603],
   ADR-017 Decision 7, ADR-020 §3). **Breaking.** They ruled the lockout of the
   removed password routes alone. `bruteForce.maxAttempts` is now the number of

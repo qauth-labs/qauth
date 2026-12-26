@@ -81,8 +81,11 @@ needs `clients.read` too: it answers the client.
 
 A client that holds a `qauth:admin:*` scope obtains admin tokens: whoever
 changes it changes who administers the realm. Every change of one, a
-narrowing too, needs `clients.security` and an approval, and so does
-suspending it.
+narrowing too, needs `clients.security`, `admins.security` and an approval, and
+is refused (`403`) when another admin of the realm holds a permission the
+caller does not: the realm's admins sign in through that client. The same holds
+for a patch that gives a client its first `qauth:admin:*` scope, and for an
+import. Suspending such a client needs `clients.security` and an approval.
 
 A member the patch does not name is left as stored, even where the rules of
 a new registration would write it otherwise. A member the patch names may
@@ -362,8 +365,9 @@ goes with it, so delete a suspended client only once the access tokens it
 was issued before the suspension have expired.
 
 A service account's client ([Service accounts](/operate/service-accounts/)) is
-not deleted: `clients.delete` answers `409`, and the database refuses the
-deletion too. Disable the service account instead. Suspending it with
+neither changed nor deleted on its own: `clients.update`, `clients.preview` and
+`clients.delete` answer `409`, and the database refuses the deletion too.
+Disable or delete the service account instead. Suspending it with
 `clients.disable` ends every admin token its service account holds, so lifting
 the suspension brings none of them back.
 

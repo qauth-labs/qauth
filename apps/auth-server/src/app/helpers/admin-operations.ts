@@ -224,6 +224,14 @@ export interface AdminOperationDefinition<State = unknown> {
   readonly effects: readonly SecurityEffect[];
   /** The permissions; with `classify`, every permission a request may need. */
   readonly permissions: readonly string[];
+  /**
+   * Those of `permissions` that only some security requests need, by the
+   * state they meet, such as the authority over admins for a change of the
+   * client admins sign in through. Filing an approval, which is not
+   * classified by the filed request, does not ask for them: `loadState`,
+   * which filing runs too, refuses a request that needs one its caller lacks.
+   */
+  readonly conditionalPermissions?: readonly string[];
   /** One sentence for the docs page. */
   readonly description: string;
   /**
@@ -315,6 +323,7 @@ const DEFINITION_KEYS: ReadonlySet<string> = new Set([
   'class',
   'effects',
   'permissions',
+  'conditionalPermissions',
   'description',
   'classify',
   'loadState',
@@ -384,6 +393,7 @@ function assertOperation(operation: AdminOperationDefinition): void {
     id,
     effects,
     permissions,
+    conditionalPermissions,
     description,
     classify,
     loadState,
@@ -440,6 +450,22 @@ function assertOperation(operation: AdminOperationDefinition): void {
   }
   if (new Set(permissions).size !== permissions.length) {
     throw new OperationDefinitionError(`${where}: a permission is listed twice`);
+  }
+  if (conditionalPermissions !== undefined) {
+    if (
+      !Array.isArray(conditionalPermissions) ||
+      !conditionalPermissions.every((permission) => permissions.includes(permission)) ||
+      conditionalPermissions.length >= permissions.length
+    ) {
+      throw new OperationDefinitionError(
+        `${where}: conditionalPermissions lists some of the operation's permissions, never all`
+      );
+    }
+    if (classify === undefined || loadState === undefined) {
+      throw new OperationDefinitionError(
+        `${where}: conditionalPermissions needs classify and loadState, which ask for them`
+      );
+    }
   }
   if (!isOneLine(description)) {
     throw new OperationDefinitionError(`${where}: the description is one line of text`);
@@ -537,6 +563,9 @@ function frozenOperation(snapshot: AdminOperationDefinition): AdminOperation {
     ...snapshot,
     effects: Object.freeze([...snapshot.effects]),
     permissions: Object.freeze([...snapshot.permissions]),
+    ...(snapshot.conditionalPermissions === undefined
+      ? {}
+      : { conditionalPermissions: Object.freeze([...snapshot.conditionalPermissions]) }),
     ...(snapshot.secretMembers === undefined
       ? {}
       : { secretMembers: Object.freeze([...snapshot.secretMembers]) }),

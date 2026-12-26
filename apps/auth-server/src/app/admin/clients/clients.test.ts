@@ -424,7 +424,7 @@ describe('the classification of a client update (#632)', () => {
     expect(classify(console, { name: 'Console' })).toEqual({
       class: 'security',
       effects: ['administration'],
-      permissions: ['clients.read', 'clients.security'],
+      permissions: ['clients.read', 'clients.security', 'admins.security'],
     });
     // A narrowing too: without the scope no token could add it back.
     expect(classify(console, { scopes: ['openid', 'qauth:admin:read'] })).toMatchObject({
@@ -524,6 +524,7 @@ describe('the classification of a client update (#632)', () => {
       expect(result.failedClosed, JSON.stringify(body)).toBe('unknown-field');
       expect(result.class).toBe('security');
       expect([...result.permissions].sort()).toEqual([
+        'admins.security',
         'clients.read',
         'clients.security',
         'clients.write',
@@ -1041,7 +1042,7 @@ describe('the client operations in the registry (#632)', () => {
         'clients.update',
         'security',
         ['token-content', 'posture-loosening', 'credential-path', 'administration'],
-        ['clients.write', 'clients.security', 'clients.read'],
+        ['clients.write', 'clients.security', 'clients.read', 'admins.security'],
       ],
       ['clients.preview', 'read', [], ['clients.read']],
       ['clients.delete', 'security', ['token-content'], ['clients.security']],

@@ -608,6 +608,74 @@ describe('applying a realm-file import (#531, real containers)', () => {
     expect(await stored(realm.id)).toEqual(before);
   });
 
+  it('holds a change of a client that obtains admin tokens to the authority over admins', async () => {
+    const realm = await operatorRealm();
+    await operatorClient(realm.id, {
+      clientId: 'console',
+      scopes: ['openid', 'qauth:admin:read'],
+    });
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const { BUILT_IN_ROLES } = await import('./helpers/admin-roles');
+    const customAdmin = async (name: string, permissionIds: readonly string[]): Promise<Admin> => {
+      const role = await app().repositories.adminRoles.create({
+        realmId: realm.id,
+        name,
+        permissionIds: [
+          ...BUILT_IN_ROLES['security-admin'].permissionIds.filter((id) => !id.startsWith('admin')),
+          ...permissionIds,
+        ],
+      });
+      const userId = (
+        await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      ).id;
+      await app().repositories.adminGrants.create({
+        userId,
+        role: { kind: 'custom', roleId: role.id },
+        targetRealmId: realm.id,
+        createdBy: null,
+      });
+      const token = await signBoundAccessToken(app(), realm, {
+        sub: userId,
+        clientId: 'admin-console',
+        aud: ADMIN,
+        scope: ALL_ADMIN_SCOPES,
+      });
+      return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    };
+    const edited = editClient(await exported(realm.id, securityAdmin), 'console', (entry) => ({
+      ...entry,
+      redirect_uris: ['https://portal.example.com/callback', 'https://other.example.com/callback'],
+    }));
+    const planned = await plan(realm.id, securityAdmin, { ...edited });
+    expect(planned.changes.map((change) => change.path)).toEqual(['redirect_uris']);
+    const before = await stored(realm.id);
+
+    for (const by of [
+      await customAdmin('client-manager', []),
+      await customAdmin('lesser-admin', ['admins.security']),
+    ]) {
+      const filed = await send('POST', `${realmPath(realm.id)}/approvals`, by.token, {
+        operation: APPLY,
+        body: applyBody(edited, planned.digest),
+      });
+      expect(filed.statusCode, filed.body).toBe(403);
+      const refused = await apply(realm.id, by, edited, planned.digest);
+      expect(refused.statusCode, refused.body).toBe(403);
+      expect(refused.json<{ code: string }>().code).not.toBe('approval_required');
+    }
+    expect((await stored(realm.id)).clients).toBe(before.clients);
+    // An import that changes no such client is filed without admins.security.
+    const importer = await customAdmin('importer', []);
+    await operatorClient(realm.id);
+    const other = editClient(await exported(realm.id, importer), 'portal', (entry) => ({
+      ...entry,
+      redirect_uris: ['https://portal.example.com/callback', 'https://other.example.com/callback'],
+    }));
+    await file(realm.id, importer, other, (await plan(realm.id, importer, other)).digest);
+    // One that holds what every other admin holds files it.
+    await file(realm.id, securityAdmin, edited, planned.digest);
+  });
+
   // Acceptance criterion 5 of #531.
   it('rolls back every earlier change when the last one fails', async () => {
     const realm = await tenant('echo');

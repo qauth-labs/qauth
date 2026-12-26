@@ -167,6 +167,32 @@ describe('the admin client operations (#632, real containers)', () => {
     return { userId, token, approver: { realmId: realm.id, accountId: userId } };
   }
 
+  /** An admin of the default realm with a custom role that holds `permissionIds`. */
+  async function adminWithPermissions(permissionIds: readonly string[]): Promise<Admin> {
+    const realm = await defaultRealm();
+    const role = await app().repositories.adminRoles.create({
+      realmId: realm.id,
+      name: `role-${randomUUID().slice(0, 8)}`,
+      permissionIds: [...permissionIds],
+    });
+    const userId = (
+      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+    ).id;
+    await app().repositories.adminGrants.create({
+      userId,
+      role: { kind: 'custom', roleId: role.id },
+      targetRealmId: realm.id,
+      createdBy: null,
+    });
+    const token = await signBoundAccessToken(app(), realm, {
+      sub: userId,
+      clientId: 'admin-console',
+      aud: ADMIN,
+      scope: ALL_ADMIN_SCOPES,
+    });
+    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+  }
+
   /** A client stored as another path stores it: a developer's, an operator's, a CIMD one. */
   async function storedClient(realmId: string, overrides: Record<string, unknown> = {}) {
     const row = await app().repositories.oauthClients.create({
@@ -811,6 +837,72 @@ describe('the admin client operations (#632, real containers)', () => {
       (await send('GET', secretsPath, editor.token)).json<{ items: unknown[] }>().items
     ).toHaveLength(2);
   });
+
+  it('holds a change of a client that obtains admin tokens to the authority over admins', async () => {
+    const realm = await defaultRealm();
+    const console = await storedClient(realm.id, {
+      scopes: ['openid', 'qauth:admin:read', 'qauth:admin:security'],
+    });
+    const body = {
+      redirectUris: ['https://stored.example.com/callback', 'https://other.example.com/callback'],
+    };
+    const file = (by: Admin, clientId: string, patch: Record<string, unknown>) =>
+      send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, by.token, {
+        operation: 'clients.update',
+        params: { clientId },
+        body: patch,
+      });
+    const clientPermissions = ['clients.read', 'clients.security', 'approvals.approve'];
+    const securityAdmin = await adminWith('security-admin');
+
+    // One with clients.security alone, and one that also administers admins
+    // but holds less than another admin of the realm.
+    const clientManager = await adminWithPermissions(clientPermissions);
+    const lesserAdmin = await adminWithPermissions([...clientPermissions, 'admins.security']);
+    for (const by of [clientManager, lesserAdmin]) {
+      const filed = await file(by, console.id, body);
+      expect(filed.statusCode, filed.body).toBe(403);
+      const patched = await patchClient(
+        realm.id,
+        console.id,
+        by,
+        body,
+        await etagOf(realm.id, console.id, by)
+      );
+      expect(patched.statusCode, patched.body).toBe(403);
+      expect(patched.json<{ code: string }>().code).not.toBe('approval_required');
+    }
+    // Making another client one that obtains admin tokens is such a change too.
+    const plain = await storedClient(realm.id);
+    const widened = await file(clientManager, plain.id, { scopes: ['openid', 'qauth:admin:read'] });
+    expect(widened.statusCode, widened.body).toBe(403);
+    // Any other client is changed as before.
+    const allowed = await file(clientManager, plain.id, body);
+    expect(allowed.statusCode, allowed.body).toBe(201);
+    expect((await storedRow(console.id))?.redirect_uris).toEqual([
+      'https://stored.example.com/callback',
+    ]);
+
+    // An admin that holds what every other holds changes it.
+    const approval = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'clients.update',
+      { clientId: console.id },
+      body
+    );
+    const changed = await patchClient(
+      realm.id,
+      console.id,
+      securityAdmin,
+      body,
+      await etagOf(realm.id, console.id, securityAdmin),
+      { 'qauth-approval': approval }
+    );
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect((await storedRow(console.id))?.redirect_uris).toEqual(body.redirectUris);
+  });
+
   it("lists a client's secrets, adds one once approved and retires one as a write against the client's version, never answering a hash (#606)", async () => {
     const realm = await defaultRealm();
     const client = await storedClient(realm.id);

@@ -576,6 +576,7 @@ describe('the class of a plan (#518)', () => {
     expect(changeOfField('name', admin, { ...admin, name: 'Renamed' })).toMatchObject({
       class: 'security',
       effects: ['administration'],
+      permissions: ['admins.security', 'clients.security'],
     });
   });
 });

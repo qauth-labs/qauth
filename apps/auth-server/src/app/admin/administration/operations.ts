@@ -330,6 +330,67 @@ export async function refuseCredentialsBeyondGranter(
   }
 }
 
+/**
+ * Refuse a change of a client that obtains admin tokens when an admin of the
+ * realm holds more than `granter`: the realm's admins sign in through such a
+ * client, so the caller holds, on the realm each of their live grants covers,
+ * everything that grant gives, as for a change of their credentials
+ * ({@link refuseCredentialsBeyondGranter}). A service account signs in
+ * through no client but its own, so its grants count for nothing here.
+ */
+export async function refuseAdminClientBeyondGranter(
+  server: StateServer,
+  granter: Granter,
+  realm: Realm,
+  tx?: Transaction
+): Promise<void> {
+  const held = await server.repositories.adminGrants.listHeldInRealm(realm.id, tx);
+  // One check per realm covered, whatever the number of admins.
+  const given = new Map<string | null, Set<string>>();
+  for (const grant of held) {
+    if (grant.account.isServiceAccount || !grantFitsRealmRule(grant, realm)) continue;
+    const { targetRealmId } = grant.grant;
+    const permissions = given.get(targetRealmId) ?? new Set<string>();
+    for (const id of grantedPermissionIds(grant)) permissions.add(id);
+    given.set(targetRealmId, permissions);
+  }
+  for (const [targetRealmId, permissions] of given) {
+    await refuseBeyondGranter(
+      server,
+      granter,
+      realm,
+      [...permissions],
+      await grantTargetOf(server, realm, targetRealmId, tx),
+      tx,
+      'A change of a client the admins of this realm sign in through'
+    );
+  }
+}
+
+/**
+ * The authority a change of a client that obtains admin tokens needs over the
+ * realm's admins: `admins.security`, and no less than any of them holds
+ * ({@link refuseAdminClientBeyondGranter}). A caller whose roles hold the
+ * permission and whose token's scopes do not is left to the classification,
+ * which names the scope to ask for.
+ *
+ * @throws ForbiddenError
+ */
+export async function refuseAdminClientAuthority(
+  server: StateServer,
+  caller: Granter & Pick<AdminCaller, 'permissions' | 'rolePermissions'>,
+  realm: Realm,
+  tx?: Transaction
+): Promise<void> {
+  if (!caller.rolePermissions.has('admins.security')) {
+    throw new ForbiddenError(
+      'A change of a client that obtains admin tokens needs the permission admins.security'
+    );
+  }
+  if (!caller.permissions.has('admins.security')) return;
+  await refuseAdminClientBeyondGranter(server, caller, realm, tx);
+}
+
 /** A custom role as {@link refuseRoleBeyondGranter} compares it. */
 export interface RoleGives {
   readonly permissions: readonly string[];

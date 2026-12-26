@@ -18,6 +18,7 @@ import { ENVIRONMENTS } from '../../helpers/environment-policy';
 import { AGENT_MODES } from '../../helpers/scope-modes';
 import type { ChangeDirection } from '../change-preview';
 import {
+  ADMIN_CLIENT_PERMISSION,
   classificationOfClientChange,
   type ClientFieldName,
   declinesDpopDefault,
@@ -559,6 +560,11 @@ function unmappedClassification(
     (name === 'audience' && (namesAdminAudience(before) || namesAdminAudience(after)))
   ) {
     effects.push('administration');
+    return {
+      class: 'security',
+      effects,
+      permissions: ['clients.security', ADMIN_CLIENT_PERMISSION],
+    };
   }
   return { class: 'security', effects, permissions: ['clients.security'] };
 }
