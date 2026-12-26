@@ -1,4 +1,4 @@
-import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
+import { JWTExpiredError, JWTInvalidError, TooManyRequestsError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -12,6 +12,10 @@ import { tokenRealm } from '../../helpers/realm-url';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { revokeJti } from '../../helpers/token-revocation';
+import {
+  authenticatedRequestMax,
+  createUnauthenticatedRequests,
+} from '../../helpers/unauthenticated-requests';
 import { emitUserEvent, type EventTransaction, failureData } from '../../helpers/user-events';
 import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
 
@@ -48,6 +52,15 @@ import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
  *   is recorded after it.
  */
 export default async function (fastify: FastifyInstance) {
+  // Consistent with introspection, whose cap it takes (#211 follow-up): it
+  // counts the requests that prove no client credential; the others count
+  // under the route's wide limit alone (`unauthenticated-requests.ts`).
+  const unauthenticated = createUnauthenticatedRequests(fastify, {
+    route: 'revoke',
+    max: () => env.INTROSPECT_RATE_LIMIT,
+    timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
+  });
+
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/revoke',
     {
@@ -69,13 +82,14 @@ export default async function (fastify: FastifyInstance) {
         // under its own per-minute cap here (ADR-017 Decision 7, #646); every
         // other request keeps the route's cap.
         rateLimit: withFirstPartyBackendPeerCap({
-          // Consistent with introspection — both are confidential-client,
-          // token-bearing endpoints (#211 follow-up; reuses the introspect cap).
-          max: env.INTROSPECT_RATE_LIMIT,
+          // Runs before the client is authenticated, so it is the wide limit.
+          max: authenticatedRequestMax(env.INTROSPECT_RATE_LIMIT),
           timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
           keyGenerator: realmRateLimitKey,
         }),
       },
+      onRequest: (request, reply) => unauthenticated.admit(request, reply),
+      onError: (request, _reply, error) => unauthenticated.refused(request, error),
     },
     async (request, reply) => {
       const startTime = Date.now();
@@ -93,8 +107,14 @@ export default async function (fastify: FastifyInstance) {
       try {
         client = await authenticateClientRequest(fastify, realm, request, body, {
           allowPublic: false,
+          // Other requests of the address may have been refused meanwhile.
+          beforeUnprovenClient: () => unauthenticated.count(request, reply),
+          beforeCredentialCheck: (found) =>
+            unauthenticated.beforeCredentialCheck(request, reply, found),
         });
+        await unauthenticated.authenticated(request, reply, client);
       } catch (err) {
+        if (err instanceof TooManyRequestsError) throw err;
         // The caller did not authenticate: its claimed `client_id` is not
         // recorded as the event's client.
         await emitUserEvent(

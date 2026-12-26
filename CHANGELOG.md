@@ -1751,6 +1751,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Rate limits for backends that serve many people from one address.** The
+  account API counts `RATE_LIMIT_MAX` for each sign-in, not for each address. At
+  `/oauth/token` and `/oauth/revoke`, a client that proves its credential has 600
+  requests a window for each address, or the route's limit where that is higher;
+  `TOKEN_RATE_LIMIT` and `INTROSPECT_RATE_LIMIT` count the other requests:
+  refused ones, public clients and clients that registered themselves. The
+  developer portal and both consoles report the visitor's address with every
+  request to the realm, and a browser may finish 20 sign-ins a minute, as it may
+  start. **Upgrading:** name the consoles' addresses in `TRUST_PROXY` beside the
+  portal's. `docker-compose.yml` gives them fixed ones (`<prefix>.50` and `.60`)
+  and names them by default. With its `proxy` service, set
+  `QAUTH_PROXY_REALM_HOST` to the realm's host.
+
 - **The public documents and the post-quantum signatures have rate limits of
   their own.** The discovery documents, the JWKS and the shared-signals key set
   answer 300 requests a minute each, and `GET /pqc/signature` 600, for each realm

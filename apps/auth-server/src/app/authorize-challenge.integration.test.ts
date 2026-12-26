@@ -1210,12 +1210,12 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       {
         url: '/oauth/token',
         form: { grant_type: 'client_credentials' } as Record<string, string>,
-        routeCap: TOKEN_CAP,
+        routeCap: 600,
       },
       {
         url: '/oauth/revoke',
         form: { token: 'not-a-token' } as Record<string, string>,
-        routeCap: REVOKE_CAP,
+        routeCap: 600,
       },
     ])(
       "gives the listed address the backend cap at $url, and others the route's",

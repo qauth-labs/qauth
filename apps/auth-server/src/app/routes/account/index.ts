@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { MERGE_PATCH_MEDIA_TYPE } from '../../api-conventions/conditional-requests';
 import { createAccountFactors } from '../../helpers/account-factors';
+import { registerAccountRequestCounts } from '../../helpers/account-request-counts';
 import { registerAdminActChainAudit } from '../../helpers/admin-access';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { registerAccountAddressRoutes } from './addresses';
@@ -51,6 +52,9 @@ import { registerAccountWalletRoutes } from './wallets';
  * a session are none of these. The routes follow the API conventions
  * (`reference/api-conventions.md`).
  *
+ * The requests count for the sign-in their token names, not for the address
+ * they come from (`account-request-counts.ts`).
+ *
  * Every answer carries `Cache-Control: no-store`, as the account contract
  * states: each is the user's own, errors included (#1107).
  */
@@ -61,6 +65,8 @@ export default async function (fastify: FastifyInstance) {
     reply.header('Cache-Control', 'no-store');
     return payload;
   });
+  // Each sign-in has a count of its own, whatever console it calls through.
+  registerAccountRequestCounts(fastify);
   // Every call an admin makes with an act-chain token lands in the admin
   // audit log, with its act chain (#523); a route outside this scope takes
   // no such token.

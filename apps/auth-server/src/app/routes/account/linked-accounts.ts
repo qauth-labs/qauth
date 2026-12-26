@@ -7,6 +7,7 @@ import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventio
 import { rfc3339 } from '../../api-conventions/time';
 import { LastCredentialError } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
 import { pageLinkedAccounts, unlinkUpstreamIdentity } from '../../helpers/upstream-links';
@@ -73,7 +74,7 @@ export function registerAccountLinkedAccountRoutes(fastify: FastifyInstance): vo
       querystring: pageQuerySchema,
       response: { 200: pageSchema(linkedAccountSchema) },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const page = await pageLinkedAccounts(
         fastify,
@@ -113,7 +114,7 @@ export function registerAccountLinkedAccountRoutes(fastify: FastifyInstance): vo
       params: linkedAccountParamsSchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const realm = requestRealm(request);
       const result = await unlinkUpstreamIdentity(fastify, request, {

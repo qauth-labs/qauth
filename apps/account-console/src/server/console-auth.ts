@@ -11,6 +11,7 @@ import {
 } from '@qauth-labs/node';
 
 import { csrfValue } from './csrf';
+import { withVisitorAddress } from './forwarded-address';
 import type { LogFields, Logger } from './log';
 import type { ConsoleSettings } from './settings';
 
@@ -247,6 +248,9 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
   const { settings, log } = options;
   const secure = new URL(settings.publicOrigin).protocol === 'https:';
   const store = options.store ?? createMemorySessionStore();
+  const send = withVisitorAddress(
+    options.fetch ?? ((input, init) => globalThis.fetch(input, init))
+  );
 
   const client: QAuthClient = createClient({
     issuer: settings.issuer,
@@ -255,7 +259,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     scopes: CONSOLE_SCOPES,
     clientAuthentication: { method: 'private_key_jwt', privateKey: settings.clientKey },
     cookie: { secure },
-    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    fetch: send,
   });
 
   const sessions: SessionManager = createSessionManager({
@@ -263,7 +267,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     store,
     cookie: { secure },
     ttlSeconds: SESSION_TTL_SECONDS,
-    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    fetch: send,
     logger: { warn: (message, fields) => log('warn', message, plainFields(fields)) },
   });
 

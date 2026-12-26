@@ -243,6 +243,8 @@ describe('request bodies of the assembled app', () => {
   /** The routes that count a request themselves, in an `onRequest` hook of their own. */
   const COUNTS_ITSELF = new Set([
     'POST /oauth/introspect',
+    'POST /oauth/token',
+    'POST /oauth/revoke',
     'POST /interaction/v1-rc.0/:interactionId/answer',
     'POST /interaction/v1-rc.0/:interactionId/cancel',
     'POST /interaction/v1-rc.0/:interactionId/locale',
@@ -264,10 +266,23 @@ describe('request bodies of the assembled app', () => {
       const own = route.onRequest !== undefined && [route.onRequest].flat().length > 0;
       expect(own, label).toBe(COUNTS_ITSELF.has(label));
       if (own) continue;
+      // The account API's plugin counts all of its routes, in one `onRequest`
+      // hook (`account-request-counts.ts`).
+      if (route.config?.rateLimit === false && route.url.startsWith('/account/v1-rc.1/')) continue;
       const limit = route.config?.rateLimit as false | { hook?: string } | undefined;
       expect(limit, label).not.toBe(false);
       expect((limit || {}).hook ?? 'onRequest', label).toBe('onRequest');
     }
+  });
+
+  it('keeps the account API out of the general count per address, which its console would share', () => {
+    // Its OpenAPI document is public, and no console reads it.
+    const account = routes.filter(
+      ({ url }) => url.startsWith('/account/v1-rc.1/') && !url.endsWith('/openapi.json')
+    );
+    expect(account.length).toBeGreaterThan(30);
+    const shared = account.filter(({ config }) => config?.rateLimit === undefined);
+    expect(shared.map(({ method, url }) => `${String(method)} ${url}`).join()).toBe('');
   });
 
   it('bounds the forms of the OAuth endpoints', () => {

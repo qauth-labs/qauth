@@ -16,6 +16,7 @@ import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { SecurityLogReportConflictError } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { endAccountSession, shownClientName } from '../../helpers/account-sessions';
 import { clientDisplay } from '../../helpers/client-display';
 import { deviceLabelOf } from '../../helpers/device-label';
@@ -436,7 +437,7 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
       querystring: listQuerySchema,
       response: { 200: pageSchema(entrySchema) },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const realmId = requestRealm(request).id;
       const userId = tokenUserIdOf(request);
@@ -499,7 +500,7 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
       params: entryParamsSchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const realmId = requestRealm(request).id;
       const userId = tokenUserIdOf(request);

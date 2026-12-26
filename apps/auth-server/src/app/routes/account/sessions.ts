@@ -7,6 +7,7 @@ import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import {
   type AccountSessionOwner,
   endAccountSession,
@@ -184,7 +185,7 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
       querystring: pageQuerySchema,
       response: { 200: pageSchema(sessionSchema) },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const currentSid = tokenSessionIdOf(request);
       const locator = await sessionLocator(request);
@@ -228,7 +229,7 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
       params: sessionParamsSchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       // The id as the list sends it, lowercase, whatever case the path took.
       const sessionId = request.params.sessionId.toLowerCase();
@@ -252,7 +253,7 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
       body: endAllSessionsRequestSchema.nullish(),
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const keepSid = request.body?.keepCurrent === true ? tokenSessionIdOf(request) : undefined;
       await endAllAccountSessions(

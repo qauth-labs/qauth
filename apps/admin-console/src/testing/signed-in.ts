@@ -36,8 +36,8 @@ export interface SignedInApp {
   readonly browser: TestBrowser;
   /** Where the console keeps its sessions. */
   readonly store: SessionStore;
-  /** Another browser on the same console, with no cookie. */
-  newBrowser(): TestBrowser;
+  /** Another browser on the same console, with no cookie, at `address` when one is given. */
+  newBrowser(address?: string): TestBrowser;
 }
 
 /**
@@ -92,7 +92,7 @@ export async function createSignedInApp(
     }),
   });
 
-  function newBrowser(): TestBrowser {
+  function newBrowser(address?: string): TestBrowser {
     const cookies = new Map<string, string>();
     const setCookies: string[] = [];
     const browser: TestBrowser = {
@@ -103,7 +103,7 @@ export async function createSignedInApp(
         if (cookies.size > 0) {
           headers.set('cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '));
         }
-        const response = await app.fetch(path, { ...init, headers });
+        const response = await app.fetch(path, { ...init, headers }, address);
         for (const cookie of response.headers.getSetCookie()) {
           setCookies.push(cookie);
           const [pair = '', ...attributes] = cookie.split(';');

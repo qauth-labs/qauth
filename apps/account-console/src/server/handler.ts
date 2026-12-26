@@ -23,6 +23,7 @@ import {
 import { isCsrfValue } from './csrf';
 import { errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
+import { canonicalAddress } from './ip-address';
 import { createLanguageChoices, LANGUAGE_PATH, type LanguageChoices } from './language';
 import { consoleLogger, type Logger } from './log';
 import { runInRequest } from './request-context';
@@ -131,6 +132,8 @@ export interface ConsoleHandlerOptions {
   readonly actions?: AccountActions;
   /** The limit on the sign-ins a browser starts (`sign-in-limit.ts`); one of its own by default. */
   readonly signInLimit?: SignInLimit;
+  /** The limit on the sign-ins a browser finishes, of the same size; one of its own by default. */
+  readonly callbackLimit?: SignInLimit;
   /** The languages people chose (`language.ts`); kept in this handler's memory by default. */
   readonly languages?: LanguageChoices;
 }
@@ -198,7 +201,7 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    Start's endpoint for server functions is left unreached.
  * 6. The sign-in routes (`console-auth.ts`): `GET /auth/login`, which a
  *    browser may start 20 times a minute (`sign-in-limit.ts`), and
- *    `GET /auth/callback`, and `POST /auth/logout`, which must come from the
+ *    `GET /auth/callback`, as often, and `POST /auth/logout`, which must come from the
  *    console's own pages (`Origin`) and carry the session's check value.
  * 7. `POST /actions/account`, the sections' actions (`account-actions.ts`):
  *    JSON of 64 KiB at most, from the console's own pages, with the
@@ -233,6 +236,7 @@ export function createConsoleHandler(
     actions: options.actions ?? ACCOUNT_ACTIONS,
   });
   const signInLimit = options.signInLimit ?? createSignInLimit();
+  const callbackLimit = options.callbackLimit ?? createSignInLimit();
   const languages = options.languages ?? createLanguageChoices();
   // The realm's origin, where the sign-in and sign-out forms are redirected
   // to (`headers.ts`); none when the realm is the console's own origin.
@@ -273,6 +277,7 @@ export function createConsoleHandler(
     const context = {
       traceId,
       locale,
+      clientAddress: canonicalAddress((clientAddress(request) ?? '').toLowerCase()),
       locales,
       nonce,
       log,
@@ -340,20 +345,22 @@ export function createConsoleHandler(
       if (auth === undefined || request.method !== 'GET') {
         return errorResponse('not-found', 404, traceId, locale);
       }
-      if (pathname === LOGIN_PATH) {
-        // Each start keeps a pending login, of which the store holds a bounded
-        // number: a browser may start only so many.
-        const decision = signInLimit(clientAddress(request));
-        if (!decision.allowed) {
-          if (decision.firstRefusal) {
-            log('warn', 'a browser started too many sign-ins', { traceId });
-          }
-          return plain(429, 'Too many sign-ins started. Try again in a minute.', {
-            'retry-after': String(decision.retryAfterSeconds),
+      // Each start keeps a pending login, of which the store holds a bounded
+      // number, and each callback makes a token request to the realm: a browser
+      // may make only so many of either.
+      const starts = pathname === LOGIN_PATH;
+      const decision = (starts ? signInLimit : callbackLimit)(clientAddress(request));
+      if (!decision.allowed) {
+        if (decision.firstRefusal) {
+          log('warn', `a browser ${starts ? 'started' : 'finished'} too many sign-ins`, {
+            traceId,
           });
         }
-        return auth.login(request);
+        return plain(429, 'Too many sign-ins. Try again in a minute.', {
+          'retry-after': String(decision.retryAfterSeconds),
+        });
       }
+      if (starts) return auth.login(request);
       return auth.callback(request, {
         replaced: (from, to) => runner.moveKept(from, to),
         refused: (session) => runner.setUpReturn(session),

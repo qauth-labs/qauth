@@ -11,6 +11,7 @@ import {
 } from '../../helpers/account-factors';
 import { AccountFactorConflictError } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { requestRealm } from '../../helpers/request-realm';
 import { recoveryCodeSetSchema, toRecoveryCodeSet } from './recovery-code-set';
 import { tokenUserIdOf } from './token-subject';
@@ -74,7 +75,7 @@ export function registerAccountRecoveryCodeRoutes(
       'x-qauth-errors': [400, 401, 403],
       response: { 200: recoveryCodeStatusSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const summary = await readRecoveryCodeSummary(
         fastify,
@@ -100,7 +101,7 @@ export function registerAccountRecoveryCodeRoutes(
       'x-qauth-errors': [400, 401, 403, 409],
       response: { 200: recoveryCodeSetSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const set = await regenerateAnsweredRecoveryCodes(fastify, request, factors, {
         realmId: requestRealm(request).id,

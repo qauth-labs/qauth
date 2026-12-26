@@ -206,6 +206,8 @@ export const authEnvSchema = z.object({
   /**
    * Maximum token exchange attempts per window. This is the `strict`
    * rate-limit tier cap (ADR-008 §5, issue #197), applied to `production`.
+   * It counts, per client address and realm, the requests that prove no
+   * credential of an operator's or a developer's client; the others have 600.
    */
   TOKEN_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
 
@@ -230,8 +232,9 @@ export const authEnvSchema = z.object({
    * body is read. As many again are the secret checks of the clients that
    * registered themselves, all of them together.
    * A request that authenticates counts against its client's budget
-   * ({@link INTROSPECT_CLIENT_RATE_LIMIT}) instead. Also the limit of every
-   * revocation request per client address and realm.
+   * ({@link INTROSPECT_CLIENT_RATE_LIMIT}) instead. Also the limit, per
+   * client address and realm, of the revocation requests that prove no
+   * credential; the others have 600.
    */
   INTROSPECT_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
 

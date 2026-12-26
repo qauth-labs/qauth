@@ -1,7 +1,8 @@
 import { canonicalAddress } from './ip-address';
 
 /**
- * The console's limit on the sign-ins a browser starts (`GET /auth/login`).
+ * The console's limit on the sign-ins a browser starts (`GET /auth/login`),
+ * and, in a count apart, on those it finishes (`GET /auth/callback`).
  *
  * Each start keeps a pending login in the node SDK's store, which holds
  * 10 000 and drops the oldest when full: a client that starts sign-ins

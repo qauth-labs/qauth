@@ -14,6 +14,7 @@ import {
   JWTInvalidError,
   NotFoundError,
   TemporarilyUnavailableError,
+  TooManyRequestsError,
   UnauthorizedClientError,
   UnsupportedGrantTypeError,
   UseDpopNonceError,
@@ -143,6 +144,10 @@ import {
 import { isJtiRevoked } from '../../helpers/token-revocation';
 import { realmHoldsActiveTokenKey } from '../../helpers/token-signing-key';
 import { inactiveSubjectTokenError } from '../../helpers/token-subject';
+import {
+  authenticatedRequestMax,
+  createUnauthenticatedRequests,
+} from '../../helpers/unauthenticated-requests';
 import {
   emitUserEvent,
   type EventTransaction,
@@ -298,6 +303,22 @@ function isPkceLessChallengeCode(code: {
  * and do NOT include a refresh token (RFC 6749 4.4.3).
  */
 export default async function (fastify: FastifyInstance) {
+  // Environment-aware cap (ADR-008 §5, #209): a production realm ceiling
+  // forces the strict cap; a development/staging ceiling permits the lenient
+  // cap. Resolved from the request's realm (#487). Fail-safe to strict.
+  const limitOf = (request: FastifyRequest) =>
+    resolveRealmRateLimitMax(request.realm, {
+      lenientMax: env.TOKEN_RATE_LIMIT_LENIENT,
+      strictMax: env.TOKEN_RATE_LIMIT,
+    });
+  // The cap counts the requests that prove no client credential; the others
+  // count under the route's wide limit alone (`unauthenticated-requests.ts`).
+  const unauthenticated = createUnauthenticatedRequests(fastify, {
+    route: 'token',
+    max: limitOf,
+    timeWindow: env.TOKEN_RATE_WINDOW * 1000,
+  });
+
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/token',
     {
@@ -332,19 +353,14 @@ export default async function (fastify: FastifyInstance) {
         // under its own per-minute cap here (ADR-017 Decision 7, #646); every
         // other request keeps the route's cap.
         rateLimit: withFirstPartyBackendPeerCap({
-          // Environment-aware cap (ADR-008 §5, #209): a production realm ceiling
-          // forces the strict cap; a development/staging ceiling permits the
-          // lenient cap. Resolved from the request's realm (#487) because rate
-          // limiting runs before the client is authenticated. Fail-safe to strict.
-          max: (request: FastifyRequest) =>
-            resolveRealmRateLimitMax(request.realm, {
-              lenientMax: env.TOKEN_RATE_LIMIT_LENIENT,
-              strictMax: env.TOKEN_RATE_LIMIT,
-            }),
+          // Runs before the client is authenticated, so it is the wide limit.
+          max: (request: FastifyRequest) => authenticatedRequestMax(limitOf(request)),
           timeWindow: env.TOKEN_RATE_WINDOW * 1000,
           keyGenerator: realmRateLimitKey,
         }),
       },
+      onRequest: (request, reply) => unauthenticated.admit(request, reply),
+      onError: (request, _reply, error) => unauthenticated.refused(request, error),
     },
     async (request, reply) => {
       const startTime = Date.now();
@@ -389,6 +405,7 @@ export default async function (fastify: FastifyInstance) {
         // as. Every other token exchange, in every realm, takes the agent path
         // below, unchanged.
         if (isWorkloadTokenExchange(body, realm)) {
+          await unauthenticated.count(request as FastifyRequest, reply);
           reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
           const responseBody = await handleWorkloadTokenExchange(
             fastify,
@@ -446,9 +463,14 @@ export default async function (fastify: FastifyInstance) {
                 body.grant_type === 'authorization_code' ||
                 body.grant_type === 'refresh_token' ||
                 body.grant_type === DEVICE_CODE_GRANT_TYPE,
+              // Other requests of the address may have been refused meanwhile.
+              beforeUnprovenClient: () => unauthenticated.count(request as FastifyRequest, reply),
+              beforeCredentialCheck: (found) =>
+                unauthenticated.beforeCredentialCheck(request as FastifyRequest, reply, found),
             }
           );
         } catch (err) {
+          if (err instanceof TooManyRequestsError) throw err;
           // The event records the refusal as a code. The prose
           // `authenticateClientAssertion` attaches to `errorDescription` (the
           // secret path throws bare on purpose) is not an event member: it can
@@ -480,6 +502,7 @@ export default async function (fastify: FastifyInstance) {
           throw err instanceof InvalidClientError ? new InvalidClientError() : err;
         }
         clientId = client.clientId;
+        await unauthenticated.authenticated(request as FastifyRequest, reply, client);
 
         // RFC 6749 §5.1: token responses MUST NOT be cached by intermediaries.
         reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
@@ -648,7 +671,8 @@ export default async function (fastify: FastifyInstance) {
           error instanceof InvalidDpopProofError ||
           error instanceof UseDpopNonceError ||
           error instanceof TemporarilyUnavailableError ||
-          error instanceof DeviceGrantError
+          error instanceof DeviceGrantError ||
+          error instanceof TooManyRequestsError
         ) {
           await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
           throw error;

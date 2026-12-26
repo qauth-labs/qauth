@@ -1,20 +1,22 @@
 /**
  * WHAT THE OAUTH ENDPOINTS THAT COUNT FOR THEMSELVES COUNT, through a real
  * Fastify and `@fastify/rate-limit` (in memory): the introspection endpoint's
- * counts per address, and the authorization challenge endpoint's limit over
- * the requests it refuses before their body is read.
+ * counts per address, the authorization challenge endpoint's limit over the
+ * requests it refuses before their body is read, and the token and revocation
+ * endpoints' count of the requests that prove no client credential.
  */
 import { connect, type Socket } from 'node:net';
 
 import formbody from '@fastify/formbody';
 import rateLimit from '@fastify/rate-limit';
-import { JWTInvalidError } from '@qauth-labs/shared-errors';
+import { JWTInvalidError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clientSecretsStub } from '../../../testing/client-secrets';
+import { testPolicyStore } from '../../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
 import { emitUserEvent } from '../../helpers/user-events';
@@ -46,6 +48,8 @@ vi.mock('../../../config/env', () => ({
 import errorHandler from '../../plugins/error-handler';
 import authorizeChallengeRoute from './authorize-challenge';
 import introspectRoute from './introspect';
+import revokeRoute from './revoke';
+import tokenRoute from './token';
 
 const LIMIT = 3;
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
@@ -53,6 +57,8 @@ const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 let app: FastifyInstance;
 const clients = new Map<string, Record<string, unknown>>();
 const findByClientId = vi.fn(async (_realmId: string, clientId: string) => clients.get(clientId));
+/** No code is known: every redemption is refused, after its client authenticated. */
+const findByCode = vi.fn(async () => undefined);
 const verifyPassword = vi.fn(async () => true);
 
 /** A confidential client with a secret; `extra` says how it came to be. */
@@ -67,6 +73,8 @@ function client(clientId: string, extra: Record<string, unknown> = {}) {
     dynamicRegisteredAt: null,
     metadata: null,
     introspectionRateLimit: null,
+    grantTypes: ['authorization_code'],
+    scopes: [],
     ...extra,
   });
 }
@@ -80,19 +88,27 @@ beforeEach(async () => {
   app.decorate('repositories', {
     oauthClientSecrets: { ...clientSecretsStub(), touchLastUsed: vi.fn(async () => undefined) },
     oauthClients: { findByClientId },
+    authorizationCodes: { findByCode, findByCodeIncludingUsed: findByCode },
+    refreshTokens: { findByTokenHashIncludingRevoked: vi.fn(async () => undefined) },
   } as never);
   app.decorate('passwordHasher', { verifyPassword } as never);
   // A token that does not verify: every answered call is `active: false`.
   app.decorate('jwtUtils', {
     verifyOwnAccessToken: vi.fn().mockRejectedValue(new JWTInvalidError()),
+    getAccessTokenLifespan: () => 900,
+    getRefreshTokenLifespan: () => 3600,
+    hashRefreshToken: (token: string) => token,
   } as never);
   app.decorate('metrics', { firstPartySteps: { inc: vi.fn() } } as never);
+  app.decorate('policyStore', testPolicyStore() as never);
   await app.register(rateLimit, { global: false });
   supplyRequestRealm(app, testRealm({ id: 'realm-1' }));
   await app.register(errorHandler);
   await app.register(formbody);
   await app.register(introspectRoute);
   await app.register(authorizeChallengeRoute);
+  await app.register(tokenRoute);
+  await app.register(revokeRoute);
 });
 
 afterEach(async () => {
@@ -259,5 +275,117 @@ describe('the authorization challenge endpoint counts what it refuses before the
     expect(emitUserEvent).toHaveBeenCalledTimes(LIMIT);
     expect((await send()).statusCode).toBe(429);
     expect(emitUserEvent).toHaveBeenCalledTimes(LIMIT);
+  });
+});
+
+describe('the token and revocation endpoints count an address for what proves no client', () => {
+  const AUTHENTICATED = LIMIT * 4;
+
+  function redeem(clientId: string, secret?: string) {
+    return app.inject({
+      method: 'POST',
+      url: '/token',
+      headers: FORM,
+      payload: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: 'no-such-code',
+        redirect_uri: 'https://app.example.com/callback',
+        code_verifier: 'v'.repeat(43),
+        client_id: clientId,
+        ...(secret === undefined ? {} : { client_secret: secret }),
+      }).toString(),
+    });
+  }
+
+  function revoke(clientId: string) {
+    return app.inject({
+      method: 'POST',
+      url: '/revoke',
+      headers: FORM,
+      payload: new URLSearchParams({
+        token: 'x',
+        client_id: clientId,
+        client_secret: 'secret',
+      }).toString(),
+    });
+  }
+
+  const wrongSecret = () => verifyPassword.mockResolvedValueOnce(false);
+
+  it('does not count a backend whose client proves its credential', async () => {
+    client('console');
+    for (let n = 0; n < AUTHENTICATED; n += 1) {
+      const answer = await redeem('console', 'secret');
+      expect(answer.statusCode, answer.body).toBe(400);
+      expect(answer.json()).toMatchObject({ error: 'invalid_grant' });
+      expect((await revoke('console')).statusCode).toBe(200);
+    }
+    expect((await redeem('console', 'secret')).headers['x-ratelimit-limit']).toBe('600');
+  });
+
+  it('counts refused credentials, and past the count checks none', async () => {
+    client('console');
+    for (let n = 0; n < LIMIT; n += 1) {
+      wrongSecret();
+      expect((await redeem('console', 'secret')).statusCode).toBe(401);
+      wrongSecret();
+      expect((await revoke('console')).statusCode).toBe(401);
+    }
+    const checked = verifyPassword.mock.calls.length;
+    for (const refused of [await redeem('console', 'secret'), await revoke('console')]) {
+      expect(refused.statusCode).toBe(429);
+      expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+    }
+    expect(verifyPassword).toHaveBeenCalledTimes(checked);
+  });
+
+  it.each([
+    ['a public client', { tokenEndpointAuthMethod: 'none' }, undefined],
+    ['a client that registered itself', { dynamicRegisteredAt: 1 }, 'secret'],
+  ])('counts %s', async (_name, extra, secret) => {
+    client('app', extra);
+    for (let n = 0; n < LIMIT; n += 1) {
+      const answer = await redeem('app', secret);
+      expect(answer.statusCode, answer.body).toBe(400);
+      expect(answer.headers['x-ratelimit-limit']).toBe(String(LIMIT));
+    }
+    expect((await redeem('app', secret)).statusCode).toBe(429);
+  });
+
+  it('does not count a check the server could not make', async () => {
+    client('console');
+    for (let n = 0; n < LIMIT * 2; n += 1) {
+      verifyPassword.mockRejectedValueOnce(
+        n % 2 === 0 ? new TemporarilyUnavailableError(5) : new Error('the pool is gone')
+      );
+      expect((await redeem('console', 'secret')).statusCode).toBeGreaterThanOrEqual(500);
+      verifyPassword.mockRejectedValueOnce(new TemporarilyUnavailableError(5));
+      expect((await revoke('console')).statusCode).toBe(503);
+    }
+    expect((await redeem('console', 'secret')).statusCode).toBe(400);
+    expect((await revoke('console')).statusCode).toBe(200);
+  });
+
+  it.each([
+    ['a public client', { tokenEndpointAuthMethod: 'none' }, undefined],
+    ['a client that registered itself', { dynamicRegisteredAt: 1 }, 'secret'],
+  ])('counts %s before it looks further, a burst included', async (_name, extra, secret) => {
+    client('app', extra);
+    const answers = await Promise.all(
+      Array.from({ length: LIMIT * 5 }, () => redeem('app', secret))
+    );
+    expect(answers.filter(({ statusCode }) => statusCode === 400)).toHaveLength(LIMIT);
+    expect(answers.filter(({ statusCode }) => statusCode === 429)).toHaveLength(LIMIT * 4);
+    if (secret === undefined) expect(findByClientId).toHaveBeenCalledTimes(LIMIT);
+    else expect(verifyPassword).toHaveBeenCalledTimes(LIMIT);
+  });
+
+  it('counts a body the schema refuses', async () => {
+    for (let n = 0; n < LIMIT; n += 1) {
+      const refused = await app.inject({ method: 'POST', url: '/token', headers: FORM });
+      expect(refused.statusCode).toBe(400);
+    }
+    const next = await app.inject({ method: 'POST', url: '/token', headers: FORM });
+    expect(next.statusCode).toBe(429);
   });
 });

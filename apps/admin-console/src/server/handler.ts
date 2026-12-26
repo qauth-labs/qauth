@@ -19,6 +19,7 @@ import { errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { MAX_PROVIDER_TEST_BODY_BYTES, PROVIDER_TEST_ACTION_PATH } from './identity-provider-path';
 import { providerTestInputOf, runProviderTest } from './identity-providers';
+import { canonicalAddress } from './ip-address';
 import { consoleLogger, type Logger } from './log';
 import { MAPPER_PREVIEW_ACTION_PATH, MAX_MAPPER_PREVIEW_BODY_BYTES } from './mapper-preview-path';
 import { mapperPreviewInputOf, runMapperPreview } from './mappers';
@@ -158,6 +159,8 @@ export interface ConsoleHandlerOptions {
   readonly stepUp?: StepUp;
   /** The limit on the sign-ins a browser starts (`sign-in-limit.ts`); one of its own by default. */
   readonly signInLimit?: SignInLimit;
+  /** The limit on the sign-ins a browser finishes, of the same size; one of its own by default. */
+  readonly callbackLimit?: SignInLimit;
 }
 
 /** The client's address as srvx reports it: the TCP peer, or a trusted proxy's `X-Forwarded-For`. */
@@ -268,6 +271,7 @@ export function createConsoleHandler(
   const { auth } = options;
   const stepUp = options.stepUp ?? createStepUp();
   const signInLimit = options.signInLimit ?? createSignInLimit();
+  const callbackLimit = options.callbackLimit ?? createSignInLimit();
   // The realm's origin, where the sign-in and sign-out forms are redirected
   // to (`headers.ts`); none when the realm is the console's own origin.
   const realmOrigin = auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
@@ -285,6 +289,7 @@ export function createConsoleHandler(
     const context = {
       traceId,
       locale,
+      clientAddress: canonicalAddress((clientAddress(request) ?? '').toLowerCase()),
       nonce,
       log,
       url: new URL(request.url),
@@ -363,20 +368,22 @@ export function createConsoleHandler(
       if (auth === undefined || request.method !== 'GET') {
         return errorResponse('not-found', 404, traceId, locale);
       }
-      if (pathname === LOGIN_PATH) {
-        // Each start keeps a pending login, of which the store holds a bounded
-        // number: a browser may start only so many.
-        const decision = signInLimit(clientAddress(request));
-        if (!decision.allowed) {
-          if (decision.firstRefusal) {
-            log('warn', 'a browser started too many sign-ins', { traceId });
-          }
-          return plain(429, 'Too many sign-ins started. Try again in a minute.', {
-            'retry-after': String(decision.retryAfterSeconds),
+      // Each start keeps a pending login, of which the store holds a bounded
+      // number, and each callback makes a token request to the realm: a browser
+      // may make only so many of either.
+      const starts = pathname === LOGIN_PATH;
+      const decision = (starts ? signInLimit : callbackLimit)(clientAddress(request));
+      if (!decision.allowed) {
+        if (decision.firstRefusal) {
+          log('warn', `a browser ${starts ? 'started' : 'finished'} too many sign-ins`, {
+            traceId,
           });
         }
-        return auth.login(request);
+        return plain(429, 'Too many sign-ins. Try again in a minute.', {
+          'retry-after': String(decision.retryAfterSeconds),
+        });
       }
+      if (starts) return auth.login(request);
       return auth.callback(request);
     }
 

@@ -271,15 +271,20 @@ refuses to start ([Docker](/operate/docker/#environment-variables)).
 The proxy joins `qauth-network` at a fixed address below `<prefix>.128`, `<prefix>.20`, where
 `<prefix>` is `QAUTH_NETWORK_PREFIX` (`172.30.80` by default), as
 [Docker](/operate/docker/#production-considerations) describes for `TRUST_PROXY`. Set
-`TRUST_PROXY=<prefix>.10,<prefix>.20` for the auth server in `.env`, `172.30.80.10,172.30.80.20`
-with the default prefix: the developer portal's address and the proxy's.
+`TRUST_PROXY=<prefix>.10,<prefix>.20,<prefix>.50,<prefix>.60` for the auth server in `.env`: the
+addresses of the developer portal, the proxy, the account console and the admin console.
 
 The service publishes port `443` on IPv4 alone, as the configuration listens. A client that Docker
 relayed from IPv6 would reach nginx from the network's gateway, so every such client would reach
 the auth server as one address, and share one rate limit.
 
 Set `CEREMONY_INTERACTION_API_URL` in `.env` to the realm's public origin, the same
-`https://auth.example.com`. The ceremony app reads each step there, so its container must reach it.
+`https://auth.example.com`, and `QAUTH_PROXY_REALM_HOST` to its host, `auth.example.com`. The
+ceremony app reads each step there. The second setting makes the host lead straight to the proxy
+inside the Compose network, so the reads come from the ceremony app's own address, which
+`CEREMONY_APP_PEERS` names, and count per interaction. Without it they arrive from the network's
+gateway, and every browser shares one limit. For more realm hosts, add each as a network alias of
+`proxy` in your override file.
 The default is for `http://localhost:3000` alone: with another issuer every page says that sign-in
 is not available.
 

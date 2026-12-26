@@ -2,12 +2,14 @@ import { Argon2QueueFullError } from '@qauth-labs/fastify-plugin-password';
 import { InvalidClientError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { isCimdClientId } from './cimd';
 import {
   authenticateClientAssertion,
   type ClientAssertionCredentials,
   type ClientAssertionOptions,
   type ClientAssertionRealm,
   findStoredClient,
+  readAssertionSubject,
 } from './client-assertion';
 import {
   acceptsClientSecret,
@@ -227,6 +229,12 @@ export interface ClientAuthenticationOptions {
    */
   beforeCredentialCheck?: (client: OAuthClientLike) => Promise<void>;
   /**
+   * Runs before the client is looked up, for a request that presents no
+   * credential and for an assertion of a CIMD client, whose document the
+   * lookup may fetch before anything is proven. A throw refuses the request.
+   */
+  beforeUnprovenClient?: () => Promise<void>;
+  /**
    * Authenticate only a client stored by registration or by the operator,
    * never a CIMD client, whose document is then not fetched: an assertion's
    * client ({@link authenticateClientAssertion}'s `storedClientsOnly`) and a
@@ -280,6 +288,9 @@ export async function authenticateClientRequest(
       assertion: params.client_assertion as string,
       method: 'private_key_jwt',
     };
+    if (isCimdClientId(readAssertionSubject(creds.assertion) ?? '')) {
+      await options.beforeUnprovenClient?.();
+    }
     return authenticateClientAssertion(fastify, realm, creds, {
       beforeSignatureCheck: options.beforeCredentialCheck,
       storedClientsOnly: options.storedClientsOnly,
@@ -298,6 +309,7 @@ export async function authenticateClientRequest(
   if (!options.allowPublic) {
     throw new InvalidClientError();
   }
+  await options.beforeUnprovenClient?.();
   return authenticateClientPublicOrConfidential(
     fastify,
     realm,

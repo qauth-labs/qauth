@@ -22,6 +22,7 @@ import {
   SecondFactorRequiredError,
 } from '../../helpers/account-operation-errors';
 import { accountOperation, type CredentialTarget } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import {
   accountCredentials,
   type AccountPasskey,
@@ -228,7 +229,7 @@ export function registerAccountPasskeyRoutes(fastify: FastifyInstance): void {
       querystring: pageQuerySchema,
       response: { 200: pageSchema(passkeySchema) },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const passkeys = await passkeysOfToken(request);
       const page = await readPage<AccountPasskey, PasskeyRepresentation>(
@@ -267,7 +268,7 @@ export function registerAccountPasskeyRoutes(fastify: FastifyInstance): void {
       params: passkeyParamsSchema,
       response: { 200: passkeySchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const { passkeyId } = request.params;
       const passkey = (await passkeysOfToken(request)).find(
@@ -297,7 +298,7 @@ export function registerAccountPasskeyRoutes(fastify: FastifyInstance): void {
       body: passkeyPatchSchema,
       response: { 200: passkeySchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const { passkeyId } = request.params;
       const matches = (passkey: AccountPasskey) =>
@@ -346,7 +347,7 @@ export function registerAccountPasskeyRoutes(fastify: FastifyInstance): void {
       params: passkeyParamsSchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const { passkeyId } = request.params;
       const result = await removeCredential(

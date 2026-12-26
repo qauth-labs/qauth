@@ -7,6 +7,7 @@ import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventio
 import { rfc3339 } from '../../api-conventions/time';
 import { LastCredentialError } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
 import { pageLinkedWallets, unlinkWallet } from '../../helpers/wallet-links';
@@ -71,7 +72,7 @@ export function registerAccountWalletRoutes(fastify: FastifyInstance): void {
       querystring: pageQuerySchema,
       response: { 200: pageSchema(walletSchema) },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const page = await pageLinkedWallets(
         fastify,
@@ -107,7 +108,7 @@ export function registerAccountWalletRoutes(fastify: FastifyInstance): void {
       params: walletParamsSchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const result = await unlinkWallet(fastify, request, {
         realm: requestRealm(request),

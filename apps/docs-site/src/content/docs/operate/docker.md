@@ -422,11 +422,11 @@ other path to the auth server, so a browser sign-in works after
 Three defaults of `docker-compose.yml` go with it. Each address is a fixed one on
 the Compose network, where `<prefix>` is `QAUTH_NETWORK_PREFIX`:
 
-| Variable                       | Default                    | What it does                                                                                                                                                                                        |
-| ------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CEREMONY_INTERACTION_API_URL` | `http://realm-origin:3001` | Where the ceremony app reads each step: a listener of this service that passes on step reads only, as `localhost`. With a `JWT_ISSUER` whose host is not `localhost`, set the realm's public origin |
-| `TRUST_PROXY`                  | `<prefix>.30`              | The proxies whose forwarded headers the auth server believes: this service's address. A list of your own names it too while the service runs                                                        |
-| `CEREMONY_APP_PEERS`           | `<prefix>.40`              | The ceremony app's address: its step reads count per interaction (`CEREMONY_APP_PEER_RATE_LIMIT`, 60 a minute), not against one address                                                             |
+| Variable                       | Default                           | What it does                                                                                                                                                                                                             |
+| ------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CEREMONY_INTERACTION_API_URL` | `http://realm-origin:3001`        | Where the ceremony app reads each step: a listener of this service that passes on step reads only, as `localhost`. With a `JWT_ISSUER` whose host is not `localhost`, set the realm's public origin                      |
+| `TRUST_PROXY`                  | `<prefix>.10,.30,.50,.60` in full | The proxies whose forwarded headers the auth server believes: this service, the developer portal and the consoles, which report the visitor each request is for. A list of your own names each of them too while it runs |
+| `CEREMONY_APP_PEERS`           | `<prefix>.40`                     | The ceremony app's address: its step reads count per interaction (`CEREMONY_APP_PEER_RATE_LIMIT`, 60 a minute), not against one address                                                                                  |
 
 **With a reverse proxy of your own,** do not put it in front of port 3000. This
 service replaces `X-Forwarded-For` with the address that connected to it, and
@@ -436,9 +436,13 @@ limits. Let your proxy take this service's place:
 1. Run it on `qauth-network`, at a fixed address below `<prefix>.128`, and send
    `/ui/*` to `ceremony-app:3000` and every other path to `auth-server:3000`, by
    [the proxy's rules](/operate/reverse-proxy/#the-rules).
-2. Name its address in `TRUST_PROXY`, beside the portal's, and in
-   `CEREMONY_TRUST_PROXY`.
-3. Set `CEREMONY_INTERACTION_API_URL` to the realm's public origin.
+2. Name its address in `TRUST_PROXY`, beside the portal's and the consoles', and
+   in `CEREMONY_TRUST_PROXY`.
+3. Set `CEREMONY_INTERACTION_API_URL` to the realm's public origin, and make the
+   realm's host lead to your proxy on `qauth-network` (a network alias), so the
+   ceremony app's step reads reach it from the address `CEREMONY_APP_PEERS`
+   names. By another way they arrive from the network's gateway, and every
+   browser shares one limit of step reads.
 4. Take away the published ports of `realm-origin` and `ceremony-app`
    (`ports: !reset []` in an override file).
 
@@ -1441,16 +1445,18 @@ This Docker setup is designed for **local development**. For production:
    per-IP rate limit, the sign-in's round limits among them, keys on the client
    address. With a proxy that `TRUST_PROXY` does not name, the auth-server sees
    every request as coming from the proxy, so all users share one bucket and one
-   caller can lock everyone out. The developer portal counts as a proxy too: it
-   forwards one address, the client of the connection it is serving. List only
+   caller can lock everyone out. The developer portal and the consoles count as
+   proxies too: each forwards one address, the client of the connection it is
+   serving. List only
    the addresses of the proxies in front of the auth-server and of the developer
    portal, never a range that clients can connect from. A broad private range
    such as `uniquelocal`, or the whole Docker network, also covers the bridge
    gateway, which host-local and published-port clients appear from. In this
-   Compose stack the portal has a fixed address, `172.30.80.10`, and the
-   `realm-origin` service has `172.30.80.30`, the default. Name the portal and
-   the proxy in front of the auth-server, such as
-   `TRUST_PROXY=172.30.80.10,172.30.80.20`. `TRUST_PROXY=true` and hop counts
+   Compose stack the portal has a fixed address, `172.30.80.10`, as have the
+   `realm-origin` service, `172.30.80.30`, the account console, `172.30.80.50`,
+   and the admin console, `172.30.80.60`: the default names all four. With a
+   proxy of your own, name it in place of `realm-origin`, such as
+   `TRUST_PROXY=172.30.80.10,172.30.80.20,172.30.80.50,172.30.80.60`. `TRUST_PROXY=true` and hop counts
    are rejected, because they would let any caller choose its own address. With
    a TLS proxy in front of the portal, set `PORTAL_TRUST_PROXY` on the portal to
    that proxy's address, so the portal forwards each visitor's address rather

@@ -18,6 +18,7 @@ import {
   InvalidCodeError,
 } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import type { EngineMailer } from '../../helpers/engine-mail';
 import { createServerEmailCodeDigest } from '../../helpers/password-attempts';
 import { requestRealm } from '../../helpers/request-realm';
@@ -135,7 +136,7 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
       'x-qauth-errors': [401, 403],
       response: { 200: addressesSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request) => {
       const owner = ownerOf(request);
       return toAddresses(await readAddresses(fastify, owner.realm, owner.userId));
@@ -155,7 +156,7 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
       body: addressChangeBodySchema,
       response: { 202: addressChangeSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const started = await startAddressChange(fastify, request, deps, ownerOf(request), {
         use: request.body.use,
@@ -189,7 +190,7 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
       body: addressChangeConfirmBodySchema,
       response: { 200: addressesSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request) => {
       const owner = ownerOf(request);
       const confirmed = await confirmAddressChange(

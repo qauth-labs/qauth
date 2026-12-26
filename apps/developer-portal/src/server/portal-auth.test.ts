@@ -216,6 +216,17 @@ describe('the redirect sign-in (#710)', () => {
     expect(done.headers.get('location')).toBe('/login?failed=true');
   });
 
+  it('limits the sign-ins one browser finishes, before it asks the realm', async () => {
+    const s = await setup();
+    const callback = `${PORTAL}${CALLBACK_PATH}?code=x&state=y`;
+    for (let i = 0; i < 20; i += 1) expect((await s.send('callback', callback)).status).toBe(303);
+    const asked = s.realm.requests.length;
+    const refused = await s.send('callback', callback);
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('retry-after')).toMatch(/^\d+$/);
+    expect(s.realm.requests).toHaveLength(asked);
+  });
+
   it('limits the sign-ins one browser starts', async () => {
     const s = await setup();
     for (let i = 0; i < 20; i += 1) {

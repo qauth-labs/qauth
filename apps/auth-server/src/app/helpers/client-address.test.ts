@@ -156,6 +156,11 @@ describe('rate-limit key functions in the app', () => {
     'introspectionOverBudgetRateLimitKey',
   ]);
   const FIRST_PARTY_PEER_KEY_FUNCTIONS = new Set(['firstPartyBackendPeerAwareKey']);
+  // The token and revocation endpoints count what proves no client by realm and
+  // address, under a prefix of their own.
+  const UNAUTHENTICATED_KEY_FUNCTIONS = new Set(['unauthenticatedRateLimitKey']);
+  // The account API counts a sign-in, or by realm and address what proves none.
+  const ACCOUNT_KEY_FUNCTIONS = new Set(['accountCallerRateLimitKey']);
   // The device authorization endpoint (#659) also counts each authenticated
   // client, whatever address it calls from.
   const DEVICE_AUTHORIZATION_KEY_FUNCTIONS = new Set([
@@ -197,7 +202,11 @@ describe('rate-limit key functions in the app', () => {
                   ? CIMD_VALIDATE_KEY_FUNCTIONS
                   : file === join('routes', 'developer', 'search.ts')
                     ? TOKEN_INSPECT_KEY_FUNCTIONS
-                    : PUBLIC_KEY_FUNCTIONS;
+                    : file === join('helpers', 'unauthenticated-requests.ts')
+                      ? UNAUTHENTICATED_KEY_FUNCTIONS
+                      : file === join('helpers', 'account-request-counts.ts')
+                        ? ACCOUNT_KEY_FUNCTIONS
+                        : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(defined(match[1]).trim())) offenders.push(`${file}: ${match[0]}`);

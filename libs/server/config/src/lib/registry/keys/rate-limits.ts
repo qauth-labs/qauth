@@ -161,7 +161,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     owner: 'rate-limits',
     default: '30',
     since: '0.1.0',
-    docs: 'The most token requests allowed per window for a `production` realm, the strict tier.',
+    docs: 'The most token requests allowed per window for a `production` realm, the strict tier: those of an address that prove no client credential, or a self-registered client’s, while a client of the operator’s that authenticates has 600 per window and address, or this limit where it is higher.',
   },
   {
     name: 'TOKEN_RATE_LIMIT_LENIENT',

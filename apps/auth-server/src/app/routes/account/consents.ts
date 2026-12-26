@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { pageConsents, revokeConsentForUser } from '../../helpers/consent-management';
 import { toFamilyConsent } from '../../helpers/family-consents';
 import { requestRealm } from '../../helpers/request-realm';
@@ -55,7 +56,7 @@ export function registerAccountConsentRoutes(fastify: FastifyInstance): void {
       querystring: pageQuerySchema,
       response: { 200: pageSchema(familyConsentSchema) },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const page = await pageConsents(
         {
@@ -90,7 +91,7 @@ export function registerAccountConsentRoutes(fastify: FastifyInstance): void {
       params: consentParamsSchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       // An act-chain token: the event then names the acting agent.
       const act = request.jwtPayload?.act;
