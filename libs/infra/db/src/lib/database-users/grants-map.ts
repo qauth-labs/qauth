@@ -649,6 +649,10 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // A reset link's redemption (#1388), in the transaction that replaces the
   // account's password through it.
   '"user_invitations_redeem_reset"(uuid, uuid, uuid, bigint, uuid)': ['web'],
+  // The end of the unused link of an account whose password is replaced
+  // (migration 0133): by the person's own change, on `api`, or by a reset, on
+  // `web` and at the authorization challenge endpoint, on `api`.
+  '"user_invitations_end"(uuid, uuid)': ['web', 'api'],
   // The first mailbox proof ends an unclaimed account (migration 0104, #641;
   // ADR-017 Decision 8): the account and its password credential locked while
   // it is unclaimed, and its deletion with the API keys and clients it owns

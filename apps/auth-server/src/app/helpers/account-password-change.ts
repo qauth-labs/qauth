@@ -82,7 +82,8 @@ export interface PasswordChanger {
  * the realm's one password policy (#634) and its breach list. In one
  * transaction the new hash is written, over the hash just checked only (a
  * reset that committed meanwhile replaced it, and the change writes
- * nothing), the account's `update_password` action cleared, its unredeemed
+ * nothing), the account's `update_password` action cleared, its unused
+ * reset link deleted, its unredeemed
  * codes and refresh tokens ended (a refresh family names no session, so none
  * of them is the changing session's to keep) and `user.password_changed`
  * recorded. Then every sign-in in progress that began before ends at its next
@@ -177,6 +178,7 @@ export async function changePassword(
     if (updated === undefined) return false;
     if (updated.userId !== userId) throw new Error('the password credential changed hands');
     await fastify.repositories.userRequiredActions.remove(realm.id, userId, 'update_password', tx);
+    await fastify.repositories.users.endSetupLink(realm.id, userId, tx);
     await fastify.repositories.authorizationCodes.invalidateForUser(userId, tx);
     await fastify.repositories.refreshTokens.revokeAllForUser(userId, 'password_changed', tx);
     await emitUserEvent(

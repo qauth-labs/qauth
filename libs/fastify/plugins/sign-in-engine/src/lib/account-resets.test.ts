@@ -65,6 +65,9 @@ function build(options: Options = {}) {
     users: {
       findById: async (_realmId, id) =>
         options.user === 'none' ? undefined : { id, enabled: options.enabled ?? true },
+      endSetupLink: async (realmId, userId, tx) => {
+        write('setup_link', { realmId, userId }, tx);
+      },
     },
     userAttributes: {
       setVerified: async (userId, source, attrKey, verified, tx) => {
@@ -161,13 +164,15 @@ describe('createRepositoryAccountResets', () => {
         data: { realmId: REALM, userId: USER, action: 'update_password' },
         tx: 'tx-1',
       },
+      { what: 'setup_link', data: { realmId: REALM, userId: USER }, tx: 'tx-1' },
+      // A code the old password's sign-in minted is never exchanged: the
+      // codes before the families, so one being exchanged opens none after.
+      { what: 'authorization_codes', data: { userId: USER }, tx: 'tx-1' },
       {
         what: 'refresh_families',
         data: { userId: USER, reason: RESET_REFRESH_REVOCATION_REASON },
         tx: 'tx-1',
       },
-      // A code the old password's sign-in minted is never exchanged.
-      { what: 'authorization_codes', data: { userId: USER }, tx: 'tx-1' },
       { what: 'epoch', data: { realmId: REALM, userId: USER, at: AT }, tx: 'tx-1' },
       { what: 'event', data: reset, tx: 'tx-1' },
     ]);
@@ -238,8 +243,9 @@ describe('createRepositoryAccountResets', () => {
         'password',
         'attribute',
         'required_action',
-        'refresh_families',
+        'setup_link',
         'authorization_codes',
+        'refresh_families',
         'epoch',
         'event',
       ]);
