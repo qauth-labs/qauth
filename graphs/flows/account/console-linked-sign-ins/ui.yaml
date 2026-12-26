@@ -914,7 +914,7 @@ nodes:
     role: alert
     tone: warning
     text: { key: LinkedSignIns.signedOut }
-    in: [linkSignedOut, removalSignedOut]
+    in: [linkSignedOut]
     source: apps/account-console/src/components/account-action.tsx:239
   refusedAlert:
     type: alert
@@ -922,7 +922,7 @@ nodes:
     role: alert
     tone: danger
     text: { key: LinkedSignIns.refused, params: { errorCode: errorCode } }
-    in: [linkRefused, removalRefused]
+    in: [linkRefused]
     source: apps/account-console/src/components/account-action.tsx:244
   removeDialog:
     type: page
@@ -1023,6 +1023,22 @@ nodes:
     text: { oneOf: [LinkedSignIns.lastCredential, LinkedSignIns.lastCredentialNoPasskeys] }
     in: [lastCredentialRefused]
     source: apps/account-console/src/components/linked-sign-ins.tsx:147
+  dialogSignedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: LinkedSignIns.signedOut }
+    in: [removalSignedOut]
+    source: apps/account-console/src/components/account-action.tsx:239
+  dialogRefusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: LinkedSignIns.refused, params: { errorCode: errorCode } }
+    in: [removalRefused]
+    source: apps/account-console/src/components/account-action.tsx:244
   undecidedAlert:
     type: alert
     component: Alert

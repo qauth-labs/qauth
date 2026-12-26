@@ -675,7 +675,7 @@ nodes:
     role: alert
     tone: warning
     text: { key: AuthenticatorApp.signedOut }
-    in: [startSignedOut, confirmSignedOut, removalSignedOut]
+    in: [startSignedOut, confirmSignedOut]
     source: apps/account-console/src/components/authenticator-app.tsx:96
   refusedAlert:
     type: alert
@@ -683,7 +683,7 @@ nodes:
     role: alert
     tone: danger
     text: { key: AuthenticatorApp.refused, params: { errorCode: errorCode } }
-    in: [startRefused, confirmRefused, removalRefused]
+    in: [startRefused, confirmRefused]
     source: apps/account-console/src/components/authenticator-app.tsx:96
   undecidedAlert:
     type: alert
@@ -691,7 +691,7 @@ nodes:
     role: alert
     tone: warning
     text: { key: AuthenticatorApp.undecided, params: { errorCode: errorCode } }
-    in: [startUndecided, confirmUndecided, removalUndecided]
+    in: [startUndecided, confirmUndecided]
     source: apps/account-console/src/components/authenticator-app.tsx:96
   signingInStatus:
     type: status
@@ -699,7 +699,7 @@ nodes:
     role: status
     tone: info
     text: { key: AuthenticatorApp.signingIn }
-    in: [startSignsInAgain, removalSignsInAgain]
+    in: [startSignsInAgain]
     source: apps/account-console/src/components/authenticator-app.tsx:96
   removeDialog:
     type: page
@@ -787,6 +787,38 @@ nodes:
     text: { key: AuthenticatorApp.secondFactor }
     in: [secondFactorRefused]
     source: apps/account-console/src/components/authenticator-app.tsx:83
+  dialogSignedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AuthenticatorApp.signedOut }
+    in: [removalSignedOut]
+    source: apps/account-console/src/components/authenticator-app.tsx:96
+  dialogRefusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: AuthenticatorApp.refused, params: { errorCode: errorCode } }
+    in: [removalRefused]
+    source: apps/account-console/src/components/authenticator-app.tsx:96
+  dialogUndecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AuthenticatorApp.undecided, params: { errorCode: errorCode } }
+    in: [removalUndecided]
+    source: apps/account-console/src/components/authenticator-app.tsx:96
+  dialogSigningInStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: AuthenticatorApp.signingIn }
+    in: [removalSignsInAgain]
+    source: apps/account-console/src/components/authenticator-app.tsx:96
 
 edges:
   - { labelledBy: [removeDialog, removeTitle] }
