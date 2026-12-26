@@ -611,6 +611,56 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
     );
   });
 
+  /** Raise by 0x100 each character of `encoded` that does not spell `target`, in order. */
+  function raiseAllBut(encoded: string, target: string): string {
+    let next = 0;
+    const raised = Array.from(encoded, (character) => {
+      if (next < target.length && character === target[next]) {
+        next += 1;
+        return character;
+      }
+      return String.fromCharCode(character.charCodeAt(0) + 0x100);
+    }).join('');
+    assert(next === target.length, 'the Disclosure is too short to spell the target');
+    return raised;
+  }
+
+  it('rejects a signed Disclosure whose characters were raised out of the alphabet', async () => {
+    // Long and varied enough to spell any short text.
+    const portrait = Buffer.from(
+      Array.from({ length: 9000 }, (_, index) => (index * 7919 + (index >> 3) * 31) & 255)
+    ).toString('base64');
+    const issued = await issueSdJwtVc({ selectiveClaims: { portrait } });
+    const raised = raiseAllBut(
+      issued.disclosures[0] as string,
+      encodeDisclosure(['', 'given_name', 'Mallory'])
+    );
+    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, disclosures: [raised] });
+
+    await expectRejection(
+      validate(presentation, fixtureValidationContext(issued, NONCE)),
+      'malformed-presentation'
+    );
+  });
+
+  it.each([
+    ['padding', (encoded: string) => `${encoded}=`],
+    ['a line break', (encoded: string) => `${encoded}\n`],
+  ])('rejects a Disclosure with %s, though its digest is signed', async (_label, spell) => {
+    const respelled = spell(encodeDisclosure([randomSalt(), 'given_name', 'Alice']));
+    const issued = await issueSdJwtVc({
+      selectiveClaims: {},
+      extraDisclosures: [respelled],
+      payloadOverrides: { _sd: [digestDisclosure(respelled)] },
+    });
+    const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
+
+    await expectRejection(
+      validate(presentation, fixtureValidationContext(issued, NONCE)),
+      'malformed-presentation'
+    );
+  });
+
   it('rejects the same Disclosure presented twice', async () => {
     const issued = await issueSdJwtVc({ selectiveClaims: { given_name: 'Alice' } });
     const presentation = await presentSdJwtVc(issued, {

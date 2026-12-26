@@ -701,6 +701,63 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         }
       );
     }, 180_000);
+
+    it('refuses a genuine credential whose Disclosure was respelled into another claim', async () => {
+      const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+      const portrait = Buffer.from(
+        Array.from({ length: 9000 }, (_, index) => (index * 7919 + (index >> 3) * 31) & 255)
+      ).toString('base64');
+      const alice = await issuer.issue({
+        claims: {
+          personal_administrative_number: 'VICTIM-4711',
+          given_name: 'Alice',
+          email: 'alice@example.com',
+          email_verified: true,
+        },
+      });
+      const mallory = await issuer.issue({
+        claims: {
+          personal_administrative_number: 'MALLORY-0001',
+          given_name: 'Mallory',
+          portrait,
+        },
+      });
+
+      // Each character that does not spell the target is raised by 0x100, out of
+      // the base64url alphabet and with its low byte kept.
+      const target = Buffer.from(
+        JSON.stringify(['', 'personal_administrative_number', 'VICTIM-4711'])
+      ).toString('base64url');
+      let next = 0;
+      const respelled = Array.from(mallory.disclosures[2] as string, (character) => {
+        if (next < target.length && character === target[next]) {
+          next += 1;
+          return character;
+        }
+        return String.fromCharCode(character.charCodeAt(0) + 0x100);
+      }).join('');
+      expect(next).toBe(target.length);
+
+      await withDeployment(
+        walletEnabledEnv({
+          OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
+          OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
+          OID4VP_SUBJECT_BINDING_CLAIMS: 'personal_administrative_number',
+        }),
+        async ({ app }) => {
+          const victim = 'victim@example.com';
+          await linkedAccount(app, createMockWallet([alice]), victim);
+
+          const attempt = await signInWithWallet(
+            app,
+            createMockWallet([{ ...mallory, disclosures: [respelled] }]),
+            victim
+          );
+          expect(attempt.status).toBe('rejected');
+          expect(attempt.jar.get(SESSION_COOKIE)).toBeUndefined();
+        }
+      );
+    }, 180_000);
   });
 
   describe('untrusted issuer (#236)', () => {

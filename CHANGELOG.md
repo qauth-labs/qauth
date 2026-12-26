@@ -1481,6 +1481,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A wallet's Disclosures must be canonical base64url.** A presentation with a
+  Disclosure in any other spelling, padded or with a character outside the
+  alphabet, is refused before its claims are read. SD-JWT encodes them so
+  already, and a wallet that follows it sees no change.
 - **testcontainers and postcss-selector-parser raised, and the glob and
   minimatch acceptances gone**. testcontainers 12.2.3 replaces archiver with
   tar-fs, which takes glob 10 and the older minimatch copies out of the tree.
