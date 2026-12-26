@@ -709,6 +709,7 @@ nodes:
     in:
       - confirmingRemoval
       - removingApp
+      - removalSignsInAgain
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -722,6 +723,7 @@ nodes:
     in:
       - confirmingRemoval
       - removingApp
+      - removalSignsInAgain
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -734,6 +736,7 @@ nodes:
     in:
       - confirmingRemoval
       - removingApp
+      - removalSignsInAgain
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
@@ -750,11 +753,12 @@ nodes:
     in:
       - confirmingRemoval
       - removingApp
+      - removalSignsInAgain
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    disabledIn: [removingApp]
+    disabledIn: [removingApp, removalSignsInAgain]
     source: apps/account-console/src/components/authenticator-app.tsx:375
   confirmRemove:
     type: action
@@ -768,11 +772,12 @@ nodes:
     in:
       - confirmingRemoval
       - removingApp
+      - removalSignsInAgain
       - secondFactorRefused
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    disabledIn: [removingApp]
+    disabledIn: [removingApp, removalSignsInAgain]
     source: apps/account-console/src/components/authenticator-app.tsx:378
   secondFactorAlert:
     type: alert

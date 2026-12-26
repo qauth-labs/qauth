@@ -994,7 +994,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    disabledIn: [removingLink]
+    disabledIn: [removingLink, removalSignsInAgain]
     source: apps/account-console/src/components/linked-sign-ins.tsx:419
   confirmRemove:
     type: action
@@ -1013,7 +1013,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    disabledIn: [removingLink]
+    disabledIn: [removingLink, removalSignsInAgain]
     source: apps/account-console/src/components/linked-sign-ins.tsx:422
   lastCredentialAlert:
     type: alert

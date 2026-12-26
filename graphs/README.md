@@ -323,17 +323,17 @@ kit: ../../../kits/libs-ui
 
 ADR-021 Decision 2 ("Rules") and ADR-020 §5 ask these of every screen:
 
-| Rule                                                                        | Held by                                                                                                      |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Every control has an accessible name                                        | `graphs:check` (`accessible-name-missing`), `graphs:kit-check` (`kit-name`)                                  |
-| Every control says its role, or which `native` control it is                | `graphs:kit-check` (`kit-role`); `graphs:check` warns (`role-missing`)                                       |
-| An event is handled in every state that shows its node enabled              | `graphs:check` (`event-unhandled`)                                                                           |
-| The focus goes to a node that is shown, and returns from a dialog           | `graphs:check` (`focus-not-shown`, `returns-focus-not-dialog`)                                               |
-| A step has a failure path                                                   | `graphs:check` (`effect-needs-failure`)                                                                      |
-| A dialog is labelled by its title: `{ labelledBy: [dialog, title] }`        | `graphs:check` (`dialog-labelled`)                                                                           |
-| A dialog says where the focus returns: `{ returnsFocus: [dialog, opener] }` | `graphs:check` (`focus-return`)                                                                              |
-| A destructive action reaches its effect through a `confirm`                 | `graphs:check` (`destructive-needs-confirm`) once the action is marked; review until then ("Intents", below) |
-| Every node is shown in some situation the flow reaches                      | `graphs:check` (`node-never-shown`)                                                                          |
+| Rule                                                                        | Held by                                                                                                           |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Every control has an accessible name                                        | `graphs:check` (`accessible-name-missing`), `graphs:kit-check` (`kit-name`)                                       |
+| Every control says its role, or which `native` control it is                | `graphs:kit-check` (`kit-role`); `graphs:check` warns (`role-missing`)                                            |
+| An event is handled in every state that shows its node enabled              | `graphs:check` (`event-unhandled`)                                                                                |
+| The focus goes to a node that is shown, and returns from a dialog           | `graphs:check` (`focus-not-shown`, `returns-focus-not-dialog`)                                                    |
+| A step has a failure path                                                   | `graphs:check` (`effect-needs-failure`)                                                                           |
+| A dialog is labelled by its title: `{ labelledBy: [dialog, title] }`        | `graphs:check` (`dialog-labelled`)                                                                                |
+| A dialog says where the focus returns: `{ returnsFocus: [dialog, opener] }` | `graphs:check` (`focus-return`) where it closes into a state that is not an exit; review where it closes into one |
+| A destructive action reaches its effect through a `confirm`                 | `graphs:check` (`destructive-needs-confirm`) once the action is marked; review until then ("Intents", below)      |
+| Every node is shown in some situation the flow reaches                      | `graphs:check` (`node-never-shown`)                                                                               |
 
 A dialog whose closing loads another page, such as the one that shows a new client's secret, has no
 `returnsFocus`: no node of this flow is left to take the focus.
@@ -344,8 +344,8 @@ and the opener is disabled, so the edge is true of Cancel and Escape only. The s
 page says what became of a confirmed change: `focus.<state>` names what takes the focus there. A
 comment above the edge says so, and a replay (#566) must not hold it after the confirm.
 
-A dialog that stays open while its change runs is drawn in that state too, with its controls disabled
-there (`disabledIn`).
+A dialog that stays open while its change runs, or while the page leaves for a sign-in after it, is
+drawn in those states too, with its controls disabled there (`disabledIn`).
 
 `apps/docs-checks/fixtures/revoke-consent` is ADR-021's worked example, and
 `apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies and holds that

@@ -1225,8 +1225,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The domain graph's tables and request schemas are generated from the code**
   ([#563], ADR-021 §2). `graphs/domain/entities.generated.yaml` holds every
   Drizzle table and `schemas.generated.yaml` every exported Zod schema of the
-  auth server and `@qauth-labs/shared-validation`, written by delurio 0.29.0,
-  which `@delurio/cli` moves to. CI runs `graphs:domain-drift`, which prints the
+  auth server's `app/schemas/` and of `@qauth-labs/shared-validation`, written
+  by delurio 0.29.0, which `@delurio/cli` moves to. CI runs `graphs:domain-drift`, which prints the
   difference and fails when a table or a schema changed and the files did not.
   `graphs:check` holds the screens to five more rules with that release, so the
   account console's graphs draw the confirmation dialog as it stays open while

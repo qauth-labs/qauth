@@ -768,7 +768,7 @@ nodes:
       - renameRefused
       - renameUndecided
       - renameSignsInAgain
-    disabledIn: [renamingPasskey]
+    disabledIn: [renamingPasskey, renameSignsInAgain]
     source: apps/account-console/src/components/passkeys.tsx:369
   nameHelp:
     type: text
@@ -807,7 +807,7 @@ nodes:
       - renameRefused
       - renameUndecided
       - renameSignsInAgain
-    disabledIn: [renamingPasskey]
+    disabledIn: [renamingPasskey, renameSignsInAgain]
     source: apps/account-console/src/components/passkeys.tsx:351
   renameSave:
     type: action
@@ -826,7 +826,7 @@ nodes:
       - renameRefused
       - renameUndecided
       - renameSignsInAgain
-    disabledIn: [renamingPasskey]
+    disabledIn: [renamingPasskey, renameSignsInAgain]
     source: apps/account-console/src/components/passkeys.tsx:354
   renameChangedAlert:
     type: alert
@@ -929,7 +929,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    disabledIn: [removingPasskey]
+    disabledIn: [removingPasskey, removalSignsInAgain]
     source: apps/account-console/src/components/passkeys.tsx:438
   confirmRemove:
     type: action
@@ -949,7 +949,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    disabledIn: [removingPasskey]
+    disabledIn: [removingPasskey, removalSignsInAgain]
     source: apps/account-console/src/components/passkeys.tsx:441
   lastCredentialAlert:
     type: alert

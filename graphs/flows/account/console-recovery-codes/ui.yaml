@@ -434,6 +434,7 @@ nodes:
     in:
       - confirmingRegeneration
       - regenerating
+      - regenerationSignsInAgain
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -447,6 +448,7 @@ nodes:
     in:
       - confirmingRegeneration
       - regenerating
+      - regenerationSignsInAgain
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -459,6 +461,7 @@ nodes:
     in:
       - confirmingRegeneration
       - regenerating
+      - regenerationSignsInAgain
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
@@ -475,11 +478,12 @@ nodes:
     in:
       - confirmingRegeneration
       - regenerating
+      - regenerationSignsInAgain
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
-    disabledIn: [regenerating]
+    disabledIn: [regenerating, regenerationSignsInAgain]
     source: apps/account-console/src/components/recovery-codes.tsx:95
   confirmRegenerate:
     type: action
@@ -493,11 +497,12 @@ nodes:
     in:
       - confirmingRegeneration
       - regenerating
+      - regenerationSignsInAgain
       - conflictRefused
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
-    disabledIn: [regenerating]
+    disabledIn: [regenerating, regenerationSignsInAgain]
     source: apps/account-console/src/components/recovery-codes.tsx:98
   conflictAlert:
     type: alert
