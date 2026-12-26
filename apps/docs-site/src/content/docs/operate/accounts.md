@@ -350,7 +350,10 @@ mailed reset link works only while the account holds no passkey and no
 authenticator app (ADR-017 Decision 8: a mailbox never stands in for them);
 otherwise it opens the page of a link no longer valid and is not spent.
 Copy a link for such an account instead. The person is not signed in by the
-reset either: they sign in with the new password next.
+reset either: they sign in with the new password next. An unused reset link
+stops when the account's password is changed or reset another way, and any
+unused link of an account stops when the account is disabled: send or copy a
+new one after you enable it again.
 
 **Edit** (`users.update`; `users.write`). A JSON Merge Patch of the first and
 last name, with `Content-Type: application/merge-patch+json` and the

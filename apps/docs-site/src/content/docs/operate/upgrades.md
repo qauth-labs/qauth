@@ -3935,6 +3935,35 @@ GRANT DELETE ON "admin_approvals" TO <admin_role>;
 Without it the job fails every hour, logs `permission denied for table admin_approvals` and deletes
 nothing; no route needs the grant.
 
+### What ends a sign-in ends more: migrations 0132 and 0133
+
+A sign-out everywhere, a new password, a person's own change of sign-in address or a withdrawn consent now also ends a
+device a person approved and the device has not collected yet, and an account's unused set-up or
+reset link ends as [accounts](/operate/accounts/#manage-accounts-through-the-admin-api) says. An
+operation of the account API that asks for a fresh sign-in needs the token's session to be live
+([Fresh authentication](/integrate/account-api-backend/#fresh-authentication)): **a backend that
+makes such a call with a refreshed token gets the step-up challenge**, and makes it with the token
+of a new code exchange instead. A code or a device approval that holds a scope taken off its client
+since is refused with `invalid_scope`, as a refresh is.
+
+Migration 0132 adds the value `device_authorization` to `authorization_code_issued_via` and widens
+two CHECKs of `authorization_codes`. Migration 0133 adds the function `user_invitations_end` and
+replaces the bodies of three functions of migration 0101. Neither rewrites a row. A deployment whose
+migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "user_invitations_end"(uuid, uuid) TO <web_role>, <api_role>;
+```
+
+Without it a password change and a password reset fail with
+`permission denied for function user_invitations_end`, and the old password stays.
+
+A device approved on the previous version and not collected before the upgrade keeps waiting until
+its code expires (`DEVICE_CODE_LIFETIME`): the person starts again on the device.
+
 ### A malformed authorization request goes back to the client
 
 A request to `/oauth/authorize` with a parameter missing, repeated, malformed or

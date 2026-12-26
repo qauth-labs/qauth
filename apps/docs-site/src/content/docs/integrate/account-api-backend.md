@@ -46,7 +46,9 @@ An operation whose `x-qauth-fresh-authentication` is not `none` changes a creden
 identifier, the contact address or a linked account, or deletes the account. It needs a sign-in at
 most 300 seconds old whose `amr` holds the account's strongest bound factor: `pop` when the
 account has a passkey, else `otp` when it has an authenticator app, else `pwd`. A disabled factor
-still counts.
+still counts. The session the token names in `sid` must be live, and newer than the account's last
+password reset. So call such an operation with the token of the sign-in's code exchange: a
+refreshed token names no session and gets the challenge.
 
 When the token does not meet that, the call is refused before anything changes, with the step-up
 challenge of [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470.html) §3:
@@ -61,8 +63,8 @@ Content-Type: application/problem+json
 
 - `max_age="300"`: the sign-in is too old, or the token says nothing of when it happened, or it
   dates the sign-in more than a minute ahead of the server's clock.
-- `max_age="0"`: the sign-in is recent but lacks the strongest factor or, where the account is
-  deleted, the browser session behind the token has ended. The person signs in again now.
+- `max_age="0"`: the sign-in is recent but lacks the strongest factor, or the session behind the
+  token has ended, or the token names none. The person signs in again now.
 - A DPoP-bound token gets the same challenge under the `DPoP` scheme, with the proof algorithms in
   `algs`.
 
@@ -99,8 +101,7 @@ A change ends every refresh-token family of the person, yours too, and every bro
 the one your token names in `sid`. Your next refresh is refused, so renew the sign-in once the
 change is done: an authorization request in the same browser, without `max_age`, is answered by
 the session the change kept, with no page. The account console does so, and says the password
-changed once it is back (#685). With a refreshed token, which names no session, the change keeps
-none, and the person signs in again.
+changed once it is back (#685).
 
 ## Adding a passkey
 
@@ -228,9 +229,9 @@ operations needs a fresh sign-in, and each takes an act-chain token.
   refresh-token family names no session: get a new token with an authorization request in the
   browser whose session you kept.
 
-Access tokens already issued stay valid until they expire, on every path above. One operation
-reads more than the token: deleting the account (`account.deletion.create`) needs the session in
-the token's `sid` to be live still, and answers the step-up challenge when it has ended.
+Access tokens already issued stay valid until they expire, on every path above. An operation that
+asks for a [fresh authentication](#fresh-authentication) reads more than the token: it needs the
+session in the token's `sid` to be live still, and answers the step-up challenge when it has ended.
 
 ## Security log
 

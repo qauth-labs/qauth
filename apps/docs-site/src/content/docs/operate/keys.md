@@ -565,13 +565,11 @@ What differs:
   signer holds no KEK to seal the new key under: it answers `503`, changes
   nothing, and the approval stays unused. Run the command on a signer host
   there.
-- **It also ends what a session opened meanwhile.** The command leaves two
-  things: a device approved before it and not yet collected still gets tokens,
-  for as long as its code lives (`DEVICE_CODE_LIFETIME`), and so does an app that got a
-  refresh token from a session in the moments before the command ended that
-  session. After the command, [sign the whole realm
-  out](/reference/admin-api/#realm-sessions) from the admin console or the admin
-  API, which ends both and needs no signer.
+- **It also ends what a session opened meanwhile.** The command leaves one
+  thing: an app that got a refresh token from a session in the moments before
+  the command ended that session keeps it. After the command, [sign the whole
+  realm out](/reference/admin-api/#realm-sessions) from the admin console or the
+  admin API, which ends it and needs no signer.
 - **A key retired already is refused** with `409`. To end the sessions of such
   a key again, run the command, or
   [sign the whole realm out](/reference/admin-api/#realm-sessions).

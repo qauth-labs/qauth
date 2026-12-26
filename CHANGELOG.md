@@ -1222,6 +1222,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING: an account API operation that needs a fresh sign-in needs its
+  session too.** The session the token names in `sid` must be live and newer
+  than the account's last password reset, for every operation whose
+  `x-qauth-fresh-authentication` is not `none`; before, only the account's
+  deletion asked. Otherwise the call gets the step-up challenge with
+  `max_age="0"`. **Upgrading:** a refreshed token names no session, so make such
+  a call with the token of the sign-in's code exchange.
+  `request.account_operation_refused` gains the reason `session_ended`.
 - **Who changes the clients the realm's admins and service accounts use**
   (ADR-019 Decision 7). **Breaking.** `clients.update`, and a realm-file import
   that changes a client, need `admins.security` beside `clients.security` for a
@@ -1521,6 +1529,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each cycle, so its work follows the sessions that end. What a client receives
   is unchanged. **Upgrading:** the migration builds an index on `oauth_clients`;
   registering or changing a client waits until it is done.
+- **What ends a person's access ends it everywhere.** A sign-out everywhere, a
+  new password, a person's own change of sign-in address, a withdrawn consent
+  and the end of a session also end a device approval the device has not
+  collected. A password change or reset, or a credential's removal, ends a
+  sign-in or a token request under way at that moment. A password change or reset ends the account's unused reset
+  link, and a disablement ends any unused link of the account. See the upgrade
+  guide for migrations 0132 and 0133.
+- **A code and a device approval are held to the client's scopes as they are
+  now.** A scope taken off the client since the person's consent is refused with
+  `invalid_scope`, as at a refresh.
 - **A wallet's Disclosures must be canonical base64url.** A presentation with a
   Disclosure in any other spelling, padded or with a character outside the
   alphabet, is refused before its claims are read. SD-JWT encodes them so
