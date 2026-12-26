@@ -30205,7 +30205,7 @@
             "additionalProperties": false
           },
           "jwksUri": {
-            "description": "An https URL its public keys are fetched from, in place of jwks.",
+            "description": "An https URL its public keys are fetched from, in place of jwks; at most 1,000 characters, which an approver is shown in full.",
             "type": "string",
             "maxLength": 2048,
             "format": "uri"

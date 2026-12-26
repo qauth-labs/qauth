@@ -1047,10 +1047,34 @@ function fit(text: string): string {
   return text.length <= MAX_VALUE ? text : `${text.slice(0, MAX_VALUE - 1)}…`;
 }
 
+/** The members an RFC 7638 thumbprint is taken over, by key type (AKP: RFC 9964 §6). */
+const THUMBPRINT_MEMBERS: Readonly<Record<string, readonly string[]>> = {
+  AKP: ['alg', 'kty', 'pub'],
+  EC: ['crv', 'kty', 'x', 'y'],
+  OKP: ['crv', 'kty', 'x'],
+  RSA: ['e', 'kty', 'n'],
+};
+
+/**
+ * What tells a public key apart for an approver, on one line: its RFC 7638
+ * SHA-256 thumbprint, or, for a key type without one here, the SHA-256 of the
+ * whole key as canonical JSON. Its `kid` comes last, as the requester chose it.
+ */
+function publicKeyText(key: Readonly<Record<string, unknown>>): string {
+  const kty = String(key['kty'] ?? '?');
+  const members = Object.hasOwn(THUMBPRINT_MEMBERS, kty) ? THUMBPRINT_MEMBERS[kty] : undefined;
+  const known = members?.every((member) => typeof key[member] === 'string') === true;
+  const hashed = known ? Object.fromEntries(members.map((name) => [name, key[name]])) : key;
+  const digest = createHash('sha256').update(canonicalizeJson(hashed), 'utf8').digest('base64url');
+  const kid = key['kid'] === undefined ? '' : `, kid ${String(key['kid'])}`;
+  return fit(`${known ? 'thumbprint' : 'SHA-256 of the key'} ${digest}, ${kty}${kid}`);
+}
+
 /** The fields that show a set of permissions, one per class, strictest first. */
 function permissionFields(permissions: readonly string[], prefix = ''): RenderedField[] {
   const byClass = new Map<string, string[]>();
-  for (const id of permissions) {
+  // Each once: an id a request repeats would push the others off the line.
+  for (const id of new Set(permissions)) {
     const permissionClass = PERMISSION_REGISTRY.get(id)?.class ?? 'unknown';
     byClass.set(permissionClass, [...(byClass.get(permissionClass) ?? []), id]);
   }
@@ -1329,14 +1353,9 @@ function renderServiceAccountCreation(input: RenderInput): RenderedOperation {
     fields: [
       { label: 'name', value: String(body.name ?? '') },
       { label: 'client_id', value: String(body.client_id ?? '') },
-      body.jwksUri === undefined
-        ? {
-            label: 'public keys',
-            value: fit(
-              `${keys.length}: ${keys.map((key) => `${String(key['kty'] ?? '?')}${key['kid'] === undefined ? '' : ` ${String(key['kid'])}`}`).join(', ')}`
-            ),
-          }
-        : { label: 'public keys at', value: fit(body.jwksUri) },
+      ...(body.jwksUri === undefined
+        ? keys.map((key) => ({ label: 'public key', value: publicKeyText(key) }))
+        : [{ label: 'public keys at', value: body.jwksUri }]),
       {
         label: 'effect',
         value:

@@ -300,7 +300,7 @@ export interface AdminServiceAccountCreateRequestInput {
       [key: string]: unknown;
     }>;
   };
-  /** An https URL its public keys are fetched from, in place of jwks. */
+  /** An https URL its public keys are fetched from, in place of jwks; at most 1,000 characters, which an approver is shown in full. */
   jwksUri?: string;
 }
 

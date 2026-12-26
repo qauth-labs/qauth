@@ -170,6 +170,76 @@ describe('the registration of the administration operations (#1320)', () => {
   });
 });
 
+describe('what an approver is shown of a role', () => {
+  it('names each permission once, however often the request repeats one', () => {
+    const operation = ADMINISTRATION_OPERATION_DEFINITIONS.find(
+      ({ id }) => id === ADMINISTRATION_OPERATION_IDS.createRole
+    );
+    const permissions = [...Array.from({ length: 199 }, () => 'users.security'), 'admins.security'];
+    const fields = operation?.render?.({
+      operationId: ADMINISTRATION_OPERATION_IDS.createRole,
+      method: 'POST',
+      params: {},
+      query: {},
+      body: { name: 'helpdesk', permissions },
+    }).fields;
+    expect(fields).toContainEqual({
+      label: 'security permissions',
+      value: 'users.security, admins.security',
+    });
+  });
+});
+
+describe('what an approver is shown of a new service account', () => {
+  const render = (body: unknown) => {
+    const operation = ADMINISTRATION_OPERATION_DEFINITIONS.find(
+      ({ id }) => id === ADMINISTRATION_OPERATION_IDS.createServiceAccount
+    );
+    return operation?.render?.({
+      operationId: ADMINISTRATION_OPERATION_IDS.createServiceAccount,
+      method: 'POST',
+      params: {},
+      query: {},
+      body,
+    }).fields;
+  };
+  const named = { name: 'ci-import', client_id: 'ci-import' };
+
+  it('names each key by its thumbprint, whatever kid it was given', () => {
+    // RFC 7638 §3.1.
+    const n =
+      '0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw';
+    const rsa = { kty: 'RSA', n, e: 'AQAB', alg: 'RS256', kid: '2011-04-29' };
+    const other = { ...rsa, n: `${n.slice(0, -1)}A` };
+    const keys = render({ ...named, jwks: { keys: [rsa, other] } })?.filter(
+      ({ label }) => label === 'public key'
+    );
+    expect(keys?.[0]?.value).toBe(
+      'thumbprint NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs, RSA, kid 2011-04-29'
+    );
+    expect(keys).toHaveLength(2);
+    expect(keys?.[1]?.value).not.toBe(keys?.[0]?.value);
+  });
+
+  it('tells keys of a type it does not know apart too', () => {
+    const [first, second] = ['a', 'b'].map((x) =>
+      render({ ...named, jwks: { keys: [{ kty: 'NEW', x }] } })?.find(
+        ({ label }) => label === 'public key'
+      )
+    );
+    expect(first?.value).toMatch(/^SHA-256 of the key [\w-]{43}, NEW$/);
+    expect(first).not.toEqual(second);
+  });
+
+  it('shows the whole URL its keys come from', () => {
+    const jwksUri = `https://ci.example.com/${'a'.repeat(900)}`;
+    expect(render({ ...named, jwksUri })).toContainEqual({
+      label: 'public keys at',
+      value: jwksUri,
+    });
+  });
+});
+
 describe('what admins.create and adminGrants.create meet (#1320)', () => {
   const builtIn = (name: string) => ({ role: { builtIn: name } });
 

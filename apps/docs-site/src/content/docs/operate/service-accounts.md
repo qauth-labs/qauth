@@ -75,7 +75,7 @@ and `enable --name <name>` switch one.
 An operator-realm admin does the same through the admin API
 ([Admin API](/reference/admin-api/#admins-admin-roles-and-service-accounts)):
 `serviceAccounts.create` takes the name, the `client_id` and the public keys
-as `jwks` or `jwksUri`, and every operation that changes a service account is
+as `jwks` or `jwksUri` (at most 1,000 characters), and every operation that changes a service account is
 a security operation that needs `serviceAccounts.security` and an approval.
 Through the API a service account is created with no grant: give it its roles
 with `adminGrants.create`, a self-protecting operation, which needs a second

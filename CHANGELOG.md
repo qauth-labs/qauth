@@ -1233,6 +1233,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `realms.operator.split` is refused (`403`) for a caller who does not hold every
   permission of the role it gives the new operator realm's first admin, as
   `admins.create` is. **Upgrading:** nothing for a split that follows the guide.
+- **An approval shows a policy change and a service account's keys in full.** A
+  policy list is shown by the entries it gains and loses, and a long value over
+  several lines. A security change of the policies that needs more than 50 lines
+  is refused (`422`) before it is filed, and by the preview: file it as smaller
+  changes. A new service account's keys are shown by their RFC 7638 thumbprints,
+  and its `jwksUri` may take 1,000 characters.
 - **BREAKING: an account API operation that needs a fresh sign-in needs its
   session too.** The session the token names in `sid` must be live and newer
   than the account's last password reset, for every operation whose
