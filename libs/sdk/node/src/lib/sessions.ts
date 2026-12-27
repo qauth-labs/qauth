@@ -14,7 +14,7 @@ import {
   serializeLoginCookie,
 } from './cookie.js';
 import { asksForNonce, DpopNonces, dpopProof } from './dpop.js';
-import { randomToken } from './encoding.js';
+import { base64urlEncode, randomToken, sha256 } from './encoding.js';
 import {
   ConfigurationError,
   LoginError,
@@ -156,7 +156,9 @@ export interface SessionManager {
   /**
    * Start the app session of a finished sign-in, under a new random id. The
    * session the request's cookie names, if any, is dropped, so a session id
-   * from before the sign-in never survives it.
+   * from before the sign-in never survives it. A sign-in whose `sid` ended
+   * after its tokens were issued starts none (`SessionError`
+   * `session_ended`): sign the user in again.
    */
   create(login: LoginCallbackResult, request?: Request): Promise<SessionStartResult>;
   /** The live session the request's cookie names, or `undefined`. */
@@ -212,6 +214,12 @@ const REFRESH_CALLS = 3;
 
 /** The time a refresh's lock leaves for the store's reads and writes around those calls, in milliseconds. */
 const REFRESH_STORE_MS = 1000;
+
+/**
+ * How long an ended `sid` is remembered, in seconds: longer than any sign-in
+ * takes from its tokens to its session.
+ */
+const ENDED_SID_SECONDS = 600;
 
 /** The largest back-channel logout request body read, in bytes. */
 const MAX_LOGOUT_REQUEST_BYTES = 64 * 1024;
@@ -565,6 +573,13 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     });
     if (record === undefined) throw new TypeError('the sign-in result cannot start a session');
     await store.set(id, record, ttl);
+    // Read after the write, as a logout marks the sid before it looks for
+    // sessions: whichever comes first, one of the two sees the other.
+    if (record.sid !== undefined && (await endedSince(record.sid, login.claims?.iat))) {
+      await store.delete(id);
+      logger?.warn('qauth session ended', { reason: 'sid_ended' });
+      throw new SessionError('session_ended');
+    }
     return { session: sessionOf(id, record), cookie: serializeLoginCookie(cookie, id, ttl) };
   }
 
@@ -634,9 +649,28 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     };
   }
 
-  async function endSessionBySid(sid: string): Promise<number> {
+  /** The store's key of what it remembers of `sid`: a sid is unique per issuer only. */
+  const endedKeyOf = async (sid: string): Promise<string> =>
+    base64urlEncode(await sha256(JSON.stringify([client.issuer, client.clientId, sid])));
+
+  /**
+   * Whether `sid` ended at or after `issuedAt`, the `iat` of a sign-in's ID
+   * token. A later sign-in under the same sid is a new one: the server may
+   * end only this client's part of a session.
+   */
+  async function endedSince(sid: string, issuedAt: number | undefined): Promise<boolean> {
+    if (store.markEnded === undefined || store.endedAt === undefined) return false;
+    const at = await store.endedAt(await endedKeyOf(sid));
+    return at !== undefined && (issuedAt === undefined || issuedAt <= at);
+  }
+
+  /** End the sessions of `sid`, which ended at `at` in Unix seconds, and those still being started. */
+  async function endSid(sid: string, at: number): Promise<number> {
     // No record holds a longer sid (asSessionRecord), so none is skipped.
     if (typeof sid !== 'string' || sid === '' || sid.length > MAX_SID_LENGTH) return 0;
+    if (store.markEnded !== undefined && store.endedAt !== undefined) {
+      await store.markEnded(await endedKeyOf(sid), at, ENDED_SID_SECONDS);
+    }
     // The index is shared by every app of the store: only this issuer's and
     // client's sessions of `sid` end.
     let ended = 0;
@@ -683,7 +717,8 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       logger?.warn('qauth logout token refused', { code: 'logout_token_invalid', reason: 'sid' });
       return plainResponse(400, 'invalid_request');
     }
-    await endSessionBySid(claims.sid);
+    // The token's own time: the ID tokens it is compared with have the same clock.
+    await endSid(claims.sid, claims.iat);
     return plainResponse(200);
   }
 
@@ -709,7 +744,7 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     getAccessToken,
     logout,
     verifyLogoutToken: (token) => client.verifyLogoutToken(token),
-    endSessionBySid,
+    endSessionBySid: (sid) => endSid(sid, nowSeconds()),
     backchannelLogout,
     exchangeToken,
     clearCookie: () => clearLoginCookie(cookie),

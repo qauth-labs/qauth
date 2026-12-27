@@ -452,6 +452,51 @@ describe('back-channel logout', () => {
     expect(response.status).toBe(503);
   });
 
+  /** A sign-in that got its tokens and has no session yet. */
+  async function redeemed({ server, client }: Setup) {
+    const started = await client.login.start(new Request('https://app.example.com/login'));
+    const callbackUrl = await server.authorize(started.url);
+    return client.login.callback(browserRequest(callbackUrl, started.cookie));
+  }
+
+  it('starts no session for a sign-in whose sid ended before the session was stored', async () => {
+    const setup_ = await setup();
+    const login = await redeemed(setup_);
+    const response = await setup_.sessions.backchannelLogout(
+      logoutPost(
+        new URLSearchParams({ logout_token: await setup_.server.logoutToken() }).toString()
+      )
+    );
+    expect(response.status).toBe(200);
+    expect(await rejection(setup_.sessions.create(login))).toMatchObject({
+      name: 'SessionError',
+      code: 'session_ended',
+    });
+    expect(await setup_.store.findBySid('session-0001')).toEqual([]);
+  });
+
+  it('starts one for a sign-in made after the sid ended, and for another client', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const setup_ = await setup();
+    const early = await redeemed(setup_);
+    await setup_.sessions.endSessionBySid('session-0001');
+    const other = createSessionManager({
+      client: clientFor(setup_.server, { clientId: 'client-0002' }),
+      store: setup_.store,
+    });
+    expect((await other.create(early)).session.sid).toBe('session-0001');
+    advance(2);
+    expect((await signIn(setup_)).session.sid).toBe('session-0001');
+  });
+
+  it('works with a store that keeps no ended sids', async () => {
+    const { markEnded: _mark, endedAt: _at, ...store } = createMemorySessionStore();
+    const setup_ = await setup({ sessions: { store } });
+    await signIn(setup_);
+    expect(await setup_.sessions.endSessionBySid('session-0001')).toBe(1);
+    expect((await signIn(setup_)).session.sid).toBe('session-0001');
+  });
+
   it('ends sessions by sid directly', async () => {
     const setup_ = await setup();
     await signIn(setup_);

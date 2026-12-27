@@ -271,7 +271,8 @@ export type SessionErrorCode =
   | 'session_not_found'
   /**
    * The session was ended now: its refresh token was refused (`invalid_grant`,
-   * revoked or replayed), or its access token expired with no refresh token.
+   * revoked or replayed), its access token expired with no refresh token, or
+   * its `sid` ended while the sign-in was completing.
    * The user signs in again.
    */
   | 'session_ended'

@@ -207,6 +207,20 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
     },
   },
   {
+    name: 'keeps when a sid ended, until its time is up',
+    async run({ makeStore, elapse }) {
+      const store = await makeStore();
+      if (store.markEnded === undefined || store.endedAt === undefined) return;
+      const key = newId();
+      assert((await store.endedAt(key)) === undefined, 'a sid that never ended has a mark');
+      await store.markEnded(key, 1_800_000_000, 1);
+      assert((await store.endedAt(key)) === 1_800_000_000, 'the mark was lost');
+      assert((await store.endedAt(newId())) === undefined, 'marks are not per key');
+      await elapse(1_500);
+      assert((await store.endedAt(key)) === undefined, 'the mark outlived its time');
+    },
+  },
+  {
     name: 'lets one holder take a session lock at a time',
     async run({ makeStore }) {
       const store = await makeStore();
