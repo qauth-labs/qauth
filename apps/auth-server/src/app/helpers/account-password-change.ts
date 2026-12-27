@@ -12,10 +12,8 @@ import type { PasswordRejectionReason } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
-import { endBrowserSessions } from './browser-session';
-import { sweepAfterSessionsEnded } from './ended-sessions-sweep';
 import type { EngineMailer } from './engine-mail';
-import { recordPasswordChange } from './password-reset';
+import { endAfterPasswordChange, endCodesAndFamiliesOf } from './password-change-endings';
 import { requestRealm } from './request-realm';
 import { emitUserEvent } from './user-events';
 
@@ -87,7 +85,7 @@ export interface PasswordChanger {
  * codes and refresh tokens ended (a refresh family names no session, so none
  * of them is the changing session's to keep) and `user.password_changed`
  * recorded. Then every sign-in in progress that began before ends at its next
- * round (`recordPasswordChange`), every other browser session ends, the
+ * round, every other browser session ends, the
  * changing session ({@link PasswordChanger.sid}) stays, and the "password
  * changed" notice goes out.
  */
@@ -179,8 +177,7 @@ export async function changePassword(
     if (updated.userId !== userId) throw new Error('the password credential changed hands');
     await fastify.repositories.userRequiredActions.remove(realm.id, userId, 'update_password', tx);
     await fastify.repositories.users.endSetupLink(realm.id, userId, tx);
-    await fastify.repositories.authorizationCodes.invalidateForUser(userId, tx);
-    await fastify.repositories.refreshTokens.revokeAllForUser(userId, 'password_changed', tx);
+    await endCodesAndFamiliesOf(fastify, userId, tx);
     await emitUserEvent(
       request,
       'urn:qauth:event:user.password_changed:v1-rc.0',
@@ -191,36 +188,7 @@ export async function changePassword(
   });
   if (!written) return { kind: 'wrong_password' };
 
-  // None of these can undo the change, and none may fail it: each is logged.
-  // The cutoff first: a sign-in that proved the old password and finishes
-  // after it gets no session, and one that finished before is ended below.
-  try {
-    await recordPasswordChange(fastify, realm.id, userId, Date.now());
-  } catch (error) {
-    fastify.log.error(
-      { err: error, realmId: realm.id },
-      'a password changed, but the sign-ins in progress could not be ended'
-    );
-  }
-  try {
-    await endBrowserSessions(fastify, realm.id, userId, {
-      reason: 'reset',
-      ...(changer.sid === undefined ? {} : { exceptSid: changer.sid }),
-    });
-  } catch (error) {
-    fastify.log.error(
-      { err: error, realmId: realm.id },
-      'a password changed, but the other sessions could not be ended'
-    );
-  }
-  try {
-    await sweepAfterSessionsEnded(fastify, userId, 'password_changed');
-  } catch (error) {
-    fastify.log.error(
-      { err: error, realmId: realm.id },
-      'a password changed, but what the other sessions opened meanwhile could not be ended'
-    );
-  }
+  await endAfterPasswordChange(fastify, { realmId: realm.id, userId }, changer.sid);
   input.mailer.sendUncounted(realm, credential.externalSub, { template: 'password_changed' });
   return { kind: 'changed' };
 }

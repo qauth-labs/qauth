@@ -1545,6 +1545,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   turn, so a rush of one delays the others by one turn at most.
   `PASSWORD_SIGN_IN_QUEUE_LIMIT` (64) bounds the sign-ins that wait: past it a
   sign-in is answered that the service is busy, and can be tried again.
+- **A password a sign-in asks for ends what the old one opened.** When a sign-in
+  sets a new password, because the old one is on the breach list or a required
+  action asks for it, the account's other sessions, its refresh tokens, its
+  unredeemed codes, its other sign-ins in progress and an unused reset link end,
+  as after a change in the account console. The sign-in itself goes on.
 - **An account keeps its claim when an admin changes its proved address.** Until
   the new address is proved, no registration or password reset at it ends or
   resets the account. The person signs in with their password, or opens a reset

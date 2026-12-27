@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServerPasswordUpdates, serverPasswordPorts } from './server-passwords';
 import { emitUserEvent } from './user-events';
 
+vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 vi.mock('./user-events', () => ({ emitUserEvent: vi.fn(async () => undefined) }));
 
 /**
@@ -24,9 +25,10 @@ const INPUT = {
   identifier: ADDRESS,
   password: 'a new password of some length',
   normalization: 'nfc' as const,
+  startedAt: 1_000,
 };
 
-function harness(user = { id: USER, enabled: true }) {
+function harness(user = { id: USER, enabled: true }, previousCutoff: string | null = null) {
   const order: string[] = [];
   const mailer = { sendUncounted: vi.fn(() => void order.push('mail')) };
   const findRealm = vi.fn(async (): Promise<typeof REALM | undefined> => REALM);
@@ -34,7 +36,13 @@ function harness(user = { id: USER, enabled: true }) {
   const fastify = {
     repositories: {
       realms: { findById: findRealm },
-      users: { findById: async () => user, ownContactAddress: async () => ADDRESS },
+      users: {
+        findById: async () => user,
+        ownContactAddress: async () => ADDRESS,
+        endSetupLink: async () => void order.push('link'),
+      },
+      authorizationCodes: { invalidateForUser: async () => void order.push('codes') },
+      refreshTokens: { revokeAllForUser: async () => void order.push('families') },
       userCredentials: {
         findByRealmProviderSub: async () => ({
           id: 'credential-1',
@@ -54,6 +62,18 @@ function harness(user = { id: USER, enabled: true }) {
       },
     },
     passwordHasher: { hashPassword: async () => 'new-hash' },
+    redis: {
+      set: async () => {
+        order.push('cutoff');
+        return previousCutoff;
+      },
+    },
+    sessionService: {
+      revokeAllForUser: async () => {
+        order.push('sessions');
+        return { sessions: [] };
+      },
+    },
     metrics: { securityNotices: { inc: vi.fn() } },
     log: { error },
   } as unknown as FastifyInstance;
@@ -65,7 +85,7 @@ describe('the forced password update of a sign-in (#693)', () => {
     vi.mocked(emitUserEvent).mockReset();
   });
 
-  it('records the change with the new password, and tells the account once it committed', async () => {
+  it('ends what the old password opened and records the change with it, and tells the account once it committed', async () => {
     const h = harness();
     vi.mocked(emitUserEvent).mockImplementationOnce(async () => {
       h.order.push('event');
@@ -76,7 +96,10 @@ describe('the forced password update of a sign-in (#693)', () => {
       mailer: h.mailer,
       requestOf: () => REQUEST,
     });
-    expect(await updates.replace(INPUT)).toEqual({ kind: 'replaced' });
+    expect(await updates.replace(INPUT)).toEqual({
+      kind: 'replaced',
+      endedBefore: expect.any(Number),
+    });
 
     expect(emitUserEvent).toHaveBeenCalledExactlyOnceWith(
       REQUEST,
@@ -87,7 +110,18 @@ describe('the forced password update of a sign-in (#693)', () => {
     expect(h.mailer.sendUncounted).toHaveBeenCalledExactlyOnceWith(REALM, ADDRESS, {
       template: 'password_changed',
     });
-    expect(h.order).toEqual(['event', 'commit', 'mail']);
+    expect(h.order).toEqual([
+      'link',
+      'codes',
+      'families',
+      'event',
+      'commit',
+      'cutoff',
+      'sessions',
+      'codes',
+      'families',
+      'mail',
+    ]);
   });
 
   it('records and mails nothing for an update that wrote nothing', async () => {
@@ -110,11 +144,50 @@ describe('the forced password update of a sign-in (#693)', () => {
       requestOf: () => REQUEST,
     });
 
-    expect(await updates.replace(INPUT)).toEqual({ kind: 'replaced' });
+    expect(await updates.replace(INPUT)).toMatchObject({ kind: 'replaced' });
     expect(h.error).toHaveBeenCalledExactlyOnceWith(
       { err: expect.any(Error), realmId: REALM.id },
       'a password was updated at a sign-in, but its security notice failed'
     );
+  });
+
+  it.each([
+    ['999', true],
+    ['1000', false],
+    ['5000', false],
+  ])(
+    'keeps its own cutoff in place of one at %s for a sign-in begun at 1000: %s',
+    async (previous, own) => {
+      const h = harness(undefined, previous);
+      const updates = createServerPasswordUpdates(h.fastify, {
+        mailer: h.mailer,
+        requestOf: () => REQUEST,
+      });
+      expect(Object.hasOwn(await updates.replace(INPUT), 'endedBefore')).toBe(own);
+    }
+  );
+
+  it('names no cutoff when none could be written, and still ends the rest', async () => {
+    const h = harness();
+    (h.fastify as unknown as { redis: unknown }).redis = {
+      set: async () => {
+        throw new Error('redis is down');
+      },
+    };
+    const updates = createServerPasswordUpdates(h.fastify, {
+      mailer: h.mailer,
+      requestOf: () => REQUEST,
+    });
+
+    expect(await updates.replace(INPUT)).toEqual({ kind: 'replaced' });
+    expect(h.order.slice(h.order.indexOf('commit'))).toEqual([
+      'commit',
+      'sessions',
+      'codes',
+      'families',
+      'mail',
+    ]);
+    expect(h.error).toHaveBeenCalledOnce();
   });
 
   it('gives a check outside a sign-in the policy, and no way to write', () => {

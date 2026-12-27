@@ -289,6 +289,13 @@ export interface SignedIn {
    */
   readonly recoveryCode?: true;
   /**
+   * The `endedBefore` of the forced password update this sign-in made
+   * (`PasswordReplacement`): the cutoff it left is not for this sign-in, which
+   * the transport must know when it asks whether a change overtook it. Absent
+   * otherwise.
+   */
+  readonly ownPasswordChange?: number;
+  /**
    * The account's new credentials (#1064) the sign-in bound or proved: a
    * passkey or an authenticator app inside the window that follows a
    * binding after a password-only sign-in. The transport records them on the

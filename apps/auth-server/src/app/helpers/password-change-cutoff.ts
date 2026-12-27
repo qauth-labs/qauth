@@ -25,18 +25,23 @@ export const PASSWORD_CHANGE_CUTOFF_TTL_MS =
 /**
  * Record that the user's password changed at `at` (epoch ms, #844): a sign-in in progress that began no later than it belongs to
  * the old password, and its next round ends it.
+ *
+ * @returns the time this one took the place of, or `null` for none: one
+ *   atomic exchange, so no change between two reads is missed
  */
 export async function recordPasswordChange(
   fastify: Pick<FastifyInstance, 'redis'>,
   realmId: string,
   userId: string,
   at: number
-): Promise<void> {
+): Promise<number | null> {
   if (!Number.isSafeInteger(at) || at <= 0) throw new Error('not a password change time');
-  await fastify.redis.set(
+  const previous = await fastify.redis.set(
     REDIS_KEYS.PASSWORD_CHANGED(realmId, userId),
     String(at),
     'PX',
-    PASSWORD_CHANGE_CUTOFF_TTL_MS
+    PASSWORD_CHANGE_CUTOFF_TTL_MS,
+    'GET'
   );
+  return previous === null ? null : Number(previous);
 }

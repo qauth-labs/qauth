@@ -610,7 +610,8 @@ export function createInteractionEngines(
       // its account's last reset ends, as does one that began before the
       // person last changed its password (#844).
       sessionEpochs: {
-        notBefore: ({ realmId, userId }) => signInNotBefore(fastify, realmId, userId),
+        notBefore: ({ realmId, userId, ownChange }) =>
+          signInNotBefore(fastify, realmId, userId, ownChange),
       },
       hooks: { ladder: ladder.ladder, limits, ...(fipa ? { request: fipaRequestChecks } : {}) },
       steps: [captcha],
@@ -781,6 +782,9 @@ export function decisionOf(
             : { newCredentialIds: [...result.signIn.newCredentials] }),
           ...(result.signIn.upstream === undefined ? {} : { upstream: result.signIn.upstream }),
           ...(result.signIn.silent === true ? { silentSignIn: true as const } : {}),
+          ...(result.signIn.ownPasswordChange === undefined
+            ? {}
+            : { ownPasswordChange: result.signIn.ownPasswordChange }),
           // What a wallet's credential established (#237), which `acr` says.
           ...(result.signIn.wallet === undefined
             ? {}

@@ -943,6 +943,9 @@ describe('the repository password updates (#635)', () => {
           calls.push(`user:${realmId}:${id}:${tx}`);
           return state.user;
         },
+        endSetupLink: async (realmId, userId, tx) => {
+          calls.push(`link:${realmId}:${userId}:${tx}`);
+        },
       },
       userRequiredActions: {
         remove: async (realmId, userId, action, tx) => {
@@ -962,6 +965,7 @@ describe('the repository password updates (#635)', () => {
     });
     const committed = vi.fn(async ({ userId }: ReplacedPassword) => {
       calls.push(`committed:${userId}`);
+      return { endedBefore: 1_000 };
     });
     const updates = createRepositoryPasswordUpdates(
       repos,
@@ -982,11 +986,12 @@ describe('the repository password updates (#635)', () => {
     identifier: IDENTIFIER,
     password: 'a new password of some length',
     normalization: 'nfc' as const,
+    startedAt: 500,
   };
 
   it('writes the new hash, clears the mark and the required action and records it, in one transaction, then tells of it', async () => {
     const { updates, calls, written, hash } = stubUpdates();
-    expect(await updates.replace(input)).toEqual({ kind: 'replaced' });
+    expect(await updates.replace(input)).toEqual({ kind: 'replaced', endedBefore: 1_000 });
     expect(hash).toHaveBeenCalledWith(input.password);
     expect(calls).toEqual([
       `credential:${REALM}:password:${IDENTIFIER}:tx-1`,
@@ -994,6 +999,7 @@ describe('the repository password updates (#635)', () => {
       'update:cred-1:tx-1',
       `clear:${REALM}:password:${IDENTIFIER}:tx-1`,
       `remove:${REALM}:${USER}:update_password:tx-1`,
+      `link:${REALM}:${USER}:tx-1`,
       `recorded:${USER}:native-app:tx-1`,
       'commit',
       `committed:${USER}`,

@@ -622,7 +622,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.password_changed v1-rc.0
 
-**Password changed.** A person changed their account's password, and the new one met the realm's password policy. They changed it through the account API, with the current one and after a fresh sign-in with the account's strongest factor: every other browser session and every refresh token of the account ended, and the session the change was made in stays. Or a sign-in asked for a new one before it completed, because the password is on the breach list or a required action asks for it: that ends no session and no refresh token. The person is told by email.
+**Password changed.** A person changed their account's password, and the new one met the realm's password policy. They changed it through the account API, with the current one and after a fresh sign-in with the account's strongest factor: every other browser session and every refresh token of the account ended, and the session the change was made in stays. Or a sign-in asked for a new one before it completed, because the password is on the breach list or a required action asks for it: every browser session and every refresh token of the account ended, and that sign-in went on. The person is told by email.
 
 - Identifier: `urn:qauth:event:user.password_changed:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0

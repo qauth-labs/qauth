@@ -96,20 +96,31 @@ export async function passwordChangeNotBefore(
  * The time at or before which a sign-in in progress of the user belongs to
  * an old password, for the sign-in engine's `sessionEpochs` port: the later
  * of its last reset, with the margin, and its last password change; `null`
- * for neither.
+ * for neither. `ownChange` is the cutoff of the password change the sign-in
+ * made itself, which is not for it ({@link othersChange}).
  */
 export async function signInNotBefore(
   fastify: FastifyInstance,
   realmId: string,
-  userId: string
+  userId: string,
+  ownChange?: number
 ): Promise<number | null> {
-  const [reset, changed] = await Promise.all([
+  const [reset, change] = await Promise.all([
     resetNotBefore(fastify, realmId, userId),
     passwordChangeNotBefore(fastify, realmId, userId),
   ]);
+  const changed = othersChange(change, ownChange);
   if (reset === null) return changed;
   if (changed === null) return reset;
   return Math.max(reset, changed);
+}
+
+/**
+ * The last password change, unless it is the one the sign-in made itself (its
+ * forced update, #635): one made after it wrote another time.
+ */
+function othersChange(changed: number | null, ownChange: number | undefined): number | null {
+  return changed === ownChange ? null : changed;
 }
 
 /**
@@ -119,16 +130,18 @@ export async function signInNotBefore(
  * so no order of the two leaves it live: a change that writes its cutoff
  * after this read finds the session among those it ends. The reset counts
  * without its margin: a sign-in with the new password right after it stands.
+ * `ownChange` is the cutoff of the change the sign-in made itself.
  */
 export async function signInOvertaken(
   fastify: FastifyInstance,
   realmId: string,
   userId: string,
-  receivedAt: number
+  receivedAt: number,
+  ownChange?: number
 ): Promise<boolean> {
   const [reset, changed] = await Promise.all([
     fastify.sessionEpochs.lastReset({ realmId, userId }),
     passwordChangeNotBefore(fastify, realmId, userId),
   ]);
-  return [reset, changed].some((at) => at !== null && at >= receivedAt);
+  return [reset, othersChange(changed, ownChange)].some((at) => at !== null && at >= receivedAt);
 }

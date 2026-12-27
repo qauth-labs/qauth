@@ -358,6 +358,8 @@ export interface InteractionSignIn {
    * fresh-authentication guard.
    */
   readonly recoveryCodeUsed?: boolean;
+  /** The cutoff of the password change the sign-in made itself (`signInOvertaken`). */
+  readonly ownPasswordChange?: number;
   /**
    * The account's new credentials the sign-in bound or proved (#1064): the
    * session records them.
@@ -2224,7 +2226,13 @@ async function settleAnswer(
   // checked: the refusal ends the session just created.
   if (
     signIn.issuedAt !== undefined &&
-    (await signInOvertaken(request.server, taken.realmId, signIn.userId, signIn.issuedAt))
+    (await signInOvertaken(
+      request.server,
+      taken.realmId,
+      signIn.userId,
+      signIn.issuedAt,
+      signIn.ownPasswordChange
+    ))
   ) {
     refuse(request, 'session_ended');
   }

@@ -563,9 +563,16 @@ export function createChallengeRounds(
           // The password changed, or a credential went, while this round was
           // checked: the session just written ends, and its code with it. A
           // registration or a reset proved no older password.
+          const signedIn = signedInOf(result.signIn);
           if (
-            signedInOf(result.signIn) !== null &&
-            (await signInOvertaken(fastify, realm.id, result.signIn.subject, receivedAt))
+            signedIn !== null &&
+            (await signInOvertaken(
+              fastify,
+              realm.id,
+              signedIn.subject,
+              receivedAt,
+              signedIn.ownPasswordChange
+            ))
           ) {
             if (minted.sid !== null) {
               await endBrowserSession(

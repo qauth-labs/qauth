@@ -421,8 +421,15 @@ export type NewPasswordCheck =
 
 /** What replacing a password found. */
 export type PasswordReplacement =
-  /** The new password is stored, and the account's `update_password` required action cleared. */
-  | { readonly kind: 'replaced' }
+  /**
+   * The new password is stored, and the account's `update_password` required
+   * action cleared. `endedBefore` is the time the change left the account's
+   * other sign-ins ended at, in epoch milliseconds: the transaction that made
+   * the change keeps it, so it does not end itself. Absent when the change
+   * could leave none, and when another change since the transaction began
+   * already ended it.
+   */
+  | { readonly kind: 'replaced'; readonly endedBefore?: number }
   /**
    * Nothing was written: the account is disabled (`account_disabled`), or
    * the identifier names no password credential of the subject
@@ -464,6 +471,8 @@ export interface PasswordUpdates {
     readonly identifier: string;
     readonly password: string;
     readonly normalization: PasswordNormalization;
+    /** When the transaction began, in epoch milliseconds. */
+    readonly startedAt: number;
   }): Promise<PasswordReplacement>;
 }
 
@@ -669,8 +678,16 @@ export interface SessionEpochReader {
    * account no longer counts: when its password was last reset, with the
    * transport's allowance for clock skew. `null` when it never was. A throw
    * refuses the round.
+   *
+   * `ownChange` is the `endedBefore` of the password change the transaction
+   * made itself ({@link PasswordReplacement}): that change does not count, and
+   * any other does.
    */
-  notBefore(input: { readonly realmId: string; readonly userId: string }): Promise<number | null>;
+  notBefore(input: {
+    readonly realmId: string;
+    readonly userId: string;
+    readonly ownChange?: number;
+  }): Promise<number | null>;
 }
 
 /** One account of a realm, as the recovery-code port names it. */

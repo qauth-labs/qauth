@@ -108,6 +108,12 @@ export interface SignInTransaction {
    */
   readonly updatePasswordRequired?: true;
   /**
+   * The time the forced update of this transaction left the account's other
+   * sign-ins ended at (`PasswordReplacement.endedBefore`), in epoch
+   * milliseconds: that cutoff is not for this transaction.
+   */
+  readonly ownPasswordChange?: number;
+  /**
    * The upstream identity provider this transaction last sent the person to
    * (#639): only its callback may complete the transaction. Once that
    * callback proved the account, `address` is the address the provider gave,
@@ -350,6 +356,7 @@ export const signInTransactionSchema = z.strictObject({
   emailCode: heldEmailCodeSchema.optional(),
   breachedPassword: z.literal(true).optional(),
   updatePasswordRequired: z.literal(true).optional(),
+  ownPasswordChange: z.int().positive().optional(),
   upstream: z
     .strictObject({
       provider: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
@@ -437,6 +444,7 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
     emailCode,
     breachedPassword,
     updatePasswordRequired,
+    ownPasswordChange,
     upstream,
     wallet,
     flow,
@@ -502,6 +510,7 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
   if (breachedPassword === true && subject === undefined) return null;
   // A required action is read only once a factor fixed the subject.
   if (updatePasswordRequired === true && subject === undefined) return null;
+  if (ownPasswordChange !== undefined && subject === undefined) return null;
   // The provider's address is kept only once its callback fixed the subject.
   if ((upstream?.address !== undefined || upstream?.fresh === true) && subject === undefined) {
     return null;
@@ -581,6 +590,7 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
     ...(emailCode === undefined ? {} : { emailCode }),
     ...(breachedPassword === undefined ? {} : { breachedPassword }),
     ...(updatePasswordRequired === undefined ? {} : { updatePasswordRequired }),
+    ...(ownPasswordChange === undefined ? {} : { ownPasswordChange }),
     ...(upstream === undefined
       ? {}
       : {

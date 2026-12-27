@@ -512,9 +512,11 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     plugins: ['breachedPasswords', 'password', 'sessions'],
     repositories: [
       'adminGrants',
+      'authorizationCodes',
       'events',
       'oauthClients',
       'realms',
+      'refreshTokens',
       'userAttributes',
       'userCredentials',
       'userRequiredActions',

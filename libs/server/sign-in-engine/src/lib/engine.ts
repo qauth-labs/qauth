@@ -3637,9 +3637,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // password opened, a browser session and a transaction alike.
     const { sessionEpochs } = deps;
     if (sessionEpochs !== undefined && state.transaction.subject !== undefined) {
-      const userId = state.transaction.subject;
+      const { subject: userId, ownPasswordChange: ownChange } = state.transaction;
       const notBefore = await fromStore('sessionEpochs', async () => {
-        const value: unknown = await sessionEpochs.notBefore({ realmId, userId });
+        const value: unknown = await sessionEpochs.notBefore({
+          realmId,
+          userId,
+          ...(ownChange === undefined ? {} : { ownChange }),
+        });
         if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
           throw new Error('not a session epoch');
         }
@@ -4490,12 +4494,21 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
               realmId,
               clientId,
               userId: subject,
+              startedAt: state.transaction.createdAt,
               identifier,
               password,
               normalization,
             })
           );
-          if (replaced?.kind === 'replaced') return null;
+          if (replaced?.kind === 'replaced') {
+            if (replaced.endedBefore !== undefined) {
+              state.transaction = {
+                ...state.transaction,
+                ownPasswordChange: replaced.endedBefore,
+              };
+            }
+            return null;
+          }
           const reason = replaced?.kind === 'refused' ? replaced.reason : undefined;
           if (reason !== 'account_disabled' && reason !== 'subject_mismatch') {
             throw new SignInStoreUnavailableError(
@@ -5417,7 +5430,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       state.transaction.verified.some((step) => step.step === 'upstream')
         ? []
         : undefined);
-    const { authTime, identifier, wallet } = state.transaction;
+    const { authTime, identifier, wallet, ownPasswordChange } = state.transaction;
     if (amr === undefined || authTime === undefined) {
       throw new Error('sign-in engine: complete without a factor');
     }
@@ -5448,6 +5461,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         ...(upstream === undefined ? {} : { upstream }),
         ...(wallet === undefined ? {} : { wallet: Object.freeze({ ...wallet }) }),
         ...(silent ? { silent: true as const } : {}),
+        ...(ownPasswordChange === undefined ? {} : { ownPasswordChange }),
       }),
     });
   }

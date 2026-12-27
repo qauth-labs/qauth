@@ -504,7 +504,9 @@ with no usable second factor sets one up, and is never asked for a code in its
 place. An account that holds a usable authenticator app or a passkey has done
 `setup_mfa`, and one that holds a passkey has done `setup_passkey`: the
 sign-in clears it and asks nothing. An action leaves the account's list once
-the person has done it. A sign-in on a client that cannot show the step, such
+the person has done it. A new password asked for this way ends the account's
+other sessions, its refresh tokens and its unused reset link, as any change of
+the password does, and the sign-in goes on. A sign-in on a client that cannot show the step, such
 as the first-party login endpoint's set-up, is sent to the hosted pages.
 
 A required action adds a duty and takes no protection away, so it is a write:
