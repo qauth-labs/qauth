@@ -1,6 +1,7 @@
 import {
   APPROVAL_SCRIPT_URL,
   CHALLENGE_SCRIPT_URL,
+  CONSENT_SCRIPT_URL,
   DEVICE_CODE_SCRIPT_URL,
   DEVICE_CONFIRM_SCRIPT_URL,
   HOSTED_CHALLENGE_SCRIPT_URL,
@@ -116,7 +117,8 @@ const PASSKEY_STEPS: ReadonlySet<string> = new Set([
  * for a wallet and say how it ended; the device code's
  * (`enhance/device-code.js`) and the device confirmation's
  * (`enhance/device-confirm.js`, #661), each after the sign-in script on its
- * step's page; the profile script (`enhance/profile.js`, #1506) before the
+ * step's page; the consent's (`enhance/consent.js`) after the sign-in script on
+ * the `consent` step's; the profile script (`enhance/profile.js`, #1506) before the
  * sign-in script, which sends its answer, on the `profile` step's; and none for any other. The start page's route asks for them only when the app shows a
  * screen for the step; its error page loads the copy script alone.
  */
@@ -160,6 +162,12 @@ export function pageScripts(
     return [
       { src: SIGN_IN_SCRIPT_URL, defer: true },
       { src: DEVICE_CONFIRM_SCRIPT_URL, defer: true },
+    ];
+  }
+  if (step === CONSENT_STEP) {
+    return [
+      { src: SIGN_IN_SCRIPT_URL, defer: true },
+      { src: CONSENT_SCRIPT_URL, defer: true },
     ];
   }
   if (SIGN_IN_SCRIPT_STEPS.has(step)) {

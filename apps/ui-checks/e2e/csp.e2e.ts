@@ -1657,6 +1657,8 @@ test.describe('the device code screens', () => {
         await page.keyboard.press('Tab');
       }
       await expect(press(page, name)).toBeFocused();
+      // Allow waits until the page has been in front of the person for a second.
+      await expect(press(page, name)).toBeEnabled();
       await page.keyboard.press('Enter');
       await expect(heading(page)).toHaveText(next);
       await page.waitForLoadState('networkidle');
