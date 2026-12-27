@@ -1407,7 +1407,8 @@ What happens:
   session ends at once: QAuth revokes it, takes it out of the session cookie,
   which keeps the browser's other accounts signed in (#548) and is cleared
   when none is left, and goes back to the registered URI with `state`, or
-  shows "You are signed out". The hint's `sid` must be that session's: a
+  shows "You are signed out", or, while the browser keeps other accounts, "This
+  account is signed out" with a link to sign out of them too. The hint's `sid` must be that session's: a
   hint from another session of the account,
   or one without `sid` (an ID token minted before ID tokens carried it), is
   suspect (§2) and gets the confirmation step. So does a hint of an app that

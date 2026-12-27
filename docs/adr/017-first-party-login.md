@@ -1203,7 +1203,8 @@ no `amr` or `auth_time`, and it cannot satisfy `max_age` or `prompt=login`.
     hours, which answers the same 429. The per-IP and per-FiPA-client caps still apply to both.
   - Mail that carries no code does not count toward these caps and is never suppressed by them. The
     disable and send-ceiling notices go out at most once per account per 24 hours, and the disable
-    notice carries the same pass.
+    notice carries the same pass. The notice that somebody asked to change their own address to
+    this one goes out at most once per address per 24 hours.
 - New templates: the code (verify, confirm, recovery), "an account already exists", "your password
   was changed", "your password was disabled after too many attempts" and the send-ceiling notice;
   from F2b and F2c also "a second factor was disabled", "a wrong second factor was entered after a

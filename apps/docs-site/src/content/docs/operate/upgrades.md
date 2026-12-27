@@ -4301,6 +4301,13 @@ that has no consent, code, refresh token or session, and no scopes from an
 operator, has a day to obtain a token; then the hourly `purge-expired` job
 deletes it. No role needs a new grant.
 
+### An index for the account security log
+
+Migration 0140 adds an index on `events` and replaces the function that reads a
+page of the account security log, with the same answers. Building the index
+reads `events` once and locks its writes until the migration commits, so on a
+large table run the upgrade at a quiet hour. No role needs a new grant.
+
 ### The size of a realm file import
 
 An import through the admin API takes a file of at most 5,000 entries and makes

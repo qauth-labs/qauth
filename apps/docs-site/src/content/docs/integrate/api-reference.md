@@ -1549,12 +1549,12 @@ the address it signs in with (`use: sign_in`); one without adds or changes its c
 capped sender, valid ten minutes; nothing changes until it is confirmed, and a new start replaces
 one not yet confirmed. The answer is the same `202` `{ use, expiresAt }`, in body and timing,
 whether or not the new address is another account's sign-in address: that account's owner gets the
-"account already exists" notice and no code goes out, so the change cannot be confirmed. The other
+"account already exists" notice, at most once a day, and no code goes out, so the change cannot be confirmed. The other
 `use`, and the address the account has already, are `409` `conflict`; a sign-in address change in
 a realm that keeps it for an admin is `403` `disabled_by_realm`. The send caps count the account in
 place of an end-user IP: past ten starts an hour, as past the per-address ceiling of 30 a day, the
 answer is `429` with `Retry-After`; past three in fifteen minutes to one address, the code is
-quietly not sent.
+quietly not sent, and the start counts all the same.
 Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.
 **`202 Accepted`**. Errors: `400`, `401`, `403`, `409`, `429`, `503`.
 

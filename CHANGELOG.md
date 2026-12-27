@@ -1876,6 +1876,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The account API and the sign-in pages, small corrections.** The current
+  password is refused as the new one, with the reason `blocklisted`. New
+  recovery codes answer `409` `conflict` to a sign-in with the password alone
+  while a second factor is new. Every start of an address change counts on the
+  account's ten an hour, and the owner of a taken address is told once a day.
+  The account API counts `RATE_LIMIT_MAX` for each client a sign-in uses. An
+  action an admin asked for that the person then reports is listed as reported.
+  A sign-out that leaves other accounts signed in says so. After a password
+  reset, an account that owes `setup_mfa` or `setup_passkey` signs in and sets
+  it up before an app gets a code. A page of the account security log reads only
+  the events it lists. **Upgrading:** migration 0140 adds an index on `events`;
+  see the [upgrade guide](https://docs.qauth.dev/operate/upgrades/#an-index-for-the-account-security-log).
 - **The admin API looks up the hosts a request names before it opens a
   transaction**, so a slow name server holds no database connection.
 - **`@qauth-labs/admin` cleans a server's error text in time that grows with its

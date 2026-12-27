@@ -506,14 +506,16 @@ place. An account that holds a usable authenticator app or a passkey has done
 sign-in clears it and asks nothing. An action leaves the account's list once
 the person has done it. A new password asked for this way ends the account's
 other sessions, its refresh tokens and its unused reset link, as any change of
-the password does, and the sign-in goes on. A sign-in on a client that cannot show the step, such
+the password does, and the sign-in goes on. The current password is not taken as
+the new one. A sign-in on a client that cannot show the step, such
 as the first-party login endpoint's set-up, is sent to the hosted pages.
 
 A required action adds a duty and takes no protection away, so it is a write:
 no approval, no `If-Match`. Requiring an action the account owes already keeps
 the first request and answers `changed: false`. The list shows each action
 once, with who asked first (an admin, or the person reporting a sign-in that
-was not theirs) and when. Clearing one an admin asked for answers `204`; an
+was not theirs) and when; an action an admin asked for that the person then
+reported too is listed as reported. Clearing one an admin asked for answers `204`; an
 `update_password` the person asked for is cleared only by a new password
 (`409`). `complete_profile` shows the person the
 [profile details](/integrate/hosted-ui/#the-profile-details) that are theirs to
