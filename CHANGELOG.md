@@ -1240,6 +1240,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `account.addressChange.confirm` answer `429` `too_many_requests`.
 - **Ending all of a person's sessions takes time in proportion to their
   number.**
+- **The first grant of an account needs authority over accounts.** Making an
+  admin of an account that is none takes `users.security` and `users.delete` in
+  the realm, beside what the grant already needs. `security-admin`
+  holds both. **Upgrading:** give both to a role of your own whose holders make
+  admins.
+- **A realm holds at most 50 webhook subscriptions**, disabled ones among them;
+  one more answers `422`. A realm that holds more keeps them.
+- **The remote signer shares its connections between the realms.** At most 8 of
+  a realm's calls are in flight and 128 wait, for a second at most; one more
+  answers `503`. A realm's slow calls open a circuit of its own.
+- **Uploaded pictures are decoded on a thread of their own**, one at a time, with
+  the realms in turn. An upload that finds its realm's few places taken answers
+  `503` with `Retry-After`.
+- **A realm's policies are at most 524,288 characters long together, as JSON.**
+  An update past that answers `422`, unless it makes longer ones shorter. A
+  process checks a stored document once, until it changes.
 - **BREAKING: `docker-compose.yml` asks for `DB_PASSWORD` and `REDIS_PASSWORD`,
   and publishes PostgreSQL and Redis on `127.0.0.1` alone.** `docker compose`
   stops while one of the two is unset. `REDIS_PASSWORD` is now Redis's password
@@ -1838,6 +1854,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The admin API looks up the hosts a request names before it opens a
+  transaction**, so a slow name server holds no database connection.
+- **`@qauth-labs/admin` cleans a server's error text in time that grows with its
+  length and no faster.**
 - **Rate limits for backends that serve many people from one address.** The
   account API counts `RATE_LIMIT_MAX` for each sign-in, not for each address. At
   `/oauth/token` and `/oauth/revoke`, a client that proves its credential has 600
