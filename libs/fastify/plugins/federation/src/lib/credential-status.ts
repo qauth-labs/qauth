@@ -73,6 +73,11 @@ export interface ConfiguredCredentialStatusOptions {
    */
   readonly signerDelegations?: Readonly<Record<string, string>>;
   /**
+   * `OID4VP_STATUS_LIST_MAX_AGE`: the oldest a Status List Token without `exp`
+   * may be, in seconds. Absent: the checker's own default.
+   */
+  readonly maxTokenAgeSeconds?: number;
+  /**
    * Audit sink. Wire it to the SERVER logger.
    *
    * Every check reports here, accepted ones included, so a revocation-rejection
@@ -183,6 +188,9 @@ export function createConfiguredCredentialStatusChecker(
     uriAllowlist: createStatusListUriAllowlist(options.uriAllowlist),
     signerDelegations: createStatusListSignerDelegations(options.signerDelegations),
     breaker: createStatusEndpointBreaker(),
+    ...(options.maxTokenAgeSeconds === undefined
+      ? {}
+      : { maxTokenAgeSeconds: options.maxTokenAgeSeconds }),
     ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {}),
   });
 }

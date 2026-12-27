@@ -294,6 +294,7 @@ function credentialStatusChecker(): CredentialStatusChecker | undefined {
       ...(env.OID4VP_STATUS_LIST_SIGNERS === undefined
         ? {}
         : { signerDelegations: env.OID4VP_STATUS_LIST_SIGNERS }),
+      maxTokenAgeSeconds: env.OID4VP_STATUS_LIST_MAX_AGE,
       onAudit: recordCredentialStatusAudit,
     });
     credentialStatusCheckerBuilt = true;

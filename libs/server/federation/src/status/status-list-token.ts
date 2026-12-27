@@ -10,7 +10,9 @@ import {
   type StatusListTrustAnchors,
 } from './status-list-chain';
 import {
+  DEFAULT_STATUS_LIST_MAX_AGE_SECONDS,
   MAX_STATUS_LIST_TOKEN_BYTES,
+  STATUS_LIST_ISSUE_TIME_TOLERANCE_SECONDS,
   STATUS_LIST_TOKEN_TYP,
   type StatusListBitWidth,
 } from './status-list-spec';
@@ -132,7 +134,7 @@ export interface VerifiedStatusList {
    * budget (draft-14 §5.1).
    */
   readonly ttlSeconds?: number;
-  /** `exp` as epoch milliseconds when present. */
+  /** When the list stops being good: `exp`, or the greatest age without one, in epoch milliseconds. */
   readonly expiresAtMs?: number;
 }
 
@@ -151,6 +153,11 @@ export interface VerifyStatusListTokenOptions {
   readonly anchors: StatusListTrustAnchors;
   /** Reference time for signature expiry and certificate validity. */
   readonly now: Date;
+  /**
+   * The oldest a token without `exp` may be, in seconds from its `iat`. Defaults
+   * to {@link DEFAULT_STATUS_LIST_MAX_AGE_SECONDS}.
+   */
+  readonly maxAgeSeconds?: number;
   /** Clock skew tolerance in seconds for `exp`. Defaults to zero. */
   readonly clockToleranceSeconds?: number;
   /**
@@ -330,9 +337,31 @@ export async function verifyStatusListToken(
   }
 
   // draft-14 §5.1 makes `iat` mandatory. Enforced because a token with no
-  // issuance time cannot be reasoned about for freshness at all.
+  // issuance time cannot be reasoned about for freshness at all. One from the
+  // future would stay fresh for as long as it is ahead.
   const iat = claims['iat'];
   if (typeof iat !== 'number' || !Number.isFinite(iat)) {
+    return { outcome: 'rejected', reason: 'token-unverifiable' };
+  }
+  const nowSeconds = now.getTime() / 1000;
+  const issueTolerance = Math.max(
+    options.clockToleranceSeconds ?? 0,
+    STATUS_LIST_ISSUE_TIME_TOLERANCE_SECONDS
+  );
+  if (iat > nowSeconds + issueTolerance) {
+    return { outcome: 'rejected', reason: 'token-unverifiable' };
+  }
+
+  // `exp` is optional (draft-14 §5.1). Without it nothing in the token says when
+  // it stops being true, so whoever serves the list could serve an old one for
+  // good. The age is the operator's to bound: `ttl` is not used for it, since it
+  // counts from the fetch and says when to ask again (§13.7).
+  const exp = claims['exp'];
+  const expiresAtSeconds =
+    typeof exp === 'number' && Number.isFinite(exp)
+      ? exp
+      : iat + (options.maxAgeSeconds ?? DEFAULT_STATUS_LIST_MAX_AGE_SECONDS);
+  if (exp === undefined && expiresAtSeconds <= nowSeconds) {
     return { outcome: 'rejected', reason: 'token-unverifiable' };
   }
 
@@ -356,7 +385,6 @@ export async function verifyStatusListToken(
   }
 
   const ttl = claims['ttl'];
-  const exp = claims['exp'];
 
   return {
     outcome: 'verified',
@@ -370,7 +398,7 @@ export async function verifyStatusListToken(
       ...(typeof ttl === 'number' && Number.isFinite(ttl) && ttl > 0
         ? { ttlSeconds: Math.floor(ttl) }
         : {}),
-      ...(typeof exp === 'number' && Number.isFinite(exp) ? { expiresAtMs: exp * 1000 } : {}),
+      expiresAtMs: expiresAtSeconds * 1000,
     }),
   };
 }
