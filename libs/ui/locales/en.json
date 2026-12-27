@@ -10007,6 +10007,14 @@
     "message": "Member",
     "description": "The diff's row of an account added to or taken out of a group."
   },
+  "admin.groups.field.member-identifier": {
+    "message": "Signs in with",
+    "description": "The diff's row of what that account signs in with, such as its email address, under its name."
+  },
+  "admin.groups.field.member-id": {
+    "message": "Account ID",
+    "description": "The diff's row of that account's id, which tells two accounts of the same name apart."
+  },
   "admin.groups.field.created": {
     "message": "Created",
     "description": "When the group was created."
