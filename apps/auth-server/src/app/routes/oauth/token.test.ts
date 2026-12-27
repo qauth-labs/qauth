@@ -8074,6 +8074,46 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     );
   });
 
+  describe('a CIMD agent whose client_id a request may name as its resource', () => {
+    const CIMD_AGENT = 'https://mcp.example.com/client.json';
+
+    /** The exchange by the CIMD agent of a token `issuedTo` got, whose stored audience is `audience`. */
+    async function exchangeBy(issuedTo: string, audience: string[] | null) {
+      const { fastify, ctx, client, subjectPayload } = setupExchangeStub({
+        subjectAud: [CIMD_AGENT],
+        bindAgentInAud: false,
+      });
+      const agent = { ...client, clientId: CIMD_AGENT, metadata: { registrationType: 'cimd' } };
+      const app = { ...client, id: 'app-row', clientId: 'original-app-client', audience };
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockImplementation(
+        async (_realm: string, clientId: string) => (clientId === CIMD_AGENT ? agent : app)
+      );
+      subjectPayload.clientId = issuedTo;
+      return { fastify, answer: invoke(fastify, ctx, exchangeRequest({ client_id: CIMD_AGENT })) };
+    }
+
+    it('may not exchange a token another client asked for that resource', async () => {
+      const { fastify, answer } = await exchangeBy('original-app-client', null);
+      await expect(answer).rejects.toThrow(InvalidRequestError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        TOKEN_REQUEST_FAILED,
+        { grantType: GRANT, error: 'invalid_request', reason: 'subject_token_audience_requested' },
+        expect.objectContaining({ clientId: CIMD_AGENT })
+      );
+    });
+
+    it('may exchange one of a client whose stored audience names it, and one of its own', async () => {
+      await (
+        await exchangeBy('original-app-client', [CIMD_AGENT])
+      ).answer;
+      await (
+        await exchangeBy(CIMD_AGENT, null)
+      ).answer;
+    });
+  });
+
   it('mints a delegated token: sub=user, act.sub=agent, preserved scope+aud', async () => {
     // Subject token minted for both a resource and the agent (so GATE 3c binds);
     // with no narrowing requested the delegated aud is preserved verbatim.

@@ -3580,6 +3580,23 @@ async function handleTokenExchange(
     await emitRequestFailed(ctx, 'invalid_request', 'subject_token_audience_mismatch');
     throw new InvalidRequestError('subject_token was not issued for this client');
   }
+  // A CIMD client's `client_id` is a URL, and so is a resource: any client may
+  // have asked for a token for it (`resource`, RFC 8707). That names a resource
+  // server, not an agent that may act for the person. Another client's token is
+  // taken only when that client's own audience, which an operator sets, lists
+  // this agent.
+  if (
+    isCimdClient({ metadata: client.metadata ?? null }) &&
+    subjectPayload.clientId !== client.clientId
+  ) {
+    const issuedTo = subjectPayload.clientId
+      ? await fastify.repositories.oauthClients.findByClientId(ctx.realmId, subjectPayload.clientId)
+      : undefined;
+    if (!issuedTo?.audience?.includes(client.clientId)) {
+      await emitRequestFailed(ctx, 'invalid_request', 'subject_token_audience_requested');
+      throw new InvalidRequestError('subject_token was not issued for this client');
+    }
+  }
 
   // A DPoP-bound subject token (RFC 9449, #480) is exchanged only by the
   // holder of its key: the request must carry a proof under the key its
