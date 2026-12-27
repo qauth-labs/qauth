@@ -46,7 +46,7 @@ is refused, and so is one that selects `smtp` or changes its host, port or TLS m
 the password again, or that names `localhost`, a non-public IP address or a cloud metadata address as
 its SMTP host when the operator's `SMTP_ALLOWED_HOSTS` does not list it (a metadata address never).
 
-Schema version: `1-rc.7`.
+Schema version: `1-rc.8`.
 
 ## How a change is classified
 
@@ -83,7 +83,9 @@ needs what its strictest change needs.
   `signIn.stepUp.freshSignInSeconds` under 60 to 60. 1-rc.6 gives a new realm the profile field
   `name`; a realm that stored no `userProfile.fields` is written down as having none. 1-rc.7 moves a
   stored `bruteForce.maxAttempts` above 5 to 5 and a stored `bruteForce.lockoutSeconds` under 900 to
-  900, and removes `bruteForce.enabled` and `bruteForce.windowSeconds`.
+  900, and removes `bruteForce.enabled` and `bruteForce.windowSeconds`. 1-rc.8 removes a stored
+  `localization.overrides` text of a message that says what a connected app may do or asks the
+  person to confirm a security change.
 - A field added within a schema version always has a default, so a stored document that predates
   it still parses.
 - **Secret** fields, such as the SMTP password, are write-only. Their value is never stored in the

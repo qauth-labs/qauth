@@ -27,7 +27,7 @@
     "policies": {
       "title": "QAuth realm policies",
       "description": "The realm's policies, in the shape of the policies of the admin API's realm representation, without the <name>Set flag of a secret field: groups of camelCase fields, each matched by its path. A field left out takes its default.",
-      "x-qauth-schema-version": "1-rc.7",
+      "x-qauth-schema-version": "1-rc.8",
       "type": "object",
       "properties": {
         "tokens": {
@@ -1444,7 +1444,7 @@
                 "propertyNames": {
                   "type": "string",
                   "maxLength": 128,
-                  "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                  "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.(?:connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\\.confirm|deletion|linked-sign-ins\\.(?:what|remove|wallet\\.remove)|passkeys\\.remove|recovery-codes\\.regenerate|security-log\\.report|sessions\\.everywhere|totp\\.remove)(?:\\.|$))(?!ui\\.confirm-dialog(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
                 },
                 "additionalProperties": {
                   "type": "string",

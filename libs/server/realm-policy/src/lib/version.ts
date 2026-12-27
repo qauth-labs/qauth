@@ -20,6 +20,9 @@
  *   `bruteForce.maxAttempts` is at most 5 and `bruteForce.lockoutSeconds` at
  *   least 900, and a stored value past either reads as it;
  *   `bruteForce.enabled` and `bruteForce.windowSeconds` are removed.
+ * - `1-rc.8`: `localization.overrides` reaches no message that says what a
+ *   connected app may do or asks the person to confirm a security change; a
+ *   stored override of one is removed.
  *
  * The admin API's realm representation carries it as `policySchemaVersion`,
  * the realm row stores it beside the policies, and the realm file names it
@@ -80,7 +83,7 @@
  *    release boots; only a change the previous release reads as strictly
  *    may roll.
  */
-export const REALM_POLICY_SCHEMA_VERSION = '1-rc.7';
+export const REALM_POLICY_SCHEMA_VERSION = '1-rc.8';
 
 /**
  * The schema version of the first stored policy documents (migration 0046,

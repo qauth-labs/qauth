@@ -41301,7 +41301,7 @@
                       "propertyNames": {
                         "type": "string",
                         "maxLength": 128,
-                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.(?:connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\\.confirm|deletion|linked-sign-ins\\.(?:what|remove|wallet\\.remove)|passkeys\\.remove|recovery-codes\\.regenerate|security-log\\.report|sessions\\.everywhere|totp\\.remove)(?:\\.|$))(?!ui\\.confirm-dialog(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
                       },
                       "additionalProperties": {
                         "type": "string",
@@ -42544,7 +42544,7 @@
                       "propertyNames": {
                         "type": "string",
                         "maxLength": 128,
-                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.(?:connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\\.confirm|deletion|linked-sign-ins\\.(?:what|remove|wallet\\.remove)|passkeys\\.remove|recovery-codes\\.regenerate|security-log\\.report|sessions\\.everywhere|totp\\.remove)(?:\\.|$))(?!ui\\.confirm-dialog(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
                       },
                       "additionalProperties": {
                         "type": "string",
@@ -43704,7 +43704,7 @@
                       "propertyNames": {
                         "type": "string",
                         "maxLength": 128,
-                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.(?:connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\\.confirm|deletion|linked-sign-ins\\.(?:what|remove|wallet\\.remove)|passkeys\\.remove|recovery-codes\\.regenerate|security-log\\.report|sessions\\.everywhere|totp\\.remove)(?:\\.|$))(?!ui\\.confirm-dialog(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
                       },
                       "additionalProperties": {
                         "type": "string",
