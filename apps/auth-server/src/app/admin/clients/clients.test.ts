@@ -838,6 +838,21 @@ describe('the checks of a client’s settings (#632)', () => {
     ).toEqual([]);
   });
 
+  it('refuses the email code after the password, which is not available, and takes it switched off', () => {
+    const native = client({
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      jwksUri: 'https://r.example/jwks',
+      redirectUris: ['https://r.example/cb'],
+      firstPartyProfile: 'native_backend',
+      firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      firstPartyReason: 'The operator ships the app.',
+    });
+    const set = (emailCodeAfterPassword: boolean) =>
+      problems(native, { firstPartyPolicy: { emailCodeAfterPassword } });
+    expect(set(true)).toMatchObject([{ pointer: '/firstPartyPolicy/emailCodeAfterPassword' }]);
+    expect(set(false)).toEqual([]);
+  });
+
   it('needs keys for private_key_jwt, one key set at most, and an https jwksUri', () => {
     expect(problems(client(), { tokenEndpointAuthMethod: 'private_key_jwt' })).toMatchObject([
       { pointer: '/tokenEndpointAuthMethod', message: 'private_key_jwt requires jwks or jwksUri' },

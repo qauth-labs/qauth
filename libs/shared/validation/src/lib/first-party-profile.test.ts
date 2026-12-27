@@ -40,14 +40,22 @@ describe('firstPartyPolicySchema (#631)', () => {
     expect(
       firstPartyPolicySchema.parse({
         flows: ['login', 'register', 'reset'],
-        email_code_after_password: true,
+        email_code_after_password: false,
         pkce_required: false,
       })
     ).toEqual({
       flows: ['login', 'register', 'reset'],
-      email_code_after_password: true,
+      email_code_after_password: false,
       pkce_required: false,
     });
+  });
+
+  it('refuses the email code after the password, which nothing asks for yet', () => {
+    const policy = { flows: ['login'], email_code_after_password: true, pkce_required: true };
+    expect(firstPartyPolicySchema.safeParse(policy).error?.issues).toMatchObject([
+      { path: ['email_code_after_password'] },
+    ]);
+    expect(resolveFirstPartyProfile(nativeClient({ firstPartyPolicy: policy }))).toBeNull();
   });
 
   it('refuses an empty, unknown or repeated flow, an unknown member and a wrong type', () => {

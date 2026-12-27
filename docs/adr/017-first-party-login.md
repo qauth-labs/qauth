@@ -782,7 +782,8 @@ the new endpoint; `native_backend` reaches it; `native_attested` (F4) is an atte
 value admits a public (`none`) or secret-based client in any phase. `first_party_policy` is a strict
 object: `flows` (a non-empty subset of `login`, `register`, `reset`; default `login`),
 `email_code_after_password` (default `false`) and `pkce_required` (default `true`); a policy that
-does not parse makes the client not first-party. One new resolver,
+does not parse makes the client not first-party. Until the check of Decision 5 is built,
+`email_code_after_password: true` does not parse. One new resolver,
 `resolveFirstPartyProfile(client)`, serves the endpoint gate and the consent waiver. Write paths
 follow the pattern of `max_agent_mode`: the seed manifest (`clientSpecSchema`, `buildInsert`,
 `buildUpdate` in `libs/infra/db/src/scripts/seed-oauth-clients.ts`) is the only positive write path

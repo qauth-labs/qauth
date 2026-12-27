@@ -44,7 +44,9 @@ export const FIRST_PARTY_REASON_MAX_LENGTH = 1000;
  * - `flows`: a non-empty set of {@link FIRST_PARTY_FLOWS}, default `login`
  *   only. An app that registers or resets users lists `register` and `reset`.
  * - `email_code_after_password`: ask for an email code after a correct
- *   password (ADR-017 Decision 5), default `false`.
+ *   password (ADR-017 Decision 5), default `false`. The check is not built, so
+ *   `true` is refused: a client that asks for it is not first party rather
+ *   than one that signs people in without it.
  * - `pkce_required`: PKCE S256 at the authorization challenge endpoint,
  *   default `true`. Only the redirect flow's rule is absolute; an operator may
  *   switch it off here for one client (ADR-017 question 11).
@@ -64,7 +66,12 @@ export const firstPartyPolicySchema = z.strictObject({
       message: 'flows lists a flow twice',
     })
     .default(['login']),
-  email_code_after_password: z.boolean().default(false),
+  email_code_after_password: z
+    .boolean()
+    .refine((asked) => !asked, {
+      message: 'email_code_after_password is not available yet: only false is accepted',
+    })
+    .default(false),
   pkce_required: z.boolean().default(true),
 });
 

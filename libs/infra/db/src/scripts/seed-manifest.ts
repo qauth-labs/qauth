@@ -228,7 +228,7 @@ export const clientSpecSchema = z
     // NULL ⇒ not first party.
     first_party_profile: z.enum(FIRST_PARTY_PROFILES).optional(),
     // A `native_backend` client's policy: `flows` (default `["login"]`),
-    // `email_code_after_password` (default false), `pkce_required` (default
+    // `email_code_after_password` (only false for now), `pkce_required` (default
     // true). Strict: an unknown member is refused. Omitted on a native
     // profile ⇒ the defaults.
     first_party_policy: firstPartyPolicySchema.optional(),
