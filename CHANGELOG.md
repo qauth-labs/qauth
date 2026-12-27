@@ -1893,6 +1893,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/oauth/revoke`, nor a fault of the server at `/oauth/introspect`.
   **Upgrading:** see the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#clients-secrets-the-client-credentials-grant-and-api-keys).
+- **Sign-in requests, upstream providers and wallets, small corrections.** A
+  request a client may not make is refused before `/oauth/authorize` reads the
+  browser's accounts, and one whose consent screen cannot be shown ends on a
+  QAuth page. A person who signs in to another account than the one the request's
+  `id_token_hint` names gets `login_required`, not a code. Opened device links
+  have hard stops of their own, apart from those of typed codes. The choice
+  between a new account and an existing one after an upstream sign-in follows the
+  provider's trust as it is when the person answers. `emailCodeAfterPassword` is
+  refused as `true` until the check exists, and a client that stores `true` is not
+  first-party. A wallet is linked only by a sign-in with the account's strongest
+  factor. A credential that discloses `key_storage` selectively is
+  refused, a status list without `exp` is taken for at most
+  `OID4VP_STATUS_LIST_MAX_AGE` seconds (new, two days), one list that fails no
+  longer stops the others of its host, and a certificate chain with an unknown
+  critical extension or a path longer than its issuer allows is refused.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#sign-in-requests-first-party-apps-and-wallets).
 - **The account API and the sign-in pages, small corrections.** The current
   password is refused as the new one, with the reason `blocklisted`. New
   recovery codes answer `409` `conflict` to a sign-in with the password alone

@@ -4340,6 +4340,35 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   C. List a URL in an audience only when its host may act as such an agent, or
   register it as a protected resource.
 
+### Sign-in requests, first-party apps and wallets
+
+- When a person signs in to another account than the one a request's
+  `id_token_hint` names, the client gets `login_required` and no code. An app
+  that lets people change accounts sends the request again without the hint.
+- A request whose consent screen cannot be shown now ends on a page of QAuth with
+  a link back to the client's `redirect_uri`, not on a redirect.
+- `emailCodeAfterPassword: true` (`email_code_after_password` in a seed manifest)
+  is refused: the check it names is not built yet. **Before the upgrade,** look
+  for a first-party client that has it on, and set it to `false`. Until then the
+  client is not treated as first-party.
+- Linking a wallet asks for a sign-in with the account's strongest factor: a
+  passkey, else the authenticator app, else the password. A person who signed in
+  another way signs in once more. In a realm that turned the password off, an
+  account that still holds one and nothing stronger links a wallet only with a
+  recovery code.
+- With wallet federation on, a status list whose token has no `exp` is refused
+  once it is older than `OID4VP_STATUS_LIST_MAX_AGE` seconds, two days unless
+  set, and the credential with it. **Before the upgrade,** ask an issuer whose
+  lists have no `exp` how often it signs them, and set a longer age if needed.
+- Certificate chains of credential issuers, status lists and key attestations,
+  and the verifier's own chain at boot, are held to RFC 5280: a critical
+  extension QAuth does not know, or a chain longer than a CA's `pathlen`, is
+  refused. **Before the upgrade,** check your verifier certificate's chain; a
+  server whose own chain fails does not start.
+- A credential that discloses `key_storage`, or a part of it, selectively is
+  refused. Record a grade only for an issuer that puts it in plain claims; see
+  [wallet sign-in](/integrate/wallet-login/).
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]
