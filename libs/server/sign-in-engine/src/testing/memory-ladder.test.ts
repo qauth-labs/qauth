@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LadderReservation, LadderSettlement, LadderVerdict } from '../lib/hooks';
-import { ladderWaitMs, PASSWORD_LADDER_POLICY } from '../lib/ladder';
+import { KNOWN_IP_SKIP_WINDOW_MS, ladderWaitMs, PASSWORD_LADDER_POLICY } from '../lib/ladder';
 import { createMemoryLadder } from './memory-ladder';
 
 const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
@@ -34,6 +34,7 @@ function setup() {
   };
   const failures = () => ladder.counter(REALM, HMAC, 'password')?.failures;
   return {
+    ladder,
     attempt,
     reserved,
     fail,
@@ -162,7 +163,32 @@ describe('the in-memory ladder’s known-IP bound (#968, ADR-017 Decision 7)', (
     advance(ladderWaitMs(BOUND, PASSWORD_LADDER_POLICY));
     await signIn(KNOWN);
     expect(failures()).toBeUndefined();
+    // Its skipped waits are counted over a day, whatever the run.
+    advance(KNOWN_IP_SKIP_WINDOW_MS);
     await fail(BOUND, KNOWN);
     expect(failures()).toBe(BOUND);
+  });
+
+  it('gives every identifier the same verdicts from a known IP, 20 skipped waits a day over all of them', async () => {
+    const { ladder, signIn } = setup();
+    await signIn(KNOWN);
+    const kinds = async (identifierHmac: string) => {
+      const seen: string[] = [];
+      for (let i = 0; i < 10; i += 1) {
+        const verdict = await ladder.reserve({
+          realmId: REALM,
+          identifierHmac,
+          factor: 'password',
+          endUserIp: KNOWN,
+        });
+        seen.push(verdict.kind);
+      }
+      return seen;
+    };
+    const held = await kinds(HMAC);
+    expect(held).not.toContain('wait');
+    for (const other of ['nobody', 'third', 'fourth']) expect(await kinds(other)).toEqual(held);
+    // 4 × 5 waits skipped: the day's 20 are gone.
+    expect((await kinds('fifth')).slice(5)).toEqual(Array.from({ length: 5 }, () => 'wait'));
   });
 });

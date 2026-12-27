@@ -10,7 +10,8 @@ import {
 } from '@qauth-labs/fastify-plugin-federation';
 import {
   createRedisSendCaps,
-  isKnownEndUserIp,
+  type KnownEndUserIp,
+  knownEndUserIp,
   type MailPassFlow,
   type OnceANoticeKind,
   type PasswordDisabledNotices,
@@ -40,7 +41,8 @@ import { countUnsentNotice, noticeAddressOf } from './security-notice';
  *   end-user IP and per FiPA client (each a 429 with `Retry-After`, the same
  *   for every address). Every request counts, the ones for an address with
  *   no account too (`mail` absent): the caps answer the same whatever the
- *   account. A known IP of a verified account skips every per-address tier;
+ *   account. A known IP of a verified account gets its mail past
+ *   every full per-address tier;
  *   a code after a correct first factor skips the ceiling and counts toward
  *   its own cap. The pass a mailed notice carries (its hash, from the
  *   interaction) takes one start past every per-address tier, every code of
@@ -185,12 +187,12 @@ export interface MailAccount {
 export interface CappedMailerDependencies {
   readonly caps: SendCapStore;
   readonly digests: ServerDigests;
-  /** Whether a successful sign-in of the identifier came from the IP lately (the ladder's known IPs). */
-  readonly isKnownIp: (query: {
+  /** Who signed in from the IP lately: the identifier's account, somebody of the realm (the ladder's known IPs). */
+  readonly knownIpOf: (query: {
     readonly realmId: string;
     readonly identifierHmac: string;
     readonly endUserIpHmac: string;
-  }) => Promise<boolean>;
+  }) => Promise<KnownEndUserIp>;
   /** The password account the address names in the realm, if any. */
   readonly accountOf: (realmId: string, address: string) => Promise<MailAccount | undefined>;
   /** The realm of a notice sent outside a request. */
@@ -280,16 +282,27 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
     }
   }
 
-  /** A known IP of a verified, enabled account: the exemption from every per-address tier. */
-  async function knownIpOfVerifiedAccount(
+  /**
+   * What the caps are told of the IP: whether it is known in the realm, which
+   * is all an answer depends on, and whether it is a known IP of the
+   * address's verified, enabled account, whose mail then still goes out.
+   */
+  async function knownIpFlags(
     realmId: string,
     address: string,
     identifierHmac: string,
-    endUserIpHmac: string
-  ): Promise<boolean> {
-    if (!(await deps.isKnownIp({ realmId, identifierHmac, endUserIpHmac }))) return false;
+    endUserIpHmac: string | undefined
+  ): Promise<{ readonly knownIp: boolean; readonly knownNetwork: boolean }> {
+    if (endUserIpHmac === undefined) return { knownIp: false, knownNetwork: false };
+    const known = await deps.knownIpOf({ realmId, identifierHmac, endUserIpHmac });
+    if (!known.inRealm) return { knownIp: false, knownNetwork: false };
+    // Read for every address from a known network, so whether an IP is
+    // the account's own costs nothing more.
     const account = await deps.accountOf(realmId, address);
-    return account !== undefined && account.enabled && account.verified;
+    return {
+      knownNetwork: true,
+      knownIp: known.toAccount && account?.enabled === true && account.verified,
+    };
   }
 
   /**
@@ -384,36 +397,38 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
         endUserIp === undefined || endUserIp === ''
           ? undefined
           : await deps.digests.ipDigest({ realmId, identifier: endUserIp });
-      const knownIp =
-        endUserIpHmac !== undefined &&
-        (await knownIpOfVerifiedAccount(realmId, address, addressHmac, endUserIpHmac));
+      const known = await knownIpFlags(realmId, address, addressHmac, endUserIpHmac);
 
       const decision = await deps.caps.reserve({
         realmId,
         addressHmac,
         ...(endUserIpHmac === undefined ? {} : { endUserIpHmac }),
         ...(input.fipaClientId === undefined ? {} : { clientKey: input.fipaClientId }),
-        knownIp,
+        ...known,
         afterFirstFactor: input.afterFirstFactor === true,
         ...(input.passHash === undefined ? {} : { passHash: input.passHash }),
         ...(input.countQuiet === true ? { countQuiet: true } : {}),
       });
 
+      if (decision.kind !== 'send' && 'tier' in decision && decision.alert) {
+        // The operator's alert: this log line is the alerting hook.
+        deps.log.error({ realmId, addressHmac }, SEND_CEILING_ALERT);
+        deps.tasks.run(
+          () => recordCeiling(realmId, address),
+          'a send ceiling is missing from the security log of its account'
+        );
+      }
+      // Also for a mail dropped with no 429: its pass is then the only way on.
+      if (
+        (decision.kind === 'refused' && decision.tier === 'ceiling') ||
+        (decision.kind === 'quiet' && 'tier' in decision)
+      ) {
+        deps.tasks.run(
+          () => ceilingNotice(realm, address, addressHmac, input.flow),
+          'the send-ceiling notice was not sent'
+        );
+      }
       if (decision.kind === 'refused') {
-        if (decision.tier === 'ceiling') {
-          if (decision.alert) {
-            // The operator's alert: this log line is the alerting hook.
-            deps.log.error({ realmId, addressHmac }, SEND_CEILING_ALERT);
-            deps.tasks.run(
-              () => recordCeiling(realmId, address),
-              'a send ceiling is missing from the security log of its account'
-            );
-          }
-          deps.tasks.run(
-            () => ceilingNotice(realm, address, addressHmac, input.flow),
-            'the send-ceiling notice was not sent'
-          );
-        }
         return { kind: 'capped', retryAfterSeconds: retryAfterSeconds(decision.retryAfterMs) };
       }
       if (decision.kind === 'send' && mail !== undefined) {
@@ -492,7 +507,7 @@ export function createEngineMailer(
   return createCappedMailer({
     caps: createRedisSendCaps(fastify.redis),
     digests: createServerDigests(fastify),
-    isKnownIp: (query) => isKnownEndUserIp(fastify.redis, query),
+    knownIpOf: (query) => knownEndUserIp(fastify.redis, query),
     async accountOf(realmId, address) {
       const credential = await fastify.repositories.userCredentials.findByRealmProviderSub(
         realmId,

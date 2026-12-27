@@ -78,17 +78,20 @@ export interface RedisSendCapsOptions {
  * Decide and count one send. KEYS: the per-IP log, the per-client log, the
  * address-and-IP log, the address-and-client log, the ceiling log, the
  * after-first-factor log, the pass, the alert mark. ARGV: now, a member
- * unique to this send, six flags (`1`/`0`: an IP, a client, a known IP,
- * after a first factor, a pass, count a quiet send), then limit and window of the per-IP, the
+ * unique to this send, seven flags (`1`/`0`: an IP, a client, a known IP,
+ * after a first factor, a pass, count a quiet send, a known network), then limit and window of the per-IP, the
  * per-client, the short and long address-and-IP, the address-and-client, the
  * ceiling and the after-first-factor tiers, the address HMAC, the alert's
  * interval.
  *
- * Returns `{'refused', tier, ms until a slot frees, alert}`, `{'quiet'}` or
+ * Returns `{'refused', tier, ms until a slot frees, alert}`, `{'quiet'}`,
+ * `{'quiet', tier, alert}` or
  * `{'send', pass used}`. The order is the contract's: the per-IP and
- * per-client caps, then the pass, then (unless a known IP or the pass
+ * per-client caps, then the pass, then (unless the pass
  * exempts the send) the ceiling or the after-first-factor cap, the
- * address-and-client cap and the quiet address-and-IP tier. Only a send
+ * address-and-client cap and the quiet address-and-IP tier. At a full one a
+ * known IP is sent to and a known network dropped quietly, both counted on the
+ * per-IP and per-client logs alone. Otherwise only a send
  * counts, or a quiet one on the per-IP log when its flag asks. The pass is only read: the start it carries spends it once it
  * finishes (`spendPass`).
  *
@@ -102,7 +105,7 @@ local member = ARGV[2]
 local flags = ARGV[3]
 local function on(i) return string.sub(flags, i, i) == '1' end
 local hasIp, hasClient, knownIp, after, hasPass = on(1), on(2), on(3), on(4), on(5)
-local countQuiet = on(6)
+local countQuiet, knownNetwork = on(6), on(7)
 local function num(i) return tonumber(ARGV[i]) end
 local ipLimit, ipWindow = num(4), num(5)
 local clientLimit, clientWindow = num(6), num(7)
@@ -153,42 +156,59 @@ if hasPass then
     end
   end
 end
-local exempt = knownIp or passOk
 
 local function record(key, window)
   redis.call('ZADD', key, ms(now), member)
   redis.call('PEXPIRE', key, window)
 end
-
-if not exempt then
-  if after then
-    if full(KEYS[6], afterWindow, afterLimit) then
-      return refused('after_first_factor', KEYS[6], afterWindow, afterLimit, 0)
-    end
-  elseif full(KEYS[5], ceilWindow, ceilLimit) then
-    local alert = 0
+local function recordShared()
+  if hasIp then record(KEYS[1], ipWindow) end
+  if hasClient then record(KEYS[2], clientWindow) end
+end
+local function blocked(tier, key, window, limit)
+  if knownIp then
+    recordShared()
+    return {'send', 0}
+  end
+  local alert = 0
+  if tier == 'ceiling' then
     local marked = tonumber(redis.call('GET', KEYS[8]) or '0') or 0
     if marked <= now then
       redis.call('SET', KEYS[8], ms(now + alertTtl), 'PX', alertTtl)
       alert = 1
     end
-    return refused('ceiling', KEYS[5], ceilWindow, ceilLimit, alert)
+  end
+  if knownNetwork and not after then
+    recordShared()
+    return {'quiet', tier, alert}
+  end
+  return refused(tier, key, window, limit, alert)
+end
+
+if not passOk then
+  if after then
+    if full(KEYS[6], afterWindow, afterLimit) then
+      return blocked('after_first_factor', KEYS[6], afterWindow, afterLimit)
+    end
+  elseif full(KEYS[5], ceilWindow, ceilLimit) then
+    return blocked('ceiling', KEYS[5], ceilWindow, ceilLimit)
   end
   if hasClient and full(KEYS[4], acWindow, acLimit) then
-    return refused('address_client', KEYS[4], acWindow, acLimit, 0)
+    return blocked('address_client', KEYS[4], acWindow, acLimit)
   end
   if hasIp then
     prune(KEYS[3], longWindow)
     if count(KEYS[3], shortWindow) >= shortLimit or count(KEYS[3], longWindow) >= longLimit then
-      if countQuiet then record(KEYS[1], ipWindow) end
+      if knownIp or knownNetwork then recordShared()
+      elseif countQuiet then record(KEYS[1], ipWindow) end
+      if knownIp then return {'send', 0} end
       return {'quiet'}
     end
   end
 end
 
-if hasIp then record(KEYS[1], ipWindow) end
-if hasClient then record(KEYS[2], clientWindow) end
-if not exempt then
+recordShared()
+if not passOk then
   if after then record(KEYS[6], afterWindow) else record(KEYS[5], ceilWindow) end
   if hasClient then record(KEYS[4], acWindow) end
   if hasIp then record(KEYS[3], longWindow) end
@@ -294,7 +314,14 @@ function isNoScript(error: unknown): boolean {
 function decisionOf(reply: unknown): SendCapDecision {
   if (!Array.isArray(reply)) throw new Error('send caps: the script answered out of shape');
   const [kind, ...rest] = reply as unknown[];
-  if (kind === 'quiet') return { kind: 'quiet' };
+  if (kind === 'quiet') {
+    const [tier, alert] = rest;
+    if (tier === undefined) return { kind: 'quiet' };
+    if (tier !== 'ceiling' && tier !== 'address_client') {
+      throw new Error('send caps: the script answered out of shape');
+    }
+    return { kind: 'quiet', tier, alert: Number(alert) === 1 };
+  }
   if (kind === 'send') return { kind: 'send', passUsed: Number(rest[0]) === 1 };
   if (kind === 'refused') {
     const [tier, wait, alert] = rest;
@@ -372,6 +399,7 @@ export function createRedisSendCaps(
         request.afterFirstFactor,
         pass !== undefined,
         request.countQuiet === true,
+        request.knownNetwork,
       ]
         .map((flag) => (flag ? '1' : '0'))
         .join('');

@@ -2459,7 +2459,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * - Otherwise the answer is reserved on the limiters, then on the
      *   email-code ladder (the identifier HMAC's `email_code` counter, across
      *   transactions). A `recovery` code hands it the end-user IP, so an IP
-     *   known to the account skips the wait within the ladder's bound; any
+     *   known in the realm skips the wait within the ladder's bounds; any
      *   other purpose hands it none, as an address not proved has no owner
      *   whose IPs are known. Inside a delay or a wait it is refused, not
      *   compared.

@@ -125,19 +125,25 @@ reserved on the per-account failure ladder (ADR-017 Decision 7).
   [set stricter numbers](#a-stricter-ladder-for-a-realm). An attempt inside the wait gets
   `429 Too Many Requests` with `Retry-After`, and is neither verified nor
   counted; its `user.sign_in_failed` event has the reason `locked_out`.
-- **Known IPs.** An end-user IP with a successful sign-in to the account in
-  the last 30 days (the 16 most recent per account) skips the wait while
+- **Known IPs.** An end-user IP with a successful sign-in to any account of
+  the realm in the last 30 days skips the wait, for every address alike, up to
+  20 times a day over all of them, and while
   fewer than 20 of the run's counted failures came from such known IPs.
-  Once 20 have, its next attempt waits as any other address's does, so a
+  Once 20 have, or its 20 for the day are used, its next attempt waits as any other address's does, so a
   shared address (a carrier or office NAT, a VPN exit, or a reverse proxy's
   own address while `TRUST_PROXY` is unset) cannot run free to the hard
   action: alone, it reaches the 100th failure only through the waits, in
-  about 20 hours. Failures from other addresses never use the 20 up, so a
-  guesser elsewhere cannot keep the owner out. Its attempts still count
+  about 20 hours. Failures from an IP nobody signed in from never use the 20
+  up. Somebody who can sign in to the realm, or who shares an address with
+  somebody who did, can: the owner's password then waits as from a new
+  address, up to the realm's longest wait at a time. A passkey or a password
+  reset is the way past it. For a reset's mailed code each known IP has its own
+  20 a day, which failures from elsewhere never use up. Its attempts still count
   toward the hard action, and a correct password still ends the run.
 - **No address in Redis.** The keys are
   `sign-in-ladder:{<realm id>:<identifier HMAC>}:password` and
-  `…:known-ips`: the identifier and each known IP are kept as keyed HMACs,
+  `…:known-ips`, and `sign-in-ladder:{<realm id>:ip:<IP HMAC>}:known` for an
+  IP known in the realm: the identifier and each known IP are kept as keyed HMACs,
   derived from the realm's cookie HMAC secret. A rotation of that secret
   starts every account's count afresh within a minute. A run of failures is
   kept 2 days after its last counted failure while it has fewer than 5, and
@@ -221,8 +227,8 @@ wait also shortens the waits that run.
   recovery codes keep the ladder above, so a strict realm closes no way back to
   an account.
 - **A long wait has a price.** Anyone who knows an address can make it wait. Its
-  owner still signs in from an address they used lately, as **Known IPs** says,
-  with a passkey, or after a password reset, which ends the count.
+  owner still signs in from an address they used lately, unless its skipped
+  waits are used up (**Known IPs**), with a passkey, or after a password reset, which ends the count.
 - **Redis keeps the counts as long as before:** 30 days from the 5th failure,
   also where the first wait comes sooner, and 2 days below that. Only a longest
   wait over 12 hours lengthens the 2 days, to 4 at most: size Redis for it.
@@ -242,8 +248,11 @@ The tiers are fixed, not configurable, and count unknown addresses too:
 | End-user IP                   | 10/h              | `429` with `Retry-After`                       |
 | FiPA client                   | 1,000/h           | `429` with `Retry-After`                       |
 
-- **Known IPs.** An end-user IP the failure ladder knows for a verified
-  account skips every per-address tier. A code mailed after a correct first
+- **Known IPs.** From an end-user IP known in the realm, a full per-address
+  tier answers every address as a send does, never `429`. The mail then goes
+  out only to a verified account that itself signed in from that IP; for any
+  other address it is quietly dropped, and at a tier that answers `429`
+  elsewhere the account gets the notice below instead, once a day. A code mailed after a correct first
   factor skips the ceiling and counts on its own 30 per 24 hours.
 - **The ceiling.** The first refusal at an address's ceiling logs
   `an address met the per-address send ceiling` at `error`, with the realm

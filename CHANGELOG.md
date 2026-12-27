@@ -1876,6 +1876,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Known IP addresses, one rule for every address.** An IP address somebody
+  signed in from in the last 30 days is now known in the realm, not to one
+  account. It skips the wait after wrong passwords and wrong reset codes for
+  every address alike, up to 20 times a day over all of them; for a password,
+  still within 20 failures of one run. Somebody who can sign in to the realm can
+  use up those 20 for another account, whose password then waits as from a new
+  address; a passkey or a password reset goes past it. When an address has had all the mailed codes it may get,
+  a request from such an IP is answered as any other and never with `429`; the
+  mail goes only to an account that itself signed in from there, and any other
+  enabled account at its ceiling gets the notice with a link instead, at most
+  once a day. Known IPs count from the first
+  sign-in after the upgrade.
 - **Clients, tokens and registration, small corrections.** A client moved onto a
   secret method, or off one, keeps none of its secrets. Its owner cannot add
   `client_credentials` to a client that holds a scope or an audience an
