@@ -16,15 +16,20 @@ import { CLIENT_JWKS_URI_MAX_LENGTH, clientJwkSetSchema } from './client-jwk-set
 /** The longest CIMD `client_id`, the bound the auth server puts on any `client_id`. */
 export const CIMD_CLIENT_ID_MAX_LENGTH = 2048;
 
-/** Printable ASCII without the space: the characters an RFC 3986 URI is made of. */
-const URI_CHARACTERS = /^[\x21-\x7E]*$/;
+/**
+ * The characters an RFC 3986 URI is made of (§2): printable ASCII without the
+ * space and without `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|` and `}`. The
+ * WHATWG parser leaves some of these in a query as they are, so the normal
+ * form alone does not refuse them.
+ */
+const URI_CHARACTERS = /^[\x21\x23-\x3B\x3D\x3F-\x5B\x5D\x5F\x61-\x7A\x7E]*$/;
 
 /**
  * Why a `client_id` is not a CIMD `client_id` QAuth fetches (CIMD -03 §3,
  * #1178), in the order {@link cimdClientIdProblem} checks:
  *
  * - `too_long`: longer than {@link CIMD_CLIENT_ID_MAX_LENGTH};
- * - `characters`: a character outside printable ASCII, or a space;
+ * - `characters`: a character no URI holds (RFC 3986 §2), such as a space or `\`;
  * - `unparseable`: not an absolute URL;
  * - `not_https`: a scheme other than `https`;
  * - `not_normal_form`: the WHATWG parser would rewrite it (an upper-case

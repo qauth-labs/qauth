@@ -252,13 +252,19 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     it.each([
       'https://files.example.com:8443/client.json',
       'https://files.example.com/raw?file=alice/client.json',
-      'https://files.example.com/raw?file=a\\b|c^{d}`e',
+      'https://files.example.com/raw?file=a%5Cb%7Cc%5E%7Bd%7D%60e',
       'https://files.example.com/raw?',
       'https://files.example.com/%E2%80%AE/%3Cb%3E/client.json',
       'https://files.example.com/https://bank.example/client.json',
       `https://files.example.com/${'a'.repeat(CIMD_CLIENT_ID_MAX_LENGTH - 26)}`,
     ])('returns %s as it is, as every client_id the server accepts', (clientId) => {
       expect(cimdClientIdProblem(clientId)).toBeUndefined();
+      expect(display(cimdClient(clientId)).clientIdUrl).toBe(clientId);
+    });
+
+    it('shows an older row whose URL holds characters the server no longer accepts', () => {
+      const clientId = 'https://files.example.com/raw?file=a\\b|c^{d}`e';
+      expect(cimdClientIdProblem(clientId)).toBe('characters');
       expect(display(cimdClient(clientId)).clientIdUrl).toBe(clientId);
     });
 

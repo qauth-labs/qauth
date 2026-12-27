@@ -3995,6 +3995,14 @@
     "message": "App",
     "description": "The name of the app a security log entry concerns."
   },
+  "account.security-log.app.unreadable": {
+    "message": "An app whose id this page cannot show",
+    "description": "In place of the app's name or id in a security log entry, when the id holds characters no app's id may hold."
+  },
+  "account.security-log.unreadable": {
+    "message": "{count, plural, one {# entry on this page could not be shown.} other {# entries on this page could not be shown.}}",
+    "description": "Under the security log's list, when some of the page's entries could not be read. {count} is how many."
+  },
   "account.security-log.credential": {
     "message": "Sign-in method",
     "description": "The name of the sign-in method a security log entry names."

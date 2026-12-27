@@ -48,6 +48,10 @@ describe('cimdUrlFindings: the URL (CIMD -03 §3)', () => {
   it.each<[CimdFindingCode, string]>([
     ['url_too_long', `https://app.example.com/${'a'.repeat(2048)}`],
     ['url_characters', 'https://app.example.com/client metadata.json'],
+    // The parser keeps each of these in a query as it is; no URI holds them (RFC 3986 §2).
+    ['url_characters', 'https://app.example.com/client.json?a=\\'],
+    ['url_characters', 'https://app.example.com/client.json?a={b}'],
+    ['url_characters', 'https://app.example.com/client.json?a=^`|'],
     ['url_unparseable', 'app.example.com/client.json'],
     ['url_not_https', 'http://app.example.com/client.json'],
     ['url_not_normal_form', 'https://APP.example.com/client.json'],
@@ -64,6 +68,9 @@ describe('cimdUrlFindings: the URL (CIMD -03 §3)', () => {
 
   it('finds nothing for a URL QAuth fetches as it is', () => {
     expect(cimdUrlFindings(URL_)).toEqual([]);
+    expect(
+      cimdUrlFindings("https://app.example.com/a-b_c.~/x!$&'()*+,;=:@%7B?q=/?[1]&r=%5C")
+    ).toEqual([]);
   });
 });
 
