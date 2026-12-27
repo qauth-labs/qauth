@@ -269,7 +269,9 @@ const refusedBodyClientSchema = z.object(clientAuthenticationFields);
  * request: a backend passes on values its visitors chose (a `code`, a subject
  * token), so a client that proves its credential is not counted for one. The
  * answer is the schema's own either way. Without such a client the request is
- * left to the route's `onError`, which counts it once.
+ * left to the route's `onError`, which counts it once. A check the server
+ * could not make (a full queue, a fault) says nothing of the caller, and
+ * counts nothing. A refused credential leaves its event, as in the handler.
  */
 async function countRefusedBody(
   fastify: FastifyInstance,
@@ -279,6 +281,7 @@ async function countRefusedBody(
 ): Promise<void> {
   const presented = refusedBodyClientSchema.safeParse(request.body);
   if (!presented.success) return;
+  let checked = false;
   try {
     const client = await authenticateClientRequest(
       fastify,
@@ -288,14 +291,32 @@ async function countRefusedBody(
       {
         allowPublic: false,
         beforeUnprovenClient: () => unauthenticated.count(request, reply),
-        beforeCredentialCheck: (found) =>
-          unauthenticated.beforeCredentialCheck(request, reply, found),
+        beforeCredentialCheck: async (found) => {
+          await unauthenticated.beforeCredentialCheck(request, reply, found);
+          checked = true;
+        },
       }
     );
     await unauthenticated.authenticated(request, reply, client);
   } catch (err) {
-    // Past the count: refused as such. Any other failure proves no client.
+    // Past the count: refused as such.
     if (err instanceof TooManyRequestsError) throw err;
+    if (!(err instanceof InvalidClientError)) {
+      unauthenticated.leaveOut(request);
+      return;
+    }
+    if (!checked) return;
+    const { grant_type: grantType } = request.body as { grant_type?: unknown };
+    await emitUserEvent(
+      request,
+      TOKEN_REQUEST_FAILED,
+      {
+        ...(typeof grantType === 'string' ? { grantType } : {}),
+        error: oauthErrorCode(err),
+        reason: 'client_authentication_failed',
+      },
+      { actor: 'client' }
+    );
   }
 }
 
@@ -410,7 +431,12 @@ export default async function (fastify: FastifyInstance) {
       try {
         body = await tokenRequestBody(fastify, request as FastifyRequest);
       } catch (refusal) {
-        await countRefusedBody(fastify, request as FastifyRequest, reply, unauthenticated);
+        try {
+          await countRefusedBody(fastify, request as FastifyRequest, reply, unauthenticated);
+        } finally {
+          // As every refusal below: the time does not say what was checked.
+          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
+        }
         throw refusal;
       }
       // The realm and the authenticated client once known, for the event of

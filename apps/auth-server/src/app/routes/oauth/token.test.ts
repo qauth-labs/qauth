@@ -4888,7 +4888,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
           },
         ],
       ])(
-        'throws the schema’s own refusal for %s presented without a code_verifier, before the client authenticates',
+        'throws the schema’s own refusal for %s presented without a code_verifier, and spends no code',
         async (_label, code) => {
           const { fastify, ctx } = challengeStub(code, false);
           await tokenRoute(fastify);
@@ -4899,7 +4899,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
             .catch((error: unknown) => error);
 
           expect(refused).toBe(SCHEMA_REFUSAL);
-          expect(fastify.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+          expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
           expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([]);
         }
       );
@@ -4915,7 +4915,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         await expect(ctx.handler(await refusedRequest(), createReply())).rejects.toBe(
           SCHEMA_REFUSAL
         );
-        expect(fastify.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+        expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
       });
 
       it('throws the schema’s own refusal for a code it does not know, and for a body with another fault, without reading a code for the latter', async () => {

@@ -64,6 +64,8 @@ export interface UnauthenticatedRequests {
   ): Promise<void>;
   /** Count the request, whose caller is no authenticated client, and refuse it past the limit. */
   count(request: FastifyRequest, reply: FastifyReply): Promise<void>;
+  /** Never count the request: the server could not say who sent it. */
+  leaveOut(request: FastifyRequest): void;
   /**
    * `onError`: count a request refused before its client authenticated. A
    * fault or a shed check of the server's (5xx) and another limit's 429 say
@@ -160,6 +162,10 @@ export function createUnauthenticatedRequests(
     },
 
     count,
+
+    leaveOut(request) {
+      settled.add(request);
+    },
 
     async refused(request, error) {
       if (byAddress === undefined || settled.has(request)) return;

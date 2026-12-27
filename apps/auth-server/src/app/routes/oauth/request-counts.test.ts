@@ -406,6 +406,28 @@ describe('the token and revocation endpoints count an address for what proves no
     expect((await redeem('console', 'secret')).json()).toMatchObject({ error: 'invalid_grant' });
   });
 
+  it('does not count a body the schema refuses when the server could not check the client', async () => {
+    client('console');
+    for (let n = 0; n < LIMIT * 2; n += 1) {
+      verifyPassword.mockRejectedValueOnce(new TemporarilyUnavailableError(5));
+      const refused = await redeemRefusedCode('secret');
+      expect(refused.statusCode, refused.body).toBe(400);
+    }
+    expect((await redeem('console', 'secret')).json()).toMatchObject({ error: 'invalid_grant' });
+  });
+
+  it('records a refused credential of a body the schema refuses', async () => {
+    client('console');
+    wrongSecret();
+    expect((await redeemRefusedCode('secret')).statusCode).toBe(400);
+    expect(emitUserEvent).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      'urn:qauth:event:token.request_failed:v1-rc.0',
+      expect.objectContaining({ reason: 'client_authentication_failed' }),
+      expect.anything()
+    );
+  });
+
   it.each([
     ['a wrong credential', {}, 'secret'],
     ['no credential', {}, undefined],
