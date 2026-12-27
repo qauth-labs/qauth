@@ -16,7 +16,7 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest 
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { ifMatchAllows } from '../../api-conventions/conditional-requests';
+import { ifMatchAllows, ifMatchHeadersSchema } from '../../api-conventions/conditional-requests';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { InvalidCursorError } from '../../helpers/api-request-errors';
@@ -74,8 +74,9 @@ import {
  * acts on in its body (`version`), so the approval binds it and the approver
  * sees it, and a write over a state that moved since is refused with 412:
  * two approved configures never overwrite each other unseen, and an approved
- * enable never runs against a config its approver never saw. Each may carry
- * `If-Match` too. Every write is conditional on the version it read in its
+ * enable never runs against a config its approver never saw. A configure and an
+ * enable name the state's `ETag` in `If-Match` too (428 without it), since the
+ * approver is shown what they change in it; a disable may. Every write is conditional on the version it read in its
  * transaction.
  *
  * SECRETS. A plugin's config schema marks its secret members
@@ -782,9 +783,10 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: "Replace an AuthMethod plugin's configuration in the realm",
         description:
-          'Names the version of the state it replaces in its body (412 when the state moved). Secret members are named under secrets with values secrets.seal sealed for plugins.update, the member /secrets/<path> (the path escaped as a JSON Pointer token) and the params { plugin }, never in the clear.',
-        'x-qauth-errors': [400, 401, 403, 404, 412],
+          'Names the version of the state it replaces in its body (412 when the state moved), and its ETag in If-Match (428 without it). An approver is shown every member it adds, changes or removes, whole, so a configuration too large to show is refused (422). Secret members are named under secrets with values secrets.seal sealed for plugins.update, the member /secrets/<path> (the path escaped as a JSON Pointer token) and the params { plugin }, never in the clear.',
+        'x-qauth-errors': [400, 401, 403, 404, 412, 422, 428],
         params: configParams,
+        headers: ifMatchHeadersSchema,
         body: configBody,
         response: { 200: pluginSchema },
       },
@@ -871,9 +873,10 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Enable an AuthMethod plugin in the realm',
         description:
-          'Names the version of the state it enables in its body (412 when the state moved), so an approved enable never runs against a config its approver never saw.',
-        'x-qauth-errors': [400, 401, 403, 404, 412],
+          'Names the version of the state it enables in its body (412 when the state moved), and its ETag in If-Match (428 without it), so an approved enable never runs against a config its approver never saw. An approver is shown the whole config it turns on, so one too large to show is refused (422).',
+        'x-qauth-errors': [400, 401, 403, 404, 412, 422, 428],
         params: pluginParams,
+        headers: ifMatchHeadersSchema,
         body: pluginStateBodySchema('enable'),
         response: { 200: pluginSchema },
       },

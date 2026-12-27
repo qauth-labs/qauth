@@ -142,6 +142,7 @@ describe('a configure checked against the manifest (#950)', () => {
     return app.inject({
       method: 'POST',
       url: `/admin/v1-rc.0/realms/${REALM}/plugins/${plugin}/${action}`,
+      headers: { 'if-match': `"${String(payload['version'])}"` },
       payload,
     });
   }
