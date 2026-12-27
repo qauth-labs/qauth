@@ -38,6 +38,7 @@ import {
   createApiKeysRepository,
   createAuditLogsRepository,
   createAuthorizationCodesRepository,
+  createOAuthClientSecretsRepository,
   createOAuthClientsRepository,
   createOAuthConsentsRepository,
   createRealmsRepository,
@@ -117,6 +118,88 @@ describe('repository integration (real Postgres)', () => {
       grantTypes: ['authorization_code', 'refresh_token'],
     });
   }
+
+  // --- the secrets of a client whose authentication method changes -----------
+
+  describe('oauth clients: a change of authentication method retires the secrets', () => {
+    type Method = 'none' | 'private_key_jwt' | 'client_secret_basic' | 'client_secret_post';
+    const WRITES = ['update', 'updateByAdmin', 'updateByImport'] as const;
+
+    async function secretClient(realmId: string) {
+      const clients = createOAuthClientsRepository(db().database.db);
+      return clients.create({
+        realmId,
+        clientId: 'secret-client',
+        clientSecretHash: 'first-hash',
+        name: 'Secret client',
+        redirectUris: [],
+        scopes: ['read:foo'],
+        grantTypes: ['client_credentials'],
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      });
+    }
+
+    it.each(WRITES)('%s: no old secret comes back with a secret method', async (write) => {
+      const realm = await seedRealm();
+      const client = await secretClient(realm.id);
+      const clients = createOAuthClientsRepository(db().database.db);
+      const secrets = createOAuthClientSecretsRepository(db().database.db);
+      await db().database.db.transaction((tx) =>
+        secrets.add(
+          { realmId: realm.id, clientId: client.id, secretHash: 'second-hash', label: 'Second' },
+          tx
+        )
+      );
+      const move = (tokenEndpointAuthMethod: Method) =>
+        clients[write](realm.id, client.id, { tokenEndpointAuthMethod });
+
+      const away = await move('private_key_jwt');
+      expect(away.clientSecretHash).not.toBe('first-hash');
+      expect(await secrets.listByClient(realm.id, client.id)).toEqual([]);
+
+      const back = await move('client_secret_post');
+      const held = await secrets.listByClient(realm.id, client.id);
+      expect(held.map((secret) => secret.secretHash)).toEqual([back.clientSecretHash]);
+      expect(['first-hash', 'second-hash']).not.toContain(back.clientSecretHash);
+    });
+
+    it('retires what a client moved away before kept, when it returns', async () => {
+      const realm = await seedRealm();
+      const client = await secretClient(realm.id);
+      const clients = createOAuthClientsRepository(db().database.db);
+      const secrets = createOAuthClientSecretsRepository(db().database.db);
+      // As a node of the previous release moves it: the method alone.
+      await db().database.pool.query(
+        "UPDATE oauth_clients SET token_endpoint_auth_method = 'none' WHERE id = $1",
+        [client.id]
+      );
+      expect(await secrets.listByClient(realm.id, client.id)).toHaveLength(1);
+
+      await clients.update(realm.id, client.id, {
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      });
+
+      const held = await secrets.listByClient(realm.id, client.id);
+      expect(held.map((secret) => secret.secretHash)).not.toContain('first-hash');
+    });
+
+    it.each(WRITES)('%s: a change between two secret methods keeps the secret', async (write) => {
+      const realm = await seedRealm();
+      const client = await secretClient(realm.id);
+      const clients = createOAuthClientsRepository(db().database.db);
+      const secrets = createOAuthClientSecretsRepository(db().database.db);
+
+      const updated = await clients[write](realm.id, client.id, {
+        name: 'Renamed',
+        tokenEndpointAuthMethod: 'client_secret_post',
+      });
+
+      expect(updated.clientSecretHash).toBe('first-hash');
+      expect(
+        (await secrets.listByClient(realm.id, client.id)).map((secret) => secret.secretHash)
+      ).toEqual(['first-hash']);
+    });
+  });
 
   // --- authorization-code single-use (CAS) ---------------------------------
 
