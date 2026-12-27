@@ -19,6 +19,8 @@
  * coverage gate (vitest.config.mts) exclude it — CI runs it via the dedicated
  * `test-integration` target in the `integration` job of ci.yml.
  */
+import { randomUUID } from 'node:crypto';
+
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
@@ -1161,7 +1163,9 @@ describe('repository integration (real Postgres)', () => {
       await seedCode('other-session-code', other.id);
       await seedCode('no-session-code');
 
-      expect(await codes.invalidateForSessions(user.id, [opened.id])).toBe(1);
+      // More sessions than one statement takes parameters for.
+      const many = [...Array.from({ length: 70_000 }, () => randomUUID()), opened.id];
+      expect(await codes.invalidateForSessions(user.id, many)).toBe(1);
       expect(await codes.findByCode(realm.id, 'opened-code')).toBeUndefined();
       expect(await codes.findByCode(realm.id, 'other-session-code')).toBeDefined();
       expect(await codes.findByCode(realm.id, 'no-session-code')).toBeDefined();
@@ -1218,7 +1222,12 @@ describe('repository integration (real Postgres)', () => {
       const othersAtTheSameTime = await seedToken('other-user-hash', other.id, openedAt);
 
       expect(
-        await tokens.revokeFamiliesOfSignIns(user.id, [openedAt], 'new_credential_removed')
+        await tokens.revokeFamiliesOfSignIns(
+          user.id,
+          // More times than one statement takes parameters for.
+          [...Array.from({ length: 70_000 }, (_, n) => n + 1), openedAt],
+          'new_credential_removed'
+        )
       ).toBe(3);
       const rows = await db()
         .database.db.select({

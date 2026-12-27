@@ -607,7 +607,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
                   .where(
                     and(
                       eq(refreshTokens.userId, userId),
-                      inArray(refreshTokens.authTime, [...authTimes])
+                      // One array, not a parameter for each: the protocol
+                      // takes 65,535.
+                      sql`${refreshTokens.authTime} = any(${sql.param([...authTimes])}::bigint[])`
                     )
                   )
               )
