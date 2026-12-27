@@ -1,4 +1,4 @@
-import * as crypto from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import type { CreateEmailOptions, CreateEmailResponse } from 'resend';
 import { Resend } from 'resend';
@@ -133,17 +133,6 @@ export class ResendEmailProvider implements EmailProvider {
     this.defaultFrom = config.fromAddress;
   }
 
-  /**
-   * Generate a content-based idempotency key
-   *
-   * This ensures the same email content produces the same key,
-   * preventing duplicate sends during retries.
-   */
-  private generateIdempotencyKey(options: EmailOptions, from: string): string {
-    const content = `${from}-${options.to}-${options.subject}-${options.html || ''}-${options.text || ''}`;
-    return crypto.createHash('sha256').update(content).digest('hex').substring(0, 32);
-  }
-
   /** The request body of a send. */
   private payloadOf(options: EmailOptions, from: string): CreateEmailOptions {
     return {
@@ -230,9 +219,11 @@ export class ResendEmailProvider implements EmailProvider {
     }
 
     const payload = this.payloadOf(options, from);
-    // Content-based, and the same on every attempt: if an earlier attempt did
-    // reach Resend, a retry returns its result instead of sending again.
-    const idempotencyKey = this.generateIdempotencyKey(options, from);
+    // One key for each send, the same on every attempt: if an earlier attempt
+    // did reach Resend, a retry returns its result instead of sending again.
+    // Never made of the content: two security notices of one kind have the
+    // same text, and Resend would drop the second as a repeat of the first.
+    const idempotencyKey = randomUUID();
 
     let outcome = await this.attempt(payload, idempotencyKey);
     for (let retry = 1; outcome.kind === 'transient' && retry <= MAX_RETRIES; retry++) {
