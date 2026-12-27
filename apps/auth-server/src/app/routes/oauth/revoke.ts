@@ -1,4 +1,10 @@
-import { JWTExpiredError, JWTInvalidError, TooManyRequestsError } from '@qauth-labs/shared-errors';
+import {
+  JWTExpiredError,
+  JWTInvalidError,
+  JWTKeyUncheckedError,
+  TemporarilyUnavailableError,
+  TooManyRequestsError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -226,6 +232,9 @@ async function tryRevokeRefreshToken(
   return { userId, recorded: true };
 }
 
+/** `Retry-After`, in seconds, while a node reads the denylist of signing keys again. */
+const KEY_UNCHECKED_RETRY_AFTER_SECONDS = 5;
+
 /**
  * Revoke an access token by denylisting its `jti` IFF it is a valid JWT issued
  * to the authenticated client. Returns the token's user when such a token was
@@ -249,6 +258,13 @@ async function tryRevokeAccessToken(
     // failure (the key store or the ML-DSA-65 signature store unreachable) is
     // the server's: it propagates, as a 503 for the signature store, so a
     // token is never reported revoked when it was not checked (#491, #1187).
+    // So is a signing key this node cannot check against the denylist now: the
+    // token may be a live one.
+    if (error instanceof JWTKeyUncheckedError) {
+      throw new TemporarilyUnavailableError(KEY_UNCHECKED_RETRY_AFTER_SECONDS, {
+        reason: 'signing_key_unchecked',
+      });
+    }
     if (error instanceof JWTInvalidError || error instanceof JWTExpiredError) return null;
     throw error;
   }
