@@ -551,6 +551,18 @@ describe('several accounts on the browser (#548)', () => {
     });
   });
 
+  it('says that this account alone is signed out while the browser holds another', async () => {
+    const { cookie } = await signedInTwice();
+
+    const response = await endSession({ id_token_hint: 'hint.alice' }, cookie);
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.body).toContain('This account is signed out');
+    expect(response.body).toContain('Other accounts are still signed in on this browser.');
+    expect(response.body).toContain('href="/oauth/end-session"');
+    expect(response.body).not.toContain('no longer signed in');
+  });
+
   it('asks about the account a hint names by sub, listing every account of the browser, that one first', async () => {
     const { cookie } = await signedInTwice();
 
@@ -664,7 +676,7 @@ describe('a hint whose post-quantum half does not verify (ADR-022 §5, #1235)', 
     const response = await endSession({ id_token_hint: 'hint.alice.expired.classical' }, cookie);
 
     expect(response.statusCode, response.body).toBe(200);
-    expect(response.body).toContain('You are signed out');
+    expect(response.body).toContain('This account is signed out');
     expect(sessions.service.revoke).toHaveBeenCalledOnce();
     expect(sessions.service.sessions.has(SID)).toBe(false);
     expect(sessions.service.sessions.has(session.sid)).toBe(true);
@@ -1207,6 +1219,22 @@ describe("the realm's error page (#1106)", () => {
     const ended = await endSession({ id_token_hint: 'hint.alice' }, cookie);
     expect(errorPageQuery(ended)).toContainEqual(['signed_out', 'true']);
     expect(sessions.service.revoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells it that one account is signed out while the browser holds another', async () => {
+    await signedIn();
+    const { session } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: OTHER_USER_ID,
+      side: { identifier: 'bob@example.com' },
+    });
+    const cookie = await browserSessionsCookie(app, REALM.id, [session.sid, SID], session.sid);
+
+    const ended = await endSession({ id_token_hint: 'hint.alice' }, cookie);
+
+    const query = errorPageQuery(ended);
+    expect(query).toContainEqual(['signed_out', 'false']);
+    expect(query).toContainEqual(['accounts', 'one']);
   });
 
   it('names the host of an app the operator did not set up as text, with no link to it', async () => {

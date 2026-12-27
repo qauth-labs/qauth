@@ -21,6 +21,8 @@ import { uiStylesheetLink } from './ui-assets';
 export type EndSessionPage =
   /** The browser holds no session of the realm now. */
   | { readonly kind: 'signed_out' }
+  /** The account that asked is signed out, and the browser still holds others (#548). */
+  | { readonly kind: 'signed_out_one' }
   /** The status page, while the browser still holds a session. */
   | { readonly kind: 'signed_in' }
   /**
@@ -29,6 +31,8 @@ export type EndSessionPage =
    */
   | {
       readonly kind: 'leaving';
+      /** Whether the browser still holds other accounts (#548). */
+      readonly othersLeft: boolean;
       /** The host the link goes to. */
       readonly host: string;
       /** The link, only for an http(s) URI (`safeUrl`); a native app's scheme gets none. */
@@ -36,6 +40,12 @@ export type EndSessionPage =
     }
   /** A refused request: nothing ended, and the browser is not redirected. */
   | { readonly kind: 'refused'; readonly traceId: string };
+
+/** What a page says while the browser still holds other accounts, and where they sign out. */
+const OTHERS_LEFT = html`<p>
+  Other accounts are still signed in on this browser.
+  <a href="/oauth/end-session">Sign out of them too</a>
+</p>`;
 
 function content(page: EndSessionPage): { title: string; body: SafeHtml } {
   switch (page.kind) {
@@ -45,11 +55,17 @@ function content(page: EndSessionPage): { title: string; body: SafeHtml } {
         body: html`<h1>You are signed out</h1>
           <p>This browser is no longer signed in. You can close this page.</p>`,
       };
+    case 'signed_out_one':
+      return {
+        title: 'This account is signed out',
+        body: html`<h1>This account is signed out</h1>
+          ${OTHERS_LEFT}`,
+      };
     case 'leaving':
       return {
-        title: 'You are signed out',
-        body: html`<h1>You are signed out</h1>
-          <p>This browser is no longer signed in.</p>
+        title: page.othersLeft ? 'This account is signed out' : 'You are signed out',
+        body: html`<h1>${page.othersLeft ? 'This account is signed out' : 'You are signed out'}</h1>
+          ${page.othersLeft ? OTHERS_LEFT : html`<p>This browser is no longer signed in.</p>`}
           <p>
             The app that asked was not set up by the operator of this server, so you are not sent
             back to it automatically. Continue only if you expected to return to
