@@ -10,7 +10,10 @@ import {
   regenerateAnsweredRecoveryCodes,
 } from '../../helpers/account-factors';
 import { AccountFactorConflictError } from '../../helpers/account-operation-errors';
-import { accountOperation } from '../../helpers/account-operation-guard';
+import {
+  accountOperation,
+  provedPasswordOnlyBesideNew,
+} from '../../helpers/account-operation-guard';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { requestRealm } from '../../helpers/request-realm';
 import { recoveryCodeSetSchema, toRecoveryCodeSet } from './recovery-code-set';
@@ -25,7 +28,9 @@ import { tokenUserIdOf } from './token-subject';
  *
  * The read takes an act-chain token and no fresh sign-in. The regeneration
  * needs a fresh sign-in with the account's strongest factor, refuses an
- * act-chain token, and stops every code of the old set at once. Its codes
+ * act-chain token, and stops every code of the old set at once. While a
+ * second factor of the account is new (#1064), a sign-in that proved the
+ * password alone is refused. Its codes
  * are answered once, never logged, with `Cache-Control: no-store` (the
  * account API's own hook); the server keeps only their hashes.
  */
@@ -93,7 +98,7 @@ export function registerAccountRecoveryCodeRoutes(
     preValidation: regenerate.guard,
     schema: {
       description:
-        'Issue a new set of ten recovery codes for the token\'s user, answered once; every code of the old set stops working. Needs a fresh sign-in with the account\'s strongest factor and refuses an act-chain token. An account without a second factor or a passkey is 409 conflict. The "recovery codes regenerated" notice goes out.',
+        'Issue a new set of ten recovery codes for the token\'s user, answered once; every code of the old set stops working. Needs a fresh sign-in with the account\'s strongest factor and refuses an act-chain token. An account without a second factor or a passkey is 409 conflict, and so is a sign-in with the password alone while a second factor of the account is new. The "recovery codes regenerated" notice goes out.',
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -103,6 +108,9 @@ export function registerAccountRecoveryCodeRoutes(
     },
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
+      if (await provedPasswordOnlyBesideNew(request)) {
+        throw new AccountFactorConflictError('a new second factor the sign-in did not prove');
+      }
       const set = await regenerateAnsweredRecoveryCodes(fastify, request, factors, {
         realmId: requestRealm(request).id,
         userId: tokenUserIdOf(request),

@@ -224,6 +224,23 @@ export function provedOnlyThroughNew(
   );
 }
 
+/**
+ * Whether the account of the request's token holds a new second factor
+ * (#1064) and the sign-in proved neither a passkey nor an authenticator app:
+ * what such a sign-in leaves behind must not outlast the factor's window. A
+ * recovery code proves none either, as {@link bindsNewFactor} says.
+ */
+export async function provedPasswordOnlyBesideNew(request: FastifyRequest): Promise<boolean> {
+  const claims = request.jwtPayload;
+  const userId = subjectOf(claims);
+  const amr = claims?.amr ?? [];
+  if (amr.includes('pop') || amr.includes('otp')) return false;
+  const realmId = requestRealm(request).id;
+  const now = Date.now();
+  const held = await request.server.repositories.userCredentials.findAllByUserId(userId);
+  return holdsNewFactor('pop', held, realmId, now) || holdsNewFactor('otp', held, realmId, now);
+}
+
 /** What {@link bindsNewFactor} reads of the sign-in behind a token. */
 export interface TokenSignIn {
   /** The token's `amr`. */
