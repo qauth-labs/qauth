@@ -150,6 +150,7 @@ function makeFastify() {
     db: { transaction: vi.fn(async (work: (tx: unknown) => unknown) => work(TX)) },
     passwordHasher: {
       hashPassword: vi.fn(async (secret: string) => `argon2id$hash-of-${secret.slice(0, 8)}`),
+      unmatchableHash: vi.fn(() => 'argon2id$unmatchable'),
     },
     repositories: {
       oauthClients: {
@@ -627,11 +628,13 @@ describe('POST /api/clients (create) — #86', () => {
     const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<string, unknown>;
 
     expect(body['clientSecret']).toBeUndefined();
-    // A sentinel hash is still stored so the NOT NULL column is satisfied.
+    // A sentinel hash is still stored so the NOT NULL column is satisfied,
+    // and none is computed for it.
     const created = defined(
       (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
     )[0];
-    expect(created.clientSecretHash).toContain('argon2id$');
+    expect(created.clientSecretHash).toBe('argon2id$unmatchable');
+    expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
   });
 
   it('omits client_secret for a private_key_jwt client, which a secret never authenticates (#603)', async () => {

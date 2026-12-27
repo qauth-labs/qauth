@@ -401,7 +401,7 @@ export async function createDeveloperClient(
 
   const isPublic = tokenEndpointAuthMethod === 'none';
   // Only a secret method authenticates with the secret. A public client and a
-  // `private_key_jwt` client store the hash of a value no one knows, and the
+  // `private_key_jwt` client store a hash no secret matches, and the
   // answer carries no plaintext: a key client's secret would sit unused in the
   // answer, and in whatever saw it, and start to authenticate the client if
   // its owner switched it to a secret method later (#603). After such a
@@ -412,7 +412,7 @@ export async function createDeveloperClient(
   let plaintextSecret: string | undefined;
   let clientSecretHash: string;
   if (!holdsSecret) {
-    clientSecretHash = await fastify.passwordHasher.hashPassword(randomBytes(32).toString('hex'));
+    clientSecretHash = fastify.passwordHasher.unmatchableHash();
   } else {
     const secret = await generateClientSecret(fastify);
     plaintextSecret = secret.plaintext;
