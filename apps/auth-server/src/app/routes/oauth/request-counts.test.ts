@@ -476,6 +476,32 @@ describe('the token and revocation endpoints count an address for what proves no
     expect((await revoke('console')).statusCode).toBe(200);
   });
 
+  it('counts a token too long to revoke by whether the client proves its credential', async () => {
+    client('console');
+    const revokeTooLong = (secret: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/revoke',
+        headers: FORM,
+        payload: new URLSearchParams({
+          token: 'x'.repeat(40_000),
+          client_id: 'console',
+          client_secret: secret,
+        }).toString(),
+      });
+    for (let n = 0; n < LIMIT * 2; n += 1) {
+      const refused = await revokeTooLong('secret');
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(refused.json()).toMatchObject({ error: 'invalid_request' });
+    }
+    expect((await revoke('console')).statusCode).toBe(200);
+    for (let n = 0; n < LIMIT; n += 1) {
+      wrongSecret();
+      expect((await revokeTooLong('wrong')).statusCode).toBe(400);
+    }
+    expect((await revoke('console')).statusCode).toBe(429);
+  });
+
   it('counts a body the schema refuses', async () => {
     for (let n = 0; n < LIMIT; n += 1) {
       const refused = await app.inject({ method: 'POST', url: '/token', headers: FORM });

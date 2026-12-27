@@ -22,7 +22,6 @@ import {
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES, familyScopeOf } from '../../api-conventions/families';
@@ -132,6 +131,7 @@ import {
   refreshTokenExpiresAt,
   rotatedRefreshTokenExpiresAt,
 } from '../../helpers/refresh-family';
+import { countRefusedBody } from '../../helpers/refused-body';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
 import {
   catalogOpens,
@@ -153,7 +153,6 @@ import { inactiveSubjectTokenError } from '../../helpers/token-subject';
 import {
   authenticatedRequestMax,
   createUnauthenticatedRequests,
-  type UnauthenticatedRequests,
 } from '../../helpers/unauthenticated-requests';
 import {
   emitUserEvent,
@@ -164,7 +163,6 @@ import {
 } from '../../helpers/user-events';
 import { validateWorkloadToken, WorkloadTokenError } from '../../helpers/workload-token';
 import {
-  clientAuthenticationFields,
   DEVICE_CODE_GRANT_TYPE,
   type IdJagTokenResponse,
   JWT_BEARER_GRANT_TYPE,
@@ -265,63 +263,22 @@ async function tokenRequestBody(
   return pkceLess.data;
 }
 
-/** The client authentication fields of a body the route's schema refused. */
-const refusedBodyClientSchema = z.object(clientAuthenticationFields);
-
-/**
- * Count a request whose body the schema refused by who sent it, as any other
- * request: a backend passes on values its visitors chose (a `code`, a subject
- * token), so a client that proves its credential is not counted for one. The
- * answer is the schema's own either way. Without such a client the request is
- * left to the route's `onError`, which counts it once. A check the server
- * could not make (a full queue, a fault) says nothing of the caller, and
- * counts nothing. A refused credential leaves its event, as in the handler.
- */
-async function countRefusedBody(
-  fastify: FastifyInstance,
+/** The event of a refused credential in a body the schema refused, as in the handler. */
+async function recordRefusedBodyClient(
   request: FastifyRequest,
-  reply: FastifyReply,
-  unauthenticated: UnauthenticatedRequests
+  err: InvalidClientError
 ): Promise<void> {
-  const presented = refusedBodyClientSchema.safeParse(request.body);
-  if (!presented.success) return;
-  let checked = false;
-  try {
-    const client = await authenticateClientRequest(
-      fastify,
-      requestRealm(request),
-      request,
-      presented.data,
-      {
-        allowPublic: false,
-        beforeUnprovenClient: () => unauthenticated.count(request, reply),
-        beforeCredentialCheck: async (found) => {
-          await unauthenticated.beforeCredentialCheck(request, reply, found);
-          checked = true;
-        },
-      }
-    );
-    await unauthenticated.authenticated(request, reply, client);
-  } catch (err) {
-    // Past the count: refused as such.
-    if (err instanceof TooManyRequestsError) throw err;
-    if (!(err instanceof InvalidClientError)) {
-      unauthenticated.leaveOut(request);
-      return;
-    }
-    if (!checked) return;
-    const { grant_type: grantType } = request.body as { grant_type?: unknown };
-    await emitUserEvent(
-      request,
-      TOKEN_REQUEST_FAILED,
-      {
-        ...(typeof grantType === 'string' ? { grantType } : {}),
-        error: oauthErrorCode(err),
-        reason: 'client_authentication_failed',
-      },
-      { actor: 'client' }
-    );
-  }
+  const { grant_type: grantType } = request.body as { grant_type?: unknown };
+  await emitUserEvent(
+    request,
+    TOKEN_REQUEST_FAILED,
+    {
+      ...(typeof grantType === 'string' ? { grantType } : {}),
+      error: oauthErrorCode(err),
+      reason: 'client_authentication_failed',
+    },
+    { actor: 'client' }
+  );
 }
 
 /**
@@ -436,7 +393,13 @@ export default async function (fastify: FastifyInstance) {
         body = await tokenRequestBody(fastify, request as FastifyRequest);
       } catch (refusal) {
         try {
-          await countRefusedBody(fastify, request as FastifyRequest, reply, unauthenticated);
+          await countRefusedBody(
+            fastify,
+            request as FastifyRequest,
+            reply,
+            unauthenticated,
+            (err) => recordRefusedBodyClient(request as FastifyRequest, err)
+          );
         } finally {
           // As every refusal below: the time does not say what was checked.
           await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
