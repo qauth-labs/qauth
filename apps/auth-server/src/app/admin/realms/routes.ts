@@ -62,6 +62,7 @@ import { openRequestSealedValue } from '../secrets/sealed-values';
 import { SEALED_VALUE_SCHEMA } from '../secrets/secret-members';
 import {
   checkPolicyPatch,
+  policyPatchDiff,
   readPolicyState,
   REALM_OPERATION_IDS,
   REALM_POLICY_SECRET_MEMBERS,
@@ -612,6 +613,17 @@ export const realmRoutes: FastifyPluginAsync = async (fastify) => {
         await checkRealmPolicies(request.server, realmId, request.body, { tx });
       } catch (error) {
         throw storeRefusal(error, realmId);
+      }
+      // As the save is: a caller that may not make the change learns nothing
+      // here of the service accounts.
+      if (caller.permissions.has('realms.policies.security')) {
+        await refuseWorkloadIssuersBeyondGranter(
+          request.server,
+          caller,
+          caller.targetRealm,
+          policyPatchDiff(request.body, state).changes,
+          tx
+        );
       }
       const { registry } = request.server.adminApi;
       const preview = previewPolicyPatch(registry, realmId, request.body, state);
