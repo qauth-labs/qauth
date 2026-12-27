@@ -441,7 +441,12 @@ export async function resolveClient(
       const data = persisted ? { ...insert, enabled: persisted.enabled } : insert;
       // Unchanged document (the common, cache-served case) → no write.
       if (persisted && cimdRowMatchesInsert(persisted, data)) {
-        return { client: persisted };
+        // Read again: `persisted` predates the fetch, which waits for as long
+        // as the client's host takes, and an operator may have suspended,
+        // changed or deleted the client since.
+        const live = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
+        if (!live) return { client: null, reason: 'invalid_client', failure: 'unknown' };
+        return { client: live };
       }
       const row = await fastify.repositories.oauthClients.upsertCimdClient(data);
       return { client: row };

@@ -505,6 +505,36 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
     }
   });
 
+  it('decides on the client as it is after the fetch, when the document did not change', async () => {
+    const { fastify, store, upserted } = await materialised();
+    expireFreshCopy(store);
+    const live = { ...upserted[0], suspended: true };
+    egressGet.mockImplementation(async () => {
+      // An operator suspends the client while its host holds the answer.
+      fastify.repositories.oauthClients.findByClientId.mockResolvedValue(live);
+      return ok(DOC, { 'cache-control': 'max-age=60' });
+    });
+
+    const { client } = await resolveClient(fastify, REALM, CIMD_ID);
+
+    expect(client).toBe(live);
+    expect(fastify.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
+  });
+
+  it('knows no client that was deleted while its document was fetched', async () => {
+    const { fastify, store } = await materialised();
+    expireFreshCopy(store);
+    egressGet.mockImplementation(async () => {
+      fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
+      return ok(DOC, { 'cache-control': 'max-age=60' });
+    });
+
+    expect(await resolveClient(fastify, REALM, CIMD_ID)).toMatchObject({
+      client: null,
+      failure: 'unknown',
+    });
+  });
+
   it("revokes the client's refresh tokens when its document names another client_id", async () => {
     const { fastify, store, upserted } = await materialised();
     expireFreshCopy(store);
