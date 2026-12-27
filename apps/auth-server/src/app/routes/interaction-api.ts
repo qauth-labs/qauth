@@ -979,7 +979,7 @@ async function decideAnswer(
     // withholds. Every sign-in of an account interaction is a fresh one too
     // (#844).
     ...requestRoundFlagsOf(state, linking),
-    ...(state.purpose === 'account' ? accountRoundOf() : {}),
+    ...(state.purpose === 'account' ? accountRoundOf(state.request) : {}),
     ...newSignIn,
     ...(linking ? { newSignIn: true } : {}),
     receivedAt,

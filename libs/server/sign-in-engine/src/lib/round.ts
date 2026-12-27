@@ -232,6 +232,14 @@ export interface RoundContext {
    */
   readonly freshSignIn?: boolean;
   /**
+   * The sign-in is on its way to a change of the account's authenticators: it
+   * proves the account's strongest factor that is not new, whatever proved the
+   * account first (ADR-017 Decision 8). A passkey, else the authenticator app,
+   * else the password; a recovery code stands in for it. An account that holds
+   * none of them owes none.
+   */
+  readonly strongestFactor?: boolean;
+  /**
    * Only a sign-in that happens now completes this transaction. An upstream
    * provider's proof that does not show it ({@link UpstreamProof.fresh}) is
    * then not enough alone: a factor of the account proved beside it is, and

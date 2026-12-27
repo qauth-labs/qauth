@@ -4,6 +4,7 @@ import type { WalletStatus } from '@qauth-labs/shared-interaction-contract';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { sessionProvesStrongestFactor } from './account-operation-guard';
 import { asksForWalletLink } from './authorization-actions';
 import { resolveBrowserSession } from './browser-session';
 import type { EngineMailer } from './engine-mail';
@@ -285,9 +286,10 @@ async function startPresentation(
 
 /**
  * The user a link is for: the one the interaction was started for, whose
- * browser session is still live in this browser, active. `undefined` for
- * anything else: a link never attaches a credential to an account the browser
- * has left.
+ * browser session is still live in this browser, active, and proved the
+ * account's strongest factor. `undefined` for anything else: a link never
+ * attaches a credential to an account the browser has left, nor on the word of
+ * a weaker way in.
  */
 async function linkingUserOf(
   fastify: FastifyInstance,
@@ -297,7 +299,11 @@ async function linkingUserOf(
 ): Promise<string | undefined> {
   const { userId } = state.transaction;
   const session = await resolveBrowserSession(fastify, request, reply);
-  return purposeOf(state) === 'link' && session?.userId === userId ? userId : undefined;
+  if (purposeOf(state) !== 'link' || session === null || session.userId !== userId) {
+    return undefined;
+  }
+  const { id: realmId } = requestRealm(request);
+  return (await sessionProvesStrongestFactor(fastify, realmId, session)) ? userId : undefined;
 }
 
 /**

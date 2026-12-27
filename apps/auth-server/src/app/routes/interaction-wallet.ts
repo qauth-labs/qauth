@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { env } from '../../config/env';
 import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../constants';
 import { accountCeremonies, engineClientIdOf } from '../helpers/account-interaction';
+import { sessionProvesStrongestFactor } from '../helpers/account-operation-guard';
 import { accountPoliciesOf } from '../helpers/account-policies';
 import { sessionSignInTimeMs } from '../helpers/authorization-subject';
 import { createBackgroundTasks } from '../helpers/background-tasks';
@@ -390,7 +391,8 @@ export default async function (fastify: FastifyInstance) {
    * #620; ADR-009 §5). A signed-in browser gets `303` to the ceremony page of
    * a new account interaction at the `wallet_link` step, for its browser
    * session; a signed-out one, and one whose sign-in is over five minutes old
-   * (ADR-017 Decision 8, #1507), signs in first and comes back here. Opening this
+   * or did not prove the account's strongest factor (ADR-017 Decision 8,
+   * #1507), signs in with that factor first and comes back here. Opening this
    * URL starts nothing at a wallet: the person confirms the link on the page.
    */
   app.get(
@@ -398,7 +400,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          'Start adding a wallet credential to the signed-in account (#238, #620). A browser that signed in at most five minutes ago gets 303 to the ceremony page of a new interaction, which asks the person to confirm; a signed-out browser, or one whose sign-in is older, gets 303 to a sign-in that comes back here. The redirect carries the interaction id alone and sets the flow cookie.',
+          'Start adding a wallet credential to the signed-in account (#238, #620). A browser that signed in at most five minutes ago gets 303 to the ceremony page of a new interaction, which asks the person to confirm; a signed-out browser, or one whose sign-in is older or did not prove the account’s strongest factor, gets 303 to a sign-in that comes back here. The redirect carries the interaction id alone and sets the flow cookie.',
         tags: ['UI'],
         'x-qauth-stability': 'experimental',
         'x-qauth-errors': [429],
@@ -420,7 +422,11 @@ export default async function (fastify: FastifyInstance) {
       reply.header('Cache-Control', 'no-store');
       reply.header('Referrer-Policy', 'no-referrer');
       const session = await resolveBrowserSession(fastify, request, reply);
-      if (session === null || !isFreshSignIn(sessionSignInTimeMs(session), Date.now())) {
+      if (
+        session === null ||
+        !isFreshSignIn(sessionSignInTimeMs(session), Date.now()) ||
+        !(await sessionProvesStrongestFactor(fastify, requestRealm(request).id, session))
+      ) {
         return reply.redirect(
           await ceremonies.start(request, reply, { returnTo: WALLET_LINK_START_PATH }),
           303

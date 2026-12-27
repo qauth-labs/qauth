@@ -104,6 +104,37 @@ describe('a sign-in a wallet proved', () => {
     });
   });
 
+  it.each([
+    ['its passkey', 'webauthn_get', passkeyAccount()],
+    ['its password when it holds nothing stronger', 'password', passwordAccount(USER, 'x')],
+  ])(
+    'asks for %s where the sign-in must prove the strongest factor',
+    async (_label, step, held) => {
+      const built = build(held, signInPolicy(), {
+        passkeys: createMemoryPasskeys([{ id: 'c1', userId: USER, disabled: false }]),
+      });
+      const context: RoundContext = { ...built.context, freshSignIn: true, strongestFactor: true };
+      expect(stepOf(await built.engine.completeWallet(PROOF, context))).toBe(step);
+    }
+  );
+
+  it('completes once the strongest factor is proved', async () => {
+    const built = build(passkeyAccount(), signInPolicy(), {
+      passkeys: createMemoryPasskeys([{ id: 'c1', userId: USER, disabled: false }]),
+    });
+    const context: RoundContext = { ...built.context, strongestFactor: true };
+    const next = await built.engine.completeWallet(PROOF, context);
+    if (next.kind !== 'step') throw new Error(`a ${next.kind}, not a step`);
+    const done = await built.engine.advance(
+      held(next),
+      answer('webauthn_get', {
+        webauthn_response: fakeAssertion('c1', next.offer.current.params),
+      }),
+      context
+    );
+    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+  });
+
   it('is a sign-in whatever flow and hint the request began with', async () => {
     const built = build(passwordAccount(USER, 'correct horse'));
     const done = await built.engine.completeWallet(PROOF, {

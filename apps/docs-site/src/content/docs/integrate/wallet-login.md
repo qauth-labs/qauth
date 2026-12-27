@@ -83,15 +83,15 @@ The steps, all under `urn:qauth:ia:<name>:v1-rc.0`:
 
 And the routes, all on the auth server:
 
-| Path                                            | What it does                                                                                                                                 |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /interaction/v1-rc.0/wallet/link`          | Starts a link for the browser's session and shows its page; a browser with no sign-in of the last five minutes signs in first and comes back |
-| `GET /interaction/v1-rc.0/wallet/return`        | The same-device **return leg** — the `redirect_uri` the wallet brings the browser back to, carrying the Response Code (#405)                 |
-| `POST /interaction/v1-rc.0/wallet/link/confirm` | The answer to the page the return leg shows for a link: `link` adds the credential it showed, `cancel` drops it                              |
-| `GET /interaction/v1-rc.0/<id>/wallet-status`   | The one place a page asks how the wallet stands: `pending`, `ready` or `moved`. It completes nothing                                         |
-| `GET /interaction/v1-rc.0/<id>/qr-code`         | The QR code of the request, for a wallet on another device; none for a request longer than 1,059 bytes                                       |
-| `POST /oid4vp/response`                         | The `response_uri` the **wallet** posts to (issue #233) — not a browser surface; answers `{ redirect_uri }` for a same-device flow           |
-| `GET /oid4vp/request/:handle`                   | The `request_uri` a **wallet** fetches a signed request object from (#377)                                                                   |
+| Path                                            | What it does                                                                                                                                                                     |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /interaction/v1-rc.0/wallet/link`          | Starts a link for the browser's session and shows its page; a browser with no sign-in of the last five minutes with the account's strongest factor signs in first and comes back |
+| `GET /interaction/v1-rc.0/wallet/return`        | The same-device **return leg** — the `redirect_uri` the wallet brings the browser back to, carrying the Response Code (#405)                                                     |
+| `POST /interaction/v1-rc.0/wallet/link/confirm` | The answer to the page the return leg shows for a link: `link` adds the credential it showed, `cancel` drops it                                                                  |
+| `GET /interaction/v1-rc.0/<id>/wallet-status`   | The one place a page asks how the wallet stands: `pending`, `ready` or `moved`. It completes nothing                                                                             |
+| `GET /interaction/v1-rc.0/<id>/qr-code`         | The QR code of the request, for a wallet on another device; none for a request longer than 1,059 bytes                                                                           |
+| `POST /oid4vp/response`                         | The `response_uri` the **wallet** posts to (issue #233) — not a browser surface; answers `{ redirect_uri }` for a same-device flow                                               |
+| `GET /oid4vp/request/:handle`                   | The `request_uri` a **wallet** fetches a signed request object from (#377)                                                                                                       |
 
 The return leg, its confirmation and the link's start stand outside `/ui/`
 because the reverse proxy strips QAuth's cookies from every `/ui/` request, and
@@ -574,7 +574,11 @@ Two entry points:
   open the wallet → outcome) and returns the browser to the app. The account
   console's **Add a wallet** uses it;
 - the hosted pages alone, started at `/interaction/v1-rc.0/wallet/link` from the
-  browser's session, which end on a page that says you are done.
+  browser's session, which end on a page that says you are done. The session's
+  sign-in must be at most five minutes old and have proved the account's
+  strongest factor: a passkey, else the authenticator app, else the password. A
+  recovery code used at that sign-in stands in for it. Any other session signs in
+  that way first, and comes back.
 
 Both are steps of the [Interaction API](/reference/interaction-api/), so both
 need the ceremony app. The JSON API under `/auth/link/wallet` is gone (#1497):

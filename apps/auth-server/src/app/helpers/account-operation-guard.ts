@@ -225,6 +225,40 @@ export function provedOnlyThroughNew(
 }
 
 /**
+ * Whether the browser session `sid` of `userId` proved the account's strongest
+ * bound factor ({@link requiredFactorOf}), or used a recovery code in place of
+ * a lost one: what the link of a wallet asks for, as the operations of the
+ * account API do. A session that cannot be found proves nothing; an account
+ * that holds no factor has none to prove.
+ */
+export async function sessionProvesStrongestFactor(
+  fastify: Pick<FastifyInstance, 'repositories'>,
+  realmId: string,
+  session: { readonly userId: string; readonly sid: string }
+): Promise<boolean> {
+  const now = Date.now();
+  const [row, credentials] = await Promise.all([
+    fastify.repositories.sessions.findById(realmId, session.sid),
+    fastify.repositories.userCredentials.findAllByUserId(session.userId),
+  ]);
+  if (row === undefined || row.userId !== session.userId) return false;
+  if (row.recoveryCodeUsed === true) return true;
+  const factor = requiredFactorOf(credentials, realmId, now);
+  if (
+    factor === 'pwd' &&
+    !credentials.some(
+      (held) => held.realmId === realmId && held.providerType === PASSWORD_PROVIDER_TYPE
+    )
+  ) {
+    return true;
+  }
+  return (
+    row.amr.includes(factor) &&
+    !provedOnlyThroughNew(factor, row.newCredentialIds ?? [], credentials, realmId, now)
+  );
+}
+
+/**
  * Whether the account of the request's token holds a new second factor
  * (#1064) and the sign-in proved neither a passkey nor an authenticator app:
  * what such a sign-in leaves behind must not outlast the factor's window. A

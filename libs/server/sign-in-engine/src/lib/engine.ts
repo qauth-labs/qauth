@@ -78,6 +78,7 @@ import {
   type BreachedPasswordCheck,
   type Clock,
   type EmailCodeDigest,
+  type FactorType,
   type IdentifierDigest,
   type LadderCounter,
   type MeetableRequiredAction,
@@ -5080,6 +5081,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       (current.requiredActions.includes('setup_mfa') ||
         current.requiredActions.includes('setup_passkey'));
 
+    /** The factor {@link RoundContext.strongestFactor} asks for that this sign-in has not proved. */
+    const owedStrongestFactor = (guarded: SignInAccount): FactorType | undefined => {
+      if (context.strongestFactor !== true || tookRecoveryCode()) return undefined;
+      const strongest = (['passkey', 'totp', 'password'] as const).find((type) =>
+        guarded.factors.some((factor) => factor.type === type)
+      );
+      return state.transaction.verified.some((step) => factorOf(step.step) === strongest)
+        ? undefined
+        : strongest;
+    };
+
     for (;;) {
       const current: SignInAccount = account;
       const verifiedSteps = new Set(state.transaction.verified.map((step) => step.step));
@@ -5098,7 +5110,21 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // Decision 4): only the MFA policy asks its sign-in for another factor.
       const byWallet = state.transaction.wallet !== undefined;
       const owesSecond = byWallet && walletOwesSecondFactor(current);
-      if (owesSecond || (byWallet && walletOwesOwnFactor(current))) {
+      const owedStrongest = owedStrongestFactor(guarded);
+      if (owedStrongest !== undefined) {
+        // Not offered when the realm no longer allows it: only a recovery code
+        // is then left, as for the downgrade rule.
+        needed = [
+          ...[...handlers.firstFactors, ...handlers.secondFactors].filter(
+            (handler) => handler.factor === owedStrongest && candidate(handler)
+          ),
+          ...(await recoveryAlternative(subject)),
+        ];
+        if (needed.length > 0 && emailCodes !== undefined && addressPending(current)) {
+          const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
+          if (result !== null) return result;
+        }
+      } else if (owesSecond || (byWallet && walletOwesOwnFactor(current))) {
         const factors = [...handlers.secondFactors, ...handlers.firstFactors].filter(candidate);
         const provedTotp = verifiedSteps.has('totp');
         // A password beside the wallet is no second factor. Beside a proved

@@ -299,7 +299,7 @@ export function upstreamRoundContext(
     // An account interaction's round (#844) is a fresh sign-in; one of a
     // request that asks for a set-up (`qauth_action`, #1108) is one too, and
     // binds the factor.
-    ...(state.purpose === 'account' ? accountRoundOf() : actionRoundOf(state.request)),
+    ...(state.purpose === 'account' ? accountRoundOf(state.request) : actionRoundOf(state.request)),
     ...extra,
     audit: async (record) => {
       const event = signInAuditEvent(record);

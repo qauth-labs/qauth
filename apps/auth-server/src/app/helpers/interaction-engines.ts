@@ -680,7 +680,13 @@ export function requestRoundFlagsOf(
   linking: boolean
 ): Pick<
   RoundContext,
-  'flow' | 'switchFlows' | 'freshSignIn' | 'withheldUpstream' | 'enrol' | 'serves'
+  | 'flow'
+  | 'switchFlows'
+  | 'freshSignIn'
+  | 'strongestFactor'
+  | 'withheldUpstream'
+  | 'enrol'
+  | 'serves'
 > {
   if (state.purpose === 'mailed_pass') {
     return state.request.flow === 'register'
