@@ -53,6 +53,11 @@ export const LOGIN_PATH = '/auth/login';
 
 /** Where the sign-out form posts. */
 export const LOGOUT_PATH = '/auth/logout';
+/**
+ * Where the realm posts a logout token when a session it signed in ends elsewhere: the client's
+ * `backchannel_logout_uri` (OpenID Connect Back-Channel Logout 1.0 §2.5).
+ */
+export const BACKCHANNEL_LOGOUT_PATH = '/auth/backchannel-logout';
 
 /** The page a failed sign-in and a sign-out lead to. */
 export const SIGNED_OUT_PATH = '/signed-out';
@@ -97,6 +102,11 @@ export interface ConsoleAuth {
   callback(request: Request): Promise<Response>;
   /** `POST /auth/logout`: the refresh token revoked, the session dropped, the browser sent to the realm's end-session endpoint. */
   logout(signedIn: SignedInAdmin): Promise<Response>;
+  /**
+   * `POST /auth/backchannel-logout`: the session the realm's logout token names, dropped. The
+   * token is the only credential: its signature, issuer, audience and age are checked first.
+   */
+  backchannelLogout(request: Request): Promise<Response>;
   /** The signed-in admin the request's session cookie names, or `undefined`. */
   signedIn(request: Request): Promise<SignedInAdmin | undefined>;
 }
@@ -243,6 +253,8 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
       if (!result.revoked) log('warn', 'a sign-out could not revoke its refresh token', {});
       return seeOther(result.url ?? SIGNED_OUT_PATH, [result.clearCookie]);
     },
+
+    backchannelLogout: (request) => sessions.backchannelLogout(request),
 
     async signedIn(request) {
       const session = await sessions.get(request);

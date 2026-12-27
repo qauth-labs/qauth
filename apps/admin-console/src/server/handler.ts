@@ -7,6 +7,7 @@ import { BRAND_LOGO_ACTION_PATH, brandLogoSchemeOf } from './brand-logo-path';
 import { answerClientLogoImage, clientLogoInputOf, runClientLogoAction } from './client-logo';
 import { CLIENT_LOGO_ACTION_PATH, clientOfLogoPath } from './client-logo-path';
 import {
+  BACKCHANNEL_LOGOUT_PATH,
   CALLBACK_PATH,
   type ConsoleAuth,
   LOGIN_PATH,
@@ -221,6 +222,8 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  * 6. The sign-in routes (`console-auth.ts`): `GET /auth/login` and
  *    `GET /auth/callback`, and `POST /auth/logout`, which must come from the
  *    console's own pages and carry the session's check value.
+ *    `POST /auth/backchannel-logout` comes from the realm's server instead:
+ *    the signed logout token it carries is checked, and nothing else counts.
  * 7. `POST /actions/step-up`, the step-up function (`step-up.ts`): JSON of
  *    128 KiB at most, from the console's own pages, with the session's check
  *    value; it answers JSON. It starts and continues a security operation,
@@ -334,6 +337,7 @@ export function createConsoleHandler(
 
     const posts =
       pathname === LOGOUT_PATH ||
+      pathname === BACKCHANNEL_LOGOUT_PATH ||
       pathname === STEP_UP_PATH ||
       pathname === BRAND_LOGO_ACTION_PATH ||
       pathname === CLIENT_LOGO_ACTION_PATH ||
@@ -342,6 +346,12 @@ export function createConsoleHandler(
       pathname === INSPECT_TOKEN_ACTION_PATH ||
       pathname === MAPPER_PREVIEW_ACTION_PATH ||
       pathname === PROVIDER_TEST_ACTION_PATH;
+    if (request.method === 'POST' && pathname === BACKCHANNEL_LOGOUT_PATH) {
+      // The realm's own server posts it, not a page of the console: the signed
+      // token decides, not the session's check value or the request's origin.
+      if (auth === undefined) return errorResponse('not-found', 404, traceId, locale);
+      return auth.backchannelLogout(request);
+    }
     if (request.method === 'POST' && posts) {
       return pathname === LOGOUT_PATH
         ? signOut(request, traceId, locale, signedIn)

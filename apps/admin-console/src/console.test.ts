@@ -410,6 +410,42 @@ describe('signing out', () => {
     expect(`${location.origin}${location.pathname}`).toBe(`${TEST_ISSUER}/oauth/end-session`);
   });
 
+  /** The realm's server posting `token`: no cookie, no Origin, no Sec-Fetch-Site. */
+  const logoutPost = (token: string): RequestInit => ({
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ logout_token: token }).toString(),
+  });
+
+  it('ends the session the realm’s logout token names, and no other', async () => {
+    const { app, browser, newBrowser, realm } = await signedIn();
+    const other = newBrowser();
+    await other.signIn();
+
+    const answer = await app.fetch(
+      '/auth/backchannel-logout',
+      logoutPost(await realm.logoutToken())
+    );
+
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get('cache-control')).toContain('no-store');
+    const page = await other.fetch('/');
+    expect(page.status).toBe(307);
+    expect(page.headers.get('location')).toContain('/signed-out');
+    expect((await browser.fetch('/')).status).toBe(200);
+  });
+
+  it.each([
+    ['for another client', { aud: 'another-client' }],
+    ['with no session', { sid: undefined, sub: 'an-admin' }],
+    ['past its time', { exp: 1 }],
+  ])('ends nothing for a logout token %s', async (_name, claims) => {
+    const { app, browser, realm } = await signedIn();
+    const token = await realm.logoutToken(claims);
+    expect((await app.fetch('/auth/backchannel-logout', logoutPost(token))).status).toBe(400);
+    expect((await browser.fetch('/')).status).toBe(200);
+  });
+
   it('lets its forms lead on to the realm, whose answers they are redirected to', async () => {
     const { browser } = await signedIn();
     for (const path of ['/', '/signed-out']) {

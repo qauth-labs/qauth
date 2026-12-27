@@ -62,6 +62,8 @@ describe('scripts/console-clients.mjs', () => {
       grant_types: ['authorization_code', 'refresh_token'],
       redirect_uris: [`${ADMIN}/auth/callback`],
       post_logout_redirect_uris: [`${ADMIN}/signed-out`],
+      backchannel_logout_uri: `${ADMIN}/auth/backchannel-logout`,
+      backchannel_logout_session_required: true,
       audience: [ADMIN_API_AUDIENCE],
       scopes: ['openid', ...ADMIN_API_SCOPES],
       require_pkce: true,
@@ -108,7 +110,10 @@ describe('scripts/console-clients.mjs', () => {
       'http://127.0.0.1:3003',
     ];
     expect(script(...local, '--manifest', manifestFile, '--realm', 'operators').status).toBe(0);
-    expect(JSON.parse(readFileSync(manifestFile, 'utf8'))).toMatchObject({ realm: 'operators' });
+    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    expect(manifest).toMatchObject({ realm: 'operators' });
+    // The realm sends logout tokens over https alone.
+    expect(manifest.clients[0]).not.toHaveProperty('backchannel_logout_uri');
   });
 
   it.each([

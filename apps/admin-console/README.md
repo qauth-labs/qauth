@@ -99,6 +99,14 @@ error with no message into the page's state for the browser, and the cause goes 
   (`csrf`, an HMAC of the session id under the session secret), revokes the refresh token, drops
   the session and sends the browser to the realm's end-session endpoint.
 
+- `POST /auth/backchannel-logout`, from the realm's server, drops the session its logout token names
+  (OpenID Connect Back-Channel Logout 1.0): the admin signed out elsewhere, or an admin ended the
+  session. The token's signature, issuer, audience and age are checked, and it needs a `sid`. The
+  client registers the route as its `backchannel_logout_uri`, with
+  `backchannel_logout_session_required`; `scripts/console-clients.mjs` does so for an `https`
+  console. The realm calls public `https` addresses alone, so a console it cannot reach, such as
+  one on `http://localhost`, keeps a session until the realm refuses its tokens.
+
 A post comes from the console's own pages when the browser's `Sec-Fetch-Site` says `same-origin`,
 or, from a browser that sends none, its `Origin` is the console's: the rule the auth server keeps
 for its own pages (ADR-019 Decision 6). `Sec-Fetch-Site` decides alone because a form post from a
@@ -552,7 +560,7 @@ The approvals and two-admin rule pages (#680, ADR-019 Decision 7, ADR-020 §4) l
 `src/server/handler.ts`, in this order:
 
 1. A body declared larger than 1 MiB (`Content-Length`) gets `413`, and the connection closes.
-2. A `POST` is taken at `/auth/logout`, `/actions/step-up`, `/actions/brand-logo`,
+2. A `POST` is taken at `/auth/logout`, `/auth/backchannel-logout`, `/actions/step-up`, `/actions/brand-logo`,
    `/actions/realm-import`, `/actions/search`, `/actions/inspect-token`,
    `/actions/mapper-preview` and `/actions/provider-test` alone; any other method but `GET` and `HEAD` gets `405`.
 3. `GET /health` answers `200`, for the container's health check.
