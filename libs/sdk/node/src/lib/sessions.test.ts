@@ -489,6 +489,16 @@ describe('back-channel logout', () => {
     expect((await signIn(setup_)).session.sid).toBe('session-0001');
   });
 
+  it('takes the time of the end from the caller, whose clock may be behind', async () => {
+    const setup_ = await setup();
+    const login = await redeemed(setup_);
+    const issuedAt = login.claims?.iat as number;
+    await setup_.sessions.endSessionBySid('session-0001', issuedAt - 1);
+    await setup_.sessions.create(login);
+    await setup_.sessions.endSessionBySid('session-0001', issuedAt);
+    expect(await rejection(setup_.sessions.create(login))).toMatchObject({ code: 'session_ended' });
+  });
+
   it('works with a store that keeps no ended sids', async () => {
     const { markEnded: _mark, endedAt: _at, ...store } = createMemorySessionStore();
     const setup_ = await setup({ sessions: { store } });
@@ -609,6 +619,90 @@ describe('DPoP', () => {
     const response = await session.fetch(RESOURCE_URL, {}, { accessToken: result.accessToken });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ token: result.accessToken, scheme: 'DPoP' });
+  });
+});
+
+describe('a store that fails', () => {
+  it.each([
+    'get',
+    'set',
+    'replace',
+    'delete',
+    'findBySid',
+    'lock',
+    'markEnded',
+    'endedAt',
+  ] as const)(
+    'throws store_unavailable for %s, with nothing of the record or the store error',
+    async (method) => {
+      const store: SessionStore = createMemorySessionStore();
+      const setup_ = await setup({ sessions: { store } });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { session, login } = await signIn(setup_);
+      advance(2);
+      const original = store[method] as (...args: unknown[]) => unknown;
+      // What ioredis does: the refused command, with its arguments, on the error.
+      (store as unknown as Record<string, unknown>)[method] = (...args: unknown[]) => {
+        throw Object.assign(new Error(`OOM ${JSON.stringify(args)}`), { command: { args } });
+      };
+      expect(original).toBeDefined();
+      const calls: Record<typeof method, () => Promise<unknown>> = {
+        get: () => setup_.sessions.load(session.id),
+        set: () => setup_.sessions.create(login),
+        endedAt: () => setup_.sessions.create(login),
+        delete: () => setup_.sessions.logout(session.id),
+        findBySid: () => setup_.sessions.endSessionBySid('session-0001'),
+        markEnded: () => setup_.sessions.endSessionBySid('session-0001'),
+        lock: () => (advance(1_000_000 / 1000), refreshOf()),
+        replace: () => (advance(1_000_000 / 1000), refreshOf()),
+      };
+      function refreshOf() {
+        return setup_.sessions.getAccessToken(session.id);
+      }
+      const error = await rejection(calls[method]());
+      expect(error).toBeInstanceOf(SessionError);
+      expect(error).toMatchObject({ code: 'store_unavailable' });
+      expect((error as SessionError).cause).toBeUndefined();
+      expect(Object.keys(error as object)).not.toContain('command');
+      const text = [
+        (error as Error).message,
+        (error as Error).stack ?? '',
+        JSON.stringify(setup_.warnings),
+      ].join('\n');
+      for (const secret of [session.id, login.tokens.accessToken, login.tokens.refreshToken]) {
+        expect(text).not.toContain(secret as string);
+      }
+      expect(setup_.warnings).toContainEqual({
+        message: 'qauth session store failed',
+        fields: { operation: method },
+      });
+    }
+  );
+
+  it('ends the live sessions even when the store cannot keep that the sid ended', async () => {
+    const store = createMemorySessionStore();
+    const setup_ = await setup({ sessions: { store } });
+    const { session } = await signIn(setup_);
+    // A full Redis refuses a write that takes memory, and still deletes.
+    store.markEnded = () => {
+      throw new Error('OOM');
+    };
+    const body = new URLSearchParams({ logout_token: await setup_.server.logoutToken() });
+    const response = await setup_.sessions.backchannelLogout(logoutPost(body.toString()));
+    expect(response.status).toBe(503);
+    expect(await setup_.sessions.load(session.id)).toBeUndefined();
+  });
+
+  it('answers a back-channel logout with 503, so the server sends it again', async () => {
+    const store = createMemorySessionStore();
+    const setup_ = await setup({ sessions: { store } });
+    await signIn(setup_);
+    store.findBySid = () => {
+      throw new Error('down');
+    };
+    const body = new URLSearchParams({ logout_token: await setup_.server.logoutToken() });
+    const response = await setup_.sessions.backchannelLogout(logoutPost(body.toString()));
+    expect(response.status).toBe(503);
   });
 });
 

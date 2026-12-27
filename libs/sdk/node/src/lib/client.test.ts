@@ -669,6 +669,38 @@ describe('no secret, code or token in error messages or logs', () => {
     expect(text).not.toContain('secret-ish text');
   });
 
+  it('holds when the pending-login store fails: its error is not passed on', async () => {
+    const server = await createFakeServer();
+    const lines: string[] = [];
+    let kept = '';
+    const failWith = (key: string, login?: PendingLogin): never => {
+      kept = `${key} ${JSON.stringify(login)}`;
+      throw Object.assign(new Error(`READONLY ${kept}`), { command: { args: [key, login] } });
+    };
+    const client = clientFor(server, {
+      pendingLogins: { set: failWith, take: failWith },
+      logger: { warn: (message, fields) => lines.push(`${message} ${JSON.stringify(fields)}`) },
+    });
+    const key = 'k'.repeat(43);
+    for (const call of [
+      () => client.login.start(new Request('https://app.example.com/login')),
+      () =>
+        client.login.callback(
+          browserRequest(`${REDIRECT_URI}?state=s`, `__Host-qauth-login=${key}`)
+        ),
+    ]) {
+      const error = await refusal(call());
+      expect(error.code).toBe('store_unavailable');
+      expect(error.status).toBe(502);
+      expect(error.cause).toBeUndefined();
+      expect(Object.keys(error)).not.toContain('command');
+      const [storeKey = ''] = kept.split(' ');
+      expect(storeKey).not.toBe('');
+      expect([error.message, error.stack ?? '', ...lines].join('\n')).not.toContain(storeKey);
+    }
+    expect(lines).toHaveLength(2);
+  });
+
   it('holds when the network fails: the transport error is not kept', async () => {
     const lines: string[] = [];
     const server = await createFakeServer();
