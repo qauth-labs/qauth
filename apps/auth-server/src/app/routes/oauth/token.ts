@@ -107,6 +107,7 @@ import {
 import { idTokenSigningOf } from '../../helpers/id-token-algorithm';
 import { resolveProfileClaimsForScopes } from '../../helpers/profile-claims';
 import {
+  isInForce,
   type RegisteredResources,
   registeredResourcesOf,
   RESOURCE_NOT_APPROVED_DESCRIPTION,
@@ -1156,6 +1157,28 @@ async function rejectCodeReplay(
     { realmId: ctx.realmId, clientId: ctx.client.clientId }
   );
   throw new InvalidGrantError(UNUSABLE_CODE);
+}
+
+/**
+ * Refuse a `client_credentials` token whose `aud` is the client's own id where
+ * that id is also a registered resource in force the client's `audience` does
+ * not list: `invalid_target` (RFC 8707 §2). A client with no audience gets
+ * tokens for itself, and one named like a resource server would get them for
+ * that server.
+ */
+async function assertNotNamedLikeAResource(
+  ctx: HandlerContext<{ grant_type: string }>,
+  aud: string | readonly string[]
+): Promise<void> {
+  const { clientId, audience } = ctx.client;
+  if (![aud].flat().includes(clientId) || audience?.includes(clientId) === true) return;
+  const registered = await registeredResourcesOf(ctx.fastify, ctx.realmId, {
+    resources: [clientId],
+    scopes: [],
+  });
+  if (!registered.some((entry) => entry.resource === clientId && isInForce(entry))) return;
+  await emitRequestFailed(ctx, 'invalid_target', RESOURCE_NOT_LISTED_REASON);
+  throw new InvalidTargetError(RESOURCE_NOT_LISTED_DESCRIPTION);
 }
 
 /**
@@ -2615,6 +2638,7 @@ async function handleClientCredentials(
   }
 
   const aud = resolveAudience(client, requestedResource);
+  await assertNotNamedLikeAResource(ctx, aud);
   // Access-token lifespan under the environment policy (ADR-008 §5, #197);
   // for the admin API's audience, the realm's admin token lifetime.
   const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);

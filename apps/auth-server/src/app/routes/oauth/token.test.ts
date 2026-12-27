@@ -2004,6 +2004,58 @@ describe('POST /oauth/token route — client_credentials grant', () => {
       expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
     });
   });
+  describe('a client named like a registered resource, with no audience of its own', () => {
+    it('gets no token for that resource, unless its audience lists it', async () => {
+      const { fastify, ctx } = createFastifyStub();
+      const resource = 'https://api.example.com/v1';
+      const client = {
+        id: 'client-uuid-1',
+        clientId: resource,
+        clientSecretHash: 'hash',
+        enabled: true,
+        grantTypes: ['client_credentials'],
+        scopes: ['read:foo'],
+        audience: null as string[] | null,
+      };
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockImplementation(
+        async () => client
+      );
+      Object.assign(fastify.repositories, {
+        protectedResources: {
+          listForRequest: async () => [
+            { resource, scopes: [], anyClient: true, clientIds: [], accessTokenSigningAlg: null },
+          ],
+        },
+      });
+      (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue('signed.jwt.token');
+      await tokenRoute(fastify);
+      const { handler } = ctx;
+      if (!handler) throw new Error('Handler missing');
+      const ask = (extra: Record<string, unknown> = {}) =>
+        handler(
+          {
+            body: {
+              grant_type: 'client_credentials',
+              client_id: resource,
+              client_secret: 'secret',
+              scope: 'read:foo',
+              ...extra,
+            },
+            ip: '127.0.0.1',
+            headers: { 'user-agent': 'vitest' },
+          },
+          createReply()
+        );
+      await expect(ask()).rejects.toBeInstanceOf(InvalidTargetError);
+      await expect(ask({ resource: [resource] })).rejects.toBeInstanceOf(InvalidTargetError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+
+      client.audience = [resource];
+      await expect(ask()).resolves.toMatchObject({ access_token: 'signed.jwt.token' });
+    });
+  });
+
   describe('a registered resource that asks for RS256 (#1177)', () => {
     function rsaClient(fastify: FastifyInstance) {
       (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({

@@ -150,6 +150,50 @@ export function signInAfter(
   };
 }
 
+/** A UUID, as an account's id is one. */
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+/** The transaction the checks of an import read in, or none before it opens. */
+type CheckTransaction = Parameters<
+  FastifyRequest['server']['repositories']['oauthClients']['findByClientId']
+>[2];
+
+/**
+ * Why no client may be created under `clientId`, or `undefined`: a token the
+ * client gets for itself (`client_credentials`) names it as its `sub`, and as
+ * its `aud` when the client lists no audience, so the name must not be one
+ * that means something else to who reads the token.
+ */
+async function takenClientId(
+  request: FastifyRequest,
+  realm: RealmRow,
+  file: RealmFile,
+  clientId: string,
+  tx?: CheckTransaction
+): Promise<string | undefined> {
+  if (/^urn:qauth:/i.test(clientId)) {
+    return 'is a name in urn:qauth:, which QAuth keeps for its own APIs: give the client another client_id';
+  }
+  if (
+    (file.resources ?? []).some((entry) => entry.resource === clientId) ||
+    (await request.server.repositories.protectedResources.findByResource(
+      realm.id,
+      clientId,
+      tx
+    )) !== undefined
+  ) {
+    return 'is the resource indicator of a protected resource of the realm: give the client another client_id';
+  }
+  if (
+    UUID.test(clientId) &&
+    (await request.server.repositories.users.findById(realm.id, clientId.toLowerCase(), tx)) !==
+      undefined
+  ) {
+    return 'is the id of an account of the realm: give the client another client_id';
+  }
+  return undefined;
+}
+
 /**
  * What the admin API's client checks refuse of the clients `plan` creates or
  * changes, each a JSON Pointer into the request's body: empty when nothing.
@@ -162,7 +206,7 @@ export async function importedClientProblems(
   realm: RealmRow,
   file: RealmFile,
   plan: ImportPlan,
-  tx?: Parameters<FastifyRequest['server']['repositories']['oauthClients']['findByClientId']>[2]
+  tx?: CheckTransaction
 ): Promise<UnprocessableField[]> {
   const entries = file.clients ?? [];
   const changed = new Map<string, string[]>();
@@ -188,6 +232,10 @@ export async function importedClientProblems(
         problems: [],
       };
       found = clientSettingsProblems(applied, context, true);
+      const taken = await takenClientId(request, realm, file, entry.client_id, tx);
+      if (taken !== undefined) {
+        problems.push({ pointer: `/file/clients/${index}/client_id`, message: taken });
+      }
     } else if (paths !== undefined) {
       const row = await clients.findByClientId(realm.id, entry.client_id, tx);
       if (row === undefined) continue;
