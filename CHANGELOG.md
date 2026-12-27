@@ -1910,6 +1910,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   critical extension or a path longer than its issuer allows is refused.
   **Upgrading:** see the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#sign-in-requests-first-party-apps-and-wallets).
+- **The admin API, small corrections.** `plugins.update` and `plugins.enable` need
+  `If-Match`, and their approver sees the whole change. The approver of a new
+  sign-in address sees it unmasked. A scope added to a first-party client is a
+  security change. Filing an approval that shows stored values needs the
+  permission to read them. The caller's grants are read again once its request
+  has arrived, and an approval counts only while the admin who gave it may still
+  give it. An id in an admin path is read in lower case. An import creates no
+  client named like a protected resource, a QAuth name or an account, keeps a
+  suspended client suspended (`suspended` in the realm file), and takes at most
+  20,000 items in the lists of its entries; a client named like a registered
+  resource gets no token for it unless its `audience` lists it. A plugin's kept
+  secrets are held to each URL member by its exact path. A service account that
+  `admin.workloadIssuers` still names is not deleted (`409`), and the preview of a
+  realm's policies refuses what the save refuses.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-admin-api-approvals-plugins-imports-and-service-accounts).
 - **The account API and the sign-in pages, small corrections.** The current
   password is refused as the new one, with the reason `blocklisted`. New
   recovery codes answer `409` `conflict` to a sign-in with the password alone

@@ -4340,6 +4340,42 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   C. List a URL in an audience only when its host may act as such an agent, or
   register it as a protected resource.
 
+### The admin API: approvals, plugins, imports and service accounts
+
+- `plugins.update` and `plugins.enable` need `If-Match` with the `ETag` of the
+  plugin's last read: `428` without it, `412` once the plugin moved. The approver
+  sees every member they set or turn on, so a configuration that does not fit
+  the approval page (50 lines) is refused with `422`. **Before the upgrade,**
+  add the header to your scripts.
+- Filing an approval for an operation that shows the values it replaces also
+  needs the read permission of its area, such as `realms.read`. `users.delete` needs
+  none, since it shows the account masked. **Before the upgrade,** add the
+  permission to a custom role that holds only a `.security` one, and request
+  `qauth:admin:read` beside `qauth:admin:security`.
+- An approval of an admin who was disabled since, or lost the grant it was given
+  with, no longer runs the operation: file again. A caller whose grant ends while
+  its request is still arriving is refused.
+- A scope added to a first-party client needs `clients.security` and an
+  approval.
+- An import creates no client whose `client_id` is a protected resource's
+  indicator, a name in `urn:qauth:` or an account's id (`422`). A client that
+  exists under the indicator of a registered resource, and has no `audience`,
+  gets no `client_credentials` token (`invalid_target`): **before the upgrade,**
+  look for one, and list the resource in its `audience` in the seed manifest if
+  it should have tokens for it.
+- A realm file says which clients are suspended (`suspended`), and an import
+  creates them suspended. A client that is switched off is exported so too. An
+  earlier release refuses a file that holds the member. Clients created by an
+  earlier import are as they were: check any whose original was suspended.
+- An import takes at most 20,000 items in the lists inside its entries.
+- `serviceAccounts.delete` answers `409` while an entry of the realm policy
+  `admin.workloadIssuers` names the service account: remove the entry first.
+  **After the upgrade,** look for an entry whose service account is gone, and
+  remove it.
+- An account's security log lists changes an admin made with the account id in
+  upper case from the upgrade on; those recorded before stay under the id as it
+  was typed.
+
 ### Sign-in requests, first-party apps and wallets
 
 - When a person signs in to another account than the one a request's

@@ -320,6 +320,11 @@ Three fields are the realm file's own:
   `off`, `optional`, `required_for_admins` or `required`; `passkey_first`; and
   `step_up.fresh_sign_in_seconds`. One looser than the realm's policies, once
   the import has applied them, is refused.
+- `suspended`: `true` for a client that obtains no token. An export writes it
+  for a client that is suspended or switched off, and an import that creates the
+  client creates it suspended, until `clients.enable` lifts it. For a client the
+  realm holds it is not read: an import neither suspends one nor lifts a
+  suspension.
 - `service_account_roles`: the roles the client holds as itself (#1511), each
   `role` with the `client_id` of its client when it is a client role, a role
   of the realm or of the file's `roles` section. A
@@ -527,7 +532,8 @@ many are left out, each with the path of the
 member at fault, such as `/clients/0/client_secret`. A file that nests deeper than
 32 levels, or names a member with more than 1,024 characters, is refused for that
 alone. An import through the admin API takes at most 5,000 entries in all sections
-together, and makes at most 5,000 changes. No message quotes a value
+together, with at most 20,000 items in the lists inside them, and makes at most
+5,000 changes. No message quotes a value
 that holds a secret. The published JSON Schema checks the shape: every member,
 type, enum, length and range, that no other member appears, that no JWK holds
 private material, and that no string is a URL with a user name or password in
@@ -795,7 +801,9 @@ the same digest, quoted.
   transaction read, and its mappers are removed before any is changed or
   added, so a file that replaces one of a client's 50 mappers applies; so is a resource a developer registered meanwhile. An identity provider must still hold what the plan replaces too, and have no account linked since when the plan changes what it trusts. A failure anywhere rolls back every change.
 - **A created client** belongs to no developer, is provisioned by the
-  operator and is enabled. One whose `token_endpoint_auth_method` is
+  operator and is enabled, or suspended where the file says `suspended`. Its
+  `client_id` may not be a resource indicator the realm or the file registers, a
+  name in `urn:qauth:` or the id of an account of the realm (422). One whose `token_endpoint_auth_method` is
   `client_secret_basic` or `client_secret_post` gets a new secret, answered
   once in `createdClientSecrets` (`id`, `client_id`, `clientSecret`); only
   its Argon2id hash is stored, and no log line, event or audit row holds it.

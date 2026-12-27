@@ -428,7 +428,8 @@ a reset link for them.
 Any link, and every sign-in or reset in progress, stops working. For an
 account with no password, a new set-up link goes to the new address. The old
 address is told. An address another account's password signs in with is
-refused with `409`.
+refused with `409`. The approver sees the new address whole, and the old one
+masked; the approval keeps both so for [90 days](/operate/observability/#approval-retention).
 
 **Remove a credential** (`users.passkeys.delete`, `users.totp.delete`,
 `users.recoveryCodes.delete`, `users.linkedAccounts.delete`;
@@ -621,7 +622,8 @@ amended 2026-11-08). The verification:
 ### Through the admin API
 
 `users.verify` is a security operation: it needs the permission
-`users.security`, so a token with `qauth:admin:security`, and an approval
+`users.security`, so a token with `qauth:admin:security`, and an approval,
+whose filing needs `users.read` and `qauth:admin:read` too
 ([security operations](/reference/security-operations/)). File the approval
 with the account in `params` and an empty body. The approver sees the
 account, its credentials with the proof each holds, and the reason you give:

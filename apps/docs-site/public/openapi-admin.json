@@ -5094,7 +5094,7 @@
       "post": {
         "operationId": "plugins.update",
         "summary": "Replace an AuthMethod plugin's configuration in the realm",
-        "description": "Names the version of the state it replaces in its body (412 when the state moved). Secret members are named under secrets with values secrets.seal sealed for plugins.update, the member /secrets/<path> (the path escaped as a JSON Pointer token) and the params { plugin }, never in the clear.",
+        "description": "Names the version of the state it replaces in its body (412 when the state moved), and its ETag in If-Match (428 without it). An approver is shown every member it adds, changes or removes, whole, so a configuration too large to show is refused (422). Secret members are named under secrets with values secrets.seal sealed for plugins.update, the member /secrets/<path> (the path escaped as a JSON Pointer token) and the params { plugin }, never in the clear.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5182,6 +5182,15 @@
             "name": "plugin",
             "required": true,
             "description": "The plugin's name: its AuthMethod id, such as `corp-sso`."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
           }
         ],
         "security": [
@@ -5399,6 +5408,26 @@
               }
             }
           },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -5426,7 +5455,7 @@
       "post": {
         "operationId": "plugins.enable",
         "summary": "Enable an AuthMethod plugin in the realm",
-        "description": "Names the version of the state it enables in its body (412 when the state moved), so an approved enable never runs against a config its approver never saw.",
+        "description": "Names the version of the state it enables in its body (412 when the state moved), and its ETag in If-Match (428 without it), so an approved enable never runs against a config its approver never saw. An approver is shown the whole config it turns on, so one too large to show is refused (422).",
         "requestBody": {
           "required": true,
           "content": {
@@ -5471,6 +5500,15 @@
             "name": "plugin",
             "required": true,
             "description": "The plugin's name: its AuthMethod id, such as `corp-sso`."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
           }
         ],
         "security": [
@@ -5680,6 +5718,26 @@
           },
           "421": {
             "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27482,7 +27540,7 @@
       "delete": {
         "operationId": "serviceAccounts.delete",
         "summary": "Delete a service account",
-        "description": "Deletes the service account, its client and its account, with its admin grants: its tokens make no admin call from the next request on. A security operation: it needs serviceAccounts.security and an approval. Idempotent by id: an id the operator realm does not hold answers 204 and changes nothing. 404 for any realm but the operator realm.",
+        "description": "Deletes the service account, its client and its account, with its admin grants: its tokens make no admin call from the next request on. A security operation: it needs serviceAccounts.security and an approval. Idempotent by id: an id the operator realm does not hold answers 204 and changes nothing. 409 while an entry of the realm policy admin.workloadIssuers names the service account: remove the entry first. 404 for any realm but the operator realm.",
         "requestBody": {
           "required": false,
           "content": {

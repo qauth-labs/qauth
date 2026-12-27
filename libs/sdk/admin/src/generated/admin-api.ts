@@ -725,6 +725,7 @@ export interface AdminOperations {
   'plugins.update': {
     request: {
       path: { realmId: string; plugin: string };
+      headers: { 'if-match': string };
       body: {
         /** The version of the realm's state of the plugin this configure replaces, as its read gave it (`0` before it was first configured). The approval binds it; a state that moved since answers 412. */
         version: number;
@@ -783,6 +784,7 @@ export interface AdminOperations {
   'plugins.enable': {
     request: {
       path: { realmId: string; plugin: string };
+      headers: { 'if-match': string };
       body: {
         /** The version of the realm's state of the plugin this enable acts on, as its read gave it (`0` before it was first configured). The approval binds it; a state that moved since answers 412. */
         version: number;
@@ -2688,7 +2690,7 @@ export const OPERATIONS = {
       plugin: '^[a-z][a-z0-9_-]{0,62}$',
     },
     query: [],
-    headers: [],
+    headers: ['if-match'],
     bodyMediaType: 'application/json',
     security: true,
     deprecated: false,
@@ -2705,7 +2707,7 @@ export const OPERATIONS = {
       plugin: '^[a-z][a-z0-9_-]{0,62}$',
     },
     query: [],
-    headers: [],
+    headers: ['if-match'],
     bodyMediaType: 'application/json',
     security: true,
     deprecated: false,
