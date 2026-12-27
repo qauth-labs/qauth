@@ -20,6 +20,8 @@ event, shows what your endpoint answered, and lists every delivery. The admin AP
 ([Experimental features](/reference/experimental-features/)): the routes may change in a minor
 release.
 
+A realm holds at most 50 subscriptions, disabled ones among them: to add one more, delete one.
+
 ## A delivery
 
 ```http

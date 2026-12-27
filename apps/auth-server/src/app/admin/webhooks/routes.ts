@@ -20,6 +20,7 @@ import { decodeCursor, encodeCursor, readPage } from '../../api-conventions/curs
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { emitUserEvent } from '../../helpers/user-events';
 import {
   WebhookDeliveryPendingError,
@@ -43,6 +44,7 @@ import {
   eventTypeProblems,
   MAX_LISTED_EVENT_TYPES,
   MAX_SECRET_OVERLAP_SECONDS,
+  MAX_WEBHOOK_SUBSCRIPTIONS,
   overlapSecondsOf,
   readWebhookSubscriptionState,
   WEBHOOK_CATEGORIES,
@@ -507,19 +509,18 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
     WEBHOOKS_PATH,
     {
       config: { operation: operations.create.id },
+      // Before the handler's transaction: the check waits on the DNS of a host
+      // the admin names, and holds no database connection while it does.
+      preHandler: async (request) => {
+        const { url } = createSettingsOf(request.body);
+        const { targetRealm } = requestAdminCaller(request);
+        await assertWebhookDestination(request.server, url, targetRealm.name);
+      },
       schema: {
-        // Before the handler's transaction: the check waits on the DNS of a host
-        // the admin names, and holds no database connection while it does.
-        preHandler: async (request) => {
-          const { url } = createSettingsOf(request.body);
-          const { targetRealm } = requestAdminCaller(request);
-          await assertWebhookDestination(request.server, url, targetRealm.name);
-        },
         ...operationSchemaExtensions(operations.create),
         ...common,
         summary: 'Add a webhook subscription',
-        description:
-          "Adds a webhook subscription: the realm's events of the categories it lists, and of the event types it lists (all by default), are sent to its URL as Standard Webhooks, signed with its secret. The secret is generated in the signer and answered here once, in the whsec_ form; no later answer, event, log or audit diff shows it. The URL must be https, carry no user name, password or fragment (400), and name a host that resolves only to public addresses unless the deployment egress allowlist opens it for the realm (422). A security operation: it needs webhooks.security and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
+        description: `Adds a webhook subscription: the realm's events of the categories it lists, and of the event types it lists (all by default), are sent to its URL as Standard Webhooks, signed with its secret. The secret is generated in the signer and answered here once, in the whsec_ form; no later answer, event, log or audit diff shows it. The URL must be https, carry no user name, password or fragment (400), and name a host that resolves only to public addresses unless the deployment egress allowlist opens it for the realm (422). A realm holds at most ${MAX_WEBHOOK_SUBSCRIPTIONS} subscriptions, disabled ones among them (422). A security operation: it needs webhooks.security and an approval, filed with approvals.create for this body. 503 when this process holds no signer.`,
         'x-qauth-errors': [400, 401, 403, 404, 422, 503],
         params: realmParams,
         body: webhookCreateBodySchema,
@@ -533,6 +534,21 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       const settings = createSettingsOf(request.body);
 
       const tx = adminTransaction(request);
+      const held = await request.server.repositories.webhookSubscriptions.countForCreate(
+        realm.id,
+        tx
+      );
+      if (held >= MAX_WEBHOOK_SUBSCRIPTIONS) {
+        throw new UnprocessableContentError(
+          [
+            {
+              pointer: '',
+              message: `the realm holds the most subscriptions one holds, ${MAX_WEBHOOK_SUBSCRIPTIONS}: delete one before adding another`,
+            },
+          ],
+          'The webhook subscription was refused.'
+        );
+      }
       const id = await request.server.repositories.webhookSubscriptions.newId(tx);
       const generated = await secrets.create({ realmId: realm.id, subscriptionId: id, tx });
       const row = await request.server.repositories.webhookSubscriptions.create(
