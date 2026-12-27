@@ -325,6 +325,13 @@ never raise it. A `key_storage` claim that cannot be ranked (an unknown value,
 a bare string, an empty list, `null`) establishes no grade at all, so under
 `haip-1.0` that credential is refused for attack potential below the minimum.
 
+The claim must be a plain claim of the credential. A credential that makes
+`key_storage`, or a part of it, selectively disclosable is refused. A holder who
+does not disclose it leaves only a digest, as any undisclosed claim does, and QAuth
+then applies the recorded grade. So before you record an issuer, make sure that it
+does not issue `key_storage` that way; for one that does, record the lowest grade
+it gives.
+
 Key attestations conveyed **into a presentation** need wallet-provider trust
 anchors, which have no configuration surface yet. Until they do, a conveyed
 attestation is skipped rather than refused and the credential falls through to
