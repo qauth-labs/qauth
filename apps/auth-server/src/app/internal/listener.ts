@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { isIPv4 } from 'node:net';
+import { isIPv4, type Socket } from 'node:net';
 import type { Server as TlsServer, TLSSocket } from 'node:tls';
 
 import type { InternalPeerRole, InternalPeerRoles, ServiceRole } from '@qauth-labs/server-config';
@@ -251,7 +251,9 @@ function resolveSocketPeer(
 /**
  * Which TLS files each connection's handshake ran under: a generation the
  * listener bumps on every reload of its files, and the one each connection
- * was made in, stamped when its handshake completes.
+ * was accepted in. A handshake runs under the files served when its
+ * connection was accepted, however late it ends, so a connection whose
+ * handshake spans a reload is of the generation before it.
  */
 class TlsGenerations {
   private generation = 0;
@@ -267,9 +269,9 @@ class TlsGenerations {
     this.generation += 1;
   }
 
-  /** `socket` completed its handshake under the files served now. */
-  stamp(socket: object): void {
-    this.sockets.set(socket, this.generation);
+  /** `socket` completed a handshake that began under the files of `generation`. */
+  stamp(socket: object, generation: number): void {
+    this.sockets.set(socket, generation);
   }
 
   /** The generation `socket` was made in: the current one for a socket never stamped (plain HTTP). */
@@ -415,6 +417,32 @@ class LogSampler {
   }
 }
 
+/** What names a connection from its TCP accept to its TLS socket: the peer's address and port. */
+function connectionKey(socket: Pick<Socket, 'remoteAddress' | 'remotePort'>): string {
+  return `${socket.remoteAddress ?? ''} ${socket.remotePort ?? ''}`;
+}
+
+/** Stamp each connection that completes its handshake with the TLS files' generation at its TCP accept. */
+function followHandshakes(tlsServer: TlsServer, generations: TlsGenerations): void {
+  const pending = new Map<string, { readonly generation: number }>();
+  tlsServer.on('connection', (socket: Socket) => {
+    const key = connectionKey(socket);
+    const entry = { generation: generations.current };
+    pending.set(key, entry);
+    socket.once('close', () => {
+      if (pending.get(key) === entry) pending.delete(key);
+    });
+  });
+  // Registered after the HTTP layer's own listener, and run in the same
+  // emit, so before the connection's first request is read.
+  tlsServer.on('secureConnection', (socket: TLSSocket) => {
+    const key = connectionKey(socket);
+    // One this listener did not see accepted counts as made before any reload.
+    generations.stamp(socket, pending.get(key)?.generation ?? -1);
+    pending.delete(key);
+  });
+}
+
 /**
  * Hold each peer certificate, by its SHA-256 fingerprint, to `max` open
  * connections: past it, a new connection is closed once its handshake ends,
@@ -557,9 +585,7 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
 
   if (tls !== undefined) {
     const tlsServer = server.server as unknown as TlsServer;
-    // Registered after the HTTP layer's own listener, and run in the same
-    // emit, so before the connection's first request is read.
-    tlsServer.on('secureConnection', (socket) => generations.stamp(socket));
+    followHandshakes(tlsServer, generations);
     limitConnectionsPerPeer(
       tlsServer,
       options.maxConnectionsPerPeer ?? INTERNAL_MAX_CONNECTIONS_PER_PEER,

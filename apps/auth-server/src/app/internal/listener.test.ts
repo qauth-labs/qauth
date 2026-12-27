@@ -1,4 +1,4 @@
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import { connect, type ConnectionOptions, type TLSSocket } from 'node:tls';
 
@@ -768,6 +768,49 @@ describe('certificate reload', () => {
     tlsDirectory.writeOne('keyPath', next.key);
     const nextFingerprint = fingerprintOf(next.cert);
     await eventually(async () => (await served()) === nextFingerprint);
+  });
+
+  it('refuses a connection opened before a reload whose handshake ends after it', async () => {
+    const reloading = createInternalServer({
+      loggerInstance: recordingLogger() as never,
+      peerRoles: PEER_ROLES,
+      tls: {
+        files: tlsDirectory.files,
+        material: readInternalTlsFiles(tlsDirectory.files),
+        reloadIntervalMs: 50,
+      },
+    });
+    const formerCa = readInternalTlsFiles(tlsDirectory.files).ca.toString();
+    const peer = pki.issue({ uris: ['spiffe://qauth.test/web'] });
+    const socket = new Socket();
+    try {
+      await reloading.listen({ host: '127.0.0.1', port: 0 });
+      const address = { host: '127.0.0.1', port: (reloading.server.address() as AddressInfo).port };
+      const accepted = new Promise((resolve) => reloading.server.once('connection', resolve));
+      socket.connect(address.port, address.host);
+      await accepted;
+
+      const next = otherPki.issue({ dnsNames: [SIGNER_DNS], uris: [SIGNER_URI] });
+      tlsDirectory.replace(next, otherPki.caPem);
+      await eventually(
+        async () =>
+          (await servedFingerprint(address, peer, [pki.caPem, otherPki.caPem])) ===
+          fingerprintOf(next.cert)
+      );
+
+      const { received } = await tlsExchange(
+        address,
+        { socket, ca: pki.caPem, cert: peer.cert, key: peer.key },
+        '/internal/unknown'
+      );
+      expect(received).toContain('HTTP/1.1 403');
+      expect(received).toContain('connect again');
+    } finally {
+      socket.destroy();
+      await reloading.close();
+      tlsDirectory.replace(signer, formerCa);
+      await eventually(async () => (await served()) === fingerprintOf(signer.cert));
+    }
   });
 
   it("trusts a new CA file once it is replaced, and the old CA's peers no longer, on a connection made before as on a new one", async () => {
