@@ -1327,6 +1327,22 @@
     "message": "Wait a minute, then reload this page.",
     "description": "What to do, on the same page."
   },
+  "ceremony.error.other-site.title": {
+    "message": "Continue signing in",
+    "description": "Heading of the page shown when other websites opened too many sign-in pages in this browser in a short time. The person can go on with one click."
+  },
+  "ceremony.error.other-site.description": {
+    "message": "Other websites opened many sign-in pages in this browser in a short time.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.other-site.action": {
+    "message": "If you are signing in to an app now, continue here.",
+    "description": "What to do, on the same page. A button to continue follows it."
+  },
+  "ceremony.error.other-site.continue": {
+    "message": "Continue",
+    "description": "The button of the same page, which opens the sign-in page again."
+  },
   "ceremony.error.unavailable.title": {
     "message": "Sign-in is not available right now",
     "description": "Heading of the error page shown when the sign-in service did not answer."

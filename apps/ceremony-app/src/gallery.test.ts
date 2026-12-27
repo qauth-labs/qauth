@@ -69,11 +69,12 @@ interface Shown {
 }
 
 /**
- * The error page the gallery cannot reach by URL: it answers a request that
- * carries a QAuth cookie, which the proxy (and the checks' front) strips.
- * `routes/pages.test.ts` renders it.
+ * The error pages the gallery cannot reach by URL: one answers a request that
+ * carries a QAuth cookie, which the proxy (and the checks' front) strips, the
+ * other a page another site opened once its count is spent.
+ * `routes/pages.test.ts` renders both.
  */
-const NOT_IN_GALLERY: readonly CeremonyErrorKind[] = ['qauth-cookie'];
+const NOT_IN_GALLERY: readonly CeremonyErrorKind[] = ['qauth-cookie', 'other-site'];
 
 const realFetch = globalThis.fetch;
 const stub = createInteractionStub();
