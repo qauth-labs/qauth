@@ -13075,6 +13075,14 @@
     "message": "List one client at least, and {count} at most, or open the scope to any client.",
     "description": "Shown when a scope open to listed clients lists none, or too many. {count} is the most it lists."
   },
+  "admin.scopes.client-unverified": {
+    "message": "{client} (name not verified: {origin, select, self {the client registered itself} document {it comes from the client's metadata document} developer {a developer registered the client} other {nobody on record registered the client}})",
+    "description": "A client in the review of who a scope or a resource server is open to, when no operator registered it. {client} is its client_id; {origin} says who did: self (dynamic registration), document (a Client ID Metadata Document), developer, or none."
+  },
+  "admin.scopes.picker.unverified": {
+    "message": "{origin, select, self {Registered itself. Its name is not verified.} document {From its own metadata document. Its name is not verified.} developer {Registered by a developer. Its name is not verified.} other {Nobody on record registered it. Its name is not verified.}}",
+    "description": "Under a client in the client picker that no operator registered, whose name may be any. {origin} says who registered it: self (dynamic registration), document (a Client ID Metadata Document), developer, or none."
+  },
   "admin.scopes.picker.picked": {
     "message": "Clients the scope is open to",
     "description": "The accessible name of the list of the clients a scope is open to, in its form."
