@@ -128,6 +128,9 @@ user in again.
 With several instances, keep the sessions in Redis with `createRedisSessionStore(redis)`. The
 tokens in the store are credentials: keep it private to the app.
 
+`sessions.create` throws a `SessionError` with the code `session_ended` when the user's session at
+QAuth ended while the sign-in was completing: start the sign-in again.
+
 ## Sign out
 
 ```ts
@@ -207,7 +210,9 @@ accept DPoP-bound tokens: `resource-guard`'s `dpop` option at `accept` or `requi
 | `SessionError` | The session cannot go on, such as `session_ended` after a refused refresh                                                                           |
 | `TokenError`   | The token endpoint refused a refresh or an exchange: `code` is its error                                                                            |
 
-No error message carries a secret, a code, a state or a token.
+No error message carries a secret, a code, a state or a token. When your store fails, both
+`LoginError` and `SessionError` have the code `store_unavailable`, and the store's own error is not
+passed on, because it may hold the tokens it was writing: log it in the store's client.
 
 ## A whole BFF
 

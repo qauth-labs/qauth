@@ -94,6 +94,10 @@ docker compose up -d
 `EMAIL_BASE_URL`, the web nodes' network alias and the ceremony app's `INTERACTION_API_URL`),
 `proxy/site/realms.conf` and `QAUTH_REALM_HOST` for `make-certs.sh`.
 
+The proxy publishes `0.0.0.0:443`, IPv4 alone. `QAUTH_HTTPS_PUBLISH` in `.env` names another
+address and port, such as `0.0.0.0:8443`: write the address too. With a port alone Docker listens on
+IPv6 as well, relays those clients from the network's gateway, and they all share one rate limit.
+
 ## The files
 
 | File                         | What it holds                                                                      |

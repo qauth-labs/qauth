@@ -159,7 +159,9 @@ the store on the first callback, whatever the outcome, and expires after
 One browser holds one login cookie, so a second sign-in started in another
 tab replaces the first, and only the later one can finish. A request to the
 callback with the cookie but without the matching `state` also uses the
-pending login up: the user starts again.
+pending login up: the user starts again. A pending login names the issuer and
+the client it was started for, and another client that shares the store and the
+cookie name refuses it (`login_not_found`).
 
 The default store is this process's memory, bounded in size (10 000 pending
 logins by default). Starting a sign-in needs no credentials, so more starts
@@ -215,6 +217,11 @@ the session and throws a `SessionError` with the code `session_ended`; sign
 the user in again. A session also ends `ttlSeconds` (default a day) after its
 sign-in, whatever its tokens do.
 
+When a store fails, the SDK throws a `SessionError` or a `LoginError` with the
+code `store_unavailable`, and not the store's own error, which may hold the
+record it was writing, tokens included. Log that one in the store's client,
+without the arguments of the command.
+
 ### Logout
 
 ```ts
@@ -248,11 +255,13 @@ It verifies the logout token (OpenID Connect Back-Channel Logout 1.0 §2.6:
 signature with the issuer's keys, `iss`, `aud`, `iat`, `exp`, `jti`, the
 logout event, `sub` or `sid`, no `nonce`, and `typ` `logout+jwt` when typed)
 and ends every session of its `sid`: `200` when it did, `400` for a token
-that fails a check, `503` when the issuer's keys cannot be read, so the
-server sends it again. Sessions are found by `sid`, so register the client
+that fails a check, `503` when the issuer's keys cannot be read or the store
+fails, so the server sends it again. A sign-in that was completing when its `sid`
+ended starts no session: `sessions.create` throws a `SessionError` with the code
+`session_ended`, and the user signs in again. Sessions are found by `sid`, so register the client
 with `backchannel_logout_session_required: true`: a token without a `sid` is
-refused. `verifyLogoutToken(token)` and `endSessionBySid(sid)` are there to
-build your own route.
+refused. `verifyLogoutToken(token)` and `endSessionBySid(sid, claims.iat)` are there
+to build your own route.
 
 ### Token exchange
 
@@ -307,7 +316,9 @@ const store = createRedisSessionStore({
 Apps may share a store: each record names the issuer and client it signed in
 with, and a manager reads, refreshes, signs out and ends by `sid` only its
 own. A store of your own implements `SessionStore` (`get`, `set`, `replace`,
-`delete`, `findBySid`, `lock`, `unlock`). The tokens in it are credentials:
+`delete`, `findBySid`, `lock`, `unlock`), and `markEnded` and `endedAt`, which are
+optional: without them, a sign-in that was completing when its `sid` ended
+starts a session. The tokens in it are credentials:
 keep the store private to the app, and encrypted at rest where the platform
 offers it.
 

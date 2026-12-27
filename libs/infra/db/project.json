@@ -93,7 +93,7 @@
         "tsconfig": "../../../apps/auth-server/tsconfig.app.json",
         "cwd": "libs/infra/db"
       },
-      "description": "Apply a seed manifest, a realm file (#533), to the realm it names, directly on the database: its policies and clients through the realm-file import, its CIMD grants, protected resources and system client converged on the file, in one transaction, recorded in the realm's admin audit log. Pass `-- --manifest=<path> [--rotate | --sync] [--dry-run]`: without a flag existing clients are skipped, `--rotate` converges them and re-issues their secrets, `--sync` converges them and keeps their secrets, `--dry-run` prints the plan and changes nothing. A relative path is read from libs/infra/db. The command is the auth server's src/seed-oauth-clients.ts."
+      "description": "Apply a seed manifest, a realm file (#533), to the realm it names, directly on the database: its policies and clients through the realm-file import, its CIMD grants, protected resources and system client converged on the file, in one transaction, recorded in the realm's admin audit log. Pass `-- --manifest=<path> [--rotate | --sync] [--dry-run] [--secrets-file=<path>]`: new secrets go to that new file, or to one the command names, never to the output Nx stores; without a flag existing clients are skipped, `--rotate` converges them and re-issues their secrets, `--sync` converges them and keeps their secrets, `--dry-run` prints the plan and changes nothing. A relative path is read from libs/infra/db. The command is the auth server's src/seed-oauth-clients.ts."
     },
     "db:import-users": {
       "executor": "./tools/operator-tool:run",

@@ -4089,8 +4089,23 @@ wait. A consent already past that limit keeps its scopes and forgets its
 resources, so the person is asked again. From this version a consent remembers at
 most 100 resources, and about 64 KiB of them.
 
-There is nothing to do. On a large deployment, run the migrations at a quiet
-time.
+Run the migrations at a quiet time.
+
+### This release's migrations can meet running nodes in a deadlock
+
+The runner applies every pending migration in one transaction, and holds each
+table it changed until the end. Migration 0132 locks `authorization_codes` and
+0134 then asks for `sessions`; a node of the previous release that issues a code
+takes the two in the opposite order. From 0.3.1, migrations 0107, 0109 and 0110
+meet a sign-in or a code exchange the same way. Postgres then ends one side with
+`deadlock detected`: either that one sign-in or exchange fails, and the person or
+the app tries again, or the migration run fails with nothing applied. **If the
+run fails so, run it again.** To avoid it, stop the nodes of the previous release
+before the run.
+
+The run also holds `oauth_clients` from migration 0107 to its end. While it does,
+every request that reads a client waits, token requests included, and migration
+0138 reads the whole event log in that time.
 
 ### Sign-ins with a wallet or an upstream provider may ask for one more step
 
@@ -4424,6 +4439,36 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   "Allow" back the same way if it runs scripts.
 - The developer portal sends a strict Content Security Policy. A proxy that adds
   scripts to its pages finds them refused.
+
+### The Node SDK, the seed, the reference proxy and the CLI
+
+- **`@qauth-labs/node`:** a sign-in that is under way while you deploy starts again
+  once, since a pending login now names its issuer and client. When your store
+  fails, you get a `LoginError` or a `SessionError` with the code
+  `store_unavailable`, not the store's own error: log that one in the store's
+  client. `sessions.create` can throw `session_ended`: send the person to sign in
+  again. A session store of your own takes two new optional methods, `markEnded`
+  and `endedAt`; add them so that a sign-out reaches a sign-in that is completing.
+- **`pnpm nx run infra-db:db:seed-oauth-clients`** writes new secrets to a file
+  that only you can read, and names it: a script that reads them from the output
+  passes `--secrets-file=<path>` and reads that file. The command in the image,
+  `node seed-oauth-clients.js`, prints them as before. **After the upgrade,**
+  delete the directory `.nx/cache` in a checkout you seeded from, and rotate the
+  secrets if others can read it: Nx keeps what a target printed there.
+- **The reference proxy** logs the path of a request without its query and
+  `Referer`, in a format of its own, and errors of a request only from the level
+  `crit` on. Adapt a tool that reads the access log. **After the upgrade,** delete
+  the old logs, or restrict who reads them. A proxy of your own should do
+  [the same](/operate/reverse-proxy/).
+- **The distributed reference deployment** publishes port 443 on IPv4 alone. If
+  you set `QAUTH_HTTPS_PUBLISH` to a port, put the address before it:
+  `0.0.0.0:8443`.
+- **The `qauth` CLI** treats a CI job as no terminal, also where the runner gives
+  it one: a job that creates clients with a secret, or splits the operator realm,
+  needs `--print-secrets`.
+- **`qauth migrate`** gives `setup_mfa` to a person whose only second factor was
+  recovery codes. If you converted an export before and have not imported it,
+  convert it again.
 
 ### Sign-in requests, first-party apps and wallets
 

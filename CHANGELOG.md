@@ -1955,6 +1955,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   consent page waits until the page has been in front of the person for a second.
   **Upgrading:** see the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consoles-the-portal-and-the-consent-page).
+- **The Node SDK, the seed, the reference deployments and the CLI, small
+  corrections.** `@qauth-labs/node` starts no session for a sign-in whose `sid`
+  ended while it was completing, binds a pending login to its issuer and client,
+  and reports a failed store as `store_unavailable` without the store's own error.
+  Its Redis store prunes a long index in parts, and the first-party memory store
+  counts sign-ins in progress apart from records with tokens. Through Nx,
+  `db:seed-oauth-clients` writes new secrets to a file its owner alone can read
+  (`--secrets-file`). The reference proxy logs no query string and no `Referer`, and
+  the distributed deployment publishes its port on IPv4 alone. The `qauth` CLI
+  treats a CI job as no terminal, and `qauth migrate` asks a person whose only second
+  factor was recovery codes for a new one.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-node-sdk-the-seed-the-reference-proxy-and-the-cli).
 - **The account API and the sign-in pages, small corrections.** The current
   password is refused as the new one, with the reason `blocklisted`. New
   recovery codes answer `409` `conflict` to a sign-in with the password alone
