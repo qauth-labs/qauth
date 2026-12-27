@@ -284,8 +284,23 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         throw new AccountAdministrationConflictError('required_action_reported');
       }
       if (
-        !(await request.server.repositories.userRequiredActions.remove(realmId, userId, action, tx))
+        !(await request.server.repositories.userRequiredActions.remove(
+          realmId,
+          userId,
+          action,
+          tx,
+          'admin'
+        ))
       ) {
+        // The person reported it, or did it, since the list was read.
+        const now = await request.server.repositories.userRequiredActions.listForUser(
+          realmId,
+          userId,
+          tx
+        );
+        if (now.some((candidate) => candidate.action === action)) {
+          throw new AccountAdministrationConflictError('required_action_reported');
+        }
         throw new NotFoundError('RequiredAction', action);
       }
       recordAdminChange(request, {

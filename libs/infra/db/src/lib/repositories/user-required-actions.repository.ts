@@ -47,7 +47,7 @@ export interface PendingUserRequiredAction {
   /** The row's id: a list pages by it (#700). */
   readonly id: string;
   readonly action: UserRequiredAction;
-  /** Who asked for it first. */
+  /** Who asked for it first, or `user_report` once the person reported it too. */
   readonly source: UserRequiredActionSource;
   /**
    * The admin who asked for it first (#700); `null` when no admin did, or
@@ -98,8 +98,10 @@ export interface RequiredActionJob {
 /** The required-actions repository (#635). */
 export interface UserRequiredActionsRepository {
   /**
-   * Require `action` of the user. A user who already owes it keeps the row as
-   * it is, with its first `source` and `createdAt`.
+   * Require `action` of the user. A user who already owes it keeps the row,
+   * with its first `requestedBy` and `createdAt`. Its `source` stays too,
+   * but for the person's own report (`user_report`) of what an admin asked
+   * for: the row then reads `user_report`, which no admin clears.
    *
    * @returns `true` when a row was written, `false` when the user already
    *   owed the action.
@@ -110,7 +112,8 @@ export interface UserRequiredActionsRepository {
   /** The actions the user of the realm still owes, oldest first. */
   listForUser(realmId: string, userId: string, tx?: DbClient): Promise<PendingUserRequiredAction[]>;
   /**
-   * Delete the user's row for `action`, once they have done it.
+   * Delete the user's row for `action`, once they have done it. With
+   * `source`, only a row that has it when it is deleted.
    *
    * @returns whether a row was deleted.
    */
@@ -118,7 +121,8 @@ export interface UserRequiredActionsRepository {
     realmId: string,
     userId: string,
     action: UserRequiredAction,
-    tx?: DbClient
+    tx?: DbClient,
+    source?: UserRequiredActionSource
   ): Promise<boolean>;
   /**
    * Write a running job for the group of the realm (#700), with its members'
@@ -249,7 +253,39 @@ export function createUserRequiredActionsRepository(
         })
         .onConflictDoNothing({ target: [userRequiredActions.userId, userRequiredActions.action] })
         .returning({ id: userRequiredActions.id });
-      return written.length > 0;
+      if (written.length > 0) return true;
+      if (source === 'user_report') {
+        // Written again, not updated: no role holds UPDATE on the table. An
+        // insert of the same action waits for the deletion to commit, so none
+        // comes in between.
+        return invoker.transaction(async (own) => {
+          const [asked] = await own
+            .delete(userRequiredActions)
+            .where(
+              and(
+                eq(userRequiredActions.realmId, realmId),
+                eq(userRequiredActions.userId, userId),
+                eq(userRequiredActions.action, action),
+                eq(userRequiredActions.source, 'admin')
+              )
+            )
+            .returning();
+          if (asked !== undefined) {
+            await own.insert(userRequiredActions).values({ ...asked, source });
+            return false;
+          }
+          // Reported already, or cleared since the insert above met it.
+          const again = await own
+            .insert(userRequiredActions)
+            .values({ realmId, userId, action, source })
+            .onConflictDoNothing({
+              target: [userRequiredActions.userId, userRequiredActions.action],
+            })
+            .returning({ id: userRequiredActions.id });
+          return again.length > 0;
+        });
+      }
+      return false;
     },
 
     async listForUser(realmId, userId, tx) {
@@ -276,14 +312,15 @@ export function createUserRequiredActionsRepository(
       }));
     },
 
-    async remove(realmId, userId, action, tx) {
+    async remove(realmId, userId, action, tx, source) {
       const deleted = await (tx ?? defaultDb)
         .delete(userRequiredActions)
         .where(
           and(
             eq(userRequiredActions.realmId, realmId),
             eq(userRequiredActions.userId, userId),
-            eq(userRequiredActions.action, action)
+            eq(userRequiredActions.action, action),
+            source === undefined ? undefined : eq(userRequiredActions.source, source)
           )
         )
         .returning({ id: userRequiredActions.id });
