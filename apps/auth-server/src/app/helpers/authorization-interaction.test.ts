@@ -176,6 +176,7 @@ const fastify = {
     tokenMappers: { listForToken: async () => [] },
     oauthConsents: { upsertGrant },
     users: { findById: findUser },
+    userRequiredActions: { listForUser: async () => [] },
     userSessionEpochs: { find: findEpoch },
     // The realm's upstream providers (#639): none.
     realmUpstreamProviders: { listByRealm: async () => [], find: async () => undefined },
