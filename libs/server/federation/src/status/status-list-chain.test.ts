@@ -328,6 +328,77 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
     });
   });
 
+  describe('limits an issuer put on a certificate (RFC 5280 §4.2, §4.2.1.9)', () => {
+    /** The list signer under `issuer`. */
+    const signedBy = (
+      issuer: typeof root,
+      extra: Partial<Parameters<typeof createTestCertificate>[0]> = {}
+    ) =>
+      createTestCertificate({
+        subject: 'status.issuer.example',
+        issuer,
+        dnsNames: ['status.issuer.example'],
+        ...valid,
+        ...extra,
+      });
+    const ca = (
+      subject: string,
+      extra: Partial<Parameters<typeof createTestCertificate>[0]> = {}
+    ) => createTestCertificate({ subject, ca: true, ...valid, ...extra });
+    const resolve = (chain: readonly (typeof root)[], anchor = root) =>
+      resolveStatusListSigningCertificate(
+        chain.map(({ x5c }) => x5c),
+        createStatusListTrustAnchors([anchor.pem]),
+        now
+      ).outcome;
+
+    it('refuses a CA below one limited to pathlen:0', () => {
+      const limited = ca('Limited CA', { issuer: root, pathLength: 0 });
+      const below = ca('CA Below', { issuer: limited });
+      expect(resolve([signedBy(below), below, limited])).toBe('rejected');
+      // What the limit allows: end entities of its own.
+      expect(resolve([signedBy(limited), limited])).toBe('resolved');
+    });
+
+    it('counts the certificates below a longer limit', () => {
+      const one = ca('One Below', { issuer: root, pathLength: 1 });
+      const second = ca('Second CA', { issuer: one });
+      const third = ca('Third CA', { issuer: second });
+      expect(resolve([signedBy(second), second, one])).toBe('resolved');
+      expect(resolve([signedBy(third), third, second, one])).toBe('rejected');
+    });
+
+    it("applies the anchor's own limit", () => {
+      const anchor = ca('Limited Root', { pathLength: 0 });
+      const below = ca('Below Root', { issuer: anchor });
+      expect(resolve([signedBy(anchor)], anchor)).toBe('resolved');
+      expect(resolve([signedBy(below), below], anchor)).toBe('rejected');
+    });
+
+    it.each([
+      ['name constraints', '2.5.29.30'],
+      ['an extension nobody knows', '1.3.6.1.4.1.99999.1'],
+    ])('refuses %s marked critical, on any certificate of the path', (_label, oid) => {
+      const extraExtension = { oid, critical: true };
+      const limited = ca('Constrained CA', { issuer: root, extraExtension });
+      const anchor = ca('Constrained Root', { extraExtension });
+      expect(resolve([signedBy(limited), limited])).toBe('rejected');
+      expect(resolve([signedBy(root, { extraExtension })])).toBe('rejected');
+      expect(resolve([signedBy(anchor)], anchor)).toBe('rejected');
+      // Not critical: a reader that does not know it goes on.
+      expect(
+        resolve([
+          signedBy(root, { extraExtension: { oid: '1.3.6.1.4.1.99999.1', critical: false } }),
+        ])
+      ).toBe('resolved');
+    });
+
+    it('resolves a leaf that marks its extended key usage critical', () => {
+      const extraExtension = { oid: '2.5.29.37', critical: true };
+      expect(resolve([signedBy(root, { extraExtension })])).toBe('resolved');
+    });
+  });
+
   it.each([
     ['a non-array x5c', leaf.x5c],
     ['an empty x5c', []],
