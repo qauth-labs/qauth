@@ -21,7 +21,7 @@ import {
   deviceLocator,
 } from '../../helpers/device-location';
 import { requestRealm } from '../../helpers/request-realm';
-import { tokenUserIdOf } from './token-subject';
+import { tokenSessionIdOf, tokenUserIdOf } from './token-subject';
 
 /**
  * The account API's sessions (#1110; ADR-017 Decision 8, ADR-019 Decisions 3
@@ -50,9 +50,6 @@ const DEVICE_LABEL_MAX_LENGTH = 96;
 
 /** The longest region name the contract's `Location.region` holds: the locator's own bound. */
 const REGION_MAX_LENGTH = 64;
-
-/** A UUID, as a token's `sid` names a session. */
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A session, as the contract's `Session` states it. */
 const sessionSchema = z.object({
@@ -138,14 +135,6 @@ function sessionLocator(request: FastifyRequest): Promise<DeviceLocator> {
     },
     request.log
   );
-}
-
-/** The session the token came through: its `sid`, when it names one. */
-function tokenSessionIdOf(request: FastifyRequest): string | undefined {
-  const sid = request.jwtPayload?.sid;
-  if (typeof sid !== 'string') return undefined;
-  const normalised = sid.toLowerCase();
-  return SESSION_ID.test(normalised) ? normalised : undefined;
 }
 
 export function registerAccountSessionRoutes(fastify: FastifyInstance): void {

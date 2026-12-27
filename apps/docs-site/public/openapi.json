@@ -4050,7 +4050,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Unlink one of the token's user's upstream accounts: the account no longer signs in through its provider. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
+        "description": "Unlink one of the token's user's upstream accounts: the account no longer signs in through its provider, and the browser sessions, codes and refresh tokens of the sign-ins through it end, as does every sign-in in progress; the session the token names stays. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
         "parameters": [
           {
             "schema": {
@@ -4328,7 +4328,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Unlink one of the token's user's wallets: its credential no longer signs in to the account. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
+        "description": "Unlink one of the token's user's wallets: its credential no longer signs in to the account, and the account's other browser sessions, its codes, its refresh tokens and every sign-in in progress end; the session the token names stays. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
         "parameters": [
           {
             "schema": {

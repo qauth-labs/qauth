@@ -1436,6 +1436,19 @@ export interface RefreshTokensRepository {
     tx?: DbClient
   ): Promise<number>;
   /**
+   * Revoke every unrevoked refresh token of a user, expired ones too, whose
+   * sign-in went through one upstream provider (`upstream`, its type, which
+   * every rotation keeps).
+   *
+   * @returns Count of rows revoked by this call.
+   */
+  revokeAllForUserAndUpstream(
+    userId: string,
+    upstream: string,
+    reason: string,
+    tx?: DbClient
+  ): Promise<number>;
+  /**
    * Revoke every refresh token of one client not already revoked, for every
    * user, expired ones included, under the
    * client's exclusive token lock, which every rotation and every insert of
@@ -1742,6 +1755,12 @@ export interface AuthorizationCodesRepository {
    * (consent revocation). Returns count of invalidated codes.
    */
   invalidateForUserAndClient(userId: string, oauthClientId: string, tx?: DbClient): Promise<number>;
+  /**
+   * Invalidate all unredeemed codes a user holds from sign-ins through one
+   * upstream provider (`upstream`, its type). Returns count of invalidated
+   * codes.
+   */
+  invalidateForUserAndUpstream(userId: string, upstream: string, tx?: DbClient): Promise<number>;
   /**
    * Invalidate every unredeemed code of one client, whatever its user
    * (#893: suspending the client ends them, so lifting the suspension brings

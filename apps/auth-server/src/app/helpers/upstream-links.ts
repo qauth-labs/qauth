@@ -18,6 +18,7 @@ import { ownerCredentialStore, removeAccountCredential } from './credential-remo
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { refusedLinkStep } from './interaction-outcomes';
 import type { InteractionStep, UpstreamLink } from './interaction-record';
+import { endAfterLinkedAccountRemoval, endLinkedCodesAndFamilies } from './linked-account-endings';
 import type { RealmRow } from './request-realm';
 import { tellAccount } from './security-notice';
 import { signInMethodAllowed, signInPolicyReaderOf } from './sign-in-policy';
@@ -350,6 +351,8 @@ export interface UnlinkUpstreamInput {
   readonly userId: string;
   /** The linked account's id: the credential's. */
   readonly credentialId: string;
+  /** The browser session the removal was made in, which stays signed in. */
+  readonly exceptSid?: string;
   readonly mailer: EngineMailer;
 }
 
@@ -434,11 +437,12 @@ export async function signsInNow(
  * refused an act-chain token. Under the user's row lock: an identity of
  * another account, or a credential that is no upstream identity, is
  * `not_found`; one that is the account's last way to sign in is
- * `last_credential`. The delete and its event commit together, then the
- * owner is told.
+ * `last_credential`. The delete and its event commit together. What the
+ * sign-ins through the identity opened ends with it
+ * (`linked-account-endings.ts`), then the owner is told.
  */
 export async function unlinkUpstreamIdentity(
-  fastify: UpstreamLinkServer,
+  fastify: FastifyInstance,
   request: FastifyRequest,
   input: UnlinkUpstreamInput
 ): Promise<UnlinkUpstreamResult> {
@@ -447,8 +451,8 @@ export async function unlinkUpstreamIdentity(
   // The removal of `credential-removal`, the admin API's too (#1323), with
   // the owner's refusal of the last way in: an upstream identity is no
   // second factor.
-  const outcome = await fastify.db.transaction((tx) =>
-    removeAccountCredential(
+  const outcome = await fastify.db.transaction(async (tx) => {
+    const removal = await removeAccountCredential(
       fastify,
       request,
       tx,
@@ -456,13 +460,23 @@ export async function unlinkUpstreamIdentity(
       ownerCredentialStore(fastify, account, tx),
       { type: 'upstream', id: credentialId },
       { lastWayIn: true, secondFactorRequired: false, event: { actor: 'user' } }
-    )
-  );
+    );
+    if (removal.kind === 'removed') {
+      const upstream = removal.credential.providerType;
+      await endLinkedCodesAndFamilies(fastify, { ...account, upstream }, tx);
+    }
+    return removal;
+  });
   if (outcome.kind === 'second_factor_required') {
     throw new Error('the removal of an upstream identity refused it as a second factor');
   }
   if (outcome.kind !== 'removed') return outcome;
   const providerType = outcome.credential.providerType;
+  await endAfterLinkedAccountRemoval(
+    fastify,
+    { ...account, upstream: providerType },
+    input.exceptSid
+  );
   const provider = await upstreamProviderCatalog(fastify).describe(realm.id, providerType);
   await tellAccount(fastify, input.mailer, realm, userId, {
     template: 'upstream_unlinked',

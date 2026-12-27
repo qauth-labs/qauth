@@ -994,6 +994,12 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         const end = new URL(String(done.headers['location']), ORIGIN);
         expect(end.pathname).toBe('/device/status');
         expect(end.searchParams.get('result')).toBe('approved');
+        // The approval names the linked account it rests on, so it ends with it.
+        const { rows } = await app.dbPool.query<{ upstream: string | null; timed: boolean }>(
+          `SELECT upstream, auth_time IS NOT NULL AS timed FROM authorization_codes
+            WHERE issued_via = 'device_authorization'`
+        );
+        expect(rows).toEqual([{ upstream: TYPE, timed: true }]);
       });
     });
 

@@ -11,7 +11,7 @@ import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
 import { pageLinkedWallets, unlinkWallet } from '../../helpers/wallet-links';
-import { tokenUserIdOf } from './token-subject';
+import { tokenSessionIdOf, tokenUserIdOf } from './token-subject';
 
 /**
  * The account API's linked wallets (#1507; ADR-020 Appendix "Wallets",
@@ -99,7 +99,7 @@ export function registerAccountWalletRoutes(fastify: FastifyInstance): void {
     preValidation: unlink.guard,
     schema: {
       description:
-        "Unlink one of the token's user's wallets: its credential no longer signs in to the account. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
+        "Unlink one of the token's user's wallets: its credential no longer signs in to the account, and the account's other browser sessions, its codes, its refresh tokens and every sign-in in progress end; the session the token names stays. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -110,10 +110,12 @@ export function registerAccountWalletRoutes(fastify: FastifyInstance): void {
     },
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
+      const exceptSid = tokenSessionIdOf(request);
       const result = await unlinkWallet(fastify, request, {
         realm: requestRealm(request),
         userId: tokenUserIdOf(request),
         credentialId: request.params.walletId,
+        ...(exceptSid === undefined ? {} : { exceptSid }),
         mailer,
       });
       if (result.kind === 'not_found') {

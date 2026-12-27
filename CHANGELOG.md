@@ -1550,6 +1550,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   action asks for it, the account's other sessions, its refresh tokens, its
   unredeemed codes, its other sign-ins in progress and an unused reset link end,
   as after a change in the account console. The sign-in itself goes on.
+- **Unlinking an account ends the sign-ins through it.** After a person unlinks
+  an upstream account, the sessions, codes and refresh tokens of sign-ins
+  through that provider end; after a wallet, every other session, code and
+  refresh token of the account does, as none names the wallet. Both end the
+  sign-ins in progress. The session the request came from stays.
 - **An account keeps its claim when an admin changes its proved address.** Until
   the new address is proved, no registration or password reset at it ends or
   resets the account. The person signs in with their password, or opens a reset

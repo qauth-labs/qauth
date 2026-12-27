@@ -1310,7 +1310,9 @@ in again. Errors: `400`, `401`, `403`.
 ### `DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}`
 
 Unlink one of the user's upstream accounts: the account no longer signs in through that provider,
-and the owner gets an email notice. Needs a fresh sign-in with the account's strongest factor and
+and the owner gets an email notice. The browser sessions, the unredeemed codes and the refresh
+tokens of sign-ins through it end, and so does every sign-in in progress; the session the token
+names in `sid` stays signed in. Needs a fresh sign-in with the account's strongest factor and
 refuses an act-chain token, as every change to the ways into the account does. The account's last
 way to sign in is `409` `last_credential`; one of another user is the same `404` as one that does
 not exist. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
@@ -1328,7 +1330,10 @@ Takes an act-chain token. Errors: `400`, `401`, `403`.
 
 ### `DELETE /account/v1-rc.1/wallets/{walletId}`
 
-Unlink one of the user's wallets: it no longer signs the account in. The rules are those of a linked
+Unlink one of the user's wallets: it no longer signs the account in. A session does not say which
+wallet opened it, so the account's other browser sessions, its unredeemed codes, its refresh tokens,
+the calling app's included, and every sign-in in progress end; the session the token names in `sid`
+stays signed in. The rules are those of a linked
 account above: a fresh sign-in with the account's strongest factor, no act-chain token, `409`
 `last_credential` for the last way to sign in, and the same `404` for another user's wallet as for
 one that does not exist. The security log records it, and the owner gets an email notice.

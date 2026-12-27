@@ -92,12 +92,12 @@ initial: idle
 states:
   idle:
     title: Wait for an unlink request with a valid account API token
-    source: apps/auth-server/src/app/routes/account/wallets.ts:97
+    source: apps/auth-server/src/app/routes/account/wallets.ts:98
     on:
       UNLINK:
         target: checkingToken
         say: 'DELETE /account/v1-rc.1/wallets/:walletId, past the token guard'
-        source: apps/auth-server/src/app/routes/account/wallets.ts:98
+        source: apps/auth-server/src/app/routes/account/wallets.ts:99
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
@@ -141,9 +141,11 @@ states:
     title: Unlink the wallet under the account's row lock
     description: >-
       In one transaction: the user's row locked, the account's credentials read, the target found among its wallets of
-      the request's realm, the last-way-in check, then the delete and user.wallet_unlinked. A credential marked
-      disabled, one of a method the realm turned off and the identity of a provider switched off are no way in.
-    source: apps/auth-server/src/app/helpers/wallet-links.ts:123
+      the request's realm, the last-way-in check, then the delete, user.wallet_unlinked, and the account's codes and
+      refresh tokens ended. After the commit every other session of the account and every sign-in in progress ends. A
+      credential marked disabled, one of a method the realm turned off and the identity of a provider switched off
+      are no way in.
+    source: apps/auth-server/src/app/helpers/wallet-links.ts:137
     invoke: { external: walletLinkStore }
     on:
       DONE:
@@ -155,20 +157,20 @@ states:
 
   decidingUnlink:
     title: Answer as the unlink's transaction did
-    source: apps/auth-server/src/app/routes/account/wallets.ts:112
+    source: apps/auth-server/src/app/routes/account/wallets.ts:114
     always:
       - guard: missingTarget
         target: not_found.wallet
         say: "no wallet of the account has that id: another account's reads the same"
-        source: apps/auth-server/src/app/routes/account/wallets.ts:118
+        source: apps/auth-server/src/app/routes/account/wallets.ts:121
       - guard: lastWayIn
         target: last_credential
         say: "the wallet is the account's last way to sign in"
-        source: apps/auth-server/src/app/routes/account/wallets.ts:121
+        source: apps/auth-server/src/app/routes/account/wallets.ts:124
       - target: unlinked
         effect: [unlink]
         say: 'the wallet is removed, and the owner is mailed'
-        source: apps/auth-server/src/app/routes/account/wallets.ts:122
+        source: apps/auth-server/src/app/routes/account/wallets.ts:125
 
   # Exits
 

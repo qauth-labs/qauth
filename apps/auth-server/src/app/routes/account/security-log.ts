@@ -27,7 +27,7 @@ import {
 } from '../../helpers/device-location';
 import { requestRealm } from '../../helpers/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
-import { tokenUserIdOf } from './token-subject';
+import { tokenSessionIdOf, tokenUserIdOf } from './token-subject';
 
 /**
  * The account API's security log (#689; ADR-018 §3, ADR-020 §3): what
@@ -205,14 +205,6 @@ function logLocator(request: FastifyRequest): Promise<DeviceLocator> {
     },
     request.log
   );
-}
-
-/** The session the token came through: its `sid`, when it names one. */
-function tokenSessionIdOf(request: FastifyRequest): string | undefined {
-  const sid = request.jwtPayload?.sid;
-  if (typeof sid !== 'string') return undefined;
-  const normalised = sid.toLowerCase();
-  return SESSION_ID.test(normalised) ? normalised : undefined;
 }
 
 /** The start of the realm's log: as far back as the realm keeps its user events. */

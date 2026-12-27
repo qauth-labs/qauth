@@ -575,7 +575,9 @@ the [upgrade guide](/operate/upgrades/#wallet-linkings-json-api-is-gone) says
 what to use instead.
 
 The account console lists the linked wallets and removes one, on the account
-API's [`/wallets`](/integrate/api-reference/#get-accountv1-rc1wallets). It shows
+API's [`/wallets`](/integrate/api-reference/#get-accountv1-rc1wallets). Removing
+one signs the person out everywhere else and ends the account's refresh tokens;
+the session they removed it in stays. The console shows
 nothing about wallets while the account API says wallet sign-in is off. **With
 [service roles](/operate/topology/), give the process that serves the account
 API the same `WALLET_FEDERATION_ENABLED` and `OID4VP_*` settings as `web`**: it

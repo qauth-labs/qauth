@@ -11,7 +11,7 @@ import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
 import { pageLinkedAccounts, unlinkUpstreamIdentity } from '../../helpers/upstream-links';
-import { tokenUserIdOf } from './token-subject';
+import { tokenSessionIdOf, tokenUserIdOf } from './token-subject';
 
 /**
  * The account API's linked upstream accounts (#670; ADR-020 Appendix "Linked
@@ -105,7 +105,7 @@ export function registerAccountLinkedAccountRoutes(fastify: FastifyInstance): vo
     preValidation: unlink.guard,
     schema: {
       description:
-        "Unlink one of the token's user's upstream accounts: the account no longer signs in through its provider. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
+        "Unlink one of the token's user's upstream accounts: the account no longer signs in through its provider, and the browser sessions, codes and refresh tokens of the sign-ins through it end, as does every sign-in in progress; the session the token names stays. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -117,10 +117,12 @@ export function registerAccountLinkedAccountRoutes(fastify: FastifyInstance): vo
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const realm = requestRealm(request);
+      const exceptSid = tokenSessionIdOf(request);
       const result = await unlinkUpstreamIdentity(fastify, request, {
         realm,
         userId: tokenUserIdOf(request),
         credentialId: request.params.linkedAccountId,
+        ...(exceptSid === undefined ? {} : { exceptSid }),
         mailer,
       });
       if (result.kind === 'not_found') {

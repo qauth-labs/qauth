@@ -268,6 +268,35 @@ export function createAuthorizationCodesRepository(
     },
 
     /**
+     * Invalidate all unredeemed codes a user holds from sign-ins through one
+     * upstream provider. Same predicate as `invalidateForUser`, narrowed to
+     * the provider.
+     *
+     * @param userId - User ID whose codes should be invalidated
+     * @param upstream - The provider's type, as the code records it
+     * @param tx - Optional transaction client
+     * @returns Number of invalidated codes
+     */
+    async invalidateForUserAndUpstream(
+      userId: string,
+      upstream: string,
+      tx?: DbClient
+    ): Promise<number> {
+      const result = await (tx ?? defaultDb)
+        .update(authorizationCodes)
+        .set({ used: true, usedAt: Date.now() })
+        .where(
+          and(
+            eq(authorizationCodes.userId, userId),
+            eq(authorizationCodes.upstream, upstream),
+            eq(authorizationCodes.used, false)
+          )
+        )
+        .returning({ id: authorizationCodes.id });
+      return result.length;
+    },
+
+    /**
      * Invalidate all unredeemed codes a user holds for one client
      * (consent revocation). Same predicate as `invalidateForUser`, narrowed
      * to the client.

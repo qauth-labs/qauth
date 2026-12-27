@@ -21,9 +21,15 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
+import {
+  clientAssertionFields,
+  type ClientAssertionKey,
+  clientAssertionKey,
+  clientJwks,
+} from '../testing/client-assertion';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -98,7 +104,7 @@ const ORIGIN = 'https://auth.example.com';
 /** An operator-flagged first-party client (`web_redirect`), as the account console is. */
 const CLIENT_ID = 'portal';
 const REDIRECT_URI = 'https://portal.example.com/auth/callback';
-/** A public key the client authenticates with; no test here reaches the token endpoint. */
+/** A public key the client authenticates with; a test that reaches the token endpoint sets its own. */
 const CLIENT_JWKS = {
   keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
 };
@@ -1559,6 +1565,117 @@ describe('linking an upstream account to an existing one (#670, real containers)
         accountContract.SECURITY_LOG_KINDS.account_unlinked.sources.map((source) => source.event)
       ).toContain('user.upstream_unlinked');
       await expectMail(EMAIL, 'upstream_unlinked');
+    });
+
+    describe('what the linked account opened', () => {
+      const pkce = pkcePair();
+      const withPkce = { code_challenge: pkce.challenge };
+
+      let key: ClientAssertionKey;
+
+      /** Give the client a key the test holds, so it can redeem its codes. */
+      beforeEach(async () => {
+        key = await clientAssertionKey();
+        await app().dbPool.query('UPDATE oauth_clients SET jwks = $2 WHERE client_id = $1', [
+          CLIENT_ID,
+          JSON.stringify(clientJwks(key)),
+        ]);
+      });
+
+      async function tokenRequest(fields: Record<string, string>): Promise<LightMyRequestResponse> {
+        const assertion = await clientAssertionFields(key, CLIENT_ID, ORIGIN);
+        return app().inject({
+          method: 'POST',
+          url: '/oauth/token',
+          headers: FORM,
+          payload: new URLSearchParams({
+            client_id: CLIENT_ID,
+            ...assertion,
+            ...fields,
+          }).toString(),
+        });
+      }
+
+      const redeem = (code: string) =>
+        tokenRequest({
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: REDIRECT_URI,
+          code_verifier: pkce.verifier,
+        });
+
+      /** The refresh token `code` starts. */
+      async function refreshTokenOf(code: string): Promise<string> {
+        const tokens = await redeem(code);
+        expect(tokens.statusCode, withServerLog(tokens.body)).toBe(200);
+        return tokens.json<{ refresh_token: string }>().refresh_token;
+      }
+
+      const refresh = (token: string) =>
+        tokenRequest({ grant_type: 'refresh_token', refresh_token: token });
+
+      /** The code the live session of `jar` gets with no question. */
+      async function silentCode(jar: CookieJar): Promise<string> {
+        const answered = await get(jar, authorizeUrl(withPkce));
+        return codeAt(String(answered.headers['location']));
+      }
+
+      async function unlink(ownerId: string, credentialId: string): Promise<void> {
+        const answered = await linkedAccounts(
+          'DELETE',
+          await accountToken(ownerId, { authTime: signedInAgo(5), amr: ['pwd'] }),
+          `/${credentialId}`
+        );
+        expect(answered.statusCode, withServerLog(answered.body)).toBe(204);
+      }
+
+      it('ends with the unlink, and what the password opened stays', async () => {
+        const ownerId = await registerPasswordAccount(app(), EMAIL);
+        const credentialId = await holdIdentity(ownerId);
+        const linked = new CookieJar();
+        const landed = await throughProvider(linked, { qauth_upstream: TYPE, ...withPkce });
+        const linkedToken = await refreshTokenOf(codeAt(landed.headers['location']));
+        const heldCode = await silentCode(linked);
+        const owner = new CookieJar();
+        await signIn(owner);
+        const ownerToken = await refreshTokenOf(await silentCode(owner));
+
+        await unlink(ownerId, credentialId);
+
+        const refused = await refresh(linkedToken);
+        expect(refused.statusCode, refused.body).toBe(400);
+        expect((await redeem(heldCode)).statusCode).toBe(400);
+        const again = await get(linked, authorizeUrl(withPkce));
+        expect((await read(ceremonyIdOf(again.headers['location']))).step).toBe(IDENTIFIER);
+        const kept = await refresh(ownerToken);
+        expect(kept.statusCode, kept.body).toBe(200);
+        await silentCode(owner);
+      });
+
+      it('leaves no session of a sign-in through it that finishes while it is unlinked', async () => {
+        const ownerId = await registerPasswordAccount(app(), EMAIL);
+        const credentialId = await holdIdentity(ownerId);
+        const jar = new CookieJar();
+        const service = app().sessionService;
+        const create = service.create.bind(service);
+        const spy = vi.spyOn(service, 'create').mockImplementationOnce(async (input) => {
+          await unlink(ownerId, credentialId);
+          return create(input);
+        });
+        try {
+          await throughProvider(jar, { qauth_upstream: TYPE, ...withPkce });
+        } finally {
+          spy.mockRestore();
+        }
+        expect(
+          await count(
+            `SELECT count(*) AS count FROM sessions
+              WHERE user_id = $1 AND upstream = $2 AND revoked_at IS NULL`,
+            [ownerId, TYPE]
+          )
+        ).toBe(0);
+        expect(await codes()).toBe(0);
+      });
     });
 
     it("refuses to unlink the account's last way to sign in, its authenticator app notwithstanding", async () => {

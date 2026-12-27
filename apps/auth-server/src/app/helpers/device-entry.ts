@@ -870,6 +870,9 @@ export async function finishDeviceInteraction(
               resource: resources,
               remembered: remember,
               agentClient,
+              // An upstream sign-in's approval ends with its linked account.
+              authTime: grant.authTime,
+              upstream: grant.authTime === null ? null : grant.upstream,
               expiresAt: record.expiresAt,
             },
             tx

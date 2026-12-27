@@ -1,5 +1,5 @@
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { testSignInPolicy } from '../../testing/realm-policies';
@@ -9,7 +9,6 @@ import {
   linkUpstreamIdentity,
   unlinkUpstreamIdentity,
   upstreamAccountLabel,
-  type UpstreamLinkServer,
 } from './upstream-links';
 import { upstreamProviderTrustOf } from './upstream-provider-trust';
 import { emitUserEvent } from './user-events';
@@ -96,7 +95,14 @@ function recordingServer(given: Record<string, (...args: never[]) => unknown>) {
     db: { transaction: async (work: (tx: unknown) => Promise<unknown>) => work(TX) },
     log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
     metrics: { securityNotices: { inc: vi.fn() } },
-  } as unknown as UpstreamLinkServer;
+    redis: { set: async () => void calls.push({ name: 'cutoff', args: [] }) },
+    sessionService: {
+      revoke: async (input: unknown) => {
+        calls.push({ name: 'session', args: [input] });
+        return { outcome: 'not_found' };
+      },
+    },
+  } as unknown as FastifyInstance;
   return { server, calls };
 }
 
@@ -550,14 +556,22 @@ describe('unlinkUpstreamIdentity (#670)', () => {
     vi.mocked(emitUserEvent).mockClear();
   });
 
-  function unlink(server: UpstreamLinkServer, credentialId: string, notices: EngineMailer) {
+  function unlink(server: FastifyInstance, credentialId: string, notices: EngineMailer) {
     return unlinkUpstreamIdentity(server, request, {
       realm: REALM,
       userId: OWNER,
       credentialId,
+      exceptSid: 'the-callers-session',
       mailer: notices,
     });
   }
+
+  /** What the endings of a removal read and write, with nothing to end. */
+  const endings = {
+    'authorizationCodes.invalidateForUserAndUpstream': async () => 0,
+    'refreshTokens.revokeAllForUserAndUpstream': async () => 0,
+    'sessions.listActiveForUser': async () => [],
+  };
 
   it('removes the identity under the lock, records it with the delete, and tells the owner', async () => {
     const { server, calls } = recordingServer({
@@ -565,6 +579,13 @@ describe('unlinkUpstreamIdentity (#670)', () => {
       'userCredentials.findAllByUserId': async () => [password, upstream],
       'userCredentials.deleteById': async () => upstream,
       'users.ownContactAddress': contactAddress,
+      ...endings,
+      'sessions.listActiveForUser': async () => [
+        { id: 'through-it', upstream: 'oidc_corp' },
+        { id: 'the-callers-session', upstream: 'oidc_corp' },
+        { id: 'by-password', upstream: null },
+        { id: 'through-another', upstream: 'oidc_other' },
+      ],
     });
     const { mailer: notices, sendUncounted } = mailer();
 
@@ -574,9 +595,26 @@ describe('unlinkUpstreamIdentity (#670)', () => {
       'userCredentials.lockUser',
       'userCredentials.findAllByUserId',
       'userCredentials.deleteById',
+      'authorizationCodes.invalidateForUserAndUpstream',
+      'refreshTokens.revokeAllForUserAndUpstream',
+      'cutoff',
+      'sessions.listActiveForUser',
+      'session',
+      'authorizationCodes.invalidateForUserAndUpstream',
+      'refreshTokens.revokeAllForUserAndUpstream',
       'users.ownContactAddress',
     ]);
     expect(calls[2]?.args).toEqual([REALM_ID, upstream.id, TX]);
+    expect(calls[3]?.args).toEqual([OWNER, 'oidc_corp', TX]);
+    expect(calls[7]?.args).toEqual([
+      {
+        realmId: REALM_ID,
+        sid: 'through-it',
+        reason: 'reset',
+        userId: OWNER,
+        actor: { type: 'user', id: OWNER },
+      },
+    ]);
     expect(vi.mocked(emitUserEvent)).toHaveBeenCalledWith(
       request,
       'urn:qauth:event:user.upstream_unlinked:v1-rc.0',
@@ -641,6 +679,7 @@ describe('unlinkUpstreamIdentity (#670)', () => {
       'userCredentials.findAllByUserId': async () => [upstream, gone],
       'userCredentials.deleteById': async () => gone,
       'users.ownContactAddress': async () => null,
+      ...endings,
     });
     expect(await unlink(kept.server, gone.id, mailer().mailer)).toEqual({ kind: 'unlinked' });
   });

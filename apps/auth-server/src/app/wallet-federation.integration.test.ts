@@ -1326,6 +1326,44 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         });
       }, 180_000);
 
+      it('ends the sign-ins of a removed wallet, and keeps the session that removed it', async () => {
+        const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+        const { wallet } = await walletHolding(issuer);
+        await withLinking(issuer, async ({ app, ids }) => {
+          const email = 'wallet-sign-ins-end@example.com';
+          const userId = await linkedAccount(app, wallet, email);
+          await app.dbPool.query(
+            `UPDATE oauth_clients SET grant_types = '["authorization_code","refresh_token"]'::jsonb
+              WHERE id = $1`,
+            [ids.clientId]
+          );
+          const signedIn = await signInWithWallet(app, wallet, email);
+          expect(signedIn.status).toBe('complete');
+          await idTokenFor(app, signedIn.jar, ids, userId);
+          const liveTokens = async () =>
+            (
+              await app.dbPool.query(
+                'SELECT id FROM refresh_tokens WHERE user_id = $1 AND NOT revoked',
+                [userId]
+              )
+            ).rowCount;
+          expect(await liveTokens()).toBeGreaterThan(0);
+          const listed = await wallets(app, 'GET', await accountToken(app, ids, userId));
+          const walletId = listed.json<{ items: { id: string }[] }>().items[0]?.id ?? '';
+
+          const bearer = await accountToken(app, ids, userId);
+          const removed = await wallets(app, 'DELETE', bearer, `/${walletId}`);
+          expect(removed.statusCode, removed.body).toBe(204);
+
+          expect(await liveTokens()).toBe(0);
+          const { rows } = await app.dbPool.query<{ id: string }>(
+            'SELECT id FROM sessions WHERE user_id = $1 AND revoked_at IS NULL',
+            [userId]
+          );
+          expect(rows).toEqual([{ id: decodeJwtClaims(bearer)['sid'] }]);
+        });
+      }, 180_000);
+
       it("refuses to remove the account's last way to sign in, and another account's wallet", async () => {
         const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
         const { wallet } = await walletHolding(issuer);
