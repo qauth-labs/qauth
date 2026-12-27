@@ -157,7 +157,10 @@ function makeFastify() {
         listByDeveloper: vi.fn(),
         countByDeveloper: vi.fn(async () => 0),
         findById: vi.fn(),
-        findByIdForUpdate: vi.fn(),
+        // The locked read of a change answers what the plain read does.
+        findByIdForUpdate: vi.fn((realmId: string, id: string) =>
+          fastify.repositories.oauthClients.findById(realmId, id)
+        ),
         create: vi.fn(),
         update: vi.fn(),
         delete: vi.fn(),
@@ -964,7 +967,8 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     expect(fastify.repositories.oauthClients.update).toHaveBeenCalledWith(
       'realm-1',
       '0190a000-0000-7000-8000-000000000001',
-      expect.any(Object)
+      expect.any(Object),
+      TX
     );
     const updateArg = defined(
       (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
@@ -1619,7 +1623,8 @@ describe('scope allowlist enforcement (#86/#88)', () => {
       expect.objectContaining({
         name: 'Renamed',
         scopes: ['openid', 'legacy:read', 'qauth:admin:read'],
-      })
+      }),
+      TX
     );
 
     // Dropping a scope is not adding one either.
@@ -1631,7 +1636,8 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     expect(fastify.repositories.oauthClients.update).toHaveBeenLastCalledWith(
       'realm-1',
       '0190a000-0000-7000-8000-000000000001',
-      expect.objectContaining({ scopes: ['legacy:read'] })
+      expect.objectContaining({ scopes: ['legacy:read'] }),
+      TX
     );
 
     // A scope the update adds is still checked, beside the ones it keeps.
