@@ -2739,7 +2739,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * (#642), which answers the round's result when it refused, else `null`. Returns the round's result
      * while the step is pending, or `null` once the password is set. A forced
      * update names its `cause` (#645), which the step offers beside the
-     * purpose so its screen can say why.
+     * purpose so its screen can say why, and refuses the password the account
+     * has now (`isCurrent`) as `blocklisted`: it would change nothing.
      */
     const askNewPassword = async (
       updates: PasswordUpdates,
@@ -2749,7 +2750,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         password: string,
         normalization: PasswordNormalization
       ) => Promise<RoundResult | null>,
-      cause?: NewPasswordUpdateCause
+      cause?: NewPasswordUpdateCause,
+      isCurrent?: (password: string) => Promise<boolean>
     ): Promise<RoundResult | null> => {
       const minLength = await fromStore('passwordUpdates', () =>
         readPasswordMinLength(updates, realmId)
@@ -2792,6 +2794,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         (check) => fromStore('passwordUpdates', check)
       );
       if (checked.kind === 'rejected') return refuse(checked.reasons, checked.cause);
+      if (isCurrent !== undefined && (await isCurrent(checked.password)) !== false) {
+        return refuse(['blocklisted'], 'password_rejected');
+      }
       const written = await write(checked.password, checked.normalization);
       if (written !== null) return written;
       state.transaction = {
@@ -4518,7 +4523,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           }
           return ended('new_password', reason);
         },
-        updateCause(current)
+        updateCause(current),
+        (password) =>
+          fromStore('passwordUpdates', () =>
+            updates.isCurrent({ realmId, userId: subject, identifier, password })
+          )
       );
     };
 

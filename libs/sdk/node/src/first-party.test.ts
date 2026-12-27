@@ -179,7 +179,7 @@ describe('firstPartyMessage', () => {
     } as const;
     expect(firstParty.firstPartyMessage(newPassword).errors).toEqual([
       'Use at least 15 characters.',
-      'This password is too common, or it has appeared in a data breach.',
+      'This is your current password, a common one, or one that has appeared in a data breach.',
     ]);
     expect(firstParty.firstPartyMessage({ type: 'password', alternatives }).errors).toEqual([]);
   });

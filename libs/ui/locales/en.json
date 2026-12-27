@@ -1928,7 +1928,7 @@
     "description": "One reason the new password was refused: it has more than {max} characters."
   },
   "ceremony.new-password.reason.blocklisted": {
-    "message": "It is a common password, it is built from your address or the name of this service, or it appeared in a data breach.",
+    "message": "It is the password you have now, a common one or one built from your address or the name of this service, or it appeared in a data breach.",
     "description": "One reason the new password was refused: it is on a list of passwords this service does not accept."
   },
   "ceremony.new-password.reason.too-weak": {
@@ -3608,7 +3608,7 @@
     "description": "One reason the new password was refused: it is longer than {max} characters."
   },
   "account.security.password.reason.blocklisted": {
-    "message": "It is a common password, or it is built from your address or the name of this service.",
+    "message": "It is the password you have now, a common one, or one built from your address or the name of this service.",
     "description": "One reason the new password was refused: it is on a list of passwords this service does not accept."
   },
   "account.security.password.reason.too-weak": {
@@ -4464,8 +4464,8 @@
     "description": "The button of the same dialog that makes the new set."
   },
   "account.recovery-codes.conflict": {
-    "message": "Your account has no passkey or authenticator app, so recovery codes would replace nothing. Add one first: your codes come with it.",
-    "description": "Shown when the account refused a new set: it holds no passkey and no authenticator app."
+    "message": "Recovery codes need a passkey or an authenticator app. If you have none, add one first: your codes come with it. If you added a passkey recently, sign in with it and try again. If you added an app recently, remove it and add it again: new codes come with it.",
+    "description": "Shown when the account refused a new set: it holds no passkey and no authenticator app, or holds a recently added one that this sign-in did not use."
   },
   "account.recovery-codes.saved": {
     "message": "Your new codes are no longer shown. Each one signs you in once if you lose your passkey or authenticator app.",

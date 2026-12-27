@@ -230,7 +230,7 @@ test.describe('the sign-up screens', () => {
     const field = page.getByLabel('New password', { exact: true });
     for (const [password, reason] of [
       ['too short', 'It is shorter than 15 characters.'],
-      ['password1234567890', 'It is a common password'],
+      ['password1234567890', 'It is the password you have now, a common one'],
       ['aaaaaaaaaaaaaaaa', 'It is too easy to guess.'],
     ] as const) {
       await field.fill(password);
@@ -1036,7 +1036,7 @@ test.describe('the password reset and the forced update', () => {
     await field.fill('password1234567890');
     await page.getByRole('button', { name: 'Save password' }).click();
     await expect(
-      page.getByRole('alert').filter({ hasText: 'It is a common password' })
+      page.getByRole('alert').filter({ hasText: 'It is the password you have now, a common one' })
     ).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Update your password');
     const violations = await policy.read();

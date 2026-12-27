@@ -974,6 +974,7 @@ describe('the repository password updates (#635)', () => {
         minLength: async () => 15,
         check: async ({ password }) => ({ kind: 'accepted', password, normalization: 'nfc' }),
         hash,
+        verify: async (stored, password) => stored === `hash(${password})`,
       },
       { recorded, committed }
     );
@@ -1031,6 +1032,17 @@ describe('the repository password updates (#635)', () => {
       expect(written).toEqual([]);
       expect(calls.filter((call) => !/^(credential|user):|^commit$/.test(call))).toEqual([]);
     }
+  });
+
+  it("knows the password a credential holds, and never another user's", async () => {
+    const credentialData = { password_hash: 'hash(held)', email_verified: true };
+    const own = stubUpdates({ credential: { id: 'cred-1', userId: USER, credentialData } });
+    expect(await own.updates.isCurrent({ ...input, password: 'held' })).toBe(true);
+    expect(await own.updates.isCurrent({ ...input, password: 'other' })).toBe(false);
+    const foreign = stubUpdates({
+      credential: { id: 'cred-2', userId: 'someone-else', credentialData },
+    });
+    expect(await foreign.updates.isCurrent({ ...input, password: 'held' })).toBe(false);
   });
 
   it('tells of nothing when the change could not be recorded', async () => {

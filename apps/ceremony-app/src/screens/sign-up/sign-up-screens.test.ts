@@ -326,7 +326,7 @@ describe('the new-password screen', () => {
     expect(items).toEqual([
       'It is shorter than 15 characters.',
       'It is longer than 64 characters.',
-      'It is a common password, it is built from your address or the name of this service, or it appeared in a data breach.',
+      'It is the password you have now, a common one or one built from your address or the name of this service, or it appeared in a data breach.',
       'It is too easy to guess. Add more words or characters.',
     ]);
     expect(html).toContain('trace-2');
@@ -340,7 +340,7 @@ describe('the new-password screen', () => {
     const html = await page(
       newPasswordRead({ reasons: ['blocklisted'] }, { error: 'password_rejected' })
     );
-    expect(html).toContain('It is a common password');
+    expect(html).toContain('It is the password you have now, a common one');
     expect(html).not.toContain('It is shorter');
     expect(html).not.toContain('too easy to guess');
   });

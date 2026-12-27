@@ -530,6 +530,29 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       expect(await eventsOf(PASSWORD_CHANGED, userId)).toEqual([]);
     });
 
+    it('refuses the current password as the new one, and keeps a required update', async () => {
+      const { userId } = await passwordAccount();
+      const stored = await passwordHashOf(userId);
+      await app().repositories.userRequiredActions.add({
+        realmId,
+        userId,
+        action: 'update_password',
+        source: 'admin',
+      });
+
+      const same = await change(await freshPasswordToken(userId), {
+        currentPassword: E2E_PASSWORD,
+        newPassword: E2E_PASSWORD,
+      });
+
+      expect(same.statusCode, same.body).toBe(422);
+      expect(same.json()).toMatchObject({ code: 'weak_password', reasons: ['blocklisted'] });
+      expect(await passwordHashOf(userId)).toBe(stored);
+      expect(
+        await app().repositories.userRequiredActions.listForUser(realmId, userId)
+      ).toHaveLength(1);
+    });
+
     it('challenges a stale sign-in and refuses an act-chain token', async () => {
       const { userId } = await passwordAccount();
 

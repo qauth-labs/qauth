@@ -44,7 +44,7 @@ export const FIRST_PARTY_MESSAGES: Readonly<Record<FirstPartyMessageKey, string>
   'new_password.reason.too_short': 'Use at least {minLength} characters.',
   'new_password.reason.too_long': 'Use at most {maxLength} characters.',
   'new_password.reason.blocklisted':
-    'This password is too common, or it has appeared in a data breach.',
+    'This is your current password, a common one, or one that has appeared in a data breach.',
   'new_password.reason.too_weak': 'This password is too easy to guess.',
   'password_reset.title': 'Reset your password',
   'password_reset.error.invalid_format': 'Enter a full email address, such as name@example.com.',

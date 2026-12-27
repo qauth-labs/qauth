@@ -457,6 +457,18 @@ export interface PasswordUpdates {
     readonly password: string;
   }): Promise<NewPasswordCheck>;
   /**
+   * Whether `password` (already in NFC) is the one the credential
+   * `identifier` names, of `userId` in the realm, holds now: a required
+   * update refuses it as `blocklisted`. `false` when that credential is not
+   * the user's, which {@link PasswordUpdates.replace} then refuses.
+   */
+  isCurrent(input: {
+    readonly realmId: string;
+    readonly userId: string;
+    readonly identifier: string;
+    readonly password: string;
+  }): Promise<boolean>;
+  /**
    * Replace the password of the credential `identifier` names, of `userId`
    * in the realm, with an Argon2id hash of `password` (already in NFC) and
    * its normalisation marker; clear the failure ladder's disabled mark and the
