@@ -669,7 +669,7 @@ export async function finishAuthorization(
 ): Promise<string> {
   // A registration's request is an ordinary one from here (#640), and so is
   // one whose account was chosen (#657).
-  const finished = {
+  const finished: FinishedAuthorization = {
     ...finishedInteraction,
     request: withoutSelectAccountPrompt(withoutCreatePrompt(finishedInteraction.request)),
   };
