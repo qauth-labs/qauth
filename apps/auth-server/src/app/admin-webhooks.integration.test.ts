@@ -27,6 +27,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { destinationChecksOf } from '../testing/idle-pool';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 

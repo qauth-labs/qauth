@@ -359,7 +359,7 @@ async function subscriptionOfRequest(
   if (typeof subscriptionId !== 'string') {
     throw new NotFoundError(WEBHOOK_SUBSCRIPTION_ENTITY, String(subscriptionId));
   }
-  // Inside a handler (approvals.create files the request from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readWebhookSubscriptionState(
     request.server,

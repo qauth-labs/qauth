@@ -508,6 +508,13 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
     {
       config: { operation: operations.create.id },
       schema: {
+        // Before the handler's transaction: the check waits on the DNS of a host
+        // the admin names, and holds no database connection while it does.
+        preHandler: async (request) => {
+          const { url } = createSettingsOf(request.body);
+          const { targetRealm } = requestAdminCaller(request);
+          await assertWebhookDestination(request.server, url, targetRealm.name);
+        },
         ...operationSchemaExtensions(operations.create),
         ...common,
         summary: 'Add a webhook subscription',
@@ -524,7 +531,6 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       const realm = caller.targetRealm;
       const secrets = secretCustody(request, operations.create.id);
       const settings = createSettingsOf(request.body);
-      await assertWebhookDestination(request.server, settings.url, realm.name);
 
       const tx = adminTransaction(request);
       const id = await request.server.repositories.webhookSubscriptions.newId(tx);
@@ -591,11 +597,8 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.subscriptionId
       );
       const settings = assertWebhookUpdate(state, request.body);
-      // Checked again here: the name may resolve elsewhere since the
-      // approval was filed.
-      if (settings.url !== state.url) {
-        await assertWebhookDestination(request.server, settings.url, realm.name);
-      }
+      // The state read of this call checked a new URL, against the version the
+      // handler just found again, and outside the transaction.
       let after = state;
       const current = {
         url: state.url,

@@ -561,7 +561,7 @@ async function clientOfRequest(
   const caller = pipelineCaller(request, operationId);
   const { clientId } = (input.params ?? {}) as { clientId?: unknown };
   if (typeof clientId !== 'string') throw new NotFoundError('OAuthClient', String(clientId));
-  // Inside a handler (approvals.create files the request from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readClientState(
     request.server,

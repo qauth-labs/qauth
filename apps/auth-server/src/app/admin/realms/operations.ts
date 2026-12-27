@@ -377,7 +377,7 @@ async function loadPolicyState(
   if (caller === undefined) {
     throw new Error('realms.policies.update reads its realm only behind the admin pipeline');
   }
-  // Inside a handler (approvals.create files the patch from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction: a second connection from the pool
   // would be held beside it, outside the audited transaction (#887).
   const state = await readPolicyState(

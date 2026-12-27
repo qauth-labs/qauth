@@ -331,7 +331,7 @@ async function resourceServerOfRequest(
   if (typeof resourceServerId !== 'string') {
     throw new NotFoundError(RESOURCE_SERVER_ENTITY, String(resourceServerId));
   }
-  // Inside a handler (approvals.create files the request from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readResourceServerState(
     request.server,

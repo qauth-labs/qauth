@@ -532,6 +532,15 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
     PROVIDERS_PATH,
     {
       config: { operation: operations.create.id },
+      // Before the handler's transaction: the check waits on the DNS of hosts
+      // the admin names, and holds no database connection while it does.
+      preHandler: async (request) => {
+        const settings = createdSettingsOf(
+          request.body as z.infer<typeof providerCreateBodySchema>
+        );
+        const { targetRealm } = requestAdminCaller(request);
+        await assertProviderAddresses(request.server, settings, null, targetRealm.name);
+      },
       schema: {
         ...operationSchemaExtensions(operations.create),
         ...common,
@@ -548,7 +557,6 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
       const { body } = request;
       const type = `oidc_${body.alias}`;
       const settings = createdSettingsOf(body);
-      await assertProviderAddresses(request.server, settings, null, realm.name);
 
       const tx = adminTransaction(request);
       const providers = request.server.repositories.realmUpstreamProviders;
@@ -729,11 +737,8 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
       }
       const { provider, state } = await classifiedProvider(request, operationId, type);
       const update = assertProviderUpdate(state, request.body);
-      if (update.settings !== undefined) {
-        // Checked again here: a name may resolve elsewhere since the
-        // approval was filed.
-        await assertProviderAddresses(request.server, update.settings, state.oidc, realm.name);
-      }
+      // The state read of this call checked each new address, against the
+      // version the handler just found again, and outside the transaction.
       const unlinked = update.trustChanges ? await endLinks(request, type) : undefined;
       const display = {
         ...(update.displayName === undefined ? {} : { displayName: update.displayName }),

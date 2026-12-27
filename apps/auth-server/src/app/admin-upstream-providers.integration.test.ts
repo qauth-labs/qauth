@@ -41,6 +41,7 @@ import {
   startE2eInfrastructure,
   withoutProfileFields,
 } from '../testing/e2e-harness';
+import { destinationChecksOf } from '../testing/idle-pool';
 import { formAnswerTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
@@ -936,6 +937,20 @@ describe('upstream providers through the admin API (#714, real containers)', () 
   });
 
   // Acceptance criterion: an uploaded icon of the wrong type is refused.
+  it('holds no database connection while it looks up a host an admin names', async () => {
+    const by = await adminWith('security-admin');
+    const checks = await destinationChecksOf(app(), async () => {
+      // One check at the creation, whose filing reads no state; then one at
+      // the filing of the change and one at the change.
+      await addProvider(by);
+      await change(by, 'update', {
+        oidc: { issuer: second.issuer },
+        clientSecret: await sealed(by, 'update', SECRET),
+      });
+    });
+    expect(checks).toEqual([true, true, true]);
+  }, 120_000);
+
   it('refuses an icon that is no PNG, and serves an uploaded one re-encoded from the realm origin', async () => {
     const securityAdmin = await adminWith('security-admin');
     await addProvider(securityAdmin);

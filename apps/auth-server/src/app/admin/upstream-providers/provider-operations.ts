@@ -316,7 +316,7 @@ async function providerOfRequest(
   if (typeof provider !== 'string') {
     throw new NotFoundError(UPSTREAM_PROVIDER_ENTITY, String(provider));
   }
-  // Inside a handler (approvals.create files the request from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction (#887).
   const tx = request.adminPipeline?.transaction;
   return providerDetail(
