@@ -135,6 +135,8 @@ export default async function (fastify: FastifyInstance) {
       timeWindow: env.AUTHORIZE_RATE_WINDOW * 1000,
       keyGenerator: realmRateLimitKey,
     },
+    // One limit for the endpoint, however a request reaches it.
+    countMethodsTogether: true,
   };
   // A request the schema refuses goes back to the client once its client and
   // redirect URI check out (#1402). One that cannot, and one over the rate
