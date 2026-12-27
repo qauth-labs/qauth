@@ -2503,7 +2503,7 @@ describe('repository integration (real Postgres)', () => {
       ).rejects.toBeInstanceOf(UniqueConstraintError);
 
       // listByClient returns the live key.
-      const listed = await apiKeys.listByClient(realm.id, client.id);
+      const listed = await apiKeys.listByClient(realm.id, client.id, 10);
       expect(listed.map((k) => k.id)).toContain(created.id);
 
       // Revoke stamps revokedAt; a second revoke is idempotent (revokedAt unchanged).

@@ -1,4 +1,4 @@
-import { NotFoundError } from '@qauth-labs/shared-errors';
+import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { assertNoAdminAudience, assertStaticApiKeysAllowed, generateApiKey } from './api-key';
@@ -22,6 +22,15 @@ import { emitUserEvent } from './user-events';
  * The gate lives entirely in `helpers/api-key.ts`.
  */
 
+/** How many keys of one client may work at once. */
+export const MAX_ACTIVE_API_KEYS_PER_CLIENT = 100;
+
+/**
+ * How many keys the deprecated list answers at most: every key that works, and
+ * the newest of the revoked ones. The developer API pages through them all.
+ */
+export const LISTED_API_KEYS_MAX = 500;
+
 /** The shape of a single `api_keys` row as returned by the repository. */
 export type ApiKeyRow = Awaited<
   ReturnType<FastifyInstance['repositories']['apiKeys']['listByClient']>
@@ -30,8 +39,10 @@ export type ApiKeyRow = Awaited<
 /**
  * Mint a key for a client the caller owns, and record `api_key.created`.
  *
- * The environment gate runs before the argon2id hash, so a forbidden request
- * never pays its cost or persists. The plaintext `key` is returned once.
+ * The environment gate and the client's limit run before the argon2id hash, so a
+ * forbidden request never pays its cost or persists. The count and the insert
+ * are not one transaction, so keys minted together can pass the limit by their
+ * number. The plaintext `key` is returned once.
  */
 export async function mintDeveloperApiKey(
   fastify: FastifyInstance,
@@ -48,6 +59,13 @@ export async function mintDeveloperApiKey(
   assertStaticApiKeysAllowed(client, realm ?? null);
   // No static admin key (#522), whatever the environment allows.
   assertNoAdminAudience(client);
+
+  const working = await fastify.repositories.apiKeys.countActiveByClient(client.realmId, client.id);
+  if (working >= MAX_ACTIVE_API_KEYS_PER_CLIENT) {
+    throw new ForbiddenError(
+      `API key limit reached: a client may hold at most ${MAX_ACTIVE_API_KEYS_PER_CLIENT} keys that work; revoke one first`
+    );
+  }
 
   const generated = await generateApiKey(fastify);
 

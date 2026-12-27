@@ -1830,9 +1830,13 @@ export interface ApiKeysRepository {
   findByPrefix(realmId: string, prefix: string, tx?: DbClient): Promise<ApiKey | undefined>;
   /**
    * List the API keys scoped to a client, newest first. Includes revoked keys
-   * (callers mask them); the route projects to non-secret fields only.
+   * (callers mask them); the route projects to non-secret fields only. At most
+   * `limit` rows, and a key that works is left out only when more than `limit`
+   * do.
    */
-  listByClient(realmId: string, clientId: string, tx?: DbClient): Promise<ApiKey[]>;
+  listByClient(realmId: string, clientId: string, limit: number, tx?: DbClient): Promise<ApiKey[]>;
+  /** Count a client's keys that still work: not revoked. */
+  countActiveByClient(realmId: string, clientId: string, tx?: DbClient): Promise<number>;
   /**
    * Count the keys of the realm a developer owns that still work: not
    * revoked (#692).

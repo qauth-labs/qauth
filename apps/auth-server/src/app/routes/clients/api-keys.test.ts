@@ -136,6 +136,7 @@ function makeFastify(
           ...data,
         })),
         listByClient: vi.fn(async () => []),
+        countActiveByClient: vi.fn(async () => 0),
         findById: vi.fn(),
         revoke: vi.fn(),
       },
@@ -342,7 +343,11 @@ describe('GET list — masked', () => {
     expect(body.apiKeys[0]).not.toHaveProperty('keyHash');
     // The client in the request's realm, then its keys in the client's realm (#489).
     expect(fastify.repositories.oauthClients.findById).toHaveBeenCalledWith('realm-1', CLIENT_ID);
-    expect(fastify.repositories.apiKeys.listByClient).toHaveBeenCalledWith('realm-1', CLIENT_ID);
+    expect(fastify.repositories.apiKeys.listByClient).toHaveBeenCalledWith(
+      'realm-1',
+      CLIENT_ID,
+      500
+    );
   });
 });
 
