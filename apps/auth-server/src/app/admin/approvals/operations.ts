@@ -17,7 +17,8 @@ import { approvalStanding, approvalVersion, callerAccount } from './standing';
  *   operation, and `approvals.cancel` withdraws one. Each takes the
  *   classification of the operation the approval is for (a dynamic
  *   `classify`): whoever files or withdraws an approval needs every
- *   permission that operation declares, and `qauth:admin:security`. Their
+ *   permission that operation declares, and `qauth:admin:security`; whoever
+ *   files one that shows stored values needs to be able to read them. Their
  *   declaration is the strictest any approval can need, every effect and
  *   every permission of the catalog, which a request gets when the operation
  *   it names is unknown or is not a security operation.
@@ -91,13 +92,19 @@ export function isApprovalEngineOperation(operation: AdminOperation | undefined)
  * is a permission only some requests need (`conditionalPermissions`) asked
  * for here: the operation's `loadState` refuses the filing that needs it.
  *
+ * With `showsState`, for a filing: an operation that reads state is answered
+ * with values of that state, those the request replaces, so filing it needs
+ * the read permission of each area it changes too ({@link readPermissionOf}),
+ * unless it shows them masked (`masksState`).
+ *
  * @throws {Error} when `id` names no security operation of the registry, or
  *   one of the engine's own: the request then fails closed
  */
 function declarationOf(
   permissions: PermissionRegistry,
   lookup: (id: string) => AdminOperation | undefined,
-  id: unknown
+  id: unknown,
+  showsState = false
 ): Classification {
   const operation = typeof id === 'string' ? lookup(id) : undefined;
   if (
@@ -112,11 +119,29 @@ function declarationOf(
       permissions.get(permission)?.class === 'security' &&
       operation.conditionalPermissions?.includes(permission) !== true
   );
+  const needed = security.length > 0 ? security : [...operation.permissions];
   return {
     class: operation.class,
     effects: [...operation.effects],
-    permissions: security.length > 0 ? security : [...operation.permissions],
+    permissions:
+      showsState && operation.loadState !== undefined && operation.masksState !== true
+        ? [...new Set([...needed, ...needed.flatMap((id) => readPermissionOf(permissions, id))])]
+        : needed,
   };
+}
+
+/**
+ * The read permission of the area `id` belongs to: `clients.read` for
+ * `clients.security`, `realms.read` for `realms.policies.security`; none when
+ * the catalog has none.
+ */
+function readPermissionOf(permissions: PermissionRegistry, id: string): string[] {
+  const area = id.split('.').slice(0, -1);
+  for (; area.length > 0; area.pop()) {
+    const read = [...area, 'read'].join('.');
+    if (permissions.get(read)?.class === 'read') return [read];
+  }
+  return [];
 }
 
 /** What `approvals.cancel` classifies against: the approval it withdraws. */
@@ -172,12 +197,13 @@ export function approvalOperationDefinitions(
       id: APPROVAL_OPERATION_IDS.create,
       ...every,
       description:
-        'File an approval request for one request of a security operation: it needs the security permissions that operation declares, or all it declares when it has none.',
+        'File an approval request for one request of a security operation: it needs the security permissions that operation declares, or all it declares when it has none, and the read permission of what it changes when the approval shows its stored values.',
       classify: engineClassify((request: { readonly body: unknown }) =>
         declarationOf(
           permissions,
           lookup,
-          (request.body as { operation?: unknown } | null)?.operation
+          (request.body as { operation?: unknown } | null)?.operation,
+          true
         )
       ),
     },
