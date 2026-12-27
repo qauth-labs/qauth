@@ -96,7 +96,7 @@ function run(
 }
 
 describe('the build output (#1549)', () => {
-  it('is one program for the server, the fetch process, the SMTP process and each operator command', () => {
+  it('is one program for the server, the fetch process, the SMTP process, the picture thread and each operator command', () => {
     expect(COMMANDS).toEqual([
       'break-glass',
       'import-users',
@@ -106,7 +106,7 @@ describe('the build output (#1549)', () => {
       'seed-oauth-clients',
       'service-accounts',
     ]);
-    for (const name of ['main', 'egress-exchange', 'smtp-session', ...COMMANDS]) {
+    for (const name of ['main', 'egress-exchange', 'smtp-session', 'png-reencode', ...COMMANDS]) {
       expect(existsSync(join(out, `${name}.js`)), name).toBe(true);
     }
   });
@@ -203,6 +203,7 @@ describe('the build output (#1549)', () => {
   it.each([
     ['a fetch process', 'egress-exchange.js'],
     ['an SMTP process', 'smtp-session.js'],
+    ['the picture thread', 'png-reencode.js'],
   ])('compiles the program of %s, which needs no other file', async (_name, file) => {
     const program = readFileSync(join(out, file), 'utf8');
     const required = [...program.matchAll(/\brequire\("([^"]+)"\)/g)].map(([, name]) => name);

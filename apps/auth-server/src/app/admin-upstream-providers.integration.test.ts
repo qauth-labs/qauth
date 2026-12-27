@@ -18,7 +18,7 @@ import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-t
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { PNG } from 'pngjs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -936,7 +936,6 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     expect(refused.body).toContain('/oidc/issuer');
   });
 
-  // Acceptance criterion: an uploaded icon of the wrong type is refused.
   it('holds no database connection while it looks up a host an admin names', async () => {
     const by = await adminWith('security-admin');
     const checks = await destinationChecksOf(app(), async () => {
@@ -951,6 +950,19 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     expect(checks).toEqual([true, true, true]);
   }, 120_000);
 
+  it('decodes an uploaded icon on a thread of its own, never on the one that serves requests', async () => {
+    const by = await adminWith('security-admin');
+    const decoded = vi.spyOn(PNG.sync, 'read');
+    try {
+      await addProvider(by, { icon: { image: pngOf(48).toString('base64') } });
+      await change(by, 'update', { icon: { image: pngOf(47).toString('base64') } });
+      expect(decoded).not.toHaveBeenCalled();
+    } finally {
+      decoded.mockRestore();
+    }
+  });
+
+  // Acceptance criterion: an uploaded icon of the wrong type is refused.
   it('refuses an icon that is no PNG, and serves an uploaded one re-encoded from the realm origin', async () => {
     const securityAdmin = await adminWith('security-admin');
     await addProvider(securityAdmin);

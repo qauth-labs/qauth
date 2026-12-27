@@ -3,6 +3,7 @@ import {
   OAUTH_CLIENT_LOGO_MAX_STORED_BYTES,
 } from '@qauth-labs/fastify-plugin-db';
 
+import { reencodePngAside } from '../images/png-reencoder';
 import {
   decodePngUpload,
   type PngImageRules,
@@ -37,3 +38,10 @@ const CLIENT_LOGO_RULES: PngImageRules = Object.freeze({
  */
 export const reencodedClientLogo = (base64: string): ReencodedPng =>
   reencodePng(decodePngUpload(base64, CLIENT_LOGO_RULES), CLIENT_LOGO_RULES);
+
+/** {@link reencodedClientLogo} off the event loop, in `realmId`'s turn: what a request runs. */
+export const reencodedClientLogoAside = async (
+  realmId: string,
+  base64: string
+): Promise<ReencodedPng> =>
+  reencodePngAside(realmId, decodePngUpload(base64, CLIENT_LOGO_RULES), CLIENT_LOGO_RULES);

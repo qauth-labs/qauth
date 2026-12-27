@@ -468,8 +468,8 @@ interface Filing {
   readonly operation: AdminOperation;
   readonly filed: {
     readonly method: string;
-    readonly params: Record<string, unknown>;
-    readonly query: Record<string, unknown>;
+    readonly params: unknown;
+    readonly query: unknown;
     readonly body: unknown;
   };
   readonly state: unknown;
@@ -561,7 +561,7 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
         // account's account, or one that holds an admin grant, #681).
         // 409 too: the realm requires a second admin and no other admin can
         // give the approval (`approval_unavailable`, #521).
-        'x-qauth-errors': [400, 401, 403, 404, 409, 422],
+        'x-qauth-errors': [400, 401, 403, 404, 409, 422, 503],
         params: realmParams,
         body: createBody,
         response: { 201: filedApprovalSchema },

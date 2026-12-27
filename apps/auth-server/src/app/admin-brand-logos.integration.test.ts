@@ -2,7 +2,7 @@ import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-t
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { PNG } from 'pngjs';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -231,6 +231,19 @@ describe('the brand logo upload and the admin event retention (#695, real contai
     );
     return rows;
   }
+
+  it('decodes an upload on a thread of its own, never on the one that serves requests', async () => {
+    const realm = await tenant('logo-thread');
+    const editor = await adminWith(realm.id, 'editor');
+    const decoded = vi.spyOn(PNG.sync, 'read');
+    try {
+      const response = await upload(realm.id, editor.token, rgbaPng(64, 64));
+      expect(response.statusCode, response.body).toBe(200);
+      expect(decoded).not.toHaveBeenCalled();
+    } finally {
+      decoded.mockRestore();
+    }
+  });
 
   // Acceptance criterion of #695: a stored logo is re-encoded.
   it('stores a re-encoded PNG of the same pixels, without the text or the bytes after its end', async () => {

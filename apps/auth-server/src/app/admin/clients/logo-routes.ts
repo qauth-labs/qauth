@@ -19,7 +19,7 @@ import { logoRefusal } from '../realms/brand-logo-routes';
 import {
   CLIENT_LOGO_MAX_DIMENSION,
   CLIENT_LOGO_MAX_UPLOAD_BYTES,
-  reencodedClientLogo,
+  reencodedClientLogoAside,
 } from './logo-image';
 import { CLIENT_LOGO_OPERATION_IDS, NO_CLIENT_LOGO_VERSION } from './logo-operations';
 import { readClientState, refuseDocumentClient } from './operations';
@@ -170,7 +170,8 @@ const reencoded = new WeakMap<FastifyRequest, ReencodedPng>();
 async function reencodeUpload(request: FastifyRequest): Promise<void> {
   const { image } = request.body as z.infer<typeof uploadBodySchema>;
   try {
-    reencoded.set(request, reencodedClientLogo(image));
+    const { id } = requestAdminCaller(request).targetRealm;
+    reencoded.set(request, await reencodedClientLogoAside(id, image));
   } catch (error) {
     throw logoRefusal(error);
   }
@@ -260,7 +261,7 @@ export async function clientLogoRoutes(fastify: FastifyInstance): Promise<void> 
         ...common,
         summary: "Upload a client's logo",
         description: `Stores the client’s logo, replacing the one If-Match names: its ETag (the SHA-256, quoted), "none" when the client has none, or * for whatever is stored (428 without it, 412 when another is stored). The image is a PNG of at most ${CLIENT_LOGO_MAX_UPLOAD_BYTES} bytes, sent as base64 in a JSON body; the server checks its structure and CRCs, refuses a width or height outside 1 to ${CLIENT_LOGO_MAX_DIMENSION} before decoding it, and stores a PNG it re-encodes itself, 8-bit RGBA with no ancillary chunk. A body over the limit, or an image over ${CLIENT_LOGO_MAX_UPLOAD_BYTES} bytes, is 413; an image that is not a PNG, is malformed, is too large in pixels or re-encodes to more than 512 KiB is 422, naming /image. A write with clients.write: the logo shows on the client’s page in the admin console, and on no sign-in or consent screen. A CIMD client is 409, naming its document. The audit log records the logo's dimensions, size and SHA-256, never its bytes.`,
-        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 413, 415, 422, 428],
+        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 413, 415, 422, 428, 503],
         params: clientParams,
         headers: logoIfMatchHeaders,
         body: uploadBodySchema,

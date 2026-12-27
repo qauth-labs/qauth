@@ -1,6 +1,7 @@
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PNG } from 'pngjs';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -197,6 +198,18 @@ describe('the logo of a client (#1511, real containers)', () => {
     );
     return rows;
   }
+
+  it('decodes an upload on a thread of its own, never on the one that serves requests', async () => {
+    const editor = await adminWith('editor');
+    const decoded = vi.spyOn(PNG.sync, 'read');
+    try {
+      const response = await upload(editor.token, rgbaPng(64, 64));
+      expect(response.statusCode, response.body).toBe(200);
+      expect(decoded).not.toHaveBeenCalled();
+    } finally {
+      decoded.mockRestore();
+    }
+  });
 
   it('stores a re-encoded PNG and serves it from the realm’s origin, at the path the admin API names', async () => {
     const editor = await adminWith('editor');

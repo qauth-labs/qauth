@@ -47,7 +47,9 @@ function packageDir(name, importer) {
  * `smtp-session.js`, the program of the SMTP processes, are compiled here too
  * rather than as entry points: each is a library's file, which
  * `libs/server/egress/src/lib/process-pool.ts` reads as text and
- * `libs/server/email/src/lib/providers/smtp-process.ts` runs.
+ * `libs/server/email/src/lib/providers/smtp-process.ts` runs. So is
+ * `png-reencode.js`, the program of the thread that re-encodes uploaded
+ * pictures, which `src/app/admin/images/png-reencoder.ts` starts.
  *
  * Not `assets` of the build target: `@nx/esbuild` copies no file that git
  * ignores, and most of these are.
@@ -141,6 +143,7 @@ const runtimeFiles = {
       for (const [source, name] of [
         ['libs/server/egress/src/lib/exchange.ts', 'egress-exchange.js'],
         ['libs/server/email/src/lib/providers/smtp-session.ts', 'smtp-session.js'],
+        ['apps/auth-server/src/app/admin/images/png-upload.ts', 'png-reencode.js'],
       ]) {
         await build.esbuild.build({
           entryPoints: [join(WORKSPACE, source)],

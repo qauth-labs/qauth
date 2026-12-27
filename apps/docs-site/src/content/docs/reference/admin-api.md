@@ -85,8 +85,9 @@ that is not a PNG, a malformed PNG, and a width or height outside 1 to 2048 pixe
 PNG's header before any image data is inflated (`422`, with the reason at `/image`). It decodes the
 pixels with a ceiling of exactly what the dimensions need and stores them re-encoded: 8-bit RGBA,
 not interlaced, with no text, EXIF, colour profile or other ancillary chunk and nothing after the
-image, at most 1 MiB. The audit row records the scheme, size, dimensions and SHA-256, never the
-image.
+image, at most 1 MiB. One picture is decoded at a time, the realms in turn; an upload that finds its
+realm's few places taken answers `503` with `Retry-After`. The audit row records the scheme, size,
+dimensions and SHA-256, never the image.
 
 ### The realm lifecycle
 
