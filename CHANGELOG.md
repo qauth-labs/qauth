@@ -1222,6 +1222,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The consent screen for native apps.** A public client that signs in with a
+  loopback or private-use redirect URI shows the consent screen at every
+  authorization request, also when a stored consent covers it, and
+  `prompt=none` answers `consent_required` (draft-ietf-oauth-v2-1-17 §7.3.1).
+  Claimed `https` redirect URIs and clients that authenticate are as before.
 - **At most 15 codes of address changes are compared for an account in 24
   hours**, over all its changes. Past that, `account.addressChange.create` and
   `account.addressChange.confirm` answer `429` `too_many_requests`.

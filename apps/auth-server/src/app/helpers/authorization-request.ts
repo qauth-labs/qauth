@@ -654,7 +654,7 @@ export async function decideAuthorization(
       forcedLogin || unmet !== null
         ? 'login_required'
         : (stepUpErrorForPromptNone(stepUp) ??
-          (canSkipConsent(existingConsent, client, scopes, resources, userConsentOnly)
+          (canSkipConsent(existingConsent, client, scopes, resources, redirectUri, userConsentOnly)
             ? null
             : 'consent_required'));
     if (oidcError) {
@@ -717,7 +717,7 @@ export async function decideAuthorization(
   if (
     prompt !== 'none' &&
     (stepUp.requiresConsent ||
-      !canSkipConsent(existingConsent, client, scopes, resources, userConsentOnly))
+      !canSkipConsent(existingConsent, client, scopes, resources, redirectUri, userConsentOnly))
   ) {
     if (stepUp.elevated.length > 0) {
       await emitUserEvent(
@@ -761,7 +761,7 @@ export async function decideAuthorization(
       client.id,
       tx
     );
-    if (!canSkipConsent(lockedConsent, client, scopes, resources, userConsentOnly)) {
+    if (!canSkipConsent(lockedConsent, client, scopes, resources, redirectUri, userConsentOnly)) {
       return 'consent_withdrawn' as const;
     }
     const minted = await mintAuthorizationCode(

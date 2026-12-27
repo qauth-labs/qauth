@@ -4279,6 +4279,15 @@ the access tokens of a deleted client went on until they expired. A resource
 server that checks tokens by signature alone accepts one until it expires, as
 after a sign-out.
 
+### Native apps ask for consent at each sign-in
+
+A public client that signs in with a loopback or private-use redirect URI, such
+as a command-line tool or a desktop app, now shows the consent screen at every
+authorization request, also when the person allowed it before, and
+`prompt=none` answers `consent_required`. Its refresh tokens work as before. To
+sign people in without the screen, use a claimed `https` redirect URI or a
+client that authenticates.
+
 ### The size of a realm file import
 
 An import through the admin API takes a file of at most 5,000 entries and makes

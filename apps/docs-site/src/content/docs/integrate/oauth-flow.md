@@ -437,7 +437,9 @@ apps: a **loopback** redirect may carry **any port**.
 QAuth flow: if there's no active session it shows the **login** page; then a
 **consent** screen for the requested scopes, naming each requested `resource`
 as the audience (skipped if a prior consent already covers those scopes for
-every requested `resource`). See [Hosted UI](/integrate/hosted-ui/) for the
+every requested `resource`, but
+[never for some clients](/integrate/hosted-ui/#a-stored-consent-that-does-not-skip-the-screen),
+among them a public client on a loopback redirect URI, as here). See [Hosted UI](/integrate/hosted-ui/) for the
 screens and how the browser moves through them. On approval it redirects:
 
 ```

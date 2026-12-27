@@ -32,7 +32,8 @@ browser ([Reverse proxy](/operate/reverse-proxy/)).
    to the client
    ([errors](/integrate/oauth-flow/#2-redirect-the-user-to-oauthauthorize)). A
    signed-in browser whose stored consent covers the request gets its code at
-   once and sees no page.
+   once and sees no page, except for
+   [some clients](#a-stored-consent-that-does-not-skip-the-screen).
 2. **It starts an interaction.** When a person must act, the server keeps the
    checked request in a new interaction and answers `302` to
    `/ui/interaction/{id}`. The URL holds the interaction's id and no parameter
@@ -444,9 +445,19 @@ the line leaves to this description:
   the change ends at the earlier of its start plus the new limit and that
   session's own end, which the old limit set.
 
-A stored consent never skips the screen for an agent client (ADR-015
-Decision 11): every authorization request from an agent shows it, and
-`prompt=none` from an agent answers `consent_required` with no code.
+#### A stored consent that does not skip the screen
+
+A stored consent never skips the screen for these clients: every authorization
+request shows it, and `prompt=none` answers `consent_required` with no code.
+
+- An agent client (ADR-015 Decision 11).
+- A public client (`token_endpoint_auth_method` `none`) whose request names a
+  redirect URI that is not `https`: a loopback address such as
+  `http://127.0.0.1/callback`, or a private-use scheme such as
+  `com.example.app:/callback`. Nothing about such a request says which program
+  sent it (draft-ietf-oauth-v2-1-17 §7.3.1). A native app that uses a claimed
+  `https` redirect URI is not asked again, and a refresh token spares the
+  others the question.
 
 The decision is taken for the screen the user saw. A client whose `is_agent`
 changes between the screen and the decision (a Client ID Metadata Document can
