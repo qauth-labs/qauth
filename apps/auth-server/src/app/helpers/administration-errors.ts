@@ -31,6 +31,9 @@
  *   nothing.
  * - `account_disabled`: the account is disabled, so its person could not
  *   sign in through a new enrolment link.
+ * - `workload_trusted`: the realm's policies still trust a workload issuer to
+ *   act as the service account, by its name: a later one of the same name
+ *   would be acted as.
  */
 export type AdministrationRefusal =
   | 'no_issuer'
@@ -41,7 +44,8 @@ export type AdministrationRefusal =
   | 'grant_exists'
   | 'role_in_use'
   | 'role_disabled'
-  | 'account_disabled';
+  | 'account_disabled'
+  | 'workload_trusted';
 
 const MESSAGES: Readonly<Record<AdministrationRefusal, string>> = Object.freeze({
   no_issuer: 'The realm has no issuer, so no enrolment link can be built for it.',
@@ -58,6 +62,8 @@ const MESSAGES: Readonly<Record<AdministrationRefusal, string>> = Object.freeze(
   role_disabled: 'The role is disabled: a grant of it gives nothing until it is enabled.',
   account_disabled:
     'The account is disabled: enable it before its person enrols through a new link.',
+  workload_trusted:
+    "The realm's policy admin.workloadIssuers still trusts an issuer to act as this service account: remove its entries first, or disable the service account.",
 });
 
 /**

@@ -1153,6 +1153,40 @@ const loadServiceAccount = (operation: string) => (request: FastifyRequest, inpu
     request.adminPipeline?.transaction
   );
 
+/**
+ * Refuse to delete a service account an entry of the realm's
+ * `admin.workloadIssuers` still names: an entry holds the account's name, not
+ * its id, so it would act as a later account of that name.
+ *
+ * @throws AdministrationConflictError (`409`)
+ */
+export async function refuseTrustedServiceAccountDeletion(
+  server: Pick<FastifyInstance, 'policyStore'>,
+  realm: Realm,
+  state: ServiceAccountOperationState,
+  tx?: Transaction
+): Promise<void> {
+  if (state.account === null) return;
+  const { name } = state.account;
+  const snapshot = await server.policyStore.get(realm.id, tx);
+  const entries = snapshot?.policies.admin.workloadIssuers ?? [];
+  if (entries.some((entry) => entry.serviceAccount === name)) {
+    throw new AdministrationConflictError('workload_trusted');
+  }
+}
+
+const loadServiceAccountDeletion = async (request: FastifyRequest, input: ClassifyInput) => {
+  const { targetRealm } = callerOf(request, IDS.deleteServiceAccount);
+  const state = await loadServiceAccount(IDS.deleteServiceAccount)(request, input);
+  await refuseTrustedServiceAccountDeletion(
+    request.server,
+    targetRealm,
+    state,
+    request.adminPipeline?.transaction
+  );
+  return state;
+};
+
 // What an approver is shown of each request (#512), from the state read at
 // filing. Never a key's material, never an enrolment link.
 
@@ -1656,7 +1690,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       permissions: ['serviceAccounts.security'],
       description:
         'Delete a service account, its client and its account, with its admin grants. Idempotent by id.',
-      loadState: loadServiceAccount(IDS.deleteServiceAccount),
+      loadState: loadServiceAccountDeletion,
       stateVersion,
       render: renderServiceAccount(
         'Delete a service account',
