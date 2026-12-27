@@ -955,6 +955,29 @@ describe('the reference proxy (#482)', () => {
     });
   });
 
+  describe('the logs', () => {
+    it('hold the path of a request, and never its query or its Referer', async () => {
+      if (!prerequisites || stack === undefined) return;
+      const query = 'pass=p4ss-in-the-url&login_hint=alice%40example.com';
+      const headers = { referer: `https://${REALM_HOST}/auth/pass?pass=p4ss-in-the-referer` };
+      const answered = await send(`/auth/pass?${query}`, { headers });
+      expect(echoOf(answered).url).toBe(`/auth/pass?${query}`);
+      // No answer from the upstream: nginx logs an error of its own as well.
+      const failed = await send(`/auth/pass?${query}`, {
+        headers: { ...headers, 'x-stub-hang-up': '1' },
+      });
+      expect(failed.status).toBe(502);
+
+      const { proxy } = stack.containers;
+      await until('the access log', async () => / 502 /.test(await logsOf(proxy)));
+      const logs = await logsOf(proxy);
+      expect(logs).toMatch(/"GET \/auth\/pass HTTP\/1\.1" 200 /);
+      expect(logs).toMatch(/"GET \/auth\/pass HTTP\/1\.1" 502 /);
+      expect(logs).not.toContain('p4ss-in');
+      expect(logs).not.toContain('alice');
+    });
+  });
+
   describe('forwarded headers', () => {
     it.each([
       ['the auth server', '/oauth/token', 'auth-server'],
