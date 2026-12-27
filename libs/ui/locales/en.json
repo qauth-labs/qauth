@@ -3420,8 +3420,8 @@
     "description": "What a page of the account console says while a change the person asked for is being made. Read out by screen readers."
   },
   "account.action.resuming": {
-    "message": "Finishing the change you started…",
-    "description": "What a page says when the person comes back from signing in again, while the change they had started is being made."
+    "message": "Checking the change that is waiting…",
+    "description": "What a page says when the person comes back from signing in again, while it reads the change that waited for that sign-in, or makes it once they confirmed it."
   },
   "account.action.done": {
     "message": "Done. Your change is saved.",
@@ -3434,6 +3434,114 @@
   "account.action.closed-after-renewal": {
     "message": "Your change may have been made before you were signed in again here, and this page cannot show its result. Check this page before you make the change again.",
     "description": "What a page says when the account console signed the person in again after a change that ended its sign-in, such as a password change, and could no longer read the change's result: the change was most likely made, so the person checks before making it again."
+  },
+  "account.action.confirm.heading": {
+    "message": "Make this change?",
+    "description": "The heading of the question a page asks when the person comes back from signing in again for a change that waited for it. What the change is follows."
+  },
+  "account.action.confirm.what.password-change": {
+    "message": "Change your password.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.sessions-end": {
+    "message": "Sign out one of your browsers or devices.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.sessions-end-others": {
+    "message": "Sign out every other browser and device.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.sessions-end-all": {
+    "message": "Sign out everywhere, on this browser too.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.passkey-add": {
+    "message": "Add a passkey to your account.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.passkey-rename": {
+    "message": "Rename one of your passkeys.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.passkey-remove": {
+    "message": "Remove one of your passkeys.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.totp-enrol": {
+    "message": "Set up an authenticator app.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.totp-confirm": {
+    "message": "Finish setting up an authenticator app.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.totp-remove": {
+    "message": "Remove your authenticator app.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.recovery-codes": {
+    "message": "Make new recovery codes. The ones you have stop working.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.security-log-report": {
+    "message": "Report a sign-in that was not you.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.address-start": {
+    "message": "Change an address of your account.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.address-confirm": {
+    "message": "Finish changing an address of your account.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.profile": {
+    "message": "Change your profile.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.connected-app-remove": {
+    "message": "Remove an app’s access to your account.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.linked-account-add": {
+    "message": "Link an account you have at another service, to sign in with it.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.linked-account-remove": {
+    "message": "Unlink an account you sign in with.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.wallet-add": {
+    "message": "Link a wallet, to sign in with it.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.wallet-remove": {
+    "message": "Unlink a wallet you sign in with.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.account-delete": {
+    "message": "Delete your account for good.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.other": {
+    "message": "Change something in your account.",
+    "description": "The same line for a change the page has no words for."
+  },
+  "account.action.confirm.who": {
+    "message": "This change was started in this browser before you signed in. If you did not start it, do not make it.",
+    "description": "The line under what the change does: someone else may have started it on a browser left open."
+  },
+  "account.action.confirm.yes": {
+    "message": "Yes, make this change",
+    "description": "The button that makes the change."
+  },
+  "account.action.confirm.no": {
+    "message": "No, change nothing",
+    "description": "The button that drops the change."
+  },
+  "account.action.cancelled": {
+    "message": "Nothing was changed.",
+    "description": "What a page says once the person said no to a change that waited for a new sign-in."
   },
   "account.action.sign-in-again": {
     "message": "For this change, sign in again: it needs a recent sign-in.",
@@ -4968,8 +5076,8 @@
     "description": "The first line of the same dialog."
   },
   "account.deletion.dialog.sign-in": {
-    "message": "If you signed in a while ago, we ask you to sign in again first. Your account is then deleted as soon as you are back.",
-    "description": "The second line of the same dialog: the deletion goes on by itself after that sign-in, with nothing more to confirm."
+    "message": "If you signed in a while ago, we ask you to sign in again first, and then once more whether to delete your account.",
+    "description": "The second line of the same dialog: after that sign-in the page asks again before the deletion."
   },
   "account.deletion.dialog.cancel": {
     "message": "Keep my account",

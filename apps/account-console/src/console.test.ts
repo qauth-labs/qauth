@@ -572,8 +572,20 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
     expect(html).toContain('<nav');
     expect(html).toContain(`<input type="hidden" name="csrf" value="${csrfOf(browser)}"/>`);
 
-    // Back on the page, the shell asks for the kept action: it runs once.
-    const resumed = await post({ action: 'resume', id, returnTo: '/security?tab=password' });
+    // Back on the page, the shell asks for the kept action, which the sign-in alone does not run.
+    expect((await post({ action: 'resume', id })).body).toEqual({
+      kind: 'confirm',
+      id,
+      name: 'test.change',
+    });
+    expect(realm.changes()).toEqual([]);
+    // The person confirms: it runs once.
+    const resumed = await post({
+      action: 'resume',
+      id,
+      confirmed: true,
+      returnTo: '/security?tab=password',
+    });
     expect(resumed.body).toEqual({
       kind: 'done',
       name: 'test.change',
@@ -587,7 +599,9 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
         body: { note: 'after a new sign-in' },
       },
     ]);
-    expect((await post({ action: 'resume', id })).body).toEqual({ kind: 'closed' });
+    expect((await post({ action: 'resume', id, confirmed: true })).body).toEqual({
+      kind: 'closed',
+    });
     expect(realm.changes()).toHaveLength(1);
   });
 
@@ -603,12 +617,16 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
     const other = newBrowser();
     await other.signIn();
     expect((await other.fetch('/')).status).toBe(200);
-    expect((await post({ action: 'resume', id }, { browser: other })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id, confirmed: true }, { browser: other })).body
+    ).toEqual({
       kind: 'closed',
     });
     expect(realm.changes()).toEqual([]);
     // An id the console never gave reads the same.
-    expect((await post({ action: 'resume', id: 'A'.repeat(22) })).body).toEqual({ kind: 'closed' });
+    expect((await post({ action: 'resume', id: 'A'.repeat(22), confirmed: true })).body).toEqual({
+      kind: 'closed',
+    });
     expect((await post({ action: 'resume', id: 'short' })).status).toBe(400);
   });
 
@@ -622,7 +640,7 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
     await browser.signIn(`${url.pathname}${url.search}`);
     // The realm's new sign-in is old again by the time the page resumes.
     realm.ageSignIn(600);
-    const resumed = await post({ action: 'resume', id });
+    const resumed = await post({ action: 'resume', id, confirmed: true });
     expect(resumed.body.kind).toBe('signInAgain');
     expect(realm.changes()).toEqual([]);
   });

@@ -256,7 +256,7 @@ describe('linking', () => {
     expect(linked).toMatchObject([{ provider: 'oidc_work', label: FAKE_LINK_LABEL }]);
     const { html } = await page();
     expect(entryOf(html, linked[0]?.id ?? '')).toContain(FAKE_LINK_LABEL);
-    expect(await post({ action: 'resume', id })).toEqual({
+    expect(await post({ action: 'resume', id, confirmed: true })).toEqual({
       kind: 'done',
       name: 'linkedAccounts.add',
       data: { kind: 'account', provider: 'oidc_work', name: 'Example Work', known: [] },
@@ -277,7 +277,7 @@ describe('linking', () => {
     expect(realm.walletsOf(PERSON_SUBJECT)).toMatchObject([
       { id: WALLET.id, linkedAt: FAKE_LINKED_AT },
     ]);
-    expect(await post({ action: 'resume', id: idOf(urlOf(asked)) })).toEqual({
+    expect(await post({ action: 'resume', id: idOf(urlOf(asked)), confirmed: true })).toEqual({
       kind: 'done',
       name: 'wallets.add',
       data: { kind: 'wallet', known: [{ id: WALLET.id, linkedAt: WALLET.linkedAt }] },
@@ -296,10 +296,12 @@ describe('linking', () => {
     // The sign-in that was cancelled is over: its login cookie is gone.
     expect([...browser.cookies.keys()]).toEqual([SESSION_COOKIE]);
     expect((await page()).status).toBe(200);
-    expect(await post({ action: 'resume', id: idOf(urlOf(asked)) })).toMatchObject({
-      kind: 'done',
-      data: { known: [] },
-    });
+    expect(await post({ action: 'resume', id: idOf(urlOf(asked)), confirmed: true })).toMatchObject(
+      {
+        kind: 'done',
+        data: { known: [] },
+      }
+    );
     expect(realm.linkedAccountsOf(PERSON_SUBJECT)).toEqual([]);
   });
 
@@ -374,10 +376,12 @@ describe('removing', () => {
     expect(asked.kind).toBe('signInAgain');
     expect(realm.changes()).toEqual([]);
     await browser.signIn(urlOf(asked));
-    expect(await post({ action: 'resume', id: idOf(urlOf(asked)) })).toMatchObject({
-      kind: 'done',
-      data: { removed: WORK_ACCOUNT.id },
-    });
+    expect(await post({ action: 'resume', id: idOf(urlOf(asked)), confirmed: true })).toMatchObject(
+      {
+        kind: 'done',
+        data: { removed: WORK_ACCOUNT.id },
+      }
+    );
     expect(realm.linkedAccountsOf(PERSON_SUBJECT)).toEqual([]);
   });
 
