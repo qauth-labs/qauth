@@ -10,13 +10,14 @@
  * new secret, printed once with a fingerprint; `--sync` converges it and keeps
  * its secret; `--dry-run` prints the plan and changes nothing. Every run is
  * recorded in the realm's admin audit log, with the operating-system user and
- * the host.
+ * the host. Nx stores what a target prints, so through Nx the secrets go to a
+ * file its owner alone can read, `--secrets-file` or one the command names.
  *
  * Run it on a host that holds the database credentials, with `DATABASE_URL`:
  *
  * ```console
  * # From the repository root (relative paths are read from libs/infra/db):
- * pnpm nx run infra-db:db:seed-oauth-clients -- --manifest=/abs/path/clients.json [--rotate | --sync] [--dry-run]
+ * pnpm nx run infra-db:db:seed-oauth-clients -- --manifest=/abs/path/clients.json [--rotate | --sync] [--dry-run] [--secrets-file=/abs/path/secrets.txt]
  * # From apps/auth-server in a checkout:
  * pnpm exec tsx src/seed-oauth-clients.ts --manifest=/abs/path/clients.json
  * # From /app in the auth-server image:
