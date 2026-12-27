@@ -478,6 +478,29 @@ describe('redactLoggedUrl', () => {
     }
   });
 
+  it('censors the handle of a wallet request object, and only the handle', () => {
+    const handle = 'cmVxdWVzdC1vYmplY3QtaGFuZGxlLW9mLTMyLWJ5dGU';
+    expect(redactLoggedUrl(`/oid4vp/request/${handle}`)).toBe(
+      `/oid4vp/request/${LOG_REDACT_CENSOR}`
+    );
+    expect(redactLoggedUrl(`/oid4vp/request/${handle}/?x=1`)).toBe(
+      `/oid4vp/request/${LOG_REDACT_CENSOR}/?x=1`
+    );
+    // As a wallet deep link carries it, inside a query value.
+    expect(
+      redactLoggedUrl(`/x?request_uri=https%3A%2F%2Fa.example%2Foid4vp%2frequest%2F${handle}`)
+    ).toBe(`/x?request_uri=https%3A%2F%2Fa.example%2Foid4vp%2frequest%2F${LOG_REDACT_CENSOR}`);
+    for (const url of [
+      `/oid4vp/%72equest/${handle}`,
+      `/oid4vp/request/%2E/${handle}`,
+      `/oid4vp/request/x/../${handle}`,
+      `/oid4vp/request/${handle}/nowhere`,
+    ]) {
+      expect(redactLoggedUrl(url), url).toBe(LOG_REDACT_CENSOR);
+    }
+    expect(redactLoggedUrl('/oid4vp/response')).toBe('/oid4vp/response');
+  });
+
   it('censors the search query, a token pasted into it included, and leaves its limit (#607)', () => {
     const token = 'eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJ4In0.c2ln';
     expect(redactLoggedUrl(`/developer/v1-rc.1/search?q=${token}&limit=5`)).toBe(

@@ -288,6 +288,10 @@ export function censorLoggedQueryParameters(names: Iterable<string>): void {
  * id is a secret: with it the ceremony app's server reads the current step,
  * so it never reaches a log.
  *
+ * The handle of a wallet request object, the segment after `/oid4vp/request/`,
+ * is censored the same way: whoever holds it can fetch the signed request,
+ * with the sign-in's `state` and `nonce`, until it expires.
+ *
  * - Matched anywhere in the URL, so a path quoted inside a query value is
  *   censored too, and with each `/` plain or percent-encoded (`%2F`), as a
  *   `return_to` value carries one.
@@ -298,7 +302,7 @@ export function censorLoggedQueryParameters(names: Iterable<string>): void {
  */
 const SLASH = '(?:/|%2[Ff])';
 const INTERACTION_ID_IN_PATH_PATTERN = new RegExp(
-  `(${SLASH}(?:interaction${SLASH}v[1-9][0-9]*(?:-rc\\.(?:0|[1-9][0-9]*))?|ui${SLASH}interaction)${SLASH}(?:\\.?${SLASH})*)` +
+  `(${SLASH}(?:interaction${SLASH}v[1-9][0-9]*(?:-rc\\.(?:0|[1-9][0-9]*))?|ui${SLASH}interaction|oid4vp${SLASH}request)${SLASH}(?:\\.?${SLASH})*)` +
     `(?!(?:openapi\\.json|wallet)(?:${SLASH}|[?#&]|$))` +
     `(?:(?!%2[Ff])[^/?#&])+`,
   'g'
@@ -306,7 +310,8 @@ const INTERACTION_ID_IN_PATH_PATTERN = new RegExp(
 
 /**
  * Censor the value of every {@link LOG_REDACTED_QUERY_PARAMETERS} entry in a
- * request URL, and the interaction id of an Interaction API path
+ * request URL, and the interaction id of an Interaction API path or the handle
+ * of a wallet request object
  * ({@link INTERACTION_ID_IN_PATH_PATTERN}), leaving everything else
  * byte-for-byte as it was — including the spelling of the censored
  * parameter's name, encoded or not.
@@ -330,9 +335,9 @@ export function redactLoggedUrl(url: string): string {
   return keepsAnInteractionSegment(redacted) ? LOG_REDACT_CENSOR : redacted;
 }
 
-/** An Interaction API or ceremony page path prefix in a decoded URL, wherever it is. */
+/** An Interaction API, ceremony page or wallet request-object path prefix in a decoded URL, wherever it is. */
 const INTERACTION_PREFIX_ANYWHERE =
-  /\/(?:interaction\/v[1-9][0-9]*(?:-rc\.(?:0|[1-9][0-9]*))?|ui\/interaction)\//g;
+  /\/(?:interaction\/v[1-9][0-9]*(?:-rc\.(?:0|[1-9][0-9]*))?|ui\/interaction|oid4vp\/request)\//g;
 
 /** The segments an Interaction API path may hold besides the censored id. */
 const NAMED_INTERACTION_SEGMENTS: ReadonlySet<string> = new Set([
