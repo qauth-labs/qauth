@@ -40,6 +40,7 @@ import {
   pkcePair,
   probeBrowserSession,
   registerPasswordAccount,
+  signedInSession,
   signInWithPassword,
 } from '../testing/e2e-harness';
 import { SIGNER_LISTENER, SIGNER_SERVICE } from '../testing/service-role-env';
@@ -544,6 +545,10 @@ describe('each service role on a database user of its own (#498)', () => {
         providers: [{ provider: UPSTREAM_TYPE, providerName: 'Example Work' }],
       },
     });
+    const signedInAt = (Math.floor(Date.now() / 1000) - 5) * 1000;
+    const session = {
+      sid: await signedInSession(fixture.app, realm.id, userId, { authTime: signedInAt }),
+    };
     const freshlySignedIn = await signTestAccessToken(
       fixture.app,
       { id: realm.id },
@@ -552,8 +557,9 @@ describe('each service role on a database user of its own (#498)', () => {
         clientId: 'account-console',
         aud: API_FAMILY_AUDIENCES.account,
         scope: `${API_FAMILY_SCOPES.account.read} ${API_FAMILY_SCOPES.account.write}`,
-        authTime: (Math.floor(Date.now() / 1000) - 5) * 1000,
+        authTime: signedInAt,
         amr: ['pwd'],
+        ...session,
       }
     );
     const changed = await role('api+signer').inject({
@@ -1010,6 +1016,10 @@ describe('each service role on a database user of its own (#498)', () => {
     // The failure ladder, which the password change counts on, needs a key
     // derived from the realm's cookie key.
     const userId = await registerPasswordAccount(role('web+signer'), 'no-signer@example.test');
+    const signedInAt = (Math.floor(Date.now() / 1000) - 5) * 1000;
+    const session = {
+      sid: await signedInSession(fixture.app, realm.id, userId, { authTime: signedInAt }),
+    };
     const freshlySignedIn = await signTestAccessToken(
       fixture.app,
       { id: realm.id },
@@ -1018,8 +1028,9 @@ describe('each service role on a database user of its own (#498)', () => {
         clientId: 'account-console',
         aud: API_FAMILY_AUDIENCES.account,
         scope: `${API_FAMILY_SCOPES.account.read} ${API_FAMILY_SCOPES.account.write}`,
-        authTime: (Math.floor(Date.now() / 1000) - 5) * 1000,
+        authTime: signedInAt,
         amr: ['pwd'],
+        ...session,
       }
     );
     const changed = await role('api').inject({
