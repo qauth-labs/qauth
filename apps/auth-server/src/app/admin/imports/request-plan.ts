@@ -61,6 +61,48 @@ export const fieldOf = (issue: ImportPlanIssue): UnprocessableField => ({
  */
 export const MAX_IMPORT_ENTRIES = 5_000;
 
+/**
+ * The most items the lists inside a file's entries may hold, all together: a
+ * redirect URI, a scope, a role, and the texts of a scope by locale. Each is
+ * checked on its own, so a few entries with very long lists cost as much as
+ * many entries. Far more than an import
+ * of {@link MAX_IMPORT_ENTRIES} entries that fits in a request body holds.
+ */
+export const MAX_IMPORT_ITEMS = 20_000;
+
+/**
+ * More members than any object of the format has but one keyed by locale: an
+ * object with more is counted as a list of them.
+ */
+const MAX_FIXED_MEMBERS = 100;
+
+/**
+ * Whether the lists inside the entries of `file` hold more than
+ * {@link MAX_IMPORT_ITEMS} items. A loop, not a recursion, that stops there.
+ */
+function holdsTooManyItems(file: unknown): boolean {
+  if (typeof file !== 'object' || file === null) return false;
+  const pending: unknown[] = Object.values(file).flatMap((section): unknown[] =>
+    Array.isArray(section) ? section : [section]
+  );
+  let items = 0;
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value !== 'object' || value === null) continue;
+    if (Array.isArray(value)) {
+      items += value.length;
+    } else {
+      const members = Object.keys(value).length;
+      if (members > MAX_FIXED_MEMBERS) items += members;
+      const { text } = value as { readonly text?: unknown };
+      if (typeof text === 'object' && text !== null) items += Object.keys(text).length;
+    }
+    if (items > MAX_IMPORT_ITEMS) return true;
+    for (const member of Object.values(value)) pending.push(member);
+  }
+  return false;
+}
+
 /** How many entries the sections of `file` list together, before it is parsed. */
 function entriesOf(file: unknown): number {
   if (typeof file !== 'object' || file === null) return 0;
@@ -94,7 +136,8 @@ export function boundedPlan(plan: ImportPlan): ImportPlan {
  * The realm file of `body`, parsed.
  *
  * @throws UnprocessableContentError naming the members the format refuses, or
- *   for a file of more than {@link MAX_IMPORT_ENTRIES} entries
+ *   for a file of more than {@link MAX_IMPORT_ENTRIES} entries, or of more
+ *   than {@link MAX_IMPORT_ITEMS} items in their lists
  */
 export function parsedFileOf(body: ImportRequestBody): RealmFile {
   const entries = entriesOf(body.file);
@@ -104,6 +147,17 @@ export function parsedFileOf(body: ImportRequestBody): RealmFile {
         {
           pointer: '/file',
           message: `the file lists ${entries} entries, more than the ${MAX_IMPORT_ENTRIES} one import takes: import it in smaller files`,
+        },
+      ],
+      REALM_FILE_REFUSED_MESSAGE
+    );
+  }
+  if (holdsTooManyItems(body.file)) {
+    throw new UnprocessableContentError(
+      [
+        {
+          pointer: '/file',
+          message: `the lists inside the file's entries hold more than the ${MAX_IMPORT_ITEMS} items one import takes: import it in smaller files`,
         },
       ],
       REALM_FILE_REFUSED_MESSAGE
