@@ -29,11 +29,11 @@ describe('the account API’s request counts', () => {
     app.decorate('jwtUtils', {
       extractCredentialFromHeader: (header: string | undefined) =>
         header === undefined ? null : { scheme: 'Bearer', token: header.slice(7) },
-      // `good:<sub>:<sid>` is a token the realm signed; any other is not.
+      // `good:<sub>:<sid>:<client>` is a token the realm signed; any other is not.
       verifyOwnAccessToken: async (_realm: unknown, token: string) => {
-        const [good, sub, sid] = token.split(':');
+        const [good, sub, sid, clientId = 'console'] = token.split(':');
         if (good !== 'good') throw new JWTInvalidError();
-        return { sub, sid };
+        return { sub, sid, clientId };
       },
     } as never);
     supplyRequestRealm(app, testRealm({ id: 'realm-1', issuer: 'https://auth.example.com' }));
@@ -75,6 +75,12 @@ describe('the account API’s request counts', () => {
 
     expect((await call('good:ada:s2')).statusCode).toBe(200);
     expect((await call('good:bob:s3')).statusCode).toBe(200);
+  });
+
+  it('counts another application’s tokens of the person apart, though neither names a sign-in', async () => {
+    for (let n = 0; n < LIMIT; n += 1) await call('good:ada::other-app');
+    expect((await call('good:ada::other-app')).statusCode).toBe(429);
+    expect((await call('good:ada::console')).statusCode).toBe(200);
   });
 
   it('counts requests without a good token for the address, and then reads no body', async () => {
