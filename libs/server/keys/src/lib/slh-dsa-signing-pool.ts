@@ -25,6 +25,12 @@ import type { HashBasedSigner } from './in-process-signer';
  *   {@link SlhDsaSigningPool.capacityPerRealm} signatures, the next one is
  *   refused with {@link PqcHbsSigningBusyError} (a `503` with `Retry-After`):
  *   a token is never issued without the signature its key set makes.
+ * - **Per-caller queues.** Each service role that asks for a realm's
+ *   signatures waits in a queue of its own, with that whole capacity, and the
+ *   pool serves the callers in turn, then each caller's realms in theirs. So a
+ *   role that floods the pool, a runaway or one an attacker took over, fills
+ *   its own queues alone, over one realm or many, and another role's signature
+ *   waits for one of the flood's at most before each of its own.
  * - **A deadline.** A signature that waits longer than
  *   {@link SlhDsaSigningPoolOptions.maxWaitMs} for a thread leaves its queue
  *   and is refused the same way. The per-realm bound alone does not bound the
@@ -58,9 +64,11 @@ export const DEFAULT_SLH_DSA_MAX_WAIT_MS = 1_000;
 export interface SlhDsaQueueFull {
   /** The realm whose queue is full. */
   readonly realmId: string;
-  /** The signatures queued for the realm. */
+  /** The service role whose signature was refused, `local` on a process that runs them all. */
+  readonly caller: string;
+  /** The signatures the caller has queued for the realm. */
   readonly queued: number;
-  /** The most a realm may queue: {@link SlhDsaSigningPool.capacityPerRealm}. */
+  /** The most one caller may queue for a realm: {@link SlhDsaSigningPool.capacityPerRealm}. */
   readonly capacity: number;
   /** Whether the pool refused because it is closing, rather than full. */
   readonly closing: boolean;
@@ -110,8 +118,13 @@ export interface SlhDsaSigningPoolStats {
 export interface SlhDsaSigningPool extends HashBasedSigner {
   /** The most threads it runs. */
   readonly threads: number;
-  /** The most signatures one realm may queue: threads × queue per thread. */
+  /** The most signatures one caller may queue for a realm: threads × queue per thread. */
   readonly capacityPerRealm: number;
+  /**
+   * Refuse now, as {@link HashBasedSigner.sign} would, when `caller` has no
+   * room left in its queue for the realm. It takes no place.
+   */
+  assertRoom(realmId: string, caller: string): void;
   /** Its counts now. */
   stats(): SlhDsaSigningPoolStats;
   /**
@@ -146,6 +159,7 @@ parentPort.on('message', (job) => {
 interface Job {
   readonly id: number;
   readonly realmId: string;
+  readonly caller: string;
   readonly key: KeyObject;
   readonly message: Uint8Array;
   readonly length: number;
@@ -189,8 +203,21 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
   }
   const capacityPerRealm = threads * queuePerThread;
 
-  /** The realms with queued signatures, in the order the pool serves them. */
-  const queues = new Map<string, Job[]>();
+  /**
+   * The callers with queued signatures, in the order the pool serves them, and
+   * each caller's realms in theirs. No empty queue is kept.
+   */
+  const queues = new Map<string, Map<string, Job[]>>();
+  const queueOf = (realmId: string, caller: string) => queues.get(caller)?.get(realmId);
+  /** The signatures `caller` has queued for the realm. */
+  const waiting = (realmId: string, caller: string) => queueOf(realmId, caller)?.length ?? 0;
+  /** Drop the caller's queue for the realm once it is empty, and the caller with its last one. */
+  const dropEmpty = (realmId: string, caller: string) => {
+    if (waiting(realmId, caller) > 0) return;
+    const realms = queues.get(caller);
+    realms?.delete(realmId);
+    if (realms?.size === 0) queues.delete(caller);
+  };
   const pool: Thread[] = [];
   const keyObjects = new WeakMap<SlhDsaKey, KeyObject>();
   let nextId = 0;
@@ -201,11 +228,12 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
   let closed: Promise<void> | undefined;
   let drained: (() => void) | undefined;
 
-  const refuse = (realmId: string): never => {
+  const refuse = (realmId: string, caller: string): never => {
     refused += 1;
     options.onQueueFull?.({
       realmId,
-      queued: queues.get(realmId)?.length ?? 0,
+      caller,
+      queued: waiting(realmId, caller),
       capacity: capacityPerRealm,
       closing,
       expired: false,
@@ -213,19 +241,25 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
     throw new PqcHbsSigningBusyError();
   };
 
+  /** Refuses when the pool is closing or the caller's queue for the realm is full. */
+  const assertRoom = (realmId: string, caller: string): void => {
+    if (closing || waiting(realmId, caller) >= capacityPerRealm) refuse(realmId, caller);
+  };
+
   /** A queued signature past its deadline: out of its queue, and refused. */
   const expire = (job: Job) => {
-    const jobs = queues.get(job.realmId);
+    const jobs = queueOf(job.realmId, job.caller);
     const index = jobs?.indexOf(job) ?? -1;
     // Taken by a thread in the meantime.
     if (jobs === undefined || index === -1) return;
     jobs.splice(index, 1);
     queued -= 1;
-    if (jobs.length === 0) queues.delete(job.realmId);
+    dropEmpty(job.realmId, job.caller);
     refused += 1;
     try {
       options.onQueueFull?.({
         realmId: job.realmId,
+        caller: job.caller,
         queued: jobs.length,
         capacity: capacityPerRealm,
         closing,
@@ -322,18 +356,22 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
     dispatch();
   };
 
-  /** Give each free thread the next signature, taking from the realms in turn. */
+  /** Give each free thread the next signature, taking from the callers in turn, and from a caller's realms in turn. */
   const dispatch = () => {
     while (queued > 0) {
       const thread = idle();
       if (thread === undefined) break;
-      const [realmId, jobs] = queues.entries().next().value as [string, Job[]];
+      const [caller, realms] = queues.entries().next().value as [string, Map<string, Job[]>];
+      const [realmId, jobs] = realms.entries().next().value as [string, Job[]];
       const job = jobs.shift() as Job;
       queued -= 1;
       clearTimeout(job.deadline);
-      // The realm goes to the back of the turn, or out of it when empty.
-      queues.delete(realmId);
-      if (jobs.length > 0) queues.set(realmId, jobs);
+      // The caller, and the realm within it, go to the back of the turn, or
+      // out of it when empty.
+      realms.delete(realmId);
+      if (jobs.length > 0) realms.set(realmId, jobs);
+      queues.delete(caller);
+      if (realms.size > 0) queues.set(caller, realms);
       thread.job = job;
       // Held open while it signs, so a caller that waits for it is not cut off.
       thread.worker.ref();
@@ -348,15 +386,20 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
     threads,
     capacityPerRealm,
 
-    sign(realmId: string, key: SlhDsaKey, message: Uint8Array): Promise<Uint8Array> {
+    assertRoom,
+
+    sign(
+      realmId: string,
+      key: SlhDsaKey,
+      message: Uint8Array,
+      caller = 'local'
+    ): Promise<Uint8Array> {
       if (!(key instanceof SlhDsaKey) || key.kind !== 'private') {
         return Promise.reject(new TypeError('The SLH-DSA signing pool signs with a private key'));
       }
-      if (closing) return Promise.reject(asError(() => refuse(realmId)));
-      const jobs = queues.get(realmId) ?? [];
-      if (jobs.length >= capacityPerRealm) return Promise.reject(asError(() => refuse(realmId)));
       let keyObject: KeyObject;
       try {
+        assertRoom(realmId, caller);
         keyObject = keyObjectOf(key);
       } catch (error) {
         return Promise.reject(error);
@@ -365,6 +408,7 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
         const job: Job = {
           id: (nextId += 1),
           realmId,
+          caller,
           key: keyObject,
           // A copy the pool owns: the caller may reuse its buffer.
           message: Uint8Array.from(message),
@@ -372,12 +416,15 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
           resolve,
           reject,
         };
+        const realms = queues.get(caller) ?? new Map<string, Job[]>();
+        const jobs = realms.get(realmId) ?? [];
         jobs.push(job);
+        realms.set(realmId, jobs);
+        queues.set(caller, realms);
         queued += 1;
         job.deadline = setTimeout(() => expire(job), maxWaitMs);
         // A waiting signature holds no process open: its caller's request does.
         job.deadline.unref();
-        if (!queues.has(realmId)) queues.set(realmId, jobs);
         dispatch();
       });
     },
@@ -405,14 +452,4 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
       return closed;
     },
   });
-}
-
-/** The error `fn` throws. */
-function asError(fn: () => never): unknown {
-  try {
-    fn();
-  } catch (error) {
-    return error;
-  }
-  return new Error('unreachable');
 }
