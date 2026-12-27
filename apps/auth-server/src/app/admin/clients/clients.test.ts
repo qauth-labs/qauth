@@ -489,6 +489,27 @@ describe('the classification of a client update (#632)', () => {
     expect(classify(machine, { scopes: [] }).class).toBe('write');
   });
 
+  it('makes a scope added to a first-party client a security change, and one removed a write', () => {
+    for (const trusted of [
+      { firstPartyProfile: 'web_redirect', firstPartyPolicy: null },
+      { firstPartyProfile: 'native_backend', firstPartyPolicy: { flows: ['login'] } },
+    ]) {
+      const own = client({
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwksUri: 'https://r.example/jwks',
+        firstPartyReason: 'The operator ships the app.',
+        scopes: ['openid', 'reports:read'],
+        dpopBoundAccessTokens: true,
+        ...trusted,
+      });
+      expect(classify(own, { scopes: ['openid', 'reports:read', 'reports:write'] })).toMatchObject({
+        class: 'security',
+        effects: ['token-content'],
+      });
+      expect(classify(own, { scopes: ['openid'] }).class).toBe('write');
+    }
+  });
+
   it('leaves a member the patch does not name as stored, and classifies one its rules change', () => {
     const native = client({
       tokenEndpointAuthMethod: 'private_key_jwt',
