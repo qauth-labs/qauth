@@ -15,6 +15,8 @@
  *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
+import { monitorEventLoopDelay } from 'node:perf_hooks';
+
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -227,6 +229,34 @@ describe('sessions integration (real Postgres)', () => {
       ).rejects.toMatchObject({ code: '23505', constraint: 'session_clients_pk' });
     });
   });
+
+  it('ends all of a user’s sessions without holding the event loop, however many there are', async () => {
+    const SESSIONS = 12_000;
+    const realmId = await seedRealm();
+    const userId = await seedUser(realmId);
+    const clientId = await seedClient(realmId);
+    await pool().query(
+      `WITH made AS (
+         INSERT INTO sessions (realm_id, user_id, auth_time, amr, expires_at)
+         SELECT $1, $2, $3::bigint, '["pwd"]', $3::bigint + 3600000 FROM generate_series(1, $4::int)
+         RETURNING id
+       )
+       INSERT INTO session_clients (session_id, oauth_client_id) SELECT id, $5 FROM made`,
+      [realmId, userId, Date.now(), SESSIONS, clientId]
+    );
+
+    const delay = monitorEventLoopDelay({ resolution: 10 });
+    delay.enable();
+    const ended = await repo.revokeForUser(realmId, userId, 'sign_out_everywhere');
+    // One more turn, so a stop that ended with the call is counted.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    delay.disable();
+
+    expect(ended).toHaveLength(SESSIONS);
+    expect(ended.every(({ clients }) => clients.length === 1)).toBe(true);
+    expect(await count('session_clients', 'true', [])).toBe(0);
+    expect(delay.max / 1e6).toBeLessThan(2_000);
+  }, 120_000);
 
   describe('checks', () => {
     async function seedSession(): Promise<string> {
