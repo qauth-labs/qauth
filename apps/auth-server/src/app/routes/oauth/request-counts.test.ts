@@ -380,6 +380,47 @@ describe('the token and revocation endpoints count an address for what proves no
     else expect(verifyPassword).toHaveBeenCalledTimes(LIMIT);
   });
 
+  function redeemRefusedCode(secret?: string) {
+    return app.inject({
+      method: 'POST',
+      url: '/token',
+      headers: FORM,
+      payload: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: 'c'.repeat(513),
+        redirect_uri: 'https://app.example.com/callback',
+        code_verifier: 'v'.repeat(43),
+        client_id: 'console',
+        ...(secret === undefined ? {} : { client_secret: secret }),
+      }).toString(),
+    });
+  }
+
+  it('does not count a body the schema refuses when the client proves its credential', async () => {
+    client('console');
+    for (let n = 0; n < LIMIT * 2; n += 1) {
+      const refused = await redeemRefusedCode('secret');
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(refused.json()).toMatchObject({ error: 'invalid_request' });
+    }
+    expect((await redeem('console', 'secret')).json()).toMatchObject({ error: 'invalid_grant' });
+  });
+
+  it.each([
+    ['a wrong credential', {}, 'secret'],
+    ['no credential', {}, undefined],
+    ['a client that registered itself', { dynamicRegisteredAt: 1 }, 'secret'],
+  ])('counts a body the schema refuses with %s, as one request', async (name, extra, secret) => {
+    client('console', extra);
+    for (let n = 0; n < LIMIT; n += 1) {
+      if (name === 'a wrong credential') wrongSecret();
+      const refused = await redeemRefusedCode(secret);
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(refused.json()).toMatchObject({ error: 'invalid_request' });
+    }
+    expect((await redeemRefusedCode(secret)).statusCode).toBe(429);
+  });
+
   it('counts a body the schema refuses', async () => {
     for (let n = 0; n < LIMIT; n += 1) {
       const refused = await app.inject({ method: 'POST', url: '/token', headers: FORM });

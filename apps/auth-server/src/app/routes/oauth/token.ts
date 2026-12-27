@@ -22,6 +22,7 @@ import {
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES, familyScopeOf } from '../../api-conventions/families';
@@ -148,6 +149,7 @@ import { inactiveSubjectTokenError } from '../../helpers/token-subject';
 import {
   authenticatedRequestMax,
   createUnauthenticatedRequests,
+  type UnauthenticatedRequests,
 } from '../../helpers/unauthenticated-requests';
 import {
   emitUserEvent,
@@ -158,6 +160,7 @@ import {
 } from '../../helpers/user-events';
 import { validateWorkloadToken, WorkloadTokenError } from '../../helpers/workload-token';
 import {
+  clientAuthenticationFields,
   DEVICE_CODE_GRANT_TYPE,
   type IdJagTokenResponse,
   JWT_BEARER_GRANT_TYPE,
@@ -256,6 +259,44 @@ async function tokenRequestBody(
     .catch(() => undefined);
   if (code === undefined || !isPkceLessChallengeCode(code)) throw refusal;
   return pkceLess.data;
+}
+
+/** The client authentication fields of a body the route's schema refused. */
+const refusedBodyClientSchema = z.object(clientAuthenticationFields);
+
+/**
+ * Count a request whose body the schema refused by who sent it, as any other
+ * request: a backend passes on values its visitors chose (a `code`, a subject
+ * token), so a client that proves its credential is not counted for one. The
+ * answer is the schema's own either way. Without such a client the request is
+ * left to the route's `onError`, which counts it once.
+ */
+async function countRefusedBody(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  unauthenticated: UnauthenticatedRequests
+): Promise<void> {
+  const presented = refusedBodyClientSchema.safeParse(request.body);
+  if (!presented.success) return;
+  try {
+    const client = await authenticateClientRequest(
+      fastify,
+      requestRealm(request),
+      request,
+      presented.data,
+      {
+        allowPublic: false,
+        beforeUnprovenClient: () => unauthenticated.count(request, reply),
+        beforeCredentialCheck: (found) =>
+          unauthenticated.beforeCredentialCheck(request, reply, found),
+      }
+    );
+    await unauthenticated.authenticated(request, reply, client);
+  } catch (err) {
+    // Past the count: refused as such. Any other failure proves no client.
+    if (err instanceof TooManyRequestsError) throw err;
+  }
 }
 
 /**
@@ -365,7 +406,13 @@ export default async function (fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const startTime = Date.now();
-      const body = await tokenRequestBody(fastify, request as FastifyRequest);
+      let body: TokenRequestBody;
+      try {
+        body = await tokenRequestBody(fastify, request as FastifyRequest);
+      } catch (refusal) {
+        await countRefusedBody(fastify, request as FastifyRequest, reply, unauthenticated);
+        throw refusal;
+      }
       // The realm and the authenticated client once known, for the event of
       // the catch-all below.
       let realmId: string | undefined;
