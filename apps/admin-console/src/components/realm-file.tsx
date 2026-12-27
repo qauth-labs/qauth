@@ -1,6 +1,10 @@
 import { Alert, Button, CopyField, Heading, Link, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
-import { type ChangeDirection, StepUpDialog } from '@qauth-labs/ui/interactive';
+import {
+  type ChangeDirection,
+  StepUpDialog,
+  useForgetOnPageHide,
+} from '@qauth-labs/ui/interactive';
 import { useEffect, useId, useMemo, useState } from 'react';
 
 import type { ConsoleView } from '../server/console-data';
@@ -560,8 +564,11 @@ export function ImportReview({
   );
 }
 
-/** What the apply's end says: what ran and the secrets it made, or why it did not run. */
-function ApplyOutcome({
+/**
+ * What the apply's end says: what ran and the secrets it made, or why it did not run. The secrets
+ * leave the page with it: a page the browser keeps for Back shows none.
+ */
+export function ApplyOutcome({
   result,
   planChanged,
   onPlanAgain,
@@ -571,13 +578,17 @@ function ApplyOutcome({
   readonly onPlanAgain: () => void;
 }) {
   const { t } = useTranslator();
+  const [gone, setGone] = useState(false);
+  const secrets = result.kind === 'done' ? createdSecretsOf(result.data) : [];
+  useForgetOnPageHide(secrets.length > 0 && !gone, () => setGone(true));
   if (result.kind === 'done') {
-    const secrets = createdSecretsOf(result.data);
     return (
       <ChangeOutcome>
         <div className="flex flex-col gap-3" data-import-outcome="applied">
           <p>{t('admin.realm-file.apply.done')}</p>
-          {secrets.length === 0 ? null : (
+          {secrets.length === 0 ? null : gone ? (
+            <p>{t('admin.realm-file.apply.secrets-gone')}</p>
+          ) : (
             <>
               <p>{t('admin.realm-file.apply.secrets')}</p>
               {secrets.map((secret) => (

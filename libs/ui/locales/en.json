@@ -787,6 +787,14 @@
     "message": "This is a public client, so it has no secret. Use PKCE for the authorization code flow.",
     "description": "Shown instead of a secret for an app that runs where it cannot keep one, such as a browser or a phone app. PKCE is the name of a protocol extension: keep it as it is."
   },
+  "ui.secret-reveal.gone": {
+    "message": "The secret is no longer shown. If you did not store it, make a new one on the client's page.",
+    "description": "In the dialog that showed an app's secret once, brought back by the browser's Back button after the page was left: the secret was taken off the page."
+  },
+  "ui.secret-reveal.close": {
+    "message": "Close",
+    "description": "The button that closes the same dialog once the secret is no longer shown."
+  },
   "ui.secret-reveal.done": {
     "message": "I've stored the secret",
     "description": "The button that closes the dialog once the developer has copied the secret somewhere safe."
@@ -7518,6 +7526,10 @@
   "admin.admins.enrolment-link": {
     "message": "Enrolment link",
     "description": "The name of the one-time link the new admin's person enrols a passkey through; the copy button's name too."
+  },
+  "admin.admins.enrolment-gone": {
+    "message": "The enrolment link is no longer shown. If you did not pass it on, delete this account and add the admin again.",
+    "description": "Shown in place of the enrolment link on a page the browser brings back after it was left with the link on it."
   },
   "admin.admins.enrolment-expires": {
     "message": "Give this link to the person it is for. It works once and expires at {time} (UTC). This page shows it only now.",
@@ -15678,6 +15690,10 @@
   "admin.realm-file.apply.secrets": {
     "message": "The import created clients with a secret. Copy each now: it is not shown again.",
     "description": "After the import, over the secrets of the clients it created."
+  },
+  "admin.realm-file.apply.secrets-gone": {
+    "message": "The new clients' secrets are no longer shown. If you did not store one, add a new secret on the client's page.",
+    "description": "Shown in place of the secrets an import made, on a page the browser brings back after it was left with them on it."
   },
   "admin.realm-file.apply.secret-label": {
     "message": "The client secret of {client}",
