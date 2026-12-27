@@ -722,23 +722,25 @@ sending its URL as a `client_id`. The fetch includes a TLS handshake with that h
 host can keep the TLS library busy for seconds per handshake, in one call nothing interrupts. QAuth
 never runs that handshake on the thread that serves requests:
 
-- The CIMD and `jwks_uri` fetches run on worker threads, at most 8 at a time and 2 per host name. A
-  thread a host keeps busy holds its slot until the handshake ends, so a caller with many host names
-  can fill all 8. Other documents that are not cached then fail to load, and their clients are
-  refused, until the slots free.
-- The SSRF-safe egress client, which these fetches move to (#481), runs each exchange in a fetch
-  process of its own instead. A process is killed at its deadline and a fresh one takes its place,
+- The SSRF-safe egress client, which makes the CIMD and `jwks_uri` fetches and every other call to a
+  configured or named host, runs each exchange in a fetch process of its own. A process is killed at its deadline and a fresh one takes its place,
   so a hostile host holds a slot for no longer than the deadline. At most 8 processes run, and the
   host names under one registrable domain (`a.example.com`, `b.example.com`) share 2 of them. A
   process starts with an empty environment and, on Linux, none of the server's open files (on
   other systems, a descriptor the server inherited without close-on-exec reaches it). Each takes about
   70 MB, so a full pool needs about 600 MB beside the server; Linux ends a fetch process first
   when memory runs out.
+- The fetches of hosts a client names (CIMD documents and `jwks_uri` key sets) hold at most 4 of the 8
+  processes, and at most 32 of the 64 places in the queue. They count per registrable domain apart
+  from the other calls, and all IP addresses among them count as one domain. So sign-in at an
+  upstream provider, webhooks, back-channel logout and event deliveries keep the other 4 processes
+  however many hosts clients name.
 - SMTP mail is sent the same way, each mail in a process of its own that is killed after 60 seconds:
   at most 12 at a time, about 60 MB each, and 4 for the hosts under one registrable domain.
 
-Neither makes a hostile host free: a caller who names enough domains still keeps fetches busy until
-their deadlines. The mitigation is the `allowlist` trust policy, in every realm that accepts CIMD
+This does not make a hostile host free: a caller who names enough domains still keeps the 4 processes
+of the client fetches busy until their deadlines. CIMD documents and key sets that are not cached then
+load late or not at all, and their clients are asked to try again. The mitigation is the `allowlist` trust policy, in every realm that accepts CIMD
 clients: the server then fetches a Client ID Metadata Document only from the realm's trusted
 domains, so an unauthenticated caller can no longer pick the host. `CIMD_TRUST_POLICY=allowlist`
 and `CIMD_TRUSTED_DOMAINS` seed it for a new realm; set an existing realm's as in

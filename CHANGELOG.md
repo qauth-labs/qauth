@@ -1227,6 +1227,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   authorization request, also when a stored consent covers it, and
   `prompt=none` answers `consent_required` (draft-ietf-oauth-v2-1-17 §7.3.1).
   Claimed `https` redirect URIs and clients that authenticate are as before.
+- **Fetches of the hosts clients name have their own share of the egress
+  processes**: at most 4 of the 8, and 32 of the 64 places in the queue. The
+  other calls keep the rest.
 - **At most 15 codes of address changes are compared for an account in 24
   hours**, over all its changes. Past that, `account.addressChange.create` and
   `account.addressChange.confirm` answer `429` `too_many_requests`.

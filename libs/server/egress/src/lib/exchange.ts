@@ -58,6 +58,12 @@ export interface ExchangeJob {
   /** Time to connect and finish the TLS handshake, in milliseconds. */
   readonly connectTimeoutMs: number;
   readonly maxResponseBytes: number;
+  /**
+   * The destination is one a client named, fetched while a request waits. The
+   * pool holds such exchanges to a share of its processes and of its queue; the
+   * fetch process makes nothing of it.
+   */
+  readonly clientNamed?: boolean;
 }
 
 /**

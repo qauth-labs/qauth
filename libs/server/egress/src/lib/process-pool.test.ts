@@ -529,6 +529,63 @@ describe('fetch processes (integration: real processes, local TLS servers)', PRO
     expect(stallMostOpen).toBe(2);
   });
 
+  it('keeps processes and room in the queue for the other calls when clients name many hosts', async () => {
+    const fetches = pool();
+    const controller = new AbortController();
+    const named = (hostname: string, extra: Partial<ExchangeJob> = {}) =>
+      fetches.exchange(
+        stallJob(hostname, { connectTimeoutMs: 30_000, clientNamed: true, ...extra }),
+        controller.signal
+      );
+    // Every host its own registrable domain, more of them than pool and queue hold.
+    const calls = Array.from({ length: 80 }, (_, i) => named(`client-${i}.test`));
+    await until(() => stallOpen === 4);
+    expect(fetches.stats()).toMatchObject({ busy: 4, waiting: 32 });
+
+    // Calls the operator or an admin set still run, four at once, also to a
+    // domain the clients named.
+    const others = await Promise.all(
+      [okJob(), okJob(), job('client-0.egress.test', okPort), okJob()].map((next) =>
+        fetches.exchange(next, within(CALL_MS))
+      )
+    );
+    expect(others.map(text)).toEqual(['ok', 'ok', 'ok', 'ok']);
+    expect(stallMostOpen).toBe(4);
+
+    controller.abort();
+    const outcomes = await Promise.all(calls);
+    expect(outcomes.filter((o) => o.kind === 'failed' && o.reason === 'busy')).toHaveLength(44);
+    expect(outcomes.filter((o) => o.kind === 'failed' && o.reason === 'timeout')).toHaveLength(36);
+  });
+
+  it('counts a host a client named apart from the other calls to its domain', async () => {
+    const fetches = pool({ maxProcessesPerFamily: 1 });
+    const controller = new AbortController();
+    const held = fetches.exchange(
+      stallJob('a.egress.test', { connectTimeoutMs: 30_000, clientNamed: true }),
+      controller.signal
+    );
+    await until(() => stallOpen === 1);
+    expect(text(await fetches.exchange(okJob(), within(CALL_MS)))).toBe('ok');
+    controller.abort();
+    await expect(held).resolves.toMatchObject({ reason: 'timeout' });
+  });
+
+  it('counts the IP addresses clients name as one family', async () => {
+    const fetches = pool();
+    const controller = new AbortController();
+    // No until: the pool has placed the calls when `exchange` returns.
+    const calls = ['127.0.0.2', '127.0.0.3', '127.0.0.4', '127.0.0.5'].map((address) =>
+      fetches.exchange(
+        stallJob(address, { literalFamily: 4, clientNamed: true }),
+        controller.signal
+      )
+    );
+    expect(fetches.stats()).toMatchObject({ busy: 2, waiting: 2 });
+    controller.abort();
+    await Promise.all(calls);
+  });
+
   it('refuses a call at once when the whole queue is full', async () => {
     const fetches = pool({ maxProcesses: 1, maxWaiting: 1 });
     const controller = new AbortController();

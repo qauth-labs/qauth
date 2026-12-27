@@ -72,6 +72,14 @@ export interface ProcessPoolLimits {
   /** Calls to one host family that may wait, so one family cannot fill the queue. */
   maxWaitingPerFamily: number;
   /**
+   * Fetch processes the calls to destinations a client named
+   * ({@link ExchangeJob.clientNamed}) may hold at once, across all families.
+   * The rest of {@link maxProcesses} is always there for the other calls.
+   */
+  maxProcessesClientNamed: number;
+  /** Calls to destinations a client named that may wait, across all families. */
+  maxWaitingClientNamed: number;
+  /**
    * An idle process exits after this long without an exchange, in
    * milliseconds. It serves only a later call to its own origin meanwhile.
    */
@@ -84,6 +92,8 @@ export const DEFAULT_POOL_LIMITS: Readonly<ProcessPoolLimits> = Object.freeze({
   maxProcessesPerFamily: 2,
   maxWaiting: 64,
   maxWaitingPerFamily: 8,
+  maxProcessesClientNamed: 4,
+  maxWaitingClientNamed: 32,
   idleTimeoutMs: 60_000,
 });
 
@@ -481,12 +491,48 @@ export function parseFetchProcessFrame(
   }
 }
 
+/** A set of calls that share a bound: the calls of a family, or those a client named. */
+interface Share {
+  /** What the pool counts the share under. */
+  readonly key: string;
+  readonly maxProcesses: number;
+  readonly maxWaiting: number;
+}
+
+/** The key of the share of every call a client named. No family has a space in its name. */
+const CLIENT_NAMED = 'client named';
+
+/**
+ * The shares a call counts in. A call a client named counts in the one of all
+ * such calls and in a family of their own, so that it takes no slot from the
+ * other calls to the same family. IP literals are one family there: an address
+ * costs less than a domain.
+ */
+function sharesOf(job: ExchangeJob, limits: ProcessPoolLimits): readonly Share[] {
+  const family = (key: string): Share => ({
+    key,
+    maxProcesses: limits.maxProcessesPerFamily,
+    maxWaiting: limits.maxWaitingPerFamily,
+  });
+  if (job.clientNamed !== true) return [family(hostFamily(job.hostname, job.literalFamily))];
+  const name = job.literalFamily === 0 ? hostFamily(job.hostname, 0) : 'ip';
+  return [
+    family(`${CLIENT_NAMED} ${name}`),
+    {
+      key: CLIENT_NAMED,
+      maxProcesses: limits.maxProcessesClientNamed,
+      maxWaiting: limits.maxWaitingClientNamed,
+    },
+  ];
+}
+
 /** A call the pool has not answered yet. */
 interface Call {
   readonly job: ExchangeJob;
   /** The job's origin ({@link exchangeOrigin}). */
   readonly origin: string;
-  readonly family: string;
+  /** The shares it counts in ({@link sharesOf}). */
+  readonly shares: readonly Share[];
   readonly signal: AbortSignal;
   /** Answers the call; only the first answer counts. */
   readonly settle: (outcome: ExchangeOutcome) => void;
@@ -506,10 +552,10 @@ interface FetchProcess {
   /** The id of the exchange it runs. */
   id: number;
   /**
-   * The family whose slot it holds: from the start of a call to its end or,
+   * The shares whose slots it holds: from the start of a call to its end or,
    * when the process is killed, until it has exited.
    */
-  family: string | undefined;
+  shares: readonly Share[];
   /** Killed or told to exit: it takes no more calls. */
   ending: boolean;
   /** It has started and said so. */
@@ -524,10 +570,12 @@ interface FetchProcess {
   readonly exited: Promise<void>;
 }
 
-function bump(counts: Map<string, number>, key: string, by: 1 | -1): void {
-  const next = (counts.get(key) ?? 0) + by;
-  if (next > 0) counts.set(key, next);
-  else counts.delete(key);
+function bump(counts: Map<string, number>, shares: readonly Share[], by: 1 | -1): void {
+  for (const { key } of shares) {
+    const next = (counts.get(key) ?? 0) + by;
+    if (next > 0) counts.set(key, next);
+    else counts.delete(key);
+  }
 }
 
 /**
@@ -538,12 +586,12 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
   const limits: ProcessPoolLimits = { ...DEFAULT_POOL_LIMITS, ...overrides };
   const processes = new Set<FetchProcess>();
   const idle: FetchProcess[] = [];
-  /** Processes held per family. */
+  /** Processes held per share. */
   const held = new Map<string, number>();
   const waiting: Call[] = [];
-  const waitingByFamily = new Map<string, number>();
+  const waitingByShare = new Map<string, number>();
   /**
-   * Slots promised to waiting calls, per family, as the last {@link drain}
+   * Slots promised to waiting calls, per share, as the last {@link drain}
    * left them: those calls hold them once they start, so no call that comes
    * later may take them.
    */
@@ -561,10 +609,14 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
     return undefined;
   };
 
+  /** Whether every share of `call` has a slot that is neither held nor promised. */
+  const hasRoom = (call: Call): boolean =>
+    call.shares.every(
+      ({ key, maxProcesses }) => (held.get(key) ?? 0) + (promised.get(key) ?? 0) < maxProcesses
+    );
+
   const canStart = (call: Call): boolean =>
-    (held.get(call.family) ?? 0) + (promised.get(call.family) ?? 0) <
-      limits.maxProcessesPerFamily &&
-    (idleFor(call.origin) !== undefined || processes.size < limits.maxProcesses);
+    hasRoom(call) && (idleFor(call.origin) !== undefined || processes.size < limits.maxProcesses);
 
   const leaveIdle = (proc: FetchProcess): void => {
     clearTimeout(proc.idleTimer);
@@ -586,16 +638,15 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
     return call;
   };
 
-  const releaseFamily = (proc: FetchProcess): void => {
-    if (proc.family === undefined) return;
-    bump(held, proc.family, -1);
-    proc.family = undefined;
+  const releaseShares = (proc: FetchProcess): void => {
+    bump(held, proc.shares, -1);
+    proc.shares = [];
   };
 
   /**
    * Kill `proc` at once, and read nothing more from it. Its call, if it still
    * runs one, ends with `outcome`; without one, when the process has exited.
-   * Its family slot and its place in the pool are held until it has exited.
+   * The slots of its shares and its place in the pool are held until it has exited.
    */
   const kill = (
     proc: FetchProcess,
@@ -617,7 +668,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
     if (proc.call !== undefined) {
       endCall(proc, failed(proc.call.job, 'network', 'the fetch process ended without a result'));
     }
-    releaseFamily(proc);
+    releaseShares(proc);
     drain();
   };
 
@@ -695,7 +746,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
       return true;
     }
     endCall(proc, message.outcome);
-    releaseFamily(proc);
+    releaseShares(proc);
     if (!proc.ending) {
       idle.push(proc);
       proc.idleTimer = setTimeout(() => {
@@ -784,7 +835,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
       channel: channel instanceof Socket ? channel : undefined,
       call: undefined,
       id: 0,
-      family: undefined,
+      shares: [],
       ending: false,
       ready: false,
       secured: false,
@@ -869,8 +920,8 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
     running.id = nextId;
     running.call = call;
     running.secured = false;
-    running.family = call.family;
-    bump(held, call.family, 1);
+    running.shares = call.shares;
+    bump(held, call.shares, 1);
     if (running.ready) startConnectTimer(running, call);
     running.onCallAbort = () =>
       kill(running, failed(call.job, 'timeout', 'the call timed out'), true);
@@ -892,7 +943,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
   /**
    * Start every waiting call that may start now, in the order they came.
    *
-   * A call whose family has room may still find none in the pool: every
+   * A call whose shares have room may still find none in the pool: every
    * process is alive and none idle serves its origin. Such calls are given
    * room in the order they came too: each is promised the slot of a process
    * already on its way out or, when no slot is coming, of an idle process of
@@ -911,14 +962,13 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
     for (let i = 0; i < waiting.length;) {
       const call = waiting[i];
       if (call === undefined) break;
-      const family = (held.get(call.family) ?? 0) + (promised.get(call.family) ?? 0);
-      if (family >= limits.maxProcessesPerFamily) {
+      if (!hasRoom(call)) {
         i += 1;
         continue;
       }
       if (idleFor(call.origin) !== undefined || processes.size < limits.maxProcesses) {
         waiting.splice(i, 1);
-        bump(waitingByFamily, call.family, -1);
+        bump(waitingByShare, call.shares, -1);
         if (call.onWaitAbort) call.signal.removeEventListener('abort', call.onWaitAbort);
         start(call);
         continue;
@@ -933,7 +983,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
         i += 1;
         continue;
       }
-      bump(promised, call.family, 1);
+      bump(promised, call.shares, 1);
       i += 1;
     }
   }
@@ -944,7 +994,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
       const call: Call = {
         job,
         origin: exchangeOrigin(job),
-        family: hostFamily(job.hostname, job.literalFamily),
+        shares: sharesOf(job, limits),
         signal,
         settle: (outcome) => {
           if (answered) return;
@@ -961,28 +1011,28 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
         return;
       }
       // Never ahead of a waiting call: after each drain, a waiting call whose
-      // family has room is promised a slot, or no process is idle and none is
+      // shares have room is promised a slot, or no process is idle and none is
       // free. So this call starts on an idle process of its own origin, which
       // no waiting call can use, or in a free slot no waiting call can take,
-      // and only with room in its family beside the slots promised there.
+      // and only with room in its shares beside the slots promised there.
       if (canStart(call)) {
         start(call);
         return;
       }
       if (
         waiting.length >= limits.maxWaiting ||
-        (waitingByFamily.get(call.family) ?? 0) >= limits.maxWaitingPerFamily
+        call.shares.some(({ key, maxWaiting }) => (waitingByShare.get(key) ?? 0) >= maxWaiting)
       ) {
         call.settle(failed(job, 'busy', 'too many calls in progress'));
         return;
       }
       waiting.push(call);
-      bump(waitingByFamily, call.family, 1);
+      bump(waitingByShare, call.shares, 1);
       call.onWaitAbort = () => {
         const index = waiting.indexOf(call);
         if (index !== -1) {
           waiting.splice(index, 1);
-          bump(waitingByFamily, call.family, -1);
+          bump(waitingByShare, call.shares, -1);
         }
         call.settle(failed(job, 'timeout', 'the call timed out'));
       };
@@ -1008,7 +1058,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
       if (call.onWaitAbort) call.signal.removeEventListener('abort', call.onWaitAbort);
       call.settle(failed(call.job, 'network', 'the egress client is closed'));
     }
-    waitingByFamily.clear();
+    waitingByShare.clear();
     promised.clear();
     const all = [...processes];
     for (const proc of all) {
