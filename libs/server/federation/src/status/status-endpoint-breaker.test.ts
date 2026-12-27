@@ -37,7 +37,56 @@ describe('createStatusEndpointBreaker (#297)', () => {
     expect(breaker.allows(A)).toBe(true);
   });
 
-  it('counts by ORIGIN, so varying the path cannot keep the circuit closed', () => {
+  it('refuses one broken list alone, and not the other lists of its host', () => {
+    const breaker = createStatusEndpointBreaker({ now: () => 0 });
+    for (let failure = 0; failure < 50; failure += 1) breaker.recordFailure(A);
+    expect(breaker.allows(A)).toBe(false);
+    expect(breaker.allows(A_OTHER_PATH)).toBe(true);
+    // A list that works does not reopen the broken one.
+    breaker.recordSuccess(A_OTHER_PATH);
+    expect(breaker.allows(A)).toBe(false);
+  });
+
+  it('lets a broken list neither take the probe of a recovered host nor close it again', () => {
+    let clock = 0;
+    const breaker = createStatusEndpointBreaker({
+      failureThreshold: 3,
+      openDurationMs: 1_000,
+      now: () => clock,
+    });
+    for (const path of ['1', '2', '3']) breaker.recordFailure(`https://a.example/lists/${path}`);
+    expect(breaker.allows('https://a.example/lists/4')).toBe(false);
+
+    clock = 1_000;
+    // The broken list is first, and fails again.
+    expect(breaker.allows(A)).toBe(true);
+    breaker.recordFailure(A);
+    expect(breaker.allows(A)).toBe(false);
+    expect(breaker.allows('https://a.example/lists/4')).toBe(true);
+    breaker.recordSuccess('https://a.example/lists/4');
+    expect(breaker.allows('https://a.example/lists/5')).toBe(true);
+  });
+
+  it('refuses the host again once its probes fail, and bounds how many go out', () => {
+    let clock = 0;
+    const breaker = createStatusEndpointBreaker({
+      failureThreshold: 3,
+      openDurationMs: 1_000,
+      now: () => clock,
+    });
+    const lists = Array.from({ length: 10 }, (_, index) => `https://a.example/lists/${index}`);
+    for (const list of lists.slice(0, 3)) breaker.recordFailure(list);
+
+    clock = 1_000;
+    expect(lists.filter((list) => breaker.allows(list))).toHaveLength(3);
+    for (const list of lists.slice(0, 3)) breaker.recordFailure(list);
+    clock = 1_999;
+    expect(lists.some((list) => breaker.allows(list))).toBe(false);
+    clock = 2_000;
+    expect(breaker.allows(lists[9] as string)).toBe(true);
+  });
+
+  it('counts different lists of an ORIGIN together, so varying the path cannot keep the circuit closed', () => {
     const breaker = createStatusEndpointBreaker({ failureThreshold: 2, now: () => 0 });
     breaker.recordFailure(A);
     breaker.recordFailure(A_OTHER_PATH);

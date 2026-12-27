@@ -158,7 +158,7 @@ export function assertCredentialStatusConfigUsable(
  *
  * The breaker is passed EXPLICITLY. `createCredentialStatusChecker` defaults to
  * `ALWAYS_CLOSED_STATUS_ENDPOINT_BREAKER`, which never intervenes — a real
- * deployment wants the 5-consecutive-failures-per-origin breaker, which does not
+ * deployment wants the breaker that opens on 5 consecutive failures, which does not
  * make an outage permissive (an open circuit is the same refusal a failed fetch
  * produces) but does make it cheap to absorb.
  *
