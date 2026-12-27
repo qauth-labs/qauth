@@ -359,7 +359,13 @@ function urlOriginOf(value: unknown): string | undefined {
   return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : undefined;
 }
 
-/** The origin of each http(s) URL among a plain config's members, by member path. */
+/** A member name the paths of {@link urlMemberOrigins} write as it is. */
+const PLAIN_NAME = /^[\w-]+$/;
+
+/**
+ * The origin of each http(s) URL among a plain config's members, by member
+ * path. A name that is not plain is quoted, so no two members share a path.
+ */
 function urlMemberOrigins(config: unknown): Map<string, string> {
   const origins = new Map<string, string>();
   const walk = (value: unknown, path: string, depth: number): void => {
@@ -370,7 +376,12 @@ function urlMemberOrigins(config: unknown): Map<string, string> {
     }
     if (typeof value !== 'object' || value === null || depth > 32) return;
     for (const [key, item] of Object.entries(value)) {
-      walk(item, Array.isArray(value) ? `${path}[${key}]` : `${path}.${key}`, depth + 1);
+      const step = Array.isArray(value)
+        ? `[${key}]`
+        : PLAIN_NAME.test(key)
+          ? `.${key}`
+          : `[${JSON.stringify(key)}]`;
+      walk(item, `${path}${step}`, depth + 1);
     }
   };
   walk(config, '', 0);
@@ -392,7 +403,7 @@ export function newUrlDestinations(
   const old = urlMemberOrigins(before);
   return [...urlMemberOrigins(after)]
     .filter(([path, origin]) => old.get(path) !== origin)
-    .map(([path]) => path.slice(1));
+    .map(([path]) => path.replace(/^\./, ''));
 }
 
 /**

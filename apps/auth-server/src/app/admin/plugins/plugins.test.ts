@@ -322,6 +322,20 @@ describe('a configure that changes where the plugin sends (#600)', () => {
         { ...before, clientId: 'https://x.example' }
       )
     ).toEqual(['clientId']);
+    // A member whose name spells another one's path stands for itself alone.
+    const nested = { endpoints: { token: 'https://idp.example/token' } };
+    expect(
+      newUrlDestinations(nested, {
+        endpoints: { token: 'https://other.example/token' },
+        'endpoints.token': 'https://idp.example/token',
+      })
+    ).toEqual(['endpoints.token', '["endpoints.token"]']);
+    expect(
+      newUrlDestinations(
+        { list: ['https://idp.example/a'] },
+        { list: ['https://other.example/a'], 'list[0]': 'https://idp.example/a' }
+      )
+    ).toEqual(['list[0]', '["list[0]"]']);
     // Two endpoints swapped each name another origin.
     expect(
       newUrlDestinations(
