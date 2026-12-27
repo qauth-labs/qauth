@@ -15,6 +15,7 @@ import {
   type DpopTestKey,
   dpopTestKey,
   rememberTokenKey,
+  signBoundAccessToken,
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
 import {
@@ -311,6 +312,124 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     expect(replayed.statusCode).toBe(400);
     expect(replayed.json()).toMatchObject({ error: 'invalid_request' });
     expect(await failureReasons()).toEqual(['workload_replayed']);
+  });
+
+  it('takes a trusted issuer only from an admin that holds what its service account holds', async () => {
+    const realm = await operatorRealm();
+    await serviceAccount('security-admin');
+    const path = `/admin/v1-rc.0/realms/${realm.id}`;
+
+    async function adminWith(
+      role: { kind: 'built-in'; name: 'security-admin' } | { kind: 'custom'; roleId: string },
+      targetRealmId: string | null = realm.id
+    ): Promise<string> {
+      const { id: userId } = await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      );
+      await app().repositories.adminGrants.create({
+        userId,
+        role,
+        targetRealmId,
+        createdBy: null,
+      });
+      return signBoundAccessToken(app(), realm, {
+        sub: userId,
+        clientId: 'admin-console',
+        aud: ADMIN,
+        scope: 'qauth:admin:read qauth:admin:write qauth:admin:security',
+      });
+    }
+    const { BUILT_IN_ROLES } = await import('./helpers/admin-roles');
+    // Holds everything a policy change and an import need, and nothing over admins.
+    const lesser = await app().repositories.adminRoles.create({
+      realmId: realm.id,
+      name: 'policy-manager',
+      permissionIds: BUILT_IN_ROLES['security-admin'].permissionIds.filter(
+        (id) => !id.startsWith('admin') && !id.startsWith('serviceAccounts')
+      ),
+    });
+    const policyManager = await adminWith({ kind: 'custom', roleId: lesser.id });
+    const securityAdmin = await adminWith({ kind: 'built-in', name: 'security-admin' });
+    const everywhere = await adminWith({ kind: 'built-in', name: 'security-admin' }, null);
+
+    const entry = (serviceAccountName: string, subject = 'repo:acme/infra:*') => ({
+      issuer: issuer(),
+      audience: WORKLOAD_AUDIENCE,
+      subject,
+      serviceAccount: serviceAccountName,
+    });
+    const version = async () => {
+      const current = await app().policyStore.get(realm.id);
+      if (current === undefined) throw new Error('no policies for the operator realm');
+      return `"${current.version}"`;
+    };
+    const file = async (token: string, workloadIssuers: unknown[]) =>
+      send('POST', `${path}/approvals`, token, {
+        operation: 'realms.policies.update',
+        body: { admin: { workloadIssuers } },
+      });
+    const patch = async (token: string, workloadIssuers: unknown[]) =>
+      admin().inject({
+        method: 'PATCH',
+        url: `${path}/policies`,
+        headers: {
+          ...(await adminCallHeaders(token, 'PATCH', `${path}/policies`)),
+          'content-type': 'application/merge-patch+json',
+          'if-match': await version(),
+        },
+        payload: JSON.stringify({ admin: { workloadIssuers } }),
+      });
+    const refusedForAuthority = (answer: LightMyRequestResponse) => {
+      expect.soft(answer.statusCode, answer.body).toBe(403);
+      expect.soft(answer.json<{ code: string }>().code).not.toBe('approval_required');
+    };
+
+    // The policy: neither filed nor run by an admin that holds less.
+    refusedForAuthority(await file(policyManager, [entry(SA_NAME)]));
+    refusedForAuthority(await patch(policyManager, [entry(SA_NAME)]));
+    // An account nobody has made yet may be given anything later.
+    refusedForAuthority(await patch(policyManager, [entry('not-made-yet')]));
+    refusedForAuthority(await patch(securityAdmin, [entry('not-made-yet')]));
+
+    // The import is the same change.
+    const exported = await send('GET', `${path}/realm-file`, policyManager);
+    expect(exported.statusCode, exported.body).toBe(200);
+    const realmFile = exported.json<{ policies: { admin: Record<string, unknown> } }>();
+    realmFile.policies.admin['workloadIssuers'] = [entry(SA_NAME)];
+    const planned = await send('POST', `${path}/imports`, policyManager, {
+      mode: 'dry-run',
+      file: realmFile,
+    });
+    expect(planned.statusCode, planned.body).toBe(200);
+    const { digest, changes } = planned.json<{ digest: string; changes: { path: string }[] }>();
+    expect(changes.map((change) => change.path)).toEqual(['admin.workloadIssuers']);
+    const imported = await send(
+      'POST',
+      `${path}/imports/apply`,
+      policyManager,
+      { mode: 'apply', file: realmFile, planDigest: digest },
+      { 'if-match': `"${digest}"` }
+    );
+    refusedForAuthority(imported);
+
+    // An admin that holds as much is asked for its approval, as before.
+    for (const [token, name] of [
+      [securityAdmin, SA_NAME],
+      [everywhere, 'not-made-yet'],
+    ] as const) {
+      const allowed = await patch(token, [entry(name)]);
+      expect(allowed.statusCode, allowed.body).toBe(403);
+      expect(allowed.json()).toMatchObject({ code: 'approval_required' });
+    }
+
+    // An entry that stays, or goes, gives nothing new.
+    await trustTheIssuer();
+    const removed = await patch(policyManager, []);
+    expect(removed.json()).toMatchObject({ code: 'approval_required' });
+    refusedForAuthority(
+      await patch(policyManager, [entry(SA_NAME), entry(SA_NAME, 'repo:other/infra:*')])
+    );
   });
 
   // Acceptance criterion: a disabled service account gets no token.

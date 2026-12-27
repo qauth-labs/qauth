@@ -348,7 +348,8 @@ export async function refuseCredentialsBeyondGranter(
   granter: Granter,
   realm: Realm,
   accountId: string,
-  tx?: Transaction
+  tx?: Transaction,
+  what = "A change of this admin's credentials"
 ): Promise<void> {
   const live = await server.repositories.adminGrants.listLive(realm.id, accountId, tx);
   for (const grant of live) {
@@ -361,7 +362,7 @@ export async function refuseCredentialsBeyondGranter(
       grantedPermissionIds(grant),
       target,
       tx,
-      "A change of this admin's credentials"
+      what
     );
   }
 }
@@ -425,6 +426,72 @@ export async function refuseAdminClientAuthority(
   }
   if (!caller.permissions.has('admins.security')) return;
   await refuseAdminClientBeyondGranter(server, caller, realm, tx);
+}
+
+/** The realm policy that lets a workload token act as a service account (#526). */
+export const WORKLOAD_ISSUERS_POLICY = 'admin.workloadIssuers';
+
+/** A change of one realm policy: its path, and the value before and after. */
+type PolicyValueChange = Readonly<{ path: string; before?: unknown; after?: unknown }>;
+
+/** The entries of a value of {@link WORKLOAD_ISSUERS_POLICY}, each by its canonical text. */
+function workloadIssuerEntries(value: unknown): Map<string, string> {
+  const entries = Array.isArray(value) ? (value as { serviceAccount: string }[]) : [];
+  return new Map(entries.map((entry) => [canonicalizeJson(entry), entry.serviceAccount]));
+}
+
+/**
+ * Refuse a change of the operator realm's policies that trusts a workload
+ * issuer for a service account that holds more than `granter`: whoever signs
+ * that issuer's tokens acts as the account, so an entry is a credential of it,
+ * and the caller holds, on the realm each live grant of the account covers,
+ * everything that grant gives ({@link refuseCredentialsBeyondGranter}). An
+ * entry that names no account of the realm yet waits for one that may be given
+ * anything, so it needs what `security-admin` gives on every realm. An entry
+ * that stays as it was, or goes, gives nothing.
+ *
+ * @throws ForbiddenError naming what the caller lacks
+ */
+export async function refuseWorkloadIssuersBeyondGranter(
+  server: StateServer,
+  granter: Granter,
+  realm: Realm,
+  changes: readonly PolicyValueChange[],
+  tx?: Transaction
+): Promise<void> {
+  // Service accounts live in the operator realm, and only its entries are read.
+  if (!realm.isOperator) return;
+  const names = new Set<string>();
+  for (const change of changes) {
+    if (change.path !== WORKLOAD_ISSUERS_POLICY) continue;
+    const before = workloadIssuerEntries(change.before);
+    for (const [entry, name] of workloadIssuerEntries(change.after)) {
+      if (!before.has(entry)) names.add(name);
+    }
+  }
+  for (const name of names) {
+    const account = await server.repositories.serviceAccounts.findByName(realm.id, name, tx);
+    if (account !== undefined) {
+      await refuseCredentialsBeyondGranter(
+        server,
+        granter,
+        realm,
+        account.userId,
+        tx,
+        'A workload issuer trusted for this service account'
+      );
+      continue;
+    }
+    await refuseBeyondGranter(
+      server,
+      granter,
+      realm,
+      BUILT_IN_ROLES['security-admin'].permissionIds,
+      EVERY_REALM,
+      tx,
+      'A workload issuer trusted for a service account that does not exist yet'
+    );
+  }
 }
 
 /** A custom role as {@link refuseRoleBeyondGranter} compares it. */

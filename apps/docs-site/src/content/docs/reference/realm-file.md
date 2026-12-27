@@ -616,7 +616,9 @@ nothing.
   effect `token-content`, as `clients.create` and `clients.delete` are.
   A change of a client that holds a `qauth:admin:*` scope, or gets one, needs
   `admins.security` beside `clients.security`, and the apply is refused (403)
-  when another admin of the realm holds more than the caller.
+  when another admin of the realm holds more than the caller. So is one that
+  adds or changes an entry of `admin.workloadIssuers` whose service account
+  holds more than the caller, or does not exist yet.
   A change of a client's `service_account_roles` is a security change with
   the effect `token-content` that needs `roles.security`, as
   `clients.serviceAccountRoles.assign` and `.remove` are; creating a client

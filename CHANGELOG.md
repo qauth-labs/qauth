@@ -1315,6 +1315,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `admins.security` too. To change the keys of a service account whose keys are
   inline, create a new one with the new keys, or give it a `jwksUri` when you
   create it.
+- **Who trusts a workload issuer for a service account** ([#526], ADR-019
+  Decision 7). **Breaking.** `realms.policies.update` and a realm-file import
+  that add or change an entry of `admin.workloadIssuers` are refused (`403`)
+  when the service account it names holds a permission the caller does not, or
+  does not exist yet and the caller does not hold `security-admin` on every
+  realm. **Upgrading:** create a service account before the entry that names it,
+  and read the entries the operator realm already has: they stay as they are.
 - **The realm's brute-force settings rule the sign-in failure ladder** ([#1603],
   ADR-017 Decision 7, ADR-020 §3). **Breaking.** They ruled the lockout of the
   removed password routes alone. `bruteForce.maxAttempts` is now the number of

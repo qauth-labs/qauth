@@ -30,6 +30,7 @@ import {
   REALM_POLICIES_REFUSED_MESSAGE,
   unprocessablePolicyField,
 } from '../../helpers/realm-policy-update';
+import { refuseWorkloadIssuersBeyondGranter } from '../administration/operations';
 import { policyChangeLines, policyLinesProblem } from './approval-lines';
 
 /**
@@ -362,7 +363,9 @@ export function checkPolicyPatch(
  * patch is checked against them ({@link checkPolicyPatch}). A patch it
  * refuses is answered 422 here, before it is classified or authorized
  * further, and is never filed for an approval: the fields it names are what
- * it would change, and there is no change to approve. Inside an admin
+ * it would change, and there is no change to approve. Nor is one that
+ * trusts a workload issuer for a service account that holds more than the
+ * caller (403, {@link refuseWorkloadIssuersBeyondGranter}). Inside an admin
  * handler it reads in the handler's transaction.
  *
  * @throws UnprocessableContentError naming each refused field
@@ -386,6 +389,13 @@ async function loadPolicyState(
     request.adminPipeline?.transaction
   );
   checkPolicyPatch(request, input.body, state);
+  await refuseWorkloadIssuersBeyondGranter(
+    request.server,
+    caller,
+    caller.targetRealm,
+    policyPatchDiff(input.body, state).changes,
+    request.adminPipeline?.transaction
+  );
   return state;
 }
 

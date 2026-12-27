@@ -10,7 +10,10 @@ import type {
   RenderInput,
 } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
-import { refuseAdminClientAuthority } from '../administration/operations';
+import {
+  refuseAdminClientAuthority,
+  refuseWorkloadIssuersBeyondGranter,
+} from '../administration/operations';
 import { ADMIN_CLIENT_PERMISSION } from '../clients/fields';
 import {
   CLIENT_OPERATION_DEFINITIONS,
@@ -140,7 +143,9 @@ const changesAdminClient = (plan: ImportPlan): boolean =>
  * Refuse a plan that changes a client that obtains admin tokens to a caller
  * without `admins.security`, and when an admin of the realm holds more than
  * the caller, as `clients.update` does (`refuseAdminClientAuthority`): the import grants nothing the single
- * operation would not. Read in the handler's transaction when there is one.
+ * operation would not. So is a plan that trusts a workload issuer for a
+ * service account that holds more than the caller, as `realms.policies.update`
+ * refuses it. Read in the handler's transaction when there is one.
  *
  * @throws ForbiddenError naming the permissions the caller lacks
  */
@@ -152,6 +157,13 @@ export async function refuseImportBeyondGranter(
   if (caller === undefined) {
     throw new Error('realms.imports.apply reads its realm only behind the admin pipeline');
   }
+  await refuseWorkloadIssuersBeyondGranter(
+    request.server,
+    caller,
+    caller.targetRealm,
+    plan.changes.filter((change) => change.section === 'policies'),
+    request.adminPipeline?.transaction
+  );
   if (!changesAdminClient(plan)) return;
   await refuseAdminClientAuthority(
     request.server,

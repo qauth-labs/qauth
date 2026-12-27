@@ -136,6 +136,16 @@ QAuth-Approval: <approval id>
 }
 ```
 
+An entry gives its CI jobs everything its service account may do, so the
+admin that adds or changes one needs to hold, on each realm the account's
+grants cover, every permission they give; otherwise the change is refused
+(`403`), by a policy patch and by a realm-file import alike. An entry whose
+service account does not exist yet needs an admin that holds
+`security-admin` on every realm: create the service account first. Entries
+that stay as they were, and entries that go, need neither. A grant given to
+a service account later reaches the CI jobs its entries name too, so read
+the list before you give one.
+
 The list holds at most 20 entries, each issuer, audience and subject once.
 A removed entry stops being trusted on each node once its realm cache
 refreshes, within 30 seconds. To stop a CI job at once, disable its service
