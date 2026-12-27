@@ -686,11 +686,46 @@ export async function finishAuthorization(
   }
   const { target } = checked;
   const session = await transactionSubject(fastify, target.realm.id, finished.transaction);
+  if (session !== null && query.hinted_sub !== undefined && query.hinted_sub !== session.userId) {
+    return hintedAccountMismatch(fastify, request, target, query, session);
+  }
   if (asksForWalletLink(query) && session !== null && !isRegisteredSubject(session)) {
     return continueAtWalletLink(request, reply, finished, target, session);
   }
   const outcome = await decideAuthorization(fastify, request, target, query, session);
   return continueAuthorization(fastify, request, reply, finished, target, session, outcome);
+}
+
+/**
+ * The answer to a request whose `id_token_hint` names another account than the
+ * one that finished its interaction: `login_required`, and no code (OpenID
+ * Connect Core 1.0 §3.1.2.1). The person stays signed in here; the client asks
+ * again without the hint to go on with that account.
+ */
+async function hintedAccountMismatch(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  target: AuthorizationTarget,
+  query: InteractionRequest,
+  session: AuthorizationSubject
+): Promise<string> {
+  await emitUserEvent(
+    request,
+    'urn:qauth:event:step_up.required:v1-rc.0',
+    { reason: 'id_token_hint_other_account', error: 'login_required' },
+    {
+      realmId: target.realm.id,
+      userId: session.userId,
+      clientId: target.client.clientId,
+      actor: 'user',
+    }
+  );
+  return authorizationErrorLocation(fastify, request, target.client, query.redirect_uri, {
+    error: 'login_required',
+    error_description: 'another account than the one the id_token_hint names signed in',
+    state: query.state ?? undefined,
+    iss: target.iss,
+  });
 }
 
 /**

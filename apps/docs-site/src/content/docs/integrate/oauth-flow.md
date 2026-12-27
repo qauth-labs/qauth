@@ -186,7 +186,10 @@ issued to your client, verified with the realm's keys and accepted expired,
 and names its `sub`. When both are sent, `id_token_hint` decides. A hint only
 picks among the accounts this browser is already signed in to: it never
 signs anyone in, and an `id_token_hint` that does not verify, or was issued
-to another client, names no signed-in account. `max_age` applies to the
+to another client, names no signed-in account. When the person signs in to
+another account than the one a valid `id_token_hint` names, your client gets
+`login_required` and no code; to go on with that account, ask again without the
+hint. `prompt=create` reads no hint. `max_age` applies to the
 account chosen. The errors go to the `redirect_uri` with `state` and `iss`,
 as any authorization error does. Under `prompt=none`, a `login_hint` whose
 account needs a sign-in, a consent or another interaction gets the same

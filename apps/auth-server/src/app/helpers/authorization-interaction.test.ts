@@ -1045,6 +1045,35 @@ describe('finishAuthorization', () => {
     }
   });
 
+  it('gives no code when another account than the hinted one signed in', async () => {
+    const held = { ...REQUEST, hinted_sub: 'user-alice' } as InteractionRequest;
+    const bob = { ...finished({ userId: 'user-1', sid: 'sid-1', amr: ['pwd'] }), request: held };
+
+    const location = new URL(await finishAuthorization(fastify, request, reply, bob));
+
+    expect(`${location.origin}${location.pathname}`).toBe(REQUEST.redirect_uri);
+    expect(location.searchParams.get('error')).toBe('login_required');
+    expect(location.searchParams.get('state')).toBe(REQUEST.state);
+    expect(location.searchParams.get('code')).toBeNull();
+    expect(decideAuthorization).not.toHaveBeenCalled();
+    expect(emitUserEvent).toHaveBeenCalledWith(
+      request,
+      'urn:qauth:event:step_up.required:v1-rc.0',
+      { reason: 'id_token_hint_other_account', error: 'login_required' },
+      { realmId: REALM.id, userId: 'user-1', clientId: 'notes-app', actor: 'user' }
+    );
+  });
+
+  it('goes on for the hinted account', async () => {
+    const held = { ...REQUEST, hinted_sub: 'user-1' } as InteractionRequest;
+    await finishAuthorization(fastify, request, reply, {
+      ...finished({ userId: 'user-1', sid: 'sid-1', amr: ['pwd'] }),
+      request: held,
+    });
+
+    expect(decideAuthorization).toHaveBeenCalledOnce();
+  });
+
   it('redirects to the client with the error, its state and iss', async () => {
     decideAuthorization.mockResolvedValue({
       kind: 'error',

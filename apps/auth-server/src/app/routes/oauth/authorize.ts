@@ -8,11 +8,13 @@ import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
 import { AUTHORIZE_BODY_LIMIT_BYTES } from '../../constants';
 import { accountChoicesOf, accountChooserStep } from '../../helpers/account-chooser';
+import { UNUSABLE_ID_TOKEN_HINT } from '../../helpers/account-decision';
 import { accountPoliciesOf } from '../../helpers/account-policies';
 import {
   type AuthorizationAccount,
   authorizationAccount,
   hintedAccountUnavailable,
+  verifiedIdTokenHint,
 } from '../../helpers/authorization-account';
 import { actionRefusal, type AuthorizationAction } from '../../helpers/authorization-actions';
 import { authorizeErrorHandler } from '../../helpers/authorization-edge-refusal';
@@ -38,6 +40,7 @@ import { type BrowserAccounts, resolveBrowserSession } from '../../helpers/brows
 import { sendAuthorizationRefusal } from '../../helpers/ceremony-error-page';
 import { unlistedReservedAudiences } from '../../helpers/client-auth';
 import { startInteraction } from '../../helpers/interaction';
+import type { InteractionRequest } from '../../helpers/interaction-record';
 import { buildRedirectUrl } from '../../helpers/oauth-redirect';
 import { passkeyFirstStarter } from '../../helpers/passkey-first';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
@@ -57,12 +60,13 @@ import { type AuthorizeQuery, authorizeQuerySchema } from '../../schemas/oauth';
  * #639, and `qauth_link`, #670): the interaction holds the request it routes,
  * never the route.
  */
-function withoutUpstreamRoute(query: AuthorizeQuery): AuthorizeQuery {
+function withoutUpstreamRoute(query: InteractionRequest): InteractionRequest {
   const held = { ...query };
   delete held.qauth_upstream;
   delete held.qauth_link;
   // Read once, at the endpoint (#548): an ID token, with the claims it
-  // carries, is not held longer than the request that sent it.
+  // carries, is not held longer than the request that sent it. The account it
+  // names is (`hinted_sub`).
   delete held.id_token_hint;
   return held;
 }
@@ -144,7 +148,7 @@ export default async function (fastify: FastifyInstance) {
     // OIDC Core §3.1.2.1: read the validated params from the body on POST and
     // the query on GET. The SAME Zod schema (`authorizeQuerySchema`) validates
     // both, so `query` is identically shaped and every check below is unchanged.
-    const query = (request.method === 'POST' ? request.body : request.query) as AuthorizeQuery;
+    const asked = (request.method === 'POST' ? request.body : request.query) as AuthorizeQuery;
 
     // The checks that need no user: the client, its redirect URI, the
     // environment policy, the grant and response type, then `dpop_jkt`
@@ -154,14 +158,26 @@ export default async function (fastify: FastifyInstance) {
     // it otherwise.
     let checked: CheckedAuthorizationRequest;
     try {
-      checked = await checkAuthorizationRequest(fastify, request, query);
+      checked = await checkAuthorizationRequest(fastify, request, asked);
     } catch (error) {
       return sendAuthorizationRefusal(fastify, request, reply, error);
     }
     if (checked.kind === 'refused') {
-      return sendAuthorizationError(reply, checked.client, query.redirect_uri, checked.params);
+      return sendAuthorizationError(reply, checked.client, asked.redirect_uri, checked.params);
     }
     const { target } = checked;
+
+    // The account an `id_token_hint` names is the only one the request may end
+    // with, whoever signs in for it, so an interaction holds its `sub`. A
+    // registration (`prompt=create`) makes a new account and reads no hint.
+    const idTokenHint =
+      asked.prompt === 'create'
+        ? null
+        : await verifiedIdTokenHint(fastify, request, target, asked.id_token_hint);
+    const query: InteractionRequest =
+      idTokenHint === null || idTokenHint === UNUSABLE_ID_TOKEN_HINT
+        ? asked
+        : { ...asked, hinted_sub: idTokenHint.sub };
 
     // `qauth_action` (#1108): a set-up the request cannot ask for is refused
     // before the person sees any page.
@@ -202,7 +218,14 @@ export default async function (fastify: FastifyInstance) {
     } else {
       // The browser may be signed in to several accounts (#548): which one
       // the request is for, if any, comes first.
-      const decided = await authorizationAccount(fastify, request, reply, target, query);
+      const decided = await authorizationAccount(
+        fastify,
+        request,
+        reply,
+        target,
+        query,
+        idTokenHint
+      );
       if (decided.kind === 'error') {
         return sendAuthorizationError(reply, target.client, query.redirect_uri, decided.params);
       }
@@ -282,7 +305,7 @@ export default async function (fastify: FastifyInstance) {
     request: FastifyRequest,
     reply: FastifyReply,
     target: AuthorizationTarget,
-    query: AuthorizeQuery,
+    query: InteractionRequest,
     accounts: BrowserAccounts
   ) => {
     const choices = await accountChoicesOf(
@@ -332,7 +355,7 @@ export default async function (fastify: FastifyInstance) {
    */
   const linkedProviderOf = async (
     target: AuthorizationTarget,
-    query: AuthorizeQuery
+    query: InteractionRequest
   ): Promise<RealmUpstreamProviderOf | undefined> => {
     if (query.qauth_link === undefined) return undefined;
     if (resolveFirstPartyProfile(target.client) === null) return undefined;
@@ -358,7 +381,7 @@ export default async function (fastify: FastifyInstance) {
     request: FastifyRequest,
     reply: FastifyReply,
     target: AuthorizationTarget,
-    query: AuthorizeQuery,
+    query: InteractionRequest,
     outcome: Extract<AuthorizationOutcome, { kind: 'sign_in' }>,
     browserSession: BrowserSession | null,
     routed: RealmUpstreamProviderOf,
@@ -410,7 +433,7 @@ export default async function (fastify: FastifyInstance) {
     request: FastifyRequest,
     reply: FastifyReply,
     target: AuthorizationTarget,
-    query: AuthorizeQuery,
+    query: InteractionRequest,
     outcome: Extract<AuthorizationOutcome, { kind: 'sign_in' | 'consent' }>,
     browserSession: BrowserSession | null
   ) => {
@@ -473,7 +496,7 @@ export default async function (fastify: FastifyInstance) {
     request: FastifyRequest,
     reply: FastifyReply,
     target: AuthorizationTarget,
-    query: AuthorizeQuery,
+    query: InteractionRequest,
     refusal: {
       readonly error: 'invalid_request' | 'unauthorized_client';
       readonly reason: string;
@@ -509,7 +532,7 @@ export default async function (fastify: FastifyInstance) {
     request: FastifyRequest,
     reply: FastifyReply,
     target: AuthorizationTarget,
-    query: AuthorizeQuery
+    query: InteractionRequest
   ) => {
     const refusal = createPromptRefusal(
       accountPoliciesOf(fastify, target.realm),

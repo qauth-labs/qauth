@@ -444,8 +444,18 @@ export const upstreamLinkSchema = z.discriminatedUnion('state', [
 
 export type UpstreamLink = z.infer<typeof upstreamLinkSchema>;
 
-/** The validated authorization request an interaction is for (ADR-019 Decision 6, #628). */
-export type InteractionRequest = z.infer<typeof authorizeQuerySchema>;
+/**
+ * The validated authorization request an interaction is for (ADR-019 Decision 6, #628),
+ * with the `sub` its `id_token_hint` named once the endpoint verified it: the ID
+ * token is not held. The request is finished for that account alone (OpenID
+ * Connect Core 1.0 §3.1.2.1). No request parameter sets it: the endpoint's own
+ * schema drops every name it does not know.
+ */
+export const interactionRequestSchema = authorizeQuerySchema.extend({
+  hinted_sub: z.string().min(1).max(255).optional(),
+});
+
+export type InteractionRequest = z.infer<typeof interactionRequestSchema>;
 
 /** The checked logout request a `logout` interaction is for (#675). */
 export type { LogoutRequest } from '../schemas/end-session';
@@ -545,7 +555,7 @@ const recordFields = {
 const authorizationRecordSchema = z.strictObject({
   ...recordFields,
   purpose: z.literal('authorization'),
-  request: authorizeQuerySchema,
+  request: interactionRequestSchema,
   /** An upstream identity on its way to an existing account (#670), while there is one. */
   upstreamLink: upstreamLinkSchema.optional(),
 });

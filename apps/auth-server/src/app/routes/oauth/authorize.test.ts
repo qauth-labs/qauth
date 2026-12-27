@@ -1946,6 +1946,30 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
     expect(startInteraction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a browser with no account', [], {}],
+    ['a browser with another account', [ALICE], {}],
+    ['the account chooser', [ALICE, BOB], { prompt: 'select_account' }],
+  ] as const)('holds the account an id_token_hint names, for %s', async (_label, held, asked) => {
+    const { fastify, call } = await authorizeWithAccounts(held, {
+      ...asked,
+      id_token_hint: 'hint.for.bob',
+    });
+    const verify = vi.fn().mockResolvedValue({ sub: BOB.userId, aud: [CLIENT.clientId] });
+    (fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = verify;
+
+    await call();
+
+    const started = startInteraction.mock.calls[0]?.[2] as StartInteractionInput;
+    expect(started.request).toMatchObject({ hinted_sub: BOB.userId });
+    expect(started.request).not.toHaveProperty('id_token_hint');
+  });
+
+  it('takes no hinted_sub from the request itself', () => {
+    const parsed = authorizeQuerySchema.parse({ ...BASE_QUERY, hinted_sub: BOB.userId });
+    expect(parsed).not.toHaveProperty('hinted_sub');
+  });
+
   it('asks the account a hint names for the consent, holds no ID token, and changes no cookie', async () => {
     const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
       login_hint: BOB.identifier,
