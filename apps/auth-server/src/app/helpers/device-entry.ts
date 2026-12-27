@@ -147,11 +147,18 @@ export const DEVICE_ENTRY_WINDOW_SECONDS = 15 * 60;
  * in 25.6 billion; the limits keep a person who mistypes going and stop
  * anyone who guesses. The code's own count also bounds how many people one
  * code passed around can reach.
+ *
+ * A code a link brought (`verification_uri_complete`) counts under the `link_`
+ * limits of its own: any site can send a browser to such links, and must not
+ * be able to use up the entries of the person who types a code.
  */
 export const DEVICE_ENTRY_LIMITS = Object.freeze({
   address: 20,
   session: 10,
   account: 20,
+  link_address: 20,
+  link_session: 10,
+  link_account: 20,
   code: 5,
 });
 
@@ -316,20 +323,28 @@ type Entry =
  * count against the address, the session and the account; every entry of a
  * well-formed code counts against the code. A refusal and a code that named
  * nothing are audited as `authorization.failed`.
+ *
+ * @param from - whether the person typed the code or a link brought it: each
+ *   has its own counts of failed entries
  */
 async function enterUserCode(
   request: FastifyRequest,
   session: Pick<EntrySession, 'userId' | 'sid'>,
-  typed: string
+  typed: string,
+  from: 'typed' | 'link'
 ): Promise<Entry> {
   const { redis } = request.server;
   const realmId = requestRealm(request).id;
   const normalized = normalizeUserCode(typed);
   const window = entryWindow(Date.now());
+  const [address, browser, account] =
+    from === 'typed'
+      ? (['address', 'session', 'account'] as const)
+      : (['link_address', 'link_session', 'link_account'] as const);
   const failures: (readonly [EntryBucket, string])[] = [
-    ['address', entryKey(realmId, 'address', clientAddressKey(request), window)],
-    ['session', entryKey(realmId, 'session', session.sid, window)],
-    ['account', entryKey(realmId, 'account', session.userId, window)],
+    [address, entryKey(realmId, address, clientAddressKey(request), window)],
+    [browser, entryKey(realmId, browser, session.sid, window)],
+    [account, entryKey(realmId, account, session.userId, window)],
   ];
   const buckets = [...failures];
   if (normalized !== null) buckets.push(['code', entryKey(realmId, 'code', normalized, window)]);
@@ -409,8 +424,8 @@ function ceremonyPageUrl(request: FastifyRequest, id: string): string {
  * browser goes: the confirmation when `userCode`, brought by
  * `verification_uri_complete`, names a pending device authorization, else the
  * `device_code` step, with `invalid_user_code` when it named nothing. The
- * code is entered as a typed one is, with its limits; past a limit, the step
- * starts empty, and an entry there is refused until the limit's window ends.
+ * code is entered as a typed one is, with the limits of links; past one, the
+ * step starts empty, and the person can still type the code there.
  *
  * @throws {InvalidRequestError} when the interaction cannot be held
  */
@@ -422,7 +437,7 @@ export async function startDeviceEntry(
 ): Promise<string> {
   const start = entryStart(continuation);
   if (continuation.userCode !== undefined) {
-    const entry = await enterUserCode(request, continuation.session, continuation.userCode);
+    const entry = await enterUserCode(request, continuation.session, continuation.userCode, 'link');
     if (entry.kind === 'found') {
       return startConfirmation(fastify, request, reply, continuation, entry.found, entry.userCode);
     }
@@ -541,7 +556,7 @@ export async function decideDeviceAnswer(
   if (userId === undefined || sid === undefined) throw new InteractionExpiredError();
   if (state.step.name === DEVICE_CODE_STEP && answer.step === 'device_code') {
     if (state.request.phase !== 'entry') throw new InteractionExpiredError();
-    const entry = await enterUserCode(request, { userId, sid }, answer.userCode);
+    const entry = await enterUserCode(request, { userId, sid }, answer.userCode, 'typed');
     if (entry.kind === 'throttled') {
       reply.header('Retry-After', String(entry.retryAfterSeconds));
       throw new TooManyRequestsError('The code entry is throttled.');

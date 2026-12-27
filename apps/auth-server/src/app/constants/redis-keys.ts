@@ -383,8 +383,8 @@ export const REDIS_KEYS = {
   /**
    * A count of user code entries at the code-entry page (#660, ADR-020 §3):
    * failed entries from one address (`address`, an IPv6 address by its /64),
-   * one browser session (`session`) or one account (`account`), or every
-   * entry of one user code (`code`), in one 15-minute window of the clock
+   * one browser session (`session`) or one account (`account`), the same
+   * for codes a link brought (`link_address` and so on), or every entry of one user code (`code`), in one 15-minute window of the clock
    * (`window`, the count of whole windows since the epoch). Keyed by the
    * SHA-256 (hex) of the address key, the `sid`, the user id or the
    * normalized code, never by the value. `INCR`ed before the code is looked
@@ -393,7 +393,14 @@ export const REDIS_KEYS = {
    */
   DEVICE_ENTRY_COUNT: (
     realmId: string,
-    bucket: 'address' | 'session' | 'account' | 'code',
+    bucket:
+      | 'address'
+      | 'session'
+      | 'account'
+      | 'link_address'
+      | 'link_session'
+      | 'link_account'
+      | 'code',
     valueHash: string,
     window: number
   ) => `device-entry:${realmId}:${bucket}:${valueHash}:${window}`,

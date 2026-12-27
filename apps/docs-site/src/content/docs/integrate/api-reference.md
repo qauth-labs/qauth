@@ -297,7 +297,8 @@ API's `device_code` step, with a flow cookie of its own. **Query**:
 names a pending device authorization, the interaction starts at the
 `device_confirm` step instead, which is always asked; when it names nothing,
 at `device_code` with `invalid_user_code`; past a hard stop of the code entry,
-at an empty `device_code` step. A browser with no session gets
+at an empty `device_code` step. Codes that come with the link have their own
+hard stops, so visits to links never stop a person who types a code. A browser with no session gets
 `303` to the ceremony page of a sign-in that carries the code, and the code
 entry starts once the sign-in finishes. The redirect carries the interaction
 id alone, never the user code, and every answer carries
