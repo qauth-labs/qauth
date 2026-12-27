@@ -313,6 +313,9 @@ return 1`;
 
 const MEMBERS_SCRIPT = `return redis.call('SMEMBERS', KEYS[1])`;
 
+/** The most ids one prune names: Lua's `unpack` fails at about 8 000 values. */
+const PRUNE_BATCH = 1_000;
+
 const PRUNE_SCRIPT = `return redis.call('SREM', KEYS[1], unpack(ARGV))`;
 
 const MARK_SCRIPT = `return redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])`;
@@ -399,7 +402,16 @@ export function createRedisSessionStore(
         else gone.push(id);
       }
       // Ids whose session expired, or now has another sid, leave the index.
-      if (gone.length > 0) await client.eval(PRUNE_SCRIPT, 1, sidKey(sid), ...gone);
+      // The next call prunes what this one could not: a logout needs the live
+      // ids whatever becomes of the rest.
+      try {
+        for (let from = 0; from < gone.length; from += PRUNE_BATCH) {
+          const batch = gone.slice(from, from + PRUNE_BATCH);
+          await client.eval(PRUNE_SCRIPT, 1, sidKey(sid), ...batch);
+        }
+      } catch {
+        // They stay in the index until then, or until it expires.
+      }
       return live;
     },
     async markEnded(key, at, ttlSeconds) {
