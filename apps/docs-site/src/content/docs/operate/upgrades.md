@@ -4335,7 +4335,10 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   and mints no other until enough are revoked. `GET /api/clients/{id}/api-keys`
   answers at most 500 keys.
 - A CIMD agent exchanges another client's token only when that client's
-  configured audience lists the agent.
+  configured audience lists the agent. In a chain that is the client the token
+  was last issued to: where agent B hands on to CIMD agent C, B's audience lists
+  C. List a URL in an audience only when its host may act as such an agent, or
+  register it as a protected resource.
 
 ## Upgrading within 1.x
 
