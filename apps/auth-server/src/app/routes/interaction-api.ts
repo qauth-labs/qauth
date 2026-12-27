@@ -581,6 +581,11 @@ export function interactionAnswerRateLimitKey(request: FastifyRequest): string {
   return `${realmRateLimitKey(request)}${bucket}`;
 }
 
+/** The rate-limit key of an address's posts of another origin, apart from every count of its own. */
+export function interactionForeignPostRateLimitKey(request: FastifyRequest): string {
+  return `${realmRateLimitKey(request)}:foreign`;
+}
+
 /** The rate-limit key of every post of an address, counted before its body is read. */
 export function interactionPostRateLimitKey(request: FastifyRequest): string {
   return `${realmRateLimitKey(request)}:post`;
@@ -1257,6 +1262,27 @@ export default async function (fastify: FastifyInstance) {
       throw new TooManyRequestsError();
     }
   };
+  // A post of another origin is refused before any count of the address: a page
+  // elsewhere can make a browser send one, and it must not use up what the
+  // person's own answers need. Such posts have a count of their own, past which
+  // they are refused with nothing recorded.
+  const foreignPosts =
+    typeof fastify.createRateLimit === 'function'
+      ? fastify.createRateLimit({
+          max: authorizeMax,
+          timeWindow: env.AUTHORIZE_RATE_WINDOW * 1000,
+          keyGenerator: interactionForeignPostRateLimitKey,
+        })
+      : undefined;
+  const requireOwnPost = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    if (comesFromRealmOrigin(request.headers, requestRealm(request), 'required')) return;
+    const count = await foreignPosts?.(request);
+    if (count !== undefined && !count.isAllowed && count.isExceeded) {
+      reply.header('retry-after', String(count.ttlInSeconds));
+      throw new TooManyRequestsError();
+    }
+    await refuseForbidden(request, 'origin');
+  };
   const contract =
     'The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.';
 
@@ -1427,7 +1453,7 @@ export default async function (fastify: FastifyInstance) {
     '/interaction/v1-rc.0/:interactionId/answer',
     {
       bodyLimit: WEBAUTHN_CREATE_BODY_LIMIT,
-      onRequest: countPost,
+      onRequest: [requireOwnPost, countPost],
       schema: {
         description: `Answer the current step with the CSRF value of the step read, as JSON or as a plain HTML form post. Needs the realm origin and the flow cookie. A form post gets 303 to the ceremony page or to the final redirect. ${contract}`,
         tags: ['Interaction'],
@@ -1439,7 +1465,6 @@ export default async function (fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const receivedAt = Date.now();
-      await requireRealmOrigin(request, 'required');
       const { fields, parsed } = answerBodyOf(request);
       checkAnswerBodySize(fields, parsed.bytes);
       const realm = requestRealm(request);
@@ -1747,7 +1772,7 @@ export default async function (fastify: FastifyInstance) {
     '/interaction/v1-rc.0/:interactionId/cancel',
     {
       bodyLimit: WEBAUTHN_CREATE_BODY_LIMIT,
-      onRequest: countPost,
+      onRequest: [requireOwnPost, countPost],
       schema: {
         description: `Cancel the interaction with the CSRF value of the step read: the client gets access_denied. Needs the realm origin and the flow cookie. ${contract}`,
         tags: ['Interaction'],
@@ -1757,7 +1782,6 @@ export default async function (fastify: FastifyInstance) {
       config: { surface: 'browser', rateLimit: answerRateLimit },
     },
     async (request, reply) => {
-      await requireRealmOrigin(request, 'required');
       const { fields, parsed } = answerBodyOf(request);
       checkAnswerBodySize(fields, parsed.bytes);
       if (
@@ -1808,7 +1832,7 @@ export default async function (fastify: FastifyInstance) {
     '/interaction/v1-rc.0/:interactionId/locale',
     {
       bodyLimit: WEBAUTHN_CREATE_BODY_LIMIT,
-      onRequest: countPost,
+      onRequest: [requireOwnPost, countPost],
       schema: {
         description: `Choose the language of the interaction's pages (#1365) with the CSRF value of the step read: every later step read returns it as \`chosenLocale\`. It answers no step. Needs the realm origin and the flow cookie. A form post gets 303 to the ceremony page. ${contract}`,
         tags: ['Interaction'],
@@ -1818,7 +1842,6 @@ export default async function (fastify: FastifyInstance) {
       config: { surface: 'browser', rateLimit: answerRateLimit },
     },
     async (request, reply) => {
-      await requireRealmOrigin(request, 'required');
       const { fields, parsed } = answerBodyOf(request);
       checkAnswerBodySize(fields, parsed.bytes);
       const choice = localeChoiceOf(fields);
