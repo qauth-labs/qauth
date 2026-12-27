@@ -4,7 +4,22 @@ import {
   NotFoundError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import { and, asc, count, desc, eq, gt, lt, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 
 import type {
   AdminUpdateOAuthClient,
@@ -20,7 +35,13 @@ import type {
   UpdateOAuthClient,
 } from '../../types/repository';
 import { DbClient } from '../db';
+import { oauthConsents } from '../schema/consents';
 import { oauthClients, realms } from '../schema/core';
+import { oauthClientRoles, roles } from '../schema/roles';
+import { serviceAccounts } from '../schema/service-accounts';
+import { sessionClients } from '../schema/sessions';
+import { tokenMappers } from '../schema/token-mappers';
+import { authorizationCodes, refreshTokens } from '../schema/tokens';
 import { withLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';
 import { scanUnshowableRedirectUris } from './unshowable-redirect-uris';
@@ -28,6 +49,38 @@ import { scanUnshowableRedirectUris } from './unshowable-redirect-uris';
 /** The client row `id` names in `realmId`: a client of another realm matches nothing (#489). */
 function clientOfRealm(realmId: string, id: string) {
   return and(eq(oauthClients.realmId, realmId), eq(oauthClients.id, id));
+}
+
+/** How many unused CIMD clients one transaction of the purge deletes at most. */
+const UNUSED_CIMD_BATCH = 500;
+
+/**
+ * A CIMD client nothing rests on: it never obtained a token, no operator or
+ * admin set anything on it, and no row of a person or of the realm names it.
+ * Resolving its document again makes the same client anew.
+ */
+function unusedCimdClient(unusedBefore: number): SQL | undefined {
+  const none = (table: PgTable, column: AnyPgColumn): SQL =>
+    sql`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${column} = ${oauthClients.id})`;
+  return and(
+    lt(oauthClients.unusedSince, unusedBefore),
+    sql`${oauthClients.metadata}->>'registrationType' = 'cimd'`,
+    eq(oauthClients.enabled, true),
+    eq(oauthClients.suspended, false),
+    isNull(oauthClients.notValidBefore),
+    sql`${oauthClients.scopes} = '[]'::jsonb`,
+    isNull(oauthClients.clientCredentialsScopes),
+    isNull(oauthClients.audience),
+    isNull(oauthClients.signInPolicy),
+    none(authorizationCodes, authorizationCodes.oauthClientId),
+    none(refreshTokens, refreshTokens.oauthClientId),
+    none(oauthConsents, oauthConsents.oauthClientId),
+    none(sessionClients, sessionClients.oauthClientId),
+    none(serviceAccounts, serviceAccounts.clientId),
+    none(oauthClientRoles, oauthClientRoles.oauthClientId),
+    none(roles, roles.oauthClientId),
+    none(tokenMappers, tokenMappers.oauthClientId)
+  );
 }
 
 /** The clients of `realmId` a developer owns. */
@@ -496,7 +549,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       const invoker = tx ?? defaultDb;
       const [client] = await invoker
         .update(oauthClients)
-        .set({ ...adminColumnsOf(data), updatedAt: Date.now() })
+        .set({ ...adminColumnsOf(data), unusedSince: null, updatedAt: Date.now() })
         .where(clientOfRealm(realmId, id))
         .returning();
       if (!client) {
@@ -521,7 +574,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       const invoker = tx ?? defaultDb;
       const [client] = await invoker
         .update(oauthClients)
-        .set({ ...importColumnsOf(data), updatedAt: Date.now() })
+        .set({ ...importColumnsOf(data), unusedSince: null, updatedAt: Date.now() })
         .where(clientOfRealm(realmId, id))
         .returning();
       if (!client) {
@@ -666,6 +719,9 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
           provisionedByOperator: false,
           ...NOT_FIRST_PARTY,
           clientCredentialsScopes: null,
+          // A new row is unused until its first token. Never named on conflict:
+          // resolving a document again neither starts nor ends that.
+          unusedSince: Date.now(),
           ...cimdBackchannelLogout(data),
         })
         .onConflictDoUpdate({
@@ -737,6 +793,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       const invoker = tx ?? defaultDb;
       const updateData = {
         ...withoutFirstPartyColumns(data),
+        unusedSince: null,
         updatedAt: data.updatedAt ?? Date.now(),
       };
 
@@ -776,6 +833,62 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
         invoker.delete(oauthClients).where(clientOfRealm(realmId, id)).returning()
       );
       return !!client;
+    },
+
+    /**
+     * Record that a CIMD client obtained a token, so the purge of unused
+     * clients leaves it alone. `updated_at` is not touched: use is no setting.
+     *
+     * @param id - The client's row id
+     * @param tx - Optional transaction client
+     */
+    async markCimdClientUsed(id: string, tx?: DbClient): Promise<void> {
+      const invoker = tx ?? defaultDb;
+      await invoker
+        .update(oauthClients)
+        .set({ unusedSince: null })
+        .where(and(eq(oauthClients.id, id), isNotNull(oauthClients.unusedSince)));
+    },
+
+    /**
+     * Delete the CIMD clients of every realm that were stored before
+     * `unusedBefore` and never used ({@link unusedCimdClient}), a batch per
+     * transaction. The rows are locked first and looked at again by the
+     * delete: what named a client while the lock was awaited keeps it. A row
+     * another transaction holds is left for the next run.
+     *
+     * @param unusedBefore - Epoch ms
+     * @returns How many clients were deleted
+     */
+    async deleteUnusedCimdClients(unusedBefore: number): Promise<number> {
+      let deleted = 0;
+      for (;;) {
+        const batch = await defaultDb.transaction(async (tx) => {
+          const locked = await tx
+            .select({ id: oauthClients.id })
+            .from(oauthClients)
+            .where(unusedCimdClient(unusedBefore))
+            .orderBy(asc(oauthClients.unusedSince))
+            .limit(UNUSED_CIMD_BATCH)
+            .for('update', { skipLocked: true });
+          if (locked.length === 0) return 0;
+          const gone = await tx
+            .delete(oauthClients)
+            .where(
+              and(
+                inArray(
+                  oauthClients.id,
+                  locked.map(({ id }) => id)
+                ),
+                unusedCimdClient(unusedBefore)
+              )
+            )
+            .returning({ id: oauthClients.id });
+          return gone.length;
+        });
+        deleted += batch;
+        if (batch < UNUSED_CIMD_BATCH) return deleted;
+      }
     },
 
     /**

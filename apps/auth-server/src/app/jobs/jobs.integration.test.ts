@@ -364,6 +364,7 @@ describe('job runner on a real Postgres', () => {
             refresh_tokens: 2,
             email_verification_tokens: 1,
             oid4vp_request_states: 1,
+            oauth_clients: 0,
           },
         },
         'expired rows purged'

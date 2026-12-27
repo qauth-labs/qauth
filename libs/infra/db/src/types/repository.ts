@@ -65,6 +65,7 @@ export type UpdateOAuthClient = Partial<
     | 'suspended'
     | 'suspendedAt'
     | 'notValidBefore'
+    | 'unusedSince'
     | 'idJagTargets'
     | 'webauthnAllowedOrigins'
     | 'dpopBoundAccessTokens'
@@ -1141,10 +1142,21 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
    * validated metadata document; the row is otherwise left untouched. This
    * is NOT open registration: the row is keyed by the URL itself, so
    * re-resolving the same client_id updates one row rather than creating
-   * new ones — there is no record to spam. The row exists only to satisfy
-   * the auth-code / refresh-token / audit foreign keys.
+   * new ones. The row exists only to satisfy the auth-code / refresh-token
+   * foreign keys, and {@link deleteUnusedCimdClients} removes one that was
+   * never used.
    */
   upsertCimdClient(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient>;
+
+  /** Record that a CIMD client obtained a token: the purge below leaves it alone. */
+  markCimdClientUsed(id: string, tx?: DbClient): Promise<void>;
+
+  /**
+   * Delete the CIMD clients of every realm stored before `unusedBefore` (epoch
+   * ms) that never obtained a token and that nothing names or configures.
+   * Returns how many. Not realm-scoped on purpose: the hourly purge calls it.
+   */
+  deleteUnusedCimdClients(unusedBefore: number): Promise<number>;
 
   /**
    * The clients holding a redirect URI the consent screen cannot show

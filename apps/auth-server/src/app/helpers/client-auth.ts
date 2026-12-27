@@ -62,6 +62,8 @@ export type OAuthClientLike = {
    * every stored row carries it.
    */
   notValidBefore?: number | null;
+  /** Since when a CIMD client has been stored without obtaining a token; see `ResolvedClient`. */
+  unusedSince?: number | null;
   grantTypes: string[];
   scopes: string[];
   /**

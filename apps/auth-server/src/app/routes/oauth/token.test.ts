@@ -289,6 +289,7 @@ function createFastifyStub() {
       oauthClientSecrets: clientSecretsStub(),
       oauthClients: {
         findByClientId: vi.fn(),
+        markCimdClientUsed: vi.fn().mockResolvedValue(undefined),
       },
       authorizationCodes: {
         findByCodeIncludingUsed: vi.fn(),
@@ -606,6 +607,61 @@ describe('POST /oauth/token route — client_credentials grant', () => {
     expect(fastify.policyStore.ofRealm).toHaveBeenCalledExactlyOnceWith(REALM_WITH_POLICIES);
     expect(realmReads).toEqual([]);
     expect(fastify.jwtUtils.getAccessTokenLifespan).not.toHaveBeenCalled();
+  });
+
+  it('records the first token of a client stored as unused, and hands it out if that fails', async () => {
+    const { fastify, ctx } = createFastifyStub();
+    await tokenRoute(fastify);
+    const { oauthClients } = fastify.repositories;
+    const client = {
+      id: 'client-uuid-1',
+      clientId: 'test-client-1',
+      clientSecretHash: 'hash',
+      enabled: true,
+      grantTypes: ['client_credentials'],
+      scopes: ['read:foo'],
+      audience: null,
+      unusedSince: 1_800_000_000_000,
+    };
+    (oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+    (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue('signed.jwt.token');
+    if (!ctx.handler) throw new Error('Handler missing');
+    const { handler } = ctx;
+    const ask = (scope: string) =>
+      handler(
+        {
+          body: {
+            grant_type: 'client_credentials',
+            client_id: client.clientId,
+            client_secret: 'secret',
+            scope,
+          },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+          log: { error: vi.fn() },
+        },
+        createReply()
+      );
+
+    // A refused request is no use.
+    await expect(ask('write:bar')).rejects.toThrow();
+    expect(oauthClients.markCimdClientUsed).not.toHaveBeenCalled();
+
+    await expect(ask('read:foo')).resolves.toMatchObject({ access_token: 'signed.jwt.token' });
+    expect(oauthClients.markCimdClientUsed).toHaveBeenCalledExactlyOnceWith('client-uuid-1');
+
+    (oauthClients.markCimdClientUsed as unknown as Mock).mockRejectedValue(new Error('down'));
+    await expect(ask('read:foo')).resolves.toMatchObject({ access_token: 'signed.jwt.token' });
+
+    // A client in use costs no write.
+    (oauthClients.markCimdClientUsed as unknown as Mock).mockClear();
+    (oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+      ...client,
+      unusedSince: null,
+    });
+    await ask('read:foo');
+    expect(oauthClients.markCimdClientUsed).not.toHaveBeenCalled();
   });
 
   it("carries the roles the client's service account holds, through its role mapper (#1511)", async () => {

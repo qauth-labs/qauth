@@ -1227,6 +1227,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   authorization request, also when a stored consent covers it, and
   `prompt=none` answers `consent_required` (draft-ietf-oauth-v2-1-17 §7.3.1).
   Claimed `https` redirect URIs and clients that authenticate are as before.
+- **New CIMD clients are bounded, and unused ones are deleted.** Under
+  `accept-any-https` one registrable domain adds at most 50 new CIMD clients to a
+  realm in an hour; the next answers `503`. The hourly purge deletes a CIMD
+  client that obtained no token within a day and that nothing refers to.
+  Migration 0139 adds `oauth_clients.unused_since`.
 - **Fetches of the hosts clients name have their own share of the egress
   processes**: at most 4 of the 8, and 32 of the 64 places in the queue. The
   other calls keep the rest.

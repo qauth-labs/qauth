@@ -1039,8 +1039,21 @@ export const oauthClients = pgTable(
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
     lastUsedAt: bigint('last_used_at', { mode: 'number' }),
+    /**
+     * Since when a CIMD client has been stored without obtaining a token, in
+     * epoch ms; NULL for every other client and for one that is in use. Set
+     * when the client's document is first resolved in the realm, cleared by its
+     * first token and by any write of an operator or an admin. The hourly purge
+     * deletes the rows that still have it after a day, so a document nobody
+     * signs in with leaves nothing behind.
+     */
+    unusedSince: bigint('unused_since', { mode: 'number' }),
   },
   (t) => [
+    // The purge's scan: only the clients that never obtained a token.
+    index('idx_oauth_clients_unused_since')
+      .on(t.unusedSince)
+      .where(sql`${t.unusedSince} is not null`),
     uniqueIndex('idx_oauth_clients_realm_client_id_unique').on(t.realmId, t.clientId),
     // The target of `roles_client_realm_fk` (#1324): a client role's client is
     // of the role's realm. A constraint rather than an index because

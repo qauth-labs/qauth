@@ -63,9 +63,10 @@ import { allowedRedirectUriSchemes } from './oauth-redirect';
  *     of the document keeps serving, and without one the request is answered
  *     `503` ({@link CimdTransientFailure}). Every other failure is terminal.
  *
- * CIMD clients are deliberately NOT persisted: there is no registration
- * record to spam, which is what neutralizes the open-DCR abuse surface
- * (ADR-007 §1 / spec tracking).
+ * A resolved CIMD client is stored as a row, because codes, tokens and consents
+ * refer to one. It is a copy of the document, not a registration: how many new
+ * ones a domain can add is bounded (`cimd-new-clients.ts`), and one that never
+ * obtains a token is deleted after a day (`jobs/purge-expired.ts`).
  */
 
 /**
@@ -607,6 +608,17 @@ function isTransientStatus(status: number): boolean {
   return status === 429 || (status >= 500 && status <= 599);
 }
 
+/** What {@link fetchAndValidateCimdDocument} asks about a client that is new or not yet in use. */
+export interface CimdNewClientChecks {
+  /**
+   * Called once with a valid document in hand, before it is cached or
+   * returned. Throws to refuse the client.
+   */
+  readonly admit?: (() => Promise<void>) | undefined;
+  /** Called before a fetched document is cached: whether it may be. */
+  readonly mayCache?: (() => Promise<boolean>) | undefined;
+}
+
 /**
  * Fetch + validate a CIMD `client_id` URL into a parsed metadata document.
  *
@@ -639,13 +651,17 @@ function isTransientStatus(status: number): boolean {
  * names the hosts it accepts. The cache lifetimes, the document size and the
  * fetch timeout are the deployment's.
  *
+ * `newClient` holds the checks of a client that is new to the realm or not yet
+ * in use ({@link CimdNewClientChecks}).
+ *
  * Returns the validated document; persistence into a client row is the
  * caller's responsibility (see client-resolution.ts).
  */
 export async function fetchAndValidateCimdDocument(
   fastify: FastifyInstance,
   clientId: string,
-  policy: CimdPolicy
+  policy: CimdPolicy,
+  newClient: CimdNewClientChecks = {}
 ): Promise<CimdDocument> {
   if (!policy.enabled) {
     throw new InvalidClientError();
@@ -660,6 +676,7 @@ export async function fetchAndValidateCimdDocument(
   // Cache hit: serve without re-fetching (HTTP cache-header behaviour).
   const cached = await readCache(fastify, clientId);
   if (cached) {
+    await newClient.admit?.();
     return cached;
   }
 
@@ -671,6 +688,7 @@ export async function fetchAndValidateCimdDocument(
         { clientId, reason: detail },
         'CIMD document fetch failed transiently; serving the last valid copy'
       );
+      await newClient.admit?.();
       return lastValid;
     }
     throw new CimdTransientFailure(detail);
@@ -744,8 +762,11 @@ export async function fetchAndValidateCimdDocument(
     if (err instanceof InvalidClientError) return terminal(err);
     throw err;
   }
+  await newClient.admit?.();
   const ttl = resolveCacheTtlSeconds(result.headers);
-  await writeCache(fastify, clientId, document, ttl);
+  // Not to be cached reads as `no-store`: an earlier copy goes too.
+  const cache = ttl > 0 && (await (newClient.mayCache?.() ?? true));
+  await writeCache(fastify, clientId, document, cache ? ttl : 0);
 
   return document;
 }

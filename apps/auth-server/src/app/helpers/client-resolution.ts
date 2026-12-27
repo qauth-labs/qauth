@@ -17,6 +17,11 @@ import {
   toCimdClientInsert,
 } from './cimd';
 import { CimdClientRefusedError } from './cimd-errors';
+import {
+  admitNewCimdClient,
+  CimdNewClientLimitError,
+  mayCacheUnusedCimdDocument,
+} from './cimd-new-clients';
 import { cimdPolicyOf } from './cimd-policy';
 import { isCimdClient } from './client-kind';
 import { isInForce, isWithheld } from './protected-resources';
@@ -170,6 +175,11 @@ export interface ResolvedClient {
    */
   signInPolicy: unknown;
   metadata: Record<string, unknown> | null;
+  /**
+   * `oauth_clients.unused_since`: since when a CIMD client has been stored
+   * without obtaining a token. The token endpoint clears it at the first one.
+   */
+  unusedSince?: number | null;
 }
 
 // The two pure client predicates live in a leaf module, so a caller that
@@ -266,7 +276,8 @@ function cimdRowMatchesInsert(row: object, insert: object): boolean {
  *   failure (CIMD -03 §6.1, #1178): the document could not be used, its host
  *   is not trusted, or its `client_id` is not one QAuth accepts;
  * - `transient`: a CIMD client whose metadata document could not be fetched
- *   now, with no valid copy kept (CIMD -03 §6.1).
+ *   now, with no valid copy kept (CIMD -03 §6.1), or a new one of a domain that
+ *   added too many within the hour (`cimd-new-clients.ts`).
  */
 export type ClientResolutionFailure = 'unknown' | 'refused' | 'transient';
 
@@ -394,7 +405,15 @@ export async function resolveClient(
       return { client: null, reason: 'cimd_client_id_confusable', failure: 'refused' };
     }
     try {
-      const doc = await fetchAndValidateCimdDocument(fastify, clientId, policy);
+      const doc = await fetchAndValidateCimdDocument(fastify, clientId, policy, {
+        // A client the realm has no row for yet counts against its domain.
+        admit: persisted ? undefined : () => admitNewCimdClient(fastify, realmId, clientId, policy),
+        // Until its first token, its document counts as a new one's.
+        mayCache:
+          persisted && persisted.unusedSince == null
+            ? undefined
+            : () => mayCacheUnusedCimdDocument(fastify, realmId, policy),
+      });
       // A revocation an earlier mismatch could not complete is completed
       // before the client is served again; a failure refuses it.
       if (persisted) await settleOwedRevocation(fastify, persisted);
@@ -422,6 +441,9 @@ export async function resolveClient(
       const row = await fastify.repositories.oauthClients.upsertCimdClient(data);
       return { client: row };
     } catch (err) {
+      if (err instanceof CimdNewClientLimitError) {
+        return { client: null, reason: 'cimd_new_client_limit', failure: 'transient' };
+      }
       if (err instanceof CimdTransientFailure) {
         return { client: null, reason: 'cimd_document_unavailable', failure: 'transient' };
       }

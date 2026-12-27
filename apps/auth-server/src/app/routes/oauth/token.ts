@@ -563,6 +563,22 @@ export default async function (fastify: FastifyInstance) {
         // realms' tokens, and two clients', can live differently long.
         const tokenLifetimes = withClientTokenLifetimes(tokenLifetimesOf(fastify, realm), client);
 
+        // A CIMD client's first token: from here on its row is in use, and the
+        // purge of unused clients leaves it. Never the reason a token that was
+        // already issued is not handed out.
+        const sendTokens = async (
+          responseBody: TokenExchangeResponse | TokenEndpointResponse | IdJagTokenResponse
+        ) => {
+          if (client.unusedSince != null) {
+            try {
+              await fastify.repositories.oauthClients.markCimdClientUsed(client.id);
+            } catch (err) {
+              request.log.error({ err, clientId: client.clientId }, 'client use not recorded');
+            }
+          }
+          return reply.send(responseBody);
+        };
+
         // Route by grant type.
         if (body.grant_type === 'authorization_code') {
           const responseBody = await handleAuthorizationCode({
@@ -576,7 +592,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         if (body.grant_type === 'client_credentials') {
@@ -591,7 +607,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         if (body.grant_type === 'refresh_token') {
@@ -606,7 +622,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         if (body.grant_type === TOKEN_EXCHANGE_GRANT_TYPE) {
@@ -621,7 +637,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         if (body.grant_type === JWT_BEARER_GRANT_TYPE) {
@@ -636,7 +652,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         if (body.grant_type === DEVICE_CODE_GRANT_TYPE) {
@@ -651,7 +667,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         // `rejectUnsupportedGrantType` should have refused this already, but

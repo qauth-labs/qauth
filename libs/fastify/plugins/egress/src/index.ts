@@ -10,6 +10,7 @@ export {
   type EgressRequest,
   type EgressResponse,
   type EgressSource,
+  hostFamily,
   hostForLog,
   isEgressError,
 } from '@qauth-labs/server-egress';

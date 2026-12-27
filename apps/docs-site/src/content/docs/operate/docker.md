@@ -715,6 +715,21 @@ UPDATE realms
 
 The update raises the realm's `policies_version`, and every node applies it within the realm resolver's cache time (30 s by default), with no restart; a client may hold the realm's discovery documents for up to an hour (`max-age=3600`). Write a domain in lower case, with at least two labels and no IP address: a value the [policy schema](/reference/realm-policies/#registration) refuses fails the realm's token, authorization and discovery requests until it is corrected. `policies_version > 0` leaves alone a realm that has no policies yet, which runs on the environment until a boot fills it.
 
+#### New clients of one domain
+
+A CIMD client is stored in the realm when its document first resolves there. Under `accept-any-https`,
+one registrable domain (`example.com`, whatever the host names under it) adds at most 50 new clients to
+a realm in an hour; all IP addresses count as one domain. Past that, a new client of the domain is
+answered `503` with `Retry-After`, and the event of the refusal has the reason `cimd_new_client_limit`.
+Clients the realm already has are not counted, and neither is any client under the `allowlist` policy.
+A realm caches at most 1,000 documents an hour of clients that never obtained a token; past that such
+a client still resolves, from a fetch at each use until the hour ends.
+
+A client that obtains no token within a day of being stored is deleted by the hourly `purge-expired`
+job, unless something refers to it (a consent, a code, a session, a role) or an operator configured,
+disabled or suspended it. It is stored again when its document next resolves. Clients of dynamic
+registration are not deleted.
+
 #### Hostile document hosts
 
 Under `accept-any-https`, anyone can make the server fetch a document from a host they choose, by

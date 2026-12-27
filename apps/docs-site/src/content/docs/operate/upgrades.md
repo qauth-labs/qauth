@@ -4288,6 +4288,19 @@ authorization request, also when the person allowed it before, and
 sign people in without the screen, use a claimed `https` redirect URI or a
 client that authenticates.
 
+### CIMD clients: a bound on new ones, and unused ones go
+
+Under `accept-any-https` one registrable domain adds at most 50 new CIMD clients
+to a realm in an hour. A platform that publishes more documents than that under
+one domain belongs in the realm's `trustedDomains`, with the `allowlist` policy
+([New clients of one domain](/operate/docker/#new-clients-of-one-domain)).
+
+Migration 0139 adds `oauth_clients.unused_since` and an index on it, which
+locks the table's writes for a moment. A CIMD client stored before the upgrade
+that has no consent, code, refresh token or session, and no scopes from an
+operator, has a day to obtain a token; then the hourly `purge-expired` job
+deletes it. No role needs a new grant.
+
 ### The size of a realm file import
 
 An import through the admin API takes a file of at most 5,000 entries and makes
