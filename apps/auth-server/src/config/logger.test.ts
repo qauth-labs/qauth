@@ -463,7 +463,19 @@ describe('redactLoggedUrl', () => {
       'auth_session',
       'user_code',
       'q',
+      'attributeValue',
     ]);
+  });
+
+  it('censors the attribute value an admin filters accounts by, in every spelling', async () => {
+    for (const name of ['attributeValue', 'attribute%56alue', '%61ttributeValue']) {
+      expect(
+        redactLoggedUrl(
+          `/admin/v1-rc.0/realms/r/users?attribute=email&${name}=ada%40example.com&limit=5`
+        ),
+        name
+      ).toBe(`/admin/v1-rc.0/realms/r/users?attribute=email&${name}=${LOG_REDACT_CENSOR}&limit=5`);
+    }
   });
 
   it('censors the search query, a token pasted into it included, and leaves its limit (#607)', () => {

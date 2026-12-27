@@ -173,6 +173,9 @@ export const LOG_REDACTED_QUERY_PARAMETERS = [
   // for, or a token pasted where the inspector was meant. The search
   // operations refuse a token, but the request line is logged first.
   'q',
+  // The value the admin API's account list filters an attribute by: an email
+  // address, a name, or what any other profile field holds.
+  'attributeValue',
 ] as const;
 
 /**
