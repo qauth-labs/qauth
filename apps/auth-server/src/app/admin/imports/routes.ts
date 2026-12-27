@@ -16,6 +16,7 @@ import { updateRealmPolicies } from '../../helpers/realm-policy-update';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
 import type { ClientCheckContext } from '../clients/operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   adminEventActor,
@@ -80,7 +81,7 @@ export { REALM_FILE_REFUSED_MESSAGE } from './request-plan';
 /** The path of the imports of a realm, as the admin listener routes it. */
 const IMPORTS_PATH = '/admin/v1-rc.0/realms/:realmId/imports';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 /** The realm file member of an import's body. */
 const fileSchema = z.record(z.string(), z.unknown()).meta({

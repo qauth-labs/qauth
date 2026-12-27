@@ -13,6 +13,7 @@ import { revokeConsentForUser } from '../../helpers/consent-management';
 import { sweepAfterSessionsEnded } from '../../helpers/ended-sessions-sweep';
 import { deleteSessionSideRecord } from '../../helpers/session-side-record';
 import { emitUserEvent } from '../../helpers/user-events';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -74,9 +75,9 @@ import { changeOf } from './credential-routes';
 
 const ACCOUNT_PATH = '/admin/v1-rc.0/realms/:realmId/users/:userId';
 
-const accountParams = z.object({ realmId: z.uuid(), userId: z.uuid() });
-const sessionParams = accountParams.extend({ sessionId: z.uuid() });
-const consentParams = accountParams.extend({ consentId: z.uuid() });
+const accountParams = z.object({ realmId: pathIdSchema, userId: pathIdSchema });
+const sessionParams = accountParams.extend({ sessionId: pathIdSchema });
+const consentParams = accountParams.extend({ consentId: pathIdSchema });
 
 const emptyBody = (id: string) =>
   z

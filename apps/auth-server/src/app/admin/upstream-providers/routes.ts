@@ -25,6 +25,7 @@ import { type AdminOperation, operationSchemaExtensions } from '../../helpers/ad
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
 import { emitAdminChangeEvent } from '../change-event';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -94,8 +95,8 @@ const MAPPER_NAME_CONSTRAINT = 'upstream_provider_mappers_name';
 /** What an admin event names a mapper as. */
 const MAPPER_TARGET_TYPE = 'upstream_provider_mapper';
 
-const providerParams = z.object({ realmId: z.uuid(), provider: upstreamProviderTypeSchema });
-const mapperParams = providerParams.extend({ mapperId: z.uuid() });
+const providerParams = z.object({ realmId: pathIdSchema, provider: upstreamProviderTypeSchema });
+const mapperParams = providerParams.extend({ mapperId: pathIdSchema });
 
 /** A JSON Pointer as a Zod issue path. */
 const pathOf = (pointer: string): (string | number)[] =>

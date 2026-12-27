@@ -33,6 +33,7 @@ import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { requestApprovalRequirement } from '../approvals/two-admin';
 import { changePreview, changePreviewSchema } from '../change-preview';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -102,7 +103,7 @@ const RESOURCE_SERVER_LIST = 'admin.resourceServers';
 /** The unique constraint a second registration of one indicator in a realm meets. */
 const REALM_RESOURCE_CONSTRAINT = 'protected_resources_realm_resource';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 /** The list's query: a page, and the status the queue of pending ones names (#705). */
 const listQuery = pageQuerySchema.extend({
@@ -111,7 +112,7 @@ const listQuery = pageQuerySchema.extend({
       'Only the resource servers with this status: `pending` is the queue of the ones a developer registered that wait for an admin.',
   }),
 });
-const resourceServerParams = z.object({ realmId: z.uuid(), resourceServerId: z.uuid() });
+const resourceServerParams = z.object({ realmId: pathIdSchema, resourceServerId: pathIdSchema });
 
 /** A JSON Pointer of the lines' problems as a Zod issue path. */
 const pathOf = (pointer: string): (string | number)[] =>

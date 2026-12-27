@@ -27,6 +27,7 @@ import type { RealmSignOut } from '../../helpers/realm-sign-out';
 import { emitUserEvent } from '../../helpers/user-events';
 import { KEY_NEXT_CREATED_EVENT, nextCreatedData } from '../../jobs/key-rotation';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -84,7 +85,7 @@ import { KEY_OPERATION_IDS } from './operations';
 
 const KEYS_PATH = '/admin/v1-rc.0/realms/:realmId/keys';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 const keyParams = realmParams.extend({
   // A kid is at most 255 characters of printable ASCII; the router refuses a
   // longer path segment than its own limit first.

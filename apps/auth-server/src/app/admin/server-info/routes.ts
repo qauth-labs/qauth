@@ -7,6 +7,7 @@ import { env } from '../../../config/env';
 import { listEnabledExperimental } from '../../../config/experimental-features';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { releaseVersion } from '../../helpers/release-version';
+import { pathIdSchema } from '../path-id';
 import { ADMIN_SECURITY_SCHEME } from '../pipeline';
 import { SERVER_INFO_OPERATION_IDS } from './operations';
 import { buildServerInfo } from './server-info';
@@ -33,7 +34,7 @@ import { buildServerInfo } from './server-info';
 /** The path of the server info, as the admin listener routes it. */
 const SERVER_INFO_PATH = '/admin/v1-rc.0/realms/:realmId/server-info';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 const switchSchema = z
   .object({

@@ -157,6 +157,18 @@ describe('emit', () => {
     );
   });
 
+  it('stores a user subject and a user actor in lower case, as Postgres prints their ids', async () => {
+    const { db, queries } = createRecordingDb();
+    await createEventsRepository(db).emit(asTransaction(db), {
+      ...SIGNED_IN,
+      actor: { type: 'user', id: USER_ID.replace('0192f1c4', '0192F1C4') },
+      subject: { type: 'user', id: USER_ID.replace('0192f1c4', '0192F1C4') },
+    });
+    const { values } = insertOf(queries);
+    expect(values.filter((value) => value === USER_ID)).toHaveLength(2);
+    expect(values).not.toContain(USER_ID.replace('0192f1c4', '0192F1C4'));
+  });
+
   it('rejects an unknown type and writes nothing', async () => {
     const { db, queries } = createRecordingDb();
     const repo = createEventsRepository(db);

@@ -50,6 +50,7 @@ import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { requestApprovalRequirement } from '../approvals/two-admin';
 import { changePreview, changePreviewSchema } from '../change-preview';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -107,7 +108,7 @@ import { previewPolicyPatch } from './preview';
 /** The path of a realm, as the admin listener routes it. */
 const REALM_PATH = '/admin/v1-rc.0/realms/:realmId';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 const isoTime = z.iso.datetime();
 

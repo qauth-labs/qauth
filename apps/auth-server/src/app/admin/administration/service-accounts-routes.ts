@@ -8,6 +8,7 @@ import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { serviceAccountAuditState, switchServiceAccount } from '../../helpers/admin-administration';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -57,8 +58,8 @@ const ENABLE_PATH = `${SERVICE_ACCOUNT_PATH}/enable`;
 /** The name the cursors of the list carry. */
 const SERVICE_ACCOUNT_LIST = 'admin.serviceAccounts';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const serviceAccountParams = z.object({ realmId: z.uuid(), serviceAccountId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const serviceAccountParams = z.object({ realmId: pathIdSchema, serviceAccountId: pathIdSchema });
 
 const noBody = (id: string) =>
   z

@@ -26,6 +26,7 @@ import {
   authMethodPluginStateBinding,
   authMethodPluginStateMismatch,
 } from '../../helpers/auth-method-plugins';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -147,8 +148,8 @@ const pluginNameSchema = z
   .regex(/^[a-z][a-z0-9_-]{0,62}$/)
   .meta({ description: "The plugin's name: its AuthMethod id, such as `corp-sso`." });
 
-const realmParams = z.object({ realmId: z.uuid() });
-const pluginParams = z.object({ realmId: z.uuid(), plugin: pluginNameSchema });
+const realmParams = z.object({ realmId: pathIdSchema });
+const pluginParams = z.object({ realmId: pathIdSchema, plugin: pluginNameSchema });
 
 /**
  * The path parameters of a configure: a plugin this process loaded, so an
@@ -158,7 +159,7 @@ const pluginParams = z.object({ realmId: z.uuid(), plugin: pluginNameSchema });
 export function installedPluginParams(installed: readonly DescribedAuthMethodPlugin[]) {
   const names = new Set(installed.map((plugin) => plugin.id));
   return z.object({
-    realmId: z.uuid(),
+    realmId: pathIdSchema,
     plugin: pluginNameSchema.refine((name) => names.has(name), {
       message: 'names no plugin this server loaded',
     }),

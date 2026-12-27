@@ -22,6 +22,7 @@ import { InvalidCursorError } from '../../helpers/api-request-errors';
 import { ApprovalStateError, ApprovalUnavailableError } from '../../helpers/approval-required';
 import type { RealmRow } from '../../helpers/request-realm';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminCaller,
@@ -105,8 +106,8 @@ const APPROVAL_STATUSES = [
   'expired',
 ] as const;
 
-const realmParams = z.object({ realmId: z.uuid() });
-const approvalParams = z.object({ realmId: z.uuid(), approvalId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const approvalParams = z.object({ realmId: pathIdSchema, approvalId: pathIdSchema });
 
 /** A path parameter or a query value, as HTTP carries it: text. */
 const textValue = z.string().max(2048);

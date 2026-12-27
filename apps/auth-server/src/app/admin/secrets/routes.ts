@@ -4,6 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { OPERATION_ID_PATTERN, operationSchemaExtensions } from '../../helpers/admin-operations';
+import { pathIdSchema } from '../path-id';
 import { ADMIN_SECURITY_SCHEME, requestAdminCaller } from '../pipeline';
 import { SECRET_OPERATION_IDS } from './operations';
 import { declaresSecretMember, sealBindingOf, sealValue } from './sealed-values';
@@ -96,7 +97,7 @@ export const secretRoutes: FastifyPluginAsync = async (fastify) => {
         description:
           "Encrypts the value with the realm's data_at_rest key, bound to the operation, the member and the path parameters of the request it is for, and answers the ciphertext. It changes nothing and records no value; the operation's request carries the sealed value, never the secret, so its approval holds none.",
         'x-qauth-errors': [400, 401, 403, 404],
-        params: z.object({ realmId: z.uuid() }),
+        params: z.object({ realmId: pathIdSchema }),
         body: sealBodySchema,
         response: {
           200: z
