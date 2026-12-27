@@ -2667,7 +2667,7 @@
         "tags": [
           "UI"
         ],
-        "description": "Start adding a wallet credential to the signed-in account (#238, #620). A browser that signed in at most five minutes ago gets 303 to the ceremony page of a new interaction, which asks the person to confirm; a signed-out browser, or one whose sign-in is older, gets 303 to a sign-in that comes back here. The redirect carries the interaction id alone and sets the flow cookie.",
+        "description": "Start adding a wallet credential to the signed-in account (#238, #620). A browser that signed in at most five minutes ago gets 303 to the ceremony page of a new interaction, which asks the person to confirm; a signed-out browser, or one whose sign-in is older or did not prove the account’s strongest factor, gets 303 to a sign-in that comes back here. The redirect carries the interaction id alone and sets the flow cookie.",
         "x-qauth-stability": "experimental",
         "responses": {
           "200": {
