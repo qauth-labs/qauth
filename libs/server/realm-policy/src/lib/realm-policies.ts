@@ -123,15 +123,44 @@ for (const [name, shape] of Object.entries(BUILT_IN_POLICY_GROUPS)) {
  * pass (#529): the mail transport has what it sends with, and its SMTP host
  * is one a realm may name ({@link createMailTransportRule}), with the hosts
  * `options.allowedSmtpHosts` lets a realm name although they are not public;
- * and the operator realm keeps passkeys
+ * the document is within its size ({@link REALM_POLICIES_MAX_LENGTH}); and the
+ * operator realm keeps passkeys
  * ({@link operatorRealmPasskeyIssues}, #1504).
  */
 export function realmPolicyRules(options: MailTransportRuleOptions = {}): readonly PolicyRule[] {
-  return Object.freeze([createMailTransportRule(options), operatorRealmPasskeyIssues]);
+  return Object.freeze([
+    documentSizeIssues,
+    createMailTransportRule(options),
+    operatorRealmPasskeyIssues,
+  ]);
 }
+
+/**
+ * The longest a realm's policies may be, as JSON. Every request of the realm
+ * reads them. The longest single field, the message overrides, is bounded at
+ * half of it.
+ */
+export const REALM_POLICIES_MAX_LENGTH = 512 * 1024;
+
+/**
+ * An update leaves the policies within {@link REALM_POLICIES_MAX_LENGTH}, or
+ * no longer than they were: a realm stored past it before the bound can still
+ * be changed, and made shorter.
+ */
+const documentSizeIssues: PolicyRule = (policies, { previous }) => {
+  const { length } = JSON.stringify(policies);
+  if (length <= REALM_POLICIES_MAX_LENGTH || length <= JSON.stringify(previous).length) return [];
+  return [
+    {
+      path: '',
+      message: `the realm's policies are at most ${REALM_POLICIES_MAX_LENGTH} characters long together, as JSON`,
+    },
+  ];
+};
 
 /** {@link realmPolicyRules} with no SMTP host the operator allows. */
 export const REALM_POLICY_RULES: readonly PolicyRule[] = Object.freeze([
+  documentSizeIssues,
   mailTransportIssues,
   operatorRealmPasskeyIssues,
 ]);
