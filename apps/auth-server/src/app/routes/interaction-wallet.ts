@@ -15,7 +15,6 @@ import { z } from 'zod';
 import { env } from '../../config/env';
 import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../constants';
 import { accountCeremonies, engineClientIdOf } from '../helpers/account-interaction';
-import { sessionProvesStrongestFactor } from '../helpers/account-operation-guard';
 import { accountPoliciesOf } from '../helpers/account-policies';
 import { sessionSignInTimeMs } from '../helpers/authorization-subject';
 import { createBackgroundTasks } from '../helpers/background-tasks';
@@ -35,6 +34,7 @@ import {
   WALLET_FLOW_COOKIE_NAME,
 } from '../helpers/session-cookie';
 import { recordSignIn } from '../helpers/sign-in-record';
+import { sessionProvesStrongestFactor } from '../helpers/strongest-factor';
 import { upstreamRoundContext } from '../helpers/upstream-sign-in';
 import { settleWalletReturn } from '../helpers/wallet-interaction';
 import {

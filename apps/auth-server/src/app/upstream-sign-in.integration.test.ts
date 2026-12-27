@@ -1542,16 +1542,24 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
     });
 
     describe('a request that ends in an error once the person signed in, for a client no operator provisioned', () => {
-      /** A resource the client may not ask for: refused once there is a user. */
+      /** A resource the client lists when the request starts, and no longer once there is a user. */
       const REFUSED = { resource: 'urn:qauth:aud:admin' };
 
       async function selfRegistered(app: FastifyInstance): Promise<void> {
         await app.dbPool.query(
           `UPDATE oauth_clients
-              SET provisioned_by_operator = false, first_party_profile = NULL, first_party_reason = NULL
+              SET provisioned_by_operator = false, first_party_profile = NULL, first_party_reason = NULL,
+                  audience = $2::jsonb
             WHERE client_id = $1`,
-          [CLIENT_ID]
+          [CLIENT_ID, JSON.stringify([REFUSED.resource])]
         );
+      }
+
+      /** The client's audience loses the resource while the person signs in. */
+      async function withdrawn(app: FastifyInstance): Promise<void> {
+        await app.dbPool.query('UPDATE oauth_clients SET audience = NULL WHERE client_id = $1', [
+          CLIENT_ID,
+        ]);
       }
 
       /** The page at `location`: the error, and a link that carries it to the client. */
@@ -1574,6 +1582,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         await selfRegistered(app);
         const jar = new CookieJar();
         const id = ceremonyIdOf((await get(app, jar, authorizeUrl(REFUSED))).headers['location']);
+        await withdrawn(app);
         await answerStep(app, jar, id, { type: IDENTIFIER, login_hint: 'grace@example.com' });
 
         const done = await answerStep(app, jar, id, {
@@ -1592,6 +1601,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         const jar = new CookieJar();
         const routed = await get(app, jar, authorizeUrl({ ...REFUSED, qauth_upstream: TYPE }));
         const started = await waitingPage(app, jar, routed, TYPE);
+        await withdrawn(app);
 
         const callback = await callbackAt(
           app,

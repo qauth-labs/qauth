@@ -165,7 +165,7 @@ describe('a sign-in a wallet proved', () => {
     }
     const done = await use('settled', next);
     expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
-    expect(done.kind === 'complete' && (done.signIn.newCredentials ?? [])).toEqual([]);
+    expect(done).not.toHaveProperty('signIn.newCredentials');
   });
 
   it('is a sign-in whatever flow and hint the request began with', async () => {

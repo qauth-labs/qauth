@@ -16,9 +16,6 @@ import {
   bindsNewFactor,
   checkAccountOperation,
   FRESH_AUTHENTICATION_RULES,
-  holdsNewFactor,
-  provedOnlyThroughNew,
-  requiredFactorOf,
   requireFreshAuthentication,
 } from './account-operation-guard';
 import {
@@ -26,6 +23,7 @@ import {
   FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
   isFreshSignIn,
 } from './fresh-sign-in';
+import { holdsNewFactor, provedOnlyThroughNew, requiredFactorOf } from './strongest-factor';
 
 const REALM_ID = '00000000-0000-4000-8000-0000000000aa';
 const OTHER_REALM_ID = '00000000-0000-4000-8000-0000000000bb';

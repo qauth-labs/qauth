@@ -4,7 +4,6 @@ import type { WalletStatus } from '@qauth-labs/shared-interaction-contract';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { sessionProvesStrongestFactor } from './account-operation-guard';
 import { asksForWalletLink } from './authorization-actions';
 import { resolveBrowserSession } from './browser-session';
 import type { EngineMailer } from './engine-mail';
@@ -28,6 +27,7 @@ import type { QrCode } from './qr-code';
 import { requestRealm } from './request-realm';
 import { signInClientOf } from './sign-in-policy';
 import type { SignInMethod } from './sign-in-record';
+import { sessionProvesStrongestFactor } from './strongest-factor';
 import { startWalletFlow, type WalletFlowStart } from './wallet-flow-start';
 import {
   advanceWalletLinkFlow,
