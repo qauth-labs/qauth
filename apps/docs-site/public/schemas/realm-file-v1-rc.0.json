@@ -2313,6 +2313,10 @@
             },
             "additionalProperties": false
           },
+          "suspended": {
+            "description": "Whether the client is created suspended, so that it obtains no token until clients.enable lifts it: an export says so of a client that is suspended or switched off. Read only when an import creates the client; the suspension of a client the realm holds stays as it is. Left out: false.",
+            "type": "boolean"
+          },
           "service_account_roles": {
             "description": "The roles the client holds as itself, each a role of the realm or of the roles section: a role mapper puts them in its client_credentials tokens. A role is added only to a client with that grant. Left out: none.",
             "maxItems": 100,

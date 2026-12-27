@@ -386,6 +386,19 @@ describe('applyPlan (#531)', () => {
     expect(realm.plan({ clients: [WORKER] }).changes).toEqual([]);
   });
 
+  it('creates a client the file lists as suspended so, and never moves the suspension of one it holds', async () => {
+    const suspended = { ...WORKER, suspended: true };
+    const realm = new FakeRealm([]);
+    await realm.apply(realm.plan({ clients: [suspended] }));
+    const created = realm.writes.find(([what]) => what === 'create')?.[1];
+    expect(created).toMatchObject({ suspended: true, suspendedAt: expect.any(Number) });
+    // An import neither lifts a suspension nor puts one in place.
+    expect(realm.plan({ clients: [WORKER] }).changes).toEqual([]);
+    const active = new FakeRealm([]);
+    await active.apply(active.plan({ clients: [WORKER] }));
+    expect(active.plan({ clients: [suspended] }).changes).toEqual([]);
+  });
+
   it('writes the members only a realm file carries and reads them back as written', async () => {
     const entry = {
       ...APP,

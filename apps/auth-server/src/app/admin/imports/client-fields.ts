@@ -92,6 +92,11 @@ export interface ImportClientField {
    * sandbox promotion leaves out unless it is selected (ADR-019 Decision 11).
    */
   readonly environmentBound?: (before: unknown, after: unknown) => boolean;
+  /**
+   * Whether an import writes it only on a client it creates: a client the
+   * realm holds keeps its own value, and no update lists a change of it.
+   */
+  readonly createOnly?: true;
 }
 
 /** Strings in UTF-16 code unit order, as RFC 8785 orders object members. */
@@ -475,6 +480,18 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
         signInPolicyOfEntry(after as RealmFileClient['sign_in_policy'] | null)
       ),
   },
+  suspended: {
+    // As `clients.disable` is classified: a file neither suspends a client
+    // the realm holds nor lifts a suspension, which an operator placed there.
+    operation: {
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['clients.security'],
+    },
+    createOnly: true,
+    stored: (entry) => entry.suspended === true,
+    direction: requirementDirection,
+  },
   service_account_roles: {
     // As `clients.serviceAccountRoles.assign` and `.remove` are classified.
     operation: {
@@ -592,6 +609,7 @@ export function clientFieldChanges(before: StoredClient, after: StoredClient): C
   const changes: ClientFieldChange[] = [];
   for (const name of IMPORT_CLIENT_FIELD_NAMES) {
     const field: ImportClientField = IMPORT_CLIENT_FIELDS[name];
+    if (field.createOnly === true) continue;
     const was = before[name];
     const now = after[name];
     const declined = name === 'dpop_bound_access_tokens' && declinesDpopDefault(state, client);
