@@ -391,6 +391,16 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     // An account nobody has made yet may be given anything later.
     refusedForAuthority(await patch(policyManager, [entry('not-made-yet')]));
     refusedForAuthority(await patch(securityAdmin, [entry('not-made-yet')]));
+    // Nor may one that exists and holds no grant yet.
+    await app().repositories.serviceAccounts.create({
+      realmId: realm.id,
+      name: 'without-grants',
+      clientId: 'without-grants',
+      jwks: { keys: [issuerKey.jwk] },
+      createdBy: null,
+    });
+    refusedForAuthority(await patch(policyManager, [entry('without-grants')]));
+    refusedForAuthority(await patch(securityAdmin, [entry('without-grants')]));
 
     // The import is the same change.
     const exported = await send('GET', `${path}/realm-file`, policyManager);

@@ -446,8 +446,9 @@ function workloadIssuerEntries(value: unknown): Map<string, string> {
  * that issuer's tokens acts as the account, so an entry is a credential of it,
  * and the caller holds, on the realm each live grant of the account covers,
  * everything that grant gives ({@link refuseCredentialsBeyondGranter}). An
- * entry that names no account of the realm yet waits for one that may be given
- * anything, so it needs what `security-admin` gives on every realm. An entry
+ * entry that names no account of the realm yet, or one with no live grant,
+ * waits for one that may be given anything, so it needs what `security-admin`
+ * gives on every realm. An entry
  * that stays as it was, or goes, gives nothing.
  *
  * @throws ForbiddenError naming what the caller lacks
@@ -471,7 +472,11 @@ export async function refuseWorkloadIssuersBeyondGranter(
   }
   for (const name of names) {
     const account = await server.repositories.serviceAccounts.findByName(realm.id, name, tx);
-    if (account !== undefined) {
+    const grants =
+      account === undefined
+        ? []
+        : await server.repositories.adminGrants.listLive(realm.id, account.userId, tx);
+    if (account !== undefined && grants.some((grant) => grantFitsRealmRule(grant, realm))) {
       await refuseCredentialsBeyondGranter(
         server,
         granter,
@@ -489,7 +494,7 @@ export async function refuseWorkloadIssuersBeyondGranter(
       BUILT_IN_ROLES['security-admin'].permissionIds,
       EVERY_REALM,
       tx,
-      'A workload issuer trusted for a service account that does not exist yet'
+      'A workload issuer trusted for a service account that holds no grant yet'
     );
   }
 }

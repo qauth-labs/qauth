@@ -140,8 +140,9 @@ An entry gives its CI jobs everything its service account may do, so the
 admin that adds or changes one needs to hold, on each realm the account's
 grants cover, every permission they give; otherwise the change is refused
 (`403`), by a policy patch and by a realm-file import alike. An entry whose
-service account does not exist yet needs an admin that holds
-`security-admin` on every realm: create the service account first. Entries
+service account does not exist yet, or holds no grant yet, needs an admin
+that holds `security-admin` on every realm: create the service account and
+give it its grants first. Entries
 that stay as they were, and entries that go, need neither. A grant given to
 a service account later reaches the CI jobs its entries name too, so read
 the list before you give one.

@@ -389,13 +389,17 @@ async function loadPolicyState(
     request.adminPipeline?.transaction
   );
   checkPolicyPatch(request, input.body, state);
-  await refuseWorkloadIssuersBeyondGranter(
-    request.server,
-    caller,
-    caller.targetRealm,
-    policyPatchDiff(input.body, state).changes,
-    request.adminPipeline?.transaction
-  );
+  // A caller that may not make the change is refused by its classification,
+  // and learns nothing here of the service accounts.
+  if (caller.permissions.has('realms.policies.security')) {
+    await refuseWorkloadIssuersBeyondGranter(
+      request.server,
+      caller,
+      caller.targetRealm,
+      policyPatchDiff(input.body, state).changes,
+      request.adminPipeline?.transaction
+    );
+  }
   return state;
 }
 

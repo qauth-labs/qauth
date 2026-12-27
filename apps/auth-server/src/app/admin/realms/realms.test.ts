@@ -278,7 +278,10 @@ describe('the state a policy patch is checked against (#517)', () => {
   function requestFor(state: RealmPolicyState, secretStore: unknown = null, transaction?: unknown) {
     const document = structuredClone(defaultsFromEnv({}));
     return {
-      adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction },
+      adminPipeline: {
+        authority: { targetRealm: { id: REALM }, permissions: new Set() },
+        transaction,
+      },
       server: {
         realmSecretStore: secretStore,
         policyStore: {

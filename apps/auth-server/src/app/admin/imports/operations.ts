@@ -157,13 +157,17 @@ export async function refuseImportBeyondGranter(
   if (caller === undefined) {
     throw new Error('realms.imports.apply reads its realm only behind the admin pipeline');
   }
-  await refuseWorkloadIssuersBeyondGranter(
-    request.server,
-    caller,
-    caller.targetRealm,
-    plan.changes.filter((change) => change.section === 'policies'),
-    request.adminPipeline?.transaction
-  );
+  // A caller that may not make the change is refused by its classification,
+  // and learns nothing here of the service accounts.
+  if (caller.permissions.has('realms.policies.security')) {
+    await refuseWorkloadIssuersBeyondGranter(
+      request.server,
+      caller,
+      caller.targetRealm,
+      plan.changes.filter((change) => change.section === 'policies'),
+      request.adminPipeline?.transaction
+    );
+  }
   if (!changesAdminClient(plan)) return;
   await refuseAdminClientAuthority(
     request.server,

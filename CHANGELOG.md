@@ -1319,8 +1319,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Decision 7). **Breaking.** `realms.policies.update` and a realm-file import
   that add or change an entry of `admin.workloadIssuers` are refused (`403`)
   when the service account it names holds a permission the caller does not, or
-  does not exist yet and the caller does not hold `security-admin` on every
-  realm. **Upgrading:** create a service account before the entry that names it,
+  holds no grant yet and the caller does not hold `security-admin` on every
+  realm. **Upgrading:** create a service account, with its grants, before the
+  entry that names it,
   and read the entries the operator realm already has: they stay as they are.
 - **The realm's brute-force settings rule the sign-in failure ladder** ([#1603],
   ADR-017 Decision 7, ADR-020 §3). **Breaking.** They ruled the lockout of the
