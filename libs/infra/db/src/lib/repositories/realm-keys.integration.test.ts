@@ -18,7 +18,7 @@ import { Pool } from 'pg';
 import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { NewRealmKey, RealmKeysRepository } from '../../types';
-import { realms } from '../schema';
+import { realmKeyDenylist, realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 import { createRealmKeysRepository } from './realm-keys.repository';
 import {
@@ -27,7 +27,8 @@ import {
 } from './realm-public-keys.repository';
 
 const PUBLIC_JWK = { kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' };
-const PUBLISH_AT = 1_800_000_000_000;
+/** Far ahead, so what a test dates by it is never past the denylist's window. */
+const PUBLISH_AT = 4_000_000_000_000;
 
 describe('realm_keys integration (real Postgres)', () => {
   let ctx: IntegrationDb | undefined;
@@ -984,6 +985,48 @@ describe('realm_keys integration (real Postgres)', () => {
 
       await ctx!.database.db.delete(realms).where(eq(realms.id, realmId));
       expect(await publicRepo.listDenied()).toEqual([]);
+    });
+
+    it('lists a denied kid while a node may still hold its key, and counts the retirements since a time', async () => {
+      const publicRepo = createRealmPublicKeysRepository(ctx!.database.db);
+      const realmId = await seedRealm();
+      const other = await seedRealm();
+      const now = Date.now();
+      const day = 86_400_000;
+      const retire = async (realm: string, at: number) => {
+        const key = await keys.create({
+          key: keyRow(realm, { publishAt: at - day }),
+          publicJwk: PUBLIC_JWK,
+        });
+        await keys.markCompromised(realm, key.kid, at);
+        return key.kid;
+      };
+      const old = await retire(realmId, now - 31 * day);
+      const recent = await retire(realmId, now - 29 * day);
+      const today = await retire(realmId, now);
+      await retire(other, now);
+
+      const denied = (await publicRepo.listDenied()).filter((row) => row.realmId === realmId);
+      expect(denied.map(({ kid }) => kid).sort()).toEqual([recent, today].sort());
+
+      // A denied kid whose key is not marked compromised stays, whatever its age.
+      const revived = await keys.create({
+        key: keyRow(realmId, { publishAt: now }),
+        publicJwk: PUBLIC_JWK,
+      });
+      await ctx!.database.db.insert(realmKeyDenylist).values({
+        realmId,
+        kid: revived.kid,
+        purpose: 'token_signing',
+        algorithm: 'EdDSA',
+        deniedAt: now - 400 * day,
+      });
+      const kids = (await publicRepo.listDenied()).map(({ kid }) => kid);
+      expect(kids).toContain(revived.kid);
+      expect(kids).not.toContain(old);
+
+      expect(await publicRepo.countRetirementsSince(realmId, now - day)).toBe(1);
+      expect(await publicRepo.countRetirementsSince(realmId, now - 30 * day)).toBe(2);
     });
 
     it('deleteByScope removes one scope and its public rows, and nothing else', async () => {

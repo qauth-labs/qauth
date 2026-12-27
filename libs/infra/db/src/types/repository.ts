@@ -2223,11 +2223,19 @@ export interface RealmPublicKeysRepository {
    */
   listShortRsaKeysInUse(maxModulusBits: number, tx?: DbClient): Promise<RealmRsaKeyInUse[]>;
   /**
-   * Every `kid` an emergency retirement denied (`realm_key_denylist`, #551),
-   * in every realm, ordered by realm and `kid`: what each process's denylist
-   * reads, through its Redis copy, every few seconds.
+   * The `kid`s emergency retirements denied (`realm_key_denylist`, #551), in
+   * every realm, ordered by realm and `kid`: what each process's denylist
+   * reads, through its Redis copy, every few seconds. Those of the last 30
+   * days (`KEY_DENYLIST_WINDOW_MS`), and any older one whose published key is
+   * not marked compromised, so the list does not grow with every retirement
+   * ever made.
    */
   listDenied(tx?: DbClient): Promise<DeniedRealmKey[]>;
+  /**
+   * How many emergency retirements the realm has had since `since` (epoch ms),
+   * a hybrid set retired together counted once.
+   */
+  countRetirementsSince(realmId: string, since: number, tx?: DbClient): Promise<number>;
   /**
    * Every key of a realm, the ones that are never published too, as an admin
    * may see it (#1510): which key, what for, its state and its dates, ordered
