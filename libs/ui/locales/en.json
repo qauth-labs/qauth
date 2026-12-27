@@ -5395,6 +5395,18 @@
     "message": "The console signs you in on your realm's sign-in page, where you confirm with your passkey.",
     "description": "The second line of the same page. A passkey is the sign-in key on a phone, a computer or a security key that an admin account needs."
   },
+  "admin.arrival.title": {
+    "message": "Continue to the admin console",
+    "description": "Title and heading of the page a signed-in admin sees first when a link on another site opened a page of the admin console."
+  },
+  "admin.arrival.body": {
+    "message": "Another site opened this page. Continue if you followed a link to it; otherwise close this window.",
+    "description": "What happened and what to do, on the same page."
+  },
+  "admin.arrival.continue": {
+    "message": "Continue",
+    "description": "The link on the same page that opens the page of the console."
+  },
   "admin.error.not-found.title": {
     "message": "Page not found",
     "description": "Heading of the admin console's error page for an address that has no page."

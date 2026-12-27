@@ -553,11 +553,12 @@ never says the change was not made: it says it may have been, and to reload the 
 
 Every answer carries these headers (`src/server/headers.ts`), whichever rule gave it:
 
-| Header                    | Value                                                                                                                                                                                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Content-Security-Policy` | `default-src 'none'; script-src 'self' 'nonce-<new for each answer>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self' <realm origin>; base-uri 'none'; object-src 'none'; frame-ancestors 'none'` |
-| `Referrer-Policy`         | `no-referrer`                                                                                                                                                                                                                               |
-| `X-Content-Type-Options`  | `nosniff`                                                                                                                                                                                                                                   |
+| Header                       | Value                                                                                                                                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Security-Policy`    | `default-src 'none'; script-src 'self' 'nonce-<new for each answer>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self' <realm origin>; base-uri 'none'; object-src 'none'; frame-ancestors 'none'` |
+| `Referrer-Policy`            | `no-referrer`                                                                                                                                                                                                                               |
+| `Cross-Origin-Opener-Policy` | `same-origin`                                                                                                                                                                                                                               |
+| `X-Content-Type-Options`     | `nosniff`                                                                                                                                                                                                                                   |
 
 `form-action` names the realm's origin when sign-in is set up and the realm is on another origin:
 Chromium and WebKit apply it to the redirects that follow a form submission too, and the sign-out

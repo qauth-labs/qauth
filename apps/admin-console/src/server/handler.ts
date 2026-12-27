@@ -2,6 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
 
+import {
+  clearArrivalCookie,
+  comesFromAnotherSite,
+  followsSignIn,
+  onwardAddress,
+  openedBy,
+} from './arrival';
 import { answerBrandLogoImage, brandLogoInputOf, runBrandLogoAction } from './brand-logo';
 import { BRAND_LOGO_ACTION_PATH, brandLogoSchemeOf } from './brand-logo-path';
 import { answerClientLogoImage, clientLogoInputOf, runClientLogoAction } from './client-logo';
@@ -16,7 +23,7 @@ import {
   type SignedInAdmin,
 } from './console-auth';
 import { isCsrfValue } from './csrf';
-import { errorResponse } from './error-document';
+import { arrivalResponse, errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { MAX_PROVIDER_TEST_BODY_BYTES, PROVIDER_TEST_ACTION_PATH } from './identity-provider-path';
 import { providerTestInputOf, runProviderTest } from './identity-providers';
@@ -251,7 +258,10 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    `GET /clients/<id>/logo`, a stored logo's PNG (`brand-logo.ts`, #695;
  *    `client-logo.ts`, #1511), each made from the console's
  *    own pages or typed by the admin (`Sec-Fetch-Site`), for a signed-in admin.
- * 10. Everything else is a page: `render` answers it, `no-store`. A signed-in
+ * 10. Everything else is a page: `render` answers it, `no-store`. When another
+ *    site opened it (`Sec-Fetch-Site: cross-site` or `same-site`) and the request has a session,
+ *    a page with a link to it comes first, which calls no API (`arrival.ts`); the
+ *    page a sign-in returns to is let through. A signed-in
  *    page redirects to the signed-out page while the request has no session.
  *    A page that fails gets a `500` error page and a log line.
  *
@@ -296,7 +306,7 @@ export function createConsoleHandler(
       nonce,
       log,
       url: new URL(request.url),
-      fetchSite: request.headers.get('sec-fetch-site'),
+      fetchSite: openedBy(request),
       signedIn: () => {
         signedIn ??= auth === undefined ? Promise.resolve(undefined) : auth.signedIn(request);
         return signedIn;
@@ -382,6 +392,9 @@ export function createConsoleHandler(
       // number, and each callback makes a token request to the realm: a browser
       // may make only so many of either.
       const starts = pathname === LOGIN_PATH;
+      if (starts && comesFromAnotherSite(request) && (await signedIn()) !== undefined) {
+        return arrivalAt(request, auth, locale);
+      }
       const decision = (starts ? signInLimit : callbackLimit)(clientAddress(request));
       if (!decision.allowed) {
         if (decision.firstRefusal) {
@@ -410,6 +423,38 @@ export function createConsoleHandler(
     const pictured = clientOfLogoPath(pathname);
     if (pictured !== undefined) return answerClientLogoImage(request, pictured, traceId, locale);
 
+    // A signed-in page calls the admin API, so another site's link gets a page
+    // that leads on to it instead; a sign-in's return goes through, once.
+    const secure = auth !== undefined && auth.settings.publicOrigin.startsWith('https:');
+    const arrives = auth !== undefined && followsSignIn(request, secure);
+    if (
+      auth !== undefined &&
+      !arrives &&
+      pathname !== SIGNED_OUT_PATH &&
+      comesFromAnotherSite(request) &&
+      (await signedIn()) !== undefined
+    ) {
+      return arrivalAt(request, auth, locale);
+    }
+
+    const page = await renderPage(request, pathname, traceId, locale);
+    if (arrives) page.headers.append('set-cookie', clearArrivalCookie(secure));
+    return page;
+  }
+
+  /** The page that leads on to the address of `request`, which another site opened. */
+  function arrivalAt(request: Request, { settings }: ConsoleAuth, locale: string): Response {
+    const { pathname, search } = new URL(request.url);
+    return arrivalResponse(onwardAddress(`${settings.publicOrigin}${pathname}${search}`), locale);
+  }
+
+  /** The page `render` answers, `no-store`; the `500` error page when it fails. */
+  async function renderPage(
+    request: Request,
+    pathname: string,
+    traceId: string,
+    locale: string
+  ): Promise<Response> {
     let response: Response;
     try {
       response = await options.render(request);

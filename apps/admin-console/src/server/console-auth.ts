@@ -18,6 +18,7 @@ import {
   type SessionStore,
 } from '@qauth-labs/node';
 
+import { arrivalCookie } from './arrival';
 import { csrfValue } from './csrf';
 import { withVisitorAddress } from './forwarded-address';
 import type { LogFields, Logger } from './log';
@@ -242,7 +243,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         return seeOther(FAILED_SIGN_IN_PATH, [client.login.clearCookie()]);
       }
       const { cookie } = await sessions.create(result, request);
-      return seeOther(result.returnTo, [result.clearCookie, cookie]);
+      return seeOther(result.returnTo, [result.clearCookie, cookie, arrivalCookie(secure)]);
     },
 
     async logout(signedIn) {
