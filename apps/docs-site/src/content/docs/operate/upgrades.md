@@ -4286,6 +4286,13 @@ at most 5,000 changes, and an answer names the first 100 problems of a file.
 Split a larger import into several files, each without `prune`. The seed on the
 host has no such limit on entries.
 
+### Sign-ins waiting for a password check
+
+At most `PASSWORD_SIGN_IN_QUEUE_LIMIT` sign-ins (64 when unset) wait for a
+password check in one process. Past it a sign-in is answered that the service is
+busy (`503` with `Retry-After`), which counts as no failed attempt. Raise it for
+a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

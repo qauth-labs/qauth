@@ -1531,7 +1531,9 @@ This Docker setup is designed for **local development**. For production:
    concurrent check holds `PASSWORD_MEMORY_COST` (64 MiB by default), so raise
    the memory limit with it.
 
-   Checks beyond the running ones wait in a queue. A client-secret check
+   Checks beyond the running ones wait in queues: one for client secrets, one
+   for sign-ins and one for the rest, such as the hash of a new password. A
+   free thread goes to each in turn. A client-secret check
    (`/oauth/token`, `/oauth/introspect`, `/oauth/revoke`) that would wait
    behind `PASSWORD_HASH_QUEUE_LIMIT` others (32 by default) is refused at
    once, before any hash, with `503 Service Unavailable`,
@@ -1539,10 +1541,13 @@ This Docker setup is designed for **local development**. For production:
    waiting until its caller times out. Each refusal is logged at `warn` with
    the client and the queue length, and counted in
    `qauth_client_secret_checks_shed_total` (see
-   [Observability](/operate/observability/#metrics-get-internalmetrics)). Sign-ins and
-   registrations are not refused: they wait their turn, and count toward the
-   queue while they wait. Raise the limit if legitimate clients see these
-   refusals while the host has CPU to spare; lower it to fail faster.
+   [Observability](/operate/observability/#metrics-get-internalmetrics)). A
+   sign-in that would wait behind `PASSWORD_SIGN_IN_QUEUE_LIMIT` others (64 by
+   default) is refused with `503` and `Retry-After` too, whether or not its
+   address has an account, and logged at `error` as
+   `sign-in engine store unavailable` with `The Argon2 queue is full`. Raise a
+   limit if legitimate clients or people see these refusals while the host has
+   CPU to spare; lower it to fail faster.
 
 7. **Set up monitoring** (Prometheus, Grafana)
 8. **Enable logging aggregation** (ELK, Loki)

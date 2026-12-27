@@ -56,7 +56,7 @@ import { isClientUsable } from './client-status';
  * rather than a reliance on the sentinel never matching.
  *
  * The secret check is shed rather than queued (#751): when
- * `PASSWORD_HASH_QUEUE_LIMIT` Argon2 jobs already wait for a thread, it throws
+ * `PASSWORD_HASH_QUEUE_LIMIT` such checks already wait for a thread, it throws
  * {@link TemporarilyUnavailableError} (503 with `Retry-After`) before any hash
  * is computed, and counts the refusal. Only a client that exists, is usable
  * and authenticates with a secret gets that far; every other request is the
@@ -116,7 +116,7 @@ async function verifyClientSecret(
 ): Promise<boolean> {
   try {
     return await fastify.passwordHasher.verifyPassword(secretHash, presented, {
-      shedWhenQueueFull: true,
+      queue: 'client_secret',
     });
   } catch (error) {
     if (!(error instanceof Argon2QueueFullError)) throw error;

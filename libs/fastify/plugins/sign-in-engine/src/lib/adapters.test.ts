@@ -498,9 +498,29 @@ describe('the Argon2id password verifier', () => {
     const [secret] = defined(argon.hashPassword.mock.calls[0]);
     expect(secret).toMatch(/^[0-9a-f]{64}$/);
     expect(argon.verifyPassword.mock.calls).toEqual([
-      [`hash:${secret}`, 'guess-1'],
-      [`hash:${secret}`, 'guess-2'],
+      [`hash:${secret}`, 'guess-1', { queue: 'sign_in' }],
+      [`hash:${secret}`, 'guess-2', { queue: 'sign_in' }],
     ]);
+  });
+
+  it('fails alike for an account and for none when the sign-in queue is full', async () => {
+    const argon = hasher();
+    const verifier = createArgon2PasswordVerifier(argon, log());
+    await verifier.verify('hash:right', 'right');
+    expect(argon.verifyPassword).toHaveBeenLastCalledWith('hash:right', 'right', {
+      queue: 'sign_in',
+    });
+    const full = Object.assign(new Error('The Argon2 queue is full'), {
+      name: 'Argon2QueueFullError',
+    });
+    argon.verifyPassword.mockRejectedValue(full);
+    const busy = { name: 'PasswordCheckBusyError', cause: full };
+    await expect(verifier.verify('hash:right', 'right')).rejects.toMatchObject(busy);
+    await expect(verifier.verifyDecoy('guess')).rejects.toMatchObject(busy);
+    // Any other failure stays what it is.
+    const broken = new Error('argon2 failed');
+    argon.verifyPassword.mockRejectedValue(broken);
+    await expect(verifier.verify('hash:right', 'right')).rejects.toBe(broken);
   });
 
   it('swallows a failure to make the dummy hash, and still spends one Argon2id computation on that miss', async () => {

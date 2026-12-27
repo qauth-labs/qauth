@@ -232,6 +232,7 @@ services:
       # Client-secret checks beyond this many waiting Argon2 jobs answer 503
       # with Retry-After at once instead of queueing.
       PASSWORD_HASH_QUEUE_LIMIT: ${PASSWORD_HASH_QUEUE_LIMIT:-32}
+      PASSWORD_SIGN_IN_QUEUE_LIMIT: ${PASSWORD_SIGN_IN_QUEUE_LIMIT:-64}
       # Node's libuv thread pool; Argon2 uses half of it. Raise it to the
       # core count on a host with four or more cores.
       UV_THREADPOOL_SIZE: ${UV_THREADPOOL_SIZE:-4}

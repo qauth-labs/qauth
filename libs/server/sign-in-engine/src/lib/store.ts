@@ -17,6 +17,25 @@ export class SignInStoreUnavailableError extends Error {
 }
 
 /**
+ * What the password verifier throws when it is too busy to take a check: no
+ * password was compared. The round is refused as `unavailable`, as for any
+ * failed port, and the attempt it reserved is taken back.
+ */
+export class PasswordCheckBusyError extends Error {
+  constructor(cause: unknown) {
+    super('sign-in engine: the password verifier takes no more checks now', { cause });
+    this.name = 'PasswordCheckBusyError';
+  }
+}
+
+/** Whether a round failed because its password check was never taken. */
+export function isPasswordCheckBusy(error: unknown): boolean {
+  return (
+    error instanceof SignInStoreUnavailableError && error.cause instanceof PasswordCheckBusyError
+  );
+}
+
+/**
  * Call a port, and turn whatever it throws into a
  * {@link SignInStoreUnavailableError}. A step handler wraps every store it
  * calls in it, as the engine does.

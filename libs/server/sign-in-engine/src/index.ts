@@ -279,7 +279,7 @@ export {
 } from './lib/steps/handler';
 export { createPasskeyStep, holdsUsablePasskey } from './lib/steps/passkey';
 export { createTotpStep, holdsTotp, holdsUsableTotp } from './lib/steps/totp';
-export { fromStore, SignInStoreUnavailableError } from './lib/store';
+export { fromStore, PasswordCheckBusyError, SignInStoreUnavailableError } from './lib/store';
 export {
   createTotpService,
   hotp,

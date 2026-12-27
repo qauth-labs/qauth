@@ -1257,9 +1257,11 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
         memoryCost: env.PASSWORD_MEMORY_COST,
         timeCost: env.PASSWORD_TIME_COST,
         parallelism: env.PASSWORD_PARALLELISM,
-        // Client-secret checks beyond this many waiting Argon2 jobs are shed
-        // with 503 and `Retry-After` (#751); see `helpers/client-auth.ts`.
+        // Client-secret checks and sign-in checks wait in queues of their own;
+        // past its limit, each is refused with 503 and `Retry-After` (#751);
+        // see `helpers/client-auth.ts`.
         queueLimit: env.PASSWORD_HASH_QUEUE_LIMIT,
+        signInQueueLimit: env.PASSWORD_SIGN_IN_QUEUE_LIMIT,
       },
       // No password policy here: each realm sets its own minimum length and
       // lowest score (`password.minLength`, `password.minScore`, #528, #634),

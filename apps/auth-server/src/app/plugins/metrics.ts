@@ -24,7 +24,7 @@ export interface AppMetrics {
   tokensIssued: Counter<'type' | 'grant_type'>;
   /**
    * Client-secret checks refused with 503 before any hash was computed,
-   * because `PASSWORD_HASH_QUEUE_LIMIT` Argon2 jobs were already waiting
+   * because `PASSWORD_HASH_QUEUE_LIMIT` of them were already waiting
    * (#751).
    */
   clientSecretChecksShed: Counter;

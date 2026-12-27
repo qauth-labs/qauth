@@ -352,7 +352,7 @@ describe('token endpoint — HARD FLOORS hold even for a development client (#19
       'argon2-hash',
       'the-secret',
       {
-        shedWhenQueueFull: true,
+        queue: 'client_secret',
       }
     );
   });

@@ -185,6 +185,13 @@ export function createMemoryLadder(
             return { ceilingReached: false };
           }
           const current = live(key);
+          if (outcome === 'withdrawn') {
+            if (current !== undefined && current.run === run) {
+              if (current.failures <= 1) counters.delete(key);
+              else counters.set(key, { ...current, failures: current.failures - 1 });
+            }
+            return { ceilingReached: false };
+          }
           return {
             ceilingReached:
               policy.hardCeiling !== null &&

@@ -16,7 +16,7 @@ import type {
   PasswordVerifier,
   SignInAccount,
 } from '../ports';
-import { fromStore, SignInStoreUnavailableError } from '../store';
+import { fromStore, isPasswordCheckBusy, SignInStoreUnavailableError } from '../store';
 import type { StepHandler, StepVerdict, VerdictAudit } from './handler';
 
 /** What the password step needs. */
@@ -125,7 +125,7 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
   };
   const settle = async (
     reservation: LadderReservation,
-    outcome: 'success' | 'failure',
+    outcome: 'success' | 'failure' | 'withdrawn',
     options?: LadderSuccessOptions
   ): Promise<LadderSettlement> => {
     try {
@@ -185,13 +185,19 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
       const presented = read.answer.password;
       let valid = false;
       let asHashed = presented;
-      if (hash === null) {
-        await fromStore('passwords', () => deps.passwords.verifyDecoy(presented));
-      } else {
-        // In NFC when the credential records the marker of the one password
-        // policy, as typed when it records none (#634).
-        asHashed = passwordForVerification(presented, password?.normalization);
-        valid = await fromStore('passwords', () => deps.passwords.verify(hash, asHashed));
+      try {
+        if (hash === null) {
+          await fromStore('passwords', () => deps.passwords.verifyDecoy(presented));
+        } else {
+          // In NFC when the credential records the marker of the one password
+          // policy, as typed when it records none (#634).
+          asHashed = passwordForVerification(presented, password?.normalization);
+          valid = await fromStore('passwords', () => deps.passwords.verify(hash, asHashed));
+        }
+      } catch (error) {
+        // Never compared, for an account and for none alike: no attempt.
+        if (isPasswordCheckBusy(error)) await settle(reservation, 'withdrawn');
+        throw error;
       }
 
       const target = (userId: string) => ({ realmId: round.realmId, userId, identifier });

@@ -1683,7 +1683,7 @@ describe('POST /oauth/token route — client_credentials grant', () => {
       'client id with space'
     );
     expect(fastify.passwordHasher.verifyPassword).toHaveBeenCalledWith('hash', 'p@ss:word', {
-      shedWhenQueueFull: true,
+      queue: 'client_secret',
     });
   });
 

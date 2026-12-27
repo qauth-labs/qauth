@@ -116,11 +116,21 @@ export const passwordEnvSchema = z.object({
   PASSWORD_PARALLELISM: z.coerce.number().int().min(1).default(4),
 
   /**
-   * How many Argon2 jobs may wait for a free slot before a client-secret
-   * check is refused with 503 and `Retry-After` instead of joining the queue
-   * (#751). `0` refuses one whenever every slot is busy.
+   * How many client-secret checks may wait for a free Argon2 slot before a
+   * further one is refused with 503 and `Retry-After` instead of joining the
+   * queue (#751). `0` refuses one whenever every slot is busy.
    */
   PASSWORD_HASH_QUEUE_LIMIT: z.coerce.number().int().min(0).default(32),
+
+  /**
+   * The same for the password checks of sign-ins, which wait in a queue of
+   * their own. At least 1: with none, two people could not sign in at once
+   * on a busy server. Blank is unset, so the default.
+   */
+  PASSWORD_SIGN_IN_QUEUE_LIMIT: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().int().min(1).default(64)
+  ),
 });
 
 /**

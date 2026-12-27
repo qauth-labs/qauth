@@ -134,7 +134,7 @@ import { createIdentifierStep } from './steps/identifier';
 import { createPasskeyStep, holdsPasskey, holdsUsablePasskey } from './steps/passkey';
 import { createPasswordStep } from './steps/password';
 import { createTotpStep, holdsTotp, holdsUsableTotp } from './steps/totp';
-import { fromStore, SignInStoreUnavailableError } from './store';
+import { fromStore, isPasswordCheckBusy, SignInStoreUnavailableError } from './store';
 import {
   type CeremonyStep,
   freezeTransaction,
@@ -1792,10 +1792,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           state.transaction = { ...state.transaction, ceremony: undefined };
         }
       }
-      const verdict: StepVerdict = await handler.verify(round, {
-        params: read.params,
-        answer: read.answer,
-      });
+      let verdict: StepVerdict;
+      try {
+        verdict = await handler.verify(round, { params: read.params, answer: read.answer });
+      } catch (error) {
+        if (isPasswordCheckBusy(error)) await settleRound(reservation, 'withdrawn');
+        throw error;
+      }
       // A credential that was checked spends the bot challenge passed for it.
       if (credential && verdict.kind !== 'throttled') spendChallenge();
       switch (verdict.kind) {

@@ -33,12 +33,13 @@ export const passwordHashConfigSchema = z.object({
     .min(1, 'Parallelism must be at least 1')
     .max(255, 'Parallelism must not exceed 255'),
   /**
-   * How many password-hash jobs may wait for a free slot before a verification that
-   * asks to be shed (`shedWhenQueueFull`) is refused instead of queued
-   * (default: 32). `0` refuses it whenever every slot is busy. Jobs that do not
-   * ask to be shed always queue, and count toward the limit while they wait.
+   * How many client-secret checks may wait for a free slot before a further
+   * one is refused instead of queued (default: 32). `0` refuses one whenever
+   * every slot is busy. Only the `client_secret` queue counts.
    */
   queueLimit: z.number().int().min(0, 'Queue limit must not be negative'),
+  /** The same for the sign-in checks of the `sign_in` queue (default: 64). */
+  signInQueueLimit: z.number().int().min(0, 'Sign-in queue limit must not be negative'),
 });
 
 /**
@@ -68,13 +69,13 @@ export interface PasswordHasher {
   /**
    * Verify a password against a hash: an Argon2id one, or a PBKDF2 one an
    * import took over (`readPbkdf2Hash`). Both run in the same slots and wait
-   * in the same queue.
+   * in the same queues.
    *
    * @param hashedPassword - Previously hashed password string
    * @param plainPassword - Plain text password to verify
    * @param options - See {@link VerifyPasswordOptions}
    * @returns True if password matches, false otherwise (including invalid hash format)
-   * @throws {Argon2QueueFullError} Only with `shedWhenQueueFull`, when the queue is full
+   * @throws {Argon2QueueFullError} Only with `queue`, when that queue is full
    */
   verifyPassword(
     hashedPassword: string,
@@ -108,24 +109,31 @@ export interface PasswordHasher {
  */
 export interface VerifyPasswordOptions {
   /**
-   * Refuse the verification with {@link Argon2QueueFullError}, before any hash
-   * is computed, when every Argon2 slot is busy and `queueLimit` jobs already
-   * wait for one. Without it the verification waits for its turn however long
-   * the queue is.
+   * The bounded queue the verification waits in ({@link PasswordQueue}). It is
+   * refused with {@link Argon2QueueFullError}, before any hash is computed,
+   * when every Argon2 slot is busy and that queue holds its limit. Without it
+   * the verification waits for its turn however many wait.
    */
-  shedWhenQueueFull?: boolean;
+  queue?: PasswordQueue;
 }
 
 /**
- * Thrown by {@link PasswordHasher.verifyPassword} for a verification that
- * asked to be shed (`shedWhenQueueFull`) while the Argon2 queue was full. No
+ * The bounded queues of the Argon2 slots: `sign_in` for the password checks of
+ * a sign-in, `client_secret` for those of a client. Each has its own limit, and
+ * neither can keep the other from the slots.
+ */
+export type PasswordQueue = 'sign_in' | 'client_secret';
+
+/**
+ * Thrown by {@link PasswordHasher.verifyPassword} for a verification whose
+ * bounded queue ({@link PasswordQueue}) was full. No
  * hash was computed and the verification holds no slot: the caller may answer
  * at once, for example with `503 Service Unavailable`.
  */
 export class Argon2QueueFullError extends Error {
-  /** The Argon2 jobs waiting for a slot when the verification was refused. */
+  /** The jobs waiting in its queue when the verification was refused. */
   readonly queued: number;
-  /** The configured `queueLimit`. */
+  /** That queue's configured limit. */
   readonly queueLimit: number;
 
   constructor(queued: number, queueLimit: number) {
@@ -146,6 +154,7 @@ export const DEFAULT_PASSWORD_CONFIG: PasswordHashConfig = {
   timeCost: 3,
   parallelism: 4,
   queueLimit: 32,
+  signInQueueLimit: 64,
 };
 
 /**
@@ -161,10 +170,11 @@ export const DEFAULT_PASSWORD_CONFIG: PasswordHashConfig = {
  * unbounded, a burst of client secrets or passwords that stays inside the
  * per-route rate limits fills the pool and stalls every token check on the
  * server for seconds. Half the pool is kept free for everything else; the
- * surplus waits in a FIFO queue here instead of in libuv's. A verification
- * may ask to be refused rather than wait when that queue already holds
- * `queueLimit` jobs (`shedWhenQueueFull`), so a burst of client secrets fails
- * fast instead of waiting until its callers time out.
+ * surplus waits in queues here instead of in libuv's. Sign-in checks and
+ * client-secret checks wait in bounded queues of their own
+ * ({@link PasswordQueue}), so a burst fails fast instead of waiting until its
+ * callers time out; every other job waits in a third, unbounded one. A free
+ * slot goes to the queues in turn, so a burst in one never holds up another.
  *
  * The limit is process-wide, not per hasher, because the pool is. It reads
  * `UV_THREADPOOL_SIZE` directly because that is Node's own setting, which
@@ -173,29 +183,52 @@ export const DEFAULT_PASSWORD_CONFIG: PasswordHashConfig = {
 const LIBUV_THREADPOOL_SIZE = Number(process.env['UV_THREADPOOL_SIZE']) || 4;
 const MAX_CONCURRENT_ARGON2_JOBS = Math.max(1, Math.floor(LIBUV_THREADPOOL_SIZE / 2));
 let runningArgon2Jobs = 0;
-const waitingArgon2Jobs: Array<() => void> = [];
+type QueueName = PasswordQueue | 'other';
+/** The waiting jobs, the queue whose turn is next first. */
+const waitingArgon2Jobs: { readonly name: QueueName; readonly jobs: Array<() => void> }[] = [
+  { name: 'client_secret', jobs: [] },
+  { name: 'sign_in', jobs: [] },
+  { name: 'other', jobs: [] },
+];
+
+/** Take the next waiting job: the first of the queue whose turn it is, which goes last then. */
+function nextWaitingJob(): (() => void) | undefined {
+  const turn = waitingArgon2Jobs.findIndex(({ jobs }) => jobs.length > 0);
+  if (turn < 0) return undefined;
+  const [queue] = waitingArgon2Jobs.splice(turn, 1);
+  if (queue === undefined) return undefined;
+  waitingArgon2Jobs.push(queue);
+  return queue.jobs.shift();
+}
 
 /**
- * Run `job` once an Argon2 slot is free. Slots are handed over in FIFO order.
+ * Run `job` once an Argon2 slot is free. Each queue is served in FIFO order,
+ * and the queues in turn.
  *
- * With a `queueLimit`, a job that would have to wait behind that many others
- * is refused with {@link Argon2QueueFullError} instead, before it runs and
+ * In a `bounded` queue, a job that would have to wait behind `limit` others of
+ * it is refused with {@link Argon2QueueFullError} instead, before it runs and
  * without taking a slot or a place in the queue.
  */
-async function withArgon2Slot<T>(job: () => Promise<T>, queueLimit?: number): Promise<T> {
+async function withArgon2Slot<T>(
+  job: () => Promise<T>,
+  bounded?: { readonly queue: PasswordQueue; readonly limit: number }
+): Promise<T> {
   if (runningArgon2Jobs < MAX_CONCURRENT_ARGON2_JOBS) {
     runningArgon2Jobs++;
   } else {
-    if (queueLimit !== undefined && waitingArgon2Jobs.length >= queueLimit) {
-      throw new Argon2QueueFullError(waitingArgon2Jobs.length, queueLimit);
+    const name: QueueName = bounded?.queue ?? 'other';
+    const waiting = waitingArgon2Jobs.find((queue) => queue.name === name)?.jobs;
+    if (waiting === undefined) throw new Error('not an Argon2 queue');
+    if (bounded !== undefined && waiting.length >= bounded.limit) {
+      throw new Argon2QueueFullError(waiting.length, bounded.limit);
     }
     // The finishing job hands its slot straight over, so the count stays put.
-    await new Promise<void>((resolve) => waitingArgon2Jobs.push(resolve));
+    await new Promise<void>((resolve) => waiting.push(resolve));
   }
   try {
     return await job();
   } finally {
-    const next = waitingArgon2Jobs.shift();
+    const next = nextWaitingJob();
     if (next) {
       next();
     } else {
@@ -253,6 +286,10 @@ export function createPasswordHasher(config?: Partial<PasswordHashConfig>): Pass
   // Merge with defaults and validate configuration
   const finalConfig = { ...DEFAULT_PASSWORD_CONFIG, ...config };
   const validatedConfig = passwordHashConfigSchema.parse(finalConfig);
+  const limits: Record<PasswordQueue, number> = {
+    client_secret: validatedConfig.queueLimit,
+    sign_in: validatedConfig.signInQueueLimit,
+  };
   return {
     async hashPassword(password: string): Promise<string> {
       try {
@@ -283,7 +320,9 @@ export function createPasswordHasher(config?: Partial<PasswordHashConfig>): Pass
             pbkdf2 === undefined
               ? verify(hashedPassword, plainPassword)
               : verifyPbkdf2(pbkdf2, plainPassword),
-          options?.shedWhenQueueFull ? validatedConfig.queueLimit : undefined
+          options?.queue === undefined
+            ? undefined
+            : { queue: options.queue, limit: limits[options.queue] }
         );
       } catch (error) {
         // A shed verification is no answer about the password: the caller

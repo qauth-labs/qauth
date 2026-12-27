@@ -1540,6 +1540,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Sign-ins and client secrets wait in queues of their own for a password
+  check.** The two, and the server's other password hashing, are served in
+  turn, so a rush of one delays the others by one turn at most.
+  `PASSWORD_SIGN_IN_QUEUE_LIMIT` (64) bounds the sign-ins that wait: past it a
+  sign-in is answered that the service is busy, and can be tried again.
 - **An account keeps its claim when an admin changes its proved address.** Until
   the new address is proved, no registration or password reset at it ends or
   resets the account. The person signs in with their password, or opens a reset

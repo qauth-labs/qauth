@@ -431,7 +431,7 @@ each list as **open** — a new call site can add a value without a schema chang
 - `qauth_client_secret_checks_shed_total` counts the client-secret checks at
   `/oauth/token`, `/oauth/introspect` and `/oauth/revoke` that were answered
   `503` with `Retry-After` before any hash, because `PASSWORD_HASH_QUEUE_LIMIT`
-  Argon2id checks were already waiting. A steady rise means the host checks
+  client-secret checks were already waiting. A steady rise means the host checks
   secrets more slowly than clients present them; see
   [Production considerations](/operate/docker/#production-considerations)
   for `UV_THREADPOOL_SIZE` and the limit.

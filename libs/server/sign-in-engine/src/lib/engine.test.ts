@@ -47,6 +47,7 @@ import type { RoundAnswer, RoundContext, RoundResult } from './round';
 import { createRoundLimiter, ROUND_LIMIT_POLICY } from './round-limits';
 import { createCaptchaStep } from './steps/captcha';
 import type { AnyStepHandler, StepHandler, StepVerdict } from './steps/handler';
+import { PasswordCheckBusyError } from './store';
 import { SIGN_IN_TRANSACTION_MAX_AGE_MS, type SignInTransaction } from './transaction';
 
 const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
@@ -1369,6 +1370,51 @@ describe('the hooks', () => {
       'verify',
       'settle:success',
     ]);
+  });
+
+  it('takes the attempt back from the ladder and the limiters when no check was taken, for an account and for none', async () => {
+    for (const identifier of [IDENTIFIER, 'nobody@example.com']) {
+      const events: string[] = [];
+      const built = build(undefined, {
+        hooks: {
+          ladder: {
+            reserve: async () => ({
+              kind: 'reserved',
+              settle: async (outcome) => {
+                events.push(`ladder:${outcome}`);
+                return NOTHING_DUE;
+              },
+            }),
+          },
+          limits: {
+            round: async () => ({ kind: 'continue' }),
+            reserve: async () => ({
+              kind: 'reserved',
+              settle: async (outcome) => {
+                events.push(`limits:${outcome}`);
+              },
+            }),
+          },
+        },
+      });
+      const busy = async () => {
+        throw new PasswordCheckBusyError(new Error('full'));
+      };
+      built.passwords.verify = busy;
+      built.passwords.verifyDecoy = busy;
+      const first = await built.engine.advance(null, null, {
+        ...context(),
+        loginHint: identifier,
+      });
+      if (first.transaction === null) throw new Error('no transaction');
+      const refused = await built.engine.advance(
+        first.transaction,
+        { step: STEP_URNS.password, fields: { password: PASSWORD } },
+        context()
+      );
+      expect(refused).toMatchObject({ kind: 'refused', reason: 'unavailable' });
+      expect(events).toEqual(['ladder:withdrawn', 'limits:withdrawn']);
+    }
   });
 
   it('refuses an attempt inside the ladder’s wait unverified, alike for every account', async () => {

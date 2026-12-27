@@ -224,7 +224,7 @@ describe('authenticateClient', () => {
       })
     ).rejects.toThrow(InvalidClientError);
     expect(fastify.passwordHasher.verifyPassword).toHaveBeenCalledWith('hash', 'wrong', {
-      shedWhenQueueFull: true,
+      queue: 'client_secret',
     });
   });
 
