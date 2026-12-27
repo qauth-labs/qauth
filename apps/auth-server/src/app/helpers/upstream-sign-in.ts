@@ -598,7 +598,7 @@ function newAccountRefusal(
  * keeps the account from being created: a write of it that fails is logged.
  *
  * `trust` is what the provider trusted when it proved the identity (#714): no
- * account is created once that changed.
+ * account is created, and none is found, once that changed.
  */
 export async function resolveUpstreamAccount(
   fastify: FastifyInstance,
@@ -616,6 +616,14 @@ export async function resolveUpstreamAccount(
   // identity reads the account the other one created.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const found = await lookUpAccount(fastify, request, realm, type, subject);
+    if (found?.kind === 'account') {
+      // Read after the account: one linked under what the provider trusts now
+      // is never given to a proof from before the change.
+      const holds = await fastify.db.transaction((tx) =>
+        holdUpstreamProviderTrust(fastify, realm.id, type, trust, tx)
+      );
+      return holds ? found : { kind: 'refused', reason: 'upstream_unavailable' };
+    }
     if (found !== null) return found;
     const refusal = newAccountRefusal(fastify, realm, provider, attributes);
     if (refusal !== null) return { kind: 'refused', reason: refusal };

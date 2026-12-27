@@ -938,6 +938,16 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       expect(at.upsertMany).not.toHaveBeenCalled();
     });
 
+    it('finds no account for an identity proved before it, and finds it while the trust stands', async () => {
+      const at = setUp(true);
+      expect(await createdAccount(at)).toMatchObject({ userId: 'user-1', created: false });
+      at.findProvider.mockResolvedValue({ ...ROW, config: { issuer: 'https://other.example' } });
+      expect(await createdAccount(at)).toEqual({
+        kind: 'refused',
+        reason: 'upstream_unavailable',
+      });
+    });
+
     it('takes an identity a server before #714 kept while the provider exists', async () => {
       const kept = setUp(false);
       const resolved = resolveUpstreamAccount(
