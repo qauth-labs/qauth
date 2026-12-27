@@ -259,6 +259,16 @@ describe('what the next sign-in asks for (#1343)', () => {
       { required_actions: ['setup_mfa'] },
     ],
     [
+      'recovery codes, which were the only second factor',
+      { credentials: [PASSWORD, { type: 'recovery-authn-codes' }] },
+      { required_actions: ['setup_mfa'] },
+    ],
+    [
+      'recovery codes beside an authenticator app, which carries over',
+      { credentials: [PASSWORD, otp(), { type: 'recovery-authn-codes' }] },
+      { totp_secret: OTP_SECRET },
+    ],
+    [
       'a passkey, which was none',
       { credentials: [PASSWORD, { type: 'webauthn-passwordless' }] },
       {},
