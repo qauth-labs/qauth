@@ -1748,7 +1748,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           ? { identifier: account.identifier }
           : {}),
         verified: [
-          ...state.transaction.verified,
+          // A passkey asked for again (a new one where a settled one is owed)
+          // stands in the place of the one before it.
+          ...state.transaction.verified.filter(
+            (step) => step.step !== 'webauthn_get' || read.step !== 'webauthn_get'
+          ),
           { step: read.step, params: read.params } as OfferedStep,
         ],
         authTime: clock.now(),
@@ -5087,9 +5091,16 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const strongest = (['passkey', 'totp', 'password'] as const).find((type) =>
         guarded.factors.some((factor) => factor.type === type)
       );
-      return state.transaction.verified.some((step) => factorOf(step.step) === strongest)
-        ? undefined
-        : strongest;
+      const named = state.transaction.passkeyCredential;
+      const proved =
+        state.transaction.verified.some((step) => factorOf(step.step) === strongest) &&
+        // A new passkey is not the one owed (#1064).
+        (strongest !== 'passkey' ||
+          named === undefined ||
+          guarded.factors.some(
+            (factor) => factor.type === 'passkey' && factor.credentialId === named
+          ));
+      return proved ? undefined : strongest;
     };
 
     for (;;) {
@@ -5113,10 +5124,16 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const owedStrongest = owedStrongestFactor(guarded);
       if (owedStrongest !== undefined) {
         // Not offered when the realm no longer allows it: only a recovery code
-        // is then left, as for the downgrade rule.
+        // is then left, as for the downgrade rule. A passkey is offered again
+        // after a new one, which does not meet it.
         needed = [
           ...[...handlers.firstFactors, ...handlers.secondFactors].filter(
-            (handler) => handler.factor === owedStrongest && candidate(handler)
+            (handler) =>
+              handler.factor === owedStrongest &&
+              (candidate(handler) ||
+                (owedStrongest === 'passkey' &&
+                  offerable(handler.step) &&
+                  (handler.usableBy?.(current) ?? false)))
           ),
           ...(await recoveryAlternative(subject)),
         ];

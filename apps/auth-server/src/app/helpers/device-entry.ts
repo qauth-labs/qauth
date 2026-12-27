@@ -149,8 +149,8 @@ export const DEVICE_ENTRY_WINDOW_SECONDS = 15 * 60;
  * code passed around can reach.
  *
  * A code a link brought (`verification_uri_complete`) counts under the `link_`
- * limits of its own: any site can send a browser to such links, and must not
- * be able to use up the entries of the person who types a code.
+ * limits of its own, so that opened links never use up the entries of a person
+ * who types a code.
  */
 export const DEVICE_ENTRY_LIMITS = Object.freeze({
   address: 20,

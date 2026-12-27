@@ -449,9 +449,8 @@ export default async function (fastify: FastifyInstance) {
       if (browserSession !== null) {
         await recordUnshowableConsent(request, target, browserSession, start.error);
       }
-      // Shown on the issuer whoever provisioned the client: a browser with no
-      // session gets the sign-in here, so sending this error to the client
-      // would tell it that the browser holds an account, or the one it hinted.
+      // Shown on the issuer whoever provisioned the client: the client learns
+      // nothing about the accounts of the browser from this error.
       return sendUntrustedRedirectPage(
         reply,
         {
