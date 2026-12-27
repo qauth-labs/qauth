@@ -84,6 +84,7 @@ All server-only code lives under `src/server/`:
 - `config.ts` — reads `AUTH_SERVER_URL` (a missing one stops the server at startup)
 - `settings.ts` — the sign-in settings and the client key file
 - `portal-auth.ts` — sign-in, callback, sign-out and the server-side session (`@qauth-labs/node`)
+- `handler.ts`, `headers.ts`, `request-nonce.ts` — answers every request with the portal's security headers: a `Content-Security-Policy` with a nonce for the page's own inline scripts, `frame-ancestors 'none'`, `nosniff` and no referrer to other sites
 - `startup-check.ts` — the system client's row check before the server listens
 - `sign-in-routes.ts` — answers `/auth/login`, `/auth/callback` and `/auth/logout` (`src/routes/auth/`), and `/register`
 - `sign-in-limit.ts`, `ip-address.ts` — the per-address limit on starting a sign-in
