@@ -671,6 +671,25 @@ describe('repository integration (real Postgres)', () => {
       expect(await tokens.findByUserId(userB.id)).toHaveLength(1);
     });
 
+    it('revokeAllForUser revokes a token that expired since a refresh read it', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const tokens = createRefreshTokensRepository(db().database.db);
+      const read = await seedToken(user.id, client.id, 'f'.repeat(64), 'fam-x', {
+        familyId: undefined,
+        expiresAt: Date.now() - 1,
+      });
+
+      await tokens.revokeAllForUser(user.id, 'logout');
+
+      // The rotation of the request that read it finds nothing to spend.
+      const rotated = await db().database.db.transaction((tx) =>
+        tokens.revokeIfActive(read.id, 'rotated', tx)
+      );
+      expect(rotated).toBeUndefined();
+    });
+
     it('only one of two concurrent rotation compare-and-sets wins (race)', async () => {
       const realm = await seedRealm();
       const user = await seedUser(realm.id);

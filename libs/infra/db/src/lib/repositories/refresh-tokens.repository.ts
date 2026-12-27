@@ -514,13 +514,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
             revokedAt: now,
             revokedReason: reason ?? null,
           })
-          .where(
-            and(
-              eq(refreshTokens.userId, userId),
-              eq(refreshTokens.revoked, false),
-              gt(refreshTokens.expiresAt, now)
-            )
-          );
+          // An expired token too: a refresh that read it just before it expired
+          // must still lose its compare-and-set.
+          .where(and(eq(refreshTokens.userId, userId), eq(refreshTokens.revoked, false)));
       };
 
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
