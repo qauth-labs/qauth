@@ -3,6 +3,7 @@ import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import { BoundedCache } from './bounded-cache';
 import { isKeyPurpose } from './key-purposes';
 import type { PublishedKeyReader } from './published-keys';
+import { createRealmTurns, RealmTurnRefusedError } from './realm-turns';
 import type {
   DecryptRequest,
   EncryptRequest,
@@ -63,7 +64,15 @@ import {
  *   outage: it fails that call and is not tried again, but the signer is up,
  *   so it never opens the circuit for the other realms and operations. Nor
  *   does a `400` the service gave before its signer read the request.
- * - **Short deadlines, one retry.** Each attempt has `attemptTimeoutMs`.
+ * - **The realms take turns.** At most `maxInFlight` calls run at once, one
+ *   per connection of the internal client, and at most `maxInFlightPerRealm`
+ *   of one realm; the others wait here, and a free place goes to the realms
+ *   in turn (`./realm-turns.ts`), as the signer's own pool of hash-based
+ *   signatures takes them. A call whose realm has too many waiting, or that
+ *   waits longer than `maxWaitMs`, is refused as `busy` (503): it was never
+ *   sent, so it says nothing of the signer.
+ * - **Short deadlines, one retry.** Each attempt has `attemptTimeoutMs`,
+ *   counted from its place, not from its wait for one.
  *   The calls whose repeat changes nothing and answers the same
  *   ({@link IDEMPOTENT_SIGNER_OPERATIONS}) are tried once more after an
  *   outage; a call the signer's listener refused before it reached the
@@ -73,7 +82,11 @@ import {
  * - **A circuit breaker.** After `failureThreshold` calls in a row end in an
  *   outage, calls fail at once for `openMs`; then one call at a time probes
  *   the signer, and the first that gets an answer closes the circuit. So a
- *   restarted signer is used again with no restart of this process.
+ *   restarted signer is used again with no restart of this process. A call
+ *   that met its deadline counts for its own realm's circuit: one realm's
+ *   slow calls are no sign that the others' would be. It counts for every
+ *   realm's once calls of two realms met theirs with no answer in between, as
+ *   when the signer hangs.
  * - **The upstream JWKS is cached** for `upstreamJwksCacheMs` per realm and
  *   provider. The cookie secrets and the keys derived from them are not:
  *   their callers, the auth server's cookie key ring and its derived key
@@ -123,8 +136,14 @@ export type RemoteSignerEvent =
       /** The transport's error code, such as `unreachable` or `timeout`. */
       readonly code?: string;
     }
-  | { readonly type: 'circuit_opened'; readonly failures: number; readonly openMs: number }
-  | { readonly type: 'circuit_closed' };
+  | {
+      readonly type: 'circuit_opened';
+      readonly failures: number;
+      readonly openMs: number;
+      /** The realm whose calls alone fail at once; absent when every realm's do. */
+      readonly realmId?: string;
+    }
+  | { readonly type: 'circuit_closed'; readonly realmId?: string };
 
 /**
  * Why a remote call has no answer:
@@ -139,6 +158,7 @@ export type RemoteSignerEvent =
  * - `role_refused`: the signer refused the call for the role this process's
  *   certificate maps to, which is not the call's own;
  * - `rate_limited`: the signer refused the call for this peer's rate;
+ * - `busy`: the realm has too many calls running or waiting: this one was not sent;
  * - `circuit_open`: calls fail at once after repeated outages.
  */
 export type RemoteSignerFailure =
@@ -149,6 +169,7 @@ export type RemoteSignerFailure =
   | 'peer_refused'
   | 'role_refused'
   | 'rate_limited'
+  | 'busy'
   | 'circuit_open';
 
 /** Options of {@link createRemoteSigner}. */
@@ -165,6 +186,14 @@ export interface RemoteSignerOptions {
   readonly failureThreshold?: number;
   /** How long an open circuit fails calls at once, in ms. {@link DEFAULT_REMOTE_SIGNER_OPEN_MS}. */
   readonly openMs?: number;
+  /** Calls that run at once, over every realm. {@link DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT}. */
+  readonly maxInFlight?: number;
+  /** Calls of one realm that run at once. {@link DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT_PER_REALM}. */
+  readonly maxInFlightPerRealm?: number;
+  /** Calls of one realm that wait for a place. {@link DEFAULT_REMOTE_SIGNER_QUEUE_PER_REALM}. */
+  readonly queuePerRealm?: number;
+  /** The longest a call waits for a place, in ms. {@link DEFAULT_REMOTE_SIGNER_MAX_WAIT_MS}. */
+  readonly maxWaitMs?: number;
   /** How long an upstream provider's JWKS is kept, in ms. {@link DEFAULT_REMOTE_SIGNER_CACHE_MS}. */
   readonly upstreamJwksCacheMs?: number;
   /** The most upstream JWKS kept at once. */
@@ -186,6 +215,18 @@ export const DEFAULT_REMOTE_SIGNER_FAILURE_THRESHOLD = 5;
 
 /** How long calls fail at once once the circuit opened, before one probes the signer. */
 export const DEFAULT_REMOTE_SIGNER_OPEN_MS = 5_000;
+
+/** The calls that run at once: the connections the internal client opens at most. */
+export const DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT = 32;
+
+/** The calls of one realm that run at once: a quarter of the connections. */
+export const DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT_PER_REALM = 8;
+
+/** The calls of one realm that wait for a place. */
+export const DEFAULT_REMOTE_SIGNER_QUEUE_PER_REALM = 128;
+
+/** The longest a call waits for a place: as long as a hash-based signature waits for a thread. */
+export const DEFAULT_REMOTE_SIGNER_MAX_WAIT_MS = 1_000;
 
 /** How long a public answer is kept: the published keys' own interval. */
 export const DEFAULT_REMOTE_SIGNER_CACHE_MS = 60_000;
@@ -234,6 +275,8 @@ type Attempt<T> =
       readonly reason: RemoteSignerFailure;
       readonly status?: number;
       readonly code?: string;
+      /** The attempt met its deadline: nothing says the signer is down. */
+      readonly late?: true;
     }
   /**
    * The signer answered, but could not do the work (`SIGNER_UNAVAILABLE`,
@@ -276,6 +319,68 @@ function member(value: unknown, name: string): unknown {
     : undefined;
 }
 
+/** The realms whose circuits are kept at once; one dropped starts closed again. */
+const REALM_CIRCUITS = 1024;
+
+/** A circuit breaker: see the module's comment. */
+interface Circuit {
+  /** How long, in ms, a call is refused for now; `undefined` when it may go out. */
+  refusedFor(): number | undefined;
+  /** Let a call out: whether it is the probe of an open circuit, which the caller settles. */
+  enter(): boolean;
+  succeeded(probe: boolean): void;
+  failed(probe: boolean): void;
+  /** The call says nothing of the signer. */
+  dropped(probe: boolean): void;
+}
+
+function createCircuit(options: {
+  readonly failureThreshold: number;
+  readonly openMs: number;
+  readonly now: () => number;
+  readonly report: (event: RemoteSignerEvent) => void;
+  readonly realmId?: string;
+}): Circuit {
+  const { failureThreshold, openMs, now, report } = options;
+  const whose = options.realmId === undefined ? {} : { realmId: options.realmId };
+  let failures = 0;
+  let openUntil = 0;
+  let open = false;
+  let probing = false;
+  return {
+    refusedFor() {
+      if (!open) return undefined;
+      const remaining = openUntil - now();
+      return remaining <= 0 && !probing ? undefined : Math.max(remaining, 0);
+    },
+    enter() {
+      if (!open) return false;
+      probing = true;
+      return true;
+    },
+    succeeded(probe) {
+      if (probe) probing = false;
+      failures = 0;
+      if (open) {
+        open = false;
+        report({ type: 'circuit_closed', ...whose });
+      }
+    },
+    failed(probe) {
+      if (probe) probing = false;
+      failures += 1;
+      if (probe || (!open && failures >= failureThreshold)) {
+        open = true;
+        openUntil = now() + openMs;
+        report({ type: 'circuit_opened', failures, openMs, ...whose });
+      }
+    },
+    dropped(probe) {
+      if (probe) probing = false;
+    },
+  };
+}
+
 /**
  * Make the remote signer over `options.transport`. The returned object is
  * the {@link Signer} of a process without the signer role.
@@ -312,41 +417,87 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     }
   };
 
-  // The circuit breaker.
-  let failures = 0;
-  let openUntil = 0;
-  let open = false;
-  let probing = false;
+  const turns = createRealmTurns({
+    total: positive(options.maxInFlight, DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT, 'maxInFlight'),
+    perRealm: positive(
+      options.maxInFlightPerRealm,
+      DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT_PER_REALM,
+      'maxInFlightPerRealm'
+    ),
+    queuePerRealm: positive(
+      options.queuePerRealm,
+      DEFAULT_REMOTE_SIGNER_QUEUE_PER_REALM,
+      'queuePerRealm'
+    ),
+    maxWaitMs: positive(options.maxWaitMs, DEFAULT_REMOTE_SIGNER_MAX_WAIT_MS, 'maxWaitMs'),
+  });
 
-  /** Whether a call may go out now, and whether it is the probe of an open circuit. */
-  function admit(operation: SignerOperation): { probe: boolean } {
-    if (!open) return { probe: false };
-    const remaining = openUntil - now();
-    if (remaining <= 0 && !probing) {
-      probing = true;
-      return { probe: true };
+  // The circuit breakers: every realm's, and one per realm for the calls
+  // that met their deadline.
+  const circuit = createCircuit({ failureThreshold, openMs, now, report });
+  const realmCircuits = new BoundedCache<string, Circuit>(REALM_CIRCUITS);
+
+  function circuitOf(realm: string): Circuit {
+    let own = realmCircuits.get(realm);
+    if (own === undefined) {
+      own = createCircuit({ failureThreshold, openMs, now, report, realmId: realm });
+      realmCircuits.set(realm, own);
     }
-    report({ type: 'call_failed', operation, reason: 'circuit_open' });
-    throw unavailable(operation, 'circuit_open', Math.max(remaining, 1));
+    return own;
   }
 
-  function succeeded(probe: boolean): void {
-    if (probe) probing = false;
-    failures = 0;
-    if (open) {
-      open = false;
-      report({ type: 'circuit_closed' });
-    }
+  /**
+   * The realms with a call that met its deadline since the signer last
+   * answered anyone. With one, the realm is slow; with more, the signer is.
+   */
+  const unanswered = new Set<string>();
+
+  /** What a call tells the circuits once it ends, whether it was a probe of one. */
+  interface Admission {
+    /** The signer answered. */
+    succeeded(): void;
+    /** It did not; `late` when the call met its deadline. */
+    failed(late: boolean): void;
+    /** The call says nothing of the signer. */
+    dropped(): void;
   }
 
-  function failed(probe: boolean): void {
-    if (probe) probing = false;
-    failures += 1;
-    if (probe || (!open && failures >= failureThreshold)) {
-      open = true;
-      openUntil = now() + openMs;
-      report({ type: 'circuit_opened', failures, openMs });
-    }
+  /** Let a call of `realm` out, unless a circuit is open. */
+  function admit(operation: SignerOperation, realm: string): Admission {
+    const own = circuitOf(realm);
+    const refuse = (remainingMs: number): never => {
+      report({ type: 'call_failed', operation, reason: 'circuit_open' });
+      throw unavailable(operation, 'circuit_open', Math.max(remainingMs, 1));
+    };
+    // Each asked before either starts its probe, so a call one refuses does
+    // not hold the other's.
+    const waits = [circuit.refusedFor(), own.refusedFor()].filter((ms) => ms !== undefined);
+    if (waits.length > 0) return refuse(Math.max(...waits));
+    const probe = circuit.enter();
+    const ownProbe = own.enter();
+    return {
+      succeeded() {
+        unanswered.clear();
+        circuit.succeeded(probe);
+        own.succeeded(ownProbe);
+      },
+      failed(late) {
+        if (late) {
+          own.failed(ownProbe);
+          if (unanswered.size < 2) unanswered.add(realm);
+          // A probe of an open circuit that got no answer keeps it open.
+          if (probe || unanswered.size > 1) circuit.failed(probe);
+        } else {
+          circuit.failed(probe);
+          own.dropped(ownProbe);
+        }
+      },
+      dropped() {
+        unanswered.clear();
+        circuit.dropped(probe);
+        own.dropped(ownProbe);
+      },
+    };
   }
 
   /** A call that did not get its answer, as its caller sees it. */
@@ -381,6 +532,7 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
       return {
         kind: 'outage',
         reason: 'unreachable',
+        ...(controller.signal.aborted || code === 'timeout' ? { late: true as const } : {}),
         ...(typeof code === 'string' && /^[a-z_]{1,32}$/.test(code) ? { code } : {}),
       };
     } finally {
@@ -452,7 +604,29 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     if (Buffer.byteLength(body, 'utf8') > SIGNER_REQUEST_BODY_LIMITS[operation]) {
       throw tooLarge(operation);
     }
-    const { probe } = admit(operation);
+    const realm = String(realmId).toLowerCase();
+    let leave: () => void;
+    try {
+      leave = await turns.enter(realm);
+    } catch (error) {
+      if (!(error instanceof RealmTurnRefusedError)) throw error;
+      report({ type: 'call_failed', operation, reason: 'busy' });
+      throw unavailable(operation, 'busy', 1000);
+    }
+    try {
+      return await send(operation, body, realmId, admit(operation, realm));
+    } finally {
+      leave();
+    }
+  }
+
+  /** Send a call that has its place, and tell the circuits how it ended. */
+  async function send<O extends SignerOperation>(
+    operation: O,
+    body: string,
+    realmId: unknown,
+    admission: Admission
+  ): Promise<SignerOperationResult<O>> {
     const idempotent = IDEMPOTENT_SIGNER_OPERATIONS.includes(operation);
     let outcome = await attempt(operation, body, realmId);
     if (outcome.kind === 'not_run' || (outcome.kind === 'outage' && idempotent)) {
@@ -463,32 +637,32 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     }
     switch (outcome.kind) {
       case 'answered':
-        succeeded(probe);
+        admission.succeeded();
         return outcome.value;
       case 'refused':
         // The signer answered: it is up, whatever it answered.
-        succeeded(probe);
+        admission.succeeded();
         throw outcome.error;
       case 'signer_trouble':
-        succeeded(probe);
+        admission.succeeded();
         report({ type: 'call_failed', operation, reason: outcome.reason, status: outcome.status });
         throw unavailable(operation, outcome.reason, openMs);
       case 'role_refused':
-        succeeded(probe);
+        admission.succeeded();
         report({ type: 'call_failed', operation, reason: 'role_refused', status: 403 });
         throw unavailable(operation, 'role_refused', openMs);
       case 'rate_limited':
         // The signer is up and asks this peer to slow down: neither an
         // outage nor a success for the circuit.
-        if (probe) probing = false;
+        admission.dropped();
         report({ type: 'call_failed', operation, reason: 'rate_limited', status: 429 });
         throw unavailable(operation, 'rate_limited', 1000);
       case 'not_run':
-        failed(probe);
+        admission.failed(false);
         report({ type: 'call_failed', operation, reason: 'peer_refused', status: outcome.status });
         throw unavailable(operation, 'peer_refused', openMs);
       case 'outage':
-        failed(probe);
+        admission.failed(outcome.late === true);
         report({
           type: 'call_failed',
           operation,

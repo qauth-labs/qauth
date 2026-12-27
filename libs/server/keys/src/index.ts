@@ -155,10 +155,17 @@ export {
   realmJwksOf,
 } from './lib/published-keys';
 export {
+  createRealmTurns,
+  type RealmTurnLimits,
+  RealmTurnRefusedError,
+  type RealmTurns,
+} from './lib/realm-turns';
+export {
   createRemoteSigner,
   DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS,
   DEFAULT_REMOTE_SIGNER_CACHE_MS,
   DEFAULT_REMOTE_SIGNER_FAILURE_THRESHOLD,
+  DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT,
   DEFAULT_REMOTE_SIGNER_OPEN_MS,
   DEFAULT_REMOTE_SIGNER_RETRY_DELAY_MS,
   IDEMPOTENT_SIGNER_OPERATIONS,
