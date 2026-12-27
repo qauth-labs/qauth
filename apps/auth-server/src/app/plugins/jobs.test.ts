@@ -2,9 +2,14 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createManualClock } from '../../testing/manual-clock';
-import { defineJob, type JobLease, type JobLock, type JobSpec } from '../jobs';
+import { defineJob, type JobLease, type JobLock, type JobSpec, serverJobs } from '../jobs';
 import { jobsPlugin, type JobsPluginOptions } from './jobs';
 import { metricsPlugin } from './metrics';
+
+vi.mock('../jobs', async (original) => ({
+  ...(await original<typeof import('../jobs')>()),
+  serverJobs: vi.fn(() => []),
+}));
 
 const INTERVAL = 60_000;
 
@@ -100,6 +105,22 @@ describe('jobs plugin', () => {
     await clock.advanceBy(1);
     await closing;
     expect(lock.held.has('test-job')).toBe(false);
+  });
+
+  it('hands every setting of its own to the server’s jobs', async () => {
+    const settings = {
+      sessionRetentionDays: 30,
+      sessionCookieTtlSeconds: 86_400,
+      sessionLastSeenIntervalSeconds: 3_600,
+      keyRotationIntervalMs: 1_000,
+    };
+    const app = Fastify({ logger: false });
+    app.decorate('repositories', {} as never);
+    await app.register(metricsPlugin);
+    await app.register(jobsPlugin, { ...settings, roles: ['api'], lock: soleLock() });
+    await app.ready();
+    expect(serverJobs).toHaveBeenCalledExactlyOnceWith(expect.anything(), settings, ['api']);
+    await app.close();
   });
 
   it('refuses to register without the database plugin when it needs the defaults', async () => {
