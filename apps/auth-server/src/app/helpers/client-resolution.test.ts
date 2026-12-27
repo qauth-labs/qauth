@@ -485,13 +485,12 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
     expect(unresolved.reason).toBe('cimd_document_unavailable');
   });
 
-  it('forgets every copy of the document of a host that now has a private address', async () => {
+  it('keeps the client, from its last valid document, when its host has a private address now', async () => {
     const { fastify, store } = await materialised();
     expireFreshCopy(store);
     egressGet.mockRejectedValue(blockedEgress('it resolves to a private address'));
 
-    expect((await resolveClient(fastify, REALM, CIMD_ID)).client).toBeNull();
-    expect([...store.keys()].filter((key) => /^cimd:(doc|last):/.test(key))).toEqual([]);
+    expect((await resolveClient(fastify, REALM, CIMD_ID)).client).not.toBeNull();
   });
 
   it('holds both answers to one minimum time', async () => {

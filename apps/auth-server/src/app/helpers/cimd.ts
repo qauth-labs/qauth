@@ -118,9 +118,8 @@ export class CimdTransientFailure extends Error {
 /**
  * A metadata document that was not fetched because its host has an address that
  * is not public. The caller answers it exactly as a host that does not resolve,
- * a {@link CimdTransientFailure}; only the event says which it was. Unlike that
- * failure it is no reason to go on with a copy fetched earlier: every copy is
- * forgotten.
+ * a {@link CimdTransientFailure}, and like one only when no valid copy of the
+ * document is kept; only the event says which it was.
  */
 export class CimdAddressFailure extends CimdTransientFailure {
   constructor(detail: string) {
@@ -661,8 +660,8 @@ export interface CimdNewClientChecks {
  * network error, a timeout, an egress client too busy, a `429` or `5xx`)
  * returns the last valid copy of the document instead, when one is kept, and
  * throws {@link CimdTransientFailure} when none is. It refuses nothing. A host
- * with an address that is not public throws {@link CimdAddressFailure}, one of
- * those, and forgets every cached copy.
+ * with an address that is not public is answered in the same way, the last valid
+ * copy included; without one it throws {@link CimdAddressFailure}.
  *
  * `policy` is the CIMD policy of the realm the request resolved to
  * (`cimdPolicyOf`, ADR-019 Decisions 1 and 10, #534): a realm that switched
@@ -700,7 +699,10 @@ export async function fetchAndValidateCimdDocument(
   }
 
   /** A failure that may pass: the last valid copy, else {@link CimdTransientFailure}. */
-  const transient = async (detail: string): Promise<CimdDocument> => {
+  const transient = async (
+    detail: string,
+    Failure: typeof CimdTransientFailure = CimdTransientFailure
+  ): Promise<CimdDocument> => {
     const lastValid = await readCache(fastify, clientId, CIMD_LAST_VALID_PREFIX);
     if (lastValid) {
       fastify.log.warn(
@@ -710,7 +712,7 @@ export async function fetchAndValidateCimdDocument(
       await newClient.admit?.();
       return lastValid;
     }
-    throw new CimdTransientFailure(detail);
+    throw new Failure(detail);
   };
   /** A terminal failure: every cached copy is forgotten, then `error` is thrown. */
   const terminal = async (error: InvalidClientError): Promise<never> => {
@@ -731,8 +733,7 @@ export async function fetchAndValidateCimdDocument(
     if (isTransientEgressFailure(err))
       return transient(`CIMD document fetch failed: ${err.reason}`);
     if (err.outcome === 'blocked' && err.reason === 'address') {
-      await dropCache(fastify, clientId);
-      throw new CimdAddressFailure(`CIMD fetch blocked: ${err.message}`);
+      return transient(`CIMD fetch blocked: ${err.message}`, CimdAddressFailure);
     }
     // Distinguish in the error chain for the caller's audit log, but still
     // present invalid_client to the client.
