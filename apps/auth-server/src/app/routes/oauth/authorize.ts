@@ -16,7 +16,10 @@ import {
 } from '../../helpers/authorization-account';
 import { actionRefusal, type AuthorizationAction } from '../../helpers/authorization-actions';
 import { authorizeErrorHandler } from '../../helpers/authorization-edge-refusal';
-import { sendAuthorizationError } from '../../helpers/authorization-error';
+import {
+  sendAuthorizationError,
+  sendUntrustedRedirectPage,
+} from '../../helpers/authorization-error';
 import {
   authorizationInteractionStart,
   recordUnshowableConsent,
@@ -28,12 +31,14 @@ import {
   checkAuthorizationRequest,
   type CheckedAuthorizationRequest,
   decideAuthorization,
+  refusalForClient,
 } from '../../helpers/authorization-request';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { type BrowserAccounts, resolveBrowserSession } from '../../helpers/browser-session';
 import { sendAuthorizationRefusal } from '../../helpers/ceremony-error-page';
 import { unlistedReservedAudiences } from '../../helpers/client-auth';
 import { startInteraction } from '../../helpers/interaction';
+import { buildRedirectUrl } from '../../helpers/oauth-redirect';
 import { passkeyFirstStarter } from '../../helpers/passkey-first';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
 import { createPromptRefusal } from '../../helpers/registration';
@@ -179,6 +184,13 @@ export default async function (fastify: FastifyInstance) {
     // with no session, so it signs in.
     const linkTo = await linkedProviderOf(target, query);
 
+    // What the client alone decides is refused before the browser's accounts
+    // are read, so every browser gets the same answer to it.
+    const clientRefusal = await refusalForClient(request, target, query, target.clientEvent);
+    if (clientRefusal !== null) {
+      return sendAuthorizationError(reply, target.client, query.redirect_uri, clientRefusal);
+    }
+
     // User authentication: the browser session cookie. An `Authorization`
     // header counts for nothing: without a session the user signs in first. A set-up
     // (`qauth_action`, #1108) takes a fresh sign-in whatever session the
@@ -219,8 +231,7 @@ export default async function (fastify: FastifyInstance) {
         if (account?.hinted === true) {
           // A hinted account the request cannot go on with is answered as one
           // the browser does not hold, whatever the refusal (#548): a consent,
-          // a sign-in or an interaction it needs, or a scope or a resource
-          // refused for the client once an account is there.
+          // a sign-in or an interaction it needs.
           return sendAuthorizationError(
             reply,
             target.client,
@@ -415,7 +426,17 @@ export default async function (fastify: FastifyInstance) {
       if (browserSession !== null) {
         await recordUnshowableConsent(request, target, browserSession, start.error);
       }
-      return sendAuthorizationError(reply, target.client, query.redirect_uri, start.error);
+      // Shown on the issuer whoever provisioned the client: a browser with no
+      // session gets the sign-in here, so sending this error to the client
+      // would tell it that the browser holds an account, or the one it hinted.
+      return sendUntrustedRedirectPage(
+        reply,
+        {
+          location: buildRedirectUrl(query.redirect_uri, start.error),
+          params: start.error,
+        },
+        'signed_in_account'
+      );
     }
     // The routing parameter named no provider the realm has on: the
     // interaction holds the request without it.

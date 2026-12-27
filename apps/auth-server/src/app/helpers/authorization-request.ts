@@ -384,6 +384,67 @@ export async function checkAuthorizationRequest(
   };
 }
 
+/**
+ * The refusal of a request for what its client alone decides, `null` when
+ * there is none: an agent scope above the client's cap, then a QAuth API
+ * audience the client does not list. Recorded as `authorization.failed` with
+ * `event`. The endpoint asks before it reads who is signed in, so the answer
+ * says nothing about the browser's accounts; {@link decideAuthorization} asks
+ * again.
+ */
+export async function refusalForClient(
+  request: FastifyRequest,
+  { iss, client }: Pick<AuthorizationTarget, 'iss' | 'client'>,
+  query: AuthorizeQuery,
+  event: UserEventOptions
+): Promise<AuthorizationErrorParams | null> {
+  // ADR-007 §2 (#184): deny-by-default agent scope-mode cap. A reserved
+  // agent-mode scope (`agent:readonly|admin|exec`) is permitted ONLY for a
+  // verified agent within its server-side `maxAgentMode`. A non-agent
+  // client (incl. one that omitted `is_agent`) or one over its cap is
+  // rejected up front with `invalid_scope` (RFC 6749 §4.1.2.1) rather than
+  // having the offending scope silently dropped, so an over-asking agent
+  // gets a clear error. `grantRequestedScopes` then applies the ordinary
+  // allowlist, and the protected-resource rule, to whatever survives.
+  const exceedingAgentScopes = findExceedingAgentScopesForClient(query.scope, client);
+  if (exceedingAgentScopes.length > 0) {
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error: 'invalid_scope', reason: 'agent_scope_mode_exceeded' },
+      event
+    );
+    return {
+      error: 'invalid_scope',
+      error_description: 'requested scope exceeds the agent scope mode for this client',
+      state: query.state ?? undefined,
+      iss,
+    };
+  }
+
+  // RFC 8707 §2 (#509): a QAuth API audience (`urn:qauth:aud:`) is issued
+  // only to a client whose `audience` lists it, so a request naming one the
+  // client does not list is refused here with `invalid_target`, before a
+  // consent screen offers what the token endpoint would refuse. The token
+  // endpoint checks again: this one is for the user, that one is the gate.
+  if (unlistedReservedAudiences(client, query.resource ?? []).length > 0) {
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error: 'invalid_target', reason: 'reserved_audience_not_listed' },
+      event
+    );
+    return {
+      error: 'invalid_target',
+      error_description: 'a QAuth API audience is issued only to a client that lists it',
+      state: query.state ?? undefined,
+      iss,
+    };
+  }
+
+  return null;
+}
+
 /** What an authorization request comes to, for the caller to answer. */
 export type AuthorizationOutcome =
   /** An error for the client's `redirect_uri` (RFC 6749 §4.1.2.1, with `iss`). */
@@ -480,32 +541,9 @@ export async function decideAuthorization(
     actor: 'user',
   };
 
-  // ADR-007 §2 (#184): deny-by-default agent scope-mode cap. A reserved
-  // agent-mode scope (`agent:readonly|admin|exec`) is permitted ONLY for a
-  // verified agent within its server-side `maxAgentMode`. A non-agent
-  // client (incl. one that omitted `is_agent`) or one over its cap is
-  // rejected up front with `invalid_scope` (RFC 6749 §4.1.2.1) rather than
-  // having the offending scope silently dropped, so an over-asking agent
-  // gets a clear error. `grantRequestedScopes` then applies the ordinary
-  // allowlist, and the protected-resource rule, to whatever survives.
-  const exceedingAgentScopes = findExceedingAgentScopesForClient(query.scope, client);
-  if (exceedingAgentScopes.length > 0) {
-    await emitUserEvent(
-      request,
-      'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error: 'invalid_scope', reason: 'agent_scope_mode_exceeded' },
-      userEvent
-    );
-    return {
-      kind: 'error',
-      params: {
-        error: 'invalid_scope',
-        error_description: 'requested scope exceeds the agent scope mode for this client',
-        state: state ?? undefined,
-        iss,
-      },
-    };
-  }
+  // Checked again: at the finish of an interaction the client may have changed.
+  const clientRefusal = await refusalForClient(request, target, query, userEvent);
+  if (clientRefusal !== null) return { kind: 'error', params: clientRefusal };
 
   // RFC 8707: the requested resource set becomes the token's `aud`, so it is
   // part of what a stored consent must cover. Read once, from the VALIDATED
@@ -533,29 +571,6 @@ export async function decideAuthorization(
   });
   const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
   const scopes = grantRequestedScopes(query.scope, ceiling, resources, registered);
-
-  // RFC 8707 §2 (#509): a QAuth API audience (`urn:qauth:aud:`) is issued
-  // only to a client whose `audience` lists it, so a request naming one the
-  // client does not list is refused here with `invalid_target`, before a
-  // consent screen offers what the token endpoint would refuse. The token
-  // endpoint checks again: this one is for the user, that one is the gate.
-  if (unlistedReservedAudiences(client, resources).length > 0) {
-    await emitUserEvent(
-      request,
-      'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error: 'invalid_target', reason: 'reserved_audience_not_listed' },
-      userEvent
-    );
-    return {
-      kind: 'error',
-      params: {
-        error: 'invalid_target',
-        error_description: 'a QAuth API audience is issued only to a client that lists it',
-        state: state ?? undefined,
-        iss,
-      },
-    };
-  }
 
   const existingConsent = await fastify.repositories.oauthConsents.findActive(
     realm.id,
