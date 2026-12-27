@@ -94,8 +94,16 @@ function fakeFetch(server: FakeServer): FetchLike {
 }
 
 /** A pending login as `login.start` would have stored it. */
-function pendingLogin(fields: { state: string; nonce?: string; maxAge?: number }): PendingLogin {
+function pendingLogin(fields: {
+  issuer: string;
+  clientId: string;
+  state: string;
+  nonce?: string;
+  maxAge?: number;
+}): PendingLogin {
   return {
+    issuer: fields.issuer,
+    clientId: fields.clientId,
     state: fields.state,
     ...(fields.nonce === undefined ? {} : { nonce: fields.nonce }),
     codeVerifier: CODE_VERIFIER,
@@ -222,6 +230,8 @@ async function redirectResponse(input: JsonObject): Promise<JsonObject> {
             ? {}
             : {
                 pending: pendingLogin({
+                  issuer,
+                  clientId: EXAMPLE_CLIENT_ID,
                   state: pending.state,
                   ...(pending.nonce === undefined ? {} : { nonce: pending.nonce }),
                 }),
@@ -300,7 +310,11 @@ async function privateKeyJwt(input: JsonObject): Promise<JsonObject> {
               privateKey: (key.jwk ?? {}) as JWK,
               algorithm: key.alg,
             },
-            pending: pendingLogin({ state: 'vector-state' }),
+            pending: pendingLogin({
+              issuer,
+              clientId: input['client_id'] as string,
+              state: 'vector-state',
+            }),
           },
           { code: 'vector-code', state: 'vector-state', iss: issuer }
         );
@@ -357,6 +371,8 @@ async function idToken(input: JsonObject): Promise<JsonObject> {
           scopes: ['openid'],
           idTokenSigningAlgorithms: input['algorithms'] as string[],
           pending: pendingLogin({
+            issuer,
+            clientId: input['client_id'] as string,
             state: 'vector-state',
             nonce: input['nonce'] as string,
             ...(maxAge === undefined ? {} : { maxAge }),

@@ -800,6 +800,8 @@ export function createClient(config: ClientConfig): QAuthClient {
       const codeVerifier = generateCodeVerifier();
       const key = randomToken(32);
       const pending: PendingLogin = {
+        issuer,
+        clientId,
         state,
         ...(nonce === undefined ? {} : { nonce }),
         codeVerifier,
@@ -882,7 +884,11 @@ export function createClient(config: ClientConfig): QAuthClient {
       // Taken, so used once, before any check: a response that fails one
       // cannot be retried against the same pending login.
       const pending = asPendingLogin(await store.take(key));
-      if (pending === undefined) throw new LoginError('login_not_found');
+      // Another client's, from a store and a cookie name they share: the state
+      // and the verifier are known to that client's issuer, not to this one's.
+      if (pending === undefined || pending.issuer !== issuer || pending.clientId !== clientId) {
+        throw new LoginError('login_not_found');
+      }
       if (pending.expiresAt <= Math.floor(Date.now() / 1000)) throw new LoginError('login_expired');
 
       const params = new URL(request.url).searchParams;

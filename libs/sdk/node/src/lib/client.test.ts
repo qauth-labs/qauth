@@ -508,6 +508,37 @@ describe('the pending login', () => {
     expect(error.code).toBe('login_not_found');
   });
 
+  it('is refused by another client of the same store, whatever its issuer or client id', async () => {
+    const kept = new Map<string, PendingLogin>();
+    const store: PendingLoginStore = {
+      set: (key, login) => void kept.set(key, JSON.parse(JSON.stringify(login)) as PendingLogin),
+      take: (key) => {
+        const login = kept.get(key);
+        kept.delete(key);
+        return login;
+      },
+    };
+    const first = await createFakeServer();
+    const second = await createFakeServer({ issuer: 'https://second.example.com' });
+    const pendingLogins = store;
+    const starting = clientFor(first, { pendingLogins });
+    for (const other of [
+      clientFor(second, { pendingLogins }),
+      clientFor(first, { pendingLogins, clientId: 'client-0002' }),
+    ]) {
+      const started = await starting.login.start(new Request('https://app.example.com/login'));
+      const response = new URL(await first.authorize(started.url));
+      // The answer the attacker builds: the other issuer's code and iss, this sign-in's state.
+      response.searchParams.set('iss', other.issuer);
+      const error = await refusal(
+        other.login.callback(browserRequest(response.href, started.cookie))
+      );
+      expect(error.code).toBe('login_not_found');
+    }
+    expect(tokenCalls(first)).toEqual([]);
+    expect(tokenCalls(second)).toEqual([]);
+  });
+
   it('cannot be used after it expires', async () => {
     const server = await createFakeServer();
     const client = clientFor(server, { pendingLoginTtlSeconds: 60 });
@@ -661,6 +692,8 @@ describe('no secret, code or token in error messages or logs', () => {
       pendingLogins: {
         set: () => undefined,
         take: () => ({
+          issuer: server.issuer,
+          clientId: CLIENT_ID,
           state: new URL(callbackUrl).searchParams.get('state') ?? '',
           nonce: 'n',
           codeVerifier: 'v'.repeat(43),
