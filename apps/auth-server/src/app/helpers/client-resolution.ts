@@ -26,7 +26,6 @@ import {
 } from './cimd-new-clients';
 import { cimdPolicyOf } from './cimd-policy';
 import { isCimdClient } from './client-kind';
-import { isInForce, isWithheld } from './protected-resources';
 import type { RealmRow } from './request-realm';
 import type { AgentMode } from './scope-modes';
 import { ensureMinimumResponseTime } from './timing';
@@ -507,8 +506,9 @@ export async function isReservedCimdClientId(
  * registered in the realm (CIMD -03 §10.1, #1178): a resource server the realm
  * trusts. Tokens issued to the client would name it in `aud`, and a resource
  * that took them as its own would be confused. Simple string comparison. Not
- * one a developer registered that no admin has ever approved: it changes
- * nothing for its URL (#605).
+ * one a developer registered that no admin has ever approved, in force or not:
+ * anyone with an account registers a URL, their own or not (#605). One an admin
+ * disabled counts whoever registered it.
  */
 async function namesRegisteredResource(
   fastify: FastifyInstance,
@@ -519,7 +519,9 @@ async function namesRegisteredResource(
     realm.id,
     clientId
   );
-  return registered !== undefined && (isInForce(registered) || isWithheld(registered));
+  return (
+    registered !== undefined && (registered.status === 'disabled' || registered.vouched !== false)
+  );
 }
 
 /**

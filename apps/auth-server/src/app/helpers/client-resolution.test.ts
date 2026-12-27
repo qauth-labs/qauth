@@ -664,7 +664,8 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
     expect(await reserved({ status: 'rejected', vouched: false })).toBe(false);
     expect(await reserved({ status: 'disabled', vouched: false })).toBe(true);
     expect(await reserved({ status: 'pending', vouched: true })).toBe(true);
-    expect(await reserved({ status: 'approved', vouched: false })).toBe(true);
+    expect(await reserved({ status: 'approved', vouched: false })).toBe(false);
+    expect(await reserved({ status: 'approved', vouched: true })).toBe(true);
   });
 
   it('refuses a trusted ID-JAG issuer as a client_id while ID-JAG is on (-03 §10.1)', async () => {
