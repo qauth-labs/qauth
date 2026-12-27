@@ -43,6 +43,7 @@ import {
   readGrantCreationState,
   readGrantDeletionState,
   refuseCredentialsBeyondGranter,
+  refuseFirstGrantBeyondGranter,
   refuseGrantBeyondGranter,
 } from './operations';
 import {
@@ -579,7 +580,7 @@ function grantRoute(fastify: FastifyInstance, grant: AdminOperation): void {
         ...common,
         summary: 'Grant an admin role',
         description:
-          "Grants an account of the realm a built-in role or a custom role of the realm, on the realm itself or, for an account of the operator realm, on another realm or every realm (*), by the realm rule of #510; account-closer is never granted on every realm. The answer is the account as an admin, with approvesFrom: a person's account can approve another admin's request only 7 days after the grant. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account and the role as they stood when it was filed. An account that holds the role on that realm already is refused (409), as is a disabled custom role.",
+          "Grants an account of the realm a built-in role or a custom role of the realm, on the realm itself or, for an account of the operator realm, on another realm or every realm (*), by the realm rule of #510; account-closer is never granted on every realm. The answer is the account as an admin, with approvesFrom: a person's account can approve another admin's request only 7 days after the grant. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The caller holds every permission the role gives, on the realm it covers; for a person's account that holds no admin role yet, it also holds users.security and users.delete on the account's realm, since an admin's credentials and deletion are the administration of admins' (403 otherwise). The approval binds the account and the role as they stood when it was filed. An account that holds the role on that realm already is refused (409), as is a disabled custom role.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 422, 428],
         params: adminParams,
         headers: stateIfMatchHeaders,
@@ -602,6 +603,7 @@ function grantRoute(fastify: FastifyInstance, grant: AdminOperation): void {
         throw new PreconditionFailedError({ operation: grant.id });
       }
       await refuseGrantBeyondGranter(request.server, caller, realm, state, tx);
+      await refuseFirstGrantBeyondGranter(request.server, caller, realm, state, tx);
       const row = await request.server.repositories.adminGrants.create(
         {
           userId: state.account.id,

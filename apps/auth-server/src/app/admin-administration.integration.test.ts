@@ -322,7 +322,7 @@ describe('the administration of admins in the admin API (#1320, real containers)
     const custom = await app().repositories.adminRoles.create({
       realmId: realm.id,
       name: 'grant-manager',
-      permissionIds: ['admins.read', 'admins.security'],
+      permissionIds: ['admins.read', 'admins.security', 'users.security', 'users.delete'],
     });
     const holder = await adminOf(realm.id, { roleId: custom.id }, { scope: WRITE_SCOPES });
     const list = await send('GET', `${realmPath(realm.id)}/admins`, holder.token);
@@ -643,6 +643,73 @@ describe('the administration of admins in the admin API (#1320, real containers)
     expect(crossed.statusCode, crossed.body).toBe(404);
 
     expect(await liveGrants(beta.id, betaAdmin.userId)).toHaveLength(1);
+  }, 120_000);
+
+  it('makes an admin of an account only for a caller with authority over accounts', async () => {
+    const realm = await tenant('alpha');
+    const custom = await app().repositories.adminRoles.create({
+      realmId: realm.id,
+      name: 'grant-manager',
+      permissionIds: ['admins.read', 'admins.security'],
+    });
+    const empty = await app().repositories.adminRoles.create({
+      realmId: realm.id,
+      name: 'empty',
+      permissionIds: [],
+    });
+    const manager = await adminOf(realm.id, { roleId: custom.id }, { realmLocal: true });
+    const target = await account(realm.id);
+    const grantTo = (accountId: string, roleId: string, token = manager.token) =>
+      file(
+        realm.id,
+        token,
+        'adminGrants.create',
+        { role: { customRoleId: roleId } },
+        { accountId }
+      );
+
+    for (const roleId of [custom.id, empty.id]) {
+      const refused = await grantTo(target, roleId);
+      expect(refused.statusCode, refused.body).toBe(403);
+      expect(refused.body).toContain('users.delete');
+    }
+    // The route itself, not only the filing, for an approval an earlier
+    // release or a role since narrowed left behind.
+    const wide = await app().repositories.adminRoles.create({
+      realmId: realm.id,
+      name: 'wide',
+      permissionIds: ['admins.read', 'admins.security', 'users.security', 'users.delete'],
+    });
+    const narrowed = await adminOf(realm.id, { roleId: wide.id }, { realmLocal: true });
+    const body = { role: { customRoleId: empty.id } };
+    const approvalId = await approvedAlone(realm.id, narrowed, 'adminGrants.create', body, {
+      accountId: target,
+    });
+    await app().repositories.adminGrants.create({
+      userId: narrowed.userId,
+      role: { kind: 'custom', roleId: custom.id },
+      targetRealmId: realm.id,
+      createdBy: null,
+    });
+    await app().repositories.adminGrants.revoke(realm.id, narrowed.grantId);
+    const run = await send(
+      'POST',
+      `${realmPath(realm.id)}/admins/${target}/grants`,
+      narrowed.token,
+      body,
+      { 'if-match': '*', 'qauth-approval': approvalId }
+    );
+    expect(run.statusCode, run.body).toBe(403);
+    expect(await liveGrants(realm.id, target)).toHaveLength(0);
+
+    // An account that is an admin already gets another role from it, and a
+    // caller that holds the authority over accounts makes a new one.
+    const other = await adminOf(realm.id, { roleId: custom.id }, { realmLocal: true });
+    const again = await grantTo(other.userId, empty.id);
+    expect(again.statusCode, again.body).toBe(201);
+    const full = await adminOf(realm.id, 'security-admin', { realmLocal: true });
+    const first = await grantTo(target, empty.id, full.token);
+    expect(first.statusCode, first.body).toBe(201);
   }, 120_000);
 
   it('tells an admin at their address of a passkey another admin removed (#693)', async () => {

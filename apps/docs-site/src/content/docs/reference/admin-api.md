@@ -873,6 +873,12 @@ custom role need a second admin wherever the realm makes any operation mandatory
   realm give. Anything more is `403` when the operation runs, and already when its approval is
   filed for every one but `adminRoles.create`. A disabled role, and the permissions only an
   operator admin uses in a realm-local admin's role, count for nothing.
+- **Making an admin of an account that is not one needs authority over accounts.** Once a person's
+  account holds an admin grant, `admins.credentials.update` and `admins.delete` act on it. So the
+  first grant to such an account needs `users.security` and `users.delete` on the account's realm,
+  beside `admins.security`; without them it is `403`, already when its approval is filed.
+  `security-admin` holds all three. A service account, and an account that holds a grant not
+  revoked, need `admins.security` alone.
 - **An admin account has no password.** `admins.create` answers a one-time enrolment link, at
   which the person enrols a passkey; the link is in that answer alone, with
   `Cache-Control: no-store`, and no audit row, event or log keeps it.

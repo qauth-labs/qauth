@@ -302,6 +302,42 @@ export async function refuseGrantBeyondGranter(
 }
 
 /**
+ * The permissions over a realm's own accounts a first grant needs: what
+ * `admins.credentials.update` and `admins.delete` do to an admin account,
+ * these do to any other.
+ */
+const ACCOUNT_AUTHORITY: readonly string[] = ['users.security', 'users.delete'];
+
+/**
+ * Refuse to make an admin of a person's account that holds no live grant
+ * unless `granter` holds, on the account's realm, the authority over it that
+ * the grant brings: from then on the administration of admins reaches the
+ * account's credentials and its deletion. An account that is an admin
+ * already, and a service account, whose credentials and deletion that
+ * administration refuses, need nothing more.
+ *
+ * @throws ForbiddenError naming what the caller lacks
+ */
+export async function refuseFirstGrantBeyondGranter(
+  server: StateServer,
+  granter: Granter,
+  realm: Realm,
+  state: GrantCreationState,
+  tx?: Transaction
+): Promise<void> {
+  if (state.account.kind === 'service_account') return;
+  const grants = await server.repositories.adminGrants.listByUser(realm.id, state.account.id, tx);
+  if (grants.some((grant) => grant.revokedAt === null)) return;
+  const held = await heldPermissions(server, granter, realm, tx);
+  const lacking = ACCOUNT_AUTHORITY.filter((id) => !held.has(id));
+  if (lacking.length > 0) {
+    throw new ForbiddenError(
+      `Making an admin of an account that is not one needs permissions the caller does not hold on its realm: ${lacking.join(', ')}`
+    );
+  }
+}
+
+/**
  * Refuse a change of the credentials of an admin that holds more than
  * `granter`: whoever replaces an admin's passkey can sign in as that admin,
  * so the caller holds, on the realm each live grant of the account covers,
@@ -992,6 +1028,7 @@ const loadGrantCreation = async (request: FastifyRequest, input: ClassifyInput) 
     tx
   );
   await refuseGrantBeyondGranter(request.server, caller, caller.targetRealm, state, tx);
+  await refuseFirstGrantBeyondGranter(request.server, caller, caller.targetRealm, state, tx);
   return state;
 };
 
@@ -1467,7 +1504,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       permissions: ['admins.security'],
       selfProtecting: true,
       description:
-        'Grant an admin role to an account of the realm, on the realm or, for an account of the operator realm, on another realm or every realm. The approval binds the account and the role as they stood when it was filed.',
+        'Grant an admin role to an account of the realm, on the realm or, for an account of the operator realm, on another realm or every realm. For a person’s account that holds no admin role yet, the caller also holds users.security and users.delete on the realm. The approval binds the account and the role as they stood when it was filed.',
       loadState: loadGrantCreation,
       stateVersion,
       render: renderGrantCreation,
