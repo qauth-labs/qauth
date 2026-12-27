@@ -565,6 +565,41 @@ describe('the account API’s addresses and their change (#690, real containers)
     expect((await read(bearer)).json()).toMatchObject({ signInAddress: email });
   });
 
+  it('compares at most fifteen codes a day of one account, however often the change is started again', async () => {
+    const { userId, email } = await passwordAccount();
+    const bearer = await freshToken(userId);
+    const target = newAddress('again');
+    const wrongTries = async (code: string, tries: number): Promise<void> => {
+      const wrong = code === '00000000' ? '11111111' : '00000000';
+      for (let attempt = 1; attempt <= tries; attempt++) {
+        const answer = await confirm(bearer, wrong);
+        expect(answer.statusCode, `attempt ${attempt}: ${answer.body}`).toBe(400);
+      }
+    };
+
+    for (const tries of [5, 5, 4]) {
+      expect((await start(bearer, 'sign_in', target)).statusCode).toBe(202);
+      await wrongTries('', tries);
+    }
+    // Another address, so its code is mailed; the account is the same.
+    const other = newAddress('again-other');
+    expect((await start(bearer, 'sign_in', other)).statusCode).toBe(202);
+    const code = await codeMailedTo(other);
+    await wrongTries(code, 1);
+
+    const refused = await confirm(bearer, code);
+    expect(refused.statusCode, refused.body).toBe(429);
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThan(80_000);
+    const another = await start(bearer, 'sign_in', target);
+    expect(another.statusCode, another.body).toBe(429);
+    expect(Number(another.headers['retry-after'])).toBeGreaterThan(80_000);
+    expect((await read(bearer)).json()).toMatchObject({ signInAddress: email });
+
+    // Another account has its own.
+    const neighbour = await freshToken((await passwordAccount()).userId);
+    expect((await start(neighbour, 'sign_in', newAddress('neighbour'))).statusCode).toBe(202);
+  });
+
   it('compares at most five codes of a change, even sent at once', async () => {
     const { userId } = await passwordAccount();
     const bearer = await freshToken(userId);

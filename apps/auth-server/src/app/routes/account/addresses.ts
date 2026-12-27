@@ -147,7 +147,7 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
     preValidation: start.guard,
     schema: {
       description:
-        "Start changing the token's account's sign-in address (`use: sign_in`, an account with a password) or its contact address (`use: contact`, an account without one): an 8-digit code goes to the new address through the capped sender, valid ten minutes, and nothing changes until it is confirmed. The answer is the same, in body and timing, whether or not the new address is another account's sign-in address; that account's owner is told, and no code goes out. The other `use`, and the address the account has already, are 409 conflict; a realm that keeps sign-in address changes for an admin answers `use: sign_in` with 403 disabled_by_realm. A new start replaces one not yet confirmed. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
+        "Start changing the token's account's sign-in address (`use: sign_in`, an account with a password) or its contact address (`use: contact`, an account without one): an 8-digit code goes to the new address through the capped sender, valid ten minutes, and nothing changes until it is confirmed. The answer is the same, in body and timing, whether or not the new address is another account's sign-in address; that account's owner is told, and no code goes out. The other `use`, and the address the account has already, are 409 conflict; a realm that keeps sign-in address changes for an admin answers `use: sign_in` with 403 disabled_by_realm. A new start replaces one not yet confirmed. An account that has used up its answers for the day is 429 until they return. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -181,17 +181,17 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
     preValidation: confirm.guard,
     schema: {
       description:
-        "Complete the token's account's address change with the code mailed to the new address. A new sign-in address replaces the old one, verified, and the account's other browser sessions and refresh-token families end, the session the token names staying; a contact address is added or replaced, verified, and ends nothing. The old address, if any, is told. A wrong code is 400 invalid_code, and the fifth ends the change. No change started, or one that lapsed or ended, is 404; a realm that blocked sign-in address changes since the start answers 403 disabled_by_realm, and an address another account's password took since the start 409 conflict. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
+        "Complete the token's account's address change with the code mailed to the new address. A new sign-in address replaces the old one, verified, and the account's other browser sessions and refresh-token families end, the session the token names staying; a contact address is added or replaced, verified, and ends nothing. The old address, if any, is told. A wrong code is 400 invalid_code, and the fifth ends the change. An account has 15 answers in 24 hours over all its changes, right or wrong; past them the answer is 429 with Retry-After, and nothing is compared. No change started, or one that lapsed or ended, is 404; a realm that blocked sign-in address changes since the start answers 403 disabled_by_realm, and an address another account's password took since the start 409 conflict. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
       ...confirm.schema,
-      'x-qauth-errors': [400, 401, 403, 404, 409, 503],
+      'x-qauth-errors': [400, 401, 403, 404, 409, 429, 503],
       body: addressChangeConfirmBodySchema,
       response: { 200: addressesSchema },
     },
     config: ACCOUNT_ROUTE_CONFIG,
-    handler: async (request) => {
+    handler: async (request, reply) => {
       const owner = ownerOf(request);
       const confirmed = await confirmAddressChange(
         fastify,
@@ -207,6 +207,9 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
           throw new NotFoundError('Address change of user', owner.userId);
         case 'invalid_code':
           throw new InvalidCodeError();
+        case 'capped':
+          reply.header('Retry-After', String(confirmed.retryAfterSeconds));
+          throw new TooManyRequestsError('Too many answers were given. Try again later.');
         case 'blocked':
           throw new DisabledByRealmError('a sign-in address change');
         case 'conflict':

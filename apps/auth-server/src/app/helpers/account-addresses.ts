@@ -49,7 +49,10 @@ import { emitUserEvent } from './user-events';
  * Redis holds a started change for the code's ten minutes, never the code:
  * its salt and keyed HMAC. Each answer takes one of its five tries before it
  * is compared, in one script, so answers sent at once never compare more
- * than five codes; the fifth wrong one ends the change.
+ * than five codes; the fifth wrong one ends the change. The same script counts
+ * the answer on the account, whichever change it was for: an account compares
+ * {@link ADDRESS_CHANGE_ANSWERS_MAX} answers a day, and a new start gives none
+ * back.
  *
  * A confirmed sign-in address replaces the old one in one transaction
  * (`users_change_own_password_identifier`, migration 0119), verified, with
@@ -95,6 +98,16 @@ export interface AddressChangeDependencies {
 
 /** How long a store that could not be reached asks the caller to wait, in seconds. */
 export const ADDRESS_CHANGE_RETRY_SECONDS = 5;
+
+/**
+ * How many answers one account may have compared in
+ * {@link ADDRESS_CHANGE_ANSWERS_WINDOW_MS}, right or wrong, over all its
+ * address changes: the tries of three changes.
+ */
+export const ADDRESS_CHANGE_ANSWERS_MAX = 3 * EMAIL_CODE_MAX_WRONG_ANSWERS;
+
+/** The window of {@link ADDRESS_CHANGE_ANSWERS_MAX}, from its first answer: a day. */
+export const ADDRESS_CHANGE_ANSWERS_WINDOW_MS = 24 * 60 * 60_000;
 
 /** The digits of the code that proves a new address (ADR-017 Decision 5: the code alone binds it). */
 export const ADDRESS_CODE_DIGITS = 8;
@@ -189,14 +202,30 @@ return 1
 `;
 
 /**
- * Take one try of the started change that still holds `change`: the count of
- * tries with this one, or -1 when it holds another change or none.
+ * Take one try of the started change that still holds `change`, and one of
+ * the account's answers with it: `[1, last]`, `last` being 1 for the change's
+ * last try, `[0, 0]` when it holds another change or none
+ * or its tries are gone, or `[-1, ms]` when the account's answers are used up
+ * for that long. Only an answer that is then compared counts.
  */
 const TAKE_TRY = `
 if redis.call('HGET', KEYS[1], 'change') ~= ARGV[1] then
-  return -1
+  return {0, 0}
 end
-return redis.call('HINCRBY', KEYS[1], 'tries', 1)
+local most = tonumber(ARGV[2])
+if tonumber(redis.call('HGET', KEYS[1], 'tries') or '0') >= most then
+  return {0, 0}
+end
+if tonumber(redis.call('GET', KEYS[2]) or '0') >= tonumber(ARGV[3]) then
+  return {-1, redis.call('PTTL', KEYS[2])}
+end
+if redis.call('INCR', KEYS[2]) == 1 then
+  redis.call('PEXPIRE', KEYS[2], ARGV[4])
+end
+if redis.call('HINCRBY', KEYS[1], 'tries', 1) >= most then
+  return {1, 1}
+end
+return {1, 0}
 `;
 
 /** Delete the started change only while it still holds `change`: one answer ends it. */
@@ -214,6 +243,26 @@ function storeUnavailable(fastify: FastifyInstance, cause: unknown): Temporarily
   });
 }
 
+/**
+ * How long the account's answers stay used up, in milliseconds, or `null`
+ * while it has some left ({@link ADDRESS_CHANGE_ANSWERS_MAX}).
+ *
+ * @throws TemporarilyUnavailableError when the count cannot be read
+ */
+async function answersUsedUpFor(
+  fastify: FastifyInstance,
+  realmId: string,
+  userId: string
+): Promise<number | null> {
+  const key = REDIS_KEYS.ACCOUNT_ADDRESS_CHANGE_ANSWERS(realmId, userId);
+  try {
+    if (Number((await fastify.redis.get(key)) ?? 0) < ADDRESS_CHANGE_ANSWERS_MAX) return null;
+    return Math.max(0, await fastify.redis.pttl(key));
+  } catch (cause) {
+    throw storeUnavailable(fastify, cause);
+  }
+}
+
 // ── The start ───────────────────────────────────────────────────────────────
 
 /** What starting an address change did. */
@@ -226,7 +275,10 @@ export type AddressChangeStart =
   | { readonly kind: 'conflict'; readonly reason: 'wrong_use' | 'same_address' }
   /** The realm keeps sign-in address changes for an admin. */
   | { readonly kind: 'blocked' }
-  /** A send cap refused the request, whatever the address: nothing was started. */
+  /**
+   * A send cap refused the request, or the account's answers are used up for
+   * now, whatever the address: nothing was started.
+   */
   | { readonly kind: 'capped'; readonly retryAfterSeconds: number };
 
 /**
@@ -258,6 +310,12 @@ export async function startAddressChange(
     if (address === current.contactAddress) return { kind: 'conflict', reason: 'same_address' };
   }
   const from = input.use === 'sign_in' ? current.signInAddress : current.contactAddress;
+
+  // A code no answer could be compared with is not sent.
+  const usedUpMs = await answersUsedUpFor(fastify, realm.id, userId);
+  if (usedUpMs !== null) {
+    return { kind: 'capped', retryAfterSeconds: Math.max(1, Math.ceil(usedUpMs / 1000)) };
+  }
 
   // The same lookup, code and HMAC whether or not the address is taken.
   const holder = await fastify.repositories.userCredentials.findByRealmProviderSub(
@@ -335,6 +393,8 @@ export type AddressChangeConfirmation =
   | { readonly kind: 'not_found' }
   /** The code is not the change's: it counted, and the fifth ended the change. */
   | { readonly kind: 'invalid_code' }
+  /** The account's answers are used up for now ({@link ADDRESS_CHANGE_ANSWERS_MAX}): nothing was compared. */
+  | { readonly kind: 'capped'; readonly retryAfterSeconds: number }
   /** The realm blocked sign-in address changes since the start: nothing was compared. */
   | { readonly kind: 'blocked' }
   /** Another account's password took the address since the start: nothing changed. */
@@ -401,23 +461,34 @@ export async function confirmAddressChange(
     return { kind: 'blocked' };
   }
 
-  let tries: unknown;
+  let taken: unknown;
   try {
-    tries = await fastify.redis.eval(TAKE_TRY, 1, key, raw);
+    taken = await fastify.redis.eval(
+      TAKE_TRY,
+      2,
+      key,
+      REDIS_KEYS.ACCOUNT_ADDRESS_CHANGE_ANSWERS(realm.id, userId),
+      raw,
+      String(EMAIL_CODE_MAX_WRONG_ANSWERS),
+      String(ADDRESS_CHANGE_ANSWERS_MAX),
+      String(ADDRESS_CHANGE_ANSWERS_WINDOW_MS)
+    );
   } catch (cause) {
     throw storeUnavailable(fastify, cause);
   }
   // Another answer ended it, or a new start replaced it; or answers sent at
   // once took its five tries.
-  if (typeof tries !== 'number' || tries < 1 || tries > EMAIL_CODE_MAX_WRONG_ANSWERS) {
-    return { kind: 'not_found' };
+  const [outcome, detail] = Array.isArray(taken) ? (taken as unknown[]) : [];
+  if (outcome === -1) {
+    return { kind: 'capped', retryAfterSeconds: Math.max(1, Math.ceil(Number(detail) / 1000)) };
   }
+  if (outcome !== 1) return { kind: 'not_found' };
   const presented = await deps.digest({ realmId: realm.id, salt: held.salt, code });
   // A taken address's change holds a code nobody was sent: none is right.
   const right = sameEmailCodeHmac(presented, held.hmac) && !held.taken;
   if (!right) {
     // The fifth wrong answer ends the change; a right one ends it below.
-    if (tries === EMAIL_CODE_MAX_WRONG_ANSWERS) await endChange(fastify, key, raw);
+    if (detail === 1) await endChange(fastify, key, raw);
     return { kind: 'invalid_code' };
   }
   let ended: unknown;

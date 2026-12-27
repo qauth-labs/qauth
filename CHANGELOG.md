@@ -1222,6 +1222,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **At most 15 codes of address changes are compared for an account in 24
+  hours**, over all its changes. Past that, `account.addressChange.create` and
+  `account.addressChange.confirm` answer `429` `too_many_requests`.
 - **BREAKING: `docker-compose.yml` asks for `DB_PASSWORD` and `REDIS_PASSWORD`,
   and publishes PostgreSQL and Redis on `127.0.0.1` alone.** `docker compose`
   stops while one of the two is unset. `REDIS_PASSWORD` is now Redis's password
