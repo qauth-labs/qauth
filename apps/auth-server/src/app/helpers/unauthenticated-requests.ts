@@ -80,7 +80,7 @@ export function authenticatedRequestMax(max: number): number {
 }
 
 /** Whether `error` refuses what the caller sent, or its sender never completed the body. */
-function refusesCaller(request: FastifyRequest, error: unknown): boolean {
+export function refusesCaller(request: FastifyRequest, error: unknown): boolean {
   if (!request.raw.complete && request.raw.destroyed) return true;
   const status = (error as { statusCode?: unknown } | null | undefined)?.statusCode;
   return typeof status === 'number' && status >= 400 && status < 500 && status !== 429;

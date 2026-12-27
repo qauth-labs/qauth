@@ -52,6 +52,8 @@ import revokeRoute from './revoke';
 import tokenRoute from './token';
 
 const LIMIT = 3;
+/** Whether every request fails on the server's side once its body is read. */
+let failBeforeHandler = false;
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 
 let app: FastifyInstance;
@@ -81,6 +83,7 @@ function client(clientId: string, extra: Record<string, unknown> = {}) {
 
 beforeEach(async () => {
   clients.clear();
+  failBeforeHandler = false;
   vi.clearAllMocks();
   app = Fastify({ logger: false });
   app.setValidatorCompiler(validatorCompiler);
@@ -105,6 +108,9 @@ beforeEach(async () => {
   supplyRequestRealm(app, testRealm({ id: 'realm-1' }));
   await app.register(errorHandler);
   await app.register(formbody);
+  app.addHook('preValidation', async () => {
+    if (failBeforeHandler) throw new Error('the pool is gone');
+  });
   await app.register(introspectRoute);
   await app.register(authorizeChallengeRoute);
   await app.register(tokenRoute);
@@ -127,6 +133,16 @@ function introspectAs(clientId: string) {
 
 describe('the introspection endpoint counts an address for every refused request', () => {
   const good = () => introspectAs('notes-rs');
+
+  it('but not for a fault of the server before the client is checked', async () => {
+    client('notes-rs');
+    failBeforeHandler = true;
+    for (let n = 0; n < LIMIT * 2; n += 1) {
+      expect((await good()).statusCode).toBe(500);
+    }
+    failBeforeHandler = false;
+    expect((await good()).statusCode).toBe(200);
+  });
 
   it.each([
     ['a body the schema refuses', 'a&b&c', FORM, 400],
