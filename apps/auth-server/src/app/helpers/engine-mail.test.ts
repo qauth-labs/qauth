@@ -492,6 +492,36 @@ describe('the engine mail and its send caps (#637)', () => {
     expect(claimed.sent).toEqual([]);
   });
 
+  it('tells the owner of an address somebody asked to change to once a day, with no pass', async () => {
+    const h = harness();
+    createCappedMailer(h.deps).addressChangeTaken(REALM, ADDRESS);
+    expect(h.claims).toEqual([]);
+    await h.settle();
+    expect(h.claims).toEqual([`claim:address_change_taken:id-${ADDRESS.length}`]);
+    expect(h.sent).toEqual([
+      {
+        to: ADDRESS,
+        mail: { template: 'account_exists', attempt: 'address_change' },
+        baseUrl: REALM.issuer,
+      },
+    ]);
+    expect(h.reserved).toEqual([]);
+
+    const claimed = harness({ claim: false });
+    createCappedMailer(claimed.deps).addressChangeTaken(REALM, ADDRESS);
+    await claimed.settle();
+    expect(claimed.sent).toEqual([]);
+
+    // A mail that did not leave gives the day's claim back.
+    const refused = harness({ transportRefuses: true });
+    createCappedMailer(refused.deps).addressChangeTaken(REALM, ADDRESS);
+    await refused.settle();
+    expect(refused.claims).toEqual([
+      `claim:address_change_taken:id-${ADDRESS.length}`,
+      `release:address_change_taken:id-${ADDRESS.length}`,
+    ]);
+  });
+
   it('sends the recovery codes’ 100-failures notice once a day per account, with no pass (#649)', async () => {
     const h = harness();
     const mailer = createCappedMailer(h.deps);

@@ -19,7 +19,8 @@ import {
  *
  * One script decides a send and counts it on every tier that applies, so
  * parallel starts against one address meet the same caps as starts sent one
- * at a time, and a refused or quietly dropped send counts on no tier. Each
+ * at a time, and a refused or quietly dropped send counts on no tier, but a
+ * quiet one on the per-IP tier when the request asks (`countQuiet`). Each
  * tier is a sliding log: a sorted set of send times, holding at most its
  * limit, pruned as the window slides, so a `Retry-After` names the moment
  * the oldest send of a full window leaves it.
@@ -77,8 +78,8 @@ export interface RedisSendCapsOptions {
  * Decide and count one send. KEYS: the per-IP log, the per-client log, the
  * address-and-IP log, the address-and-client log, the ceiling log, the
  * after-first-factor log, the pass, the alert mark. ARGV: now, a member
- * unique to this send, five flags (`1`/`0`: an IP, a client, a known IP,
- * after a first factor, a pass), then limit and window of the per-IP, the
+ * unique to this send, six flags (`1`/`0`: an IP, a client, a known IP,
+ * after a first factor, a pass, count a quiet send), then limit and window of the per-IP, the
  * per-client, the short and long address-and-IP, the address-and-client, the
  * ceiling and the after-first-factor tiers, the address HMAC, the alert's
  * interval.
@@ -88,7 +89,7 @@ export interface RedisSendCapsOptions {
  * per-client caps, then the pass, then (unless a known IP or the pass
  * exempts the send) the ceiling or the after-first-factor cap, the
  * address-and-client cap and the quiet address-and-IP tier. Only a send
- * counts. The pass is only read: the start it carries spends it once it
+ * counts, or a quiet one on the per-IP log when its flag asks. The pass is only read: the start it carries spends it once it
  * finishes (`spendPass`).
  *
  * Redis runs scripts on Lua 5.1: numbers are doubles, exact for an epoch in
@@ -101,6 +102,7 @@ local member = ARGV[2]
 local flags = ARGV[3]
 local function on(i) return string.sub(flags, i, i) == '1' end
 local hasIp, hasClient, knownIp, after, hasPass = on(1), on(2), on(3), on(4), on(5)
+local countQuiet = on(6)
 local function num(i) return tonumber(ARGV[i]) end
 local ipLimit, ipWindow = num(4), num(5)
 local clientLimit, clientWindow = num(6), num(7)
@@ -153,6 +155,11 @@ if hasPass then
 end
 local exempt = knownIp or passOk
 
+local function record(key, window)
+  redis.call('ZADD', key, ms(now), member)
+  redis.call('PEXPIRE', key, window)
+end
+
 if not exempt then
   if after then
     if full(KEYS[6], afterWindow, afterLimit) then
@@ -173,15 +180,12 @@ if not exempt then
   if hasIp then
     prune(KEYS[3], longWindow)
     if count(KEYS[3], shortWindow) >= shortLimit or count(KEYS[3], longWindow) >= longLimit then
+      if countQuiet then record(KEYS[1], ipWindow) end
       return {'quiet'}
     end
   end
 end
 
-local function record(key, window)
-  redis.call('ZADD', key, ms(now), member)
-  redis.call('PEXPIRE', key, window)
-end
 if hasIp then record(KEYS[1], ipWindow) end
 if hasClient then record(KEYS[2], clientWindow) end
 if not exempt then
@@ -241,6 +245,7 @@ function noticeKey(input: NoticeMark): string {
   if (
     input.kind !== 'send_ceiling' &&
     input.kind !== 'password_disabled' &&
+    input.kind !== 'address_change_taken' &&
     input.kind !== 'recovery_codes_failed' &&
     input.kind !== 'second_factor_failed'
   ) {
@@ -366,6 +371,7 @@ export function createRedisSendCaps(
         request.knownIp,
         request.afterFirstFactor,
         pass !== undefined,
+        request.countQuiet === true,
       ]
         .map((flag) => (flag ? '1' : '0'))
         .join('');

@@ -120,6 +120,7 @@ export function createMemorySendCaps(
           within(times, policy.addressIpShort, at).length >= policy.addressIpShort.limit ||
           times.length >= policy.addressIpLong.limit
         ) {
+          if (request.countQuiet === true) ipLog?.push(at);
           return { kind: 'quiet' };
         }
       }

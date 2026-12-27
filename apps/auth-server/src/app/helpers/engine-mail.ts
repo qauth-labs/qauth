@@ -114,6 +114,8 @@ export interface CappedSendInput {
    * assertion's). Absent, it is the request's (`ladderEndUserIp`).
    */
   readonly endUserIp?: string;
+  /** Whether a quietly dropped send counts on the per-IP tier (`SendCapRequest.countQuiet`). */
+  readonly countQuiet?: boolean;
 }
 
 /** What {@link EngineMailer.sendCode} decided. */
@@ -135,6 +137,12 @@ export interface EngineMailer {
   sendCode(request: FastifyRequest, input: CappedSendInput): Promise<CappedSendOutcome>;
   /** Mail with no code: not counted, never suppressed, dispatched after the answer. */
   sendUncounted(realm: MailRealm, address: string, mail: EngineMail): void;
+  /**
+   * Tell the owner of `address` that somebody asked to change their own
+   * address to it (#690): after the answer, at most once a day per address,
+   * whoever asks and however often.
+   */
+  addressChangeTaken(realm: MailRealm, address: string): void;
   /**
    * Spend a mailed pass (#637): the reset or registration start it carried
    * finished. Rejects when the store cannot be reached.
@@ -247,15 +255,24 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
     passFlow: MailPassFlow,
     mailOf: (pass: string) => EngineMail
   ): Promise<void> {
-    const mark = { realmId: realm.id, ...notice };
-    if (!(await deps.caps.claimNotice(mark))) return;
-    try {
+    await underClaim({ realmId: realm.id, ...notice }, async () => {
       const pass = await deps.caps.mintPass({
         realmId: realm.id,
         addressHmac: notice.addressHmac,
         flow: passFlow,
       });
       await send(realm, address, mailOf(pass));
+    });
+  }
+
+  /** Run `sendNotice` under the day's claim of `mark`, given back when it fails; nothing when it is claimed. */
+  async function underClaim(
+    mark: Parameters<SendCapStore['claimNotice']>[0],
+    sendNotice: () => Promise<void>
+  ): Promise<void> {
+    if (!(await deps.caps.claimNotice(mark))) return;
+    try {
+      await sendNotice();
     } catch (error) {
       // Best effort: a release that fails leaves the claim to run out.
       await deps.caps.releaseNotice(mark).catch(() => undefined);
@@ -379,6 +396,7 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
         knownIp,
         afterFirstFactor: input.afterFirstFactor === true,
         ...(input.passHash === undefined ? {} : { passHash: input.passHash }),
+        ...(input.countQuiet === true ? { countQuiet: true } : {}),
       });
 
       if (decision.kind === 'refused') {
@@ -413,6 +431,18 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
         throw new Error('engine mail: a mail that carries a code goes through the send caps');
       }
       deps.tasks.run(() => send(realm, address, mail), 'an engine mail was not sent');
+    },
+
+    addressChangeTaken(realm: MailRealm, address: string): void {
+      deps.tasks.run(async () => {
+        const addressHmac = await deps.digests.identifierDigest({
+          realmId: realm.id,
+          identifier: address,
+        });
+        await underClaim({ realmId: realm.id, addressHmac, kind: 'address_change_taken' }, () =>
+          send(realm, address, { template: 'account_exists', attempt: 'address_change' })
+        );
+      }, 'the notice of a taken address was not sent');
     },
 
     recoveryCodesFailed: (input: Parameters<EngineMailer['recoveryCodesFailed']>[0]) =>

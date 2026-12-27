@@ -115,13 +115,15 @@ export type MailPassFlow = 'reset' | 'register';
 
 /**
  * The notices an address gets at most once per `noticeIntervalMs`: the
- * send-ceiling and password-disabled notices, and, keyed on the account's
+ * send-ceiling and password-disabled notices, the notice that somebody asked
+ * to change their address to it, and, keyed on the account's
  * own HMAC, the recovery codes' 100-failures notice (#649) and the notice of
  * a wrong second factor after a correct password (#653).
  */
 export type OnceANoticeKind =
   | 'send_ceiling'
   | 'password_disabled'
+  | 'address_change_taken'
   | 'recovery_codes_failed'
   | 'second_factor_failed';
 
@@ -144,6 +146,11 @@ export interface SendCapRequest {
    * start it carries does, once it finishes (`SendCapStore.spendPass`).
    */
   readonly passHash?: string;
+  /**
+   * A quietly dropped send still counts on the per-IP tier: for a caller that
+   * keys it on the account that asks, so its limit holds whatever the address.
+   */
+  readonly countQuiet?: boolean;
 }
 
 /** What the caps decided about one send. */

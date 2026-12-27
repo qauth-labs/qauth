@@ -496,13 +496,15 @@ describe('the account API’s addresses and their change (#690, real containers)
 
     // The owner gets the "account already exists" notice and never a code;
     // the person who asked gets nothing at their own address.
-    await vi.waitFor(() => expect(templatesTo(owner.email)).toHaveLength(4), {
+    // Once a day, however often it is asked.
+    await vi.waitFor(() => expect(templatesTo(owner.email)).not.toEqual([]), {
       timeout: 5_000,
       interval: 20,
     });
-    expect(mails.get(owner.email)).toEqual(
-      Array.from({ length: 4 }, () => ({ template: 'account_exists', attempt: 'address_change' }))
-    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(mails.get(owner.email)).toEqual([
+      { template: 'account_exists', attempt: 'address_change' },
+    ]);
     expect(templatesTo(email)).toEqual([]);
 
     // No code of the taken address's change is right: the change cannot
@@ -665,6 +667,21 @@ describe('the account API’s addresses and their change (#690, real containers)
     expect(capped.statusCode, capped.body).toBe(429);
     expect(capped.json()).toMatchObject({ code: 'too_many_requests' });
     expect(Number(capped.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('counts every start on the account’s ten an hour, also to one address, and tells its owner once', async () => {
+    const { userId } = await passwordAccount();
+    const owner = await passwordAccount();
+    const bearer = await freshToken(userId);
+
+    for (let n = 0; n < 10; n++) {
+      expect((await start(bearer, 'sign_in', owner.email)).statusCode).toBe(202);
+    }
+    const capped = await start(bearer, 'sign_in', owner.email);
+    expect(capped.statusCode, capped.body).toBe(429);
+    expect(capped.json()).toMatchObject({ code: 'too_many_requests' });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(templatesTo(owner.email)).toEqual(['account_exists']);
   });
 
   // ── The contact address ────────────────────────────────────────────────

@@ -101,7 +101,7 @@ describe('createRedisSendCaps (#637)', () => {
     expect(keys[4]).toBe(sendCapKey(REALM, 'ceiling', 'address-hmac'));
     expect(keys[6]).toBe(sendCapKey(REALM, 'pass', mailPassHash('p'.repeat(43))));
     expect(args[0]).toBe(NOW);
-    expect(args[2]).toBe('11001');
+    expect(args[2]).toBe('110010');
     expect(args.slice(3)).toEqual([
       SEND_CAP_POLICY.endUserIp.limit,
       SEND_CAP_POLICY.endUserIp.windowMs,
@@ -126,7 +126,7 @@ describe('createRedisSendCaps (#637)', () => {
     const redis = fakeRedis();
     await createRedisSendCaps(redis).reserve({ ...request, knownIp: true, afterFirstFactor: true });
 
-    expect(redis.calls[0]?.args[2]).toBe('00110');
+    expect(redis.calls[0]?.args[2]).toBe('001100');
   });
 
   it('refuses a key part that could splice another key', async () => {

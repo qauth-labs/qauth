@@ -111,6 +111,21 @@ export function describeSendCapStore(
       expect(later.every((decision) => decision.kind === 'send')).toBe(true);
     });
 
+    it('counts a quietly dropped mail on the per-IP tier when the request asks, and on no other', async (context) => {
+      const { send } = await setup(context);
+      const kinds: string[] = [];
+      for (let i = 0; i < P.endUserIp.limit; i += 1) {
+        kinds.push((await send({ endUserIpHmac: ip(1), countQuiet: true })).kind);
+      }
+      expect(kinds.filter((kind) => kind === 'send')).toHaveLength(P.addressIpShort.limit);
+      expect(kinds.filter((kind) => kind === 'refused')).toEqual([]);
+
+      const past = { addressHmac: 'address-other', endUserIpHmac: ip(1), countQuiet: true };
+      expect(await send(past)).toMatchObject({ kind: 'refused', tier: 'end_user_ip' });
+      const later = await spread(send, P.ceiling.limit - P.addressIpShort.limit, 10);
+      expect(later.every((decision) => decision.kind === 'send')).toBe(true);
+    });
+
     it('refuses every send past the ceiling with 429, alerts once, and frees as the window slides', async (context) => {
       const { send, advance } = await setup(context);
       const sent = await spread(send, P.ceiling.limit);
