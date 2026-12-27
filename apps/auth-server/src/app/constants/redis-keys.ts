@@ -432,4 +432,10 @@ export const REDIS_KEYS = {
    */
   DEVICE_ACCESS_TOKENS: (deviceAuthorizationId: string) =>
     `device-access-tokens:${deviceAuthorizationId}`,
+  /**
+   * The grant an access token was issued from, by its `jti`: the records above
+   * the other way round, so that a token exchanged for it is recorded against
+   * the same grant. Expires with the token.
+   */
+  ACCESS_TOKEN_GRANT: (jti: string) => `access-token-grant:${jti}`,
 } as const;

@@ -88,7 +88,11 @@ import {
   resolveEnvironmentPolicy,
 } from '../../helpers/environment-policy';
 import { withFirstPartyBackendPeerCap } from '../../helpers/first-party-peer-rate-limit';
-import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
+import {
+  recordDelegatedAccessToken,
+  recordGrantAccessToken,
+  revokeGrantAccessTokens,
+} from '../../helpers/grant-access-tokens';
 import {
   issueAccessTokenWithSignature,
   issueIdTokenWithSignature,
@@ -3863,6 +3867,15 @@ async function handleTokenExchange(
     },
     accessTokenSigning
   );
+
+  // The delegated token is its subject token's grant's: a replay of the code or
+  // the refresh token revokes it too. One that ran since GATE 3a has revoked
+  // the subject token, so that is checked again before this one leaves.
+  await recordDelegatedAccessToken(fastify, accessToken.token, subjectPayload.jti);
+  if (await isJtiRevoked(fastify, subjectPayload.jti)) {
+    await emitRequestFailed(ctx, 'invalid_request', 'subject_token_revoked', user.id);
+    throw new InvalidRequestError('subject_token has been revoked');
+  }
 
   // Per-agent action audit (ADR-007 §2, #186). The delegated token was minted
   // on behalf of `user` BY this agent: the event's subject is the user, and

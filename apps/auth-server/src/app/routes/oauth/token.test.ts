@@ -46,6 +46,7 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
 // covers them. Here: what the route asks of them, and when.
 vi.mock('../../helpers/grant-access-tokens', () => ({
   recordGrantAccessToken: vi.fn(async () => undefined),
+  recordDelegatedAccessToken: vi.fn(async () => undefined),
   revokeGrantAccessTokens: vi.fn(async () => 0),
 }));
 
@@ -122,7 +123,11 @@ import {
   deviceCodeHash,
   startDeviceAuthorization,
 } from '../../helpers/device-authorization';
-import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
+import {
+  recordDelegatedAccessToken,
+  recordGrantAccessToken,
+  revokeGrantAccessTokens,
+} from '../../helpers/grant-access-tokens';
 import { emitUserEvent, userEventFor } from '../../helpers/user-events';
 import tokenRoute from './token';
 
@@ -8008,6 +8013,27 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       TOKEN_REQUEST_FAILED,
       { grantType: GRANT, error: 'invalid_request', reason: 'subject_token_revoked' },
       expect.objectContaining({ clientId: AGENT_CLIENT_ID, actor: 'client' })
+    );
+  });
+
+  it('hands out no delegated token when its subject token was revoked meanwhile', async () => {
+    const { fastify, ctx, subjectPayload } = setupExchangeStub();
+    (subjectPayload as { jti?: string }).jti = 'replayed-jti';
+    vi.mocked(recordDelegatedAccessToken).mockImplementationOnce(async () => {
+      await fastify.redis.set('revoked-access-token:replayed-jti', '1');
+    });
+
+    await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(InvalidRequestError);
+    expect(recordDelegatedAccessToken).toHaveBeenCalledWith(
+      expect.anything(),
+      'delegated.jwt',
+      'replayed-jti'
+    );
+    expect(emitUserEventMock).not.toHaveBeenCalledWith(
+      expect.anything(),
+      TOKEN_ISSUED,
+      expect.anything(),
+      expect.anything()
     );
   });
 
