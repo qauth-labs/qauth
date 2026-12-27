@@ -61,7 +61,11 @@ import {
 } from './approvals/gate';
 import { isApprovalEngineOperation } from './approvals/operations';
 import { callerAccount } from './approvals/standing';
-import { approvalsFromOthers, operationApprovalRequirement } from './approvals/two-admin';
+import {
+  anApproverWithdrew,
+  approvalsFromOthers,
+  operationApprovalRequirement,
+} from './approvals/two-admin';
 import { runsUnattended } from './approvals/unattended';
 import {
   type AuthorizedOperation,
@@ -1268,6 +1272,14 @@ function inTransaction(handler: RouteHandlerMethod, registry: OperationRegistry)
               gated.id,
               'used-meanwhile'
             );
+          }
+          // Each approval of another admin still counts only while that admin
+          // could give it: the refusal rolls the consumption back.
+          const operationId = requestClassification(request).operationId;
+          if (
+            await anApproverWithdrew(request.server, consumed, caller.targetRealm, operationId, tx)
+          ) {
+            throw refusedApproval(request, operationId, gated.id, 'approver-withdrawn');
           }
           state.consumedApproval = consumed;
         }

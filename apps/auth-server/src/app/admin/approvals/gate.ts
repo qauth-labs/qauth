@@ -29,6 +29,8 @@ export const APPROVAL_HEADER = 'qauth-approval';
  * - `pending`: it still lacks an approval.
  * - `used-meanwhile`: it was approved when the gate read it, and used or
  *   withdrawn before the operation's transaction could consume it.
+ * - `approver-withdrawn`: an admin other than the requester who approved it
+ *   may no longer: disabled since, or without the grant to approve it.
  */
 export type ApprovalRefusal =
   | 'malformed-header'
@@ -41,7 +43,8 @@ export type ApprovalRefusal =
   | 'denied'
   | 'cancelled'
   | 'consumed'
-  | 'used-meanwhile';
+  | 'used-meanwhile'
+  | 'approver-withdrawn';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
