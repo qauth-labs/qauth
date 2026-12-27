@@ -531,6 +531,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -4426,6 +4436,16 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14262,6 +14282,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -23781,7 +23811,7 @@
       "post": {
         "operationId": "webhooks.create",
         "summary": "Add a webhook subscription",
-        "description": "Adds a webhook subscription: the realm's events of the categories it lists, and of the event types it lists (all by default), are sent to its URL as Standard Webhooks, signed with its secret. The secret is generated in the signer and answered here once, in the whsec_ form; no later answer, event, log or audit diff shows it. The URL must be https, carry no user name, password or fragment (400), and name a host that resolves only to public addresses unless the deployment egress allowlist opens it for the realm (422). A security operation: it needs webhooks.security and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
+        "description": "Adds a webhook subscription: the realm's events of the categories it lists, and of the event types it lists (all by default), are sent to its URL as Standard Webhooks, signed with its secret. The secret is generated in the signer and answered here once, in the whsec_ form; no later answer, event, log or audit diff shows it. The URL must be https, carry no user name, password or fragment (400), and name a host that resolves only to public addresses unless the deployment egress allowlist opens it for the realm (422). A realm holds at most 50 subscriptions, disabled ones among them (422). A security operation: it needs webhooks.security and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
         "requestBody": {
           "required": true,
           "content": {
@@ -26208,7 +26238,7 @@
       "post": {
         "operationId": "adminGrants.create",
         "summary": "Grant an admin role",
-        "description": "Grants an account of the realm a built-in role or a custom role of the realm, on the realm itself or, for an account of the operator realm, on another realm or every realm (*), by the realm rule of #510; account-closer is never granted on every realm. The answer is the account as an admin, with approvesFrom: a person's account can approve another admin's request only 7 days after the grant. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account and the role as they stood when it was filed. An account that holds the role on that realm already is refused (409), as is a disabled custom role.",
+        "description": "Grants an account of the realm a built-in role or a custom role of the realm, on the realm itself or, for an account of the operator realm, on another realm or every realm (*), by the realm rule of #510; account-closer is never granted on every realm. The answer is the account as an admin, with approvesFrom: a person's account can approve another admin's request only 7 days after the grant. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The caller holds every permission the role gives, on the realm it covers; for a person's account that holds no admin role yet, it also holds users.security and users.delete on the account's realm, since an admin's credentials and deletion are the administration of admins' (403 otherwise). The approval binds the account and the role as they stood when it was filed. An account that holds the role on that realm already is refused (409), as is a disabled custom role.",
         "requestBody": {
           "required": true,
           "content": {
