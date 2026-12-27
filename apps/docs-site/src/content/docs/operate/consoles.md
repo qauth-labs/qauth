@@ -221,6 +221,11 @@ own under `https`:
   service's. A proxy on the machine itself reaches both consoles on its loopback
   address, but there every visitor comes from one address: together they get 20
   sign-ins a minute, so anyone can use up the admins' share.
+- With an `https` admin console, step 3 registers
+  `<admin console>/auth/backchannel-logout`, where the realm says that a session
+  has ended. The auth server must reach the console there at a public address, and
+  your proxy must let the request through. A console on `http://localhost`
+  registers none: sign out in it as well as in the realm.
 - Each console reports its visitor's address to the realm. A proxy in front of
   the realm replaces it with the consoles' own, as the reference one does. The
   consoles' token requests then share one limit of 600 a minute, which they alone

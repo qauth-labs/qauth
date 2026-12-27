@@ -369,6 +369,9 @@ Decision 6, ADR-020 §3):
   The name the client declared comes only after that, marked as given by the app, and the
   "Newly registered app" badge while the read says it applies. No logo: none is loaded from a URL
   a client supplied.
+- **When Allow works**: `src/enhance/consent.js` keeps it `aria-disabled`, and ignores its press, until the page has been visible,
+  with the focus, for a second, and again each time the page loses either. Deny never waits, and
+  without JavaScript both work at once.
 - **What it asks for**: each scope with its text (or its value), the realm's sensitive and
   dangerous flags as words, and where the tokens can be used: the resources the request named,
   the operator's audience, or the app alone. An AI agent client is named as one in QAuth's words,

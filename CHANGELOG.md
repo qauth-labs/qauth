@@ -1941,6 +1941,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also one with the text of an earlier one.
   **Upgrading:** see the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#keys-limits-logs-and-mail).
+- **The consoles, the developer portal and the consent page, small corrections.**
+  The portal answers every page with a Content Security Policy that names its own
+  scripts by a nonce. Both consoles send `Cross-Origin-Opener-Policy:
+  same-origin`. A change in the account console that waited for a new sign-in is
+  named on the page and made once the person confirms it. The admin console takes
+  the realm's logout notice at `/auth/backchannel-logout`, and a signed-in page
+  that another site opens leads on through a link. It marks a client whose name
+  nobody verified, and shows each member of a group by an identifier or its id. A
+  secret or a link shown once leaves the page with the browser. The texts that say
+  what a confirmation in the account console does cannot be replaced through
+  `localization.overrides`; the realm policy document is `1-rc.8`. "Allow" on the
+  consent page waits until the page has been in front of the person for a second.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consoles-the-portal-and-the-consent-page).
 - **The account API and the sign-in pages, small corrections.** The current
   password is refused as the new one, with the reason `blocklisted`. New
   recovery codes answer `409` `conflict` to a sign-in with the password alone

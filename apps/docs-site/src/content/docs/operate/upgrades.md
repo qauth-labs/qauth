@@ -4398,6 +4398,33 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 - The log line `pqc_hbs_signing_queue_full` names the service role in `caller`,
   and is written once per realm and role.
 
+### The consoles, the portal and the consent page
+
+- The realm policy document is now `1-rc.8`: `localization.overrides` no longer
+  takes the texts that say what a confirmation in the account console does, such
+  as `account.passkeys.remove.title`. A stored override of one is dropped as the
+  realm is read, and a save that names one is refused. **Before the upgrade,**
+  take them out of your realm files.
+- The admin console takes the realm's logout notice at
+  `/auth/backchannel-logout`. **After the upgrade,** set the
+  **Back-channel logout URI** of the client `admin-console` to
+  `https://<your admin console>/auth/backchannel-logout`. The auth server must reach that host
+  at a public address. Without it the console works as before: signing out of the realm
+  leaves its session open for up to eight hours, so sign out in the console too.
+- A signed-in page of the admin console that another site or host opens shows a page with
+  a link first. Bookmarks, typed addresses and links in a mail program open as
+  before; a link in webmail or a chat in the browser takes one more click.
+- A client that names itself by a metadata document has a `client_id` of URI
+  characters alone (RFC 3986): one with a raw `\`, `^`, `|`, `` ` ``, `{` or `}` in
+  its query is refused. Its developer writes the character percent-encoded.
+- A change in the account console that asked for a new sign-in is made once the
+  person confirms it on the page they come back to.
+- A text of your own that quotes the consent page may say that "Allow" is
+  available after a second. A ceremony app of your own needs no change; hold its
+  "Allow" back the same way if it runs scripts.
+- The developer portal sends a strict Content Security Policy. A proxy that adds
+  scripts to its pages finds them refused.
+
 ### Sign-in requests, first-party apps and wallets
 
 - When a person signs in to another account than the one a request's

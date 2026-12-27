@@ -580,7 +580,14 @@ The approvals and two-admin rule pages (#680, ADR-019 Decision 7, ADR-020 §4) l
    the signed-out page; an account the realm does not hold gets the `404` page.
    `GET /realm-file/download` downloads the realm's file (`src/server/realm-file.ts`, #707) under
    the same rules; a realm the admin may not export gets the `404` page.
-8. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
+8. A page that another site opened (`Sec-Fetch-Site: cross-site` or `same-site`), for a browser with a session, is
+   preceded by a page with a link to it, which calls no API (`src/server/arrival.ts`). The link
+   says `opened-by=another-site`, so a page that takes a choice from its address only from a form of
+   its own still knows where the address came from. The callback
+   sets the one-time cookie `__Host-qauth-arrival` for a minute, so the page a sign-in returns to
+   opens at once. `/auth/login` opened that way with a session is led on from the same page. The
+   signed-out page opens as it is.
+9. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
 
 Every answer carries these headers (`src/server/headers.ts`), whichever rule gave it:
 

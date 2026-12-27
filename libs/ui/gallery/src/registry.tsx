@@ -1435,7 +1435,7 @@ export const REGISTRY: readonly GalleryEntry[] = [
     id: 'secret-reveal',
     title: 'SecretReveal',
     entry: 'interactive',
-    exports: ['SecretReveal'],
+    exports: ['SecretReveal', 'useForgetOnPageHide'],
     notes:
       'Each state has a page of its own that shows it open, in light or dark (the links under it).',
     states: [

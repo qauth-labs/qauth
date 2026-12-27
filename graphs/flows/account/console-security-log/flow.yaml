@@ -231,7 +231,7 @@ states:
   security_log_section.shown:
     type: final
     title: List a page of the account's log, the newest first
-    source: apps/account-console/src/components/security-log.tsx:545
+    source: apps/account-console/src/components/security-log.tsx:550
     response:
       status: 200
       headers:

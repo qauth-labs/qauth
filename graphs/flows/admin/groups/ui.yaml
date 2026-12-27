@@ -238,7 +238,7 @@ nodes:
         groupNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:79
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:86
   # The way back to the list.
   backLink:
     type: action
@@ -263,20 +263,20 @@ nodes:
         memberRemoved,
         groupNotFound,
       ]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:81
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:88
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Groups.notFoundHeading }
     in: [groupNotFound]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:89
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:96
   notFoundBody:
     type: text
     component: Text
     text: { key: Groups.notFoundBody, params: { realm: realm } }
     in: [groupNotFound]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:90
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:97
   groupHeading:
     type: text
     component: Heading
@@ -495,7 +495,7 @@ nodes:
     text: { key: Groups.memberAddedAt, params: { time: time } }
     when: hasMembers
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:519
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:520
   takeOutButton:
     type: action
     component: Button
@@ -507,7 +507,7 @@ nodes:
     when: hasMembers
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:522
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:523
 
   # The member picker: a GET form to the page, and the accounts it found.
   pickerHeading:
@@ -530,7 +530,7 @@ nodes:
         memberAdded,
         memberRemoved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:567
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:570
   searchField:
     type: field
     component: TextField
@@ -538,7 +538,7 @@ nodes:
     text: { key: Groups.pickerQuery }
     value: { literal: '' }
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:581
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:584
   searchButton:
     type: action
     component: Button
@@ -548,7 +548,7 @@ nodes:
     emits: SEARCH
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:598
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:601
   # The search failed: no account is shown, and none is said to match.
   searchFailed:
     type: text
@@ -556,21 +556,21 @@ nodes:
     text: { key: Groups.pickerFailed }
     when: "search == 'failed'"
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:604
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:607
   noMatch:
     type: text
     component: Text
     text: { key: Groups.pickerNone, params: { phrase: phrase } }
     when: "search == 'noMatch'"
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:606
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:609
   alreadyMember:
     type: text
     component: Text
     text: { key: Groups.pickerMember }
     when: "search == 'onlyMembers'"
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:621
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:627
   addMemberButton:
     type: action
     component: Button
@@ -581,7 +581,7 @@ nodes:
     when: accountFound
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:624
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:630
 
   # The form of the group's settings: disabled while a review is open, and while the page holds no current version.
   updateHeading:
