@@ -50,7 +50,7 @@ export const MAIL_POLICY_GROUP = {
     secret: false,
     environmentBound: true,
     doc: {
-      summary: 'Which transport sends the realm mail: mock (logs only), resend or smtp.',
+      summary: 'Which transport sends the realm mail: mock (delivers nothing), resend or smtp.',
       link,
     },
   }),

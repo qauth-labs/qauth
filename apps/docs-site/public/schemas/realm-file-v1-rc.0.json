@@ -806,7 +806,7 @@
                 "resend",
                 "smtp"
               ],
-              "description": "Which transport sends the realm mail: mock (logs only), resend or smtp.",
+              "description": "Which transport sends the realm mail: mock (delivers nothing), resend or smtp.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#mail",
                 "seedEnv": "EMAIL_PROVIDER",

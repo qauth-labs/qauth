@@ -647,7 +647,9 @@ See `.env.docker.example` for all available variables. Key variables:
 > code too. It seeds the default realm's `accounts.requireVerifiedAccount`
 > when the realm is created: on a stack that already started once, the realm
 > keeps its stored value, so remove the volumes (`docker-compose down -v`,
-> which deletes all data) to start over with it.
+> which deletes all data) to start over with it. The server logs a mail's text
+> only with `NODE_ENV=development`; in production it logs that a mail was not
+> delivered, and names each realm on `mock` at boot.
 
 #### Developer Portal
 

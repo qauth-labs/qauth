@@ -599,7 +599,7 @@
     },
     {
       "path": "mail.provider",
-      "summary": "Which transport sends the realm mail: mock (logs only), resend or smtp.",
+      "summary": "Which transport sends the realm mail: mock (delivers nothing), resend or smtp.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#mail",
       "default": "mock",
       "secret": false,

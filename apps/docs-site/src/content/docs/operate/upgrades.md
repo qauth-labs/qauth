@@ -4376,6 +4376,28 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   upper case from the upgrade on; those recorded before stay under the id as it
   was typed.
 
+### Keys, limits, logs and mail
+
+- The `mock` mail provider no longer writes a mail's text to the log in
+  production, or with `NODE_ENV` unset: it logs that a mail was not delivered. A
+  production server also logs a warning at boot for each realm on `mock`.
+  **Before the upgrade,** point a realm or a sandbox whose codes you read from
+  the log at `smtp`, such as a local mail catcher.
+- `HEAD` and `GET` of a route spend one count of its rate limit, and so do every
+  method of `/oauth/authorize`, `/oauth/userinfo` and `/oauth/end-session`. A
+  client that used both may reach the limit sooner: raise `USERINFO_RATE_LIMIT`
+  or `AUTHORIZE_RATE_LIMIT` if so. During a rolling upgrade the two releases
+  count apart.
+- `keys.retire` in the admin API answers `429` past 12 emergency retirements of a
+  realm in an hour. `auth-server:keys:retire` has no limit.
+- The internal listener closes the longest-waiting connection once 128 from one
+  address, or 256 in all, wait for their TLS handshake. Nodes behind one address
+  that open more than that at once connect again.
+- A person who starts more than 60 sign-ins a minute from other sites gets a page
+  with a button to continue. A ceremony app of your own needs no change.
+- The log line `pqc_hbs_signing_queue_full` names the service role in `caller`,
+  and is written once per realm and role.
+
 ### Sign-in requests, first-party apps and wallets
 
 - When a person signs in to another account than the one a request's

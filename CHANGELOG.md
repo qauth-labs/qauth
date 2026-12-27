@@ -1926,6 +1926,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   realm's policies refuses what the save refuses.
   **Upgrading:** see the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-admin-api-approvals-plugins-imports-and-service-accounts).
+- **Keys, limits, logs and mail, small corrections.** A connection to the internal
+  listener belongs to the TLS files it was opened under, and at most 256
+  connections, 128 from one address, wait for their handshake at once. Each
+  service role has a queue of its own for a realm's SLH-DSA signatures. The admin
+  API makes at most 12 emergency key retirements an hour for a realm (`429`), and
+  nodes read the key denylist of the last 30 days. `HEAD` counts with `GET` in
+  every route's rate limit, and `/oauth/authorize`, `/oauth/userinfo` and
+  `/oauth/end-session` have one limit for all their methods. The ceremony app
+  counts the sign-in pages other sites open apart from the person's own. The log
+  censors `attributeValue` and the handle of a wallet request object. The `mock`
+  mail provider shows a mail in the log only with `NODE_ENV=development`, and a
+  production server names each realm that uses it at boot. Resend sends each mail,
+  also one with the text of an earlier one.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#keys-limits-logs-and-mail).
 - **The account API and the sign-in pages, small corrections.** The current
   password is refused as the new one, with the reason `blocklisted`. New
   recovery codes answer `409` `conflict` to a sign-in with the password alone

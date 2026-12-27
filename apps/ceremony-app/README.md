@@ -111,7 +111,9 @@ language would lose them.
 
 The start page's loader counts each step read it would send against the browser's **step-read
 limit** (`src/server/step-read-limit.ts`; ADR-019 Decision 6, amended by #982): 60 reads a minute
-per browser address. Past it, the browser gets the rate-limited page (`429`, `Retry-After`) and the
+per browser address. A page another site opened (`Sec-Fetch-Site` `cross-site` or `same-site`)
+counts apart, 60 a minute too, so no site can spend the person's own reads; past that count the
+page (`429`) links to itself, and the person goes on with a click. Past the person's own, the browser gets the rate-limited page (`429`, `Retry-After`) and the
 auth server gets no read; the first refusal of each minute is logged. An id that is not an
 interaction id is answered without a read, and not counted. The counts are in the process's
 memory, at most 10,000 addresses, the oldest dropped first; each replica counts its own.
