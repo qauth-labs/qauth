@@ -61,7 +61,9 @@ import { allowedRedirectUriSchemes } from './oauth-redirect';
  *   - a fetch that fails for a reason that may pass (a network error, a
  *     timeout, a `429` or `5xx`) is a transient failure: the last valid copy
  *     of the document keeps serving, and without one the request is answered
- *     `503` ({@link CimdTransientFailure}). Every other failure is terminal.
+ *     `503` ({@link CimdTransientFailure}). Every other failure is terminal,
+ *     but a host with an address that is not public is answered as one that
+ *     does not resolve ({@link CimdAddressFailure}).
  *
  * A resolved CIMD client is stored as a row, because codes, tokens and consents
  * refer to one. It is a copy of the document, not a registration: how many new
@@ -110,6 +112,21 @@ export class CimdTransientFailure extends Error {
     super('CIMD document temporarily unavailable');
     this.name = 'CimdTransientFailure';
     Object.setPrototypeOf(this, CimdTransientFailure.prototype);
+  }
+}
+
+/**
+ * A metadata document that was not fetched because its host has an address that
+ * is not public. The caller answers it exactly as a host that does not resolve,
+ * a {@link CimdTransientFailure}; only the event says which it was. Unlike that
+ * failure it is no reason to go on with a copy fetched earlier: every copy is
+ * forgotten.
+ */
+export class CimdAddressFailure extends CimdTransientFailure {
+  constructor(detail: string) {
+    super(detail);
+    this.name = 'CimdAddressFailure';
+    Object.setPrototypeOf(this, CimdAddressFailure.prototype);
   }
 }
 
@@ -643,7 +660,9 @@ export interface CimdNewClientChecks {
  * A fetch that fails for a reason that may pass (CIMD -03 §6.1, #1178: a
  * network error, a timeout, an egress client too busy, a `429` or `5xx`)
  * returns the last valid copy of the document instead, when one is kept, and
- * throws {@link CimdTransientFailure} when none is. It refuses nothing.
+ * throws {@link CimdTransientFailure} when none is. It refuses nothing. A host
+ * with an address that is not public throws {@link CimdAddressFailure}, one of
+ * those, and forgets every cached copy.
  *
  * `policy` is the CIMD policy of the realm the request resolved to
  * (`cimdPolicyOf`, ADR-019 Decisions 1 and 10, #534): a realm that switched
@@ -711,6 +730,10 @@ export async function fetchAndValidateCimdDocument(
     if (!isEgressError(err)) return transient('CIMD document fetch failed');
     if (isTransientEgressFailure(err))
       return transient(`CIMD document fetch failed: ${err.reason}`);
+    if (err.outcome === 'blocked' && err.reason === 'address') {
+      await dropCache(fastify, clientId);
+      throw new CimdAddressFailure(`CIMD fetch blocked: ${err.message}`);
+    }
     // Distinguish in the error chain for the caller's audit log, but still
     // present invalid_client to the client.
     return terminal(

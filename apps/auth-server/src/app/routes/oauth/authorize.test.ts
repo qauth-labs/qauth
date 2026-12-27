@@ -1438,7 +1438,6 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
             headers: { location: 'https://app.example.com/callback' },
           }),
       ],
-      ['a blocked address', () => Promise.reject(blockedEgress('resolves to 10.0.0.1'))],
       ['a malformed document', () => Promise.resolve({ status: 200, body: '{', headers: {} })],
     ])('answers invalid_client, not a redirect, after %s', async (_label, fetch) => {
       egressGet.mockReset();
@@ -1449,6 +1448,24 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
 
       expect(refusal).toBeInstanceOf(CimdClientRefusedError);
       expect(state.redirected).toBeUndefined();
+    });
+
+    it('answers a host with a private address as one that does not resolve', async () => {
+      const answers = [];
+      for (const failure of [
+        blockedEgress('resolves to 10.0.0.1'),
+        failedEgress('the name did not resolve'),
+      ]) {
+        egressGet.mockReset();
+        egressGet.mockRejectedValue(failure);
+        const { fastify, ctx } = makeCimdFastify();
+        const { refusal, state } = await authorize(fastify, ctx);
+        expect(state.redirected).toBeUndefined();
+        answers.push(refusal);
+      }
+      const [blocked, unresolved] = answers;
+      expect(blocked).toBeInstanceOf(TemporarilyUnavailableError);
+      expect(blocked).toEqual(unresolved);
     });
   });
 

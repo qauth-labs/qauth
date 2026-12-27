@@ -7,8 +7,10 @@ import {
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
+import { MIN_RESPONSE_TIME_MS } from '../constants';
 import {
   CIMD_TRANSIENT_RETRY_AFTER_SECONDS,
+  CimdAddressFailure,
   CimdClientIdMismatchError,
   CimdTransientFailure,
   fetchAndValidateCimdDocument,
@@ -27,6 +29,7 @@ import { isCimdClient } from './client-kind';
 import { isInForce, isWithheld } from './protected-resources';
 import type { RealmRow } from './request-realm';
 import type { AgentMode } from './scope-modes';
+import { ensureMinimumResponseTime } from './timing';
 
 /**
  * Unified OAuth client resolution implementing the MCP 2025-11-25 client
@@ -276,8 +279,9 @@ function cimdRowMatchesInsert(row: object, insert: object): boolean {
  *   failure (CIMD -03 §6.1, #1178): the document could not be used, its host
  *   is not trusted, or its `client_id` is not one QAuth accepts;
  * - `transient`: a CIMD client whose metadata document could not be fetched
- *   now, with no valid copy kept (CIMD -03 §6.1), or a new one of a domain that
- *   added too many within the hour (`cimd-new-clients.ts`).
+ *   now, with no valid copy kept (CIMD -03 §6.1), one whose host has an address
+ *   that is not public, answered as a host that does not resolve, or a new one
+ *   of a domain that added too many within the hour (`cimd-new-clients.ts`).
  */
 export type ClientResolutionFailure = 'unknown' | 'refused' | 'transient';
 
@@ -404,6 +408,7 @@ export async function resolveClient(
     if (await isReservedCimdClientId(fastify, realm, clientId)) {
       return { client: null, reason: 'cimd_client_id_confusable', failure: 'refused' };
     }
+    const startTime = Date.now();
     try {
       const doc = await fetchAndValidateCimdDocument(fastify, clientId, policy, {
         // A client the realm has no row for yet counts against its domain.
@@ -445,7 +450,12 @@ export async function resolveClient(
         return { client: null, reason: 'cimd_new_client_limit', failure: 'transient' };
       }
       if (err instanceof CimdTransientFailure) {
-        return { client: null, reason: 'cimd_document_unavailable', failure: 'transient' };
+        // A host that does not resolve and one whose address is not public get
+        // one answer, after the same minimum time.
+        await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.CIMD_UNAVAILABLE);
+        const reason =
+          err instanceof CimdAddressFailure ? 'cimd_document_blocked' : 'cimd_document_unavailable';
+        return { client: null, reason, failure: 'transient' };
       }
       if (err instanceof CimdClientIdMismatchError && persisted) {
         await revokeMismatchedClientTokens(fastify, persisted);

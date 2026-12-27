@@ -23,6 +23,7 @@ import { EgressError } from '@qauth-labs/fastify-plugin-egress';
 
 import { blockedEgress, failedEgress } from '../../testing/egress';
 import {
+  CimdAddressFailure,
   CimdClientIdMismatchError,
   cimdDocumentSchema,
   cimdTokenEndpointAuthMethod,
@@ -238,12 +239,12 @@ describe('fetchAndValidateCimdDocument', () => {
     );
   });
 
-  it('surfaces an SSRF-blocked target as invalid_client and never caches it', async () => {
+  it('surfaces an SSRF-blocked target as one that cannot be fetched now, and never caches it', async () => {
     const fastify = fastifyStub();
     egressGet.mockRejectedValue(blockedEgress('resolves to 169.254.169.254'));
 
     await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
-      InvalidClientError
+      CimdAddressFailure
     );
     expect(fastify.redis.set).not.toHaveBeenCalled();
   });
@@ -1185,7 +1186,6 @@ describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD
       'a malformed document',
       () => Promise.resolve({ status: 200, body: '{"client_id":', headers: {} }),
     ],
-    ['a blocked address', () => Promise.reject(blockedEgress('resolves to 10.0.0.1'))],
     ['a document over the size cap', () => Promise.reject(blockedEgress('too large', 'size'))],
   ])('treats %s as terminal and forgets every copy', async (_label, fetch) => {
     const fastify = await cachedOnce();
@@ -1201,6 +1201,16 @@ describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD
     await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
       CimdTransientFailure
     );
+  });
+
+  it('serves no copy of a document whose host has a private address now', async () => {
+    const fastify = await cachedOnce();
+    egressGet.mockRejectedValue(blockedEgress('resolves to 10.0.0.1'));
+
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      CimdAddressFailure
+    );
+    expect(fastify.redis.del).toHaveBeenCalledOnce();
   });
 
   it('marks a client_id mismatch, the failure that revokes refresh tokens', async () => {

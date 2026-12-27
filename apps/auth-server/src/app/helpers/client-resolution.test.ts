@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The deployment's CIMD tuning keys only: the switch and the trust policy are
 // the realm's (#534), read through `fastify.policyStore` from `CIMD` below.
-const { ENV, egressGet } = vi.hoisted(() => ({
+const { ENV, egressGet, ensureMinimumResponseTime } = vi.hoisted(() => ({
   ENV: {
     CIMD_CACHE_DEFAULT_TTL: 300,
     CIMD_CACHE_MAX_TTL: 3600,
@@ -13,6 +13,7 @@ const { ENV, egressGet } = vi.hoisted(() => ({
     ID_JAG_TRUSTED_ISSUERS: [] as string[],
   },
   egressGet: vi.fn(),
+  ensureMinimumResponseTime: vi.fn(async () => undefined),
 }));
 vi.mock('../../config/env', () => ({ env: ENV }));
 
@@ -20,11 +21,12 @@ vi.mock('../../config/env', () => ({ env: ENV }));
 // pre-registered → CIMD priority logic. Errors thus originate inside cimd.ts,
 // not the test file.
 vi.mock('./egress-get', () => ({ egressGet }));
+vi.mock('./timing', () => ({ ensureMinimumResponseTime }));
 
 import { PolicyValidationError } from '@qauth-labs/fastify-plugin-realm-policy';
 import { defined } from '@qauth-labs/shared-testing/defined';
 
-import { failedEgress } from '../../testing/egress';
+import { blockedEgress, failedEgress } from '../../testing/egress';
 import { testPolicyStore } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import type { CimdPolicy } from './cimd-policy';
@@ -463,6 +465,44 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
     });
     expect(fastify.repositories.refreshTokens.revokeAllForClient).not.toHaveBeenCalled();
     expect(fastify.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
+  });
+
+  it('answers a host with a private address as one that does not resolve', async () => {
+    const unknown = await materialised();
+    unknown.store.clear();
+    egressGet.mockRejectedValue(failedEgress('the name did not resolve'));
+    const unresolved = await resolveClient(unknown.fastify, REALM, CIMD_ID);
+
+    const internal = await materialised();
+    egressGet.mockRejectedValue(blockedEgress('it resolves to a private address'));
+    internal.store.clear();
+    const blocked = await resolveClient(internal.fastify, REALM, CIMD_ID);
+
+    expect(blocked.failure).toBe('transient');
+    expect(blocked.failure).toBe(unresolved.failure);
+    // The event still tells them apart.
+    expect(blocked.reason).toBe('cimd_document_blocked');
+    expect(unresolved.reason).toBe('cimd_document_unavailable');
+  });
+
+  it('forgets every copy of the document of a host that now has a private address', async () => {
+    const { fastify, store } = await materialised();
+    expireFreshCopy(store);
+    egressGet.mockRejectedValue(blockedEgress('it resolves to a private address'));
+
+    expect((await resolveClient(fastify, REALM, CIMD_ID)).client).toBeNull();
+    expect([...store.keys()].filter((key) => /^cimd:(doc|last):/.test(key))).toEqual([]);
+  });
+
+  it('holds both answers to one minimum time', async () => {
+    for (const failure of [blockedEgress('private'), failedEgress('unknown')]) {
+      const { fastify, store } = await materialised();
+      store.clear();
+      egressGet.mockRejectedValue(failure);
+      ensureMinimumResponseTime.mockClear();
+      await resolveClient(fastify, REALM, CIMD_ID);
+      expect(ensureMinimumResponseTime).toHaveBeenCalledOnce();
+    }
   });
 
   it("revokes the client's refresh tokens when its document names another client_id", async () => {

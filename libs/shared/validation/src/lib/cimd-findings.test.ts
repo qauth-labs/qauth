@@ -143,7 +143,11 @@ describe('cimdFetchFinding: the fetch (ADR-019 Decision 8)', () => {
     expect(cimdVerdict([cimdFetchFinding({ kind: 'timeout' })])).toBe('unavailable');
     expect(cimdVerdict([cimdFetchFinding({ kind: 'status', status: 503 })])).toBe('unavailable');
     expect(cimdVerdict([cimdFetchFinding({ kind: 'status', status: 404 })])).toBe('refused');
-    expect(cimdVerdict([cimdFetchFinding({ kind: 'address' })])).toBe('refused');
+  });
+
+  it('reads an address that is not public as unavailable, as a host that does not resolve', () => {
+    expect(cimdVerdict([cimdFetchFinding({ kind: 'network' })])).toBe('unavailable');
+    expect(cimdVerdict([cimdFetchFinding({ kind: 'address' })])).toBe('unavailable');
   });
 });
 

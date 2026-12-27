@@ -151,8 +151,13 @@ export function toCimdFinding(finding: CimdRuleFinding): CimdFinding {
  */
 export type CimdVerdict = 'accepted' | 'refused' | 'unavailable';
 
-/** Findings of a fetch that may pass: authorization answers `503` for them, not `invalid_client`. */
+/**
+ * Findings authorization answers `503` for, not `invalid_client`: those of a
+ * fetch that may pass, and an address that is not public, which it answers as
+ * a host that does not resolve.
+ */
 const TRANSIENT_CODES: ReadonlySet<CimdFindingCode> = new Set<CimdFindingCode>([
+  'fetch_address_not_public',
   'fetch_timeout',
   'fetch_network',
   'fetch_busy',
@@ -166,7 +171,7 @@ export function cimdVerdict(findings: readonly CimdFinding[]): CimdVerdict {
   return errors.some((finding) => TRANSIENT_CODES.has(finding.code)) ? 'unavailable' : 'refused';
 }
 
-/** Whether a finding is one of a fetch that may pass (CIMD -03 §6.1). */
+/** Whether authorization answers `503` for a finding, not `invalid_client` (CIMD -03 §6.1). */
 export function isTransientCimdFinding(finding: CimdFinding): boolean {
   return TRANSIENT_CODES.has(finding.code);
 }
