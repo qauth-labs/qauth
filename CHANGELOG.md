@@ -1876,6 +1876,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Clients, tokens and registration, small corrections.** A client moved onto a
+  secret method, or off one, keeps none of its secrets. Its owner cannot add
+  `client_credentials` to a client that holds a scope or an audience an
+  administrator gave it, and an update through `/api/clients/{id}` is checked
+  against the client as it is when it is written. A client holds at most 100
+  static API keys that work, and `GET /api/clients/{id}/api-keys` answers at most 500. A replayed code or refresh token also ends the access tokens an agent
+  exchanged for the grant's. A CIMD agent exchanges another client's token only
+  when that client's configured audience lists it. A CIMD client whose host does
+  not resolve or has no public address is `503` `temporarily_unavailable`, and
+  one suspended while its document is fetched is refused at once. A client's
+  registration computes a hash only for a secret, and too many at once answer
+  `503`. `/oauth/revoke` answers `503`, not `200`, when it cannot check a token's
+  signing key. A body over the size limit does not count against
+  `TOKEN_RATE_LIMIT` or `INTROSPECT_RATE_LIMIT` at `/oauth/token` and
+  `/oauth/revoke`, nor a fault of the server at `/oauth/introspect`.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#clients-secrets-the-client-credentials-grant-and-api-keys).
 - **The account API and the sign-in pages, small corrections.** The current
   password is refused as the new one, with the reason `blocklisted`. New
   recovery codes answer `409` `conflict` to a sign-in with the password alone

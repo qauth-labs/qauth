@@ -45,8 +45,8 @@ reaches. Its `policies` and `clients` go through the same plan and apply as
   file manages: such an entry is refused by name, and the rest is applied.
   An entry converges whole: a member it leaves out takes its default, so an
   entry without `environment` stores `production`. A client an entry moves
-  off a secret-based method has its secret retired: a hash no secret matches
-  replaces it.
+  off a secret-based method, or onto one, has its secrets retired: a hash no
+  secret matches replaces them. The admin API's import does the same.
 - A file with `policies` needs the realm's policies stored, which the auth
   server does when it boots: on a realm no server has booted against, the
   seed refuses it, since every field the file leaves out would take the seed

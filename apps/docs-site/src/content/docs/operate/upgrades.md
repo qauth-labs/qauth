@@ -4322,6 +4322,21 @@ password check in one process. Past it a sign-in is answered that the service is
 busy (`503` with `Retry-After`), which counts as no failed attempt. Raise it for
 a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 
+### Clients: secrets, the client credentials grant and API keys
+
+- A client moved onto a secret method, or off one, keeps none of its secrets,
+  through every API and the realm file. After a move onto one, add a secret. A
+  client that was moved back before the upgrade keeps what it holds: retire a
+  secret you no longer use.
+- A client's owner cannot add `client_credentials` to a client that holds a
+  scope or an audience an administrator gave it. An administrator adds the
+  grant, with the scopes it covers. A client that has the grant keeps it.
+- A client holds at most 100 static API keys that work. One with more keeps them
+  and mints no other until enough are revoked. `GET /api/clients/{id}/api-keys`
+  answers at most 500 keys.
+- A CIMD agent exchanges another client's token only when that client's
+  configured audience lists the agent.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

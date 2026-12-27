@@ -794,7 +794,9 @@ curl -s -X POST http://localhost:3000/oauth/token \
   (`client_credentials_scopes` in the seed manifest): a scope outside that list
   is refused with `invalid_scope` even though the client holds it, so the
   scopes its users grant it never reach a token that names no user. A client
-  without the list may request any scope of `scopes`, except a CIMD client,
+  without the list may request any scope of `scopes`. Its owner cannot add the
+  grant to a client that holds a scope or an audience an operator gave it; an
+  administrator adds it, with the list. The exception is a CIMD client,
   whose document chose the grant: it gets no `client_credentials` token until
   the operator lists the scopes in its `cimd_clients` entry
   ([Tokens a CIMD client gets as itself](/operate/docker/#tokens-a-cimd-client-gets-as-itself)).
@@ -1148,6 +1150,9 @@ Rules and guarantees:
   confidential-client requirement, this prevents an attacker from minting a
   delegated token from any captured user token plus a known agent `client_id`.
   The subject user must also exist and be enabled.
+  A CIMD agent's `client_id` is a URL, which any client may name as its
+  `resource`, so for it that is not enough: the token must be its own, or of a
+  client whose configured audience, which an operator sets, lists the agent.
 - **Down-scoping only.** `scope` must be a subset of the subject token's scope
   (else `invalid_scope`); omit it to inherit the full set. `resource` /
   `audience` must fall within the subject token's `aud` (else `invalid_target`).
@@ -1544,8 +1549,10 @@ curl -s -X POST http://localhost:3000/oauth/revoke \
 **It always returns `200` with an empty body on success** — including when the
 token was already expired, already revoked, or simply never existed (RFC 7009
 §2.2). That is deliberate: a distinguishable response would let a caller probe
-which tokens are valid. The **only** non-200 outcome is `invalid_client` (§2.2.1)
-when client authentication fails.
+which tokens are valid. The non-200 outcomes are `invalid_client` (§2.2.1)
+when client authentication fails, and `503` `temporarily_unavailable` with
+`Retry-After` when the server cannot check the token now: it may still be valid,
+so send the request again.
 
 Revoking a refresh token also revokes its whole rotation family, so a stolen
 descendant cannot be replayed.
@@ -1554,14 +1561,14 @@ descendant cannot be replayed.
 
 Every way of ending a grant stops new tokens being minted from it:
 
-| Revocation                                                          | Ends                                                                                                                              |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `/oauth/revoke` with a refresh token                                | That token's whole rotation family                                                                                                |
-| A replayed refresh token, or a replayed authorization code          | The whole rotation family, and every access token issued in it or from the code (denylisted by `jti` until it would have expired) |
-| `/oauth/revoke` with an access token                                | That access token (denylisted by `jti` until it would have expired)                                                               |
-| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`) | The user's refresh tokens and unredeemed authorization codes for that client                                                      |
-| "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)    | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token            |
-| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))  | One browser session and its unredeemed authorization codes; no refresh token                                                      |
+| Revocation                                                          | Ends                                                                                                                                                                       |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/oauth/revoke` with a refresh token                                | That token's whole rotation family                                                                                                                                         |
+| A replayed refresh token, or a replayed authorization code          | The whole rotation family, and every access token issued in it or from the code, and those an agent exchanged for them (denylisted by `jti` until they would have expired) |
+| `/oauth/revoke` with an access token                                | That access token (denylisted by `jti` until it would have expired)                                                                                                        |
+| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`) | The user's refresh tokens and unredeemed authorization codes for that client                                                                                               |
+| "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)    | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token                                                     |
+| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))  | One browser session and its unredeemed authorization codes; no refresh token                                                                                               |
 
 **Otherwise, access tokens already issued under the grant are not reached.**
 They are stateless JWTs and stay valid until `exp` wherever they are accepted:

@@ -935,7 +935,13 @@ their defaults, `enabled` true). `enabled` does not lift an operator's suspensio
 
 The merged client must pass the rules a create checks, and a refusal answers as there: `400`
 `invalid_redirect_uri` (a user-facing grant left without a redirect URI) or `invalid_client_metadata`
-(grant and response types that do not fit, a scope the realm does not allow).
+(grant and response types that do not fit, a scope the realm does not allow). `client_credentials`
+cannot be added to a client that holds a scope or an audience an administrator gave it: an
+administrator adds the grant, with the scopes it covers.
+
+A client moved onto a secret method, or off one, keeps none of its secrets. Add one
+(`POST …/secrets`) after a move onto a secret method; a move between `client_secret_basic` and
+`client_secret_post` keeps them.
 
 **`200 OK`**: the client and its new `ETag`. Errors: `400` (`validation_error`, also for a member the
 patch may not name, such as `client_id`; the create rules above), `401`, `403`, `404`, `412` (`precondition_failed`: the client
@@ -1024,8 +1030,9 @@ A client's static API keys, newest first, masked (`prefix`, `last4`), revoked on
 ### `POST /developer/v1-rc.1/clients/{clientId}/api-keys`
 
 Mint a key: `{ "name": "ci" }`. Only while the client's effective environment is `development`
-(ADR-008 §6). **`201 Created`**: the key's fields and the plaintext `key`, in this answer only.
-Errors: `400`, `401`, `403` (the scope, or not a development client: use `client_credentials`), `404`, `429`.
+(ADR-008 §6). A client holds at most 100 keys that work. **`201 Created`**: the key's fields and the
+plaintext `key`, in this answer only. Errors: `400`, `401`, `403` (the scope, not a development
+client: use `client_credentials`, or 100 keys that work: revoke one), `404`, `429`.
 
 ### `DELETE /developer/v1-rc.1/clients/{clientId}/api-keys/{keyId}`
 
@@ -1790,7 +1797,10 @@ Partially update a client. Any subset of: `name`, `description`,
 `developerId` are **immutable** here (unknown/immutable keys are ignored). The
 _effective_ configuration (request value or persisted value) is re-validated:
 grant/response-type consistency, a redirect URI for user-involving grants, and
-the realm scope cap when `scopes` is changed.
+the realm scope cap when `scopes` is changed. `client_credentials` cannot be
+added to a client that holds a scope or an audience an administrator gave it,
+and a client moved onto a secret method, or off one, keeps none of its secrets:
+make a new one with `POST /api/clients/{id}/regenerate-secret`.
 
 `enabled` is the owner's switch and may be set either way. It does not lift an
 operator's suspension: `suspended` cannot be written here, and a suspended
@@ -1863,12 +1873,15 @@ Mint a static API key for the client.
 }
 ```
 
-Errors: `400`, `401`, `403` (client not in a development environment), `404`.
+Errors: `400`, `401`, `403` (client not in a development environment, or it
+holds 100 keys that work already), `404`.
 
 ### `GET /api/clients/{clientId}/api-keys`
 
 List the client's API keys — masked fields only (`prefix` + `last4`, never the
-key or its hash). Includes revoked keys (`revokedAt` set).
+key or its hash). Includes revoked keys (`revokedAt` set). At most 500 keys:
+every key that works, and the newest revoked ones; the developer API pages
+through them all.
 
 **`200 OK`**: `{ "apiKeys": [ { "id": "...", "clientId": "...", "name": "...", "prefix": "...", "last4": "...", "createdAt": 0, "lastUsedAt": null, "revokedAt": null } ] }`
 
