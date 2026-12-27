@@ -15,17 +15,38 @@
 /** The longest text the client takes from a server into an error. */
 const MAX_SERVER_TEXT = 1_000;
 
-/**
- * A compact JWS or JWT, as every token, proof and assertion of QAuth is: its
- * protected header is base64url JSON, so it starts `eyJ` (`{"`).
- */
-const COMPACT_JWS = /eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*/g;
+/** The start of a compact JWS or JWT: its protected header is base64url JSON, `{"`. */
+const JWS_START = 'eyJ';
+
+/** A run of base64url segments with dots between them, in which a compact JWS lies. */
+const DOTTED_RUN = /[A-Za-z0-9_.-]+/g;
 
 /** Controls, line and paragraph separators, and bidirectional overrides and isolates. */
 // eslint-disable-next-line no-control-regex
 const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
 
 const REDACTED = '[redacted]';
+
+/**
+ * `run` with every compact JWS in it replaced: three segments, the first from
+ * its `eyJ` on, as every token, proof and assertion of QAuth is. Each segment
+ * is searched once, so the work grows with the text and no faster.
+ */
+function withoutJws(run: string): string {
+  const segments = run.split('.');
+  const kept: string[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i] ?? '';
+    const start = i + 2 < segments.length ? segment.indexOf(JWS_START) : -1;
+    if (start === -1) {
+      kept.push(segment);
+      continue;
+    }
+    kept.push(segment.slice(0, start) + REDACTED);
+    i += 2;
+  }
+  return kept.join('.');
+}
 
 /**
  * `text` as an error may hold it: every value of `secrets` and every compact
@@ -37,7 +58,7 @@ export function cleanServerText(text: string, secrets: readonly string[] = []): 
     if (secret.length >= 8) clean = clean.split(secret).join(REDACTED);
   }
   clean = clean
-    .replace(COMPACT_JWS, REDACTED)
+    .replace(DOTTED_RUN, withoutJws)
     .replace(UNPRINTABLE, (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`);
   return clean.length > MAX_SERVER_TEXT ? `${clean.slice(0, MAX_SERVER_TEXT)}…` : clean;
 }

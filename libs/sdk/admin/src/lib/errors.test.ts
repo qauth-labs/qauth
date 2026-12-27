@@ -3,6 +3,24 @@ import { describe, expect, it } from 'vitest';
 import { cleanServerText, problemOf } from './errors';
 
 describe('cleanServerText', () => {
+  it('takes time that grows with the text and no faster', () => {
+    const text = 'eyJ'.repeat(100_000);
+    const start = performance.now();
+    expect(cleanServerText(text)).toHaveLength(1_001);
+    // Milliseconds; the square of the text's length would be many seconds.
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
+  it.each([
+    ['a.b.eyJh.p.s.c', 'a.b.[redacted].c'],
+    ['Bearer=xeyJh.p.s', 'Bearer=x[redacted]'],
+    ['eyJh.p.s eyJh..', '[redacted] [redacted]'],
+    ['eyJa.eyJb.eyJc.eyJd.e.f', '[redacted].[redacted]'],
+    ['eyJh.p and eyJh', 'eyJh.p and eyJh'],
+  ])('cleans %s', (text, clean) => {
+    expect(cleanServerText(text)).toBe(clean);
+  });
+
   it('replaces the request credentials and anything shaped like a JWS', () => {
     expect(cleanServerText('token opaque-secret-value refused', ['opaque-secret-value'])).toBe(
       'token [redacted] refused'
