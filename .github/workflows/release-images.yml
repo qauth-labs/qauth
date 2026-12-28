@@ -11,7 +11,8 @@
 # Tags: X.Y.Z always, and X.Y for a stable X.Y.Z. A release candidate gets
 # only its own X.Y.Z-rc.N, so it never moves a stable tag. There is no
 # `latest` before 1.0. The tag job sets them last, once every digest is signed,
-# attested, verified and scanned, so no tag names an image that failed a check.
+# attested and verified, and scanned where the image scan is on, so no tag names
+# an image that failed a check.
 #
 # No image is built for a host: each app reads every address at run time. The
 # verify job proves it on the published digests, after it has checked each one
@@ -418,10 +419,11 @@ jobs:
 
   # Known vulnerabilities in each published digest: ENOCSI blocks a critical one
   # with a fix, which fails this job, and the tag job waits for it, so the
-  # release stops with no tag set (#1546).
+  # release stops with no tag set (#1546). It is off, and skipped, until the
+  # repository variable IMAGE_SCAN_ENABLED is `true` (RELEASING.md).
   scan:
     needs: [plan, publish]
-    if: needs.plan.outputs.publish == 'true'
+    if: needs.plan.outputs.publish == 'true' && vars.IMAGE_SCAN_ENABLED == 'true'
     permissions:
       contents: read
       packages: read
@@ -436,9 +438,21 @@ jobs:
   # The tags, on the digests that passed every check above. X.Y.Z never moves:
   # where one exists with other content (every job of a finished release was
   # run again), this fails before it has set a tag on any image.
+  #
+  # A skipped scan would skip this job too, so the condition names every result
+  # itself. The scan may be skipped only while it is off; one that ran in this
+  # attempt has to pass, even if it was switched off since.
   tag:
     needs: [plan, publish, verify, deployment, scan]
-    if: needs.plan.outputs.publish == 'true'
+    if: >-
+      !cancelled() &&
+      needs.plan.outputs.publish == 'true' &&
+      needs.plan.result == 'success' &&
+      needs.publish.result == 'success' &&
+      needs.verify.result == 'success' &&
+      needs.deployment.result == 'success' &&
+      (needs.scan.result == 'success' ||
+      (needs.scan.result == 'skipped' && vars.IMAGE_SCAN_ENABLED != 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -454,6 +468,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Before the first tag, so a run that stops half way has said it too.
+      - name: Say that no image was scanned
+        if: needs.scan.result == 'skipped'
+        run: |
+          echo "::notice::The image scan is off (IMAGE_SCAN_ENABLED), so these images were not scanned for known vulnerabilities."
+          echo "The image scan is off, so these images were not scanned for known vulnerabilities." >> "$GITHUB_STEP_SUMMARY"
       - name: Tag every image, or none
         run: |
           set -euo pipefail

@@ -87,10 +87,10 @@ A release `vX.Y.Z` is tagged `X.Y.Z` and `X.Y`. A release candidate
 `vX.Y.Z-rc.N` is tagged only `X.Y.Z-rc.N`, so it never moves a stable tag.
 There is no `latest` tag before 1.0.
 
-The release sets the tags last, once every digest is signed, attested,
-verified and scanned, and never moves an `X.Y.Z` that exists. `X.Y` moves with
-each patch release; a digest cannot move. Pin the digest that the release's
-workflow run lists in its summary, and keep the tag only as a readable comment:
+The release sets the tags last, once every digest is signed, attested and
+verified, and never moves an `X.Y.Z` that exists. `X.Y` moves with each patch
+release; a digest cannot move. Pin the digest that the release's workflow run
+lists in its summary, and keep the tag only as a readable comment:
 
 ```yaml
 services:
@@ -161,20 +161,14 @@ those.
 
 ## Known vulnerabilities
 
-From 0.4.0 on, a release has [ENOCSI](https://www.enocsi.com/) scan each digest
-for known vulnerabilities before it sets a tag. The release sets its tags only
-when ENOCSI passes every image, and QAuth's policy there blocks a critical
-finding that a newer version fixes. The images of the latest release are scanned
-again every week, because an advisory can be published after the image.
+A release does not scan its images for known vulnerabilities yet, so a tag says
+nothing about them. To see today's findings, run a scanner of your own on the
+digest, and again from time to time, because an advisory can be published after
+the image.
 
-A tag therefore says that the scan passed on the day of the release, and not
-that the image has no finding: one that nobody has fixed, or that is not
-critical, stops nothing. The results are not published. To see today's findings,
-run a scanner of your own on the digest.
-
-The scan reads the packages installed in the image, as the SBOM does, so not the
-libraries inside a bundled program. The repository's daily dependency audit
-checks those, against `pnpm-lock.yaml` on `main`.
+A scanner reads the packages installed in the image, as the SBOM does, so it can
+miss the libraries inside a bundled program. The repository's daily dependency
+audit checks those, against `pnpm-lock.yaml` on `main`.
 
 ## The native ML-DSA-65 binding
 
@@ -346,9 +340,7 @@ client secret is signed with the key Apple issues, which the operator imports
 5. The run starts the [reference distributed deployment](https://github.com/qauth-labs/qauth/tree/main/deploy/reference/distributed)
    from the published digests alone, and signs people in through its proxy
    with the whole authorization code flow.
-6. The run has ENOCSI scan each digest for known vulnerabilities, and stops
-   unless it passes every image.
-7. Only then does the run tag the images. A run that fails before this leaves
+6. Only then does the run tag the images. A run that fails before this leaves
    digests that no tag names.
 
 A manual run of the workflow, and a pull request that changes it, build every
