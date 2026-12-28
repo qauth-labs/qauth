@@ -526,8 +526,13 @@ scenarios:
       refresh: active
       issuance: issuable
     setup:
-      - request: { method: POST, url: /oauth/token, form: { grant_type: password } }
-        repeat: '{tokenRateLimit}'
+      - run:
+          - node
+          - scripts/graph-bindings/spend-limit.mjs
+          - '{issuer}/oauth/token'
+          - '{tokenRateLimit}'
+          - application/x-www-form-urlencoded
+          - grant_type=password
     teardown:
       - run:
           - valkey-cli

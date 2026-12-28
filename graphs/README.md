@@ -394,8 +394,14 @@ copy:
 | a confidential client, client_secret_basic | `setup` keeps the header `client-authentication.mjs basic` prints; `request.headers.Authorization` sends it |
 | a confidential client, client_secret_post  | `request.form` sends `{clients.post.id}` and `{clients.post.secret}`                                        |
 | a confidential client, private_key_jwt     | `setup` keeps the assertion `client-authentication.mjs assertion` prints; `request.form` sends it           |
-| a user with a session                      | `as: verified` and `signIn: true`                                                                           |
+| a user with a session                      | `as: verified`; `setup` keeps the session `sign-in.mjs session` prints; `request.headers.Cookie` sends it   |
 | a user without a session                   | neither                                                                                                     |
+
+A `run` step may use what an earlier `run` printed, and never what a request kept of its answer:
+delurio's engine sends the requests from delur.io, and does not tell the machine that runs the commands
+what it kept. What needs both, such as a sign-in, is one command. `scripts/graph-bindings/sign-in.mjs`
+prints a session, or the access token of a developer, and `spend-limit.mjs` uses up a rate limit.
+`scripts/graph-bindings/bindings.test.ts` holds every binding that is replayed to this.
 
 To add a scenario to a flow, give it a `given` with one value for each variable of the flow that
 starts from any value, the lines of the row above, and its `walks`: the events it sends, in order. A
@@ -434,6 +440,10 @@ whose id is `<id>`. ADR-021 allows that for the replay alone. The target passes 
 `--bound` in place of the flows' names replays every flow with such a binding, in the order they need:
 the token flows first, since what `core.registration-dcr` does to the account would refuse the codes
 they write. CI's `wire-suite` job runs that, on the server it starts for the wire suite.
+
+`delurio replay` also fails for an exit that no walk goes to, such as one whose scenario says why a
+replay cannot reach it (`skip`). `--bound` fails when a walk did not match, or when a flow has no walk at
+all. An exit without a walk is `graphs-coverage`'s to fail on, by its name.
 
 **A replay creates users and clients and changes the realm.** Run it only against a throwaway server.
 The target refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`; `delurio replay` started by hand asks
