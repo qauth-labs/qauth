@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
+import { load } from '@delurio/cli/graph';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { REPO_ROOT } from './workspace';
@@ -156,5 +157,37 @@ describe("delurio's UI rules on the worked example of ADR-021", () => {
 
   it.each(Object.entries(INVALID))('rejects a copy by the rule %s', (rule) => {
     expect(rulesOf(rule)).toEqual([`error ${rule}`]);
+  });
+});
+
+describe('the graphs under graphs/', () => {
+  // delurio holds only a marked action to its confirmation (`destructive-needs-confirm`): it cannot
+  // know that an action destroys something. An action drawn as dangerous says that it does, so it
+  // carries the mark, or is the answer in the dialog that asks.
+  it('mark every action drawn as dangerous, but for the answer in a dialog', () => {
+    const dangerous = readdirSync(join(REPO_ROOT, 'graphs/flows'), {
+      recursive: true,
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isFile() && entry.name === 'ui.yaml')
+      .flatMap(({ parentPath }) => {
+        const nodes = Object.entries(load(parentPath).ui?.nodes ?? {});
+        const asking = new Set(
+          nodes
+            .filter(([, { role }]) => role === 'dialog' || role === 'alertdialog')
+            .flatMap(([, dialog]) => dialog.in ?? [])
+        );
+        return nodes
+          .filter(
+            ([, { type, tone }]) => type === 'action' && JSON.stringify(tone)?.includes('danger')
+          )
+          .map(([id, node]) => ({
+            node: `${relative(REPO_ROOT, parentPath)}: ${id}`,
+            marked: node.intent === 'destructive',
+            answers: node.intent === 'confirm' && (node.in ?? []).every((at) => asking.has(at)),
+          }));
+      });
+    expect(dangerous.length).toBeGreaterThan(30);
+    expect(dangerous.filter(({ marked, answers }) => !marked && !answers)).toEqual([]);
   });
 });

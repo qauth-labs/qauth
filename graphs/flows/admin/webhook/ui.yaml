@@ -704,7 +704,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: Webhook.deleteOpen }
     text: { key: Webhook.deleteOpen }

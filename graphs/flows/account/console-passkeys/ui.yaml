@@ -569,7 +569,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: Passkeys.remove }
     text: { key: Passkeys.remove }
     emits: OPEN_REMOVE

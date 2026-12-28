@@ -1231,6 +1231,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `graphs:check` holds the screens to five more rules with that release, so the
   account console's graphs draw the confirmation dialog as it stays open while
   its change runs.
+- **The graphs mark every action that opens a destructive question** ([#561],
+  ADR-020 §5, ADR-021 §2). The buttons that open the question or the review of
+  such an action are `intent: destructive` in 36 graphs, so `graphs:check` fails
+  one that runs before it was confirmed. A test fails on an action drawn as
+  dangerous that carries no mark, and `graphs/README.md` says what no rule holds.
 - **The realm's brute-force settings rule the sign-in failure ladder** ([#1603],
   ADR-017 Decision 7, ADR-020 §3). **Breaking.** They ruled the lockout of the
   removed password routes alone. `bruteForce.maxAttempts` is now the number of
@@ -9945,6 +9950,7 @@ It adds migrations 0068 and 0069.
 [#556]: https://github.com/qauth-labs/qauth/issues/556
 [#557]: https://github.com/qauth-labs/qauth/issues/557
 [#560]: https://github.com/qauth-labs/qauth/issues/560
+[#561]: https://github.com/qauth-labs/qauth/issues/561
 [#563]: https://github.com/qauth-labs/qauth/issues/563
 [#565]: https://github.com/qauth-labs/qauth/issues/565
 [#567]: https://github.com/qauth-labs/qauth/issues/567

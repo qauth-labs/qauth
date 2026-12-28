@@ -112,6 +112,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     tone: danger
     name: { key: ClientLifecycle.suspend }
     text: { key: ClientLifecycle.suspend }
@@ -192,6 +193,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     tone: danger
     name: { key: ClientLifecycle.delete }
     text: { key: ClientLifecycle.delete }

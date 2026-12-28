@@ -484,7 +484,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: Roles.deleteOpen }
     text: { key: Roles.deleteOpen }

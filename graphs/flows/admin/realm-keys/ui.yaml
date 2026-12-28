@@ -341,7 +341,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: RealmKeys.retireOpen }
     text: { key: RealmKeys.retireOpen }
