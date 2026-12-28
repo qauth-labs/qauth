@@ -1,0 +1,30 @@
+# The domain of the fixture page: one app's consent, read and revoked. It is a fixture, not QAuth's domain, which is
+# graphs/domain. The effect stub (effect-stub/) answers its two actions, the read with the entity's example.
+schema: delurio-graph/0
+kind: domain
+id: fixture.account
+status: proposed
+
+entities:
+  Consent:
+    required: [id, appName, scopes]
+    fields:
+      id: { type: string, format: uuid }
+      appName: { type: string }
+      scopes: { type: array, items: { type: string } }
+    examples:
+      - id: 0199fa10-5c6d-7e8f-9a0b-1c2d3e4f5a6b
+        appName: Example Notes
+        scopes: [openid, profile]
+
+actions:
+  Consent.read:
+    route: GET /account/consents/{id}
+    result: { returns: Consent }
+    refusals:
+      not_found: { status: 404 }
+  Consent.revoke:
+    route: DELETE /account/consents/{id}
+    result: { status: 204 }
+    refusals:
+      not_found: { status: 404 }

@@ -27,11 +27,13 @@ graphs/
     catalog/en.json      the UI strings that ui.yaml names
     binding.yaml         where a running QAuth is found when delurio replays the flow
   nav/<app>/nav.yaml     an app's navigation graph (kind: nav)
-  bindings/              shared bindings that per-flow binding.yaml files extend: where the server
-                         runs, the clients and the account of a replay, and how it signs in
+  bindings/              shared bindings that per-flow binding.yaml files extend, and how a replay signs
+                         in: apps.binding.yaml, where the apps run, for a flow replayed in a browser,
+                         and server.binding.yaml, where the server runs and its clients, for one
+                         replayed over HTTP
   fixtures/              the seed data a replay starts from: seed-manifest.json (the clients) and
                          users.sql (the accounts)
-    flows/<flow>/        two flows that prove the shared binding: health and callers
+    flows/<flow>/        two flows that prove the shared server binding: health and callers
   kits/libs-ui/          the delurio kit that draws the state pages with the look of libs/ui
   claims.draft.yaml      which API operations and UI routes each graph covers so far; nothing reads it, and #569
                          writes claims.yaml from it in the form delurio defines
@@ -55,9 +57,9 @@ kind: flow # or domain, ui, nav, binding, tutorial
 
 ## Checking the graphs
 
-delurio's open command-line tool, `@delurio/cli`, checks the graphs. It is a root development
-dependency pinned to an exact version in the catalog of `pnpm-workspace.yaml`. No app or lib
-depends on it, and no shipped image carries it: the auth-server image deploys with `--prod`, and the
+delurio's open command-line tool, `@delurio/cli`, checks the graphs. It is a development dependency
+of the root and of `apps/ui-checks`, the browser checks, pinned to an exact version in the catalog of
+`pnpm-workspace.yaml`. No app or lib that ships depends on it, and no shipped image carries it: the auth-server image deploys with `--prod`, and the
 portal and migration-runner images copy only build output. The development and security-review
 images install every development dependency, this one included.
 
@@ -494,7 +496,7 @@ after it, as every dialog of the account console does, is drawn in those states 
 the app turns off there in `disabledIn`. Left out of such a state, it would read as closed there, with
 nothing to hold the focus.
 
-`apps/docs-checks/fixtures/revoke-consent` is ADR-021's worked example, and
+`apps/ui-checks/fixtures/replay/graphs/revoke-consent` is ADR-021's worked example, and
 `apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies and holds that
 delurio names it.
 
@@ -547,7 +549,30 @@ has no `kit check` yet, and goes once it has one. It needs the browser `apps/ui-
 `pnpm --dir apps/ui-checks exec playwright install chromium-headless-shell`.
 
 It checks the kit against the graphs, not the app: the replay of the graphs on the running pages
-(#566) and `ui-checks` do that.
+(below) and `ui-checks` do that.
+
+### Bindings of a flow with screens
+
+A replay opens the app in a browser, walks the flow, and holds each screen to `ui.yaml`. The flow's
+`binding.yaml` says how: it extends `bindings/apps.binding.yaml`, which has the apps' addresses, the
+browser's settings, the accounts and the events that end a step, and adds the flow's own scenarios.
+The one there is so far binds the worked example to a page of its own
+(`apps/ui-checks/fixtures/replay`); no flow of the apps has one yet. `core.authorization` has screens
+too, but its binding is for a replay over HTTP and extends the server's; its header says why delurio
+refuses that replay so far.
+
+- **Locators.** A node is found by the role and the accessible name `ui.yaml` gives it. Where those do
+  not find it, mend the page or the graph first. A locator by test id, CSS or `frame`, an element id
+  included, is for what QAuth does not draw, and a comment on its line or above it says why; a test of
+  `ui-checks` fails on one that does not.
+- **A step the server takes.** A state with `invoke` is on the screen only while the request runs, and
+  its failure only when the request fails. The effect stub (`apps/ui-checks/effect-stub`) stands in for
+  the API and makes both happen: a scenario's `setup` puts the action on hold, and the events `DONE`
+  and `FAIL.<class>` release it with an answer or with a failure. It answers with the examples of the
+  domain, so an action it is to answer has a `route`, and the entity it returns an example.
+- **Running it.** `pnpm nx run ui-checks:replay` runs delurio's engine, which works at delur.io and
+  needs a project and a sign-in there. `apps/ui-checks/README.md` ("Replaying the UI graphs") has the
+  commands, what is sent, and the walk every pull request gets without an account.
 
 ## Writing a graph
 
