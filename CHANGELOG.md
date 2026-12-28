@@ -1928,9 +1928,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   made against, so one that replaced it meanwhile stays usable. Migration 0141
   adds `user_credentials.disabled_notice_at`.
 - **Sessions, factors and recovery codes, small corrections.** A sign-in begun
-  less than a second after a password change or the removal of a credential
-  starts over. A change of a password, an address or a credential
-  is refused while Redis is unavailable. Ending a client's part of a session also
+  less than a second after a password change, a reset or another change that ends
+  the sign-ins in progress starts over. Such a change is refused while Redis is
+  unavailable. A sign-in that makes the owner choose a new password goes on
+  when the realm also asks for profile details. Ending a client's part of a session also
   spends a code of the client that nobody redeemed yet.
 - **Known IP addresses, one rule for every address.** An IP address somebody
   signed in from in the last 30 days is now known in the realm, not to one

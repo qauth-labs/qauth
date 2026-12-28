@@ -49,7 +49,7 @@ function notices(canSend = true): PasswordDisabledNotices & {
 } {
   return {
     canSend: vi.fn(async () => canSend),
-    passwordDisabled: vi.fn(async () => undefined),
+    passwordDisabled: vi.fn(async () => true),
   };
 }
 
@@ -257,6 +257,16 @@ describe('the password hard action', () => {
       await build().ceilingWhileDisabled(TARGET);
       expect(stores.recordDisabledNotice).toHaveBeenCalledTimes(1);
       expect(logged(sink)).not.toContain(IDENTIFIER);
+    });
+
+    it('records nothing when no mail went out, as the day’s notice is claimed', async () => {
+      const { stores, notice, sink, build } = disabled(null);
+      notice.passwordDisabled.mockResolvedValueOnce(false);
+      await build().ceilingWhileDisabled(TARGET);
+      expect(stores.recordDisabledNotice).not.toHaveBeenCalled();
+      expect(sink.error).not.toHaveBeenCalled();
+      await build().ceilingWhileDisabled(TARGET);
+      expect(stores.recordDisabledNotice).toHaveBeenCalledTimes(1);
     });
 
     it('sends nothing to an owner told already, for a mark gone, or while unarmed', async () => {

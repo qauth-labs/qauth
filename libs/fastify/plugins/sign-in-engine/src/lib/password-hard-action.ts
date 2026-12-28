@@ -75,8 +75,12 @@ export interface HardActionCredentials {
 export interface PasswordDisabledNotices {
   /** Whether the realm's deployment can send the notice now (a mail transport, a template). */
   canSend(realmId: string): Promise<boolean>;
-  /** Tell the owner of `userId` their password was disabled, and how to reset it. */
-  passwordDisabled(input: PasswordHardActionInput): Promise<void>;
+  /**
+   * Tell the owner of `userId` their password was disabled, and how to reset
+   * it. `false` when no mail went out for this call, as the owner's one of the
+   * day is claimed: another call may still be sending it, and may fail.
+   */
+  passwordDisabled(input: PasswordHardActionInput): Promise<boolean>;
 }
 
 /** Where the hard action reports. `error` is the operator's alert: an alerting rule matches its message. */
@@ -163,7 +167,8 @@ export function createPasswordHardAction(deps: PasswordHardActionDependencies): 
       const notices = deps.arming.notices;
       if (notices === undefined) throw new Error('no notice to send');
       const { realmId, userId, identifier } = input;
-      await notices.passwordDisabled({ realmId, userId, identifier });
+      // Not sent by this call: the mark stays untold, and a later failure asks again.
+      if (!(await notices.passwordDisabled({ realmId, userId, identifier }))) return;
     } catch (error) {
       deps.log.error(
         { realmId: input.realmId, userId: input.userId, credentialId, err: error },

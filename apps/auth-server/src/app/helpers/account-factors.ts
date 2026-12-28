@@ -528,9 +528,8 @@ export async function regenerateRecoveryCodes(
   admit: (held: readonly UserCredential[]) => void = () => undefined
 ): Promise<RecoveryCodesResult> {
   const { realmId, userId } = owner;
-  const { userCredentials } = fastify.repositories;
   const admitted = async (tx?: EventTransaction): Promise<boolean> => {
-    const held = (await userCredentials.findAllByUserId(userId, tx)).filter(
+    const held = (await fastify.repositories.userCredentials.findAllByUserId(userId, tx)).filter(
       (row) => row.realmId === realmId
     );
     if (!held.some(isSecondFactor)) return false;
@@ -542,7 +541,8 @@ export async function regenerateRecoveryCodes(
   try {
     set = await ports.forRequest(request, () =>
       ports.recoveryCodes.regenerate({ realmId, userId }, async (tx) => {
-        if (!(await userCredentials.lockUser(realmId, userId, tx))) return false;
+        if (!(await fastify.repositories.userCredentials.lockUser(realmId, userId, tx)))
+          return false;
         if (!(await admitted(tx))) return false;
         await recordAdminSecurityChange(fastify, { realmId, accountId: userId }, 'credentials', tx);
         return true;

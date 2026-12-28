@@ -356,7 +356,7 @@ describe('what moves the window (#521)', () => {
       },
       arming: {
         hostedReset: () => true,
-        notices: { canSend: async () => true, passwordDisabled: async () => undefined },
+        notices: { canSend: async () => true, passwordDisabled: async () => true },
       },
       log: { warn: vi.fn(), error: vi.fn() },
     });

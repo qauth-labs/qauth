@@ -554,7 +554,7 @@ describe('createSessionsRepository', () => {
       );
       // No UPDATE of the session: it stays live for every other client.
       expect(verbs).toEqual([
-        'select "sessions"."id", "sessions"."realm_id",',
+        'select "id", "realm_id",',
         'delete from "session_clients"',
         'update "authorization_codes" set',
         'select "id", "realm_id",',

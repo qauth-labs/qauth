@@ -1677,11 +1677,16 @@ async function shownPersonalData(
   // (#1506). A sign-in the account no longer takes, whose next answer would
   // end it, reads none of them.
   if (record.step.name === PROFILE_STEP) {
-    const { subject, createdAt } = record.signInTransaction ?? {};
+    const { subject, createdAt, ownPasswordChange } = record.signInTransaction ?? {};
     if (subject === undefined || createdAt === undefined) {
       throw new Error('a profile step with no account');
     }
-    if (!(await signInStands(request.server, record.realmId, { subject, createdAt }))) {
+    const signIn = {
+      subject,
+      createdAt,
+      ...(ownPasswordChange !== undefined && { ownPasswordChange }),
+    };
+    if (!(await signInStands(request.server, record.realmId, signIn))) {
       refuse(request, 'account_changed');
     }
     return profileStepPersonal(request.server, record.realmId, subject, record.personal);

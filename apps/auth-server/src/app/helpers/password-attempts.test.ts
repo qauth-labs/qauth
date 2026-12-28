@@ -184,7 +184,7 @@ describe('realmPasswordLadderReader (#1603, ADR-017 Decision 7)', () => {
 function noticesThat(canSend: boolean) {
   return {
     canSend: vi.fn<PasswordDisabledNotices['canSend']>(async () => canSend),
-    passwordDisabled: vi.fn<PasswordDisabledNotices['passwordDisabled']>(async () => undefined),
+    passwordDisabled: vi.fn<PasswordDisabledNotices['passwordDisabled']>(async () => true),
   };
 }
 

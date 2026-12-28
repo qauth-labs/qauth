@@ -141,7 +141,7 @@ function server(
       refreshTokens: { revokeFamiliesOfSignIns: vi.fn(async () => 0) },
       userRecoveryCodes: { deleteSet: vi.fn(async () => 10) },
     },
-    redis: { set: vi.fn(async () => 'OK') },
+    redis: { set: vi.fn(async () => 'OK'), time: vi.fn(async () => ['1798000000', '0']) },
     sessionService: { revoke: vi.fn(async () => ({ outcome: 'ended' })) },
   } as unknown as FastifyInstance;
   return { fastify, deleteById };
@@ -422,11 +422,11 @@ describe('removeCredential (#844)', () => {
       [USER_ID, signIns, 'new_credential_removed', undefined],
     ]);
     // The recovery codes, which may have been shown with it, go in the
-    // same transaction; every sign-in in progress is cut after it.
+    // same transaction; every sign-in in progress is cut in it and after it.
     expect(repositories.userRecoveryCodes.deleteSet.mock.calls).toEqual([
       [REALM_ID, USER_ID, 'tx'],
     ]);
-    expect(redis.set).toHaveBeenCalledTimes(1);
+    expect(redis.set).toHaveBeenCalledTimes(2);
     expect(redis.set.mock.calls[0]?.[0]).toContain(USER_ID);
     // Only the live session that bound or proved it ends; this one stays.
     expect(sessionService.revoke).toHaveBeenCalledTimes(1);
@@ -457,7 +457,8 @@ describe('removeCredential (#844)', () => {
       redis: { set: ReturnType<typeof vi.fn> };
     };
     sessionService.revoke.mockRejectedValueOnce(new Error('store down'));
-    redis.set.mockRejectedValueOnce(new Error('redis down'));
+    // The cut in the transaction is written, the one after it is not.
+    redis.set.mockResolvedValueOnce('OK').mockRejectedValueOnce(new Error('redis down'));
     expect(
       await removeCredential(
         fastify,
@@ -481,6 +482,27 @@ describe('removeCredential (#844)', () => {
     );
   });
 
+  it('removes nothing when the sign-ins in progress cannot be cut in its transaction', async () => {
+    const fresh = credential('webauthn', REALM_ID, NOW + DAY);
+    const { fastify } = server([credential('password'), fresh]);
+    const { redis, sessionService } = fastify as unknown as {
+      redis: { set: ReturnType<typeof vi.fn> };
+      sessionService: { revoke: ReturnType<typeof vi.fn> };
+    };
+    redis.set.mockRejectedValueOnce(new Error('redis down'));
+    await expect(
+      removeCredential(
+        fastify,
+        REQUEST,
+        session(['pwd']),
+        { type: 'passkey', id: fresh.id },
+        MAILER,
+        NOW
+      )
+    ).rejects.toThrow('redis down');
+    expect(sessionService.revoke).not.toHaveBeenCalled();
+  });
+
   it('deletes the recovery codes and cuts the sign-ins in progress when no session named it', async () => {
     const fresh = credential('totp', REALM_ID, NOW + DAY);
     const { fastify } = server([credential('password'), fresh]);
@@ -492,7 +514,7 @@ describe('removeCredential (#844)', () => {
       redis: { set: ReturnType<typeof vi.fn> };
     };
     expect(repositories.userRecoveryCodes.deleteSet).toHaveBeenCalledWith(REALM_ID, USER_ID, 'tx');
-    expect(redis.set).toHaveBeenCalledTimes(1);
+    expect(redis.set).toHaveBeenCalledTimes(2);
   });
 
   it('ends nothing more when the passkey is no longer new', async () => {

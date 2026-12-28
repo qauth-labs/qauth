@@ -1414,6 +1414,7 @@ describe('the plugin', () => {
   };
   const passwordHardAction = {
     ceilingReached: async () => undefined,
+    ceilingWhileDisabled: async () => undefined,
     clearIgnoredMark: async () => undefined,
   };
 

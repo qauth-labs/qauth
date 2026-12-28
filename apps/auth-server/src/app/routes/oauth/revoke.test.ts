@@ -248,6 +248,8 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
   });
 
   describe('the logout-only session of a native app’s sign-in', () => {
+    const LOGOUT_ONLY_SID = '01a00000-0000-7000-8000-000000000001';
+
     async function revokeFamilyToken(
       setUp: (fastify: FastifyInstance) => void
     ): Promise<{ fastify: FastifyInstance; statusCode: number }> {
@@ -281,13 +283,13 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     it('ends with its last refresh token, as a sign-out by its user', async () => {
       const { fastify, statusCode } = await revokeFamilyToken((server) =>
-        leftBy(server).mockResolvedValue({ id: 'session-1', userId: 'user-1' })
+        leftBy(server).mockResolvedValue({ id: LOGOUT_ONLY_SID, userId: 'user-1' })
       );
       expect(statusCode).toBe(200);
       expect(leftBy(fastify)).toHaveBeenCalledWith('realm-1', 'fam-1');
       expect(fastify.sessionService.revoke).toHaveBeenCalledWith({
         realmId: 'realm-1',
-        sid: 'session-1',
+        sid: LOGOUT_ONLY_SID,
         reason: 'sign_out',
         actor: { type: 'user', id: 'user-1' },
         userId: 'user-1',
@@ -295,7 +297,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       expect(emitUserEventMock).toHaveBeenLastCalledWith(
         expect.anything(),
         'urn:qauth:event:user.signed_out:v1-rc.0',
-        { sid: 'session-1' },
+        { sid: LOGOUT_ONLY_SID },
         { realmId: 'realm-1', userId: 'user-1', clientId: client.clientId, actor: 'user' }
       );
     });
@@ -303,14 +305,14 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     it('ends on a retry too, when the family was revoked already', async () => {
       const { fastify } = await revokeFamilyToken((server) => {
         (server.repositories.refreshTokens.revokeFamily as unknown as Mock).mockResolvedValue(0);
-        leftBy(server).mockResolvedValue({ id: 'session-1', userId: 'user-1' });
+        leftBy(server).mockResolvedValue({ id: LOGOUT_ONLY_SID, userId: 'user-1' });
       });
       expect(fastify.sessionService.revoke).toHaveBeenCalledTimes(1);
     });
 
     it('is recorded once: another request that ended it first recorded it', async () => {
       await revokeFamilyToken((server) => {
-        leftBy(server).mockResolvedValue({ id: 'session-1', userId: 'user-1' });
+        leftBy(server).mockResolvedValue({ id: LOGOUT_ONLY_SID, userId: 'user-1' });
         (server.sessionService.revoke as unknown as Mock).mockResolvedValue({
           outcome: 'already_ended',
         });
