@@ -1030,7 +1030,7 @@ nodes:
     tone: warning
     text: { key: LinkedSignIns.signedOut }
     in: [removalSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:239
+    source: apps/account-console/src/components/account-action.tsx:347
   dialogRefusedAlert:
     type: alert
     component: Alert
@@ -1038,7 +1038,7 @@ nodes:
     tone: danger
     text: { key: LinkedSignIns.refused, params: { errorCode: errorCode } }
     in: [removalRefused]
-    source: apps/account-console/src/components/account-action.tsx:244
+    source: apps/account-console/src/components/account-action.tsx:352
   undecidedAlert:
     type: alert
     component: Alert
