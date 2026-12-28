@@ -1,7 +1,7 @@
 import { addMappedClaims } from '@qauth-labs/shared-claim-mappers';
 import { InvalidRequestError, JWTInvalidError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';

@@ -25,7 +25,7 @@ import {
   TOKEN_RULES,
   VERSIONING_RULES,
 } from './rules';
-import { type JsonSchema } from './schema-kit';
+import type { JsonSchema } from './schema-kit';
 import {
   addressChangeConfirmRequestSchema,
   addressChangeRequestSchema,

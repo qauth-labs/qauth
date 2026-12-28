@@ -12,7 +12,7 @@ import {
 } from '@qauth-labs/shared-errors';
 import type { FirstPartyFlow } from '@qauth-labs/shared-validation';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { JWTPayload } from 'jose';
 import { z } from 'zod';
 

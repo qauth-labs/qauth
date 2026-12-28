@@ -7,7 +7,7 @@ import type {
   OAuthConsent,
   OAuthConsentsRepository,
 } from '../../types/repository';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import {
   CONSENT_MAX_RESOURCES,
   CONSENT_RESOURCE_SCOPES_TARGET_BYTES,

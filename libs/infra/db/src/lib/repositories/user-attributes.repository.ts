@@ -6,7 +6,7 @@ import type {
   UserAttributeRow,
   UserAttributesRepository,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { users } from '../schema/core';
 import { userAttributes } from '../schema/identity';
 

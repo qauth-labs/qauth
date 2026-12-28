@@ -8,11 +8,11 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { CookieJar } from '../testing/e2e-harness';
 import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  CookieJar,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,

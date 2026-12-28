@@ -36,7 +36,7 @@ import type {
   UnshowableRedirectUriScanOptions,
   UpdateOAuthClient,
 } from '../../types/repository';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oauthConsents } from '../schema/consents';
 import { oauthClients, realms } from '../schema/core';
 import { oauthClientRoles, roles } from '../schema/roles';

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 
 import { useTranslator } from '../i18n/context';
-import { type Translator } from '../i18n/translator';
+import type { Translator } from '../i18n/translator';
 import { cn } from '../lib/utils';
 import { Alert } from '../primitives/alert';
 import { Button } from '../primitives/button';

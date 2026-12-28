@@ -10,7 +10,7 @@ import {
   serviceRolesEnvSchema,
 } from '@qauth-labs/server-config';
 import { switchesExperimentalFeature } from '@qauth-labs/shared-stability';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import { envSchema } from './env-schema';
 

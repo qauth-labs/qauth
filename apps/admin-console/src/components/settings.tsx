@@ -1,7 +1,7 @@
 import { REALM_POLICY_SETTINGS, type RealmPolicySetting } from '@qauth-labs/shared-admin-settings';
 import { type SettingControlProps, SettingRow } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
-import { type DiffBeforeSaveProps, type StepUpState } from '@qauth-labs/ui/interactive';
+import type { DiffBeforeSaveProps, StepUpState } from '@qauth-labs/ui/interactive';
 import type { ReactNode } from 'react';
 
 import type { OperationRequestInput, StepUpResult } from '../server/step-up';

@@ -1,5 +1,5 @@
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';

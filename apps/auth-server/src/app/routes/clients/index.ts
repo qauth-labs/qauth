@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { env } from '../../../config/env';
@@ -17,7 +17,7 @@ import {
   resolveOwnedClient,
   withClientPolicies,
 } from '../../helpers/developer-clients';
-import { type EnvironmentPolicy } from '../../helpers/environment-policy';
+import type { EnvironmentPolicy } from '../../helpers/environment-policy';
 import { createRequireManagementJwt } from '../../helpers/management-token';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { requestRealm } from '../../helpers/request-realm';

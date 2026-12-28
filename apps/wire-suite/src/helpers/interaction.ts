@@ -1,4 +1,4 @@
-import { CookieJar } from './cookie-jar';
+import type { CookieJar } from './cookie-jar';
 
 /**
  * A client of the Interaction API (ADR-019 Decision 6), as the ceremony app's

@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 
 import type { RealmSecret, RealmSecretsRepository, RealmSecretValue } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { realmSecrets } from '../schema/realm-secrets';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 

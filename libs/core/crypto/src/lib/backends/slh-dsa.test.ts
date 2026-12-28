@@ -5,7 +5,8 @@ import { slh_dsa_sha2_128f } from '@noble/post-quantum/slh-dsa.js';
 import { describe, expect, it } from 'vitest';
 
 import { CryptoVerificationError } from '../errors';
-import { SLH_DSA_SHA2_128F_LENGTHS, SlhDsaKey } from '../keys';
+import type { SlhDsaKey } from '../keys';
+import { SLH_DSA_SHA2_128F_LENGTHS } from '../keys';
 import { mlDsa65Backend } from './ml-dsa';
 import { deriveSlhDsaPublicKey, slhDsaSha2128fBackend as backend } from './slh-dsa';
 

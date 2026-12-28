@@ -7,7 +7,7 @@ import type {
   RealmPublicKeysRepository,
   RealmRsaKeyInUse,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { realms } from '../schema/core';
 import type { RealmKeyStatus } from '../schema/enums';
 import { realmKeyDenylist, realmPublicKeys } from '../schema/keys';

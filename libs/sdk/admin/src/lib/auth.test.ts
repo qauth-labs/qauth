@@ -12,7 +12,7 @@ import {
   TOKEN_ENDPOINT,
   WORKLOAD_TOKEN,
 } from '../testing/fake-admin-server';
-import { type AdminAuth } from './auth';
+import type { AdminAuth } from './auth';
 import { createAdminClient } from './client';
 import { type DpopKey, generateDpopKey } from './dpop';
 import { AdminConfigurationError, AdminTokenError } from './errors';

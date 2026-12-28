@@ -1,7 +1,7 @@
 import { createRedisSendCaps, type MailPassFlow } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { startAccountSetup } from '../../helpers/account-setup';

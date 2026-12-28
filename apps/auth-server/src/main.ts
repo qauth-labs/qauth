@@ -6,7 +6,11 @@ import { awaitDatabaseMigrations } from '@qauth-labs/fastify-plugin-db';
 import { bootMlDsaBackend } from '@qauth-labs/fastify-plugin-signer';
 import { ServiceRoleBootError } from '@qauth-labs/server-config';
 import Fastify, { LogController } from 'fastify';
-import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
 
 import { createAdminServer } from './app/admin/listener';
 import { app } from './app/app';

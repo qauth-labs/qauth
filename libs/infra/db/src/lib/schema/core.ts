@@ -29,9 +29,9 @@ import {
   agentModeEnum,
   environmentEnum,
   firstPartyProfileEnum,
-  GrantType,
+  type GrantType,
   realmHostKindEnum,
-  ResponseType,
+  type ResponseType,
   sslRequiredEnum,
   tokenEndpointAuthMethodEnum,
 } from './enums';

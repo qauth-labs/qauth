@@ -13,7 +13,7 @@ import {
 } from '@qauth-labs/shared-errors';
 import { isReservedAudience } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES, REDIS_KEYS } from '../../constants';

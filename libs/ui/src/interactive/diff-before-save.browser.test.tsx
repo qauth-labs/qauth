@@ -8,7 +8,7 @@ import {
   DiffBeforeSave,
   type DiffBeforeSaveProps,
 } from './diff-before-save';
-import { type StepUpState } from './step-up-dialog';
+import type { StepUpState } from './step-up-dialog';
 
 /** A loosening change, as the admin API's preview answers it: security, with an approval. */
 const LOOSENING: ChangePreviewData = {

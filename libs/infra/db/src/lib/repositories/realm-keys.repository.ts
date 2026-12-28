@@ -17,7 +17,7 @@ import type {
   RealmPublicKey,
   WrappedRealmKey,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { realmKeyDenylist, realmKeys, realmPublicKeys } from '../schema/keys';
 import { createRealmPublicKeysRepository } from './realm-public-keys.repository';
 import { returnedRow } from './returned-row';

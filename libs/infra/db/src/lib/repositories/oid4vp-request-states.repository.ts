@@ -17,7 +17,7 @@ import type {
   Oid4vpRequestState,
   Oid4vpRequestStatesRepository,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oid4vpRequestStates } from '../schema/oid4vp';
 import { withLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';

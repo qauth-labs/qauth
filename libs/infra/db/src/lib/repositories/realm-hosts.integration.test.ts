@@ -14,7 +14,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { InvalidRealmHostError } from '@qauth-labs/shared-validation';
 import { eq } from 'drizzle-orm';
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
 import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realmHosts, realms } from '../schema';

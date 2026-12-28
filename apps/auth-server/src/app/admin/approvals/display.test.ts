@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type AdminOperation, type RenderInput } from '../../helpers/admin-operations';
+import type { AdminOperation, RenderInput } from '../../helpers/admin-operations';
 import {
   ApprovalRenderError,
   DISPLAY_LIMITS,

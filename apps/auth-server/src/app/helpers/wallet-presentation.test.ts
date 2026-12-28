@@ -61,7 +61,7 @@ import {
 } from '@qauth-labs/fastify-plugin-federation';
 import { InvalidConfigurationError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 
-import { createWalletAccountLookup } from './wallet-account-lookup';
+import type { createWalletAccountLookup } from './wallet-account-lookup';
 import {
   linkWalletPresentation,
   previewWalletLink,

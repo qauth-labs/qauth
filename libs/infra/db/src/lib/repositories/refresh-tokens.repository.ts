@@ -30,7 +30,7 @@ import type {
   RefreshToken,
   RefreshTokensRepository,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oauthClients } from '../schema/core';
 import { sessionRefreshFamilies, sessions } from '../schema/sessions';
 import { authorizationCodes, refreshTokens } from '../schema/tokens';

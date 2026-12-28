@@ -22,8 +22,8 @@ import {
   desc,
   eq,
   inArray,
-  InferInsertModel,
-  InferSelectModel,
+  type InferInsertModel,
+  type InferSelectModel,
   isNull,
   lt,
   ne,
@@ -33,9 +33,9 @@ import {
 
 import type { DbTransaction } from '../../types';
 import type { KeysetPage } from '../../types/repository';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { realmHosts, realms } from '../schema/core';
-import { BaseRepository } from './base.repository';
+import type { BaseRepository } from './base.repository';
 import { withLongStatement } from './long-statement';
 import {
   REALM_POLICY_COLUMNS,

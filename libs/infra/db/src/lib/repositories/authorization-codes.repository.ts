@@ -6,7 +6,7 @@ import type {
   AuthorizationCodesRepository,
   NewAuthorizationCode,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oauthClients } from '../schema/core';
 import { authorizationCodes } from '../schema/tokens';
 import { withLongStatement } from './long-statement';
