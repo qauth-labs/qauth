@@ -1545,7 +1545,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
       /** A resource the client may not ask for: refused once there is a user. */
       const REFUSED = { resource: 'urn:qauth:aud:admin' };
       const ERROR_PAGE = new RegExp(
-        `^${ORIGIN}/interaction/v1-rc\\.0/authorization-error/[A-Za-z0-9_-]{43}$`
+        `^${RegExp.escape(ORIGIN)}/interaction/v1-rc\\.0/authorization-error/[A-Za-z0-9_-]{43}$`
       );
 
       async function selfRegistered(app: FastifyInstance): Promise<void> {

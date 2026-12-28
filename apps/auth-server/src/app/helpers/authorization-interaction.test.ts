@@ -1115,7 +1115,9 @@ describe('finishAuthorization', () => {
       );
 
       expect(location).toMatch(
-        new RegExp(`^${ISS}/interaction/v1-rc\\.0/authorization-error/[A-Za-z0-9_-]{43}$`)
+        new RegExp(
+          `^${RegExp.escape(ISS)}/interaction/v1-rc\\.0/authorization-error/[A-Za-z0-9_-]{43}$`
+        )
       );
       const id = location.slice(location.lastIndexOf('/') + 1);
       const [key, kept, unit, ttl] = set.mock.calls[0] ?? [];
