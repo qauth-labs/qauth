@@ -1739,6 +1739,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   families from before the upgrade too (migration 0142). **Upgrading:** an app
   that requires a recent sign-in asks such a person for one. See the upgrade
   guide.
+- **Callbacks of an upstream provider that belong to no sign-in of the browser
+  are counted apart** from those of the sign-ins it started, each against
+  `LOGIN_RATE_LIMIT`. A `form_post` answer has the general request limit until it
+  is read.
 - **An SSF stream hears nothing new about a user once the hourly sweep has seen
   the relation end**, also while it is paused or its deliveries are failing.
   Events already queued are still sent, the one that tells of the end among

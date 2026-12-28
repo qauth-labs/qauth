@@ -16,8 +16,10 @@ import {
   decideUpstreamLinkChoice,
   lookUpAccount,
   resolveUpstreamAccount,
+  upstreamCallbackRateLimit,
   type UpstreamLinkChoice,
   upstreamRouteHost,
+  upstreamRouteType,
 } from './upstream-sign-in';
 import { emitUserEvent } from './user-events';
 
@@ -45,6 +47,8 @@ vi.mock('../../config/env', () => ({
     LOGIN_RATE_WINDOW: 900,
     REGISTRATION_RATE_LIMIT: 3,
     REGISTRATION_RATE_WINDOW: 3600,
+    RATE_LIMIT_MAX: 100,
+    RATE_LIMIT_WINDOW: 60,
   },
 }));
 
@@ -223,6 +227,64 @@ describe('upstreamRouteHost (#639)', () => {
     expect(redis.getdel).not.toHaveBeenCalledWith(key);
     // The browser that started it still completes it.
     expect(await host.takeTransaction(method, callback(secret), BINDING)).toBeDefined();
+  });
+
+  describe('the callback rate limit', () => {
+    interface Limit {
+      readonly rateLimit: {
+        readonly max: number;
+        readonly timeWindow: number;
+        readonly keyGenerator: (request: FastifyRequest) => Promise<string> | string;
+      };
+    }
+    const limitOf = (verb: 'GET' | 'POST') => {
+      const route = method.routes?.find((declared) => declared.method === verb);
+      if (route === undefined) throw new Error(`the fixture declares no ${verb} route`);
+      return upstreamCallbackRateLimit(
+        { redis, log: { error: vi.fn(), warn: vi.fn() } } as never,
+        route
+      ) as unknown as Limit;
+    };
+    const at = (secret: string | undefined, state: string, type = method.type) =>
+      Object.assign(callback(secret), {
+        ip: '192.0.2.7',
+        url: `/upstream/${type}/callback?state=${state}`,
+        query: { state },
+      });
+
+    it('counts a callback of a sign-in this browser started apart from every other', async () => {
+      const { rateLimit } = limitOf('GET');
+      expect(rateLimit).toMatchObject({ max: 5, timeWindow: 900_000 });
+      const secret = mintFlowSecret();
+      const key = park(secret);
+
+      const own = await rateLimit.keyGenerator(at(secret, BINDING));
+      const others = await Promise.all(
+        [
+          // What another page makes this browser load: no state it could know.
+          at(secret, 'made-up'),
+          at(secret, 'c'.repeat(43)),
+          at(secret, ''),
+          // A callback of a sign-in started in another browser, or with no cookie.
+          at(mintFlowSecret(), BINDING),
+          at(undefined, BINDING),
+          at(secret, BINDING, 'oidc_other'),
+        ].map(async (request) => rateLimit.keyGenerator(request))
+      );
+      expect(new Set(others)).toEqual(new Set([`${own}:not-started-here`]));
+      // Counting takes nothing: the callback still completes.
+      expect(store.has(key)).toBe(true);
+    });
+
+    it('gives the form post, which is sent on as a GET, the general request ceiling', () => {
+      expect(limitOf('POST').rateLimit).toMatchObject({ max: 100, timeWindow: 60_000 });
+    });
+
+    it('reads the provider from the path', () => {
+      expect(upstreamRouteType('/upstream/oidc_corp/callback?state=s')).toBe('oidc_corp');
+      expect(upstreamRouteType('/other')).toBeUndefined();
+      expect(upstreamRouteType(undefined)).toBeUndefined();
+    });
   });
 
   it('never hands one to another provider, or for another binding', async () => {
