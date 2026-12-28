@@ -29,6 +29,12 @@ export function walksOf(report) {
   };
 }
 
+/** Whether a run that started then wrote the last file of a flow's report. */
+export function isReported(folder, since) {
+  const at = statSync(join(folder, 'coverage.json'), { throwIfNoEntry: false })?.mtimeMs;
+  return at !== undefined && at >= since;
+}
+
 /**
  * Whether every walk a flow's binding could make matched, of the report a run wrote.
  *
@@ -50,6 +56,6 @@ export function outcomeOf(folder, since) {
   if (failed.length > 0) return { ok: false, says: `did not match: ${failed.join('; ')}` };
   if (matched === 0) return { ok: false, says: 'no walk was made' };
   const gap =
-    notBound === 0 ? '' : `; ${notBound} ends have no walk, which graphs-coverage reports`;
+    notBound === 0 ? '' : `; ends without a walk, for graphs-coverage to report: ${notBound}`;
   return { ok: true, says: `every walk made matched (${matched})${gap}` };
 }

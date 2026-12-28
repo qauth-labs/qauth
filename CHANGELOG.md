@@ -1374,7 +1374,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fork; the push to `main` replays then. The upgrade test's target `verify` is
   now `verify-upgrade`. The shared browser binding named its data file by a path
   delurio does not read it from, and the token flow's `scopesWithheld` scenario
-  asked for a scope the client's sign-in could not withhold; both are fixed.
+  asked for a scope the client's sign-in could not withhold; both are fixed. The
+  bindings sign in and spend a rate limit with a command of their own
+  (`scripts/graph-bindings/`), since a replay through delur.io cannot hand a
+  command a value it kept from an answer. Both replays wait up to ten minutes
+  for a place at delur.io.
 - **The graphs mark every action that opens a destructive question** ([#561],
   ADR-020 §5, ADR-021 §2). The buttons that open the question or the review of
   such an action are `intent: destructive` in 36 graphs, so `graphs:check` fails
