@@ -184,10 +184,11 @@ describe('a request no action answers', () => {
   });
 
   it('goes to the upstream, whole, where there is one', async () => {
+    const received: string[] = [];
     const upstream = createServer((request, response) => {
       request.setEncoding('utf8').on('data', (body: string) => {
-        response.writeHead(201, { 'x-upstream': 'yes' });
-        response.end(`${request.method} ${request.url} ${request.headers['x-app']} ${body}`);
+        received.push(`${request.method} ${request.url} ${request.headers['x-app']} ${body}`);
+        response.writeHead(201, { 'x-upstream': 'yes' }).end('made');
       });
     }).listen(0, '127.0.0.1');
     await once(upstream, 'listening');
@@ -201,9 +202,10 @@ describe('a request no action answers', () => {
       headers: { 'x-app': 'console' },
       body: 'grant',
     });
+    expect(received).toEqual(['POST //elsewhere.test/token?a=1 console grant']);
     expect(answer.status).toBe(201);
     expect(answer.headers.get('x-upstream')).toBe('yes');
-    expect(await answer.text()).toBe('POST //elsewhere.test/token?a=1 console grant');
+    expect(await answer.text()).toBe('made');
     expect((await revoke(stub)).status).toBe(204);
   });
 
