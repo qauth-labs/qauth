@@ -27,7 +27,7 @@ on:
     tags: ['v*']
     paths:
       - 'libs/core/crypto-native/**'
-      # The Linux legs build through the auth-server image's builder stage.
+      # Every leg builds through the auth-server image's builder stage.
       - 'apps/auth-server/Dockerfile'
       - '.dockerignore'
       - 'test-vectors/pqc/**'
@@ -68,21 +68,10 @@ jobs:
     outputs:
       aws-lc-rs: ${{ steps.pins.outputs.aws-lc-rs }}
       aws-lc-sys: ${{ steps.pins.outputs.aws-lc-sys }}
-      legs: ${{ steps.legs.outputs.legs }}
     steps:
-      # Two commits deep: the merge commit and its parents, for `legs`.
       - uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
-
-      # The platforms `build` runs on: all of them, but for a pull request that
-      # changes nothing the macOS and Windows builds read, which builds the two
-      # Linux ones. A push to main and a release tag always build all four.
-      # No install: the script uses Node's standard library only.
-      - name: Which platforms to build
-        id: legs
-        run: node scripts/ci-gate/native-legs.mjs | tee -a "$GITHUB_OUTPUT"
 
       - name: aws-lc-rs must stay EXACT-pinned
         working-directory: ${{ env.CRATE_DIR }}
@@ -162,19 +151,18 @@ jobs:
   #    QAuth ships (#1196), + checksum, + a load test against OpenSSL, + SLSA
   #    provenance attestation of the exact bytes.
   #
-  #    Every leg runs the one recipe, libs/core/crypto-native/scripts/
-  #    build-addon.mjs. The two Linux legs run it through the auth-server
-  #    image's builder stage (`--target native-binding`): the bytes attested
-  #    here are built the way the image builds its own, on the image's base.
+  #    Both legs run the one recipe, libs/core/crypto-native/scripts/
+  #    build-addon.mjs, through the auth-server image's builder stage
+  #    (`--target native-binding`): the bytes attested here are built the way
+  #    the image builds its own, on the image's base.
   #    Every leg waits for the pin and supply-chain gates above, and both
   #    gates read the whole Cargo.lock, so they hold for every target.
   #
-  #    Determinism: each leg rebuilds into another target directory. On the
-  #    two Linux targets a difference fails the leg; on macOS and Windows it
-  #    is reported in the run's summary (README, "Supply chain").
+  #    Determinism: each leg rebuilds into another target directory, and a
+  #    difference fails it (README, "Supply chain").
   #
-  #    GitHub may find no macOS machine in time and cancel that leg;
-  #    rerun-no-runner.yml then starts it again.
+  #    macOS and Windows have no leg: no deployment runs on them, and a pull
+  #    request waited for their machines (README, "Platforms").
   # ---------------------------------------------------------------------------
   build:
     name: build ${{ matrix.target }}
@@ -188,11 +176,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The list is NATIVE_LEGS in scripts/ci-gate/lib.mjs.
-        include: ${{ fromJSON(needs.pins.outputs.legs) }}
+        include:
+          - target: linux-x64-gnu
+            os: ubuntu-26.04
+          - target: linux-arm64-gnu
+            os: ubuntu-24.04-arm
     env:
       TARGET: ${{ matrix.target }}
-      REPRODUCIBLE: ${{ matrix.reproducible }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -202,52 +192,7 @@ jobs:
         shell: bash
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
 
-      # --- Host legs: macOS, Windows ------------------------------------------
-
-      # rust-toolchain.toml pins the exact compiler; rustup honours it here.
-      - name: Show pinned toolchain
-        if: ${{ !matrix.image }}
-        working-directory: ${{ env.CRATE_DIR }}
-        shell: bash
-        run: |
-          rustup show active-toolchain || rustup toolchain install
-          rustc --version
-          cargo --version
-
-      - uses: pnpm/action-setup@v6.1.0
-        if: ${{ !matrix.image }}
-        with:
-          version: 12.14.0
-          run_install: false
-      # No dependency cache: what other runs left there would go into the
-      # binding a release tag attests.
-      - uses: actions/setup-node@v7.1.0
-        if: ${{ !matrix.image }}
-        with:
-          node-version: 26
-          package-manager-cache: false
-      - if: ${{ !matrix.image }}
-        run: pnpm install --frozen-lockfile
-
-      # Locked and offline, the crypto library built from the locked crate,
-      # build paths remapped, SOURCE_DATE_EPOCH for the C sub-build, the
-      # sidecar written, and the rebuild compared (see the script).
-      - name: Build addon (reproducible recipe)
-        if: ${{ !matrix.image }}
-        working-directory: ${{ env.CRATE_DIR }}
-        shell: bash
-        run: node scripts/build-addon.mjs --reproducible="$REPRODUCIBLE" --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Load the addon and check it against OpenSSL
-        if: ${{ !matrix.image }}
-        working-directory: ${{ env.CRATE_DIR }}
-        shell: bash
-        run: node scripts/smoke-addon.mjs "qauth-crypto-native.${TARGET}.node"
-
-      # --- Linux legs: the auth-server image's builder stage ------------------
-
       - name: Build addon through the image's builder stage
-        if: ${{ matrix.image }}
         shell: bash
         env:
           DOCKER_BUILDKIT: '1'
@@ -256,7 +201,7 @@ jobs:
           out="${RUNNER_TEMP}/native-binding"
           docker build -f apps/auth-server/Dockerfile --target native-binding \
             --build-arg NATIVE_SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
-            --build-arg NATIVE_REPRODUCIBLE="$REPRODUCIBLE" \
+            --build-arg NATIVE_REPRODUCIBLE=require \
             --output "type=local,dest=${out}" .
           cp "${out}/qauth-crypto-native.${TARGET}.node" "${out}/qauth-crypto-native.${TARGET}.node.sha256" "$CRATE_DIR/"
           digest="$(cut -d' ' -f1 "$CRATE_DIR/qauth-crypto-native.${TARGET}.node.sha256")"
@@ -265,7 +210,6 @@ jobs:
       # The image's own base, digest included, read from its Dockerfile, so the
       # binding is proved to load where the auth-server image runs it.
       - name: Load the addon in the image's base and check it against OpenSSL
-        if: ${{ matrix.image }}
         shell: bash
         run: |
           set -euo pipefail
@@ -273,8 +217,6 @@ jobs:
           test -n "$base"
           docker run --rm -v "${GITHUB_WORKSPACE}/${CRATE_DIR}:/crate:ro" "$base" \
             node /crate/scripts/smoke-addon.mjs "/crate/qauth-crypto-native.${TARGET}.node"
-
-      # --- Every leg ------------------------------------------------------------
 
       - name: Cargo.lock must be unchanged by the build
         working-directory: ${{ env.CRATE_DIR }}

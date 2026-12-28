@@ -44,35 +44,26 @@ allows it (see At boot below).
 
 ## Platforms (#1196)
 
-| target            | built on                        | determinism probe   |
-| ----------------- | ------------------------------- | ------------------- |
-| `linux-x64-gnu`   | the auth-server image, amd64    | required            |
-| `linux-arm64-gnu` | the auth-server image, arm64    | required            |
-| `darwin-arm64`    | macOS 15 (Apple silicon) runner | reported, not gated |
-| `win32-x64-msvc`  | Windows runner                  | reported, not gated |
+| target            | built on                     | determinism probe |
+| ----------------- | ---------------------------- | ----------------- |
+| `linux-x64-gnu`   | the auth-server image, amd64 | required          |
+| `linux-arm64-gnu` | the auth-server image, arm64 | required          |
 
-QAuth does not support Intel macOS (`darwin-x64`), and no binding is built for
-it. None is built for musl (Alpine) either, since the auth-server image left
-Alpine for Debian 13 (#1550); the build script still works on a musl host, and
-the loader finds what it builds there. A host with no binding for its platform
-finds none: there, a process that only verifies keeps the TypeScript backend,
-and one that signs ML-DSA-65 starts only with `ML_DSA_BACKEND=typescript`.
+CI builds and attests a binding for the platforms the image and servers run on,
+and for no other. It built macOS (Apple silicon) and Windows too until
+2026-12-28: no QAuth deployment runs there, and a pull request waited for their
+machines. `scripts/build-addon.mjs` is not limited to these two: it builds for
+the host it runs on, macOS, Windows and musl (Alpine) included, and the loader
+finds what it builds there. Nothing in CI shows that such a build still works.
+A host with no binding for its platform finds none: there, a process that only
+verifies keeps the TypeScript backend, and one that signs ML-DSA-65 starts only
+with `ML_DSA_BACKEND=typescript`.
 
-The Linux bindings are built through the auth-server image's builder stage
+The bindings are built through the auth-server image's builder stage
 (`docker build --target native-binding`), so the attested bytes come from the
 same base image, toolchain and recipe as the image's own binding. The image
 builds its own binding in that stage for its platform, ships it beside its
 sidecar, and the server checks one against the other before loading it.
-
-On macOS and Windows the probe still runs and its result is written to the
-run's summary, but a difference does not fail the leg. Those builds are not
-shown reproducible yet (the MSVC linker, for one, stamps the link time and the
-PDB path into a binary unless it is passed `/Brepro`), and no QAuth deployment
-runs on those platforms. Each run's summary records whether their rebuild
-matched; the Linux targets, which the image and servers run, must match. On
-the first run of this matrix (2026-12-05), which built four Linux targets, two
-of them for musl, all four reproduced byte for byte, and the `darwin-arm64` and
-`win32-x64-msvc` rebuilds did not.
 
 ## At boot (#1196, #1197)
 
@@ -135,7 +126,7 @@ are part of the trust base. The auth server registers it at boot when it loads
    (`AWS_LC_SYS_USE_SYSTEM=0`). On Linux it names the C code's hardening flags
    (stack protection, checked libc calls), which Debian's gcc leaves off by
    default, and fails when the binding comes out without them. CI rebuilds every target into a
-   differently-located target directory; on Linux it fails unless the two are
+   differently-located target directory and fails unless the two are
    byte-identical (see Platforms).
 
    The napi CLI has **no cargo passthrough** — a trailing `-- --locked` is

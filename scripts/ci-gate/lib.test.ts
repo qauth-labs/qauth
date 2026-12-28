@@ -15,10 +15,7 @@ import {
   isProse,
   jobProblems,
   jobsOf,
-  lackedRunner,
   MAY_SKIP,
-  NATIVE_LEGS,
-  nativeLegs,
   notProse,
   otherWorkflows,
   PULL_REQUEST_ONLY,
@@ -318,79 +315,7 @@ function other(change: Partial<Record<keyof typeof OWN, unknown>> = {}) {
   } as typeof OWN;
 }
 
-describe('nativeLegs', () => {
-  const targets = (changed: string[] | null) => nativeLegs(changed).map(({ target }) => target);
-  const LINUX = ['linux-x64-gnu', 'linux-arm64-gnu'];
-  const ALL = NATIVE_LEGS.map(({ target }) => target);
-
-  it.each([
-    ['apps/auth-server/Dockerfile'],
-    ['.dockerignore'],
-    ['test-vectors/pqc/ml-dsa-65.json'],
-    ['libs/core/crypto-native/src/addon.ts'],
-    ['libs/core/crypto-native/README.md'],
-  ])('builds on Linux alone for %s', (path) => {
-    expect(targets([path])).toEqual(LINUX);
-  });
-
-  it.each([
-    ['libs/core/crypto-native/src/lib.rs'],
-    ['libs/core/crypto-native/Cargo.lock'],
-    ['libs/core/crypto-native/.cargo/config.toml'],
-    ['libs/core/crypto-native/rust-toolchain.toml'],
-    ['libs/core/crypto-native/package.json'],
-    ['libs/core/crypto-native/scripts/build-addon.mjs'],
-    ['libs/core/crypto-native/a-new-file'],
-    ['.github/workflows/crypto-native.yml'],
-    ['pnpm-lock.yaml'],
-  ])('builds everywhere for %s', (path) => {
-    expect(targets(['apps/auth-server/Dockerfile', path])).toEqual(ALL);
-  });
-
-  it('builds everywhere outside a pull request, and when no change can be read', () => {
-    expect(ALL).toContain('darwin-arm64');
-    expect(targets(null)).toEqual(ALL);
-    expect(targets([])).toEqual(ALL);
-  });
-});
-
-describe('lackedRunner', () => {
-  const RUN = { status: 'completed', conclusion: 'failure' };
-  const passed = { conclusion: 'success', runner_id: 5, steps: [{}] };
-  const skipped = { conclusion: 'skipped', runner_id: 0, steps: [] };
-  const unassigned = { conclusion: 'cancelled', runner_id: 0, steps: [] };
-
-  it('holds when the only job that failed never got a runner', () => {
-    expect(lackedRunner(RUN, [passed, unassigned, skipped])).toBe(true);
-  });
-
-  it.each([
-    ['a job that ran and failed', [unassigned, { ...passed, conclusion: 'failure' }]],
-    ['a job that was cancelled while it ran', [{ ...passed, conclusion: 'cancelled' }]],
-    ['no failed job', [passed]],
-  ])('does not hold with %s', (_, jobs) => {
-    expect(lackedRunner(RUN, jobs)).toBe(false);
-  });
-
-  it.each([
-    { status: 'completed', conclusion: 'cancelled' },
-    { status: 'in_progress', conclusion: null },
-  ])('does not hold for a run that is $status as $conclusion', (run) => {
-    expect(lackedRunner(run, [unassigned])).toBe(false);
-  });
-});
-
 describe('otherWorkflows', () => {
-  it('waits for a failed run that starts again', () => {
-    const run = { ...other({ conclusion: 'failure' }), startsAgain: true };
-
-    expect(otherWorkflows([OWN, run], OWN.id)).toEqual({
-      pending: ['upgrade-test.yml'],
-      failed: [],
-      passed: [],
-    });
-  });
-
   it('sorts the latest run of each other workflow by how it stands', () => {
     const runs = [
       OWN,
