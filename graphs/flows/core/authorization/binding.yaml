@@ -1,9 +1,7 @@
 # core.authorization bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #565, #568). It meets the
-# binding schema. Nothing replays it yet, and three things come first:
+# binding schema. The server, the clients, the account and its sign-in are those of the shared server binding, which
+# this file extends. Nothing replays it yet, and two things come first:
 #
-# - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
-#   issuer; `issuer`, the same address, which the Interaction API takes answers from; and `databaseUrl` and `cacheUrl`,
-#   how a command reaches the server's stores.
 # - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, turns
 #   sign-up on in the realm (accounts.allowSignUp), and sets AUTHORIZE_RATE_LIMIT to `authorizeRateLimit` below,
 #   LOGIN_RATE_LIMIT above the walks' sign-ins, DPOP_ENABLED=true and WEBAUTHN_ENABLED=false, its default. The realm
@@ -33,19 +31,13 @@
 schema: delurio-graph/0
 kind: binding
 flow: core.authorization
-extends: ../../../bindings/server.binding.yaml # written by #565
+extends: ../../../bindings/server.binding.yaml
 
 vars:
   # the request, by its client: graphs/fixtures/seed-manifest.json has each one
   client: consent-web
   redirectUri: https://consent-web.example/callback
   scope: openid profile
-  pkce:
-    # a throwaway pair, for replays only: the challenge is the S256 of the verifier
-    verifier: graphs-replay-throwaway-code-verifier-of-the-authorization-flow
-    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
-  # the password of every account of graphs/fixtures/users.sql: a throwaway, for replays only
-  password: replay-sign-in-throwaway-2026
   authorizeRateLimit: 1000
   meanwhile: SELECT 1
   # what a scenario's setup and teardown write, in the realm master, the fixtures' own
@@ -63,8 +55,6 @@ vars:
     unshowableAudience: >-
       UPDATE oauth_clients SET audience = '["https://api.example/<notes>"]' WHERE client_id = 'consent-web'
     noAudience: UPDATE oauth_clients SET audience = NULL WHERE client_id = 'consent-web'
-    disabled: UPDATE oauth_clients SET enabled = false WHERE client_id = 'consent-disabled'
-    enabled: UPDATE oauth_clients SET enabled = true WHERE client_id = 'consent-disabled'
     developmentConsent: >-
       INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
       SELECT '0199fa20-5e1a-7000-8000-000000000001', c.id, c.realm_id, '["openid", "profile", "write:notes"]'
@@ -90,40 +80,6 @@ vars:
     movedBack: >-
       UPDATE oauth_clients SET redirect_uris = '["https://consent-web.example/callback"]'
       WHERE client_id = 'consent-web'
-
-accounts:
-  verified: { email: verified@sign-in.example } # enabled, address confirmed (graphs/fixtures/users.sql)
-
-signIn:
-  # by the sign-in of an authorization request, whose own end, a code or the consent page, is left alone
-  - request:
-      url: /oauth/authorize
-      query:
-        response_type: code
-        client_id: '{client}'
-        redirect_uri: '{redirectUri}'
-        scope: '{scope}'
-        state: replay-state
-        code_challenge: '{pkce.challenge}'
-        code_challenge_method: S256
-    keep: { page: location } # the ceremony page, /ui/interaction/<the interaction id>
-  - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-    keep: { interaction: stdout }
-  - request: { url: '/interaction/v1-rc.0/{interaction}' }
-    keep: { csrf: body.csrf }
-  - request:
-      method: POST
-      url: '/interaction/v1-rc.0/{interaction}/answer'
-      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-      json:
-        { type: 'urn:qauth:ia:identifier:v1-rc.0', csrf: '{csrf}', login_hint: '{account.email}' }
-  - request: { url: '/interaction/v1-rc.0/{interaction}' }
-    keep: { csrf: body.csrf }
-  - request:
-      method: POST
-      url: '/interaction/v1-rc.0/{interaction}/answer'
-      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-      json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
 
 events:
   AUTHORIZE:
@@ -1326,9 +1282,10 @@ scenarios:
       client: consent-disabled
       redirectUri: https://consent-disabled.example/callback
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.disabled}']
+      - run:
+          [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{clients.disabled.disable}']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.enabled}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{clients.disabled.enable}']
     walks: [[AUTHORIZE]]
 
   noCodeGrant:
@@ -1609,9 +1566,9 @@ scenarios:
       client: consent-disabled
       redirectUri: https://consent-disabled.example/callback
       scope: openid
-      meanwhile: '{sql.disabled}'
+      meanwhile: '{clients.disabled.disable}'
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.enabled}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{clients.disabled.enable}']
     walks:
       - [AUTHORIZE, FINISH]
       - [AUTHORIZE, CANCEL]

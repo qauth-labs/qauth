@@ -4,15 +4,11 @@
 # Never run it against a deployment that serves real users: its setups give clients a secret, and an account an admin
 # role, and the secret, that account's password and the clients' signing key are all public.
 #
-# Nothing replays it yet, and two things come first:
-#
-# - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
-#   issuer; `issuer`, the same address, which a client assertion names as its audience and a DPoP proof in its htu; and
-#   `databaseUrl` and `cacheUrl`, how a command reaches the server's stores.
-# - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and
-#   sets TOKEN_RATE_LIMIT to `tokenRateLimit` below and DPOP_ENABLED=true. Hybrid signing is on, its default. The
-#   server, its database and its cache are throwaway ones: the scenarios change the realm master, and a walk that breaks
-#   off leaves its changes there.
+# The server, its stores and the PKCE pair are those of the shared server binding, which this file extends; `issuer` is
+# what a client assertion names as its audience and a DPoP proof in its htu. The job that starts the server (#568) loads
+# graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and sets TOKEN_RATE_LIMIT to `tokenRateLimit` below
+# and DPOP_ENABLED=true. Hybrid signing is on, its default. The server, its database and its cache are throwaway ones:
+# the scenarios change the realm master, and a walk that breaks off leaves its changes there.
 #
 # What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
 # Each event is one request, by the grant it is for; a scenario changes it with `request`. A code or a refresh token is
@@ -31,16 +27,12 @@
 schema: delurio-graph/0
 kind: binding
 flow: core.token
-extends: ../../../bindings/server.binding.yaml # written by #565
+extends: ../../../bindings/server.binding.yaml
 
 vars:
   tokenRateLimit: 1000
   client: token-web
   redirectUri: https://token-web.example/callback
-  pkce:
-    # a throwaway pair, for replays only: the challenge is S256 of the verifier
-    verifier: graphs-replay-throwaway-code-verifier-of-the-authorization-flow
-    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
   # the secret of token-basic, token-post and token-agent, once a setup has written it: the password of the accounts of
   # graphs/fixtures/users.sql, whose Argon2id hash is there too. A throwaway, for replays only
   secret: replay-sign-in-throwaway-2026
@@ -544,7 +536,7 @@ scenarios:
           - EVAL
           - "for _, key in ipairs(redis.call('KEYS', ARGV[1])) do redis.call('DEL', key) end"
           - '0'
-          - fastify-rate-limit-POST/oauth/token-*
+          - fastify-rate-limit-*token* # the route's count, and that of the requests that prove no client
     walks: [[REDEEM_CODE]]
 
   otherMediaType:
