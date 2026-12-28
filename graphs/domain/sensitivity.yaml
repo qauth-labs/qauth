@@ -1,0 +1,111 @@
+# The secret columns of the tables that have no overlay of their own, and the columns whose name reads like a secret's
+# and that hold none (#564). The entities and their fields are generated from the Drizzle schema (#563); an overlay only
+# adds to them. When an entity here gets an overlay of its own, its marks move there.
+#
+# `sensitivity: credential` is delurio's word for a secret: a value that is never shown, logged or put in an example. A
+# hash of a secret, and a ciphertext, are marked as the secret is. A field whose name ends in Hash, Secret, Token, Jwk,
+# Code or Password, or contains Private, says which it is: delurio has no word for a field that is not sensitive, so a
+# harmless one says it in a note that starts with `not secret:` (graphs/README.md, "The domain graph").
+schema: delurio-graph/0
+kind: domain
+id: qauth
+
+entities:
+  # Secrets, by table
+
+  AdminApproval:
+    fields:
+      # 32 random bytes the server draws and keeps: with it, a copy of the row would let someone test guesses of the
+      # operation's body, a secret in it included, against opHash (#901)
+      nonce: { sensitivity: credential }
+      opHash:
+        note: 'not secret: the digest of the operation, blinded by nonce; an approver signs over it'
+  AdminEnrolment:
+    fields:
+      tokenHash: { sensitivity: credential } # of the one-time token an admin account registers its first passkey with
+  ApiKey:
+    fields:
+      # of the whole key; prefix and last4 are the parts a list shows on purpose
+      keyHash: { sensitivity: credential }
+  ClientSecret:
+    fields:
+      secretHash: { sensitivity: credential } # as Client.clientSecretHash, one row for each secret (#606)
+  EmailVerificationToken:
+    fields:
+      tokenHash: { sensitivity: credential } # of the token that verifies an address
+  Oid4vpRequestState:
+    fields:
+      stateHash: { sensitivity: credential } # of the request's state, which finds the row once
+      # opens the wallet's response: a ciphertext since #546, the key itself on a row written before
+      responseEncryptionPrivateJwk: { sensitivity: credential }
+      responseCodeHash: { sensitivity: credential } # of the code that brings a same-device wallet back to the browser
+  RealmAuthMethodPlugin:
+    fields:
+      # the ciphertext of each secret member of the plugin's configuration; config holds the plain ones
+      secrets: { sensitivity: credential }
+  RealmKey:
+    fields:
+      # The key's material under a data key, and that data key under the deployment's (ADR-019 Decision 9). iv is no
+      # secret by itself, but the schema counts it with the other two: one repository method alone selects the three,
+      # for the signer.
+      ciphertext: { sensitivity: credential }
+      iv: { sensitivity: credential }
+      wrappedDek: { sensitivity: credential }
+  RealmSecret:
+    fields:
+      ciphertext: { sensitivity: credential } # of a secret policy field, such as mail.smtp.password
+  RealmUpstreamProvider:
+    fields:
+      config: { sensitivity: credential } # a JSON document that holds the provider's client secret, sealed
+  SsfStream:
+    fields:
+      authorizationHeader: { sensitivity: credential } # what a push sends the receiver to authenticate, encrypted
+  UserDevice:
+    fields:
+      deviceHash: { sensitivity: credential } # of the id in the browser's device cookie, bound to the account (#689)
+  UserInvitation:
+    fields:
+      tokenHash: { sensitivity: credential } # of the token the invitation's link carries
+  UserRecoveryCode:
+    fields:
+      codeHash: { sensitivity: credential }
+      lookupDigest: { sensitivity: credential } # a second hash of the same code, which finds the account by it (#655)
+
+  # No secret, though the name reads like one
+
+  AdminAuditLog:
+    fields:
+      prevHash:
+        note: 'not secret: the link of the audit chain to the row before, for a verifier to recompute'
+      rowHash:
+        note: 'not secret: the digest of this row in the audit chain, over a change whose secrets are masked'
+  AdminAuditLogCheckpoint:
+    fields:
+      rowHash:
+        note: 'not secret: the digest of the last audit row a prune removed, where the chain goes on'
+  Event:
+    fields:
+      prevHash:
+        note: 'not secret: the link of the event chain to the event before'
+      hash:
+        note: 'not secret: the digest of this event in the event chain'
+  EventChainAnchor:
+    fields:
+      hash:
+        note: 'not secret: the digest of the last admin event the retention removed, where the chain goes on'
+  EventDelivery:
+    fields:
+      lastStatusCode:
+        note: 'not secret: the HTTP status the receiver answered last'
+  EventDeliveryAttempt:
+    fields:
+      statusCode:
+        note: 'not secret: the HTTP status the receiver answered'
+  Realm:
+    fields:
+      revokeRefreshToken:
+        note: 'not secret: a switch of the realm, true or false'
+  RealmPublicKey:
+    fields:
+      publicJwk:
+        note: 'not secret: the public half of a signing key, as the JWKS publishes it'

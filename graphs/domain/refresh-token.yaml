@@ -1,14 +1,19 @@
 # The hand-written overlay of RefreshToken, the refresh_tokens table. The entity and its fields are generated from
-# the Drizzle schema (#563); an overlay only adds to them (#564). This one adds the examples and the internal actions:
-# core.token rotates a token and revokes a family, core.registration-cimd revokes a client's, and the repository
-# performs a token's creation and the sweep of a user's tokens, which no flow draws as an action.
+# the Drizzle schema (#563); an overlay only adds to them (#564). This one marks tokenHash and previousTokenHash secret,
+# and adds the examples and the internal actions: core.token rotates a token and revokes a family,
+# core.registration-cimd revokes a client's, and the repository performs a token's creation and the sweep of a user's
+# tokens, which no flow draws as an action.
 schema: delurio-graph/0
 kind: domain
 id: qauth
 
 entities:
   RefreshToken:
-    # tokenHash and previousTokenHash hold secrets, and no example carries them.
+    fields:
+      # The SHA-256 hash of the token, and of the one it replaced. They never leave the server, and no example carries
+      # them.
+      tokenHash: { sensitivity: credential }
+      previousTokenHash: { sensitivity: credential }
     examples:
       # an active token, as the code exchange issues it to the system client, the developer portal's
       - id: 0199f9a1-2b3c-7d4e-8f50-6a7b8c9d0e1f
