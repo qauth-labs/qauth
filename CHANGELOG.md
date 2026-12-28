@@ -1219,6 +1219,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `?form=advanced` keeps the full form. The wizard is
   `@qauth-labs/ui/client-wizard`, and the admin console's client screens
   show the same one ([#701]).
+- **Required actions, for one account or every member of a group** ([#700],
+  ADR-020 §3 and Appendix, ADR-017 Decision 8). An admin requires of an
+  account what it must do at its next sign-in: a new password
+  (`update_password`), an authenticator app (`setup_mfa`) or a passkey
+  (`setup_passkey`), and clears one an admin asked for
+  (`users.requiredActions.*`, writes); `groups.requiredActionJobs.create`
+  asks it of every member of a group as a job whose progress and result
+  `groups.requiredActionJobs.get` reads, idempotent when run again. Who
+  asked and when are stored with each action (migration 0106 adds the
+  requester columns and the `required_action_jobs` table). The sign-in
+  engine asks for `setup_mfa` and `setup_passkey` after every factor and
+  the forced update, before the optional passkey offer: the TOTP set-up,
+  never a code, and a passkey registration with no skip; an action the
+  account has met is cleared. An admin's account and a service account's
+  are refused and skipped by a job; `complete_profile` is refused until a
+  realm has a profile schema ([#697]), and `setup_passkey` while passkey
+  sign-in is off. The console's account page has a
+  Required actions tab and a group's page a bulk dialog with the job's
+  progress; the pages are registered in the UI checks, and graphs draw the
+  sign-in's stretch and the screens.
 
 ### Changed
 
@@ -1489,6 +1509,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Action for contributors**: run `pnpm install`, and use
   `pnpm nx affected -t lint` and `pnpm dependency-checks` where you ran
   `pnpm nx affected -t lint dependency-checks`.
+- **`graphs:check` runs delurio 0.28.0** (ADR-021). `@delurio/cli` moves from
+  0.24.0 to 0.28.0, and no graph changes for it. The binding schema takes more
+  of what [#565]'s draft bindings ask for since 0.26.0, so 189 of their 412
+  findings are gone from the two baselines, and each now fails if it returns.
 
 ### Removed
 
@@ -1972,6 +1996,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by hand runs
   `GRANT SELECT ON TABLE "realm_secrets" TO <web_role>;` before the new
   version starts.
+- **The consent after a sign-in that a recovery code completed says the code
+  was used** ([#650]). The step read's `notice` `recovery_code_used` reached
+  only the step after the code; a code that completed the sign-in left it to
+  the mail, and an account with no email address heard nothing. It now goes
+  to the request's next interaction, such as the consent after the sign-in:
+  that interaction's first step read carries it once, and the ceremony app
+  shows it above the consent. "Print the codes" prints the codes black on
+  white in a dark theme too, and the hosted UI guide now says that a reload
+  of the codes page is `200` without the codes, while a later personal read
+  or download is `410` `already_shown`.
 
 ## [0.3.1] - 2026-12-17
 
@@ -2029,27 +2063,6 @@ migrations 0102 to 0105. Read the
   Postgres.
 
 ### Added
-
-- **Required actions, for one account or every member of a group** ([#700],
-  ADR-020 §3 and Appendix, ADR-017 Decision 8). An admin requires of an
-  account what it must do at its next sign-in: a new password
-  (`update_password`), an authenticator app (`setup_mfa`) or a passkey
-  (`setup_passkey`), and clears one an admin asked for
-  (`users.requiredActions.*`, writes); `groups.requiredActionJobs.create`
-  asks it of every member of a group as a job whose progress and result
-  `groups.requiredActionJobs.get` reads, idempotent when run again. Who
-  asked and when are stored with each action (migration 0106 adds the
-  requester columns and the `required_action_jobs` table). The sign-in
-  engine asks for `setup_mfa` and `setup_passkey` after every factor and
-  the forced update, before the optional passkey offer: the TOTP set-up,
-  never a code, and a passkey registration with no skip; an action the
-  account has met is cleared. An admin's account and a service account's
-  are refused and skipped by a job; `complete_profile` is refused until a
-  realm has a profile schema ([#697]), and `setup_passkey` while passkey
-  sign-in is off. The console's account page has a
-  Required actions tab and a group's page a bulk dialog with the job's
-  progress; the pages are registered in the UI checks, and graphs draw the
-  sign-in's stretch and the screens.
 
 - **An account's sessions, consents, linked accounts and data export in
   the admin API and console** ([#699], ADR-020 §3 and Appendix). The admin
@@ -2542,17 +2555,6 @@ migrations 0102 to 0105. Read the
   operator retiring a compromised key had to know to write `--kid=-abc`. Both
   forms now name the kid.
 
-- **The consent after a sign-in that a recovery code completed says the code
-  was used** ([#650]). The step read's `notice` `recovery_code_used` reached
-  only the step after the code; a code that completed the sign-in left it to
-  the mail, and an account with no email address heard nothing. It now goes
-  to the request's next interaction, such as the consent after the sign-in:
-  that interaction's first step read carries it once, and the ceremony app
-  shows it above the consent. "Print the codes" prints the codes black on
-  white in a dark theme too, and the hosted UI guide now says that a reload
-  of the codes page is `200` without the codes, while a later personal read
-  or download is `410` `already_shown`.
-
 ## [0.3.0] - 2026-12-16
 
 The admin API now manages a realm's accounts, how they sign in, and its roles
@@ -2971,10 +2973,6 @@ to 0101. Read the
 
 ### Changed
 
-- **`graphs:check` runs delurio 0.28.0** (ADR-021). `@delurio/cli` moves from
-  0.24.0 to 0.28.0, and no graph changes for it. The binding schema takes more
-  of what [#565]'s draft bindings ask for since 0.26.0, so 189 of their 412
-  findings are gone from the two baselines, and each now fails if it returns.
 - **`graphs:check` enforces all five structural rules** ([#560], ADR-021).
   `@delurio/cli` moves from 0.11.0 to 0.24.0, which also fails, under
   `--strict`, a transition no situation takes (`transition-never-taken`), a
