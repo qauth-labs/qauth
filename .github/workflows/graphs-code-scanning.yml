@@ -1,0 +1,62 @@
+name: Graphs code scanning
+
+# The findings of delurio's checks on main, in the repository's code scanning
+# (#568, ADR-021 §3), so an open one stays listed after its run is gone. The
+# verify leg of the CI workflow is what fails on a finding and shows it on its
+# line; it runs on every pull request and every push. A pull request does not
+# run this: one from a fork has no token that may write to code scanning.
+#
+# This is not a job of the CI workflow because it may write security events,
+# which no job that runs a pull request's code needs.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# The newest main is the one to list; a run it supersedes says nothing new.
+concurrency:
+  group: graphs-code-scanning
+  cancel-in-progress: true
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+
+      # delurio alone: `--ignore-scripts`, as nothing else is run here.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # Exit 2 is a finding, which the upload is for. Any other failure wrote
+      # no list to trust.
+      - name: Check the graphs
+        run: |
+          status=0
+          pnpm exec delurio check graphs --strict --format sarif --output delurio.sarif || status=$?
+          test "$status" = 0 || test "$status" = 2
+
+      - name: Upload the findings
+        uses: github/codeql-action/upload-sarif@v4.39.7
+        with:
+          sarif_file: delurio.sarif
+          category: delurio
