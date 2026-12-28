@@ -117,6 +117,10 @@ function StartRoute() {
       {...(data.challengeFrame === undefined ? {} : { challengeFrame: data.challengeFrame })}
     />
   ) : (
-    <CeremonyError kind={data.error} traceId={data.traceId} />
+    <CeremonyError
+      kind={data.error}
+      traceId={data.traceId}
+      {...(data.continueTo === undefined ? {} : { continueTo: data.continueTo })}
+    />
   );
 }

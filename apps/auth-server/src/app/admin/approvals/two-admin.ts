@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
+import { accountCredentialRefusal } from '../../helpers/account-validity';
 import { grantCoversRealm, grantedPermissionIds } from '../../helpers/admin-authority';
 import { mergePatchLeafPaths } from '../../helpers/admin-classification';
 import { PERMISSION_REGISTRY } from '../../helpers/admin-permissions';
@@ -492,6 +493,45 @@ export function approvesFromOf(approver: ApproverRecord, now: number): number | 
     if (live(grant)) latest = Math.max(latest, grant.lastSecurityChangeAt);
   }
   return latest + TWO_ADMIN_WINDOW_MS;
+}
+
+/**
+ * Whether an admin other than the requester who approved `approval` may no
+ * longer approve it, read in `tx` as the operation runs: its account or realm
+ * is gone or disabled, the account was disabled after it approved (enabled
+ * again or not), or no live grant of it gives `approvals.approve` on
+ * `targetRealm` for `operationId`. The requester's own approval is its
+ * step-up: the authority stage judges the requester on the call itself.
+ */
+export async function anApproverWithdrew(
+  fastify: Pick<FastifyInstance, 'repositories'>,
+  approval: {
+    readonly requesterRealmId: string;
+    readonly requesterId: string;
+    readonly approvals: readonly {
+      readonly approverRealmId: string;
+      readonly approverId: string;
+      readonly approvedAt: number;
+    }[];
+  },
+  targetRealm: Pick<RealmRow, 'id' | 'isOperator'>,
+  operationId: string,
+  tx: Transaction
+): Promise<boolean> {
+  for (const { approverRealmId, approverId, approvedAt } of approval.approvals) {
+    if (approverRealmId === approval.requesterRealmId && approverId === approval.requesterId) {
+      continue;
+    }
+    const realm = await fastify.repositories.realms.findById(approverRealmId, tx);
+    if (realm === undefined || !realm.enabled) return true;
+    const user = await fastify.repositories.users.findById(approverRealmId, approverId, tx);
+    if (user === undefined || accountCredentialRefusal(user, approvedAt) !== null) return true;
+    const live = await fastify.repositories.adminGrants.listLive(approverRealmId, approverId, tx);
+    if (!live.some((grant) => grantGivesApprove(grant, realm, targetRealm, operationId))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** A stored admin grant, as the repositories read it. */

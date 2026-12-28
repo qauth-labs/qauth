@@ -960,10 +960,11 @@ export const notificationPreferencesSchema = object(
 
 /**
  * A message key of the account console (`account.`) or of the components it shares with the
- * other apps (`ui.`).
+ * other apps (`ui.`), but not one that says who runs a connected app or what it may do, or that
+ * asks the person to confirm a security change: those words are QAuth's in every realm.
  */
 export const TEXT_OVERRIDE_KEY_PATTERN =
-  '^(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$';
+  '^(?!account\\.(?:connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\\.confirm|deletion|linked-sign-ins\\.(?:what|remove|wallet\\.remove)|passkeys\\.remove|recovery-codes\\.regenerate|security-log\\.report|sessions\\.everywhere|totp\\.remove)(?:\\.|$))(?!ui\\.confirm-dialog(?:\\.|$))(?:account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$';
 
 /** The longest message key. */
 export const TEXT_OVERRIDE_KEY_MAX_LENGTH = 128;

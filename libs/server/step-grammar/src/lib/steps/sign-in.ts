@@ -273,7 +273,13 @@ export const upstreamLink = defineStep({
         'Whether the person may start a new account with the identity: the realm allows sign-up, the new account can be verified (the provider vouches for its address, or gave one an emailed code verifies), and the provider’s claims fit what the interaction keeps. `false` offers the existing account only.',
     }),
   }),
-  personal: EMPTY_OBJECT,
+  personal: object({
+    account: displayText(
+      'account',
+      254,
+      'The account at the provider the page is about, shortened (`a…@gmail.com`): what the provider gave with the identity, its email address, else its user name, else its name. The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown.'
+    ).optional(),
+  }),
   answer: object({
     decision: closedEnum(
       ['create', 'link'],

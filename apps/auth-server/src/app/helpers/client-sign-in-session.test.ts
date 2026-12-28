@@ -5,10 +5,15 @@ import { testSignInPolicy } from '../../testing/realm-policies';
 import { unmetClientSignInPolicy } from './client-sign-in-session';
 
 describe('unmetClientSignInPolicy (#1511)', () => {
-  const server = ({ admin = false, recoveryCodeUsed = false } = {}) =>
+  const server = ({
+    admin = false,
+    recoveryCodeUsed = false,
+    owed = [] as readonly string[],
+  } = {}) =>
     ({
       repositories: {
         adminGrants: { listLive: vi.fn(async () => (admin ? [{}] : [])) },
+        userRequiredActions: { listForUser: vi.fn(async () => owed.map((action) => ({ action }))) },
         sessions: { findById: vi.fn(async () => ({ recoveryCodeUsed })) },
       },
     }) as never;
@@ -109,6 +114,22 @@ describe('unmetClientSignInPolicy (#1511)', () => {
       await expect(unmetClientSignInPolicy(fastify, quiet, session())).resolves.toBeNull();
     }
   );
+
+  it.each([
+    ['setup_mfa', 'realm_mfa_required'],
+    ['setup_passkey', 'realm_mfa_required'],
+    ['update_password', null],
+  ] as const)('sends a user just reset who owes %s to a sign-in: %s', async (action, expected) => {
+    const fastify = Object.assign(server({ owed: [action] }) as object, {
+      signInPolicy: testSignInPolicy({ mfa: 'optional' }),
+    }) as never;
+    const quiet = { clientId: 'c', signInPolicy: null };
+    await expect(
+      unmetClientSignInPolicy(fastify, quiet, { realmId: 'r', userId: 'u' })
+    ).resolves.toBe(expected);
+    // A live session's sign-in was asked for it.
+    await expect(unmetClientSignInPolicy(fastify, quiet, session())).resolves.toBeNull();
+  });
 
   it('fails for a stored policy that is none', async () => {
     await expect(

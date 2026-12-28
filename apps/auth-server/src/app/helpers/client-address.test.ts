@@ -148,6 +148,7 @@ describe('rate-limit key functions in the app', () => {
     'interactionReadRateLimitKey',
     'interactionAnswerRateLimitKey',
     'interactionPostRateLimitKey',
+    'interactionForeignPostRateLimitKey',
   ]);
   const INTROSPECTION_KEY_FUNCTIONS = new Set([
     'introspectionClientRateLimitKey',

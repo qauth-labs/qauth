@@ -52,8 +52,10 @@ and one for the wrong email codes (`email_code`, #638), and
 recovery codes (#649) and TOTP codes (#653), keyed on the account so every identifier, transaction and end-user IP shares it (a hash: the run's
 consecutive failures, the end of its wait, the run's id and how many of its failures came from
 known IPs) and `…:known-ips` (a sorted set of
-end-user IP HMACs, scored by their last successful sign-in). The braces are a Redis Cluster hash
-tag, so one script reads and writes both. Every Redis call is bounded (2 s), and any error or
+end-user IP HMACs, scored by their last successful sign-in to the account, which only the send caps
+read). `sign-in-ladder:{<realm id>:ip:<IP HMAC>}:known` holds an IP's last successful sign-in in the
+realm and the waits it skipped, for every identifier alike. The braces are a Redis Cluster hash
+tag, so one script writes an account's keys. Every Redis call is bounded (2 s), and any error or
 timeout of a reservation refuses the attempt before a credential is checked.
 
 The round limits' keys are `round-limits:{<realm id>}:ip:<IP HMAC>:…`, `…:bucket:<bucket HMAC>:…`,
@@ -91,7 +93,8 @@ sign-in, the right password included, and no row of any table changes.
 real Redis and Postgres: 200 parallel wrong passwords reach the verifier no more often than
 sequential ones, an attempt inside a wait is neither verified nor counted, the 100th failure
 disables the password only while armed, an ignored mark lets the user in, a known IP skips the
-wait for 20 known-IP failures of a run, whatever other addresses tried, and reaches the 100th only
+wait for 20 known-IP failures of a run, whatever an address nobody signed in from tried, the same
+for an identifier no account holds, and reaches the 100th only
 through the waits, still counting each, and a stopped Redis refuses the round before any credential is checked.
 `round-limits.integration.test.ts` (Docker) runs the round limits' scripts through the store
 contract the memory store keeps, and holds them to #636's acceptance criteria: 30 failed rounds

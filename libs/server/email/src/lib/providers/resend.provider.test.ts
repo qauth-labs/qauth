@@ -136,7 +136,7 @@ describe('ResendEmailProvider', () => {
       expect(result.error).toContain('From address is required');
     });
 
-    it('should generate same idempotency key for same content', async () => {
+    it('gives two sends of the same content different idempotency keys', async () => {
       const provider = new ResendEmailProvider(config);
       const emailOptions: EmailOptions = {
         to: 'user@example.com',
@@ -158,8 +158,8 @@ describe('ResendEmailProvider', () => {
 
       expect(key1).toBeDefined();
       expect(key2).toBeDefined();
-      // Same content should produce same idempotency key
-      expect(key1).toBe(key2);
+      // Two security notices with one text are two mails: Resend must send both.
+      expect(key1).not.toBe(key2);
     });
 
     it('should generate different idempotency keys for different content', async () => {

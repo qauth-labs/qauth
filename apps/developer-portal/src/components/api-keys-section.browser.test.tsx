@@ -102,6 +102,11 @@ describe('ApiKeysSection create flow', () => {
     });
     expect(text()).toContain('not');
     expect(text()).toContain('shown again');
+
+    // The key goes before the browser keeps the page for Back: nothing runs after the event.
+    window.dispatchEvent(new Event('pagehide'));
+    expect(document.documentElement.outerHTML).not.toContain('thefullplaintextsecret');
+    expect(text()).toContain('The key is no longer shown.');
   });
 
   it('shows client_credentials guidance when the mint endpoint returns 403 (defense-in-depth)', async () => {

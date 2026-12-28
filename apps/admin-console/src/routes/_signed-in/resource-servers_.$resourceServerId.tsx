@@ -134,7 +134,7 @@ function ResourceServerScreen({
   const time = useUtcTime();
   const statusName = useResourceServerStatusName();
   const label = useResourceServerLabel();
-  const preview = useResourceServerPreview();
+  const preview = useResourceServerPreview(data.kind === 'shown' ? data.clients : null);
   const scopeText = useScopeEntryText();
   const { server: held, etag } = data;
   const [review, setReview] = useState<ResourceServerReview | null>(null);

@@ -1,4 +1,5 @@
 import { EgressError } from '@qauth-labs/fastify-plugin-egress';
+import { Argon2QueueFullError } from '@qauth-labs/fastify-plugin-password';
 import {
   ForbiddenError,
   InvalidClientMetadataError,
@@ -155,6 +156,7 @@ function createFastifyStub(
     },
     passwordHasher: {
       hashPassword: vi.fn(async (v: string) => `argon2id$${v.slice(0, 8)}`),
+      unmatchableHash: vi.fn(() => 'argon2id$unmatchable'),
     },
     // The egress client's address check (#624): every host public unless a
     // test refuses it.
@@ -240,6 +242,9 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     const persisted = state.createdClients[0];
     expect(persisted.tokenEndpointAuthMethod).toBe('none');
     expect(persisted.requirePkce).toBe(true);
+    // No secret, so nothing to hash: anyone may register one.
+    expect(persisted.clientSecretHash).toBe('argon2id$unmatchable');
+    expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
     expect(persisted.realmId).toBe('realm-1');
 
     // Registration event recorded: the new client is its subject and actor.
@@ -263,6 +268,32 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
         actor: 'client',
       }
     );
+  });
+
+  it('answers 503 for a confidential client when too many registrations wait for a hash', async () => {
+    const { fastify, ctx, state } = createFastifyStub();
+    await registerRoute(fastify);
+    (fastify.passwordHasher.hashPassword as unknown as Mock).mockRejectedValue(
+      new Argon2QueueFullError(32, 32)
+    );
+
+    await expect(
+      ctx.handler!(
+        {
+          body: {
+            redirect_uris: ['https://client.example/callback'],
+            token_endpoint_auth_method: 'client_secret_basic',
+          },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+        },
+        createReply().reply
+      )
+    ).rejects.toMatchObject({ statusCode: 503 });
+    expect(fastify.passwordHasher.hashPassword).toHaveBeenCalledWith(expect.any(String), {
+      queue: 'registration',
+    });
+    expect(state.createdClients).toEqual([]);
   });
 
   it('returns a plaintext client_secret exactly once for confidential clients', async () => {

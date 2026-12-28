@@ -1,6 +1,7 @@
 import {
   InvalidClientError,
   JWTInvalidError,
+  JWTKeyUncheckedError,
   PqcSignatureUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
@@ -475,6 +476,30 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       )
     ).rejects.toMatchObject({ statusCode: 503 });
     expect(fastify.redis.setex).not.toHaveBeenCalled();
+  });
+
+  it('fails with 503, rather than answering 200, when the signing key cannot be checked now', async () => {
+    const { fastify, ctx } = createFastifyStub();
+    await revokeRoute(fastify);
+
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
+      new JWTKeyUncheckedError()
+    );
+
+    const { reply } = makeReply();
+    await expect(
+      ctx.handler!(
+        {
+          body: { token: 'a.b.c', client_id: client.clientId, client_secret: 'secret' },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+        },
+        reply
+      )
+    ).rejects.toMatchObject({ statusCode: 503, retryAfterSeconds: expect.any(Number) });
+    expect(fastify.redis.setex).not.toHaveBeenCalled();
+    expect(emitUserEventMock).not.toHaveBeenCalled();
   });
 
   it('denylists the jti of an owned access token with its remaining TTL', async () => {

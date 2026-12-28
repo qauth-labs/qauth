@@ -135,6 +135,12 @@ describe('a scope’s page', () => {
     expect(html).toContain(en.t('admin.scopes.delete.open'));
     // The picker lists the realm's clients the scope is not open to yet.
     expect(html).toContain('billing-portal');
+    // A client no operator registered says so, and comes after those an operator did.
+    expect(html).toContain('data-unverified="document"');
+    expect(html).toContain('data-unverified="developer"');
+    const found = [...html.matchAll(/data-found="([^"]+)"/g)].map((match) => match[1]);
+    expect(found.at(-1)).toBe('billing-portal');
+    expect(found).toContain('nightly-export');
     expect(await page(`/scopes/${REPORTS_SCOPE_ID}`)).toContain(
       en.t('admin.scopes.not-found.heading')
     );

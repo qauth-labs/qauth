@@ -23,6 +23,7 @@ import type { RealmRow } from '../../helpers/request-realm';
 import { upstreamProviderNames } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -98,8 +99,8 @@ export { mailAfterCommit };
 
 const ACCOUNT_PATH = '/admin/v1-rc.0/realms/:realmId/users/:userId';
 
-const accountParams = z.object({ realmId: z.uuid(), userId: z.uuid() });
-const credentialParams = accountParams.extend({ credentialId: z.uuid() });
+const accountParams = z.object({ realmId: pathIdSchema, userId: pathIdSchema });
+const credentialParams = accountParams.extend({ credentialId: pathIdSchema });
 
 const emptyBody = (id: string) =>
   z

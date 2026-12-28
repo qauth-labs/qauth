@@ -8,6 +8,14 @@
 
 /** One sign-in between `login.start` and its callback. */
 export interface PendingLogin {
+  /**
+   * The issuer the sign-in was sent to. A client takes only the pending
+   * logins of its own issuer and client id, so clients that share a store and
+   * a cookie name never finish each other's.
+   */
+  readonly issuer: string;
+  /** The client it was started for. */
+  readonly clientId: string;
   /** The `state` sent with the authorization request. */
   readonly state: string;
   /** The `nonce` sent with it; absent when the scopes do not include `openid`. */
@@ -107,6 +115,8 @@ export function asPendingLogin(value: unknown): PendingLogin | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const login = value as Record<string, unknown>;
   if (
+    !isString(login['issuer']) ||
+    !isString(login['clientId']) ||
     !isString(login['state']) ||
     !isString(login['codeVerifier']) ||
     !isString(login['redirectUri']) ||

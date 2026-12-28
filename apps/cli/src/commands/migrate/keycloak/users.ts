@@ -106,6 +106,10 @@ const securityKey: MemberRule = () => ({
   status: 'changed',
   detail: `A security key works only for the domain it was set up on, so it does not carry over. ${ASKED_FOR_A_FACTOR}`,
 });
+const recoveryCodes: MemberRule = () => ({
+  status: 'changed',
+  detail: `Recovery codes do not carry over: the person makes new ones. ${ASKED_FOR_A_FACTOR}`,
+});
 const roles: MemberRule = () => ({
   ...inUsersFile,
   status: 'mapped',
@@ -166,7 +170,7 @@ const READ: ReadonlySet<string> = new Set([
 const CREDENTIAL_RULES: RuleTable = Object.freeze({
   webauthn: securityKey,
   'webauthn-passwordless': passkey,
-  'recovery-authn-codes': dropped('Recovery codes do not carry over: the person makes new ones.'),
+  'recovery-authn-codes': recoveryCodes,
   'password-history': dropped('QAuth keeps no hash of an old password.'),
 });
 
@@ -177,7 +181,7 @@ const UNKNOWN_CREDENTIAL: Finding = {
 };
 
 /** The credentials Keycloak asks for after the password. */
-const SECOND_FACTORS: ReadonlySet<string> = new Set(['otp', 'webauthn']);
+const SECOND_FACTORS: ReadonlySet<string> = new Set(['otp', 'webauthn', 'recovery-authn-codes']);
 
 /** What QAuth can ask of a person at the next sign-in. */
 type RequiredAction = 'complete_profile' | 'setup_mfa' | 'setup_passkey' | 'update_password';

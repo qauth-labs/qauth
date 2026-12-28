@@ -222,6 +222,16 @@ export class FakePasswordUpdates implements PasswordUpdates {
       : { kind: 'rejected', reasons: checked.reasons };
   }
 
+  async isCurrent(input: {
+    readonly realmId: string;
+    readonly userId: string;
+    readonly identifier: string;
+    readonly password: string;
+  }): Promise<boolean> {
+    const account = this.directory.accounts.get(input.identifier);
+    return account?.userId === input.userId && account.password?.hash === fakeHash(input.password);
+  }
+
   async replace(input: {
     readonly realmId: string;
     readonly clientId: string;

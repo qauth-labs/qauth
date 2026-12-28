@@ -196,7 +196,8 @@ describe('realm scoping of id lookups (real Postgres, #489)', () => {
     expect(await consents.listActiveForUserWithClient(b.realm.id, a.user.id)).toEqual([]);
     expect(await apiKeys.findById(b.realm.id, a.apiKey.id)).toBeUndefined();
     expect(await apiKeys.findByPrefix(b.realm.id, a.apiKey.prefix)).toBeUndefined();
-    expect(await apiKeys.listByClient(b.realm.id, a.client.id)).toEqual([]);
+    expect(await apiKeys.listByClient(b.realm.id, a.client.id, 10)).toEqual([]);
+    expect(await apiKeys.countActiveByClient(b.realm.id, a.client.id)).toBe(0);
     expect(await credentials.findById(b.realm.id, a.credential.id)).toBeUndefined();
     expect(await refreshTokens.findByTokenHash(b.realm.id, a.refreshTokenHash)).toBeUndefined();
     expect(

@@ -148,7 +148,7 @@ export function stateOf(input: RenderInput, operation: string): AccountState {
   return state;
 }
 
-/** A contact address as an approval shows it: masked, never whole. */
+/** The account's present contact address as an approval shows it: masked, never whole. */
 function shownAddress(address: string | null): string {
   return address === null ? 'none' : maskIdentifier(address);
 }
@@ -208,7 +208,11 @@ function renderCopyLink(input: RenderInput): RenderedOperation {
   };
 }
 
-/** What an approver is shown of an address change: the address before and after, masked. */
+/**
+ * What an approver is shown of an address change: the new address whole,
+ * since whoever holds its mailbox can then set the account's credentials, so
+ * the approver must be able to tell it from another; the old one masked.
+ */
 function renderUpdateIdentifier(input: RenderInput): RenderedOperation {
   const state = stateOf(input, CREDENTIAL_OPERATION_IDS.updateIdentifier);
   const email = (input.body as { email?: unknown } | null | undefined)?.email;
@@ -220,7 +224,7 @@ function renderUpdateIdentifier(input: RenderInput): RenderedOperation {
       ...accountFields(state),
       {
         label: 'email',
-        value: shownAddress(address),
+        value: address ?? 'none',
         before: shownAddress(contactAddressOf(state)),
       },
       {

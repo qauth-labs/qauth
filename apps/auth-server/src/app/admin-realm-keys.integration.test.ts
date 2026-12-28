@@ -22,6 +22,7 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { ageAdminAccount } from '../testing/two-admin';
+import { KEY_RETIREMENTS_PER_HOUR } from './admin/keys/retirement-limit';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
@@ -585,6 +586,36 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     // Nothing more to retire: refused before an approval is filed.
     const twice = await file(realm.id, requester, 'keys.retire', kid);
     expect(twice.statusCode, twice.body).toBe(409);
+  }, 180_000);
+
+  it("holds a realm's emergency retirements to a number an hour, and leaves a refused one's approval unused", async () => {
+    const realm = await tenant('keys-retire-limit');
+    const requester = await adminOf(realm.id);
+    const kid = await activeKid(realm.id, requester.token);
+    await app().dbPool.query(
+      `INSERT INTO realm_key_denylist (realm_id, kid, purpose, algorithm, denied_at)
+       SELECT $1, 'past-' || n, 'token_signing', 'EdDSA', $2::bigint - n FROM generate_series(1, $3::int) n`,
+      [realm.id, Date.now() - 60_000, KEY_RETIREMENTS_PER_HOUR]
+    );
+
+    const { response, filed } = await change(realm.id, requester, 'retire', kid);
+    expect(response.statusCode, response.body).toBe(429);
+    expect(await storedStatus(realm.id)).toMatchObject({ [kid]: 'active' });
+
+    // An hour later the same approval still does it.
+    await app().dbPool.query(
+      `UPDATE realm_key_denylist SET denied_at = denied_at - 3600000 WHERE realm_id = $1`,
+      [realm.id]
+    );
+    const { etag } = await readKey(realm.id, requester.token, kid);
+    const again = await send(
+      'POST',
+      keyPath(realm.id, kid, '/retire'),
+      requester.token,
+      {},
+      { 'if-match': etag, 'qauth-approval': filed.json<Filed>().id }
+    );
+    expect(again.statusCode, again.body).toBe(200);
   }, 180_000);
 
   // Acceptance criterion: `qauth:admin:write` reaches neither operation.

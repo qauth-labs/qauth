@@ -133,8 +133,11 @@ function extension(oid: string, critical: boolean, value: Buffer): Buffer {
 }
 
 /** `basicConstraints`; `cA` is omitted when false, per DER DEFAULT rules. */
-function basicConstraints(isCa: boolean): Buffer {
-  const inner = isCa ? der(TAG.BOOLEAN, Buffer.from([0xff])) : Buffer.alloc(0);
+function basicConstraints(isCa: boolean, pathLength?: number): Buffer {
+  const inner = Buffer.concat([
+    isCa ? der(TAG.BOOLEAN, Buffer.from([0xff])) : Buffer.alloc(0),
+    pathLength === undefined ? Buffer.alloc(0) : derInteger(pathLength),
+  ]);
   return extension('2.5.29.19', true, der(TAG.SEQUENCE, inner));
 }
 
@@ -217,6 +220,10 @@ export interface CreateTestCertificateOptions {
   readonly issuer?: TestCertificate;
   /** Whether `basicConstraints` marks this as a CA. Defaults to `false`. */
   readonly ca?: boolean;
+  /** `basicConstraints.pathLenConstraint`; omit for no limit. */
+  readonly pathLength?: number;
+  /** One more extension, by its dotted OID, with an empty SEQUENCE as its value. */
+  readonly extraExtension?: { readonly oid: string; readonly critical: boolean };
   /**
    * `keyUsage` bits to assert. Omit for a certificate with NO `keyUsage`
    * extension — the unconstrained case, which RFC 5280 §4.2.1.3 leaves
@@ -249,7 +256,11 @@ export function createTestCertificate(options: CreateTestCertificateOptions): Te
   const signingKey = options.issuer?.keys.privateKey ?? keys.privateKey;
   const serial = options.serial ?? nextSerial++;
 
-  const extensions: Buffer[] = [basicConstraints(options.ca === true)];
+  const extensions: Buffer[] = [basicConstraints(options.ca === true, options.pathLength)];
+  if (options.extraExtension !== undefined) {
+    const { oid, critical } = options.extraExtension;
+    extensions.push(extension(oid, critical, der(TAG.SEQUENCE, Buffer.alloc(0))));
+  }
   if (options.keyUsage !== undefined) {
     extensions.push(keyUsageExtension(options.keyUsage));
   }

@@ -313,8 +313,12 @@ services:
   # the upstreams, and the browser-session paths that go to the web nodes.
   proxy:
     image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    # IPv4 alone, as the reference configuration listens: Docker relays an IPv6
+    # client from the network's gateway, so every one of them would share one
+    # address, and so one rate limit. A QAUTH_HTTPS_PUBLISH of your own names an
+    # IPv4 address too, such as 0.0.0.0:8443; a port alone opens IPv6 as well.
     ports:
-      - '${QAUTH_HTTPS_PUBLISH:-443}:443'
+      - '${QAUTH_HTTPS_PUBLISH:-0.0.0.0:443}:443'
     volumes:
       - ../proxy/nginx.conf:/etc/nginx/nginx.conf:ro
       - ../proxy/qauth:/etc/nginx/qauth:ro

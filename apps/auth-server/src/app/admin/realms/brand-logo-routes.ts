@@ -9,6 +9,7 @@ import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { ContentTooLargeError } from '../../helpers/interaction-errors';
 import { requestClassification } from '../../plugins/admin-operations';
 import { PngImageError, type ReencodedPng } from '../images/png-upload';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -71,7 +72,7 @@ const MAX_UPLOAD_BASE64_LENGTH = Math.ceil(BRAND_LOGO_MAX_UPLOAD_BYTES / 3) * 4;
  */
 export const BRAND_LOGO_UPLOAD_BODY_LIMIT = MAX_UPLOAD_BASE64_LENGTH + 1024;
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 const schemeSchema = z.enum(['light', 'dark']).meta({
   description: 'The colour scheme the logo is for, as the Interaction API’s Brand.logo names it.',

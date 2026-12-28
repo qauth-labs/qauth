@@ -779,12 +779,13 @@ nx run infra-db:db:seed
 # Reads a realm file (the seed manifest is one); applies its policies and
 # clients through the realm-file import, in one transaction; generates a
 # 32-byte secret for each client that authenticates with one; argon2id-hashes
-# it; prints it once to STDOUT (the DB only keeps hashes). A private_key_jwt or
-# public client gets no secret. Existing client_ids are skipped unless
+# it; writes it once to a new file only you can read, `--secrets-file` or one the
+# command names (the DB only keeps hashes; Nx stores what a target prints, so the
+# secret is never on STDOUT here). A private_key_jwt or public client gets no secret. Existing client_ids are skipped unless
 # `--rotate` (converge and re-issue the secret) or `--sync` (converge, keep the
 # secret) is passed; `--dry-run` prints the plan and changes nothing. Every run
 # writes one row to the realm's admin audit log.
-nx run infra-db:db:seed-oauth-clients -- --manifest=/path/to/manifest.json [--rotate | --sync] [--dry-run]
+nx run infra-db:db:seed-oauth-clients -- --manifest=/path/to/manifest.json [--rotate | --sync] [--dry-run] [--secrets-file=/path/to/secrets.txt]
 
 # Import accounts from another identity provider (#648): Argon2id and PBKDF2
 # hashes, one JSON record per line. A record may say which id the account keeps as

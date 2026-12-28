@@ -35,7 +35,8 @@ export const passwordHashConfigSchema = z.object({
   /**
    * How many client-secret checks may wait for a free slot before a further
    * one is refused instead of queued (default: 32). `0` refuses one whenever
-   * every slot is busy. Only the `client_secret` queue counts.
+   * every slot is busy. The `client_secret` queue counts, and the
+   * `registration` queue has the same limit, counted apart.
    */
   queueLimit: z.number().int().min(0, 'Queue limit must not be negative'),
   /** The same for the sign-in checks of the `sign_in` queue (default: 64). */
@@ -61,10 +62,12 @@ export interface PasswordHasher {
    * Hash a password using Argon2id, the only format QAuth writes
    *
    * @param password - Plain text password to hash
+   * @param options - See {@link HashPasswordOptions}
    * @returns Hashed password string
+   * @throws {Argon2QueueFullError} Only with `queue`, when that queue is full
    * @throws Error if hashing fails
    */
-  hashPassword(password: string): Promise<string>;
+  hashPassword(password: string, options?: HashPasswordOptions): Promise<string>;
 
   /**
    * Verify a password against a hash: an Argon2id one, or a PBKDF2 one an
@@ -117,21 +120,29 @@ export interface VerifyPasswordOptions {
   queue?: PasswordQueue;
 }
 
-/**
- * The bounded queues of the Argon2 slots: `sign_in` for the password checks of
- * a sign-in, `client_secret` for those of a client. Each has its own limit, and
- * neither can keep the other from the slots.
- */
-export type PasswordQueue = 'sign_in' | 'client_secret';
+/** Options of {@link PasswordHasher.hashPassword}. */
+export interface HashPasswordOptions {
+  /** The bounded queue the hash waits in, as {@link VerifyPasswordOptions.queue}. */
+  queue?: PasswordQueue;
+}
 
 /**
- * Thrown by {@link PasswordHasher.verifyPassword} for a verification whose
- * bounded queue ({@link PasswordQueue}) was full. No
- * hash was computed and the verification holds no slot: the caller may answer
+ * The bounded queues of the Argon2 slots: `sign_in` for the password checks of
+ * a sign-in, `client_secret` for those of a client, `registration` for the
+ * secret of a client that registers itself. Each has its own limit, and none
+ * can keep another from the slots.
+ */
+export type PasswordQueue = 'sign_in' | 'client_secret' | 'registration';
+
+/**
+ * Thrown by {@link PasswordHasher.verifyPassword} and
+ * {@link PasswordHasher.hashPassword} for a job whose bounded queue
+ * ({@link PasswordQueue}) was full. No
+ * hash was computed and the job holds no slot: the caller may answer
  * at once, for example with `503 Service Unavailable`.
  */
 export class Argon2QueueFullError extends Error {
-  /** The jobs waiting in its queue when the verification was refused. */
+  /** The jobs waiting in its queue when the job was refused. */
   readonly queued: number;
   /** That queue's configured limit. */
   readonly queueLimit: number;
@@ -170,10 +181,11 @@ export const DEFAULT_PASSWORD_CONFIG: PasswordHashConfig = {
  * unbounded, a burst of client secrets or passwords that stays inside the
  * per-route rate limits fills the pool and stalls every token check on the
  * server for seconds. Half the pool is kept free for everything else; the
- * surplus waits in queues here instead of in libuv's. Sign-in checks and
- * client-secret checks wait in bounded queues of their own
+ * surplus waits in queues here instead of in libuv's. Sign-in checks,
+ * client-secret checks and the secrets of dynamic registrations wait in bounded
+ * queues of their own
  * ({@link PasswordQueue}), so a burst fails fast instead of waiting until its
- * callers time out; every other job waits in a third, unbounded one. A free
+ * callers time out; every other job waits in one more, unbounded. A free
  * slot goes to the queues in turn, so a burst in one never holds up another.
  *
  * The limit is process-wide, not per hasher, because the pool is. It reads
@@ -188,6 +200,7 @@ type QueueName = PasswordQueue | 'other';
 const waitingArgon2Jobs: { readonly name: QueueName; readonly jobs: Array<() => void> }[] = [
   { name: 'client_secret', jobs: [] },
   { name: 'sign_in', jobs: [] },
+  { name: 'registration', jobs: [] },
   { name: 'other', jobs: [] },
 ];
 
@@ -289,18 +302,24 @@ export function createPasswordHasher(config?: Partial<PasswordHashConfig>): Pass
   const limits: Record<PasswordQueue, number> = {
     client_secret: validatedConfig.queueLimit,
     sign_in: validatedConfig.signInQueueLimit,
+    registration: validatedConfig.queueLimit,
   };
+  const boundedBy = (queue: PasswordQueue | undefined) =>
+    queue === undefined ? undefined : { queue, limit: limits[queue] };
   return {
-    async hashPassword(password: string): Promise<string> {
+    async hashPassword(password: string, options?: HashPasswordOptions): Promise<string> {
       try {
-        return await withArgon2Slot(() =>
-          hash(password, {
-            memoryCost: validatedConfig.memoryCost,
-            timeCost: validatedConfig.timeCost,
-            parallelism: validatedConfig.parallelism,
-          })
+        return await withArgon2Slot(
+          () =>
+            hash(password, {
+              memoryCost: validatedConfig.memoryCost,
+              timeCost: validatedConfig.timeCost,
+              parallelism: validatedConfig.parallelism,
+            }),
+          boundedBy(options?.queue)
         );
       } catch (error) {
+        if (error instanceof Argon2QueueFullError) throw error;
         throw new Error(
           `Failed to hash password: ${error instanceof Error ? error.message : 'Unknown error'}`,
           { cause: error }
@@ -320,9 +339,7 @@ export function createPasswordHasher(config?: Partial<PasswordHashConfig>): Pass
             pbkdf2 === undefined
               ? verify(hashedPassword, plainPassword)
               : verifyPbkdf2(pbkdf2, plainPassword),
-          options?.queue === undefined
-            ? undefined
-            : { queue: options.queue, limit: limits[options.queue] }
+          boundedBy(options?.queue)
         );
       } catch (error) {
         // A shed verification is no answer about the password: the caller

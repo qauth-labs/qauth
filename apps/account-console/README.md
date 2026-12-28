@@ -464,9 +464,13 @@ console's own pages, with the check value:
   `{ "kind": "signInAgain", "url": … }`: the console's sign-in with that `maxAge`, coming back to
   the page with `?resume=<id>`. An input larger than 8 KiB as JSON
   is refused (`413`), before the action runs.
-- `{ "action": "resume", "id": "…" }` runs the kept action once, back on the page after the new
-  sign-in: the shell does it (`src/components/account-action.tsx`). An id that is unknown,
-  expired, used, another person's or another browser's answers `closed`.
+- `{ "action": "resume", "id": "…" }` asks for the kept action, back on the page after the new
+  sign-in: the shell does it (`src/components/account-action.tsx`). An action that waited for a
+  challenge is not run by the sign-in: it answers `{ "kind": "confirm", "id": …, "name": … }` (with
+  `detail`, such as the new address of an address change), and the shell says what the change is and
+  asks. `"confirmed": true`, the person's word, runs it once; `{ "action": "cancel", "id": "…" }`
+  drops it and answers `cancelled`. An id that is unknown, expired, used, another person's or
+  another browser's answers `closed`.
 
 A kept action, or a kept result, belongs to the console session that kept it. The sign-in callback
 moves it to the session that replaces that one in the same browser (`src/server/console-auth.ts`),
@@ -477,7 +481,8 @@ link whose fresh sign-in would make it.
 An action that needs a token from a new sign-in before it changes anything (`sessions.endOthers`,
 whose token must name this browser's session) throws `SignInRenewalNeeded`: the console keeps it
 as it keeps a challenged one and answers `renewSignIn` with `?resume=<id>`, the console's sign-in
-with no `maxAge`, and the resume runs it. A resumed run that needs one again is refused
+with no `maxAge`, and the resume runs it unasked, since the realm's own session signs the same
+person in. A resumed run that needs one again is refused
 (`409 sign_in_not_renewed`), never sent round again.
 
 An action that sends the person to a set-up on the realm (`setUp`: `passkeys.add`,
@@ -548,11 +553,12 @@ never says the change was not made: it says it may have been, and to reload the 
 
 Every answer carries these headers (`src/server/headers.ts`), whichever rule gave it:
 
-| Header                    | Value                                                                                                                                                                                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Content-Security-Policy` | `default-src 'none'; script-src 'self' 'nonce-<new for each answer>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self' <realm origin>; base-uri 'none'; object-src 'none'; frame-ancestors 'none'` |
-| `Referrer-Policy`         | `no-referrer`                                                                                                                                                                                                                               |
-| `X-Content-Type-Options`  | `nosniff`                                                                                                                                                                                                                                   |
+| Header                       | Value                                                                                                                                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Security-Policy`    | `default-src 'none'; script-src 'self' 'nonce-<new for each answer>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self' <realm origin>; base-uri 'none'; object-src 'none'; frame-ancestors 'none'` |
+| `Referrer-Policy`            | `no-referrer`                                                                                                                                                                                                                               |
+| `Cross-Origin-Opener-Policy` | `same-origin`                                                                                                                                                                                                                               |
+| `X-Content-Type-Options`     | `nosniff`                                                                                                                                                                                                                                   |
 
 `form-action` names the realm's origin when sign-in is set up and the realm is on another origin:
 Chromium and WebKit apply it to the redirects that follow a form submission too, and the sign-out

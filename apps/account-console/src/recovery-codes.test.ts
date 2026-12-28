@@ -133,7 +133,7 @@ describe('making a new set', () => {
     expect(realm.recoveryCodesOf(PERSON_SUBJECT)).toEqual(old);
 
     await browser.signIn(url);
-    const resumed = await post({ action: 'resume', id: resumeIdOf(url) });
+    const resumed = await post({ action: 'resume', id: resumeIdOf(url), confirmed: true });
     expect(resumed.cacheControl).toBe('no-store');
     expect(resumed.body).toMatchObject({ kind: 'done', name: 'recoveryCodes.regenerate' });
     const set = (resumed.body as { readonly data: { codes: string[]; issuedAt: string } }).data;
@@ -143,7 +143,7 @@ describe('making a new set', () => {
     // The old set is gone: none of its codes is in the new one.
     expect(set.codes.some((code) => old.includes(code))).toBe(false);
     // Once: the resume is spent.
-    expect((await post({ action: 'resume', id: resumeIdOf(url) })).body).toEqual({
+    expect((await post({ action: 'resume', id: resumeIdOf(url), confirmed: true })).body).toEqual({
       kind: 'closed',
     });
 

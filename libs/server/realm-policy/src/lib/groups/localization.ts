@@ -22,12 +22,14 @@ import { POLICY_LOCALE_TAG } from './brand';
  * asked to sign the person out, the approval screen of a two-admin rule, the
  * device confirmation, whose warning is the defence against a code someone
  * else handed over (ADR-020 §3), and the lines of the account console's
- * connected apps that say who runs an app and whether that was verified. Their
- * words are QAuth's in every realm, so a write, which no passkey guards, cannot
- * make an unverified app read as vetted or swap a screen's Allow and Deny.
+ * connected apps that say who runs an app, whether that was verified and what
+ * it may do. Nor one that asks the person to confirm a security change of
+ * their account. Their words are QAuth's in every realm, so a write, which no
+ * passkey guards, cannot make an unverified app read as vetted, hide what an
+ * app may do, or swap a question's yes and no.
  */
 export const OVERRIDE_KEY_PATTERN =
-  /^(?!ceremony\.(?:consent|logout|approval|device\.confirm)(?:\.|$))(?!account\.connected-apps\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\.|$))(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
+  /^(?!ceremony\.(?:consent|logout|approval|device\.confirm)(?:\.|$))(?!account\.(?:connected-apps\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\.confirm|deletion|linked-sign-ins\.(?:what|remove|wallet\.remove)|passkeys\.remove|recovery-codes\.regenerate|security-log\.report|sessions\.everywhere|totp\.remove)(?:\.|$))(?!ui\.confirm-dialog(?:\.|$))(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
 
 /** The messages no override reaches: each key, and every key under it. */
 export const PROTECTED_OVERRIDE_MESSAGES = [
@@ -43,6 +45,20 @@ export const PROTECTED_OVERRIDE_MESSAGES = [
   'account.connected-apps.declared-name',
   'account.connected-apps.client-id',
   'account.connected-apps.new-client',
+  'account.connected-apps.scope',
+  'account.connected-apps.scopes',
+  'account.connected-apps.remove',
+  'account.action.confirm',
+  'account.deletion',
+  'account.linked-sign-ins.what',
+  'account.linked-sign-ins.remove',
+  'account.linked-sign-ins.wallet.remove',
+  'account.passkeys.remove',
+  'account.recovery-codes.regenerate',
+  'account.security-log.report',
+  'account.sessions.everywhere',
+  'account.totp.remove',
+  'ui.confirm-dialog',
 ] as const;
 
 /** The longest key of an override. */
@@ -82,7 +98,7 @@ const overrideText = z
 
 const overrideKey = z.string().max(OVERRIDE_KEY_MAX_LENGTH).regex(OVERRIDE_KEY_PATTERN, {
   message:
-    'is a message key of the sign-in pages (ceremony.), the account console (account.) or their components (ui.), and not one a person judges another party by: of the consent, sign-out, approval or device confirmation screen, or of who runs a connected app',
+    'is a message key of the sign-in pages (ceremony.), the account console (account.) or their components (ui.), and not one a person judges another party by: of the consent, sign-out, approval or device confirmation screen, of who runs a connected app and what it may do, or of the confirmation of a security change',
 });
 
 /** At most `max` members. */

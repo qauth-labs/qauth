@@ -22,7 +22,6 @@ import {
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES, familyScopeOf } from '../../api-conventions/families';
@@ -88,7 +87,11 @@ import {
   resolveEnvironmentPolicy,
 } from '../../helpers/environment-policy';
 import { withFirstPartyBackendPeerCap } from '../../helpers/first-party-peer-rate-limit';
-import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
+import {
+  recordDelegatedAccessToken,
+  recordGrantAccessToken,
+  revokeGrantAccessTokens,
+} from '../../helpers/grant-access-tokens';
 import {
   issueAccessTokenWithSignature,
   issueIdTokenWithSignature,
@@ -104,6 +107,7 @@ import {
 import { idTokenSigningOf } from '../../helpers/id-token-algorithm';
 import { resolveProfileClaimsForScopes } from '../../helpers/profile-claims';
 import {
+  isInForce,
   type RegisteredResources,
   registeredResourcesOf,
   RESOURCE_NOT_APPROVED_DESCRIPTION,
@@ -128,6 +132,7 @@ import {
   refreshTokenExpiresAt,
   rotatedRefreshTokenExpiresAt,
 } from '../../helpers/refresh-family';
+import { countRefusedBody } from '../../helpers/refused-body';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
 import {
   catalogOpens,
@@ -149,7 +154,6 @@ import { inactiveSubjectTokenError } from '../../helpers/token-subject';
 import {
   authenticatedRequestMax,
   createUnauthenticatedRequests,
-  type UnauthenticatedRequests,
 } from '../../helpers/unauthenticated-requests';
 import {
   emitUserEvent,
@@ -160,7 +164,6 @@ import {
 } from '../../helpers/user-events';
 import { validateWorkloadToken, WorkloadTokenError } from '../../helpers/workload-token';
 import {
-  clientAuthenticationFields,
   DEVICE_CODE_GRANT_TYPE,
   type IdJagTokenResponse,
   JWT_BEARER_GRANT_TYPE,
@@ -261,63 +264,22 @@ async function tokenRequestBody(
   return pkceLess.data;
 }
 
-/** The client authentication fields of a body the route's schema refused. */
-const refusedBodyClientSchema = z.object(clientAuthenticationFields);
-
-/**
- * Count a request whose body the schema refused by who sent it, as any other
- * request: a backend passes on values its visitors chose (a `code`, a subject
- * token), so a client that proves its credential is not counted for one. The
- * answer is the schema's own either way. Without such a client the request is
- * left to the route's `onError`, which counts it once. A check the server
- * could not make (a full queue, a fault) says nothing of the caller, and
- * counts nothing. A refused credential leaves its event, as in the handler.
- */
-async function countRefusedBody(
-  fastify: FastifyInstance,
+/** The event of a refused credential in a body the schema refused, as in the handler. */
+async function recordRefusedBodyClient(
   request: FastifyRequest,
-  reply: FastifyReply,
-  unauthenticated: UnauthenticatedRequests
+  err: InvalidClientError
 ): Promise<void> {
-  const presented = refusedBodyClientSchema.safeParse(request.body);
-  if (!presented.success) return;
-  let checked = false;
-  try {
-    const client = await authenticateClientRequest(
-      fastify,
-      requestRealm(request),
-      request,
-      presented.data,
-      {
-        allowPublic: false,
-        beforeUnprovenClient: () => unauthenticated.count(request, reply),
-        beforeCredentialCheck: async (found) => {
-          await unauthenticated.beforeCredentialCheck(request, reply, found);
-          checked = true;
-        },
-      }
-    );
-    await unauthenticated.authenticated(request, reply, client);
-  } catch (err) {
-    // Past the count: refused as such.
-    if (err instanceof TooManyRequestsError) throw err;
-    if (!(err instanceof InvalidClientError)) {
-      unauthenticated.leaveOut(request);
-      return;
-    }
-    if (!checked) return;
-    const { grant_type: grantType } = request.body as { grant_type?: unknown };
-    await emitUserEvent(
-      request,
-      TOKEN_REQUEST_FAILED,
-      {
-        ...(typeof grantType === 'string' ? { grantType } : {}),
-        error: oauthErrorCode(err),
-        reason: 'client_authentication_failed',
-      },
-      { actor: 'client' }
-    );
-  }
+  const { grant_type: grantType } = request.body as { grant_type?: unknown };
+  await emitUserEvent(
+    request,
+    TOKEN_REQUEST_FAILED,
+    {
+      ...(typeof grantType === 'string' ? { grantType } : {}),
+      error: oauthErrorCode(err),
+      reason: 'client_authentication_failed',
+    },
+    { actor: 'client' }
+  );
 }
 
 /**
@@ -432,7 +394,13 @@ export default async function (fastify: FastifyInstance) {
         body = await tokenRequestBody(fastify, request as FastifyRequest);
       } catch (refusal) {
         try {
-          await countRefusedBody(fastify, request as FastifyRequest, reply, unauthenticated);
+          await countRefusedBody(
+            fastify,
+            request as FastifyRequest,
+            reply,
+            unauthenticated,
+            (err) => recordRefusedBodyClient(request as FastifyRequest, err)
+          );
         } finally {
           // As every refusal below: the time does not say what was checked.
           await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
@@ -1189,6 +1157,28 @@ async function rejectCodeReplay(
     { realmId: ctx.realmId, clientId: ctx.client.clientId }
   );
   throw new InvalidGrantError(UNUSABLE_CODE);
+}
+
+/**
+ * Refuse a `client_credentials` token whose `aud` is the client's own id where
+ * that id is also a registered resource in force the client's `audience` does
+ * not list: `invalid_target` (RFC 8707 §2). A client with no audience gets
+ * tokens for itself, and one named like a resource server would get them for
+ * that server.
+ */
+async function assertNotNamedLikeAResource(
+  ctx: HandlerContext<{ grant_type: string }>,
+  aud: string | readonly string[]
+): Promise<void> {
+  const { clientId, audience } = ctx.client;
+  if (![aud].flat().includes(clientId) || audience?.includes(clientId) === true) return;
+  const registered = await registeredResourcesOf(ctx.fastify, ctx.realmId, {
+    resources: [clientId],
+    scopes: [],
+  });
+  if (!registered.some((entry) => entry.resource === clientId && isInForce(entry))) return;
+  await emitRequestFailed(ctx, 'invalid_target', RESOURCE_NOT_LISTED_REASON);
+  throw new InvalidTargetError(RESOURCE_NOT_LISTED_DESCRIPTION);
 }
 
 /**
@@ -2648,6 +2638,7 @@ async function handleClientCredentials(
   }
 
   const aud = resolveAudience(client, requestedResource);
+  await assertNotNamedLikeAResource(ctx, aud);
   // Access-token lifespan under the environment policy (ADR-008 §5, #197);
   // for the admin API's audience, the realm's admin token lifetime.
   const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
@@ -3576,6 +3567,23 @@ async function handleTokenExchange(
     await emitRequestFailed(ctx, 'invalid_request', 'subject_token_audience_mismatch');
     throw new InvalidRequestError('subject_token was not issued for this client');
   }
+  // A CIMD client's `client_id` is a URL, and so is a resource: any client may
+  // have asked for a token for it (`resource`, RFC 8707). That names a resource
+  // server, not an agent that may act for the person. Another client's token is
+  // taken only when that client's own audience, which an operator sets, lists
+  // this agent.
+  if (
+    isCimdClient({ metadata: client.metadata ?? null }) &&
+    subjectPayload.clientId !== client.clientId
+  ) {
+    const issuedTo = subjectPayload.clientId
+      ? await fastify.repositories.oauthClients.findByClientId(ctx.realmId, subjectPayload.clientId)
+      : undefined;
+    if (!issuedTo?.audience?.includes(client.clientId)) {
+      await emitRequestFailed(ctx, 'invalid_request', 'subject_token_audience_requested');
+      throw new InvalidRequestError('subject_token was not issued for this client');
+    }
+  }
 
   // A DPoP-bound subject token (RFC 9449, #480) is exchanged only by the
   // holder of its key: the request must carry a proof under the key its
@@ -3863,6 +3871,15 @@ async function handleTokenExchange(
     },
     accessTokenSigning
   );
+
+  // The delegated token is its subject token's grant's: a replay of the code or
+  // the refresh token revokes it too. One that ran since GATE 3a has revoked
+  // the subject token, so that is checked again before this one leaves.
+  await recordDelegatedAccessToken(fastify, accessToken.token, subjectPayload.jti);
+  if (await isJtiRevoked(fastify, subjectPayload.jti)) {
+    await emitRequestFailed(ctx, 'invalid_request', 'subject_token_revoked', user.id);
+    throw new InvalidRequestError('subject_token has been revoked');
+  }
 
   // Per-agent action audit (ADR-007 §2, #186). The delegated token was minted
   // on behalf of `user` BY this agent: the event's subject is the user, and

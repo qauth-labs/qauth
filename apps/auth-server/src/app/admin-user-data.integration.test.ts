@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { sessionTombstoneKey } from '@qauth-labs/fastify-plugin-sessions';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -588,6 +588,45 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     // The account stays enabled: the person signs in again.
     const account = await send('GET', base, securityAdmin.token);
     expect(account.json()).toMatchObject({ enabled: true });
+  });
+
+  it('ends what a session opened while it was being ended everywhere', async () => {
+    const realm = await defaultRealm();
+    const userId = await passwordAccount();
+    const reports = await client(realm.id);
+    await session(realm.id, userId, []);
+    const securityAdmin = await adminWith('security-admin', SECURITY_SCOPES);
+    const base = accountPath(realm.id, userId);
+    const etag = String((await send('GET', base, securityAdmin.token)).headers['etag']);
+    const approvalId = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'users.sessions.revokeAll',
+      { userId },
+      {}
+    );
+    const { sessions } = app().repositories;
+    const revoke = sessions.revokeForUser.bind(sessions);
+    let late = '';
+    const spy = vi.spyOn(sessions, 'revokeForUser').mockImplementationOnce(async (...args) => {
+      late = await family(userId, reports.id);
+      return revoke(...args);
+    });
+    try {
+      const done = await send(
+        'POST',
+        `${base}/sessions/revoke-all`,
+        securityAdmin.token,
+        {},
+        { 'if-match': etag, 'qauth-approval': approvalId }
+      );
+      expect(done.statusCode, done.body).toBe(200);
+    } finally {
+      spy.mockRestore();
+    }
+    await expect
+      .poll(() => familyState(late), { timeout: 5_000 })
+      .toEqual([{ revoked: true, revoked_reason: 'admin_signed_out' }]);
   });
 
   // ── Criterion 3 ────────────────────────────────────────────────────────

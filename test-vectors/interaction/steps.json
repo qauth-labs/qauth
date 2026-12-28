@@ -1143,7 +1143,9 @@
           "answer": {
             "decision": "link"
           },
-          "personal": {},
+          "personal": {
+            "account": "a…@example.com"
+          },
           "amr": []
         },
         "alternatives": [],

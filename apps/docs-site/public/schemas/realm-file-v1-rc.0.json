@@ -27,7 +27,7 @@
     "policies": {
       "title": "QAuth realm policies",
       "description": "The realm's policies, in the shape of the policies of the admin API's realm representation, without the <name>Set flag of a secret field: groups of camelCase fields, each matched by its path. A field left out takes its default.",
-      "x-qauth-schema-version": "1-rc.7",
+      "x-qauth-schema-version": "1-rc.8",
       "type": "object",
       "properties": {
         "tokens": {
@@ -806,7 +806,7 @@
                 "resend",
                 "smtp"
               ],
-              "description": "Which transport sends the realm mail: mock (logs only), resend or smtp.",
+              "description": "Which transport sends the realm mail: mock (delivers nothing), resend or smtp.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#mail",
                 "seedEnv": "EMAIL_PROVIDER",
@@ -1444,7 +1444,7 @@
                 "propertyNames": {
                   "type": "string",
                   "maxLength": 128,
-                  "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                  "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.(?:connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\\.confirm|deletion|linked-sign-ins\\.(?:what|remove|wallet\\.remove)|passkeys\\.remove|recovery-codes\\.regenerate|security-log\\.report|sessions\\.everywhere|totp\\.remove)(?:\\.|$))(?!ui\\.confirm-dialog(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
                 },
                 "additionalProperties": {
                   "type": "string",
@@ -2312,6 +2312,10 @@
               }
             },
             "additionalProperties": false
+          },
+          "suspended": {
+            "description": "Whether the client is created suspended, so that it obtains no token until clients.enable lifts it: an export says so of a client that is suspended or switched off. Read only when an import creates the client; the suspension of a client the realm holds stays as it is. Left out: false.",
+            "type": "boolean"
           },
           "service_account_roles": {
             "description": "The roles the client holds as itself, each a role of the realm or of the roles section: a role mapper puts them in its client_credentials tokens. A role is added only to a client with that grant. Left out: none.",

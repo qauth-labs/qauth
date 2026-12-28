@@ -37,6 +37,8 @@ export interface ErrorPageData {
   readonly traceId: string;
   /** The app a sign-out did not send the browser back to, as text (`/ui/error` alone). */
   readonly host?: string;
+  /** The page's own path, for the link that opens it again (`other-site` alone). */
+  readonly continueTo?: string;
 }
 
 /** What the start page renders from a step read. */
@@ -145,7 +147,8 @@ function errorPage(error: CeremonyErrorKind, status: number, apiTraceId?: string
  *
  * Each read the app sends is counted against the browser's step-read limit
  * first (`step-read-limit.ts`); a browser past it gets the rate-limited page,
- * with `Retry-After`, and no read. A step the app has no screen for is logged,
+ * with `Retry-After`, and no read. Past the count of the pages other sites
+ * opened, the page links to itself instead: the person goes on with a click. A step the app has no screen for is logged,
  * once per page, so an operator sees an app older than its auth server.
  */
 export async function loadStartPage(
@@ -165,7 +168,9 @@ export async function loadStartPage(
         });
       }
       request.headers = { ...request.headers, 'retry-after': String(decision.retryAfterSeconds) };
-      return errorPage('rate-limited', 429);
+      return request.fromAnotherSite
+        ? { ...errorPage('other-site', 429), continueTo: `/ui/interaction/${interactionId}` }
+        : errorPage('rate-limited', 429);
     }
   }
   const result = await read(interactionId);

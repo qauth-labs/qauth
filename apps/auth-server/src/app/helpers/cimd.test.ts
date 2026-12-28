@@ -23,6 +23,7 @@ import { EgressError } from '@qauth-labs/fastify-plugin-egress';
 
 import { blockedEgress, failedEgress } from '../../testing/egress';
 import {
+  CimdAddressFailure,
   CimdClientIdMismatchError,
   cimdDocumentSchema,
   cimdTokenEndpointAuthMethod,
@@ -238,15 +239,29 @@ describe('fetchAndValidateCimdDocument', () => {
     );
   });
 
-  it('surfaces an SSRF-blocked target as invalid_client and never caches it', async () => {
+  it('surfaces an SSRF-blocked target as one that cannot be fetched now, and never caches it', async () => {
     const fastify = fastifyStub();
     egressGet.mockRejectedValue(blockedEgress('resolves to 169.254.169.254'));
 
     await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
-      InvalidClientError
+      CimdAddressFailure
     );
     expect(fastify.redis.set).not.toHaveBeenCalled();
   });
+
+  it.each(['https://127.0.0.1/client.json', 'https://[::1]/client.json'])(
+    'refuses %s for good: the caller wrote the address itself',
+    async (clientId) => {
+      egressGet.mockRejectedValue(blockedEgress('is a loopback address'));
+
+      const refusal = await fetchAndValidateCimdDocument(fastifyStub(), clientId, POLICY).catch(
+        (error: unknown) => error
+      );
+
+      expect(refusal).toBeInstanceOf(InvalidClientError);
+      expect(refusal).not.toBeInstanceOf(CimdAddressFailure);
+    }
+  );
 
   it('rejects a non-200 fetch', async () => {
     const fastify = fastifyStub();
@@ -1185,7 +1200,6 @@ describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD
       'a malformed document',
       () => Promise.resolve({ status: 200, body: '{"client_id":', headers: {} }),
     ],
-    ['a blocked address', () => Promise.reject(blockedEgress('resolves to 10.0.0.1'))],
     ['a document over the size cap', () => Promise.reject(blockedEgress('too large', 'size'))],
   ])('treats %s as terminal and forgets every copy', async (_label, fetch) => {
     const fastify = await cachedOnce();
@@ -1201,6 +1215,21 @@ describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD
     await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
       CimdTransientFailure
     );
+  });
+
+  it('serves the last valid copy whether the host has a private address now or none', async () => {
+    for (const failure of [
+      blockedEgress('resolves to 10.0.0.1'),
+      failedEgress('the name did not resolve'),
+    ]) {
+      const fastify = await cachedOnce();
+      egressGet.mockRejectedValue(failure);
+
+      expect(await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).toMatchObject({
+        client_id: CLIENT_ID,
+      });
+      expect(fastify.redis.del).not.toHaveBeenCalled();
+    }
   });
 
   it('marks a client_id mismatch, the failure that revokes refresh tokens', async () => {

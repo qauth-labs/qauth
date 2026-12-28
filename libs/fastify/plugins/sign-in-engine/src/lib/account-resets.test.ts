@@ -29,6 +29,8 @@ interface Options {
   readonly user?: 'none';
   readonly vanished?: boolean;
   readonly failAt?: string;
+  /** The password behind the stored hash. */
+  readonly current?: string;
 }
 
 /** Repositories that record every write in one array, as one transaction's would. */
@@ -102,6 +104,7 @@ function build(options: Options = {}) {
   const policy = {
     allowed: vi.fn(async () => true),
     hash: vi.fn(async (password: string) => `argon2id(${password})`),
+    verify: vi.fn(async (_hash: string, password: string) => password === options.current),
     now: () => AT,
     recorded: vi.fn(async (reset, tx) => {
       write('event', reset, tx);
@@ -124,6 +127,17 @@ function build(options: Options = {}) {
 }
 
 describe('createRepositoryAccountResets', () => {
+  it('keeps a required update when the reset sets the password the account had', async () => {
+    const same = build({ current: RESET.password });
+    await expect(same.resets.reset(RESET)).resolves.toEqual({ kind: 'reset', epoch: 3 });
+    expect(same.policy.verify).toHaveBeenCalledWith('$argon2id$old', RESET.password);
+    expect(same.committed().map(({ what }) => what)).not.toContain('required_action');
+
+    const other = build({ current: 'another password' });
+    await other.resets.reset(RESET);
+    expect(other.committed().map(({ what }) => what)).toContain('required_action');
+  });
+
   it('replaces the password, verifies the address and ends what the old one opened, in one transaction', async () => {
     const { resets, policy, committed } = build();
 

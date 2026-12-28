@@ -20,6 +20,7 @@ import {
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { InvalidCursorError } from '../../helpers/api-request-errors';
 import { type EventStreamFilters, readEventStream } from '../../helpers/event-stream';
+import { pathIdSchema } from '../path-id';
 import { ADMIN_SECURITY_SCHEME, adminTransaction, requestAdminCaller } from '../pipeline';
 import { EVENT_OPERATION_IDS } from './operations';
 
@@ -57,7 +58,7 @@ const EVENT_TYPE_LIST = 'admin.eventTypes';
 /** The most event types one read names. */
 export const EVENT_TYPE_FILTER_MAX = 50;
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 /** A query value that is given once or repeated: always a list. */
 export function repeated<Item extends z.ZodType>(item: Item, max: number) {

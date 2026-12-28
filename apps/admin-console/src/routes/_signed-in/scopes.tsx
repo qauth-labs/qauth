@@ -81,7 +81,7 @@ type Editing =
 
 function ScopesScreen({ data, view }: { readonly data: ShownScopes; readonly view: ConsoleView }) {
   const { t } = useTranslator();
-  const newScopeFields = useNewScopeFields();
+  const newScopeFields = useNewScopeFields(data.kind === 'shown' ? data.clients : null);
   const [editing, setEditing] = useState<Editing | null>(null);
   // The review takes the focus when it opens.
   const reviewRef = useRef<HTMLDivElement>(null);

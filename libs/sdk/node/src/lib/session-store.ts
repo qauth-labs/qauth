@@ -74,6 +74,16 @@ export interface SessionStore {
   /** The ids of the live sessions whose record has `sid`. */
   findBySid(sid: string): Promise<readonly string[]> | readonly string[];
   /**
+   * Remember for `ttlSeconds` that the `sid` behind `key` ended at `at`, in
+   * Unix seconds. The key is a hash of the issuer, the client and the `sid`.
+   * With {@link endedAt}, it stops a sign-in that was still completing when a
+   * back-channel logout arrived from starting a session. Optional: without
+   * both, such a sign-in starts one.
+   */
+  markEnded?(key: string, at: number, ttlSeconds: number): Promise<void> | void;
+  /** What {@link markEnded} was last given for `key`, or `undefined` when there is none or it expired. */
+  endedAt?(key: string): Promise<number | undefined> | number | undefined;
+  /**
    * Take the lock of session `id` for `ttlMs`, unless another holder has it:
    * a token to release it with, or `undefined`. Refreshes hold it, so only
    * one instance redeems a session's refresh token at a time.
@@ -153,6 +163,7 @@ export function createMemorySessionStore(options: MemorySessionStoreOptions = {}
   const entries = new Map<string, { record: SessionRecord; until: number }>();
   const bySid = new Map<string, Set<string>>();
   const locks = new Map<string, { token: string; until: number }>();
+  const ended = new Map<string, { at: number; until: number }>();
 
   const unindex = (id: string, sid: string | undefined) => {
     if (sid === undefined) return;
@@ -217,6 +228,20 @@ export function createMemorySessionStore(options: MemorySessionStoreOptions = {}
     findBySid(sid) {
       const now = Date.now();
       return [...(bySid.get(sid) ?? [])].filter((id) => live(id, now) !== undefined);
+    },
+    markEnded(key, at, ttlSeconds) {
+      const now = Date.now();
+      // One life for every mark, so the expired ones are at the front.
+      for (const [other, mark] of ended) {
+        if (mark.until > now && ended.size < maxEntries) break;
+        ended.delete(other);
+      }
+      ended.delete(key);
+      ended.set(key, { at, until: now + ttlSeconds * 1000 });
+    },
+    endedAt(key) {
+      const mark = ended.get(key);
+      return mark === undefined || mark.until <= Date.now() ? undefined : mark.at;
     },
     lock(id, ttlMs) {
       const now = Date.now();
@@ -288,7 +313,12 @@ return 1`;
 
 const MEMBERS_SCRIPT = `return redis.call('SMEMBERS', KEYS[1])`;
 
+/** The most ids one prune names: Lua's `unpack` fails at about 8 000 values. */
+const PRUNE_BATCH = 1_000;
+
 const PRUNE_SCRIPT = `return redis.call('SREM', KEYS[1], unpack(ARGV))`;
+
+const MARK_SCRIPT = `return redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])`;
 
 export const LOCK_SCRIPT = `return redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2], 'NX')`;
 
@@ -316,7 +346,8 @@ const seconds = (ttl: number): string => String(Math.max(1, Math.ceil(ttl)));
  * A session store on Redis: `<prefix>session:<id>` holds the record as JSON
  * with an expiry, `<prefix>sid:<sid>` the set of ids of a `sid`, and
  * `<prefix>lock:<id>` a refresh lock, taken with `SET … NX PX` and released
- * only by its holder. Every write is one `EVAL`.
+ * only by its holder; `<prefix>ended:<key>` says for some minutes when a `sid`
+ * ended. Every write is one `EVAL`.
  */
 export function createRedisSessionStore(
   client: SessionRedisClient,
@@ -326,6 +357,7 @@ export function createRedisSessionStore(
   const sessionKey = (id: string) => `${prefix}session:${id}`;
   const sidKey = (sid: string) => `${prefix}sid:${sid}`;
   const lockKey = (id: string) => `${prefix}lock:${id}`;
+  const endedKey = (key: string) => `${prefix}ended:${key}`;
   const writeArgs = (id: string, record: SessionRecord, ttlSeconds: number): string[] =>
     record.sid === undefined
       ? ['1', sessionKey(id), JSON.stringify(record), seconds(ttlSeconds)]
@@ -370,8 +402,25 @@ export function createRedisSessionStore(
         else gone.push(id);
       }
       // Ids whose session expired, or now has another sid, leave the index.
-      if (gone.length > 0) await client.eval(PRUNE_SCRIPT, 1, sidKey(sid), ...gone);
+      // The next call prunes what this one could not: a logout needs the live
+      // ids whatever becomes of the rest.
+      try {
+        for (let from = 0; from < gone.length; from += PRUNE_BATCH) {
+          const batch = gone.slice(from, from + PRUNE_BATCH);
+          await client.eval(PRUNE_SCRIPT, 1, sidKey(sid), ...batch);
+        }
+      } catch {
+        // They stay in the index until then, or until it expires.
+      }
       return live;
+    },
+    async markEnded(key, at, ttlSeconds) {
+      await client.eval(MARK_SCRIPT, 1, endedKey(key), String(at), seconds(ttlSeconds));
+    },
+    async endedAt(key) {
+      const text = await client.get(endedKey(key));
+      const at = text === null ? Number.NaN : Number(text);
+      return Number.isFinite(at) ? at : undefined;
     },
     async lock(id, ttlMs) {
       const token = randomToken(16);

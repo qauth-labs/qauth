@@ -349,6 +349,8 @@ services:
       # JSON {"<list URI prefix>":"<status issuer>"}. Blank means none: the
       # signer's certificate must then name the list host.
       OID4VP_STATUS_LIST_SIGNERS: ${OID4VP_STATUS_LIST_SIGNERS:-}
+      # The oldest a list whose token has no exp may be, in seconds since its iat.
+      OID4VP_STATUS_LIST_MAX_AGE: ${OID4VP_STATUS_LIST_MAX_AGE:-172800}
 
       # ── Operator-settable, forwarded by pass-through ──────────────────────
       # This `environment:` map is an explicit allowlist: there is no

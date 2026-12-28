@@ -9,6 +9,7 @@ import {
   logRefusedMailTransports,
   plaintextRelayError,
   refusedSmtpHostError,
+  undeliveredMailWarning,
 } from './realm-mail-transport';
 
 /** A realm whose policies the environment `env` filled. */
@@ -29,7 +30,7 @@ const smtp = (host: string, secure = 'false') => ({
 
 function run(
   realms: RealmSetup[],
-  switches: { allowPlaintext?: boolean; allowedHosts?: string[] } = {}
+  switches: { allowPlaintext?: boolean; allowedHosts?: string[]; warnUndelivered?: boolean } = {}
 ) {
   const error = vi.fn();
   const warn = vi.fn();
@@ -56,12 +57,33 @@ function run(
       },
       log: { error, warn },
     },
-    { allowPlaintext: switches.allowPlaintext ?? false, allowedHosts: switches.allowedHosts ?? [] }
+    { allowPlaintext: switches.allowPlaintext ?? false, allowedHosts: switches.allowedHosts ?? [] },
+    { warnUndelivered: switches.warnUndelivered ?? false }
   );
   return { done, error, warn };
 }
 
 describe('logRefusedMailTransports (review of #937)', () => {
+  it('names each realm whose mails are not delivered, when asked to', async () => {
+    const realms = [
+      { id: 'r1', name: 'master', env: { EMAIL_PROVIDER: 'mock' } },
+      { id: 'r2', name: 'acme', env: smtp('smtp.example.com') },
+    ];
+    const asked = run(realms, { warnUndelivered: true });
+    await asked.done;
+    expect(asked.warn.mock.calls).toEqual([
+      [
+        { realm: 'master', realmId: 'r1', policy: 'mail.provider' },
+        undeliveredMailWarning('master'),
+      ],
+    ]);
+    expect(asked.error).not.toHaveBeenCalled();
+
+    const notAsked = run(realms);
+    await notAsked.done;
+    expect(notAsked.warn).not.toHaveBeenCalled();
+  });
+
   it('names each realm whose local or private relay the connection now refuses, with the keys to set', async () => {
     const { done, error } = run([
       { id: 'r1', name: 'master', env: smtp('localhost') },

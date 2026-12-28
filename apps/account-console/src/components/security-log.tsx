@@ -192,7 +192,7 @@ function EntryFacts({
                 key: 'app',
                 label: t('account.security-log.app'),
                 // The name the app declared, else its id: text, never a link.
-                value: client.name ?? client.id,
+                value: client.name ?? client.id ?? t('account.security-log.app.unreadable'),
               },
             ]),
         ...(credentialType === undefined
@@ -480,6 +480,11 @@ function EntryList({
             />
           ))}
         </ul>
+      )}
+      {view.log.unreadable === undefined ? null : (
+        <Alert variant="warning">
+          {t('account.security-log.unreadable', { count: view.log.unreadable })}
+        </Alert>
       )}
       {view.log.nextCursor === null && !view.older ? null : (
         <div className="flex flex-wrap gap-x-6 gap-y-2" data-security-log-pages="">

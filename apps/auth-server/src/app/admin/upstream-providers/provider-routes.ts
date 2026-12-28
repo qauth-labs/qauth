@@ -32,6 +32,7 @@ import { AUTH_METHOD_PLUGIN_SEAL_CALLER } from '../../helpers/auth-method-plugin
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
 import { emitAdminChangeEvent } from '../change-event';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -110,7 +111,7 @@ const PROVIDER_TARGET_TYPE = 'upstream_provider';
 /** The unique index a second provider of one alias meets. */
 const PROVIDER_ALIAS_CONSTRAINT = 'idx_realm_upstream_providers_realm_type_unique';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 const providerParams = realmParams.extend({ provider: upstreamProviderTypeSchema });
 
 /**

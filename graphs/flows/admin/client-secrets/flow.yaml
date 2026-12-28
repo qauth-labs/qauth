@@ -295,7 +295,7 @@ states:
       CLOSE:
         target: secretAdded
         say: 'the admin closes the reveal: the console loads the tab again with ?done=secret-added'
-        source: libs/ui/src/client-access/secrets-panel.tsx:292
+        source: libs/ui/src/client-access/secrets-panel.tsx:293
 
   secretsMoved:
     title: Say the client changed since the page loaded

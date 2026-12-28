@@ -194,12 +194,13 @@ describe('what the approver sees of a credential operation', () => {
     );
   });
 
-  it('shows an address change masked, the old address beside the new', () => {
+  it('shows the new address of a change whole, and the old one masked', () => {
     const shown = fieldsOf(
       render(CREDENTIAL_OPERATION_IDS.updateIdentifier, { body: { email: 'Grace@Example.com' } })
     );
-    expect(shown['email']).toMatchObject({ value: 'g***m', before: 'a***m' });
-    expect(JSON.stringify(shown)).not.toContain('example.com');
+    expect(shown['email']).toMatchObject({ value: 'grace@example.com', before: 'a***m' });
+    // Nothing else of the display holds an address whole.
+    expect(JSON.stringify({ ...shown, email: undefined })).not.toContain('example.com');
   });
 
   it('marks the credential a removal takes, and the recovery set a removal of the codes takes', () => {

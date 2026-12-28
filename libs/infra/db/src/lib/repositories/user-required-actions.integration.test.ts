@@ -129,12 +129,44 @@ describe('user required actions repository integration (real Postgres, #635)', (
     const [first] = await repository.listForUser(realmId, userId);
 
     await expect(
-      repository.add({ realmId, userId, action: 'update_password', source: 'user_report' })
+      repository.add({
+        realmId,
+        userId,
+        action: 'update_password',
+        source: 'admin',
+        requestedBy: { type: 'client', id: 'ops-robot' },
+      })
     ).resolves.toBe(false);
 
     const rows = await repository.listForUser(realmId, userId);
     expect(rows).toEqual([first]);
-    expect(rows[0]?.source).toBe('admin');
+  });
+
+  it('marks what an admin asked for as reported once the person reports it, and never back', async () => {
+    const { realmId, userId } = await seedUser('realm-reported');
+    await repository.add({
+      realmId,
+      userId,
+      action: 'update_password',
+      source: 'admin',
+      requestedBy: { type: 'client', id: 'ops-robot' },
+    });
+    const [asked] = await repository.listForUser(realmId, userId);
+    const reported = [{ ...asked, source: 'user_report' }];
+
+    const report = { realmId, userId, action: 'update_password', source: 'user_report' } as const;
+    await expect(repository.add(report)).resolves.toBe(false);
+    expect(await repository.listForUser(realmId, userId)).toEqual(reported);
+
+    // A removal of what an admin asked for no longer finds it.
+    await expect(
+      repository.remove(realmId, userId, 'update_password', undefined, 'admin')
+    ).resolves.toBe(false);
+
+    // In a caller's transaction too, and an admin's later request changes nothing.
+    await db().transaction((tx) => repository.add(report, tx));
+    await repository.add({ ...report, source: 'admin' });
+    expect(await repository.listForUser(realmId, userId)).toEqual(reported);
   });
 
   it('lists the pending actions of one user, oldest first', async () => {

@@ -51,6 +51,9 @@ export function securityHeaders(
 ): Readonly<Record<string, string>> {
   return {
     'content-security-policy': contentSecurityPolicy(nonce, formTargets),
+    // A page another site opened the console from keeps no handle on its
+    // window, so it cannot go on navigating it.
+    'cross-origin-opener-policy': 'same-origin',
     // No page of the console is the referrer of a request elsewhere: a
     // console URL may name a session, a client or a user.
     'referrer-policy': 'no-referrer',

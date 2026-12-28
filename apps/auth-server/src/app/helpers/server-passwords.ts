@@ -41,6 +41,7 @@ function serverPasswordPolicy(fastify: FastifyInstance): PasswordUpdatePolicy {
         : { kind: 'rejected', reasons: checked.reasons };
     },
     hash: (password) => fastify.passwordHasher.hashPassword(password),
+    verify: (hash, password) => fastify.passwordHasher.verifyPassword(hash, password),
   };
 }
 

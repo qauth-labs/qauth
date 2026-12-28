@@ -171,26 +171,30 @@ describe('the CIMD validator of the developer API (#604, real containers)', () =
     ['a link-local address', `https://${LINK_LOCAL.host}/latest/meta-data`],
     ['a public and a private address', 'https://mixed.egress.test/client.json'],
     ['a literal private address', `https://${PRIVATE.address}/client.json`],
-  ])('refuses a URL that resolves to %s, fetches nothing, and says why', async (_name, url) => {
-    const response = await validate(url, await developerToken());
+  ])(
+    'finds no document at a URL that resolves to %s, fetches nothing, and says why',
+    async (_name, url) => {
+      const response = await validate(url, await developerToken());
 
-    expect(response.statusCode, response.body).toBe(200);
-    const body = response.json<{
-      verdict: string;
-      findings: { code: string; message: string }[];
-    }>();
-    expect(body.verdict).toBe('refused');
-    expect(body.findings).toEqual([
-      expect.objectContaining({
-        code: 'fetch_address_not_public',
-        severity: 'error',
-        field: 'url',
-        message: expect.stringMatching(/not public: a private, loopback, link-local/),
-      }),
-    ]);
-    for (const server of [publicServer, ...refusedServers]) expect(server.requests).toHaveLength(0);
-    expect(response.body).not.toContain(MARKER);
-  });
+      expect(response.statusCode, response.body).toBe(200);
+      const body = response.json<{
+        verdict: string;
+        findings: { code: string; message: string }[];
+      }>();
+      expect(body.verdict).toBe('unavailable');
+      expect(body.findings).toEqual([
+        expect.objectContaining({
+          code: 'fetch_address_not_public',
+          severity: 'error',
+          field: 'url',
+          message: expect.stringMatching(/not public: a private, loopback, link-local/),
+        }),
+      ]);
+      for (const server of [publicServer, ...refusedServers])
+        expect(server.requests).toHaveLength(0);
+      expect(response.body).not.toContain(MARKER);
+    }
+  );
 
   it('refuses an anonymous caller before anything is fetched', async () => {
     const response = await validate(DOCUMENT_URL);

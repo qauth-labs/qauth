@@ -251,6 +251,9 @@ let findById: ReturnType<typeof vi.fn>;
 let createRow: ReturnType<typeof vi.fn>;
 let updateLastLogin: ReturnType<typeof vi.fn>;
 let findCredential: ReturnType<typeof vi.fn>;
+/** What the account holds, and how the browser's session signed in (`amr`). */
+let held: { providerType: string; realmId: string; createdAt: number }[];
+let signedInBy: string[];
 /** What the server logged at `warn`. */
 let warnings: string[];
 
@@ -301,7 +304,15 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
     oauthClients: { findByClientId: vi.fn(async () => undefined) },
     userCredentials: {
       findByRealmProviderSub: findCredential,
+      findAllByUserId: vi.fn(async () => held),
       findByUserIdAndType: vi.fn(async () => undefined),
+    },
+    // The account of the session the browser's cookie names.
+    sessions: {
+      findById: vi.fn(async (realmId: string, sid: string) => {
+        const live = await sessions.service.get({ realmId, sid });
+        return live === null ? undefined : { ...live, amr: signedInBy, newCredentialIds: [] };
+      }),
     },
     realmUpstreamProviders: { listByRealm: vi.fn(async () => []) },
     oid4vpRequestStates: {
@@ -600,6 +611,8 @@ beforeEach(async () => {
   createRow = vi.fn(async (row: unknown) => row);
   updateLastLogin = vi.fn(async () => undefined);
   findCredential = vi.fn(async () => undefined);
+  held = [{ providerType: 'password', realmId: REALM.id, createdAt: 0 }];
+  signedInBy = ['pwd'];
   engine.advance.mockReset().mockResolvedValue(FIRST_ROUND);
   engine.completeWallet.mockReset().mockImplementation(async (proof: WalletProof) => {
     const { userId, ...wallet } = proof;
@@ -1486,6 +1499,20 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
     }
   });
 
+  it('asks an account that holds a passkey to sign in with it first, and links after', async () => {
+    held.push({ providerType: 'webauthn', realmId: REALM.id, createdAt: 0 });
+    const browser = new Browser();
+    await browser.signIn();
+    const stepAt = async () => {
+      const opened = await browser.get(WALLET_LINK_START_PATH);
+      return (await browser.read(String(opened.headers['location']).split('/').at(-1) as string))
+        .step;
+    };
+    expect(await stepAt()).toBe(IDENTIFIER);
+    signedInBy = ['pop', 'user', 'mfa'];
+    expect(await stepAt()).toBe(WALLET_LINK);
+  });
+
   it('(#1507) starts nothing from a page left open until the sign-in is no longer recent', async () => {
     const browser = new Browser();
     await browser.signIn();
@@ -1607,6 +1634,16 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
     expect(recognizeSignInDevice).not.toHaveBeenCalled();
     expect(sessions.service.create).not.toHaveBeenCalled();
     expect(browser.cookies.get(SESSION_COOKIE_NAME)).toBe(signedInAs);
+  });
+
+  it('links nothing once the account holds a stronger factor than the session proved', async () => {
+    const { browser, flow } = await startLink();
+    wallet(flow);
+    linkAs(LINKED);
+    const asked = await browser.follow(responseCode(flow));
+    held.push({ providerType: 'webauthn', realmId: REALM.id, createdAt: 0 });
+    await browser.confirm(asked);
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
   });
 
   it('says a credential was updated when it was this account’s already', async () => {

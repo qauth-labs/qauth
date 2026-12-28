@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   extractConstraintName,
   isUniqueConstraintError,
@@ -49,6 +51,38 @@ import { scanUnshowableRedirectUris } from './unshowable-redirect-uris';
 /** The client row `id` names in `realmId`: a client of another realm matches nothing (#489). */
 function clientOfRealm(realmId: string, id: string) {
   return and(eq(oauthClients.realmId, realmId), eq(oauthClients.id, id));
+}
+
+/** The authentication methods that check a client secret. */
+const SECRET_METHODS = ['client_secret_basic', 'client_secret_post'] as const;
+
+/** Random bytes in the PHC string format's base64, which has no padding. */
+function randomBase64(bytes: number): string {
+  return randomBytes(bytes).toString('base64').replace(/=+$/, '');
+}
+
+/**
+ * `columns` with what a change of the authentication method does to the
+ * client's secrets. A change onto a secret method, or off one, puts a hash no
+ * secret matches in `client_secret_hash`, and migration 0102's trigger then
+ * drops every row of `oauth_client_secrets`: a secret from before the change
+ * never works again, whichever way the client moves next. The owner makes a new
+ * one on the client's secrets route. A change between the two secret methods
+ * keeps the secrets, and so does a write that names a hash of its own.
+ */
+function withRetiredSecrets<
+  T extends { tokenEndpointAuthMethod?: string | undefined; clientSecretHash?: string | undefined },
+>(columns: T): Omit<T, 'clientSecretHash'> & { clientSecretHash?: string | SQL } {
+  const { tokenEndpointAuthMethod: method, clientSecretHash } = columns;
+  if (method === undefined || clientSecretHash !== undefined) return columns;
+  const hadSecret = inArray(oauthClients.tokenEndpointAuthMethod, [...SECRET_METHODS]);
+  const takesSecret = SECRET_METHODS.some((secretMethod) => secretMethod === method);
+  const kept = takesSecret ? hadSecret : sql`NOT (${hadSecret})`;
+  const unmatchable = `$argon2id$v=19$m=65536,t=3,p=4$${randomBase64(16)}$${randomBase64(32)}`;
+  return {
+    ...columns,
+    clientSecretHash: sql`CASE WHEN ${kept} THEN ${oauthClients.clientSecretHash} ELSE ${unmatchable} END`,
+  };
 }
 
 /** How many unused CIMD clients one transaction of the purge deletes at most. */
@@ -549,7 +583,11 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       const invoker = tx ?? defaultDb;
       const [client] = await invoker
         .update(oauthClients)
-        .set({ ...adminColumnsOf(data), unusedSince: null, updatedAt: Date.now() })
+        .set({
+          ...withRetiredSecrets(adminColumnsOf(data)),
+          unusedSince: null,
+          updatedAt: Date.now(),
+        })
         .where(clientOfRealm(realmId, id))
         .returning();
       if (!client) {
@@ -574,7 +612,11 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       const invoker = tx ?? defaultDb;
       const [client] = await invoker
         .update(oauthClients)
-        .set({ ...importColumnsOf(data), unusedSince: null, updatedAt: Date.now() })
+        .set({
+          ...withRetiredSecrets(importColumnsOf(data)),
+          unusedSince: null,
+          updatedAt: Date.now(),
+        })
         .where(clientOfRealm(realmId, id))
         .returning();
       if (!client) {
@@ -792,7 +834,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
     ): Promise<OAuthClient> {
       const invoker = tx ?? defaultDb;
       const updateData = {
-        ...withoutFirstPartyColumns(data),
+        ...withRetiredSecrets(withoutFirstPartyColumns(data)),
         unusedSince: null,
         updatedAt: data.updatedAt ?? Date.now(),
       };

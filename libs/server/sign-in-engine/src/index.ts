@@ -79,6 +79,7 @@ export { IDENTIFIER_MAX_BYTES, readIdentifier } from './lib/identifier';
 export {
   checkLadderPolicy,
   EMAIL_CODE_LADDER_POLICY,
+  KNOWN_IP_SKIP_WINDOW_MS,
   type LadderPolicy,
   ladderWaitMs,
   PASSWORD_LADDER_POLICY,

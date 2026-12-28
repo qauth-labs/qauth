@@ -350,8 +350,8 @@ async function resolveUserinfoTokenPreHandler(
  * authenticated end-user, gated by the access token's granted scopes.
  */
 export default async function (fastify: FastifyInstance) {
-  // ONE rate-limit config shared by both methods so POST is throttled
-  // identically to GET.
+  // ONE rate-limit config shared by both methods, and one count
+  // (`countMethodsTogether`), so a client has the limit once, not per method.
   const rateLimit = {
     max: env.USERINFO_RATE_LIMIT,
     timeWindow: env.USERINFO_RATE_WINDOW * 1000,
@@ -382,6 +382,7 @@ export default async function (fastify: FastifyInstance) {
         // challenge (ADR-019 Decision 7, #513).
         errorFormat: 'oauth',
         rateLimit,
+        countMethodsTogether: true,
       },
     },
     handler
@@ -413,6 +414,7 @@ export default async function (fastify: FastifyInstance) {
         // challenge (ADR-019 Decision 7, #513).
         errorFormat: 'oauth',
         rateLimit,
+        countMethodsTogether: true,
       },
     },
     handler

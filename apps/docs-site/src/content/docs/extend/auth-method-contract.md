@@ -397,7 +397,10 @@ are left out of the OpenAPI documents.
 `/admin/v1-rc.0/realms/{realmId}/plugins`, list the installed plugins with the realm's state of
 each (`plugins.list`, `plugins.get`), replace a
 plugin's config (`plugins.update`, `POST …/plugins/{plugin}/config`) and turn it on and off
-(`plugins.enable`, `plugins.disable`). `{plugin}` is the plugin's `id`. The three writes change
+(`plugins.enable`, `plugins.disable`). A configure and an enable name the state they act on in
+`If-Match`, the `ETag` of the plugin's last read (428 without it, 412 once it moved), and the approver
+sees every member they set or turn on; one that does not fit the approval page is refused (422).
+`{plugin}` is the plugin's `id`. The three writes change
 which upstream credentials sign users in, so each is a
 [security operation](/reference/security-operations/) with the effect `credential-path`: it needs
 `qauth:admin:security` (the permission `plugins.security`) and an approval, and
@@ -464,6 +467,7 @@ POST /admin/v1-rc.0/realms/{realmId}/secrets/seal
 
 POST /admin/v1-rc.0/realms/{realmId}/plugins/corp-sso/config
 QAuth-Approval: {approvalId}
+If-Match: "0"
 { "version": 0,
   "config": { "issuer": "https://idp.example", "clientId": "qauth" },
   "secrets": { "clientSecret": { "sealed": "v1.…" } } }

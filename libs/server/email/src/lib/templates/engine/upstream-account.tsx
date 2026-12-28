@@ -19,12 +19,19 @@ export interface UpstreamAccountEmailProps {
   readonly baseUrl: string;
   /** The provider's name as the operator set it. */
   readonly providerName: string;
+  /** The account at the provider, shortened, when the provider gave one: the linked notice's. */
+  readonly account?: string | undefined;
   /** Who removed the link, when an administrator of this service did (#1323). */
   readonly by?: 'admin';
 }
 
 /** "An account was linked to your account". */
-export function UpstreamLinkedEmail({ brand, baseUrl, providerName }: UpstreamAccountEmailProps) {
+export function UpstreamLinkedEmail({
+  brand,
+  baseUrl,
+  providerName,
+  account,
+}: UpstreamAccountEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -33,8 +40,10 @@ export function UpstreamLinkedEmail({ brand, baseUrl, providerName }: UpstreamAc
       title="An account was linked"
     >
       <Paragraph brand={brand}>
-        An account at {providerName} was just linked to the account that uses this email address.
-        From now on, signing in with that {providerName} account also signs in to this account.
+        An account at {providerName}
+        {account === undefined ? '' : ` (${account})`} was just linked to the account that uses this
+        email address. From now on, signing in with that {providerName} account also signs in to
+        this account.
       </Paragraph>
       <Paragraph brand={brand}>
         If this was not you, someone signed in to your account: change your password, and tell the

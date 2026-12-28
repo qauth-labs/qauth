@@ -1792,6 +1792,24 @@ describe('signHybrid with a hash-based key (#1248)', () => {
     ).rejects.toBeInstanceOf(PqcHbsSigningBusyError);
   });
 
+  it("asks for room in the caller's queue before it signs anything", async () => {
+    const sign = vi.fn();
+    const assertRoom = vi.fn(() => {
+      throw new PqcHbsSigningBusyError();
+    });
+    const { signer } = await setup({
+      hybrid: true,
+      enabled: HASH_BASED_MODE,
+      signer: { hashBasedSigner: { sign, assertRoom } },
+    });
+
+    await expect(
+      signer.signHybrid('api', { realmId: REALM_A, typ: 'at+jwt', claims: CLAIMS })
+    ).rejects.toBeInstanceOf(PqcHbsSigningBusyError);
+    expect(assertRoom).toHaveBeenCalledWith(REALM_A, 'api');
+    expect(sign).not.toHaveBeenCalled();
+  });
+
   it('issues no token with a hash-based signature of another length', async () => {
     const { signer } = await setup({
       hybrid: true,

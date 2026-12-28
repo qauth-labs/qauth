@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
 import { parseRealmFile } from '@qauth-labs/realm-file';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { SeedResult } from '../admin/imports/seed';
 import {
+  openSecretsFile,
   parseSeedArguments,
   parseSeedFile,
   reportSeed,
@@ -44,6 +48,15 @@ describe('parseSeedArguments', () => {
       mode: 'rotate',
       dryRun: false,
     });
+  });
+
+  it('takes --secrets-file, and refuses an empty one', () => {
+    expect(parseSeedArguments(['--manifest=a.json', '--secrets-file=/run/s'])).toMatchObject({
+      secretsPath: '/run/s',
+    });
+    expect(() => parseSeedArguments(['--manifest=a.json', '--secrets-file='])).toThrow(
+      SeedUsageError
+    );
   });
 
   it('takes --sync and --dry-run', () => {
@@ -337,6 +350,47 @@ function resultOf(edit: Partial<SeedResult> = {}): SeedResult {
     ...edit,
   };
 }
+
+describe('the secrets file', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'qauth-secrets-test-'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('takes the secrets in place of standard output, for its owner alone', () => {
+    const path = join(dir, 'secrets.txt');
+    const { out, err, io } = captured();
+    const secrets = openSecretsFile(path);
+    expect(reportSeed(resultOf(), FILE, { ...io, secrets })).toBe(SEED_EXIT.done);
+    secrets.close();
+    expect([...out, ...err].join('\n')).not.toContain('svc-secret');
+    expect(out.join('\n')).toContain(path);
+    expect(out).toContain('  svc');
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(readFileSync(path, 'utf8')).toMatch(/^ {2}svc\n {4}secret: {6}svc-secret\n/m);
+  });
+
+  it('is never written over, and not left behind empty', () => {
+    const path = join(dir, 'secrets.txt');
+    openSecretsFile(path).close();
+    expect(existsSync(path)).toBe(false);
+    writeFileSync(path, 'mine');
+    expect(() => openSecretsFile(path)).toThrow('EEXIST');
+    expect(readFileSync(path, 'utf8')).toBe('mine');
+  });
+
+  it('is one of its own where standard output is stored, without the flag', () => {
+    const secrets = openSecretsFile(undefined);
+    const own = dirname(secrets.path);
+    try {
+      expect(statSync(own).mode & 0o777).toBe(0o700);
+    } finally {
+      secrets.close();
+    }
+    expect(existsSync(own)).toBe(false);
+  });
+});
 
 describe('reportSeed', () => {
   it('keeps the secret block a reader of the report takes a secret from', () => {

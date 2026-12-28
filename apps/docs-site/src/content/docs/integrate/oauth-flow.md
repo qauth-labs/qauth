@@ -186,13 +186,19 @@ issued to your client, verified with the realm's keys and accepted expired,
 and names its `sub`. When both are sent, `id_token_hint` decides. A hint only
 picks among the accounts this browser is already signed in to: it never
 signs anyone in, and an `id_token_hint` that does not verify, or was issued
-to another client, names no signed-in account. `max_age` applies to the
+to another client, names no signed-in account. When the person signs in to
+another account than the one a valid `id_token_hint` names, your client gets
+`login_required` and no code; to go on with that account, ask again without the
+hint. `prompt=create` reads no hint. `max_age` applies to the
 account chosen. The errors go to the `redirect_uri` with `state` and `iss`,
 as any authorization error does. Under `prompt=none`, a `login_hint` whose
-account needs a sign-in, a consent or another interaction, or for which the
-request is refused, gets the same `login_required` as one that names no
-signed-in account, so a guess tells a
-client nothing about the browser's accounts. The account a request goes on
+account needs a sign-in, a consent or another interaction gets the same
+`login_required` as one that names no signed-in account, so a guess tells a
+client nothing about the browser's accounts. For the same reason, a request your
+client may not make (an agent scope above its cap, a QAuth API audience it does
+not list) is refused before QAuth reads the browser's accounts, and a request
+whose consent screen cannot be shown ends on a page of QAuth, with a link back to
+your `redirect_uri`. The account a request goes on
 with becomes the one the browser acts as once a code is issued for it, or the
 consent page shows it: a request answered with an error leaves the browser
 as it was.
@@ -270,7 +276,8 @@ the account gives after it adds `["pop","mfa"]` beside the claim.
 
 `qauth_link=<type>` links an account of one of the realm's upstream identity
 providers to the person's QAuth account (#670), as the account console's
-"Link an account" does. The browser goes to that provider first, then the
+"Link an account" does. The browser goes to that provider first. A hosted page
+then says which account there it is, in a short form (`a…@gmail.com`), and the
 person signs in to their QAuth account again, under its MFA policy, whatever
 session the browser already has: a session never links an account on its own
 (NIST SP 800-63C-4 §5.4). That sign-in takes the account's own factors, or
@@ -794,7 +801,9 @@ curl -s -X POST http://localhost:3000/oauth/token \
   (`client_credentials_scopes` in the seed manifest): a scope outside that list
   is refused with `invalid_scope` even though the client holds it, so the
   scopes its users grant it never reach a token that names no user. A client
-  without the list may request any scope of `scopes`, except a CIMD client,
+  without the list may request any scope of `scopes`. Its owner cannot add the
+  grant to a client that holds a scope or an audience an operator gave it; an
+  administrator adds it, with the list. The exception is a CIMD client,
   whose document chose the grant: it gets no `client_credentials` token until
   the operator lists the scopes in its `cimd_clients` entry
   ([Tokens a CIMD client gets as itself](/operate/docker/#tokens-a-cimd-client-gets-as-itself)).
@@ -1148,6 +1157,9 @@ Rules and guarantees:
   confidential-client requirement, this prevents an attacker from minting a
   delegated token from any captured user token plus a known agent `client_id`.
   The subject user must also exist and be enabled.
+  A CIMD agent's `client_id` is a URL, which any client may name as its
+  `resource`, so for it that is not enough: the token must be its own, or of a
+  client whose configured audience, which an operator sets, lists the agent.
 - **Down-scoping only.** `scope` must be a subset of the subject token's scope
   (else `invalid_scope`); omit it to inherit the full set. `resource` /
   `audience` must fall within the subject token's `aud` (else `invalid_target`).
@@ -1407,7 +1419,8 @@ What happens:
   session ends at once: QAuth revokes it, takes it out of the session cookie,
   which keeps the browser's other accounts signed in (#548) and is cleared
   when none is left, and goes back to the registered URI with `state`, or
-  shows "You are signed out". The hint's `sid` must be that session's: a
+  shows "You are signed out", or, while the browser keeps other accounts, "This
+  account is signed out" with a link to sign out of them too. The hint's `sid` must be that session's: a
   hint from another session of the account,
   or one without `sid` (an ID token minted before ID tokens carried it), is
   suspect (§2) and gets the confirmation step. So does a hint of an app that
@@ -1543,8 +1556,10 @@ curl -s -X POST http://localhost:3000/oauth/revoke \
 **It always returns `200` with an empty body on success** — including when the
 token was already expired, already revoked, or simply never existed (RFC 7009
 §2.2). That is deliberate: a distinguishable response would let a caller probe
-which tokens are valid. The **only** non-200 outcome is `invalid_client` (§2.2.1)
-when client authentication fails.
+which tokens are valid. The non-200 outcomes are `invalid_client` (§2.2.1)
+when client authentication fails, and `503` `temporarily_unavailable` with
+`Retry-After` when the server cannot check the token now: it may still be valid,
+so send the request again.
 
 Revoking a refresh token also revokes its whole rotation family, so a stolen
 descendant cannot be replayed.
@@ -1553,14 +1568,14 @@ descendant cannot be replayed.
 
 Every way of ending a grant stops new tokens being minted from it:
 
-| Revocation                                                          | Ends                                                                                                                              |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `/oauth/revoke` with a refresh token                                | That token's whole rotation family                                                                                                |
-| A replayed refresh token, or a replayed authorization code          | The whole rotation family, and every access token issued in it or from the code (denylisted by `jti` until it would have expired) |
-| `/oauth/revoke` with an access token                                | That access token (denylisted by `jti` until it would have expired)                                                               |
-| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`) | The user's refresh tokens and unredeemed authorization codes for that client                                                      |
-| "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)    | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token            |
-| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))  | One browser session and its unredeemed authorization codes; no refresh token                                                      |
+| Revocation                                                          | Ends                                                                                                                                                                       |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/oauth/revoke` with a refresh token                                | That token's whole rotation family                                                                                                                                         |
+| A replayed refresh token, or a replayed authorization code          | The whole rotation family, and every access token issued in it or from the code, and those an agent exchanged for them (denylisted by `jti` until they would have expired) |
+| `/oauth/revoke` with an access token                                | That access token (denylisted by `jti` until it would have expired)                                                                                                        |
+| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`) | The user's refresh tokens and unredeemed authorization codes for that client                                                                                               |
+| "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)    | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token                                                     |
+| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))  | One browser session and its unredeemed authorization codes; no refresh token                                                                                               |
 
 **Otherwise, access tokens already issued under the grant are not reached.**
 They are stateless JWTs and stay valid until `exp` wherever they are accepted:

@@ -372,7 +372,10 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     expect(byEditor.statusCode).toBe(403);
     expect(byEditor.json()).toMatchObject({ code: 'forbidden' });
 
-    const securityAdmin = await adminWith('security-admin', 'qauth:admin:security');
+    const securityAdmin = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:security'
+    );
     const unapproved = await verify(realm.id, userId, securityAdmin);
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
@@ -400,7 +403,7 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     const userId = await unconfirmedAccount('verify-disabled@example.com');
     const realm = await defaultRealm();
     await app().repositories.users.update(realm.id, userId, { enabled: false });
-    const requester = await adminWith('security-admin', 'qauth:admin:security');
+    const requester = await adminWith('security-admin', 'qauth:admin:read qauth:admin:security');
 
     const filed = await send(
       'POST',
@@ -421,7 +424,7 @@ describe('users.verify and the host command (#1052, real containers)', () => {
   it('refuses an approved verification when the account changed after it was filed', async () => {
     const userId = await unconfirmedAccount('verify-moved@example.com');
     const realm = await defaultRealm();
-    const requester = await adminWith('security-admin', 'qauth:admin:security');
+    const requester = await adminWith('security-admin', 'qauth:admin:read qauth:admin:security');
     const approvalId = await fileAndApprove(realm.id, userId, requester);
 
     // A credential the approver never saw.

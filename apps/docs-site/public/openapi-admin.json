@@ -5094,7 +5094,7 @@
       "post": {
         "operationId": "plugins.update",
         "summary": "Replace an AuthMethod plugin's configuration in the realm",
-        "description": "Names the version of the state it replaces in its body (412 when the state moved). Secret members are named under secrets with values secrets.seal sealed for plugins.update, the member /secrets/<path> (the path escaped as a JSON Pointer token) and the params { plugin }, never in the clear.",
+        "description": "Names the version of the state it replaces in its body (412 when the state moved), and its ETag in If-Match (428 without it). An approver is shown every member it adds, changes or removes, whole, so a configuration too large to show is refused (422). Secret members are named under secrets with values secrets.seal sealed for plugins.update, the member /secrets/<path> (the path escaped as a JSON Pointer token) and the params { plugin }, never in the clear.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5182,6 +5182,15 @@
             "name": "plugin",
             "required": true,
             "description": "The plugin's name: its AuthMethod id, such as `corp-sso`."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
           }
         ],
         "security": [
@@ -5399,6 +5408,26 @@
               }
             }
           },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -5426,7 +5455,7 @@
       "post": {
         "operationId": "plugins.enable",
         "summary": "Enable an AuthMethod plugin in the realm",
-        "description": "Names the version of the state it enables in its body (412 when the state moved), so an approved enable never runs against a config its approver never saw.",
+        "description": "Names the version of the state it enables in its body (412 when the state moved), and its ETag in If-Match (428 without it), so an approved enable never runs against a config its approver never saw. An approver is shown the whole config it turns on, so one too large to show is refused (422).",
         "requestBody": {
           "required": true,
           "content": {
@@ -5471,6 +5500,15 @@
             "name": "plugin",
             "required": true,
             "description": "The plugin's name: its AuthMethod id, such as `corp-sso`."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
           }
         ],
         "security": [
@@ -5680,6 +5718,26 @@
           },
           "421": {
             "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27482,7 +27540,7 @@
       "delete": {
         "operationId": "serviceAccounts.delete",
         "summary": "Delete a service account",
-        "description": "Deletes the service account, its client and its account, with its admin grants: its tokens make no admin call from the next request on. A security operation: it needs serviceAccounts.security and an approval. Idempotent by id: an id the operator realm does not hold answers 204 and changes nothing. 404 for any realm but the operator realm.",
+        "description": "Deletes the service account, its client and its account, with its admin grants: its tokens make no admin call from the next request on. A security operation: it needs serviceAccounts.security and an approval. Idempotent by id: an id the operator realm does not hold answers 204 and changes nothing. 409 while an entry of the realm policy admin.workloadIssuers names the service account: remove the entry first. 404 for any realm but the operator realm.",
         "requestBody": {
           "required": false,
           "content": {
@@ -28514,7 +28572,7 @@
       "post": {
         "operationId": "keys.retire",
         "summary": "Retire a key in an emergency",
-        "description": "Retires a key that signs tokens, a token_signing or an ml_dsa_token_signing one, that may be compromised, at once (#1510, #551, ADR-019 Decision 9), with the rest of its hybrid set. In the call's transaction the keys leave the realm's JWKS, a new key signs in place of an active one with no pre-publication, every refresh token of the realm created or used since the key began to sign is revoked and the unredeemed codes minted since then are spent. Once it committed, every node refuses every token the keys signed within seconds, whatever its expiry, and the sessions used since then end in batches, each client with a backchannel_logout_uri told: sessionRevocation is that sign-out, whose progress realms.sessionRevocations.get reads. keys.get says before what a retirement would end. Recorded as key.emergency_retired, once per key, which every event route sends. It cannot be undone. A server whose key variable, such as JWT_PRIVATE_KEY, still holds a retired key refuses to start, so remove the variable before the next restart. A security operation with the effect key-custody (ADR-019 Decision 7): it needs keys.security and an approval, filed with approvals.create for exactly this key; where the realm's mandatory set lists it, or keys.rotate or a bulk sign-out, two admins approve. If-Match names the key's ETag, as keys.get answers it (428 without it, 412 when it moved). 409 for a key of another purpose and for one retired so already. 503 on a process of the admin role that does not run the signer, which alone holds the KEK a new key is sealed under; the approval stays unused, and auth-server:keys:retire on the signer's host retires the key. It takes no body, or an empty object.",
+        "description": "Retires a key that signs tokens, a token_signing or an ml_dsa_token_signing one, that may be compromised, at once (#1510, #551, ADR-019 Decision 9), with the rest of its hybrid set. In the call's transaction the keys leave the realm's JWKS, a new key signs in place of an active one with no pre-publication, every refresh token of the realm created or used since the key began to sign is revoked and the unredeemed codes minted since then are spent. Once it committed, every node refuses every token the keys signed within seconds, whatever its expiry, and the sessions used since then end in batches, each client with a backchannel_logout_uri told: sessionRevocation is that sign-out, whose progress realms.sessionRevocations.get reads. keys.get says before what a retirement would end. Recorded as key.emergency_retired, once per key, which every event route sends. It cannot be undone. A server whose key variable, such as JWT_PRIVATE_KEY, still holds a retired key refuses to start, so remove the variable before the next restart. A security operation with the effect key-custody (ADR-019 Decision 7): it needs keys.security and an approval, filed with approvals.create for exactly this key; where the realm's mandatory set lists it, or keys.rotate or a bulk sign-out, two admins approve. If-Match names the key's ETag, as keys.get answers it (428 without it, 412 when it moved). 409 for a key of another purpose and for one retired so already. 503 on a process of the admin role that does not run the signer, which alone holds the KEK a new key is sealed under; the approval stays unused, and auth-server:keys:retire on the signer's host retires the key. 429 past 12 retirements of the realm in an hour; the approval stays unused then too, and the command has no such limit. It takes no body, or an empty object.",
         "requestBody": {
           "required": false,
           "content": {
@@ -31820,7 +31878,7 @@
             "type": "object",
             "properties": {
               "provider": {
-                "description": "Which transport sends the realm mail: mock (logs only), resend or smtp. null gives it its default; the merged value is checked against the policy schema (422)."
+                "description": "Which transport sends the realm mail: mock (delivers nothing), resend or smtp. null gives it its default; the merged value is checked against the policy schema (422)."
               },
               "fromAddress": {
                 "description": "The address the realm mail is sent from. null gives it its default; the merged value is checked against the policy schema (422)."
@@ -41243,7 +41301,7 @@
                       "propertyNames": {
                         "type": "string",
                         "maxLength": 128,
-                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.(?:connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\\.confirm|deletion|linked-sign-ins\\.(?:what|remove|wallet\\.remove)|passkeys\\.remove|recovery-codes\\.regenerate|security-log\\.report|sessions\\.everywhere|totp\\.remove)(?:\\.|$))(?!ui\\.confirm-dialog(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
                       },
                       "additionalProperties": {
                         "type": "string",
@@ -42486,7 +42544,7 @@
                       "propertyNames": {
                         "type": "string",
                         "maxLength": 128,
-                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.(?:connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\\.confirm|deletion|linked-sign-ins\\.(?:what|remove|wallet\\.remove)|passkeys\\.remove|recovery-codes\\.regenerate|security-log\\.report|sessions\\.everywhere|totp\\.remove)(?:\\.|$))(?!ui\\.confirm-dialog(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
                       },
                       "additionalProperties": {
                         "type": "string",
@@ -43646,7 +43704,7 @@
                       "propertyNames": {
                         "type": "string",
                         "maxLength": 128,
-                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                        "pattern": "^(?!ceremony\\.(?:consent|logout|approval|device\\.confirm)(?:\\.|$))(?!account\\.(?:connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\\.confirm|deletion|linked-sign-ins\\.(?:what|remove|wallet\\.remove)|passkeys\\.remove|recovery-codes\\.regenerate|security-log\\.report|sessions\\.everywhere|totp\\.remove)(?:\\.|$))(?!ui\\.confirm-dialog(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
                       },
                       "additionalProperties": {
                         "type": "string",

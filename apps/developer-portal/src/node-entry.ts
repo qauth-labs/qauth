@@ -7,6 +7,7 @@
  * `node_modules`.
  * It serves the built client assets from `public/` and hands every other
  * request to Start's fetch handler: pages, server functions, redirects, 404s.
+ * Every answer carries the portal's security headers (`server/handler.ts`).
  *
  * Listens on PORT (default 3000) and HOST (default: all interfaces), the same
  * variables the Nitro build honoured. Request bodies are capped at 1 MiB.
@@ -19,37 +20,19 @@
  * page says so. With them, the server checks the system client's row before it
  * listens (ADR-017 F0) and refuses to start on any other row shape.
  */
-import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { serve } from 'srvx';
-import { staticMiddleware } from 'srvx/static';
 import serverEntry from 'virtual:tanstack-start-server-entry';
 
 import { portalConfig } from './server/config';
+import { createPortalHandler, MAX_REQUEST_BODY_BYTES } from './server/handler';
 import { type PortalAuth, portalAuth, portalLogger } from './server/portal-auth';
 import { refuseRemovedPortalSettings } from './server/settings';
 import { awaitClientRow } from './server/startup-check';
 import { parsePortalTrustProxy } from './server/trust-proxy';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
-
-// Vite gives everything under /assets a content hash in its name, so a hit can
-// be cached for good. Anything else in public/ keeps revalidating. A miss falls
-// through to Start, which renders the 404 page without any of these headers.
-const hashedAssets = staticMiddleware({ dir: publicDir, maxAge: 31_536_000, immutable: true });
-const otherFiles = staticMiddleware({ dir: publicDir });
-
-// public/'s other top-level entries (none today; Vite copies an app public/ dir
-// here if one is added), read once. Every other path goes straight to Start, so
-// rendering a page costs no filesystem lookups: probing public/ for `/login`
-// (login, login.html, login/index.html) cut SSR throughput under concurrency.
-const otherEntries = new Set(readdirSync(publicDir).filter((name) => name !== 'assets'));
-
-// The largest request body the portal reads. Server functions take small JSON
-// payloads (the largest, a client create or update, is a few KB), so 1 MiB
-// leaves ample room.
-const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 
 // The proxies whose X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Host
 // srvx believes (see server/trust-proxy.ts). With none listed, the client
@@ -84,6 +67,9 @@ if (auth === undefined) {
   }
 }
 
+// The sign-in and sign-out forms go on to the realm (`server/headers.ts`).
+const realmOrigin = auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
+
 serve({
   trustProxy,
   // srvx counts the bytes as the body streams in, with or without a
@@ -94,23 +80,14 @@ serve({
   // (Node's defaults: 300 s and 60 s), so a slow upload does not hold a
   // connection and its buffered body for long.
   node: { requestTimeout: 30_000, headersTimeout: 15_000 },
-  middleware: [
-    // A body declared larger than the limit is refused before any handler
-    // runs. `Connection: close` ends the connection after the response, so
-    // the server does not go on reading the body it refused.
-    (request, next) => {
-      const declaredLength = Number(request.headers.get('content-length'));
-      if (declaredLength > MAX_REQUEST_BODY_BYTES) {
-        return new Response(null, { status: 413, headers: { Connection: 'close' } });
-      }
-      return next();
-    },
-    (request, next) => {
-      const { pathname } = new URL(request.url);
-      if (pathname.startsWith('/assets/')) return hashedAssets(request, next);
-      if (otherEntries.has(pathname.split('/')[1] ?? '')) return otherFiles(request, next);
-      return next();
-    },
-  ],
-  fetch: (request) => serverEntry.fetch(request),
+  fetch: createPortalHandler({
+    publicDir,
+    render: (request) => serverEntry.fetch(request),
+    formTargets: realmOrigin === undefined ? [] : [realmOrigin],
+    log: (message, error) =>
+      portalLogger(
+        'error',
+        `${message}: ${error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value'}`
+      ),
+  }),
 });

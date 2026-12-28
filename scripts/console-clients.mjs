@@ -68,6 +68,19 @@ const signInClient = (origin, publicJwk) => ({
   jwks: { keys: [publicJwk] },
 });
 
+/**
+ * Where the realm tells the admin console that a session it signed in has
+ * ended (OpenID Connect Back-Channel Logout 1.0). The realm calls `https`
+ * alone, so a console on this machine's loopback registers none.
+ */
+const backchannelLogout = (origin) =>
+  origin.startsWith('https:')
+    ? {
+        backchannel_logout_uri: `${origin}/auth/backchannel-logout`,
+        backchannel_logout_session_required: true,
+      }
+    : {};
+
 async function main(args) {
   const { values } = parseArgs({
     args,
@@ -91,6 +104,7 @@ async function main(args) {
         client_id: 'admin-console',
         name: 'Admin console',
         ...signInClient(adminOrigin, admin.publicJwk),
+        ...backchannelLogout(adminOrigin),
         audience: ['urn:qauth:aud:admin:v1-rc.0'],
         scopes: ['openid', 'qauth:admin:read', 'qauth:admin:write', 'qauth:admin:security'],
       },

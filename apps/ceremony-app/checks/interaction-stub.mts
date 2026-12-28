@@ -1835,6 +1835,8 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   Record<string, unknown>
 >([
   [PASSWORD_ID, { identifier: ACCOUNT }],
+  [UPSTREAM_LINK_ID, { account: 'a…@example.com' }],
+  [UPSTREAM_LINK_EXISTING_ID, { account: 'a…@example.com' }],
   [PASSWORD_REFUSED_ID, { identifier: ACCOUNT }],
   [AGAIN_ID, { login_hint: ACCOUNT }],
   ...CONSENT_READS.map(([id]) => [id, { identifier: ACCOUNT }] as const),

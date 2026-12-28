@@ -376,13 +376,13 @@ describe('validateCimdUrl', () => {
     expect(fastify.store.size).toBe(0);
   });
 
-  it('says why a private address is refused', async () => {
+  it('says why a private address cannot be fetched', async () => {
     const fixture = { name: 'private', answer: { error: blockedEgress('10.0.0.1') } };
     answer(fixture);
 
     const { verdict, findings } = await validateCimdUrl(fastifyStub(fixture), REALM, URL_);
 
-    expect(verdict).toBe('refused');
+    expect(verdict).toBe('unavailable');
     expect(findings).toEqual([
       expect.objectContaining({
         code: 'fetch_address_not_public',

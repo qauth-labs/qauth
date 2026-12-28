@@ -16,6 +16,8 @@ afterEach(() => {
 });
 
 const LOGIN: PendingLogin = {
+  issuer: 'https://as.example.com',
+  clientId: 'client-0001',
   state: 's',
   nonce: 'n',
   codeVerifier: 'v'.repeat(43),
@@ -74,6 +76,8 @@ describe('asPendingLogin', () => {
     ['nothing', undefined],
     ['a string', 'login'],
     ['no state', { ...LOGIN, state: undefined }],
+    ['no issuer', { ...LOGIN, issuer: undefined }],
+    ['no client', { ...LOGIN, clientId: undefined }],
     ['a numeric verifier', { ...LOGIN, codeVerifier: 1 }],
     ['a string expiry', { ...LOGIN, expiresAt: '0' }],
     ['a fractional max_age', { ...LOGIN, maxAge: 1.5 }],

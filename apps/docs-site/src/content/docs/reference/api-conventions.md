@@ -389,13 +389,18 @@ nothing is filed or run, and the detail points at the
 [runbook](/reference/security-operations/#when-no-admin-can-approve). An approval filed for one
 approval does not approve a call the realm has since made mandatory (403 `approval_required`); the
 client files again. The rules in full are on the
-[Security operations](/reference/security-operations/#two-admin-approval) page. Service accounts
+[Security operations](/reference/security-operations/#two-admin-approval) page. When the call
+runs, each admin other than the requester who approved it must still be able to: an approval of
+one who was disabled since, or lost the grant, runs nothing (403 `approval_required`), and the
+client files again. Service accounts
 (#522) have no passkey: a human admin will approve in their place. Until they ship, every admin
 API caller is a human account.
 
 **Who reads.** Filing (`approvals.create`) and withdrawing (`approvals.cancel`) take the
 classification of the operation the approval is for: the caller needs every permission it
-declares, and `qauth:admin:security`. Reading (`approvals.get`) needs `approvals.read`, and only
+declares, and `qauth:admin:security`. Filing for an operation that reads state also needs the
+read permission of its area, such as `realms.read`, since the approval shows the values it
+replaces; `users.delete`, which shows its account masked, does not. Reading (`approvals.get`) needs `approvals.read`, and only
 the requester, an account that gave one of its approvals and an account that may still give one
 read an approval. Anyone else gets 404 `not_found`, exactly as for an id that does not exist.
 Listing (`approvals.list`, #1321) needs `approvals.read` too and shows the approvals the caller

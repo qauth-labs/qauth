@@ -46,6 +46,7 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
 // covers them. Here: what the route asks of them, and when.
 vi.mock('../../helpers/grant-access-tokens', () => ({
   recordGrantAccessToken: vi.fn(async () => undefined),
+  recordDelegatedAccessToken: vi.fn(async () => undefined),
   revokeGrantAccessTokens: vi.fn(async () => 0),
 }));
 
@@ -122,7 +123,11 @@ import {
   deviceCodeHash,
   startDeviceAuthorization,
 } from '../../helpers/device-authorization';
-import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
+import {
+  recordDelegatedAccessToken,
+  recordGrantAccessToken,
+  revokeGrantAccessTokens,
+} from '../../helpers/grant-access-tokens';
 import { emitUserEvent, userEventFor } from '../../helpers/user-events';
 import tokenRoute from './token';
 
@@ -1999,6 +2004,58 @@ describe('POST /oauth/token route — client_credentials grant', () => {
       expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
     });
   });
+  describe('a client named like a registered resource, with no audience of its own', () => {
+    it('gets no token for that resource, unless its audience lists it', async () => {
+      const { fastify, ctx } = createFastifyStub();
+      const resource = 'https://api.example.com/v1';
+      const client = {
+        id: 'client-uuid-1',
+        clientId: resource,
+        clientSecretHash: 'hash',
+        enabled: true,
+        grantTypes: ['client_credentials'],
+        scopes: ['read:foo'],
+        audience: null as string[] | null,
+      };
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockImplementation(
+        async () => client
+      );
+      Object.assign(fastify.repositories, {
+        protectedResources: {
+          listForRequest: async () => [
+            { resource, scopes: [], anyClient: true, clientIds: [], accessTokenSigningAlg: null },
+          ],
+        },
+      });
+      (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue('signed.jwt.token');
+      await tokenRoute(fastify);
+      const { handler } = ctx;
+      if (!handler) throw new Error('Handler missing');
+      const ask = (extra: Record<string, unknown> = {}) =>
+        handler(
+          {
+            body: {
+              grant_type: 'client_credentials',
+              client_id: resource,
+              client_secret: 'secret',
+              scope: 'read:foo',
+              ...extra,
+            },
+            ip: '127.0.0.1',
+            headers: { 'user-agent': 'vitest' },
+          },
+          createReply()
+        );
+      await expect(ask()).rejects.toBeInstanceOf(InvalidTargetError);
+      await expect(ask({ resource: [resource] })).rejects.toBeInstanceOf(InvalidTargetError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+
+      client.audience = [resource];
+      await expect(ask()).resolves.toMatchObject({ access_token: 'signed.jwt.token' });
+    });
+  });
+
   describe('a registered resource that asks for RS256 (#1177)', () => {
     function rsaClient(fastify: FastifyInstance) {
       (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
@@ -8011,6 +8068,27 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     );
   });
 
+  it('hands out no delegated token when its subject token was revoked meanwhile', async () => {
+    const { fastify, ctx, subjectPayload } = setupExchangeStub();
+    (subjectPayload as { jti?: string }).jti = 'replayed-jti';
+    vi.mocked(recordDelegatedAccessToken).mockImplementationOnce(async () => {
+      await fastify.redis.set('revoked-access-token:replayed-jti', '1');
+    });
+
+    await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(InvalidRequestError);
+    expect(recordDelegatedAccessToken).toHaveBeenCalledWith(
+      expect.anything(),
+      'delegated.jwt',
+      'replayed-jti'
+    );
+    expect(emitUserEventMock).not.toHaveBeenCalledWith(
+      expect.anything(),
+      TOKEN_ISSUED,
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
   it('rejects an actor_token whose jti is on the revocation denylist', async () => {
     const { fastify, ctx, subjectPayload } = setupExchangeStub();
     const actorPayload = { ...subjectPayload, jti: 'revoked-actor-jti' };
@@ -8046,6 +8124,46 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       { grantType: GRANT, error: 'server_error' },
       expect.objectContaining({ realmId: 'realm-1', clientId: AGENT_CLIENT_ID, actor: 'client' })
     );
+  });
+
+  describe('a CIMD agent whose client_id a request may name as its resource', () => {
+    const CIMD_AGENT = 'https://mcp.example.com/client.json';
+
+    /** The exchange by the CIMD agent of a token `issuedTo` got, whose stored audience is `audience`. */
+    async function exchangeBy(issuedTo: string, audience: string[] | null) {
+      const { fastify, ctx, client, subjectPayload } = setupExchangeStub({
+        subjectAud: [CIMD_AGENT],
+        bindAgentInAud: false,
+      });
+      const agent = { ...client, clientId: CIMD_AGENT, metadata: { registrationType: 'cimd' } };
+      const app = { ...client, id: 'app-row', clientId: 'original-app-client', audience };
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockImplementation(
+        async (_realm: string, clientId: string) => (clientId === CIMD_AGENT ? agent : app)
+      );
+      subjectPayload.clientId = issuedTo;
+      return { fastify, answer: invoke(fastify, ctx, exchangeRequest({ client_id: CIMD_AGENT })) };
+    }
+
+    it('may not exchange a token another client asked for that resource', async () => {
+      const { fastify, answer } = await exchangeBy('original-app-client', null);
+      await expect(answer).rejects.toThrow(InvalidRequestError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        TOKEN_REQUEST_FAILED,
+        { grantType: GRANT, error: 'invalid_request', reason: 'subject_token_audience_requested' },
+        expect.objectContaining({ clientId: CIMD_AGENT })
+      );
+    });
+
+    it('may exchange one of a client whose stored audience names it, and one of its own', async () => {
+      await (
+        await exchangeBy('original-app-client', [CIMD_AGENT])
+      ).answer;
+      await (
+        await exchangeBy(CIMD_AGENT, null)
+      ).answer;
+    });
   });
 
   it('mints a delegated token: sub=user, act.sub=agent, preserved scope+aud', async () => {

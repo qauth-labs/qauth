@@ -36,10 +36,11 @@ import { RealmSettingRow } from './settings';
 
 /**
  * A message key an override may replace, as the admin API checks it: never one of the consent, sign-out,
- * approval or device confirmation screen, or of who runs a connected app: QAuth's in every realm.
+ * approval or device confirmation screen, of who runs a connected app and what it may do, or of the
+ * confirmation of a security change: QAuth's in every realm.
  */
 export const OVERRIDE_KEY_PATTERN =
-  /^(?!ceremony\.(?:consent|logout|approval|device\.confirm)(?:\.|$))(?!account\.connected-apps\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\.|$))(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
+  /^(?!ceremony\.(?:consent|logout|approval|device\.confirm)(?:\.|$))(?!account\.(?:connected-apps\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\.confirm|deletion|linked-sign-ins\.(?:what|remove|wallet\.remove)|passkeys\.remove|recovery-codes\.regenerate|security-log\.report|sessions\.everywhere|totp\.remove)(?:\.|$))(?!ui\.confirm-dialog(?:\.|$))(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
 
 /** The longest override. */
 export const OVERRIDE_TEXT_MAX = 1000;

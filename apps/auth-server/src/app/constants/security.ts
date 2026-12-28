@@ -48,6 +48,12 @@ export const MIN_RESPONSE_TIME_MS = {
    * the key lookup and the signature check took.
    */
   TOKEN_INSPECT: 300,
+  /**
+   * A CIMD client whose metadata document cannot be fetched now (300ms): a host
+   * that does not resolve and one whose address is not public are one answer,
+   * not told apart by how long the lookup took.
+   */
+  CIMD_UNAVAILABLE: 300,
 } as const;
 
 /**

@@ -244,33 +244,35 @@ export const signerPlugin = fp<SignerPluginOptions>(
   { name: packageJson.name }
 );
 
-/** How long one realm's full queue is logged once, in ms. */
+/** How long one full queue is logged once, in ms. */
 const QUEUE_FULL_LOG_INTERVAL_MS = 10_000;
 
 /**
  * The log line of a full signing-pool queue (#1248): an `error`, with the
  * event name `pqc_hbs_signing_queue_full` for an operator's alert, at most
- * once per realm every {@link QUEUE_FULL_LOG_INTERVAL_MS}, with the count of
+ * once per realm and calling service role every {@link QUEUE_FULL_LOG_INTERVAL_MS}, with the count of
  * the refusals since the last line.
  */
 function queueFullLog(fastify: FastifyInstance): (event: SlhDsaQueueFull) => void {
-  const realms = new Map<string, { readonly at: number; suppressed: number }>();
+  const lines = new Map<string, { readonly at: number; suppressed: number }>();
   return (event) => {
     const at = Date.now();
-    const last = realms.get(event.realmId);
+    const key = `${event.realmId} ${event.caller}`;
+    const last = lines.get(key);
     if (last !== undefined && at - last.at < QUEUE_FULL_LOG_INTERVAL_MS) {
       last.suppressed += 1;
       return;
     }
     // Lines older than the interval no longer hold anything back.
-    for (const [realmId, line] of realms) {
-      if (at - line.at >= QUEUE_FULL_LOG_INTERVAL_MS) realms.delete(realmId);
+    for (const [name, line] of lines) {
+      if (at - line.at >= QUEUE_FULL_LOG_INTERVAL_MS) lines.delete(name);
     }
-    realms.set(event.realmId, { at, suppressed: 0 });
+    lines.set(key, { at, suppressed: 0 });
     fastify.log.error(
       {
         event: 'pqc_hbs_signing_queue_full',
         realmId: event.realmId,
+        caller: event.caller,
         queued: event.queued,
         capacity: event.capacity,
         closing: event.closing,

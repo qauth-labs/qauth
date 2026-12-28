@@ -26,7 +26,7 @@
     {
       "expect": {
         "url": "/ui/interaction/dXBkYXRlLWJsb2NrbGlzdGVkLWludGVyYWN0aW9uLTM",
-        "text": "It is a common password"
+        "text": "It is the password you have now, a common one"
       }
     },
     { "fill": { "label": "New password", "value": "a new horse battery staple" } },

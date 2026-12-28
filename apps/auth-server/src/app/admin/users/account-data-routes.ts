@@ -10,8 +10,10 @@ import { rfc3339 } from '../../api-conventions/time';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
 import { revokeConsentForUser } from '../../helpers/consent-management';
+import { sweepAfterSessionsEnded } from '../../helpers/ended-sessions-sweep';
 import { deleteSessionSideRecord } from '../../helpers/session-side-record';
 import { emitUserEvent } from '../../helpers/user-events';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -73,9 +75,9 @@ import { changeOf } from './credential-routes';
 
 const ACCOUNT_PATH = '/admin/v1-rc.0/realms/:realmId/users/:userId';
 
-const accountParams = z.object({ realmId: z.uuid(), userId: z.uuid() });
-const sessionParams = accountParams.extend({ sessionId: z.uuid() });
-const consentParams = accountParams.extend({ consentId: z.uuid() });
+const accountParams = z.object({ realmId: pathIdSchema, userId: pathIdSchema });
+const sessionParams = accountParams.extend({ sessionId: pathIdSchema });
+const consentParams = accountParams.extend({ consentId: pathIdSchema });
 
 const emptyBody = (id: string) =>
   z
@@ -325,6 +327,15 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
         realmId,
         ended.map(({ session }) => session.id)
       );
+      // The sessions lived on until the commit: what one opened meanwhile is
+      // swept once they have ended.
+      const server = request.server;
+      afterAdminCommit(request, () => {
+        tasks.run(
+          () => sweepAfterSessionsEnded(server, userId, ADMIN_SIGN_OUT_REVOKE_REASON),
+          'what the sessions an admin ended opened meanwhile was not ended'
+        );
+      });
       recordAdminChange(request, {
         change: {
           before: { userId, sessions: ended.map(({ session }) => session.id) },

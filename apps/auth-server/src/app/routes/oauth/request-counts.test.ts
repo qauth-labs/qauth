@@ -52,6 +52,8 @@ import revokeRoute from './revoke';
 import tokenRoute from './token';
 
 const LIMIT = 3;
+/** Whether every request fails on the server's side once its body is read. */
+let failBeforeHandler = false;
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 
 let app: FastifyInstance;
@@ -81,6 +83,7 @@ function client(clientId: string, extra: Record<string, unknown> = {}) {
 
 beforeEach(async () => {
   clients.clear();
+  failBeforeHandler = false;
   vi.clearAllMocks();
   app = Fastify({ logger: false });
   app.setValidatorCompiler(validatorCompiler);
@@ -105,6 +108,9 @@ beforeEach(async () => {
   supplyRequestRealm(app, testRealm({ id: 'realm-1' }));
   await app.register(errorHandler);
   await app.register(formbody);
+  app.addHook('preValidation', async () => {
+    if (failBeforeHandler) throw new Error('the pool is gone');
+  });
   await app.register(introspectRoute);
   await app.register(authorizeChallengeRoute);
   await app.register(tokenRoute);
@@ -127,6 +133,16 @@ function introspectAs(clientId: string) {
 
 describe('the introspection endpoint counts an address for every refused request', () => {
   const good = () => introspectAs('notes-rs');
+
+  it('but not for a fault of the server before the client is checked', async () => {
+    client('notes-rs');
+    failBeforeHandler = true;
+    for (let n = 0; n < LIMIT * 2; n += 1) {
+      expect((await good()).statusCode).toBe(500);
+    }
+    failBeforeHandler = false;
+    expect((await good()).statusCode).toBe(200);
+  });
 
   it.each([
     ['a body the schema refuses', 'a&b&c', FORM, 400],
@@ -441,6 +457,49 @@ describe('the token and revocation endpoints count an address for what proves no
       expect(refused.json()).toMatchObject({ error: 'invalid_request' });
     }
     expect((await redeemRefusedCode(secret)).statusCode).toBe(429);
+  });
+
+  it('does not count a body over the size limit, which a visitor may have made that long', async () => {
+    client('console');
+    for (const url of ['/token', '/revoke']) {
+      for (let n = 0; n < LIMIT * 2; n += 1) {
+        const refused = await app.inject({
+          method: 'POST',
+          url,
+          headers: FORM,
+          payload: 'a'.repeat(OAUTH_FORM_BODY_LIMIT_BYTES + 1),
+        });
+        expect(refused.statusCode, refused.body).toBe(413);
+      }
+    }
+    expect((await redeem('console', 'secret')).statusCode).toBe(400);
+    expect((await revoke('console')).statusCode).toBe(200);
+  });
+
+  it('counts a token too long to revoke by whether the client proves its credential', async () => {
+    client('console');
+    const revokeTooLong = (secret: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/revoke',
+        headers: FORM,
+        payload: new URLSearchParams({
+          token: 'x'.repeat(40_000),
+          client_id: 'console',
+          client_secret: secret,
+        }).toString(),
+      });
+    for (let n = 0; n < LIMIT * 2; n += 1) {
+      const refused = await revokeTooLong('secret');
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(refused.json()).toMatchObject({ error: 'invalid_request' });
+    }
+    expect((await revoke('console')).statusCode).toBe(200);
+    for (let n = 0; n < LIMIT; n += 1) {
+      wrongSecret();
+      expect((await revokeTooLong('wrong')).statusCode).toBe(400);
+    }
+    expect((await revoke('console')).statusCode).toBe(429);
   });
 
   it('counts a body the schema refuses', async () => {

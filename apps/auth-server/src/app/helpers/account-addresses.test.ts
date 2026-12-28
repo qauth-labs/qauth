@@ -30,7 +30,8 @@ interface Trace {
   readonly codeMail: unknown;
   /** The held change, as written to Redis. */
   readonly held: Record<string, unknown>;
-  readonly sendUncounted: ReturnType<typeof vi.fn>;
+  readonly countQuiet: unknown;
+  readonly addressChangeTaken: ReturnType<typeof vi.fn>;
 }
 
 /** Start a change to {@link NEW_ADDRESS}, whose password credential is `holder`'s. */
@@ -71,11 +72,10 @@ async function startWith(holder: { readonly userId: string } | undefined): Promi
   } as unknown as FastifyInstance;
 
   const sendCode = step('ask the send caps', () => ({ kind: 'accepted', passUsed: false }));
-  // Never settles: a start that waited for the notice would not answer, and
-  // only a taken address has one.
-  const sendUncounted = vi.fn(() => new Promise<never>(() => undefined));
+  // Only a taken address has one.
+  const addressChangeTaken = vi.fn();
   const deps = {
-    mailer: { sendCode, sendUncounted },
+    mailer: { sendCode, addressChangeTaken },
     digest: step('digest the code', () => 'hmac'),
   } as unknown as AddressChangeDependencies;
 
@@ -87,14 +87,18 @@ async function startWith(holder: { readonly userId: string } | undefined): Promi
     { use: 'sign_in', address: NEW_ADDRESS },
     NOW
   );
-  const [, input] = sendCode.mock.calls[0] as unknown as [unknown, { mail?: unknown }];
+  const [, input] = sendCode.mock.calls[0] as unknown as [
+    unknown,
+    { mail?: unknown; countQuiet?: unknown },
+  ];
   const [, , , held] = redisEval.mock.calls[0] as unknown as [string, number, string, string];
   return {
     steps,
     answer,
     codeMail: input.mail,
+    countQuiet: input.countQuiet,
     held: JSON.parse(held) as Record<string, unknown>,
-    sendUncounted,
+    addressChangeTaken,
   };
 }
 
@@ -121,14 +125,13 @@ describe('startAddressChange — a taken address costs what a free one does (#69
     const taken = await startWith({ userId: 'user-2' });
 
     expect(free.codeMail).toMatchObject({ template: 'code', purpose: 'confirm_address' });
-    expect(free.sendUncounted).not.toHaveBeenCalled();
+    expect(free.addressChangeTaken).not.toHaveBeenCalled();
     expect(free.held).toMatchObject({ address: NEW_ADDRESS, from: OWN_ADDRESS, taken: false });
 
     expect(taken.codeMail).toBeUndefined();
-    expect(taken.sendUncounted).toHaveBeenCalledExactlyOnceWith(REALM, NEW_ADDRESS, {
-      template: 'account_exists',
-      attempt: 'address_change',
-    });
+    expect(taken.addressChangeTaken).toHaveBeenCalledExactlyOnceWith(REALM, NEW_ADDRESS);
+    // Either way a quietly dropped start counts on the account's own limit.
+    expect([free.countQuiet, taken.countQuiet]).toEqual([true, true]);
     expect(taken.held).toMatchObject({ address: NEW_ADDRESS, from: OWN_ADDRESS, taken: true });
   });
 });

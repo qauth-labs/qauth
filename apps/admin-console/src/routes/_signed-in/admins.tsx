@@ -5,6 +5,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 import { useCallback, useId, useState } from 'react';
 
+import { AddedAdmin } from '../../components/added-admin';
 import {
   ChangeOutcome,
   ChangeReview,
@@ -86,7 +87,12 @@ type Editing =
 
 /** What the last change did, as the page says it. */
 type Outcome =
-  | { readonly kind: 'added'; readonly created: AdminSchemas.AdminAccountCreated }
+  | {
+      readonly kind: 'added';
+      readonly admin: AdminSchemas.AdminAccountCreated['admin'];
+      /** The one-time link, until the page is left. */
+      readonly enrolment: AdminSchemas.AdminAccountCreated['enrolment'] | null;
+    }
   | { readonly kind: 'granted' }
   | { readonly kind: 'removed'; readonly account: AdminRow | null }
   | { readonly kind: 'deleted' };
@@ -170,7 +176,7 @@ function AdminsScreen({
       apply: (result) => {
         const created = result.data as AdminSchemas.AdminAccountCreated;
         setRows((current) => [...current, rowOf(created.admin)]);
-        return { kind: 'added', created };
+        return { kind: 'added', ...created };
       },
     });
   };
@@ -275,7 +281,17 @@ function AdminsScreen({
 
   return (
     <>
-      {outcome === null ? null : <AdminsOutcome outcome={outcome} onDelete={reviewDelete} />}
+      {outcome === null ? null : (
+        <AdminsOutcome
+          outcome={outcome}
+          onForget={() =>
+            setOutcome((current) =>
+              current?.kind === 'added' ? { ...current, enrolment: null } : current
+            )
+          }
+          onDelete={reviewDelete}
+        />
+      )}
       {editing?.kind === 'review' ? (
         <ChangeReview
           heading={editing.heading}
@@ -357,31 +373,18 @@ function AdminsScreen({
 
 function AdminsOutcome({
   outcome,
+  onForget,
   onDelete,
 }: {
   readonly outcome: Outcome;
+  /** The page is left: drop the enrolment link the outcome holds. */
+  readonly onForget: () => void;
   readonly onDelete: (account: AdminRow) => void;
 }) {
   const { t } = useTranslator();
-  const time = useUtcTime();
   switch (outcome.kind) {
-    case 'added': {
-      const { admin, enrolment } = outcome.created;
-      return (
-        <ChangeOutcome>
-          <div className="flex flex-col gap-3">
-            <p>{t('admin.admins.added', { accountId: admin.id })}</p>
-            <CopyField label={t('admin.admins.enrolment-link')} value={enrolment.url} />
-            <p>{t('admin.admins.enrolment-expires', { time: time(enrolment.expiresAt) })}</p>
-            <p>
-              {admin.approvesFrom === null
-                ? t('admin.admins.approves.never')
-                : t('admin.admins.approves.from', { time: time(admin.approvesFrom) })}
-            </p>
-          </div>
-        </ChangeOutcome>
-      );
-    }
+    case 'added':
+      return <AddedAdmin admin={outcome.admin} enrolment={outcome.enrolment} onForget={onForget} />;
     case 'granted':
       return <ChangeOutcome>{t('admin.admins.granted')}</ChangeOutcome>;
     case 'removed':

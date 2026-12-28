@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmailOptions } from '../../types';
 import { MockEmailProvider } from './mock.provider';
@@ -118,5 +118,46 @@ describe('MockEmailProvider', () => {
     expect(result1.messageId).toBeDefined();
     expect(result2.messageId).toBeDefined();
     expect(result1.messageId).not.toBe(result2.messageId);
+  });
+
+  describe('outside development and tests', () => {
+    const MAIL: EmailOptions = {
+      to: 'ada@example.com',
+      subject: '482913 is your code',
+      text: 'Your code is 482913',
+      html: '<p>482913</p>',
+    };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    });
+
+    /** What the process printed for one mail sent under `nodeEnv`, and the copies it kept. */
+    async function sendUnder(nodeEnv: string | undefined) {
+      vi.stubEnv('VITEST', undefined);
+      vi.stubEnv('NODE_ENV', nodeEnv);
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const sender = new MockEmailProvider();
+      expect((await sender.sendEmail(MAIL)).success).toBe(true);
+      return { printed: JSON.stringify(log.mock.calls), kept: sender.getSentEmails() };
+    }
+
+    it.each(['production', undefined])(
+      'prints no address and no text, and keeps nothing, with NODE_ENV %s',
+      async (nodeEnv) => {
+        const { printed, kept } = await sendUnder(nodeEnv);
+        expect(printed).toContain('not delivered');
+        expect(printed).not.toContain('482913');
+        expect(printed).not.toContain('ada@example.com');
+        expect(kept).toEqual([]);
+      }
+    );
+
+    it('prints the mail in development, and keeps nothing', async () => {
+      const { printed, kept } = await sendUnder('development');
+      expect(printed).toContain('482913');
+      expect(kept).toEqual([]);
+    });
   });
 });

@@ -63,7 +63,7 @@ the patch makes:
 | -------------------------------------------------------------------- | ---------------------------------- |
 | the name, the description, `backchannelLogoutSessionRequired`        | `clients.write`                    |
 | `idTokenSignedResponseAlg`, the algorithm of the client's ID tokens  | `clients.write`                    |
-| a scope removed or added, a grant type or response type removed      | `clients.write`                    |
+| a scope removed or added¹, a grant type or response type removed     | `clients.write`                    |
 | a stricter environment, PKCE or DPoP switched on, a shorter lifetime | `clients.write`                    |
 | a lower introspection budget                                         | `clients.write`                    |
 | a sign-in policy of its own that asks for more                       | `clients.write`                    |
@@ -75,6 +75,10 @@ the patch makes:
 | a laxer environment, PKCE or DPoP switched off, a longer lifetime    | `clients.security` and an approval |
 | an introspection budget raised, set first, or given back (`null`)    | `clients.security` and an approval |
 | a sign-in policy of its own that asks for less, or given back        | `clients.security` and an approval |
+
+¹ A scope added to a first-party client needs `clients.security` and an
+approval, since no person is asked to consent to it, and so does one that
+widens what the client gets with `client_credentials`.
 
 A patch of both kinds needs both permissions, and one approval. Every patch
 needs `clients.read` too: it answers the client.

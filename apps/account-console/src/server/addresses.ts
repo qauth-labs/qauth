@@ -108,6 +108,7 @@ export async function loadAddresses(): Promise<ConsoleAddresses> {
  */
 export const ADDRESS_CHANGE_START: AccountAction = {
   input: addressStartInputOf,
+  confirmDetail: (input) => (input as { readonly address: string }).address,
   async run(api, input, { signIn }) {
     const { address } = input as { readonly address: string };
     const { authTime } = signIn;

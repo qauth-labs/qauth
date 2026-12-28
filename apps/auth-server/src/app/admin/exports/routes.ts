@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { MAX_IMPORT_CLIENTS, readImportState, TooManyClientsError } from '../imports/state';
+import { pathIdSchema } from '../path-id';
 import { ADMIN_SECURITY_SCHEME, adminTransaction, requestAdminCaller } from '../pipeline';
 import { EXPORT_OPERATION_IDS } from './operations';
 import { exportRealmFile, realmFileDisposition, RealmFileExportError } from './realm-file';
@@ -38,7 +39,7 @@ import { exportRealmFile, realmFileDisposition, RealmFileExportError } from './r
 /** The path of a realm's realm file, as the admin listener routes it. */
 const REALM_FILE_PATH = '/admin/v1-rc.0/realms/:realmId/realm-file';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 /** What a realm that cannot be exported is answered with. */
 export const REALM_NOT_EXPORTABLE_MESSAGE =

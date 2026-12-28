@@ -428,7 +428,8 @@ a reset link for them.
 Any link, and every sign-in or reset in progress, stops working. For an
 account with no password, a new set-up link goes to the new address. The old
 address is told. An address another account's password signs in with is
-refused with `409`.
+refused with `409`. The approver sees the new address whole, and the old one
+masked; the approval keeps both so for [90 days](/operate/observability/#approval-retention).
 
 **Remove a credential** (`users.passkeys.delete`, `users.totp.delete`,
 `users.recoveryCodes.delete`, `users.linkedAccounts.delete`;
@@ -506,14 +507,16 @@ place. An account that holds a usable authenticator app or a passkey has done
 sign-in clears it and asks nothing. An action leaves the account's list once
 the person has done it. A new password asked for this way ends the account's
 other sessions, its refresh tokens and its unused reset link, as any change of
-the password does, and the sign-in goes on. A sign-in on a client that cannot show the step, such
+the password does, and the sign-in goes on. The current password is not taken as
+the new one. A sign-in on a client that cannot show the step, such
 as the first-party login endpoint's set-up, is sent to the hosted pages.
 
 A required action adds a duty and takes no protection away, so it is a write:
 no approval, no `If-Match`. Requiring an action the account owes already keeps
 the first request and answers `changed: false`. The list shows each action
 once, with who asked first (an admin, or the person reporting a sign-in that
-was not theirs) and when. Clearing one an admin asked for answers `204`; an
+was not theirs) and when; an action an admin asked for that the person then
+reported too is listed as reported. Clearing one an admin asked for answers `204`; an
 `update_password` the person asked for is cleared only by a new password
 (`409`). `complete_profile` shows the person the
 [profile details](/integrate/hosted-ui/#the-profile-details) that are theirs to
@@ -619,7 +622,8 @@ amended 2026-11-08). The verification:
 ### Through the admin API
 
 `users.verify` is a security operation: it needs the permission
-`users.security`, so a token with `qauth:admin:security`, and an approval
+`users.security`, so a token with `qauth:admin:security`, and an approval,
+whose filing needs `users.read` and `qauth:admin:read` too
 ([security operations](/reference/security-operations/)). File the approval
 with the account in `params` and an empty body. The approver sees the
 account, its credentials with the proof each holds, and the reason you give:

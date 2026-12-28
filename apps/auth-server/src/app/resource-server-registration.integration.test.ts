@@ -544,5 +544,19 @@ describe("a developer's resource server (#605, real containers)", () => {
     expect(created.json<ResourceServerBody>().status).toBe('approved');
     await machineClient(NOTES);
     expect((await tokenRequest(NOTES)).statusCode).toBe(200);
+
+    // No admin vouched for it: a client whose metadata document is at that
+    // URL is still one the realm resolves. Once disabled, it is not.
+    const { id } = created.json<ResourceServerBody>();
+    // Imported here: the module reads the environment the harness sets.
+    const { isReservedCimdClientId } = await import('./helpers/client-resolution');
+    const realmRow = await app().repositories.realms.findByName(E2E_REALM_NAME);
+    if (!realmRow) throw new Error('default realm missing');
+    const reserved = () => isReservedCimdClientId(app(), realmRow, NOTES);
+    expect(await reserved()).toBe(false);
+    await app().dbPool.query("UPDATE protected_resources SET status = 'disabled' WHERE id = $1", [
+      id,
+    ]);
+    expect(await reserved()).toBe(true);
   });
 });

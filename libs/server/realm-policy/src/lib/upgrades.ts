@@ -249,6 +249,52 @@ export const PASSWORD_LADDER_UPGRADE: PolicySchemaUpgrade = Object.freeze({
   },
 });
 
+/** The messages 1-rc.8 takes from the overrides: each key, and every key under it. */
+const NEWLY_PROTECTED_MESSAGES: readonly string[] = [
+  'account.connected-apps.scope',
+  'account.connected-apps.scopes',
+  'account.connected-apps.remove',
+  'account.action.confirm',
+  'account.deletion',
+  'account.linked-sign-ins.what',
+  'account.linked-sign-ins.remove',
+  'account.linked-sign-ins.wallet.remove',
+  'account.passkeys.remove',
+  'account.recovery-codes.regenerate',
+  'account.security-log.report',
+  'account.sessions.everywhere',
+  'account.totp.remove',
+  'ui.confirm-dialog',
+];
+
+/**
+ * 1-rc.7 to 1-rc.8 (#1508): an override reaches no message that says what a
+ * connected app may do, or that asks the person to confirm a security change
+ * (`groups/localization.ts`). A stored override of one is removed, so the page
+ * shows QAuth's own words; a locale left with none is removed with it. A
+ * member that is no such key, and a value the schema refuses, are left as they
+ * are. A previous release's node reads the result as it reads any overrides,
+ * so the change may roll.
+ */
+export const PROTECTED_MESSAGES_UPGRADE: PolicySchemaUpgrade = Object.freeze({
+  from: '1-rc.7',
+  to: '1-rc.8',
+  upgrade(document: Record<string, unknown>): Record<string, unknown> {
+    const group = document['localization'];
+    const overrides = isPlainObject(group) ? group['overrides'] : undefined;
+    if (!isPlainObject(overrides)) return document;
+    for (const [locale, messages] of Object.entries(overrides)) {
+      if (!isPlainObject(messages)) continue;
+      const taken = Object.keys(messages).filter((key) =>
+        NEWLY_PROTECTED_MESSAGES.some((name) => key === name || key.startsWith(`${name}.`))
+      );
+      for (const key of taken) delete messages[key];
+      if (taken.length > 0 && Object.keys(messages).length === 0) delete overrides[locale];
+    }
+    return document;
+  },
+});
+
 /**
  * The upgrades of QAuth's realm policy registry, one per version change,
  * oldest first, from {@link FIRST_REALM_POLICY_SCHEMA_VERSION}. The release
@@ -263,6 +309,7 @@ export const REALM_POLICY_UPGRADES: readonly PolicySchemaUpgrade[] = Object.free
   STEP_UP_WINDOW_FLOOR_UPGRADE,
   DISPLAY_NAME_FIELD_UPGRADE,
   PASSWORD_LADDER_UPGRADE,
+  PROTECTED_MESSAGES_UPGRADE,
 ]);
 
 /**

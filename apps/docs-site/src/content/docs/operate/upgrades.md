@@ -4281,8 +4281,23 @@ wait. A consent already past that limit keeps its scopes and forgets its
 resources, so the person is asked again. From this version a consent remembers at
 most 100 resources, and about 64 KiB of them.
 
-There is nothing to do. On a large deployment, run the migrations at a quiet
-time.
+Run the migrations at a quiet time.
+
+### This release's migrations can meet running nodes in a deadlock
+
+The runner applies every pending migration in one transaction, and holds each
+table it changed until the end. Migration 0132 locks `authorization_codes` and
+0134 then asks for `sessions`; a node of the previous release that issues a code
+takes the two in the opposite order. From 0.3.1, migrations 0107, 0109 and 0110
+meet a sign-in or a code exchange the same way. Postgres then ends one side with
+`deadlock detected`: either that one sign-in or exchange fails, and the person or
+the app tries again, or the migration run fails with nothing applied. **If the
+run fails so, run it again.** To avoid it, stop the nodes of the previous release
+before the run.
+
+The run also holds `oauth_clients` from migration 0107 to its end. While it does,
+every request that reads a client waits, token requests included, and migration
+0138 reads the whole event log in that time.
 
 ### Sign-ins with a wallet or an upstream provider may ask for one more step
 
@@ -4493,6 +4508,13 @@ that has no consent, code, refresh token or session, and no scopes from an
 operator, has a day to obtain a token; then the hourly `purge-expired` job
 deletes it. No role needs a new grant.
 
+### An index for the account security log
+
+Migration 0140 adds an index on `events` and replaces the function that reads a
+page of the account security log, with the same answers. Building the index
+reads `events` once and locks its writes until the migration commits, so on a
+large table run the upgrade at a quiet hour. No role needs a new grant.
+
 ### The size of a realm file import
 
 An import through the admin API takes a file of at most 5,000 entries and makes
@@ -4506,6 +4528,174 @@ At most `PASSWORD_SIGN_IN_QUEUE_LIMIT` sign-ins (64 when unset) wait for a
 password check in one process. Past it a sign-in is answered that the service is
 busy (`503` with `Retry-After`), which counts as no failed attempt. Raise it for
 a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
+
+### Clients: secrets, the client credentials grant and API keys
+
+- A client moved onto a secret method, or off one, keeps none of its secrets,
+  through every API and the realm file. After a move onto one, add a secret. A
+  client that was moved back before the upgrade keeps what it holds: retire a
+  secret you no longer use.
+- A client's owner cannot add `client_credentials` to a client that holds a
+  scope or an audience an administrator gave it. An administrator adds the
+  grant, with the scopes it covers. A client that has the grant keeps it.
+- A client holds at most 100 static API keys that work. One with more keeps them
+  and mints no other until enough are revoked. `GET /api/clients/{id}/api-keys`
+  answers at most 500 keys.
+- A CIMD agent exchanges another client's token only when that client's
+  configured audience lists the agent. In a chain that is the client the token
+  was last issued to: where agent B hands on to CIMD agent C, B's audience lists
+  C. List a URL in an audience only when its host may act as such an agent, or
+  register it as a protected resource.
+
+### The admin API: approvals, plugins, imports and service accounts
+
+- `plugins.update` and `plugins.enable` need `If-Match` with the `ETag` of the
+  plugin's last read: `428` without it, `412` once the plugin moved. The approver
+  sees every member they set or turn on, so a configuration that does not fit
+  the approval page (50 lines) is refused with `422`. **Before the upgrade,**
+  add the header to your scripts.
+- Filing an approval for an operation that shows the values it replaces also
+  needs the read permission of its area, such as `realms.read`. `users.delete` needs
+  none, since it shows the account masked. **Before the upgrade,** add the
+  permission to a custom role that holds only a `.security` one, and request
+  `qauth:admin:read` beside `qauth:admin:security`.
+- An approval of an admin who was disabled since, or lost the grant it was given
+  with, no longer runs the operation: file again. A caller whose grant ends while
+  its request is still arriving is refused.
+- A scope added to a first-party client needs `clients.security` and an
+  approval.
+- An import creates no client whose `client_id` is a protected resource's
+  indicator, a name in `urn:qauth:` or an account's id (`422`). A client that
+  exists under the indicator of a registered resource, and has no `audience`,
+  gets no `client_credentials` token (`invalid_target`): **before the upgrade,**
+  look for one, and list the resource in its `audience` in the seed manifest if
+  it should have tokens for it.
+- A realm file says which clients are suspended (`suspended`), and an import
+  creates them suspended. A client that is switched off is exported so too. An
+  earlier release refuses a file that holds the member. Clients created by an
+  earlier import are as they were: check any whose original was suspended.
+- An import takes at most 20,000 items in the lists inside its entries.
+- `serviceAccounts.delete` answers `409` while an entry of the realm policy
+  `admin.workloadIssuers` names the service account: remove the entry first.
+  **After the upgrade,** look for an entry whose service account is gone, and
+  remove it.
+- An account's security log lists changes an admin made with the account id in
+  upper case from the upgrade on; those recorded before stay under the id as it
+  was typed.
+
+### Keys, limits, logs and mail
+
+- The `mock` mail provider no longer writes a mail's text to the log in
+  production, or with `NODE_ENV` unset: it logs that a mail was not delivered. A
+  production server also logs a warning at boot for each realm on `mock`.
+  **Before the upgrade,** point a realm or a sandbox whose codes you read from
+  the log at `smtp`, such as a local mail catcher.
+- `HEAD` and `GET` of a route spend one count of its rate limit, and so do every
+  method of `/oauth/authorize`, `/oauth/userinfo` and `/oauth/end-session`. A
+  client that used both may reach the limit sooner: raise `USERINFO_RATE_LIMIT`
+  or `AUTHORIZE_RATE_LIMIT` if so. During a rolling upgrade the two releases
+  count apart.
+- `keys.retire` in the admin API answers `429` past 12 emergency retirements of a
+  realm in an hour. `auth-server:keys:retire` has no limit.
+- The internal listener closes the longest-waiting connection once 128 from one
+  address, or 256 in all, wait for their TLS handshake. Nodes behind one address
+  that open more than that at once connect again.
+- A person who starts more than 60 sign-ins a minute from other sites gets a page
+  with a button to continue. A ceremony app of your own needs no change.
+- The log line `pqc_hbs_signing_queue_full` names the service role in `caller`,
+  and is written once per realm and role.
+
+### The consoles, the portal and the consent page
+
+- The realm policy document is now `1-rc.8`: `localization.overrides` no longer
+  takes the texts that say what a confirmation in the account console does, such
+  as `account.passkeys.remove.title`. A stored override of one is dropped as the
+  realm is read, and a save that names one is refused. **Before the upgrade,**
+  take them out of your realm files.
+- The admin console takes the realm's logout notice at
+  `/auth/backchannel-logout`. **After the upgrade,** set the
+  **Back-channel logout URI** of the client `admin-console` to
+  `https://<your admin console>/auth/backchannel-logout`. The auth server must reach that host
+  at a public address. Without it the console works as before: signing out of the realm
+  leaves its session open for up to eight hours, so sign out in the console too.
+- A signed-in page of the admin console that another site or host opens shows a page with
+  a link first. Bookmarks, typed addresses and links in a mail program open as
+  before; a link in webmail or a chat in the browser takes one more click.
+- A client that names itself by a metadata document has a `client_id` of URI
+  characters alone (RFC 3986): one with a raw `\`, `^`, `|`, `` ` ``, `{` or `}` in
+  its query is refused. Its developer writes the character percent-encoded.
+- A change in the account console that asked for a new sign-in is made once the
+  person confirms it on the page they come back to.
+- A text of your own that quotes the consent page may say that "Allow" is
+  available after a second. A ceremony app of your own needs no change; hold its
+  "Allow" back the same way if it runs scripts.
+- The developer portal sends a strict Content Security Policy. A proxy that adds
+  scripts to its pages finds them refused.
+
+### The Node SDK, the seed, the reference proxy and the CLI
+
+- **`@qauth-labs/node`:** a sign-in that is under way while you deploy starts again
+  once, since a pending login now names its issuer and client. When your store
+  fails, you get a `LoginError` or a `SessionError` with the code
+  `store_unavailable`, not the store's own error: log that one in the store's
+  client. `sessions.create` can throw `session_ended`: send the person to sign in
+  again. A session store of your own takes two new optional methods, `markEnded`
+  and `endedAt`; add them so that a sign-out reaches a sign-in that is completing.
+- **`pnpm nx run infra-db:db:seed-oauth-clients`** writes new secrets to a file
+  that only you can read, and names it: a script that reads them from the output
+  passes `--secrets-file=<path>` and reads that file. The command in the image,
+  `node seed-oauth-clients.js`, prints them as before. **After the upgrade,**
+  delete the directory `.nx/cache` in a checkout you seeded from, and rotate the
+  secrets if others can read it: Nx keeps what a target printed there.
+- **The reference proxy** logs the path of a request without its query and
+  `Referer`, in a format of its own, and errors of a request only from the level
+  `crit` on. Adapt a tool that reads the access log. **After the upgrade,** delete
+  the old logs, or restrict who reads them. A proxy of your own should do
+  [the same](/operate/reverse-proxy/).
+- **The distributed reference deployment** publishes port 443 on IPv4 alone. If
+  you set `QAUTH_HTTPS_PUBLISH` to a port such as 8443, put the address
+  `0.0.0.0` and a colon before it.
+- **The `qauth` CLI** treats a CI job as no terminal, also where the runner gives
+  it one: a job that creates clients with a secret, or splits the operator realm,
+  needs `--print-secrets`.
+- **`qauth migrate`** gives `setup_mfa` to a person whose only second factor was
+  recovery codes. If you converted an export before and have not imported it,
+  convert it again.
+
+### Sign-in requests, first-party apps and wallets
+
+- A person who links an upstream account sees which account at the provider it is,
+  in a short form (`a…@gmail.com`), and the notice email names it too. A
+  `qauth_link` request therefore shows the `upstream_link` step after the
+  provider, with `create: false`, before the sign-in. A ceremony page of your own
+  that already serves that step needs no change; to show the account, read
+  `account` from the step's personal data.
+- When a person signs in to another account than the one a request's
+  `id_token_hint` names, the client gets `login_required` and no code. An app
+  that lets people change accounts sends the request again without the hint.
+- A request whose consent screen cannot be shown now ends on a page of QAuth with
+  a link back to the client's `redirect_uri`, not on a redirect.
+- `emailCodeAfterPassword: true` (`email_code_after_password` in a seed manifest)
+  is refused: the check it names is not built yet. **Before the upgrade,** look
+  for a first-party client that has it on, and set it to `false`. Until then the
+  client is not treated as first-party.
+- Linking a wallet asks for a sign-in with the account's strongest factor: a
+  passkey, else the authenticator app, else the password. A person who signed in
+  another way signs in once more. In a realm that turned the password off, an
+  account that still holds one and nothing stronger links a wallet only with a
+  recovery code.
+- With wallet federation on, a status list whose token has no `exp` is refused
+  once it is older than `OID4VP_STATUS_LIST_MAX_AGE` seconds, two days unless
+  set, and the credential with it. **Before the upgrade,** ask an issuer whose
+  lists have no `exp` how often it signs them, and set a longer age if needed.
+- Certificate chains of credential issuers, status lists and key attestations,
+  and the verifier's own chain at boot, are held to RFC 5280: a critical
+  extension QAuth does not know, or a chain longer than a CA's `pathlen`, is
+  refused. **Before the upgrade,** check your verifier certificate's chain; a
+  server whose own chain fails does not start.
+- A credential that discloses `key_storage`, or a part of it, selectively is
+  refused. Record a grade only for an issuer that puts it in plain claims; see
+  [wallet sign-in](/integrate/wallet-login/).
 
 ## Upgrading within 1.x
 

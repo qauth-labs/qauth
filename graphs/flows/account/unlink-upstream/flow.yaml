@@ -142,7 +142,7 @@ states:
       and refresh tokens of sign-ins through the provider ended. After the commit the sessions of those sign-ins end,
       the token's own excepted, and so does every sign-in in progress. The attributes the provider gave when it
       created the account stay.
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:454
+    source: apps/auth-server/src/app/helpers/upstream-links.ts:475
     invoke: { external: upstreamLinkStore }
     on:
       DONE:

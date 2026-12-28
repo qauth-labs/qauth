@@ -208,7 +208,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the page, by Back to the groups or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:81
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:88
 
   confirming:
     title: Ask the admin to confirm the change
@@ -284,7 +284,7 @@ states:
           source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:204
         - target: jobStarted
           say: "the job was started: the console loads the group's page on it with ?job= and ?done=job-started"
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:141
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:148
       FAIL.notRun:
         target: notMade
         say: >-
@@ -349,7 +349,7 @@ states:
   jobStarted:
     type: final
     title: Show the job that was started, on the group's page loaded again
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:662
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:670
     response:
       body:
         outcome: >-

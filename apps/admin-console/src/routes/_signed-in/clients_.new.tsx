@@ -311,6 +311,7 @@ function AdvancedForm({
           title={t('admin.clients.advanced.created')}
           clientId={created.clientId}
           clientSecret={created.clientSecret}
+          onForget={() => setCreated({ ...created, clientSecret: undefined })}
           onDone={() => {
             const target = usersHref(view, clientPath(created.id), { done: 'created' });
             setCreated(null);

@@ -42,7 +42,7 @@ import { emitUserEvent } from './user-events';
  * whether or not the new address is another account's sign-in address: the
  * same lookup, code and HMAC are made either way, and the request counts on
  * the same send caps. That account's owner gets the "account already exists"
- * notice and no code goes out, so the change cannot be confirmed. The caps
+ * notice, at most once a day, and no code goes out, so the change cannot be confirmed. The caps
  * count per account rather than per end-user IP: an account API request
  * comes from its caller's backend, whose address is no person's.
  *
@@ -115,7 +115,7 @@ export const ADDRESS_CODE_DIGITS = 8;
 /**
  * What the send caps key an address change's requests on in place of the
  * end-user IP: the account. Its per-IP tier then holds one account to ten
- * starts an hour, and its quiet tier one account and one address to three in
+ * starts an hour, a quietly dropped one included, and its quiet tier one account and one address to three in
  * fifteen minutes, whoever's backend sends them.
  */
 export function addressChangeSendKey(userId: string): string {
@@ -347,18 +347,16 @@ export async function startAddressChange(
       // A send-ceiling notice to a taken address's owner carries a reset pass.
       flow: 'reset',
       endUserIp: addressChangeSendKey(userId),
+      countQuiet: true,
     });
   } catch (cause) {
     throw storeUnavailable(fastify, cause);
   }
   if (sent.kind === 'capped') return { kind: 'capped', retryAfterSeconds: sent.retryAfterSeconds };
   if (taken) {
-    // A notice with no code: never counted and never suppressed (ADR-017
-    // Decision 5), sent after the answer as the code is.
-    deps.mailer.sendUncounted(realm, address, {
-      template: 'account_exists',
-      attempt: 'address_change',
-    });
+    // A notice with no code, sent after the answer as the code is, and once a
+    // day: whoever asks, however often, sends the owner no more.
+    deps.mailer.addressChangeTaken(realm, address);
   }
 
   const held: HeldAddressChange = {

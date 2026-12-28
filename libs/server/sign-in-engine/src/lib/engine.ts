@@ -78,6 +78,7 @@ import {
   type BreachedPasswordCheck,
   type Clock,
   type EmailCodeDigest,
+  type FactorType,
   type IdentifierDigest,
   type LadderCounter,
   type MeetableRequiredAction,
@@ -1747,7 +1748,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           ? { identifier: account.identifier }
           : {}),
         verified: [
-          ...state.transaction.verified,
+          // A passkey asked for again (a new one where a settled one is owed)
+          // stands in the place of the one before it.
+          ...state.transaction.verified.filter(
+            (step) => step.step !== 'webauthn_get' || read.step !== 'webauthn_get'
+          ),
           { step: read.step, params: read.params } as OfferedStep,
         ],
         authTime: clock.now(),
@@ -2454,7 +2459,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * - Otherwise the answer is reserved on the limiters, then on the
      *   email-code ladder (the identifier HMAC's `email_code` counter, across
      *   transactions). A `recovery` code hands it the end-user IP, so an IP
-     *   known to the account skips the wait within the ladder's bound; any
+     *   known in the realm skips the wait within the ladder's bounds; any
      *   other purpose hands it none, as an address not proved has no owner
      *   whose IPs are known. Inside a delay or a wait it is refused, not
      *   compared.
@@ -2739,7 +2744,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * (#642), which answers the round's result when it refused, else `null`. Returns the round's result
      * while the step is pending, or `null` once the password is set. A forced
      * update names its `cause` (#645), which the step offers beside the
-     * purpose so its screen can say why.
+     * purpose so its screen can say why, and refuses the password the account
+     * has now (`isCurrent`) as `blocklisted`: it would change nothing.
      */
     const askNewPassword = async (
       updates: PasswordUpdates,
@@ -2749,7 +2755,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         password: string,
         normalization: PasswordNormalization
       ) => Promise<RoundResult | null>,
-      cause?: NewPasswordUpdateCause
+      cause?: NewPasswordUpdateCause,
+      isCurrent?: (password: string) => Promise<boolean>
     ): Promise<RoundResult | null> => {
       const minLength = await fromStore('passwordUpdates', () =>
         readPasswordMinLength(updates, realmId)
@@ -2792,6 +2799,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         (check) => fromStore('passwordUpdates', check)
       );
       if (checked.kind === 'rejected') return refuse(checked.reasons, checked.cause);
+      if (isCurrent !== undefined && (await isCurrent(checked.password)) !== false) {
+        return refuse(['blocklisted'], 'password_rejected');
+      }
       const written = await write(checked.password, checked.normalization);
       if (written !== null) return written;
       state.transaction = {
@@ -4518,7 +4528,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           }
           return ended('new_password', reason);
         },
-        updateCause(current)
+        updateCause(current),
+        (password) =>
+          fromStore('passwordUpdates', () =>
+            updates.isCurrent({ realmId, userId: subject, identifier, password })
+          )
       );
     };
 
@@ -5071,6 +5085,24 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       (current.requiredActions.includes('setup_mfa') ||
         current.requiredActions.includes('setup_passkey'));
 
+    /** The factor {@link RoundContext.strongestFactor} asks for that this sign-in has not proved. */
+    const owedStrongestFactor = (guarded: SignInAccount): FactorType | undefined => {
+      if (context.strongestFactor !== true || tookRecoveryCode()) return undefined;
+      const strongest = (['passkey', 'totp', 'password'] as const).find((type) =>
+        guarded.factors.some((factor) => factor.type === type)
+      );
+      const named = state.transaction.passkeyCredential;
+      const proved =
+        state.transaction.verified.some((step) => factorOf(step.step) === strongest) &&
+        // A new passkey is not the one owed (#1064).
+        (strongest !== 'passkey' ||
+          named === undefined ||
+          guarded.factors.some(
+            (factor) => factor.type === 'passkey' && factor.credentialId === named
+          ));
+      return proved ? undefined : strongest;
+    };
+
     for (;;) {
       const current: SignInAccount = account;
       const verifiedSteps = new Set(state.transaction.verified.map((step) => step.step));
@@ -5089,7 +5121,27 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // Decision 4): only the MFA policy asks its sign-in for another factor.
       const byWallet = state.transaction.wallet !== undefined;
       const owesSecond = byWallet && walletOwesSecondFactor(current);
-      if (owesSecond || (byWallet && walletOwesOwnFactor(current))) {
+      const owedStrongest = owedStrongestFactor(guarded);
+      if (owedStrongest !== undefined) {
+        // Not offered when the realm no longer allows it: only a recovery code
+        // is then left, as for the downgrade rule. A passkey is offered again
+        // after a new one, which does not meet it.
+        needed = [
+          ...[...handlers.firstFactors, ...handlers.secondFactors].filter(
+            (handler) =>
+              handler.factor === owedStrongest &&
+              (candidate(handler) ||
+                (owedStrongest === 'passkey' &&
+                  offerable(handler.step) &&
+                  (handler.usableBy?.(current) ?? false)))
+          ),
+          ...(await recoveryAlternative(subject)),
+        ];
+        if (needed.length > 0 && emailCodes !== undefined && addressPending(current)) {
+          const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
+          if (result !== null) return result;
+        }
+      } else if (owesSecond || (byWallet && walletOwesOwnFactor(current))) {
         const factors = [...handlers.secondFactors, ...handlers.firstFactors].filter(candidate);
         const provedTotp = verifiedSteps.has('totp');
         // A password beside the wallet is no second factor. Beside a proved

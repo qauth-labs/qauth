@@ -489,6 +489,27 @@ describe('the classification of a client update (#632)', () => {
     expect(classify(machine, { scopes: [] }).class).toBe('write');
   });
 
+  it('makes a scope added to a first-party client a security change, and one removed a write', () => {
+    for (const trusted of [
+      { firstPartyProfile: 'web_redirect', firstPartyPolicy: null },
+      { firstPartyProfile: 'native_backend', firstPartyPolicy: { flows: ['login'] } },
+    ]) {
+      const own = client({
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwksUri: 'https://r.example/jwks',
+        firstPartyReason: 'The operator ships the app.',
+        scopes: ['openid', 'reports:read'],
+        dpopBoundAccessTokens: true,
+        ...trusted,
+      });
+      expect(classify(own, { scopes: ['openid', 'reports:read', 'reports:write'] })).toMatchObject({
+        class: 'security',
+        effects: ['token-content'],
+      });
+      expect(classify(own, { scopes: ['openid'] }).class).toBe('write');
+    }
+  });
+
   it('leaves a member the patch does not name as stored, and classifies one its rules change', () => {
     const native = client({
       tokenEndpointAuthMethod: 'private_key_jwt',
@@ -836,6 +857,21 @@ describe('the checks of a client’s settings (#632)', () => {
         firstPartyReason: 'The operator runs the reports app.',
       })
     ).toEqual([]);
+  });
+
+  it('refuses the email code after the password, which is not available, and takes it switched off', () => {
+    const native = client({
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      jwksUri: 'https://r.example/jwks',
+      redirectUris: ['https://r.example/cb'],
+      firstPartyProfile: 'native_backend',
+      firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      firstPartyReason: 'The operator ships the app.',
+    });
+    const set = (emailCodeAfterPassword: boolean) =>
+      problems(native, { firstPartyPolicy: { emailCodeAfterPassword } });
+    expect(set(true)).toMatchObject([{ pointer: '/firstPartyPolicy/emailCodeAfterPassword' }]);
+    expect(set(false)).toEqual([]);
   });
 
   it('needs keys for private_key_jwt, one key set at most, and an https jwksUri', () => {

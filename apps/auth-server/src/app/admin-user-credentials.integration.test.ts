@@ -1080,6 +1080,25 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     expect(direct.statusCode).toBe(404);
   }, 60_000);
 
+  it('records a change, and stops the sign-ins in progress, under the account id as stored, however the path spells it', async () => {
+    const realm = await defaultRealm();
+    const { userId } = await passwordAccount();
+    const passkeyId = await bindPasskey(realm.id, userId);
+    const securityAdmin = await adminWith('security-admin', SECURITY_SCOPES);
+    const typed = userId.toUpperCase();
+    expect(typed).not.toBe(userId);
+    const removed = await runApproved(realm.id, typed, securityAdmin, {
+      operation: 'users.passkeys.delete',
+      method: 'DELETE',
+      path: `${accountPath(realm.id, typed)}/passkeys/${passkeyId}`,
+      params: { credentialId: passkeyId },
+    });
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(await eventsOf(realm.id, userId, [CREDENTIAL_REMOVED])).toHaveLength(1);
+    const { REDIS_KEYS } = await import('./constants/redis-keys');
+    expect(await app().redis.get(REDIS_KEYS.PASSWORD_CHANGED(realm.id, userId))).not.toBeNull();
+  });
+
   it('ends a session stored while a removal commits, of a passkey and of the recovery codes', async () => {
     const realm = await defaultRealm();
     const { userId } = await passwordAccount();

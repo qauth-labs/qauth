@@ -27,6 +27,7 @@ import type { QrCode } from './qr-code';
 import { requestRealm } from './request-realm';
 import { signInClientOf } from './sign-in-policy';
 import type { SignInMethod } from './sign-in-record';
+import { sessionProvesStrongestFactor } from './strongest-factor';
 import { startWalletFlow, type WalletFlowStart } from './wallet-flow-start';
 import {
   advanceWalletLinkFlow,
@@ -285,9 +286,10 @@ async function startPresentation(
 
 /**
  * The user a link is for: the one the interaction was started for, whose
- * browser session is still live in this browser, active. `undefined` for
- * anything else: a link never attaches a credential to an account the browser
- * has left.
+ * browser session is still live in this browser, active, and proved the
+ * account's strongest factor. `undefined` for anything else: a link never
+ * attaches a credential to an account the browser has left, nor on the word of
+ * a weaker way in.
  */
 async function linkingUserOf(
   fastify: FastifyInstance,
@@ -297,7 +299,11 @@ async function linkingUserOf(
 ): Promise<string | undefined> {
   const { userId } = state.transaction;
   const session = await resolveBrowserSession(fastify, request, reply);
-  return purposeOf(state) === 'link' && session?.userId === userId ? userId : undefined;
+  if (purposeOf(state) !== 'link' || session === null || session.userId !== userId) {
+    return undefined;
+  }
+  const { id: realmId } = requestRealm(request);
+  return (await sessionProvesStrongestFactor(fastify, realmId, session)) ? userId : undefined;
 }
 
 /**

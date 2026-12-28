@@ -32,7 +32,9 @@ import { CONSENT_STEP } from './steps';
  * - "Remember this decision", checked as the read's `remember_default` says,
  *   and Allow and Deny: two submit buttons of one form, the same size, so
  *   Deny is as plain a choice as Allow. The form posts the step's CSRF value
- *   and works without JavaScript; the checkbox sends `remember=true`, and
+ *   and works without JavaScript; the page's script (`enhance/consent.js`)
+ *   holds Allow back until the page has been in front of the person for a
+ *   second. The checkbox sends `remember=true`, and
  *   its absence means `false`.
  *
  * The device authorization grant shows this same screen at its consent step

@@ -61,7 +61,11 @@ import {
 } from './approvals/gate';
 import { isApprovalEngineOperation } from './approvals/operations';
 import { callerAccount } from './approvals/standing';
-import { approvalsFromOthers, operationApprovalRequirement } from './approvals/two-admin';
+import {
+  anApproverWithdrew,
+  approvalsFromOthers,
+  operationApprovalRequirement,
+} from './approvals/two-admin';
 import { runsUnattended } from './approvals/unattended';
 import {
   type AuthorizedOperation,
@@ -747,6 +751,29 @@ function targetRealmIdOf(request: FastifyRequest): string {
  */
 async function adminAuthorityStage(request: FastifyRequest): Promise<void> {
   const state = pipelineState(request);
+  const caller = await resolvedCaller(request);
+  Object.defineProperty(request, 'realm', {
+    value: caller.targetRealm,
+    enumerable: true,
+    writable: false,
+    configurable: false,
+  });
+  state.authority = caller;
+}
+
+/**
+ * Stages 4 and 5 again, once the body of a call that may change something is
+ * in: a body can take as long to arrive as its sender likes, and the caller's
+ * account, its client and its grants are the ones that hold when the call is
+ * judged, not when it was opened. A read has no body to wait for.
+ */
+async function adminAuthorityAgain(request: FastifyRequest): Promise<void> {
+  if (request.method === 'GET' || request.method === 'HEAD') return;
+  pipelineState(request).authority = await resolvedCaller(request);
+}
+
+/** The caller of `request`, resolved from its token's claims as the database stands now. */
+async function resolvedCaller(request: FastifyRequest) {
   const targetRealmId = targetRealmIdOf(request);
   const claims = request.jwtPayload;
   if (claims?.iss === undefined) {
@@ -770,14 +797,7 @@ async function adminAuthorityStage(request: FastifyRequest): Promise<void> {
     }
     throw adminAuthorityError(authority.refusal, targetRealmId);
   }
-  const caller = Object.freeze(authority);
-  Object.defineProperty(request, 'realm', {
-    value: caller.targetRealm,
-    enumerable: true,
-    writable: false,
-    configurable: false,
-  });
-  state.authority = caller;
+  return Object.freeze(authority);
 }
 
 /**
@@ -1253,6 +1273,14 @@ function inTransaction(handler: RouteHandlerMethod, registry: OperationRegistry)
               'used-meanwhile'
             );
           }
+          // Each approval of another admin still counts only while that admin
+          // could give it: the refusal rolls the consumption back.
+          const operationId = requestClassification(request).operationId;
+          if (
+            await anApproverWithdrew(request.server, consumed, caller.targetRealm, operationId, tx)
+          ) {
+            throw refusedApproval(request, operationId, gated.id, 'approver-withdrawn');
+          }
           state.consumedApproval = consumed;
         }
         // From here on a failure is the server's: the call was authorized
@@ -1680,6 +1708,9 @@ export async function adminPipeline(
   fastify.addHook('preValidation', async (request) => {
     await prepareIconUpload(requestAdminCaller(request).targetRealm.id, request.body);
   });
+
+  // Stages 4 and 5 once more, with the body in and before anything is judged.
+  fastify.addHook('preHandler', adminAuthorityAgain);
 
   // Stage 6.
   await fastify.register(adminOperationsPlugin, {

@@ -154,6 +154,34 @@ describe('the Redis store', () => {
     expect(redis.commands.at(-1)?.args.slice(1)).toEqual([1, 'qauth:sid:sid-1', 'gone', 'moved']);
   });
 
+  it('prunes a long list in calls of at most 1 000 ids', async () => {
+    const gone = Array.from({ length: 8_500 }, (_, index) => `gone-${index}`);
+    const redis = recordingClient([[...gone, 'live']]);
+    redis.strings.set('qauth:session:live', JSON.stringify(RECORD));
+    const store = createRedisSessionStore(redis.client);
+    expect(await store.findBySid('sid-1')).toEqual(['live']);
+    // Each prune: the script, the number of keys, the key, and the ids.
+    const prunes = redis.commands.filter(({ name }) => name === 'eval').slice(1);
+    const pruned = prunes.map(({ args }) => args.slice(3));
+    expect(Math.max(...pruned.map((ids) => ids.length))).toBeLessThanOrEqual(1_000);
+    expect(pruned.flat()).toEqual(gone);
+  });
+
+  it('returns the live ids when the prune fails', async () => {
+    const redis = recordingClient([['gone', 'live']]);
+    redis.strings.set('qauth:session:live', JSON.stringify(RECORD));
+    let evals = 0;
+    const store = createRedisSessionStore({
+      get: redis.client.get,
+      eval: async (...args) => {
+        evals += 1;
+        if (evals > 1) throw new Error('READONLY');
+        return redis.client.eval(...args);
+      },
+    });
+    expect(await store.findBySid('sid-1')).toEqual(['live']);
+  });
+
   it('takes a lock only on OK, and releases it with the token it took', async () => {
     // A lock held elsewhere answers the script's Lua `false`: nil over RESP2,
     // 0 from ioredis 6 over RESP3, `false` from a client that maps booleans.

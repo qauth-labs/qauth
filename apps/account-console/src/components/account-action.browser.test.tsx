@@ -86,6 +86,61 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     expect(screen.container.textContent).not.toContain(en.t('account.action.closed'));
   });
 
+  const ID = 'AAAAAAAAAAAAAAAAAAAAAA';
+
+  it('asks before it makes a change that waited for the sign-in, naming it, and makes it on the press', async () => {
+    window.history.replaceState(null, '', `/addresses?resume=${ID}`);
+    const post = vi.fn<ActionPost>(async (body) =>
+      body['confirmed'] === true
+        ? { kind: 'done', name: 'addressChange.start', data: null }
+        : { kind: 'confirm', id: ID, name: 'addressChange.start', detail: 'new@example.com' }
+    );
+    await render(inEnglish(<ResumedAction csrf={CSRF} post={post} />));
+
+    const question = page.getByRole('region', { name: en.t('account.action.confirm.heading') });
+    await expect.element(question).toHaveFocus();
+    for (const text of [
+      en.t('account.action.confirm.what.address-start'),
+      'new@example.com',
+      en.t('account.action.confirm.who'),
+    ]) {
+      await expect.element(question.getByText(text)).toBeVisible();
+    }
+    expect(post).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(page.getByRole('button', { name: en.t('account.action.confirm.yes') }));
+
+    await expect.element(page.getByText(en.t('account.action.done'))).toBeVisible();
+    expect(post).toHaveBeenLastCalledWith({
+      csrf: CSRF,
+      returnTo: '/addresses',
+      action: 'resume',
+      id: ID,
+      confirmed: true,
+    });
+  });
+
+  it('drops the change when the person says no', async () => {
+    window.history.replaceState(null, '', `/delete?resume=${ID}`);
+    const post = vi.fn<ActionPost>(async (body) =>
+      body['action'] === 'cancel'
+        ? { kind: 'cancelled' }
+        : { kind: 'confirm', id: ID, name: 'account.delete' }
+    );
+    await render(inEnglish(<ResumedAction csrf={CSRF} post={post} />));
+
+    await userEvent.click(page.getByRole('button', { name: en.t('account.action.confirm.no') }));
+
+    await expect.element(page.getByText(en.t('account.action.cancelled'))).toBeVisible();
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenLastCalledWith({
+      csrf: CSRF,
+      returnTo: '/delete',
+      action: 'cancel',
+      id: ID,
+    });
+  });
+
   it('does nothing on a page that came back with no action to resume', async () => {
     window.history.replaceState(null, '', '/security');
     const post = vi.fn<ActionPost>();

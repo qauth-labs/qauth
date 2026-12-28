@@ -8,6 +8,7 @@ import { ServiceAccountRolesConflictError } from '../../helpers/admin-client-err
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -54,8 +55,8 @@ const CLIENT_ROLE_PATH = `${CLIENT_ROLES_PATH}/:roleId`;
  */
 const TOO_MANY_ROLES_MESSAGE = `A client's service account holds at most ${GROUP_ROLES_MAX} roles.`;
 
-const clientParams = z.object({ realmId: z.uuid(), clientId: z.uuid() });
-const clientRoleParams = clientParams.extend({ roleId: z.uuid() });
+const clientParams = z.object({ realmId: pathIdSchema, clientId: pathIdSchema });
+const clientRoleParams = clientParams.extend({ roleId: pathIdSchema });
 
 /** What a client's service account holds. */
 const clientRolesSchema = z

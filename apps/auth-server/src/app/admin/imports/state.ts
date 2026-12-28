@@ -115,6 +115,9 @@ export function realmFileClientOf(
     management_api_access: row.managementApiAccess === true ? true : null,
     // As the admin API shows it: one this release cannot read is none.
     sign_in_policy: entrySignInPolicyOf(shownSignInPolicy(row.signInPolicy)),
+    // A client that obtains nothing here is created so where the file goes:
+    // its keys would work there otherwise.
+    suspended: row.suspended || !row.enabled ? true : null,
     service_account_roles: roles.length > 0 ? roleReferencesOf(roles) : null,
   };
   for (const [member, value] of Object.entries(optional)) {

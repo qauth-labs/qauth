@@ -39,7 +39,9 @@ export type LoginErrorCode =
   /** The issuer's keys could not be read to verify the ID token. */
   | 'jwks_unavailable'
   /** The client asks for DPoP-bound tokens, and the token endpoint issued unbound ones. */
-  | 'dpop_unsupported';
+  | 'dpop_unsupported'
+  /** The pending-login store failed. Its error is not passed on: it may hold the pending login. */
+  | 'store_unavailable';
 
 /** The check an ID token failed (`test-vectors/client/id-token.json`). */
 export type IdTokenFailure =
@@ -75,6 +77,7 @@ const MESSAGES: Record<LoginErrorCode, string> = {
   id_token_invalid: 'the ID token is not valid',
   jwks_unavailable: "the issuer's signing keys could not be read",
   dpop_unsupported: 'the token endpoint did not bind the tokens to the DPoP key',
+  store_unavailable: 'the pending-login store failed',
 };
 
 /**
@@ -271,20 +274,24 @@ export type SessionErrorCode =
   | 'session_not_found'
   /**
    * The session was ended now: its refresh token was refused (`invalid_grant`,
-   * revoked or replayed), or its access token expired with no refresh token.
+   * revoked or replayed), its access token expired with no refresh token, or
+   * its `sid` ended while the sign-in was completing.
    * The user signs in again.
    */
   | 'session_ended'
   /** A refresh failed for a reason that may pass (`cause` holds the token error); the session is kept. */
   | 'refresh_failed'
   /** Another request held the session's refresh lock past the wait; the session is kept. */
-  | 'refresh_busy';
+  | 'refresh_busy'
+  /** The session store failed. Its error is not passed on: it may hold the session's tokens. */
+  | 'store_unavailable';
 
 const SESSION_MESSAGES: Record<SessionErrorCode, string> = {
   session_not_found: 'the session does not exist',
   session_ended: 'the session ended: its tokens can no longer be refreshed',
   refresh_failed: "the session's tokens could not be refreshed",
   refresh_busy: "another request is refreshing the session's tokens",
+  store_unavailable: 'the session store failed',
 };
 
 /** A session that could not give a token (#676). */

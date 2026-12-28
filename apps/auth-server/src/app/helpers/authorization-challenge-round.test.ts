@@ -181,6 +181,7 @@ function stub() {
     repositories: {
       protectedResources: { listForRequest: vi.fn(async () => []) },
       realmScopes: { listByRealm: vi.fn(async () => []) },
+      userRequiredActions: { listForUser: vi.fn(async () => []) },
     },
     db: { transaction: vi.fn(async (run: (tx: unknown) => unknown) => run('tx')) },
   } as unknown as FastifyInstance;

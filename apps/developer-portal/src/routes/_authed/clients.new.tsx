@@ -153,6 +153,7 @@ function AdvancedForm() {
           title="Client created"
           clientId={created.clientId}
           clientSecret={created.clientSecret}
+          onForget={() => setCreated({ ...created, clientSecret: undefined })}
           onDone={() => void finishReveal()}
         />
       ) : null}

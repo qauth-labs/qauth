@@ -50,7 +50,7 @@ import {
   createServerLadderParts,
   passwordFailureClearing,
 } from './password-attempts';
-import { resetAllowed, signInNotBefore } from './password-reset';
+import { recordPasswordChange, resetAllowed, signInNotBefore } from './password-reset';
 import { createServerAccountProfiles } from './profile-step';
 import { realmOffersRegistration, registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
@@ -459,6 +459,7 @@ export function createInteractionEngines(
         return fipa ? firstPartyFlowAllowed(client, 'reset') : resetAllowed(client);
       },
       hash: (password) => fastify.passwordHasher.hashPassword(password),
+      verify: (hash, password) => fastify.passwordHasher.verifyPassword(hash, password),
       recorded: async ({ realmId, clientId, userId }, tx) => {
         const request = roundRequests.getStore();
         if (request === undefined) {
@@ -498,6 +499,11 @@ export function createInteractionEngines(
         };
         await after('epoch_cache', () =>
           fastify.sessionEpochs.publish({ realmId, userId, advancedAt })
+        );
+        // The reset's own time is from before its commit. A sign-in that came in
+        // between proved the old password: this cutoff, from after it, ends it.
+        await after('sign_ins_in_progress', () =>
+          recordPasswordChange(fastify, realmId, userId, Date.now())
         );
         await after('browser_sessions', () =>
           endBrowserSessions(fastify, realmId, userId, { reason: 'reset' })
@@ -674,7 +680,13 @@ export function requestRoundFlagsOf(
   linking: boolean
 ): Pick<
   RoundContext,
-  'flow' | 'switchFlows' | 'freshSignIn' | 'withheldUpstream' | 'enrol' | 'serves'
+  | 'flow'
+  | 'switchFlows'
+  | 'freshSignIn'
+  | 'strongestFactor'
+  | 'withheldUpstream'
+  | 'enrol'
+  | 'serves'
 > {
   if (state.purpose === 'mailed_pass') {
     return state.request.flow === 'register'
