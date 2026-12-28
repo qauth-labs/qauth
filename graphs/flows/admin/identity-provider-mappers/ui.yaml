@@ -141,7 +141,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: ProviderMappers.deleteLabel, params: { mapper: mapper } }
     text: { key: ProviderMappers.deleteOpen }

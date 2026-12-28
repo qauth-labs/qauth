@@ -159,6 +159,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: UserAccess.removeLabel, params: { role: role } }
     text: { key: UserAccess.remove }
     emits: REMOVE_ROLE
@@ -248,6 +249,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: UserAccess.leaveLabel, params: { group: group } }
     text: { key: UserAccess.leave }
     emits: LEAVE_GROUP

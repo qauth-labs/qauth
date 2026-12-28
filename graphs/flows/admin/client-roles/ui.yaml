@@ -255,6 +255,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: ClientRoles.removeLabel, params: { role: role } }
     text: { key: ClientRoles.remove }
     emits: REMOVE_ROLE

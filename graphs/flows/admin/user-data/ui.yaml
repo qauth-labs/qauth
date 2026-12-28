@@ -297,6 +297,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: UserData.endLabel, params: { time: time } }
     text: { key: UserData.end }
     emits: END_SESSION
@@ -348,6 +349,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     tone: danger
     name: { key: UserData.signOut }
     text: { key: UserData.signOut }
@@ -418,6 +420,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: UserData.revokeLabel, params: { client: client } }
     text: { key: UserData.revoke }
     emits: REVOKE_CONSENT

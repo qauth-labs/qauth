@@ -143,7 +143,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: ClientLogo.remove }
     text: { key: ClientLogo.remove }
     emits: REMOVE

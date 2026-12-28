@@ -406,7 +406,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: RecoveryCodes.regenerateButton }
     text: { key: RecoveryCodes.regenerateButton }
     emits: OPEN_REGENERATE

@@ -439,6 +439,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     tone: danger
     name: { key: Sessions.everywhere.open }
     text: { key: Sessions.everywhere.open }
@@ -523,7 +524,7 @@ nodes:
     role: checkbox
     name: { key: Sessions.dialog.keep }
     text: { key: Sessions.dialog.keep }
-    checked: false
+    checked: keep
     emits: KEEP
     in:
       [
