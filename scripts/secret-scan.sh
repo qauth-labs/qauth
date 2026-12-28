@@ -39,14 +39,43 @@ fail() {
   exit 1
 }
 
+# container_user: the user in the container who owns the mounted checkout. git
+# refuses a repository that belongs to someone else. Rootless Docker maps the
+# user who runs it to the container's root.
+container_user() {
+  if docker info --format '{{.SecurityOptions}}' | grep -q 'name=rootless'; then
+    echo 0:0
+  else
+    echo "$(id -u):$(id -g)"
+  fi
+}
+
+# adds_text <repository> <git log options>: whether a commit there adds a line
+# of text. gitleaks counts only those, not an empty commit or a deletion.
+adds_text() {
+  # shellcheck disable=SC2086 # git log options, as gitleaks splits them
+  [ -n "$(git -C "$1" log --numstat --format= $2 | awk '$1 + 0 > 0' | head -n 1)" ]
+}
+
 # gitleaks <repository> <git log options>
 #
-# The container runs as the user who owns the checkout: git refuses a
-# repository that belongs to someone else.
+# gitleaks exits 0 when git could not read the repository, so a run that read
+# no commit fails here, unless there was nothing to read.
 gitleaks() {
-  docker run --rm --network none --user "$(id -u):$(id -g)" \
+  local log status=0
+  log="$(mktemp)"
+  docker run --rm --network none --user "$(container_user)" \
     --volume "$1:/repo:ro" --workdir /repo "$IMAGE" \
-    git --redact --verbose --no-banner --exit-code="$FOUND" --log-opts="$2"
+    git --redact --verbose --no-banner --no-color --exit-code="$FOUND" --log-opts="$2" \
+    > "$log" 2>&1 || status=$?
+  cat "$log"
+  if [ "$status" -eq 0 ] && ! grep -Eq '(^|[^0-9])[1-9][0-9]* commits scanned' "$log" \
+    && adds_text "$1" "$2"; then
+    echo "::error::gitleaks read none of the commits '$2'" >&2
+    status=1
+  fi
+  rm -f "$log"
+  return "$status"
 }
 
 # scan <repository>: both scans, so one run reports every finding. Returns 0

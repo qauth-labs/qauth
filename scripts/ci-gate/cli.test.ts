@@ -347,6 +347,7 @@ describe('cancel-closed.mjs', () => {
     run('cancel-closed.mjs', [], {
       PR_NUMBER: '5',
       HEAD_REF: 'docs/a',
+      DEFAULT_BRANCH: 'main',
       CLOSED_AT: '2026-12-25T10:00:00Z',
       GITHUB_TOKEN: 'a-token',
       GITHUB_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
@@ -380,6 +381,16 @@ describe('cancel-closed.mjs', () => {
     open = [{ number: 6 }];
 
     expect((await check()).status).toBe(EXIT_OK);
+    expect(posts).toEqual(['cancel 23']);
+  });
+
+  it('leaves the runs of the default branch when the pull request came from it', async () => {
+    runs = [
+      { ...RUN, event: 'dynamic', head_branch: 'main' },
+      { ...RUN, id: 23, event: 'dynamic', head_branch: 'refs/pull/5/head' },
+    ];
+
+    expect((await check({ HEAD_REF: 'main' })).status).toBe(EXIT_OK);
     expect(posts).toEqual(['cancel 23']);
   });
 

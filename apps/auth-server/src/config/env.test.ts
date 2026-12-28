@@ -1022,7 +1022,7 @@ describe('DB_POOL_MAX leaves room for the job lock (#452)', () => {
 
       const boot = import('./env');
       await expect(boot).rejects.toThrow('DB_POOL_MAX must be at least 2');
-      await expect(boot).rejects.toThrow('holds one pool connection for its lock');
+      await expect(boot).rejects.toThrow('hold one pool connection for their locks');
     }
   );
 

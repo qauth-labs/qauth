@@ -31,7 +31,7 @@ describe('FirstClientEmptyState (DEV-01)', () => {
       expect(html).toContain(escaped(snippet.install));
       expect(html).toContain(escaped(snippet.code.split('\n')[0] ?? ''));
       expect(html).toContain(`href="${snippet.guide}"`);
-      expect(html).toContain(`aria-label="Copy ${snippet.packageName} code"`);
+      expect(html).toContain(`>${snippet.packageName} code</span>`);
     }
   });
 

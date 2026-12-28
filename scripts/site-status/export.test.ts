@@ -5,7 +5,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
+// oxlint-disable-next-line qauth/enforce-module-boundaries -- scripts/ is no Nx project, and no package exports this file
 import type { FeatureStatus } from '../../apps/docs-site/src/lib/status.ts';
+// oxlint-disable-next-line qauth/enforce-module-boundaries -- scripts/ is no Nx project, and no package exports this file
 import { FEATURE_STATUS } from '../../apps/docs-site/src/lib/status.ts';
 import { buildSiteStatus, SITE_STATUS_FORMAT, siteStatusProblems } from './export.mts';
 

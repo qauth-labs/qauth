@@ -32,7 +32,9 @@ describe('CopyField', () => {
     await userEvent.keyboard('{Enter}');
     await expect.element(status).toHaveTextContent('Client ID copied');
     expect(writeText).toHaveBeenCalledWith('client-123');
-    await expect.element(copyButton('Client ID')).toHaveTextContent('Copied');
+    // The name follows the visible text (WCAG 2.5.3, Label in Name).
+    const copied = page.getByRole('button', { name: 'Copied Client ID', exact: true });
+    await expect.element(copied).toHaveTextContent('Copied');
   });
 
   it('goes back to "Copy" after two seconds', async () => {
@@ -90,6 +92,8 @@ describe('CopyField', () => {
     const html = renderToString(<CopyField label="Client ID" value="client-123" />);
     expect(html).toContain('Client ID');
     expect(html).toContain('client-123');
-    expect(html).toContain('aria-label="Copy Client ID"');
+    const [, buttonId, labelId] = /aria-labelledby="([^\s"]+) ([^\s"]+)"/.exec(html) ?? [];
+    expect(html).toContain(`id="${buttonId}"`);
+    expect(html).toContain(`<span id="${labelId}"`);
   });
 });
