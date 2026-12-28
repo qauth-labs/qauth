@@ -39,13 +39,12 @@ const SANDBOX_PAIRING_MESSAGES: Readonly<Record<SandboxPairingRule, string>> = {
 export class SandboxPairingError extends Error {
   public readonly statusCode = 409;
   public readonly code = 'CONFLICT';
+  public readonly rule: SandboxPairingRule;
 
-  constructor(
-    public readonly rule: SandboxPairingRule,
-    cause?: unknown
-  ) {
+  constructor(rule: SandboxPairingRule, cause?: unknown) {
     super(SANDBOX_PAIRING_MESSAGES[rule]);
     this.name = 'SandboxPairingError';
+    this.rule = rule;
     // Ensure proper prototype chain for instanceof checks
     Object.setPrototypeOf(this, SandboxPairingError.prototype);
     if (cause !== undefined) {

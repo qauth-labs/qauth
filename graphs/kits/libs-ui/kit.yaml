@@ -9,7 +9,7 @@
 # - tokens.json is libs/ui/src/tokens/tokens.json and dark.json its dark values. Both are written by
 #   `pnpm nx test docs-checks -- -u`, and that test fails when they differ from the source: change libs/ui, never these.
 #   They are copies because delurio's hosted check reads graphs/ alone.
-# - The intents are delurio's three; graphs/README.md ("Intents") says which of QAuth's each one stands for. A
+# - The intents are the three words of delurio's that the graphs use; graphs/README.md ("Intents") says which of QAuth's each one stands for. A
 #   destructive action is `tone: danger` beside its intent, and is drawn as libs/ui's destructive button.
 # - fonts/ holds the Latin files of the three fonts libs/ui loads, each under the SIL Open Font License beside it.
 schema: delurio-graph/0

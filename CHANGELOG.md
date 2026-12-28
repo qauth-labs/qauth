@@ -1323,6 +1323,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   realm. **Upgrading:** create a service account, with its grants, before the
   entry that names it,
   and read the entries the operator realm already has: they stay as they are.
+- **The domain graph's tables and request schemas are generated from the code**
+  ([#563], ADR-021 §2). `graphs/domain/entities.generated.yaml` holds every
+  Drizzle table and `schemas.generated.yaml` every exported Zod schema of the
+  auth server's `app/schemas/` and of `@qauth-labs/shared-validation`, written
+  by delurio 0.29.0, which `@delurio/cli` moves to. CI runs `graphs:domain-drift`, which prints the
+  difference and fails when a table or a schema changed and the files did not.
+  `graphs:check` holds the screens to five more rules with that release, so the
+  account console's graphs draw the confirmation dialog as it stays open while
+  its change runs.
 - **The realm's brute-force settings rule the sign-in failure ladder** ([#1603],
   ADR-017 Decision 7, ADR-020 §3). **Breaking.** They ruled the lockout of the
   removed password routes alone. `bruteForce.maxAttempts` is now the number of
@@ -10209,6 +10218,7 @@ It adds migrations 0068 and 0069.
 [#556]: https://github.com/qauth-labs/qauth/issues/556
 [#557]: https://github.com/qauth-labs/qauth/issues/557
 [#560]: https://github.com/qauth-labs/qauth/issues/560
+[#563]: https://github.com/qauth-labs/qauth/issues/563
 [#565]: https://github.com/qauth-labs/qauth/issues/565
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#568]: https://github.com/qauth-labs/qauth/issues/568

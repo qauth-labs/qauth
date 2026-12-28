@@ -73,13 +73,12 @@ export type RelyingPartyIdErrorReason =
 
 /** An RP ID the realm cannot use. The message names the values: it is for the operator. */
 export class RelyingPartyIdError extends Error {
-  constructor(
-    public readonly reason: RelyingPartyIdErrorReason,
-    message: string,
-    options?: { cause?: unknown }
-  ) {
+  readonly reason: RelyingPartyIdErrorReason;
+
+  constructor(reason: RelyingPartyIdErrorReason, message: string, options?: { cause?: unknown }) {
     super(message, options);
     this.name = 'RelyingPartyIdError';
+    this.reason = reason;
     Object.setPrototypeOf(this, RelyingPartyIdError.prototype);
   }
 }
@@ -152,14 +151,16 @@ function parentDomainRpIdWarning(rpId: string, realmHost: string): string {
 
 /** The RP ID differs from the one the realm's passkeys are bound to. */
 export class RelyingPartyIdLockedError extends Error {
-  constructor(
-    public readonly lockedRpId: string,
-    public readonly configuredRpId: string
-  ) {
+  readonly lockedRpId: string;
+  readonly configuredRpId: string;
+
+  constructor(lockedRpId: string, configuredRpId: string) {
     super(
       `The realm's passkeys are bound to the RP ID "${lockedRpId}", but the configured RP ID is "${configuredRpId}". The RP ID is locked once a realm has a passkey: another one would orphan every passkey enrolled under "${lockedRpId}".`
     );
     this.name = 'RelyingPartyIdLockedError';
+    this.lockedRpId = lockedRpId;
+    this.configuredRpId = configuredRpId;
     Object.setPrototypeOf(this, RelyingPartyIdLockedError.prototype);
   }
 }

@@ -64,19 +64,19 @@ export type InvalidVerifiedDomainReason =
 export class InvalidVerifiedDomainError extends Error {
   readonly statusCode = 400;
   readonly code = 'INVALID_VERIFIED_DOMAIN';
+  readonly reason: InvalidVerifiedDomainReason;
+  readonly input: string;
 
   /**
    * @param reason - why the value was refused.
    * @param message - fixed text that names no part of the value.
    * @param input - the refused value, as given.
    */
-  constructor(
-    public readonly reason: InvalidVerifiedDomainReason,
-    message: string,
-    public readonly input: string
-  ) {
+  constructor(reason: InvalidVerifiedDomainReason, message: string, input: string) {
     super(message);
     this.name = 'InvalidVerifiedDomainError';
+    this.reason = reason;
+    this.input = input;
     Object.setPrototypeOf(this, InvalidVerifiedDomainError.prototype);
     if (Error.captureStackTrace) {
       Error.captureStackTrace(this, InvalidVerifiedDomainError);

@@ -13,12 +13,7 @@ import { REPO_ROOT } from './workspace';
  *
  * `fixtures/revoke-consent` is the example, removing an app's access, and passes. Each invalid copy
  * is the same graph with one edit that breaks one rule, and must fail with that rule's name. The
- * graphs under `graphs/` are held to the same rules by `graphs:check`.
- *
- * delurio does not enforce every rule yet (delurio-labs/delurio#3). Those copies are listed under
- * `NOT_ENFORCED`, and the test holds that they still pass: the pull request that moves delurio to
- * the release that rejects one sees it fail here, and moves the copy to `ENFORCED` with the rule's
- * id. Until then the rule is a review item (ADR-021 §2, graphs/README.md, "UI rules").
+ * graphs under `graphs/` are held to the same rules by `graphs:check` (graphs/README.md, "UI rules").
  */
 
 const FIXTURE = join(REPO_ROOT, 'apps/docs-checks/fixtures/revoke-consent');
@@ -29,8 +24,8 @@ interface Edit {
   readonly to: string;
 }
 
-/** The invalid copies delurio rejects: the rule each names, and what it does to the example. */
-const ENFORCED: Readonly<Record<string, { readonly breaks: string; readonly edits: Edit[] }>> = {
+/** The invalid copies: the rule each breaks, and what it does to the example. */
+const INVALID: Readonly<Record<string, { readonly breaks: string; readonly edits: Edit[] }>> = {
   'event-unhandled': {
     breaks: 'the confirm button stays enabled while the removal runs, which handles no CONFIRM',
     edits: [
@@ -49,12 +44,12 @@ const ENFORCED: Readonly<Record<string, { readonly breaks: string; readonly edit
     ],
   },
   'returns-focus-not-dialog': {
-    breaks: 'the focus return starts at the page, not at the dialog',
+    breaks: 'a second focus return starts at the page, not at a dialog',
     edits: [
       {
         file: 'ui.yaml',
-        from: 'returnsFocus: [ask, revoke]',
-        to: 'returnsFocus: [page, revoke]',
+        from: '  - { returnsFocus: [ask, revoke], whenGone: done }\n',
+        to: '  - { returnsFocus: [ask, revoke], whenGone: done }\n  - { returnsFocus: [page, revoke] }\n',
       },
     ],
   },
@@ -66,12 +61,10 @@ const ENFORCED: Readonly<Record<string, { readonly breaks: string; readonly edit
         from: '      FAIL.server: { target: asking, effect: [markTried] }\n',
         to: '',
       },
+      // The failure notice would wait for a failure that no longer comes, and break node-never-shown too.
+      { file: 'ui.yaml', from: '    when: tried\n', to: '' },
     ],
   },
-};
-
-/** The invalid copies delurio still passes, by the rule of delurio-labs/delurio#3 each breaks. */
-const NOT_ENFORCED: typeof ENFORCED = {
   'accessible-name-missing': {
     breaks: 'the confirm button has neither a text nor a name',
     edits: [{ file: 'ui.yaml', from: '    text: { key: Revoke.confirm }\n', to: '' }],
@@ -130,7 +123,7 @@ const rulesOf = (copy: string) =>
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'qauth-ui-rules-'));
   writeCopy('valid', []);
-  for (const [rule, { edits }] of Object.entries({ ...ENFORCED, ...NOT_ENFORCED })) {
+  for (const [rule, { edits }] of Object.entries(INVALID)) {
     writeCopy(rule, edits);
   }
   const cli = join(
@@ -153,7 +146,7 @@ afterAll(() => {
 
 describe("delurio's UI rules on the worked example of ADR-021", () => {
   it('reads every copy', () => {
-    const copies = 1 + Object.keys(ENFORCED).length + Object.keys(NOT_ENFORCED).length;
+    const copies = 1 + Object.keys(INVALID).length;
     expect(output).toContain(`delurio check: ${copies} graphs, `);
   });
 
@@ -161,14 +154,7 @@ describe("delurio's UI rules on the worked example of ADR-021", () => {
     expect(rulesOf('valid')).toEqual([]);
   });
 
-  it.each(Object.entries(ENFORCED))('rejects a copy by the rule %s', (rule) => {
+  it.each(Object.entries(INVALID))('rejects a copy by the rule %s', (rule) => {
     expect(rulesOf(rule)).toEqual([`error ${rule}`]);
   });
-
-  it.each(Object.entries(NOT_ENFORCED))(
-    'does not enforce %s yet (when this fails, move the copy to ENFORCED)',
-    (rule) => {
-      expect(rulesOf(rule)).toEqual([]);
-    }
-  );
 });
