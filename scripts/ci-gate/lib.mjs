@@ -18,9 +18,21 @@
 /**
  * The jobs that may be skipped, because another job of the gate decides
  * whether the skip was right: `ui-checks` passes over a skipped
- * `ui-checks-project` only when no UI project is affected.
+ * `ui-checks-project` only when no UI project is affected, and over a skipped
+ * `ui-checks-replay` only when the project `ui-checks` is not.
  */
-export const MAY_SKIP = Object.freeze(['ui-checks-project']);
+export const MAY_SKIP = Object.freeze(['ui-checks-project', 'ui-checks-replay']);
+
+/**
+ * The jobs whose failure the gate reports and lets through. `graphs-coverage`
+ * (#568) fails while any state or transition of a flow graph is reached by no
+ * replay, and most flows have no binding yet: counted here, it would stop
+ * every pull request, the ones that bind those flows too. Its check is red
+ * until then, and the ruleset can require it by name. A cancelled one, or one
+ * skipped without reason, still fails the gate. The change that reaches the
+ * last flow takes the name out, and the job's `continue-on-error` with it.
+ */
+export const REPORTED_ONLY = Object.freeze(['graphs-coverage']);
 
 /**
  * The jobs that run on a pull request only, so a push to `main` skips them. On
@@ -46,6 +58,7 @@ export const SKIPPED_FOR_DOCS = Object.freeze([
   'docker-smoke',
   'wire-suite',
   'conformance-matrix',
+  'graphs-coverage',
   'portal-smoke',
   'ceremony-smoke',
   'proxy-headers',
@@ -187,6 +200,7 @@ export function jobProblems(needs, jobs, gate, event) {
   for (const [job, { result }] of Object.entries(needs)) {
     if (result === 'success') continue;
     if (result === 'skipped' && maySkip.includes(job)) continue;
+    if (result === 'failure' && REPORTED_ONLY.includes(job)) continue;
     problems.push(`\`${job}\` ended as ${result}`);
   }
   return problems;
