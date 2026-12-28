@@ -69,7 +69,7 @@ export const STORAGE_KEYS = defineKeys([
     digest: 'node',
     owner: 'storage',
     default: '30000',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: "How long, in milliseconds, one statement may run before Postgres cancels it (its `statement_timeout`), `0` for no limit but the database's own.",
   },
   {
@@ -79,7 +79,7 @@ export const STORAGE_KEYS = defineKeys([
     digest: 'node',
     owner: 'storage',
     default: '10000',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: "How long, in milliseconds, one statement may wait for a lock before Postgres cancels it (its `lock_timeout`), `0` for no limit but the database's own.",
   },
   {
@@ -89,7 +89,7 @@ export const STORAGE_KEYS = defineKeys([
     digest: 'node',
     owner: 'storage',
     default: '60000',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: "How long, in milliseconds, an open transaction may sit with no statement running before Postgres ends its connection (its `idle_in_transaction_session_timeout`), `0` for no limit but the database's own.",
   },
   {
@@ -99,7 +99,7 @@ export const STORAGE_KEYS = defineKeys([
     digest: 'node',
     owner: 'storage',
     default: 'qauth-auth-server',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: "The name the server's connections show in `pg_stat_activity` and in the Postgres log, up to 63 printable ASCII characters.",
   },
   {

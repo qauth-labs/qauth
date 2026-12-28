@@ -584,7 +584,7 @@ export const authorizeChallengeRequestRejected = defineEventType({
     "The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, it carried `dpop_jkt` or a request object, which the endpoint cannot honour, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its DPoP proof was missing, not valid or of another key than its `auth_session` is bound to (`invalid_dpop_proof`) or carried no current nonce (`use_dpop_nonce`), its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).",
   category: 'user',
   severity: 'warning',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS).describe(
@@ -637,7 +637,7 @@ export const authorizeChallengeClientRejected = defineEventType({
     'The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, the flow it asked for is not among its `flows` (ADR-017 Decision 2), or a registration or a reset the realm or the client no longer allows (Decision 8). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.',
   category: 'user',
   severity: 'warning',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_CLIENT_REFUSAL_REASONS).describe(
@@ -689,7 +689,7 @@ export const authorizeChallengeRedirectedToWeb = defineEventType({
     "The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`, FiPA's own continuation: the request listed no step it can render, asked for a consent screen or for a scope the administrative consent does not cover, asked for a registration or a reset under `max_age` or `prompt=login`, or the sign-in needs a step the client did not list or the endpoint cannot serve. A throttle is never answered so. A transaction the round took ends.",
   category: 'user',
   severity: 'info',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   data: z.strictObject({
     flow: extensibleEnum(CLIENT_FIRST_PARTY_FLOWS).describe(
       'The flow the request starts, or the transaction runs: `login`, `register` (`prompt=create`) or `reset`. The set may grow in a minor release.'
@@ -757,7 +757,7 @@ export const authorizeChallengeSessionRejected = defineEventType({
     "The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, a round named another user than the transaction's, the sign-in ended the transaction, or its binding to a DPoP key does not fit the round. The handle itself is never recorded.",
   category: 'user',
   severity: 'warning',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   data: z.strictObject({
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS).describe(
       '`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted`, `failures_exhausted`, `subject_mismatch`, `transaction_ended`, `dpop_not_bound` or `dpop_disabled`. The set may grow in a minor release.'
@@ -781,7 +781,7 @@ export const authorizeChallengeEndUserIpChanged = defineEventType({
     "A round of an `auth_session` transaction at the authorization challenge endpoint (experimental) came for another end-user address than the round before, as the client asserted it (ADR-017 Decision 6): a risk signal, which never ends the transaction. The envelope's `request.ip` is the new address.",
   category: 'user',
   severity: 'info',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   data: z.strictObject({
     transactionId: authSessionTransactionId(),
     previousIp: z

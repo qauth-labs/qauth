@@ -67,7 +67,7 @@ export const DEVELOPER_PORTAL_KEYS = defineKeys([
     digest: 'node',
     owner: 'developer-portal',
     default: null,
-    since: '0.3.2',
+    since: '0.4.0',
     docs: "The public origin of the developer portal of the other realm of this portal's realm pair (ADR-019 Decision 11), such as `https://sandbox-portal.example.com`, with no path: the paired sandbox's portal on a live realm's portal and the live realm's on the sandbox's, which the flow test console's Sandbox/Live switch links to, and unset, the switch names the other realm without a link.",
   },
   {
