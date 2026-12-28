@@ -85,6 +85,39 @@ describe('the shared binding', () => {
   });
 });
 
+describe('the binding of every flow replayed over HTTP', () => {
+  type Step = Readonly<Record<string, unknown>>;
+  /** Every step under a part of a binding: the maps that hold a `run` or a `request`. */
+  const stepsOf = (part: unknown): Step[] => {
+    if (typeof part !== 'object' || part === null) return [];
+    const below = Object.values(part).flatMap(stepsOf);
+    return 'run' in part || 'request' in part ? [part as Step, ...below] : below;
+  };
+  const read = (file: string) =>
+    readYaml(readFileSync(file, 'utf8')) as Readonly<Record<string, unknown>>;
+  const shared = read(join(ROOT, 'graphs/bindings/server.binding.yaml'));
+
+  // delurio's engine sends the requests from delur.io, and the commands run on the machine that asked
+  // for the replay, which is not told what the engine kept: such a command fails its walk.
+  it.each(flowsOf().filter(({ replay }) => replay === 'http'))(
+    'gives no command what a request kept of its answer: $id',
+    ({ folder }) => {
+      const steps = stepsOf({ ...shared, ...read(join(folder, 'binding.yaml')) });
+      const kept = new Set(
+        steps
+          .filter((step) => 'request' in step)
+          .flatMap((step) => Object.keys((step['keep'] as object | undefined) ?? {}))
+      );
+      const used = steps.flatMap(({ run }) =>
+        [...JSON.stringify(run ?? '').matchAll(/\{([A-Za-z_][\w-]*)[\w.-]*\}/g)].map(
+          ([, name]) => name
+        )
+      );
+      expect(used.filter((name) => kept.has(name))).toEqual([]);
+    }
+  );
+});
+
 describe('flowsOf', () => {
   const flows = flowsOf();
   const replayOf = (id: string) => flows.find((flow) => flow.id === id)?.replay;

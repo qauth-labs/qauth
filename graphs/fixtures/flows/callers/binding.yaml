@@ -43,10 +43,22 @@ scenarios:
     walks: [[AUTHORIZE]]
 
   signedInUser:
-    # a user with a session: the walk signs in first, by the shared `signIn`
+    # a user with a session, which one command opens; the cookie is sent by the walk's requests
     given: { client: public, session: true }
     as: verified
-    signIn: true
+    setup:
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - session
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - '{clients.public.id}'
+          - '{clients.public.redirectUri}'
+        keep: { session: stdout }
+    request:
+      headers: { Cookie: '__Host-qauth_session={session}' }
     walks: [[AUTHORIZE]]
 
   disabledClient:
