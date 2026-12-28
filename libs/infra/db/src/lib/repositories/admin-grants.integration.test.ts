@@ -17,7 +17,7 @@
 import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { type AdminGrantsRepository, createAdminGrantsRepository } from './admin-grants.repository';

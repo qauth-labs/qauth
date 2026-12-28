@@ -159,6 +159,10 @@ to HTML and to plain text. A duration in a mail's text comes from
 `formatDuration`, given the lifetime the caller enforces, so the text cannot
 promise a window the server does not honour.
 
+Each template imports `React`, although nothing in it names it and the bundles do
+not need it: `tsx`, which runs the server from its source in the boot tests, turns
+JSX into `React.createElement`.
+
 ## API Reference
 
 ### Email Service

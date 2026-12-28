@@ -1,9 +1,7 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "module": "commonjs",
     "composite": true,
-    "forceConsistentCasingInFileNames": true,
     "importHelpers": true
   },
   "files": [],

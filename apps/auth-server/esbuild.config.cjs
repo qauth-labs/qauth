@@ -13,6 +13,10 @@ const { basename, dirname, join, relative, resolve } = require('node:path');
 
 const WORKSPACE = resolve(__dirname, '../..');
 
+// `import.meta` is empty in a CommonJS bundle. The type check allows it, so the
+// build refuses it; `__filename` works in both.
+const LOG_OVERRIDE = { 'empty-import-meta': 'error' };
+
 /** The folder of the npm package `name`, as `importer` (from the workspace's root) finds it. */
 function packageDir(name, importer) {
   const { resolve: find } = createRequire(join(WORKSPACE, importer, 'package.json'));
@@ -152,6 +156,7 @@ const runtimeFiles = {
           platform: 'node',
           target: 'esnext',
           format: 'cjs',
+          logOverride: LOG_OVERRIDE,
         });
       }
     });
@@ -169,6 +174,7 @@ const runtimeFiles = {
 };
 
 module.exports = {
+  logOverride: LOG_OVERRIDE,
   // esbuild renames a class whose name is taken in the bundle. The `name` of
   // an error or a constructor must stay: logs and a few checks read it.
   keepNames: true,

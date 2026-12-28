@@ -33,7 +33,7 @@ import { env } from '../../config/env';
 import { accountPoliciesOf } from './account-policies';
 import { authSessionRoundOf, endUserAuthSessions } from './auth-session';
 import { actionRoundOf, asksForSetUp } from './authorization-actions';
-import { type BackgroundTasks } from './background-tasks';
+import type { BackgroundTasks } from './background-tasks';
 import { createServerBotChallenge, registrationChallengeRequired } from './bot-challenge';
 import { endBrowserSessions } from './browser-session';
 import { sweepAfterSessionsEnded } from './ended-sessions-sweep';

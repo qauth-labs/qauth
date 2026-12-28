@@ -1,4 +1,5 @@
-import { INTERACTION_API_VERSION, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import type { INTERACTION_API_VERSION } from '@qauth-labs/shared-interaction-contract';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { z } from 'zod';
 
 /**

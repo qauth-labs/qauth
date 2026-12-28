@@ -27,7 +27,7 @@ import {
 import { ForbiddenError, TooManyRequestsError } from '@qauth-labs/shared-errors';
 import { scanValues, ssfStreamVerificationRequested } from '@qauth-labs/shared-events';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { JWKS_CACHE_CONTROL } from '../../constants';

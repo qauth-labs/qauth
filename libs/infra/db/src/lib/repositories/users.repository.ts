@@ -11,8 +11,8 @@ import {
   eq,
   gte,
   inArray,
-  InferInsertModel,
-  InferSelectModel,
+  type InferInsertModel,
+  type InferSelectModel,
   lt,
   or,
   type SQL,
@@ -21,7 +21,7 @@ import {
 import { z } from 'zod';
 
 import type { KeysetPage, RealmScopedRepository, UserCredential } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oauthClients, users } from '../schema/core';
 import { events } from '../schema/events';
 import { userAttributes, userCredentials } from '../schema/identity';

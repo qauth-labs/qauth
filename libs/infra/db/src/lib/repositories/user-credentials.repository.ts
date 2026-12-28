@@ -17,7 +17,7 @@ import type {
   UserCredential,
   UserCredentialsRepository,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { users } from '../schema/core';
 import { userCredentials } from '../schema/identity';
 import { returnedRow } from './returned-row';

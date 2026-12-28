@@ -3,12 +3,12 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import type { CookieJar } from '../testing/e2e-harness';
 import {
   answerInteractionStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  CookieJar,
   type E2eInfrastructure,
   generateJwtPem,
   linkWalletToNewAccount,

@@ -10,9 +10,9 @@ import {
   REDIRECT_URI,
 } from '../testing/fake-authorization-server.js';
 import { type ClientConfig, createClient, type Logger, type QAuthClient } from './client.js';
-import { type ClientAuthentication } from './client-auth.js';
+import type { ClientAuthentication } from './client-auth.js';
 import { ConfigurationError, LoginError } from './errors.js';
-import { type PendingLogin, type PendingLoginStore } from './pending-login.js';
+import type { PendingLogin, PendingLoginStore } from './pending-login.js';
 
 /**
  * Redirect login end to end against an in-memory authorization server

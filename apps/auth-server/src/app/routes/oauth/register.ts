@@ -7,7 +7,7 @@ import {
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { assertRegistrableBackchannelLogoutDestination } from '../../helpers/backchannel-logout-destination';

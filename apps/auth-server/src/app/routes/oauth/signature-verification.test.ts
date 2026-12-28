@@ -34,7 +34,11 @@ import formbody from '@fastify/formbody';
 import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
 import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
 import { describe, expect, it, vi } from 'vitest';
 
 import { clientSecretsStub } from '../../../testing/client-secrets';

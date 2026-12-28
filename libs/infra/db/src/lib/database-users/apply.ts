@@ -3,7 +3,7 @@ import { Client } from 'pg';
 import { MIGRATION_LOCK_NAME } from '../migrations/runner';
 import { type MigrationQueryable, MIGRATIONS_SCHEMA, MIGRATIONS_TABLE } from '../migrations/status';
 import { DATABASE_GRANTS, type DatabaseGrantsMap } from './grants-map';
-import { type DatabaseUserAssignment } from './roles';
+import type { DatabaseUserAssignment } from './roles';
 import { databaseUserGrantStatements, grantsOfUsers, type UserGrants } from './statements';
 
 /**

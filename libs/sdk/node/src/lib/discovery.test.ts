@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { configurationUrl, DiscoveryCache, parseMetadata } from './discovery.js';
-import { LoginError } from './errors.js';
+import type { LoginError } from './errors.js';
 import { MAX_RESPONSE_BYTES } from './http.js';
 
 /** The metadata discovery of #598: the issuer check, the endpoint rules and the bounded cache. */

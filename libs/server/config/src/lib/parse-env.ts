@@ -1,5 +1,5 @@
 import * as dotenv from 'dotenv';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 /**
  * Parse and validate environment variables against a Zod schema

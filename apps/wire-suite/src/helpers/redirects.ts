@@ -1,4 +1,4 @@
-import { CookieJar } from './cookie-jar';
+import type { CookieJar } from './cookie-jar';
 
 /** One response on the way, in the order the requests were sent. */
 export interface Hop {

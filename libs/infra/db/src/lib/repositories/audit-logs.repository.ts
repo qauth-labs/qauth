@@ -1,6 +1,6 @@
-import { and, desc, eq, InferInsertModel, InferSelectModel } from 'drizzle-orm';
+import { and, desc, eq, type InferInsertModel, type InferSelectModel } from 'drizzle-orm';
 
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { auditLogs } from '../schema/audit';
 import { oauthClients, users } from '../schema/core';
 import { returnedRow } from './returned-row';

@@ -5,7 +5,7 @@ import type {
   EmailVerificationTokensRepository,
   NewEmailVerificationToken,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { userCredentials } from '../schema/identity';
 import { emailVerificationTokens } from '../schema/tokens';
 import { withLongStatement } from './long-statement';

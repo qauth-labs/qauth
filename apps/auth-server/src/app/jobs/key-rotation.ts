@@ -8,7 +8,7 @@ import {
   type ScheduledKeyRotation,
 } from '@qauth-labs/fastify-plugin-signer';
 import { MAX_ACCESS_TOKEN_LIFESPAN_SECONDS } from '@qauth-labs/server-config';
-import { ROTATING_KEY_ALGORITHMS, ROTATING_KEY_PURPOSES } from '@qauth-labs/shared-events';
+import type { ROTATING_KEY_ALGORITHMS, ROTATING_KEY_PURPOSES } from '@qauth-labs/shared-events';
 import type { FastifyInstance } from 'fastify';
 
 import { defineJob, type JobDefinition } from './job-runner';

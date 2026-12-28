@@ -6,7 +6,7 @@ import {
 import { and, count, desc, eq, isNull, lt, or } from 'drizzle-orm';
 
 import type { ApiKey, ApiKeysRepository, KeysetPage, NewApiKey } from '../../types/repository';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { apiKeys } from '../schema/core';
 import { returnedRow } from './returned-row';
 

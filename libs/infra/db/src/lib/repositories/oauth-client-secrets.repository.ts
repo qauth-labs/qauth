@@ -9,7 +9,7 @@ import type {
   OAuthClientSecret,
   OAuthClientSecretsRepository,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oauthClients, oauthClientSecrets } from '../schema/core';
 
 /** A client holds at most this many secrets: slots 1 and 2. */

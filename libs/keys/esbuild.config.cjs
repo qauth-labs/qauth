@@ -38,6 +38,8 @@ const installablePackage = {
 };
 
 module.exports = {
+  // `import.meta` is empty in a CommonJS bundle, and the type check allows it.
+  logOverride: { 'empty-import-meta': 'error' },
   keepNames: true,
   outExtension: { '.js': '.js' },
   plugins: [installablePackage],

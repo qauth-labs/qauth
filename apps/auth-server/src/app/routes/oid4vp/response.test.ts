@@ -12,7 +12,7 @@ import {
 } from '@qauth-labs/fastify-plugin-federation';
 import { OID4VP_RESPONSE_KEY_CONTEXT_PREFIX } from '@qauth-labs/fastify-plugin-signer';
 import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
-import { InvalidRequestError } from '@qauth-labs/shared-errors';
+import type { InvalidRequestError } from '@qauth-labs/shared-errors';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';

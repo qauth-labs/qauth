@@ -38,7 +38,7 @@ import type {
   SessionsRepository,
   UpdateSessionLastSeenOptions,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oauthClients, realms } from '../schema/core';
 import type { EventDeliveryStatus } from '../schema/event-deliveries';
 import { sessionClients, type SessionRevokedReason, sessions } from '../schema/sessions';

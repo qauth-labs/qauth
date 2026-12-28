@@ -12,10 +12,8 @@ import { describe, expect, it } from 'vitest';
  * scope, so it cannot be imported and inspected as a value without booting a listener.
  */
 /**
- * Locate `main.ts` without `import.meta` — `tsconfig.app.json` compiles this project
- * (tests included) as `module: commonjs`, under which `import.meta` is a syntax error.
- * Walk up from the cwd so the lookup works whether the runner was launched from the
- * project directory or the workspace root.
+ * Locate `main.ts`. Walk up from the cwd so the lookup works whether the runner was
+ * launched from the project directory or the workspace root.
  */
 function resolveMainPath(): string {
   let dir = process.cwd();

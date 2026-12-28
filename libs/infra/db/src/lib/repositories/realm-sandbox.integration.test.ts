@@ -18,7 +18,7 @@ import {
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';

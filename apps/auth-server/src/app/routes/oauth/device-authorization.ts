@@ -7,7 +7,7 @@ import {
 } from '@qauth-labs/shared-errors';
 import { DEVICE_VERIFICATION_PATH } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';

@@ -2,7 +2,7 @@ import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
 import { ceremonyPagePath, upstreamStartPath } from '@qauth-labs/shared-interaction-contract';
 import { resolveFirstPartyProfile } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';

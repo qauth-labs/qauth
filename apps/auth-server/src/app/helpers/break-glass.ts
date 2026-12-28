@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 
 import { isKid } from '@qauth-labs/fastify-plugin-signer';
-import { BREAK_GLASS_COMMAND_NAMES } from '@qauth-labs/shared-events';
+import type { BREAK_GLASS_COMMAND_NAMES } from '@qauth-labs/shared-events';
 import type { FastifyInstance } from 'fastify';
 
 import { createAdminAccount, MAX_ADMIN_ENROLMENT_MINUTES } from './admin-administration';
