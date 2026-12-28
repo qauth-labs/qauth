@@ -78,6 +78,15 @@ describe('walk', () => {
 });
 
 describe('differences', () => {
+  it('takes null for no value, and an empty one for a value', () => {
+    const declared = { body: { at: 'when it ended' } };
+
+    expect(differences(declared, { body: { at: null } })).toEqual([
+      'answer.body.at is missing: when it ended',
+    ]);
+    for (const at of [0, false, '']) expect(differences(declared, { body: { at } })).toEqual([]);
+  });
+
   it('takes a header with parameters after its value, and no other text that starts so', () => {
     const type = 'application/problem+json';
     const sent = `${type}; charset=utf-8`;

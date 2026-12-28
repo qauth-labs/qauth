@@ -1852,13 +1852,14 @@ jobs:
       - name: Walk the flows no replay can
         run: pnpm exec nx run graphs:flow-tests
 
+      # Only of a run that passed: what a failed one reached is no evidence, and
+      # `graphs-coverage` fails on the missing report.
       - name: Upload the reports
-        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: graphs-flow-tests
           path: dist/flow-reports/
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 14
 
   # Every state and every transition of every flow graph is reached by a walk of

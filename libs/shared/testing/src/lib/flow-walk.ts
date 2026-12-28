@@ -77,7 +77,7 @@ export function differences(declared: unknown, answered: unknown, at = 'answer')
     return declared.flatMap((value, i) => differences(value, answered[i], `${at}[${i}]`));
   }
   if (typeof declared === 'string' && !isValue(declared)) {
-    return answered === undefined ? [`${at} is missing: ${declared}`] : [];
+    return answered === undefined || answered === null ? [`${at} is missing: ${declared}`] : [];
   }
   // A header may have parameters after the value, as delurio's replay reads one (SPEC.md §7).
   const withParameters =

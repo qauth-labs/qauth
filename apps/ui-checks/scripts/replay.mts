@@ -66,12 +66,19 @@ async function startApp({ project, server }: RegisteredApp): Promise<{ close(): 
   });
   const ended = once(child, 'close');
   const close = async () => {
-    if (child.exitCode === null && child.pid !== undefined) process.kill(-child.pid, 'SIGTERM');
+    try {
+      // The group, which may outlive the shell that started it.
+      if (child.pid !== undefined) process.kill(-child.pid, 'SIGTERM');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    }
     await ended;
   };
   for (const until = Date.now() + START_LIMIT; Date.now() < until; await sleep(250)) {
-    if (child.exitCode !== null)
+    if (child.exitCode !== null) {
+      await close();
       throw new Error(`${project}'s server ended with ${child.exitCode}`);
+    }
     if (await answers(server.url)) return { close };
   }
   await close();
