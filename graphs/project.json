@@ -5,7 +5,7 @@
   "tags": [],
   "implicitDependencies": ["infra-db", "auth-server"],
   "metadata": {
-    "description": "QAuth's flow, UI, domain and navigation graphs in delurio-graph/0 (ADR-021, graphs/README.md). It holds no code: nothing can import it, so it needs no scope tag and no lint boundary, nothing in apps/ or libs/ depends on delurio, and no shipped image carries it. Its targets run delurio's pinned checker, its kit check and its extractor (@delurio/cli, a root devDependency) over this directory, and scripts/graph-domain, the domain rules delurio lacks so far (#564). The generated part of domain/ is written from the Drizzle tables of infra-db and the Zod schemas of auth-server and shared-validation, on which both depend, so it depends on them implicitly: a change to one of them affects `domain-drift` (#563)."
+    "description": "QAuth's flow, UI, domain and navigation graphs in delurio-graph/0 (ADR-021, graphs/README.md). It holds no code: nothing can import it, so it needs no scope tag and no lint boundary, nothing in apps/ or libs/ depends on delurio, and no shipped image carries it. Its targets run delurio's pinned checker, its kit check and its extractor (@delurio/cli, a root devDependency) over this directory, scripts/graph-domain, the domain rules delurio lacks so far (#564), and scripts/graph-replay, the replay of protocol flows over HTTP (#565). The generated part of domain/ is written from the Drizzle tables of infra-db and the Zod schemas of auth-server and shared-validation, on which both depend, so it depends on them implicitly: a change to one of them affects `domain-drift` (#563)."
   },
   "targets": {
     "check": {
@@ -42,6 +42,18 @@
       },
       "metadata": {
         "description": "Compare the generated part of the domain graph with the code (#563, ADR-021 §2). delurio loads the modules domain/domain.extract.yaml names, the Drizzle tables and the Zod schemas, in a Node child with no environment, no network and no writes, and builds domain/entities.generated.yaml and domain/schemas.generated.yaml again without writing them. Where a committed file differs, it prints the unified diff and exits 2; it exits 1 when a module cannot be loaded, such as one whose TypeScript Node cannot run by leaving the types out, and names the file. `pnpm exec delurio extract` writes the files again. Never cached: it takes seconds, and it runs the code of every package those modules import, which a list of inputs could miss. CI runs it in the typecheck leg of the `affected` job."
+      }
+    },
+    "replay": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node scripts/graph-replay/replay.mjs",
+        "cwd": "{workspaceRoot}",
+        "forwardAllArgs": true
+      },
+      "metadata": {
+        "description": "Replay protocol flows over HTTP against a running QAuth (#565): `nx run graphs:replay -- <flow folder>...`. Each walk of a flow's binding.yaml is sent as requests, and each state it reaches is held to the answer flow.yaml gives it. Needs QAUTH_BASE_URL, QAUTH_GRAPH_ALLOW_WRITES=1, because a replay creates users and clients, and what the bindings read from the environment (graphs/bindings/server.binding.yaml), on a server seeded from fixtures/. Each flow's replay.md, replay.json and coverage.json (delurio's coverage form) go to dist/graph-replay/<flow id>/. Exit 0 every walk passed, 1 one did not, 2 the replay could not run. delurio 0.29.0 replays only through its hosted service, with an account, which ADR-021 §6 rules out: scripts/graph-replay stands in until its command line replays on its own. Never cached: its input is a live server. CI does not run it yet; #568 will."
       }
     },
     "kit-check": {
