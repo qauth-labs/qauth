@@ -78,7 +78,8 @@ rejection, or write `void` before it where nothing may wait for it.
 
 Every project extends `tsconfig.base.json`, except the two under `libs/sdk/*/examples`, which
 stand alone as a reader's own project would. A new project does not set again a strict flag that
-file sets; the flags projects still set for themselves move there one by one (#1555). With
+file sets; `verbatimModuleSyntax`, which some projects still set for themselves, moves there next
+(#1555). With
 `noUncheckedIndexedAccess`, what an index, a record key or a regular expression's group gives may
 be `undefined`: check it where it is read and say what happens when it is missing, never with `!`.
 In the database library, `returnedRow` reads the row an insert always returns. In a test, `?.` is
@@ -87,7 +88,12 @@ enough where the matcher fails on `undefined`; elsewhere use `assert.isDefined` 
 `noPropertyAccessFromIndexSignature`, `record.name` means that the type declares `name`; a key
 that only an index signature allows, such as a request header, an environment variable or a claim,
 is read as `record['name']`. With `noImplicitReturns`, a function that returns a value on one path
-says what it returns on every other: end the path that has none with `return undefined`.
+says what it returns on every other: end the path that has none with `return undefined`. With
+`noImplicitOverride`, a member that replaces one of the base class is marked `override`. With
+`noFallthroughCasesInSwitch`, a `case` that holds statements does not run on into the next one. With
+`erasableSyntaxOnly`, only syntax that Node can leave out is allowed: no `enum`, no `namespace` that
+holds values and no parameter property (`constructor(readonly reason: string)`); declare the field
+and assign it in the constructor.
 
 Your local runs use Nx's local cache only. CI's `affected` legs also read a self-hosted
 remote cache that only runs on main write to (`.github/actions/nx-remote-cache`), so a pull

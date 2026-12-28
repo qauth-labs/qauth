@@ -134,8 +134,8 @@ package they import.
 delurio loads the modules in a Node child of its own, with no environment, no network and no writes.
 Node only leaves the types out, so a module on the way cannot hold syntax that compiles to code: an
 `enum`, or a parameter property (`constructor(readonly reason: string)`). The run stops and names the
-file; declare the field and assign it. The libraries that had such classes turn on
-`erasableSyntaxOnly` in their `tsconfig.json`, so `typecheck` says it first.
+file; declare the field and assign it. `tsconfig.base.json` turns on `erasableSyntaxOnly` for every
+project, so `typecheck` says it first.
 
 ### Secrets
 
