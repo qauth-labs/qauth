@@ -32,6 +32,7 @@ vi.mock('./user-events', async (importOriginal) => {
 });
 
 import { defined } from '@qauth-labs/shared-testing/defined';
+import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 
 import { buildLoggerOptions } from '../../config/logger';
 import {
@@ -641,6 +642,26 @@ describe("a new recovery-code set's codes, shown once (#650)", () => {
     expect(answered.statusCode, answered.body).toBe(200);
     return id;
   };
+
+  // outside replay: the set is on the page of one sign-in, which no address opens again
+  it('core.recovery-code: the first read takes the codes, and a later one gets none', async () => {
+    const plan = { from: 'offeringSet', events: ['SHOW', 'SHOW'], ends: 'offeringSet' };
+    await flowWalks('core/recovery-code').walk(plan, async () => {
+      const owner = new Browser();
+      const id = await atSet(owner);
+      const taken = ((await shownOnce(owner, id)).json() as { data: unknown }).data;
+      expect(taken).toEqual({ codes: CODES });
+      const later = await shownOnce(owner, id);
+      expect(later.json()).toMatchObject({ code: 'already_shown' });
+
+      // The step stays, in the graph's words: its short name, and the codes the first read took.
+      const { step } = defined((await stored(id)) ?? undefined);
+      expect(step.name).toBe(stepUrn('recovery_codes'));
+      const { params, alternatives } = step;
+      const current = { step: 'recovery_codes', params };
+      return { kind: 'step', body: { current, alternatives, personal: taken } };
+    });
+  });
 
   it('gives the codes to the first read that takes them, and refuses every later one', async () => {
     const owner = new Browser();
