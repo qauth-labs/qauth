@@ -2035,6 +2035,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it up before an app gets a code. A page of the account security log reads only
   the events it lists. **Upgrading:** migration 0140 adds an index on `events`;
   see the [upgrade guide](https://docs.qauth.dev/operate/upgrades/#an-index-for-the-account-security-log).
+- **An upstream OIDC preset plugin's `upstreamConfig` may read `this`**
+  ([#1555]). It was called apart from its preset, so a method that read a member
+  of its own failed for every config.
+- **A registered ML-DSA backend whose `verify` rejects refuses the token**
+  ([#1555]), as one that throws does. No backend QAuth ships returns a promise.
 - **The admin API looks up the hosts a request names before it opens a
   transaction**, so a slow name server holds no database connection.
 - **`@qauth-labs/admin` cleans a server's error text in time that grows with its
@@ -10478,6 +10483,7 @@ It adds migrations 0068 and 0069.
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
+[#1555]: https://github.com/qauth-labs/qauth/issues/1555
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#700]: https://github.com/qauth-labs/qauth/issues/700
