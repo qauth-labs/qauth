@@ -506,6 +506,95 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     expect(asked.json()).toMatchObject({ code: 'approval_required' });
   });
 
+  it('deletes no service account an issuer is being trusted for at the same moment', async () => {
+    const realm = await operatorRealm();
+    const { serviceAccount: account } = await serviceAccount('viewer');
+    const { id: userId } = await app().repositories.users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
+    await app().repositories.adminGrants.create({
+      userId,
+      role: { kind: 'built-in', name: 'security-admin' },
+      targetRealmId: realm.id,
+      createdBy: null,
+    });
+    const token = await signBoundAccessToken(app(), realm, {
+      sub: userId,
+      clientId: 'admin-console',
+      aud: ADMIN,
+      scope: 'qauth:admin:read qauth:admin:security',
+    });
+    const filed = await send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, token, {
+      operation: 'serviceAccounts.delete',
+      params: { serviceAccountId: account.id },
+    });
+    expect(filed.statusCode, filed.body).toBe(201);
+    const approvalId = filed.json<{ id: string }>().id;
+    const engine = await import('./admin/approvals/engine');
+    const decision = {
+      realmId: realm.id,
+      approvalId,
+      approver: { realmId: realm.id, accountId: userId },
+      sessionIssuedAtMs: Date.now(),
+    };
+    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    await engine.completeApproval(app(), test.factor, {
+      ...decision,
+      response: test.answer(challenge, decision.approver),
+    });
+
+    const current = await app().policyStore.get(realm.id);
+    if (current === undefined) throw new Error('no policies for the operator realm');
+    const path = `/admin/v1-rc.0/realms/${realm.id}/service-accounts/${account.id}`;
+    const headers = {
+      ...(await adminCallHeaders(token, 'DELETE', path)),
+      'if-match': '*',
+      'qauth-approval': approvalId,
+    };
+    // The entry is written and not committed while the deletion runs.
+    let deletion: Promise<LightMyRequestResponse> | undefined;
+    await app().db.transaction(async (tx) => {
+      await app().policyStore.update(
+        realm.id,
+        {
+          admin: {
+            workloadIssuers: [
+              {
+                issuer: issuer(),
+                audience: WORKLOAD_AUDIENCE,
+                subject: 'repo:acme/infra:*',
+                serviceAccount: SA_NAME,
+              },
+            ],
+          },
+        },
+        { expectedVersion: current.version, tx }
+      );
+      deletion = Promise.resolve(admin().inject({ method: 'DELETE', url: path, headers }));
+      // Until it is answered, or waits for the realm's row.
+      let answered = false;
+      void deletion.then(
+        () => (answered = true),
+        () => (answered = true)
+      );
+      await expect
+        .poll(
+          async () => {
+            const { rows } = await app().dbPool.query(
+              "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+            );
+            return answered || rows.length > 0;
+          },
+          { timeout: 5_000 }
+        )
+        .toBe(true);
+    });
+    const answer = await deletion;
+    expect(answer?.statusCode, answer?.body).toBe(409);
+    expect(await app().repositories.serviceAccounts.findByName(realm.id, SA_NAME)).toBeDefined();
+  });
+
   // Acceptance criterion: a disabled service account gets no token.
   it('gives a disabled service account no token', async () => {
     const created = await serviceAccount();

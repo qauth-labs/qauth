@@ -14,6 +14,7 @@ import { decodeCursor, encodeCursor, type PagePosition } from '../../api-convent
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import {
   type AdminOperation,
+  classifyRequest,
   OPERATION_ID_PATTERN,
   operationSchemaExtensions,
   operationStateVersion,
@@ -610,7 +611,12 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
       const now = Date.now();
       const requirement = await operationApprovalRequirement(
         request.server,
-        { operation, realm: caller.targetRealm, body: filed.body },
+        {
+          operation,
+          realm: caller.targetRealm,
+          body: filed.body,
+          effects: classifyRequest(registry, operation, filed, state, stateVersion).effects,
+        },
         adminTransaction(request)
       );
       const approvers = await eligibleApprovers(request.server, {

@@ -1444,6 +1444,11 @@ describe('the fresh sign-in of a security operation (#959)', () => {
   /** The outcomes of the audit rows the stub log received, and the handlers that ran. */
   let rows: string[] = [];
   let ran: string[] = [];
+  /** The `jti` the stub denylist holds. */
+  let revokedJti: string | undefined;
+  afterEach(() => {
+    revokedJti = undefined;
+  });
 
   /**
    * Boot a stubbed listener whose token holds `claims` beside an admin's
@@ -1513,6 +1518,9 @@ describe('the fresh sign-in of a security operation (#959)', () => {
       // A person's admin account: no service account (#522).
       serviceAccounts: { findByUser: async () => undefined },
     } as never);
+    app.decorate('redis', {
+      exists: async (key: string) => (revokedJti !== undefined && key.endsWith(revokedJti) ? 1 : 0),
+    } as never);
     // The realm makes no operation's second approval mandatory.
     app.decorate('policyStore', {
       ofRealm: () => ({ policies: { admin: { twoAdminMandatoryOperations: [] } } }),
@@ -1573,6 +1581,22 @@ describe('the fresh sign-in of a security operation (#959)', () => {
   it('lets the same request on to the approval gate right after a sign-in', async () => {
     const response = await rotate({ authTime: Date.now() - 30_000 });
     expect(response).toEqual({ statusCode: 403, code: 'APPROVAL_REQUIRED' });
+    expect(ran).toEqual([]);
+    expect(rows).toEqual(['denied']);
+  });
+
+  // The token guard, a stub here, admitted the token: what follows is the
+  // check once the body is in.
+  it('refuses a token that expired or was revoked before its body was in', async () => {
+    const fresh = { authTime: Date.now() - 30_000 };
+    const expired = await rotate({ ...fresh, exp: Math.floor(Date.now() / 1000) - 1 });
+    expect(expired).toEqual({ statusCode: 401, code: 'ACCESS_TOKEN_EXPIRED' });
+    expect(rows).toEqual(['denied']);
+    await instance?.close();
+
+    revokedJti = 'jti-1';
+    const revoked = await rotate(fresh);
+    expect(revoked).toEqual({ statusCode: 401, code: 'INVALID_ACCESS_TOKEN' });
     expect(ran).toEqual([]);
     expect(rows).toEqual(['denied']);
   });
