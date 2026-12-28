@@ -1,3 +1,5 @@
+import * as React from 'react';
+
 import type { MailBrand } from '../../engine-mail/brand';
 import { CodeBlock, EngineMailLayout, Paragraph } from './layout';
 

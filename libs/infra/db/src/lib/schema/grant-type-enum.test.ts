@@ -29,8 +29,6 @@ import { grantTypeEnum } from './enums';
  * through the root `vitest.integration.config.mts`, from the workspace root.
  * This is a UNIT test, so it also runs under `nx run infra-db:test`, where the
  * cwd is the project directory — one hardcoded path cannot serve both.
- * `import.meta.url` is not an option either: this lib typechecks under a module
- * setting that rejects it.
  */
 const DRIZZLE_DIR = ['libs/infra/db/drizzle', 'drizzle']
   .map((candidate) => path.resolve(process.cwd(), candidate))

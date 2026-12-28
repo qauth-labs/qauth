@@ -30,9 +30,8 @@ import { describe, expect, it } from 'vitest';
  * The workspace root, located from whichever cwd the runner used.
  *
  * `nx run auth-server:test` starts in `apps/auth-server`; a bare `vitest run`
- * from the repository root starts there. `import.meta.url` would settle it
- * without guessing, but this project typechecks under a module setting that
- * rejects it (TS1343), so walk up to the marker pair instead — the same pair
+ * from the repository root starts there. So walk up to the marker pair, the same
+ * one
  * `apps/docs-site/src/invariants/workspace-root.ts` uses.
  */
 function resolveWorkspaceRoot(): string {

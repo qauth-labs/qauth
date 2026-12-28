@@ -160,10 +160,10 @@
     // check of a list keeps its constant.
     "typescript/no-meaningless-void-operator": "off",
 
-    // `verbatimModuleSyntax` keeps every import that is not marked `type`, so
-    // one used only as a type would load its module at run time, and so would
-    // `import { type A }`, which stays as `import 'module'`. The compiler
-    // reports neither. Node's own type stripping, with which
+    // `verbatimModuleSyntax` keeps every import that is not marked `type`. The
+    // compiler reports an unmarked type, but not a class or a constant used only
+    // as a type, nor `import { type A }`, which stays as `import 'module'`: both
+    // would load the module at run time. Node's own type stripping, with which
     // `scripts/experimental-status.mjs` loads libs/shared/stability (#476),
     // reads imports the same way.
     "typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": false }],
