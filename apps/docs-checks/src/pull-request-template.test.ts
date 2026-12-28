@@ -22,9 +22,12 @@ describe('the pull request template', () => {
   });
 
   it('shows the line that says a graph stays, in a comment alone', () => {
-    const comments = template.match(/<!--[\s\S]*?-->/g) ?? [];
+    const line = template.indexOf('\nGraph: unchanged — ');
 
-    expect(comments.join('\n')).toMatch(/^Graph: unchanged — /m);
-    expect(template.replaceAll(/<!--[\s\S]*?-->/g, '')).not.toContain('Graph: unchanged');
+    expect(line).toBeGreaterThan(-1);
+    expect(template.lastIndexOf('Graph: unchanged')).toBe(line + 1);
+    // The nearest comment mark before the line opens a comment, and one after it closes it.
+    expect(template.lastIndexOf('<!--', line)).toBeGreaterThan(template.lastIndexOf('-->', line));
+    expect(template.indexOf('-->', line)).toBeGreaterThan(line);
   });
 });
