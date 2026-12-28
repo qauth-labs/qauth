@@ -12,7 +12,7 @@
 
 const PRIVILEGE = /\b(SELECT|INSERT|UPDATE|DELETE)\b\s*(?:\(([^)]*)\))?/g;
 const GRANT = /^[ \t]*GRANT\s+([^;]+?)\s+ON\s+(?:(TABLE|FUNCTION)\s+)?([^;]+?)\s+TO\s+([^;]+);/gm;
-const FUNCTION = /"[^"]+"\([^)]*(?:\[\][^)]*)*\)/g;
+const FUNCTION = /"[^"]+"\([^)]*\)/g;
 
 const unquoted = (name) => name.trim().replaceAll('"', '');
 const signature = (text) => text.replace(/\s+/g, ' ').trim();
