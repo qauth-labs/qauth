@@ -124,9 +124,17 @@ server logs a warning with the number of newer migrations and starts.
 
 ### Release notes that need more than these steps
 
-Read the release's `CHANGELOG.md` entry before you upgrade. Two upgrades need
-more: the upgrade from 0.1 to 0.2, in the next section, and migration 0011 in
-QAuth's history, at the end of this page.
+Read the release's `CHANGELOG.md` entry before you upgrade. These upgrades need
+more:
+
+- the upgrade from 0.1 to 0.2, in the next section;
+- to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
+  hand
+  ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
+- to the release that makes the ceremony app the only sign-in: without one,
+  nobody can sign in with a browser
+  ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
+- migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
 
@@ -3056,8 +3064,10 @@ admin API lists an account's consents, revokes one, and exports them with the
 account's data ([#699](https://github.com/qauth-labs/qauth/issues/699)). It
 also ends one session of an account (#699) and one client's part of a session
 ([#625](https://github.com/qauth-labs/qauth/issues/625)), and each revokes the
-refresh families that session's sign-in opened, which
-`session_refresh_families` links to it.
+refresh families that session's sign-in opened. To find them it reads
+`session_refresh_families`, which links the families of a session that is not a
+browser's, and those an admin's consent started. A browser session's other
+families have no row there: they are found by the sign-in's `auth_time`.
 
 A deployment whose migration runner grants the roles' database users
 ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
