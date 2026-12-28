@@ -5,8 +5,7 @@
     "module": "esnext",
     "lib": ["es2024", "dom"],
     "types": ["node"],
-    "noEmit": true,
-    "noImplicitReturns": true
+    "noEmit": true
   },
   "include": ["src/**/*.ts"]
 }

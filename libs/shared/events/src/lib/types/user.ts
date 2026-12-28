@@ -158,7 +158,7 @@ export const userNewDeviceSeen = defineEventType({
     'A person signed in, in a browser that had not signed in to their account before, or not since QAuth last forgot it: QAuth recognises a browser by the signed device cookie it sets at each browser sign-in, and keeps, per account, a record of each browser that signed in to it. The request names the browser’s user agent and address. Recorded after the `user.signed_in` of the same sign-in, with the same `sid`.',
   category: 'user',
   severity: 'info',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   subject: 'user',
   data: z.strictObject({
     sid: recordId('The browser session the sign-in started: the `sid` its ID tokens carry.'),
@@ -190,7 +190,7 @@ export const userSignInReported = defineEventType({
     'A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.',
   category: 'user',
   severity: 'warning',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   subject: 'user',
   data: z.strictObject({
     entry: recordId(
@@ -374,7 +374,7 @@ export const userCredentialDisabled = defineEventType({
     'Wrong attempts reached the failure ladder’s hard ceiling, 100 in a row for the account, and QAuth disabled the credential they were made at: the password, whose owner sets a new one with a password reset, or the authenticator app (TOTP), whose owner signs in with a recovery code or another second factor and binds a new one. No session or token ends. The person is told by email, with a link that starts a reset for a password; an account with no contact address has this record alone. The event names no actor: who made the attempts is not known. Recorded when the credential is disabled, never for a further attempt at a disabled one.',
   category: 'user',
   severity: 'critical',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   subject: 'user',
   data: z.strictObject({
     type: extensibleEnum(DISABLED_CREDENTIAL_TYPES).describe(
@@ -402,7 +402,7 @@ export const userSendCeilingReached = defineEventType({
     'Codes were requested for an account’s address more often than the per-address send ceiling allows: by the person, or by someone else who types their address. Further codes are held back for a while; no credential changed and nobody signed in. The person is told by email, with a link that starts a password reset past the ceiling, and the operator is alerted. Recorded at most once a day per address, and only for an address that belongs to an enabled account. The event names no actor and no address: who asked for the codes is not known.',
   category: 'user',
   severity: 'warning',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   subject: 'user',
   data: z.strictObject({}),
   security: true,
@@ -808,7 +808,7 @@ export const userProfileChanged = defineEventType({
     'A person, or an app or agent acting for them, changed values of their own profile: fields of the realm’s user profile schema that the person edits, through the account API (`account.profile.update`) or on the page of a sign-up or a sign-in that asks for them. The event names the fields and holds no value; `name` among them means that the person’s `name` claim changed, which the next userinfo response carries. No sign-in address, contact address or verified attribute changes this way.',
   category: 'user',
   severity: 'info',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   subject: 'user',
   data: z.strictObject({
     fields: z
@@ -848,7 +848,7 @@ export const userRecoveryCodesRemoved = defineEventType({
     'An admin removed an account’s recovery codes through the admin API (`users.recoveryCodes.delete`), with an approval: none of them signs in or recovers the account any longer. The person is told by email at the account’s contact address; an account with none has this record alone. The actor is the admin.',
   category: 'user',
   severity: 'warning',
-  since: 'v0.2.12',
+  since: 'v0.3.0',
   subject: 'user',
   data: z.strictObject({}),
   security: true,
@@ -866,7 +866,7 @@ export const userIdentifierChanged = defineEventType({
     'An account’s email address changed: by an admin through the admin API (`users.identifiers.update`), with an approval, or by the person through the account API (`account.addressChange.confirm`), after a fresh sign-in and with the code mailed to the new address (#690). For an account with a password, it is the address its password signs in with: `credentialId` names that credential. An admin’s new address counts as unconfirmed until its mailbox proves it; the person’s is proved by the code, and their other sessions and refresh tokens end. For an account with no password, it is the contact address, with no `credentialId`: an admin’s change mails a new set-up link to the new address and stops the earlier one, and the person’s adds or replaces the account’s verified contact address. The old address is told by email. Neither address is in the event. The actor is the admin or the person.',
   category: 'user',
   severity: 'warning',
-  since: 'v0.2.12',
+  since: 'v0.3.0',
   subject: 'user',
   data: z.strictObject({
     credentialId: recordId(
@@ -891,7 +891,7 @@ export const userSetupLinkIssued = defineEventType({
     'An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`), mailed to a new contact address (`users.identifiers.update` on an account with no password) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.',
   category: 'user',
   severity: 'warning',
-  since: 'v0.2.12',
+  since: 'v0.3.0',
   subject: 'user',
   data: z.strictObject({
     kind: extensibleEnum(SETUP_LINK_KINDS).describe(
@@ -924,7 +924,7 @@ export const userAccountSetUp = defineEventType({
     'A person set up an account an admin created with no credential, through its one-time set-up link (`users.create`, `users.links.send`, `users.links.copy`): they chose its password or registered its passkey, and the link was spent. A link that went to the account’s contact address by mail proved the address; a copied one proved none. The person was not signed in: they sign in with what they set up. The link, its token and the address are in no event.',
   category: 'user',
   severity: 'info',
-  since: 'v0.2.12',
+  since: 'v0.3.0',
   subject: 'user',
   data: z.strictObject({
     method: extensibleEnum(ACCOUNT_SETUP_METHODS).describe(
@@ -950,7 +950,7 @@ export const userWalletUnlinked = defineEventType({
     'A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user, and every other session and every refresh token of the account ended. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin. The person is told by email either way.',
   category: 'user',
   severity: 'warning',
-  since: 'v0.2.12',
+  since: 'v0.3.0',
   subject: 'user',
   data: z.strictObject({
     credentialId: recordId('The id of the account credential that was removed.'),
@@ -1057,7 +1057,7 @@ export const userAgentOwnershipRefused = defineEventType({
     'QAuth refused to make an account the owner of an agent, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.',
   category: 'user',
   severity: 'warning',
-  since: FIRST_RELEASE,
+  since: 'v0.2.1',
   subject: 'user',
   data: z.strictObject({
     action: extensibleEnum(AGENT_OWNERSHIP_ACTIONS).describe(
@@ -1125,7 +1125,7 @@ export const userImported = defineEventType({
     'An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the ways to sign in the person already has: the hash of a password, an Argon2id or a PBKDF2 one, the identities at the realm’s upstream providers, or both, and an authenticator app (TOTP) when the record has one. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address, the hash, an upstream identity nor the TOTP secret. The roles and groups of a batch’s accounts are counted in an `admin.access_imported` event. A record the command refused or skipped records no event, and neither does a dry run.',
   category: 'admin',
   severity: 'info',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   subject: 'user',
   data: z.strictObject({
     sourceSubject: z
@@ -1176,7 +1176,7 @@ export const userPasswordRehashed = defineEventType({
     'A sign-in replaced the stored hash of the account’s password with an Argon2id hash at the server’s own cost, because the one it had just verified was weaker: a PBKDF2 hash an operator imported (`db:import-users`), or an Argon2id hash whose memory, time or parallelism is below the server’s. The password is the same, and no session or token ends. The event holds neither hash.',
   category: 'user',
   severity: 'info',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   subject: 'user',
   data: z.strictObject({
     previousFormat: extensibleEnum(PASSWORD_HASH_FORMATS).describe(
@@ -1199,7 +1199,7 @@ export const userImportedPasswordRetired = defineEventType({
     'An operator retired the password an account was imported with, with `db:import-users --retire-imported-hashes` on a host that holds the database credentials: the account still held the PBKDF2 hash of its source, which no sign-in had replaced, and now holds a hash no password matches. The person sets a new password with a password reset. No session or token ends. The actor is `operator_cli`, with the operating-system user when the host names one.',
   category: 'admin',
   severity: 'info',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   subject: 'user',
   data: z.strictObject({
     format: extensibleEnum(IMPORTED_HASH_FORMATS).describe(

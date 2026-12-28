@@ -23,6 +23,7 @@ and a schema change no unit test could see.
 | Stable surface       | `pnpm stable-surface`                                             | the `stable-surface` job       | A surface out of step with the code or the last release                 |
 | Migration policy     | `pnpm exec nx run infra-db:migration-policy`                      | the `affected (typecheck)` job | A destructive or edited migration ([policy](/extend/migration-policy/)) |
 | Upgrade grants       | `node scripts/upgrade-grants/check.mjs`                           | the `docs-checks` job          | A new grant with no line in the [upgrade guide](/operate/upgrades/)     |
+| Since versions       | `node scripts/since-versions/check.mjs`                           | the `docs-checks` job          | A key or event that names a release without it                          |
 
 ## Tier 1 — unit
 

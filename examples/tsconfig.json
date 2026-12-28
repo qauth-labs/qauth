@@ -4,8 +4,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "types": ["node"],
-    "noEmit": true,
-    "noImplicitReturns": true
+    "noEmit": true
   },
   "include": [
     "guarded-api/src/**/*.ts",
